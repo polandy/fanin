@@ -94,6 +94,7 @@ func guardedGate() config.Config {
 
 // see SCENARIOS MG-41
 func TestStandingBlockNeverMerges(t *testing.T) {
+	parallel(t)
 	for _, reason := range standingBlocks {
 		t.Run("MG-41_"+string(reason)+"_after_a_head_move_asks_the_owner_and_never_merges", func(t *testing.T) {
 			r := prRig(t, guardedGate())
@@ -203,6 +204,7 @@ func (r *mergeRig) blockInMerge(next model.Run, res model.Result) {
 
 // see SCENARIOS MG-41
 func TestBlockDuringMerge(t *testing.T) {
+	parallel(t)
 	res := blockedFor(model.ReasonNeedsDecision)
 
 	t.Run("MG-41_a_block_reported_while_the_merge_waits_for_the_lock_asks_once_and_never_merges", func(t *testing.T) {
@@ -299,6 +301,7 @@ func (r *mergeRig) blockHandedOver(res model.Result) model.Run {
 
 // see SCENARIOS MG-41
 func TestBlockOutlivesHandover(t *testing.T) {
+	parallel(t)
 	res := blockedFor(model.ReasonNeedsDecision)
 	rig := func(t *testing.T) (*mergeRig, model.Run) {
 		t.Helper()
@@ -380,16 +383,22 @@ func TestBlockOutlivesHandover(t *testing.T) {
 // retryGate answers the open stuck question of a1 with retry gate.
 func (r *mergeRig) retryGate() {
 	r.t.Helper()
-	q := r.stuckQuestion("a1")
+	r.retryGateOf("a1")
+}
+
+func (r *mergeRig) retryGateOf(id model.TaskID) {
+	r.t.Helper()
+	q := r.stuckQuestion(id)
 	i := slices.IndexFunc(q.Options, func(o model.Option) bool { return o.Label == owner.StuckRetryGate })
 	if i < 0 {
 		r.t.Fatalf("options = %+v, want %q", q.Options, owner.StuckRetryGate)
 	}
-	answer(r.t, r.owner(), "a1", q, strconv.Itoa(i+1))
+	answer(r.t, r.owner(), id, q, strconv.Itoa(i+1))
 }
 
 // see SCENARIOS MG-41
 func TestGateRetryOfTheBlock(t *testing.T) {
+	parallel(t)
 	res := blockedFor(model.ReasonNeedsDecision)
 	// gating starts a1 and leaves its first run's PR in a gate with pending checks.
 	gating := func(t *testing.T) (*mergeRig, model.Run) {
@@ -466,6 +475,7 @@ func (r *mergeRig) retryCutOff() {
 
 // see SCENARIOS MG-41
 func TestBlockOutlivesOtherAnswers(t *testing.T) {
+	parallel(t)
 	res := blockedFor(model.ReasonEnvBroken)
 	// paused reports the block for run 2, whose pause asks the owner about it.
 	paused := func(t *testing.T) *mergeRig {
@@ -528,7 +538,7 @@ func TestBlockOutlivesOtherAnswers(t *testing.T) {
 
 	t.Run("MG-41_fanind_s_own_answer_to_the_question_keeps_the_block", func(t *testing.T) {
 		r := paused(t)
-		if err := r.owner().AutoAnswer(t.Context(), r.stuckQuestion("a1").ID); err != nil {
+		if err := r.owner().AutoAnswer(t.Context(), r.stuckQuestion("a1").ID, owner.BuiltinAutonomy().Limits); err != nil {
 			t.Fatal(err)
 		}
 		r.until(r.runIn(RunID("a1", 3), model.RunWorking))
@@ -645,6 +655,7 @@ func TestBlockAnswered(t *testing.T) {
 
 // see SCENARIOS MG-42
 func TestMergesTheGatedPR(t *testing.T) {
+	parallel(t)
 	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
 	older := func(first model.Run) func(ctx context.Context, tx *store.Tx) error {
 		return func(ctx context.Context, tx *store.Tx) error {
@@ -692,6 +703,7 @@ func TestMergesTheGatedPR(t *testing.T) {
 
 // see SCENARIOS MG-41, MG-42
 func TestMergeGuardFaults(t *testing.T) {
+	parallel(t)
 	// report stores the block in the swept step itself, so no earlier step has asked about it.
 	report := func(r *mergeRig, ctx context.Context, a swept) error {
 		return r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {

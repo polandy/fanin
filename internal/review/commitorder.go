@@ -28,6 +28,8 @@ const (
 	orderOK       = "test first"
 	orderBroken   = "broken"
 	orderNotApply = "not applicable"
+	// orderExempt is a broken order whose Test-First trailer fanind proved (SCENARIOS OC-74).
+	orderExempt = "exempt"
 )
 
 // commit is one first-parent commit of the PR and the files it changes.
@@ -134,23 +136,68 @@ func parseCommits(out string) []commit {
 	return cs
 }
 
-// testFirst computes the test-first fact of the PR head from its first-parent commits above the base; a history that
-// cannot be read is an error, never a verdict.
-func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) ([]commit, model.Fact, error) {
+// order is the test-first order of a PR head: its commits, the verdict and its reason.
+type order struct {
+	commits         []commit
+	verdict, reason string
+}
+
+// fact is the test-first fact of the order.
+func (o order) fact() model.Fact {
+	return model.Fact{Name: model.FactTestFirst, Pass: o.verdict != orderBroken, Reason: o.reason}
+}
+
+// testFirst computes the test-first order of the PR head from its first-parent commits above the base and, when it is
+// broken, the proof of a Test-First trailer (SCENARIOS OC-74); a history that cannot be read is an error, never a
+// verdict.
+func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) (order, error) {
 	if pr.BaseBranch == "" || strings.HasPrefix(pr.BaseBranch, "-") {
-		return nil, model.Fact{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, req.Repo,
+		return order{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, req.Repo,
 			req.Number, pr.BaseBranch)
 	}
-	commits, err := r.orderCommits(ctx, req, pr.BaseBranch, pr.HeadSHA)
+	o, err := r.orderFact(ctx, req, pr.BaseBranch, pr.HeadSHA)
 	if err != nil {
-		return nil, model.Fact{}, err
+		return order{}, err
 	}
-	if len(commits) == 0 {
-		return nil, model.Fact{}, fmt.Errorf("%w: git log of %s#%d head %s lists no commit above %s/%s; fetch the base "+
+	if len(o.commits) == 0 {
+		return order{}, fmt.Errorf("%w: git log of %s#%d head %s lists no commit above %s/%s; fetch the base "+
 			"again", ErrUnreadable, req.Repo, req.Number, pr.HeadSHA, remote, pr.BaseBranch)
 	}
-	verdict, reason := orderVerdict(commits)
-	return commits, model.Fact{Name: model.FactTestFirst, Pass: verdict != orderBroken, Reason: reason}, nil
+	return o, nil
+}
+
+// orderFact is the test-first order of head's commits above the base, with the proof of a Test-First trailer when it
+// is broken (SCENARIOS OC-74); none is "not applicable".
+func (r *Reviewer) orderFact(ctx context.Context, req Request, base, head string) (order, error) {
+	commits, err := r.orderCommits(ctx, req, base, head)
+	if err != nil {
+		return order{}, err
+	}
+	o := order{commits: commits}
+	if o.verdict, o.reason = orderVerdict(commits); o.verdict != orderBroken {
+		return o, nil
+	}
+	verdict, note, err := r.exemption(ctx, req.Dir, base, head)
+	if err != nil {
+		return order{}, err
+	}
+	if note != "" {
+		o.verdict, o.reason = verdict, o.reason+"; "+note
+	}
+	return o, nil
+}
+
+// TestFirst computes the test-first fact of head above origin/base in the worktree dir, as a review of that head
+// would; a history that cannot be read is an error, never a verdict (SCENARIOS VF-63).
+func TestFirst(ctx context.Context, runner runtime.Runner, dir, base, head string) (model.Fact, error) {
+	if base == "" || strings.HasPrefix(base, "-") {
+		return model.Fact{}, fmt.Errorf("%w: base branch %q; set the project's base", ErrUnreadable, base)
+	}
+	o, err := (&Reviewer{runner: runner}).orderFact(ctx, Request{Dir: dir}, base, head)
+	if err != nil {
+		return model.Fact{}, err
+	}
+	return o.fact(), nil
 }
 
 // orderCommits reads the first-parent commits of head above the base, oldest first, with their files classed for
@@ -276,11 +323,11 @@ func fileList(files []string) string {
 // verdict as a fact, which it returns.
 func (r *Reviewer) writeCommitOrder(ctx context.Context, b *strings.Builder, req Request, pr forge.PR) (model.Fact,
 	error) {
-	commits, fact, err := r.testFirst(ctx, req, pr)
+	o, err := r.testFirst(ctx, req, pr)
 	if err != nil {
 		return model.Fact{}, err
 	}
-	verdict, reason := orderVerdict(commits)
+	commits, verdict, reason := o.commits, o.verdict, o.reason
 	fmt.Fprintf(b, "\n## %s\n\nFirst-parent commits of the PR "+
 		"(git log --reverse --first-parent --diff-merges=off), oldest first; a merge "+
 		"commit from the base lists no files:\n", CommitOrderHeader)
@@ -294,12 +341,16 @@ func (r *Reviewer) writeCommitOrder(ctx context.Context, b *strings.Builder, req
 	fmt.Fprintf(b, "\nTest-first order: %s (%s).\nFanind computed this from the commit parents and the test and source paths; "+
 		"it is a fact. Never judge the order from the listing yourself and never report it as a blocker when it is %q.",
 		verdict, reason, orderOK)
+	if verdict == orderExempt {
+		b.WriteString(" It is exempt: fanind proved the Test-First trailer from the diff against the merge base; it is " +
+			"a fact, do not report the order.")
+	}
 	if verdict == orderBroken {
 		b.WriteString(" It is broken: name it in the comment as a minor finding unless an owner decision below waives it. Whether " +
 			"the changed behaviour has an effective test is a question of its own.")
 	}
 	b.WriteString("\n")
-	return fact, nil
+	return o.fact(), nil
 }
 
 // Facts recomputes the facts a review states on the PR's current head, without a review run, and returns that head
@@ -309,12 +360,12 @@ func (r *Reviewer) Facts(ctx context.Context, req Request) (string, []model.Fact
 	if err != nil {
 		return "", nil, err
 	}
-	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
+	if err := r.fetch(ctx, req.Dir, pr); err != nil {
 		return "", nil, err
 	}
-	_, fact, err := r.testFirst(ctx, req, pr)
+	o, err := r.testFirst(ctx, req, pr)
 	if err != nil {
 		return "", nil, err
 	}
-	return pr.HeadSHA, []model.Fact{fact}, nil
+	return pr.HeadSHA, []model.Fact{o.fact()}, nil
 }

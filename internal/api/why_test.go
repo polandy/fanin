@@ -60,6 +60,15 @@ func TestWhyOf(t *testing.T) {
 		{"BR-12_no_free_slot", WhyInput{Task: whyOfTask(model.TaskQueued),
 			Waiting: &model.Waiting{Kind: model.WaitSlotsBusy, Text: "all 2 slots busy: starts when a worker finishes"}},
 			WhyNoSlot, whyT0, []string{"slots busy"}},
+		{"LD-17_no_host_takes_it", WhyInput{Task: whyOfTask(model.TaskQueued),
+			Waiting: &model.Waiting{Kind: model.WaitHostFull, Text: "waits: host A is full (6 of 6 workers), host B is unreachable"}},
+			WhyTimer, whyT0, []string{"task t1 waits: host A is full (6 of 6 workers), host B is unreachable."}},
+		{"LD-2_a_full_host_names_its_measure_and_what_starts_it", WhyInput{Task: whyOfTask(model.TaskQueued),
+			Waiting: &model.Waiting{Kind: model.WaitHostFull, Text: "waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room"}},
+			WhyTimer, whyT0, []string{"task t1 waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room."}},
+		{"LD-5_a_host_without_a_reading", WhyInput{Task: whyOfTask(model.TaskQueued),
+			Waiting: &model.Waiting{Kind: model.WaitHostFull, Text: "waits: host A has given no load reading for 2 min"}},
+			WhyTimer, whyT0, []string{"task t1 waits: host A has given no load reading for 2 min."}},
 		{"BR-12_worker_running", WhyInput{Task: whyOfTask(model.TaskRunning), Runs: []model.Run{working}}, WhyWorkerRunning,
 			later, []string{"r1", string(model.RunWorking)}},
 		{"BR-12_lease_in_flight_names_kind_and_since", WhyInput{Task: whyOfTask(model.TaskPostMerge),
@@ -77,6 +86,12 @@ func TestWhyOf(t *testing.T) {
 		{"BR-12_gate_waits_for_regate_on_red", WhyInput{Task: whyOfTask(model.TaskGating),
 			Verdict: &model.GateVerdict{State: model.VerdictRed, PR: 7, Head: whyHead, At: later}}, WhyGate, later,
 			[]string{"re-gate", whyHead}},
+		{"CF-7_a_gating_PR_that_conflicts_names_the_conflict", WhyInput{Task: whyOfTask(model.TaskGating),
+			Verdict: &model.GateVerdict{State: model.VerdictPending, BaseConflict: true, PR: 7, Head: whyHead, At: later}},
+			WhyGate, later, []string{"PR #7", "conflicts with its base", whyHead}},
+		{"CF-7_a_worker_on_a_conflict_names_the_conflict", WhyInput{Task: whyOfTask(model.TaskRunning), Runs: []model.Run{working},
+			Verdict: &model.GateVerdict{State: model.VerdictRed, BaseConflict: true, PR: 7, Head: whyHead, At: later}},
+			WhyWorkerRunning, later, []string{"r1", "PR #7", "conflicts with its base", whyHead}},
 		{"BR-12_gate_without_a_verdict", WhyInput{Task: whyOfTask(model.TaskGating)}, WhyGate, whyT0,
 			[]string{"first gate read"}},
 		{"BR-12_timer_names_the_next_fire_time", WhyInput{Task: whyOfTask(model.TaskRunning),
@@ -111,7 +126,9 @@ func TestWhyOf(t *testing.T) {
 					t.Errorf("sentence %q lacks %q", got.Sentence, w)
 				}
 			}
-			if strings.Contains(strings.TrimSuffix(got.Sentence, "."), ". ") || !strings.HasSuffix(got.Sentence, ".") {
+			// A host wait may add a second sentence on what starts the task.
+			hostWait := c.in.Waiting != nil && (c.in.Waiting.Kind == model.WaitHost || c.in.Waiting.Kind == model.WaitHostFull)
+			if !hostWait && strings.Contains(strings.TrimSuffix(got.Sentence, "."), ". ") || !strings.HasSuffix(got.Sentence, ".") {
 				t.Errorf("sentence %q is not one sentence ending in a period", got.Sentence)
 			}
 		})
@@ -125,6 +142,29 @@ func TestWhyOf(t *testing.T) {
 }
 
 // TestWhyOfMapsEveryWaitKind checks each queued-task wait kind lands on a reason code (SCENARIOS BR-12).
+// TestWhyOfSharedConflictReason: series, reserve and clash reds share the reason conflict (see SCENARIOS CF-7, EA-3).
+func TestWhyOfSharedConflictReason(t *testing.T) {
+	v := &model.GateVerdict{State: model.VerdictRed, Reason: model.ReasonConflict, PR: 7, Head: whyHead, At: whyT0,
+		Summary: "RED: the PR adds a series number the task did not reserve"}
+	for _, tc := range []struct {
+		name string
+		in   WhyInput
+		word string
+	}{
+		{"CF-7_a_gating_PR_red_for_a_series_number_does_not_conflict_with_its_base",
+			WhyInput{Task: whyOfTask(model.TaskGating), Verdict: v}, "re-gate"},
+		{"CF-7_a_worker_on_a_series_number_does_not_resolve_a_base_conflict", WhyInput{Task: whyOfTask(model.TaskRunning),
+			Runs: []model.Run{{ID: "r1", TaskID: "t1", State: model.RunWorking}}, Verdict: v}, "its worker drives it"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := WhyOf(tc.in).Sentence
+			if strings.Contains(got, "conflicts with its base") || !strings.Contains(got, tc.word) {
+				t.Errorf("sentence = %q, want %q and no conflict with the base", got, tc.word)
+			}
+		})
+	}
+}
+
 func TestWhyOfMapsEveryWaitKind(t *testing.T) {
 	for _, k := range model.AllWaitKinds {
 		t.Run("BR-12_"+string(k), func(t *testing.T) {

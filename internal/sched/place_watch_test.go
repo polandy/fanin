@@ -27,9 +27,31 @@ type fakeWatch struct {
 	seen   []string
 	starts []bookedStart
 	err    error
+	// choose is the answer of Choose; nil reads no load. asked are the hosts and picks of each question.
+	choose func(hosts []string) (LoadChoice, error)
+	asked  []chooseAsk
 }
 
-func (f *fakeWatch) Watch(_ context.Context, _ model.Task, _ config.Project, _ hostload.Class, at Placement) (Placement, error) {
+type chooseAsk struct {
+	Hosts   []string
+	Picking map[string][]hostload.Class
+	Class   hostload.Class
+}
+
+func (f *fakeWatch) Choose(_ context.Context, hosts []string, picking map[string][]hostload.Class, class hostload.Class) (LoadChoice, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, chooseAsk{Hosts: slices.Clone(hosts), Picking: picking, Class: class})
+	if f.choose == nil {
+		return LoadChoice{}, nil
+	}
+	return f.choose(hosts)
+}
+
+func (f *fakeWatch) Holds() bool { return false }
+
+func (f *fakeWatch) Watch(_ context.Context, _ model.Task, _ config.Project, _ hostload.Class, at Placement,
+	_ []hostload.Class) (Placement, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, at.Host)

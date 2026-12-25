@@ -121,7 +121,12 @@
     "salvage_ended",
     "go_carried",
     "go_ended",
-    "owner_note"
+    "green_discarded",
+    "timer_failed",
+    "autonomy_set",
+    "owner_note",
+    "verify_hold_started",
+    "host_idle"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -245,6 +250,11 @@
     "salvage_ended",
     "go_carried",
     "go_ended",
-    "owner_note"
+    "green_discarded",
+    "timer_failed",
+    "autonomy_set",
+    "owner_note",
+    "verify_hold_started",
+    "host_idle"
   ]
 }

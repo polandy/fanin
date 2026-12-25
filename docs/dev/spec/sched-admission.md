@@ -177,7 +177,8 @@ overlap. The rank reads only the loop's cache of each active PR's changed files 
 forge seam behind `PRs` lists them) posts them back, requested at most once per `OverlapRefresh` (1 min) per PR and
 never awaited. An entry that is missing, older than `OverlapFresh` (5 min) or failed ranks as without the rule; a
 failed read logs a warning once. A task's `after` waits bind whatever its priority, since only ready tasks
-are ranked. It skips a task that a picker holds and a task
+are ranked. An `ID@started` wait (CH-95) is met by the `run_started` transaction of `ID`, so the waiting task is ready in
+the next step; the level gives it no priority. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also lets an expedited fix-lane task
 (`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
 `hold_passed` once per task. Its merge passes a ci hold too (`merge_admitted`, MG-19); a merge or stop hold still holds it ([the rule](sched-merge.md)). A replacement of an expedited task inherits its `task_expedited` event in the supersede write, so it passes the ci hold too, through any chain of replacements (OA-103).
@@ -227,8 +228,18 @@ alone does not repeat the pick. `--fix-for <task|pr|hold>` records a suspect tes
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
 A task that neither its host, a hold nor a branch wait keeps back is then [placed](placement.md#the-seam): without a host
-in the answer the next ready task is tried in the same pass. The answer is asked again when the run is written. The load of
-the host holds no start yet: with `placement.load: observe` it is [recorded](placement.md#the-modes).
+in the answer (a needed label, the `host_check`, the health or the mirror, [allowed hosts](placement.md#the-allowed-hosts)) it
+waits as `host` or `host_full` and the next ready task is tried in the same pass. The answer is asked again when the run is
+written. The load of the host chooses among the allowed ones; with `placement.load: observe` what it would hold is
+[recorded](placement.md#the-modes), and with `enforce` a host that is full or without a reading
+[holds](placement.md#the-hold) the start in the same skip: wait kind `host_full`, no picker call, no run row, no stuck
+budget and no stalled-loop question. A start whose picker runs is charged on its host until its run is written.
+
+While the load can hold a start (`LoadWatch.Holds`), `dispatch` does not fill each project in turn but gives one start at
+a time to the project whose offer comes first (`dispatch_offer.go`): the fix lane, then rank `top`, then rank
+`normal`, each by longest waiting ([order of the waiters](placement.md#order-of-the-waiters)). The project's fill then
+tries its offered task first and keeps its pick order otherwise (`fillTurn`). A project that starts nothing in its turn
+is left out for the rest of the pass. With `off` and `observe` dispatch is unchanged.
 
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)
 

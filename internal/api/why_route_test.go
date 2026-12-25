@@ -20,6 +20,13 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// noTypedEvents is a store whose reads of one event type fail.
+type noTypedEvents struct{ *store.Store }
+
+func (noTypedEvents) TaskEventsOfType(context.Context, model.TaskID, model.EventType) ([]model.Event, error) {
+	return nil, errStore
+}
+
 // whyEnv serves the routes over a fresh store whose logs land in the returned sink.
 func whyEnv(t *testing.T) (*env, *syncBuf) {
 	t.Helper()
@@ -77,6 +84,46 @@ func TestWhyRoute(t *testing.T) {
 			t.Errorf("why = %+v, want %q naming %s", got, WhyTimer, due.Format(time.RFC3339))
 		}
 	})
+	t.Run("WD-41_a_failing_timer_is_named_whatever_holds_the_task", func(t *testing.T) {
+		e, _ := whyEnv(t)
+		whyTask(t, e, "w1", model.TaskRunning)
+		retry := t0.Add(time.Hour)
+		arm := func(ctx context.Context, tx *store.Tx, id string) error {
+			_, err := tx.ArmTimer(ctx, store.Timer{ID: id, Project: projAlpha, TaskID: "w1", Kind: whyTimerKind, DueAt: retry})
+			return err
+		}
+		failed := func(ctx context.Context, tx *store.Tx, id, cause string) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: "timer_failed", Project: projAlpha, TaskID: "w1", Detail: cause,
+				Attrs: model.Attrs{"timer": whyTimerKind, "timer_id": id}})
+			return err
+		}
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if err := failed(ctx, tx, "gone", "old cause"); err != nil {
+				return err
+			}
+			if err := failed(ctx, tx, "tm1", whyTimerKind+" timer failed: probe exploded"); err != nil {
+				return err
+			}
+			if err := arm(ctx, tx, "tm1"); err != nil {
+				return err
+			}
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "w1", Kind: model.QuestionStuck, Cause: model.StopOther,
+				Question: "why?", Options: []model.Option{{Label: "a"}, {Label: "b"}}})
+			return err
+		})
+		got, err := client.New(e.srv.URL, ownerToken, nil).Why(ctx, "w1")
+		if err != nil {
+			t.Fatalf("Why: %v", err)
+		}
+		for _, w := range []string{"owner's answer", whyTimerKind, "probe exploded", retry.Format(time.RFC3339)} {
+			if !strings.Contains(got.Sentence, w) {
+				t.Errorf("sentence %q lacks %q", got.Sentence, w)
+			}
+		}
+		if got.ReasonCode != string(WhyOwnerQuestion) || strings.Contains(got.Sentence, "old cause") {
+			t.Errorf("why = %+v, want %q without the timer that is gone", got, WhyOwnerQuestion)
+		}
+	})
 	t.Run("ST-7_unknown_task_is_404", func(t *testing.T) {
 		e, _ := whyEnv(t)
 		_, err := client.New(e.srv.URL, ownerToken, nil).Why(ctx, "nope")
@@ -89,6 +136,19 @@ func TestWhyRoute(t *testing.T) {
 		e, _ := whyEnv(t)
 		whyTask(t, e, "w1", model.TaskQueued)
 		_, err := serveSource(t, failingSource{Source: e.st}).Why(ctx, "w1")
+		var apiErr *client.Error
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusInternalServerError {
+			t.Errorf("err = %v, want a 500", err)
+		}
+	})
+	t.Run("WD-41_unreadable_timer_failures_are_500", func(t *testing.T) {
+		e, _ := whyEnv(t)
+		whyTask(t, e, "w1", model.TaskRunning)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: "w1", Kind: whyTimerKind, DueAt: t0.Add(time.Hour)})
+			return err
+		})
+		_, err := serveSource(t, noTypedEvents{e.st}).Why(ctx, "w1")
 		var apiErr *client.Error
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusInternalServerError {
 			t.Errorf("err = %v, want a 500", err)
@@ -276,6 +336,29 @@ func TestWhyRouteWaits(t *testing.T) {
 		return got
 	}
 
+	t.Run("LD-17_a_task_no_host_takes_is_told_per_host", func(t *testing.T) {
+		wait := model.Waiting{Short: "host A is full"}
+		e := newEnvConfig(t, func(c *Config) {
+			c.Queue = func() []model.ProjectQueue {
+				w := wait
+				return []model.ProjectQueue{{Project: projAlpha, Entries: []model.QueueEntry{{Task: model.Task{ID: "w0"}},
+					{Task: model.Task{ID: "w1"}, Wait: &w}}}}
+			}
+		})
+		whyTask(t, e, "w1", model.TaskQueued)
+		for _, c := range []struct {
+			kind model.WaitKind
+			text string
+		}{
+			{model.WaitHostFull, "waits: host A is full (6 of 6 workers)"},
+			{model.WaitHost, "waits: its worktree is on host A, which is unreachable. A started task never moves"},
+		} {
+			wait.Kind, wait.Text = c.kind, c.text
+			if got := why(t, e, "w1"); got.ReasonCode != string(WhyTimer) || got.Sentence != "task w1 "+c.text+"." {
+				t.Errorf("why = %+v, want %s: task w1 %s.", got, WhyTimer, c.text)
+			}
+		}
+	})
 	t.Run("WD-34_the_process_drain_is_named", func(t *testing.T) {
 		sw := drain.New()
 		e := newEnvConfig(t, func(c *Config) { c.Drain = sw })

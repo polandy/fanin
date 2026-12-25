@@ -75,6 +75,9 @@ func TestQL6GateLoosening(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := redAt(gate.CauseOwner, tc.reason, gate.GuardNeedsGo)
+				if tc.name == "ambiguous" {
+					want = checkableAt([]string{tc.file}, tc.reason, gate.GuardNeedsGo)
+				}
 				if diff := cmp.Diff(want, got); diff != "" {
 					t.Fatalf("verdict (-want +got):\n%s", diff)
 				}
@@ -94,7 +97,7 @@ func TestQL6GatePasses(t *testing.T) {
 		reads   bool
 	}{
 		{"tightening", guarded, onePatch(guardFile, "-max: 12\n+max: 10\n"), []string{guardFile}, true},
-		{"unguarded_file", guarded, onePatch(mainGo, "-a\n+b\n"), []string{mainGo}, false},
+		{"unguarded_file", guarded, onePatch(mainGo, "-a\n+b\n"), []string{mainGo}, true},
 		{"owner_go", func(t gate.Target) gate.Target { t = guarded(t); t.GuardGo = true; return t }, loose, []string{guardFile}, false},
 		{"no_guard_paths", func(t gate.Target) gate.Target { return t }, loose, []string{guardFile}, false},
 	}
@@ -211,20 +214,26 @@ func TestQL6GateSuppressions(t *testing.T) {
 			t.Fatalf("Read = %v, %v; want green", got, err)
 		}
 	})
-	red := func(name string, f *listForge, reasons ...string) {
+	holds := func(name string, f *listForge, want gate.Result) {
 		t.Run(name, func(t *testing.T) {
 			got, err := readList(f)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if diff := cmp.Diff(redAt(gate.CauseOwner, append(reasons, gate.GuardNeedsGo)...), got); diff != "" {
+			if diff := cmp.Diff(want, got); diff != "" {
 				t.Fatalf("verdict (-want +got):\n%s", diff)
 			}
 		})
 	}
+	red := func(name string, f *listForge, reason string) {
+		holds(name, f, redAt(gate.CauseOwner, reason, gate.GuardNeedsGo))
+	}
+	checkable := func(name string, f *listForge, reason string) {
+		holds(name, f, checkableAt([]string{listFile}, reason, gate.GuardNeedsGo))
+	}
 	red("a_growing_list_needs_the_owner", newListForge(bigList, moreList),
 		"guarded file "+listFile+`: baseline up: "a.ts" "r": count 3 -> 4`)
-	red("an_empty_file_is_ambiguous", newListForge(bigList, ""),
+	checkable("an_empty_file_is_ambiguous", newListForge(bigList, ""),
 		"guarded file "+listFile+": ambiguous change: suppression list at the head: not valid JSON: EOF")
 	fresh := newListForge("", lessList)
 	delete(fresh.at, mergeSHA)
@@ -233,7 +242,7 @@ func TestQL6GateSuppressions(t *testing.T) {
 	link := newListForge(bigList, lessList)
 	link.patches = []forge.FilePatch{{Path: listFile, Patch: "@@ -1 +0,0 @@\n-{}\n"},
 		{Path: listFile, Patch: "@@ -0,0 +1 @@\n+list.json\n", Irregular: true}}
-	red("a_list_replaced_by_a_symlink_is_ambiguous", link,
+	checkable("a_list_replaced_by_a_symlink_is_ambiguous", link,
 		"guarded file "+listFile+": ambiguous change: the suppression list is or was no regular file")
 	renamed, err := forge.SplitDiff("diff --git a/x.json b/" + listFile + "\nsimilarity index 100%\n" +
 		"rename from x.json\nrename to " + listFile + "\n")
@@ -248,7 +257,7 @@ func TestQL6GateSuppressions(t *testing.T) {
 	dir := newListForge(bigList, "")
 	delete(dir.at, headSHA)
 	dir.files = append(dir.files, "quality")
-	red("a_list_whose_directory_became_a_file_is_ambiguous", dir,
+	checkable("a_list_whose_directory_became_a_file_is_ambiguous", dir,
 		"guarded file "+listFile+": ambiguous change: quality above the suppression list is now a file or symlink")
 	hidden := newListForge(bigList, lessList)
 	hidden.patches = onePatch(mainGo, "+a\n")

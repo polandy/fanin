@@ -88,10 +88,30 @@ func (r *mergeRig) nudgedWith(run model.Run, n int) string {
 	return r.rt.sent(run.Worker.Agent)[n-1]
 }
 
-// redRound reports the PR and waits for the n-th nudge, which sends the run back to work.
+// reportEdited edits the PR body and reports the PR, so the gate reads it also on an unmoved head.
+func (r *mergeRig) reportEdited(run model.Run) {
+	r.t.Helper()
+	r.f.editBody()
+	r.report(run, donePR)
+}
+
+// redRound edits the PR body, reports the PR and waits for the n-th nudge, which sends the run back to work.
 func (r *mergeRig) redRound(run model.Run, n int) string {
 	r.t.Helper()
+	r.reportEdited(run)
+	return r.backAtWork(run, n)
+}
+
+// unmovedRound reports the unchanged PR and waits for the n-th nudge, which sends the run back to work.
+func (r *mergeRig) unmovedRound(run model.Run, n int) string {
+	r.t.Helper()
 	r.report(run, donePR)
+	return r.backAtWork(run, n)
+}
+
+// backAtWork waits for the n-th nudge of run and for run and its task to work again.
+func (r *mergeRig) backAtWork(run model.Run, n int) string {
+	r.t.Helper()
 	text := r.nudgedWith(run, n)
 	r.until(r.runIn(run.ID, model.RunWorking))
 	r.until(r.taskIn(run.TaskID, model.TaskRunning))
@@ -107,6 +127,7 @@ func (r *mergeRig) noMerge() {
 }
 
 func TestPRGreen(t *testing.T) {
+	parallel(t)
 	t.Run("GH-13_a_green_GitHub_PR_merges_without_the_owner", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()
@@ -262,6 +283,7 @@ func TestPRGreen(t *testing.T) {
 }
 
 func TestPRPushed(t *testing.T) {
+	parallel(t)
 	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
 
 	t.Run("GH-16_a_pushed_report_is_nudged_once_and_a_following_done_pr_gates", func(t *testing.T) {
@@ -370,6 +392,7 @@ func (r *mergeRig) untilHeadRetry(n int) {
 }
 
 func TestPRHead(t *testing.T) {
+	parallel(t)
 	onBase := greenPR()
 	onBase.HeadBranch = baseMain
 	cases := []struct {
@@ -518,6 +541,7 @@ func (f *fakeReviewText) ReviewText(context.Context, config.Project, int) (strin
 }
 
 func TestPRRedReviewText(t *testing.T) {
+	parallel(t)
 	const body = "## PR quality review - internal/x.go:3 lacks a test."
 	t.Run("GH-10_the_review_nudge_carries_the_review_text_without_a_doubled_not_ready", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), reviewRedPR())
@@ -541,6 +565,7 @@ func TestPRRedReviewText(t *testing.T) {
 }
 
 func TestPRReviewNudgeOnce(t *testing.T) {
+	parallel(t)
 	// see SCENARIOS GH-10
 	t.Run("GH-10_a_review_already_nudged_on_the_same_head_is_not_sent_again_nor_counted", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), headed(reviewRedPR(), "head1"))
@@ -581,6 +606,7 @@ func TestPRReviewNudgeOnce(t *testing.T) {
 }
 
 func TestPRPausedReviewBlockers(t *testing.T) {
+	parallel(t)
 	long := "## PR quality review\n### Blockers\n" + strings.Repeat("blocker ", 400) + "\n\nMerge readiness: Not ready"
 	for _, tc := range []struct {
 		name string
@@ -618,6 +644,7 @@ func TestPRPausedReviewBlockers(t *testing.T) {
 }
 
 func TestPRRedFailLog(t *testing.T) {
+	parallel(t)
 	const failed = "--- FAIL: TestX"
 	t.Run("GH-9_the_fix_nudge_carries_the_failed_step_log", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
@@ -646,6 +673,7 @@ func TestPRRedFailLog(t *testing.T) {
 
 // see SCENARIOS GH-21
 func TestPRRedSuspectFeed(t *testing.T) {
+	parallel(t)
 	const shared = "ex.com/p.TestShared"
 	const log = "test\tRun tests\t2026-12-01T10:00:00Z --- FAIL: TestShared (0.01s)\n" +
 		"test\tRun tests\t2026-12-01T10:00:00Z FAIL\tex.com/p\t0.1s\n"
@@ -689,6 +717,7 @@ func TestPRRedSuspectFeed(t *testing.T) {
 
 // see SCENARIOS GH-17
 func TestPRRedCombined(t *testing.T) {
+	parallel(t)
 	const body, failed = "## PR quality review - internal/x.go:3 lacks a test.", "--- FAIL: TestX"
 	ciAndReview := func() forge.PR {
 		pr := reviewRedPR()
@@ -733,6 +762,7 @@ func TestPRRedCombined(t *testing.T) {
 }
 
 func TestPRRed(t *testing.T) {
+	parallel(t)
 	t.Run("GH-9_OC-8_red_CI_fix_nudges_then_a_fresh_run_then_paused", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		r.start()
@@ -749,7 +779,7 @@ func TestPRRed(t *testing.T) {
 			if got := r.run(run.ID).Budget.FixRounds; got != testBudgets.FixRoundsPerRun {
 				t.Errorf("run %d fix rounds = %d, want %d", n, got, testBudgets.FixRoundsPerRun)
 			}
-			r.report(run, donePR)
+			r.reportEdited(run)
 			if n == 3 {
 				break
 			}
@@ -909,6 +939,7 @@ func TestPRRed(t *testing.T) {
 }
 
 func TestPREnds(t *testing.T) {
+	parallel(t)
 	cases := []struct {
 		name  string
 		res   model.Result
@@ -1010,6 +1041,7 @@ func TestPREnds(t *testing.T) {
 }
 
 func TestPRFaults(t *testing.T) {
+	parallel(t)
 	t.Run("FP-6_an_unwritable_gating_state_is_retried_never_gated", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()
@@ -1045,6 +1077,7 @@ func TestPRFaults(t *testing.T) {
 }
 
 func TestPRWriteFaults(t *testing.T) {
+	parallel(t)
 	manual := mergeConfig()
 	manual.Projects[0].OCMerge = config.OCMergeManual
 	cases := []struct {
@@ -1086,6 +1119,7 @@ func TestPRWriteFaults(t *testing.T) {
 const oldBranch = "feat/old"
 
 func TestPRContinuedHead(t *testing.T) {
+	parallel(t)
 	cases := []struct {
 		name   string
 		branch string
@@ -1141,6 +1175,7 @@ func (r *mergeRig) repolled() {
 }
 
 func TestPRFromNewBranchIsAdopted(t *testing.T) {
+	parallel(t)
 	t.Run("GH-31_a_PR_from_another_branch_than_the_run_branch_is_gated_and_its_branch_adopted", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), greenPR())
 		r.start()
@@ -1196,6 +1231,7 @@ func lintFindingsLog(n int) string {
 }
 
 func TestPRRedLintFindings(t *testing.T) {
+	parallel(t)
 	t.Run("GH-71_a_red_lint_check_hands_its_findings_and_the_instruction_to_the_worker", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		r.failLog = &fakeFailLog{log: lintFindingsLog(3)}
@@ -1237,6 +1273,7 @@ func TestPRRedLintFindings(t *testing.T) {
 }
 
 func TestPRForeignBranchIsAdoptedOrRefused(t *testing.T) {
+	parallel(t)
 	foreign := func(t *testing.T) (*mergeRig, model.OwnerQuestion) {
 		r := prRig(t, mergeConfig(), greenPR())
 		r.withOwner()

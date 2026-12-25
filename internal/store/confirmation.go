@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -15,7 +16,8 @@ import (
 var ErrNotPending = errors.New("store: confirmation is not pending")
 
 // confirmationCols is the column list confirmations are read with; scanConfirmation reads it.
-const confirmationCols = `id, action, task_id, requested_at, expires_at, status, reason, replacement, cascade, closed_reason`
+const confirmationCols = `id, action, task_id, requested_at, expires_at, status, reason, replacement, cascade, closed_reason,
+	requested_by, approves_now, reminded_at, dismissed_at`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -24,13 +26,16 @@ func scanConfirmation(r rowScanner) (model.Confirmation, error) {
 		c                   model.Confirmation
 		id, req, exp, casc  int64
 		action, task, state string
+		reminded, dismissed sql.NullInt64
 	)
-	if err := r.Scan(&id, &action, &task, &req, &exp, &state, &c.Reason, &c.Replacement, &casc, &c.ClosedReason); err != nil {
+	if err := r.Scan(&id, &action, &task, &req, &exp, &state, &c.Reason, &c.Replacement, &casc, &c.ClosedReason,
+		&c.RequestedBy, &c.ApprovesNow, &reminded, &dismissed); err != nil {
 		return model.Confirmation{}, err
 	}
 	c.ID = model.ConfirmationPrefix + strconv.FormatInt(id, 10)
 	c.Action, c.Task, c.Status = model.ConfirmAction(action), model.TaskID(task), model.ConfirmStatus(state)
 	c.RequestedAt, c.ExpiresAt, c.Cascade = fromDB(req), fromDB(exp), casc != 0
+	c.RemindedAt, c.DismissedAt = fromDB(reminded.Int64), fromDB(dismissed.Int64)
 	return c, nil
 }
 
@@ -44,7 +49,8 @@ func confirmationRow(id string) (int64, error) {
 }
 
 // AddConfirmation stores c as pending until its expiry, now plus ConfirmationTTL, and appends
-// confirmation_requested on its task. The same request while one is pending returns that one (SCENARIOS OA-68).
+// confirmation_requested on its task. The same request while one is pending returns that one unchanged, with
+// Created false (SCENARIOS OA-68, UT-1). An empty origin is stored as api.
 func (t *Tx) AddConfirmation(ctx context.Context, c model.Confirmation) (model.Confirmation, error) {
 	if c.Action != model.ConfirmGo && c.Action != model.ConfirmCancel {
 		return model.Confirmation{}, fmt.Errorf("%w: confirmation action %q; use go or cancel", ErrInvalid, c.Action)
@@ -62,10 +68,13 @@ func (t *Tx) AddConfirmation(ctx context.Context, c model.Confirmation) (model.C
 	if err != nil {
 		return model.Confirmation{}, err
 	}
+	if c.RequestedBy == "" {
+		c.RequestedBy = model.ConfirmOriginAPI
+	}
 	expires := t.now.Add(model.ConfirmationTTL)
 	res, err := t.tx.ExecContext(ctx, `INSERT INTO confirmations (action, task_id, requested_at, expires_at, status, reason,
-		replacement, cascade) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`, string(c.Action), string(c.Task), toDB(t.now),
-		toDB(expires), c.Reason, string(c.Replacement), c.Cascade)
+		replacement, cascade, requested_by, approves_now) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`, string(c.Action), string(c.Task), toDB(t.now),
+		toDB(expires), c.Reason, string(c.Replacement), c.Cascade, string(c.RequestedBy), c.ApprovesNow)
 	if err != nil {
 		return model.Confirmation{}, fmt.Errorf("store: add a confirmation for %s: %w", c.Task, err)
 	}
@@ -74,8 +83,11 @@ func (t *Tx) AddConfirmation(ctx context.Context, c model.Confirmation) (model.C
 		return model.Confirmation{}, fmt.Errorf("store: add a confirmation for %s: %w", c.Task, err)
 	}
 	c.ID, c.RequestedAt, c.ExpiresAt, c.Status = model.ConfirmationPrefix+strconv.FormatInt(n, 10), t.now, expires, model.ConfirmPending
+	c.Created, c.RemindedAt, c.DismissedAt = true, time.Time{}, time.Time{}
 	if _, err := t.AppendEvent(ctx, model.Event{Type: model.EventConfirmationRequested, Project: task.Project,
-		TaskID: c.Task, Detail: fmt.Sprintf("%s %s: %s, until %s", c.ID, c.Action, c.Task, expires.UTC().Format("15:04:05"))}); err != nil {
+		TaskID: c.Task, Detail: fmt.Sprintf("%s %s: %s, until %s", c.ID, c.Action, c.Task, expires.UTC().Format("15:04:05")),
+		Attrs: model.Attrs{model.AttrOrigin: string(c.RequestedBy),
+			model.AttrApprovesNow: strconv.FormatBool(c.ApprovesNow)}}); err != nil {
 		return model.Confirmation{}, err
 	}
 	return c, nil

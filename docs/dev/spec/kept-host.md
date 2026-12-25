@@ -1,22 +1,23 @@
 # Kept host spec: the host of a task
 
-Status: the kept host is built; a new task's host is chosen by [the spread](placement.md#the-spread), not yet by load. The concept is
+Status: the kept host is built; a new task's host is [chosen](placement.md#the-choice) among the allowed ones. The concept is
 [load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-load-placement.md).
 
 The host a task runs on is a property of the task, `tasks.host`, not of its project. "The project's host" below is its
 home, the first host of its list ([placement](placement.md#hosts-of-a-project)): every task without a kept host starts
-there when the list has one host, and on the host the spread chooses when it has several.
+there when the list has one host, and on the [chosen](placement.md#the-choice) one when it has several.
 
 ## The kept host
 
 - `tasks.host` is the host's name, `local` included; empty means only "not chosen yet". `runs.host` says where one run
-  ran and is empty for a local run, as before.
+  ran, from the run's creation on, and is empty for a local run. It outlives `tasks.host`, so the reaper finds the run's
+  directory and terminal with it.
 - The transaction that creates a run writes it (`Tx.PlaceTask`) when it is empty. Every later run keeps it: a
   handover, a fix round, a resume. A changed `host` of the project moves only tasks without a kept host.
 - **A running task never moves.** While an open `worktree` row of the task exists, a write of another host fails with
   `store.ErrHostKept`.
-- A task that continues a branch takes the host of the open worktree that has the branch (`Store.BranchHost`), else the
-  project's host.
+- A task that continues a branch takes the host of the open worktree that has the branch (`Store.BranchHost`), if the
+  project still lists that host. Else it is free like any new task.
 - The host is released, set to empty, in the transaction that releases the task's last open `worktree` and
   `local_branch` row. The reaper removes the local branch after the worktree, on the same host, so releasing at
   the worktree alone would send that removal to another host. A failed removal keeps both the row and the host.
@@ -42,7 +43,7 @@ Three groups read the project's own host:
   their worktrees, the verify run and its worktree (VF-61), picker, plan and triage checkouts, the pre-go check, scope and clash reads and the wip branches. They
   stay in the mirror of the project's host, so a review worktree is removed from the repository it was made in.
 - What is about the project: config validation, doctor, tunnels at start, capacity.
-- What is about a run that exists: it reads `runs.host`.
+- What is about a run that exists: it reads `runs.host`, its run directory and terminal included.
 
 ## A path names no host
 

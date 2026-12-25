@@ -102,7 +102,8 @@ func checkMergeDeps(d Deps) error {
 
 // startMerge begins the merge of a gating task's PR (mergePR); a task already merging, or no Merger, merges nothing,
 // and a standing block asks the owner instead (SCENARIOS MG-41). regate, or a newest result that is no done_pr of
-// that PR, reads the gate again under the lock (SCENARIOS MG-40).
+// that PR, reads the gate again under the lock (SCENARIOS MG-40). Only the task with the merge turn begins; any other
+// waits in line (SCENARIOS MG-44).
 func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
 	if s.d.Merger == nil {
 		return nil
@@ -143,8 +144,17 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 	if !ok {
 		return s.noMergePR(ctx, p, id, runs)
 	}
+	decided := !regate
 	regate = regate || !holdsPR(run) || run.Result.PR != pr
-	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate})
+	j := mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate, decided: decided}
+	if mine, err := s.takeTurn(ctx, j); err != nil || !mine {
+		return err
+	}
+	if err := s.beginMerge(ctx, j); err != nil {
+		s.host.heldMerges()[id] = j // advanceTurns starts it again
+		return err
+	}
+	return nil
 }
 
 // beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease
@@ -171,22 +181,9 @@ func (s *MergeQueue) beginMerge(ctx context.Context, j mergeJob) error {
 	}
 	log := s.logFor(j.p.Name, id, j.run.ID)
 	s.host.goCounted(actx, log, func(ctx context.Context) {
-		end := s.mergeOnce(ctx, j)
+		end := s.host.withRedLog(ctx, j, s.mergeOnce(ctx, j))
 		s.host.post(ctx, func(ctx context.Context) { s.mergeEnded(ctx, j, end) })
 	})
-	return nil
-}
-
-// retryHeld starts again every merge of project a hold paused, with a re-gate (SCENARIOS MG-4, MG-8).
-func (s *MergeQueue) retryHeld(ctx context.Context, project string) error {
-	for id, j := range s.host.heldMerges() {
-		if j.p.Name != project {
-			continue
-		}
-		if err := s.startMerge(ctx, j.p, id, true); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -247,7 +244,10 @@ func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) m
 	if end, held := s.mergeHeld(ctx, j, through); held {
 		return end
 	}
-	head := cmp.Or(j.goHead, j.readyHead)
+	if j.outdated {
+		return mergeEnd{outdated: true}
+	}
+	head := cmp.Or(j.goHead, j.approvedHead)
 	if regate {
 		end, green, stop := s.regate(ctx, j)
 		if stop {
@@ -318,7 +318,9 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		err = end.err
 	case end.held:
 		s.host.heldMerges()[j.run.TaskID] = j
-		err = s.heldStill(ctx, j)
+		if err = s.parkTurn(ctx, j.run.TaskID); err == nil {
+			err = s.heldStill(ctx, j)
+		}
 	case end.blocked:
 		// It asks the owner, or merges again when a newer report ended the block.
 		err = s.startMerge(ctx, j.p, j.run.TaskID, true)
@@ -340,8 +342,9 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		s.goAgain[j.run.TaskID] = true
 		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.pending:
-		s.goAgain[j.run.TaskID] = true
-		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
+		err = s.gateAnew(ctx, j, end.limited)
+	case end.outdated:
+		err = s.decideAnew(ctx, j)
 	case end.draft:
 		err = s.host.draftEnd(ctx, j)
 	case end.sync != nil:

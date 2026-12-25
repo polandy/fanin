@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -36,13 +37,20 @@ type fakeRuntime struct {
 	block bool
 	hold  chan struct{}
 	feeds map[string]chan runtime.RunEvent
+	// inFlight counts the events and feed ends a test handed over (feedEvent, closeFeed) that the loop has not
+	// applied yet; applied is the scheduler's count of applied ones, nil outside a harness; ended marks relayed ends.
+	inFlight atomic.Int64
+	applied  atomic.Pointer[atomic.Int64]
+	ended    map[string]bool
+	// nudge, set by the harness, fires at each loop wait and at each event that leaves flight.
+	nudge *broadcast
 	// startSig gets one token per Start call, so a test can wait for a spawn the loop does not wake for.
 	startSig chan struct{}
 }
 
 func newFakeRuntime() *fakeRuntime {
 	return &fakeRuntime{startSig: make(chan struct{}, 64), feeds: map[string]chan runtime.RunEvent{}, prompts: map[string][]string{},
-		presses: map[string][]string{}, typed: map[string][]string{}, blocked: map[string]bool{}}
+		presses: map[string][]string{}, typed: map[string][]string{}, blocked: map[string]bool{}, ended: map[string]bool{}}
 }
 
 func (f *fakeRuntime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.RunHandle, error) {
@@ -157,28 +165,71 @@ func (f *fakeRuntime) Observe(ctx context.Context, h runtime.RunHandle) (<-chan 
 	in := f.feed(h.Agent)
 	out := make(chan runtime.RunEvent)
 	go func() {
-		defer close(out)
 		for {
 			select {
 			case ev, ok := <-in:
 				if !ok {
+					f.mu.Lock()
+					first := !f.ended[h.Agent]
+					f.ended[h.Agent] = true
+					f.mu.Unlock()
+					before := f.appliedNow()
+					close(out)
+					if first {
+						f.landed(ctx, before)
+					}
 					return
 				}
 				if ctx.Err() != nil { // the select may take ev after a stop; it belongs to the next observer
 					go func() { in <- ev }()
+					close(out)
 					return
 				}
+				before := f.appliedNow()
 				select {
 				case out <- ev:
+					f.landed(ctx, before)
 				case <-ctx.Done():
+					f.landed(ctx, before)
+					close(out)
 					return
 				}
 			case <-ctx.Done():
+				close(out)
 				return
 			}
 		}
 	}()
 	return out, nil
+}
+
+// appliedNow is the scheduler's count of applied runtime events, zero outside a harness.
+func (f *fakeRuntime) appliedNow() int64 {
+	if a := f.applied.Load(); a != nil {
+		return a.Load()
+	}
+	return 0
+}
+
+// landed waits until the loop applied one more runtime event than before or ctx ended, then counts one handed-over
+// event or end as no longer in flight.
+func (f *fakeRuntime) landed(ctx context.Context, before int64) {
+	a := f.applied.Load()
+	if a == nil {
+		return
+	}
+	for {
+		at := f.nudge.wait() // before the look: the loop counts an applied event before its next wait
+		if a.Load() > before || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-at:
+		case <-ctx.Done():
+		}
+	}
+	f.inFlight.Add(-1)
+	f.nudge.post()
 }
 
 func (f *fakeRuntime) feed(agent string) chan runtime.RunEvent {
@@ -277,6 +328,13 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+// size is the total written.
+func (b *syncBuffer) size() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Len()
 }
 
 // since returns what was written after the first n bytes, and the total written.

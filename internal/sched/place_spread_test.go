@@ -79,6 +79,7 @@ func bothUp() map[string]model.HostState {
 // TestLD12TwoTasksOfOneProjectRunOnTwoHosts covers SCENARIOS LD-12: the new tasks of a project with several hosts
 // are spread over them, and each run lives on the host its task got.
 func TestLD12TwoTasksOfOneProjectRunOnTwoHosts(t *testing.T) {
+	parallel(t)
 	t.Run("LD-12_two_tasks_start_on_two_hosts_and_the_third_on_the_first_again", func(t *testing.T) {
 		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
 		h.start()
@@ -154,6 +155,7 @@ func TestLD12TwoTasksOfOneProjectRunOnTwoHosts(t *testing.T) {
 
 // TestLD12OneHostDownNeverStopsTheProject covers SCENARIOS LD-12.
 func TestLD12OneHostDownNeverStopsTheProject(t *testing.T) {
+	parallel(t)
 	for name, states := range map[string]map[string]model.HostState{
 		"is_down":    {hostFar: model.HostUnreachable, hostNext: model.HostUp},
 		"not_probed": {hostNext: model.HostUp},
@@ -176,6 +178,7 @@ func TestLD12OneHostDownNeverStopsTheProject(t *testing.T) {
 
 // TestLD17NoHostUpHoldsTheProject covers SCENARIOS LD-17: only when none of its hosts is up does a project wait.
 func TestLD17NoHostUpHoldsTheProject(t *testing.T) {
+	parallel(t)
 	t.Run("LD-17_the_task_waits_with_a_reason_per_host_and_starts_once_one_is_up", func(t *testing.T) {
 		h := spreadHarness(t, []string{hostFar, hostNext},
 			map[string]model.HostState{hostFar: model.HostUnreachable, hostNext: model.HostTunnelDown})
@@ -262,10 +265,16 @@ func TestLD12TheTempSweepListsEveryListedHost(t *testing.T) {
 // placeOf asks the scheduler's placement for a start of task on the loop.
 func (h *harness) placeOf(task model.Task) (Placement, error) {
 	h.t.Helper()
+	return h.placeAs(task, hostload.ClassOrdinary)
+}
+
+// placeAs is placeOf for a start of class.
+func (h *harness) placeAs(task model.Task, class hostload.Class) (Placement, error) {
+	h.t.Helper()
 	var at Placement
 	var err error
 	h.onLoop(func(ctx context.Context) {
-		at, err = h.s.d.Placer.Place(ctx, task, h.alpha(), hostload.ClassOrdinary)
+		at, err = h.s.d.Placer.Place(ctx, task, h.alpha(), class)
 	})
 	return at, err
 }
@@ -323,6 +332,7 @@ func TestLD13TheSpreadWeighsTheWorkersByTheCores(t *testing.T) {
 
 // TestLD13TheAnswerNamesEveryHost covers SCENARIOS LD-13: what the spread answers and why it left a host out.
 func TestLD13TheAnswerNamesEveryHost(t *testing.T) {
+	parallel(t)
 	free := model.Task{ID: "n1", Project: projAlpha, Title: "new"}
 	t.Run("LD-13_a_host_with_more_workers_is_not_the_best", func(t *testing.T) {
 		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
@@ -378,7 +388,7 @@ func TestLD13TheAnswerNamesEveryHost(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := Placement{Host: config.HostLocal, Candidates: []Candidate{
-			{Host: hostFar, Reason: PlaceReason{Kind: PlaceNotUp, Text: "host far tunnel_down"}},
+			{Host: hostFar, Reason: PlaceReason{Kind: PlaceNotUp, Text: "host far tunnel_down", State: model.HostTunnelDown}},
 			{Host: hostNext, Reason: PlaceReason{Kind: PlaceNoMirror, Text: "host next: " + errNoMirror.Error()}},
 			{Host: config.HostLocal}}}
 		if diff := cmp.Diff(want, got); diff != "" {
@@ -438,7 +448,7 @@ func TestLD17NoHostAllowedKeepsTheTaskQueued(t *testing.T) {
 	if got := h.task("a1"); got.Host != "" || got.State != model.TaskQueued || len(h.runs("a1")) != 0 {
 		t.Fatalf("a1 = %s on %q with %d runs, want queued without a host or a run", got.State, got.Host, len(h.runs("a1")))
 	}
-	var down map[model.TaskID]string
+	var down map[model.TaskID]model.HostWait
 	var err error
 	h.onLoop(func(ctx context.Context) {
 		_, down, err = h.s.readyInput(ctx, h.alpha(), []model.Task{h.task("a1")})
@@ -446,9 +456,10 @@ func TestLD17NoHostAllowedKeepsTheTaskQueued(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "host far: " + errNoMirror.Error() + "; host next: " + errNoMirror.Error()
+	want := model.HostWait{Short: "host far: " + errNoMirror.Error() + "; host next: " + errNoMirror.Error(),
+		Text: "waits: host far: " + errNoMirror.Error() + ", host next: " + errNoMirror.Error()}
 	if down["a1"] != want {
-		t.Errorf("why a1 waits = %q, want %q", down["a1"], want)
+		t.Errorf("why a1 waits = %+v, want %+v", down["a1"], want)
 	}
 	h.far.mu.Lock()
 	missing[hostFar] = false
@@ -506,6 +517,7 @@ func TestLD13AQuotaFallbackToOpencodeStaysOnTheControlHost(t *testing.T) {
 
 // TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp covers SCENARIOS LD-12 and LD-17.
 func TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name   string
 		states map[string]model.HostState
@@ -535,7 +547,7 @@ func TestLD17ATaskNoHostTakesSpendsNoPicker(t *testing.T) {
 	h.hostMirror = func(config.Project, string) error { return errNoMirror }
 	h.start()
 	h.addTask(pickTask("a1"))
-	h.until(func() bool { return len(h.hostWaits("a1")) > 0 })
+	h.until(func() bool { return len(h.waitsOf("a1", model.WaitHostFull)) > 0 })
 	h.quiet()
 	if got := h.pk.calls(); got != 0 || len(h.runs("a1")) != 0 {
 		t.Errorf("%d picker calls and %d runs, want none while no host takes the task", got, len(h.runs("a1")))

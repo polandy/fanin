@@ -18,8 +18,8 @@ const (
 	AutoRefusedDetail = "auto-refused %s: question %s %s"
 	// AutoAnswerReason is the reason the command of an auto answer records, with the question ID.
 	AutoAnswerReason = "fanin answered question "
-	// AutoAnswerLimit is how many questions of one task fanin answers; the next one waits for the owner.
-	AutoAnswerLimit = 2
+	// limitWhy ends the auto_refused detail of a limit that was hit.
+	limitWhy = "hit the limit %s"
 )
 
 // ErrAutoRefused is an auto answer fanin must not give: the question is not a routine one, so it stays open.
@@ -32,10 +32,10 @@ var HighImpactLabels = []string{"release", "high-impact", "secrets", "deletion",
 var autoStates = []model.TaskState{model.TaskPaused, model.TaskNeedsOwner}
 
 // AutoAnswer answers the open question id with its recommended option when the class table (Classify) makes it
-// routine and fanin answered fewer than AutoAnswerLimit questions of the task; any other question is
-// ErrAutoRefused, stays open and is recorded as auto_refused with its class. Only a stuck question has a command
-// fanin runs (see SCENARIOS OA-23..OA-25, AU-2, AU-4).
-func (s *Service) AutoAnswer(ctx context.Context, id string) error {
+// routine and no limit on self-help is hit, the task's limits being l; any other question is ErrAutoRefused, stays
+// open and is recorded once as auto_refused with its class. Only a stuck question has a command fanin runs (see
+// SCENARIOS OA-23..OA-25, AU-2, AU-4, AU-7 to AU-10).
+func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits) error {
 	s.answering.Lock()
 	defer s.answering.Unlock()
 	q, err := s.store.Question(ctx, id)
@@ -49,8 +49,8 @@ func (s *Service) AutoAnswer(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 	}
-	facts, err := s.store.DecisionFacts(ctx, q.TaskID)
-	if err != nil {
+	// Fail closed: nothing is answered while the project's settings do not read (SCENARIOS AU-25).
+	if _, _, err := s.Autonomy(ctx, task.Project); err != nil {
 		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 	}
 	var guard []string
@@ -58,8 +58,19 @@ func (s *Service) AutoAnswer(ctx context.Context, id string) error {
 		guard = s.guardPaths(task.Project)
 	}
 	c := Classify(q, task, ClassProject{GuardPaths: guard})
-	if why := autoRefusal(q, c, facts.AutoAnswers); why != "" {
-		if err := s.recordRefusal(ctx, q, task.Project, c.Class, why); err != nil {
+	why := autoRefusal(q, c)
+	var hit limitRefusal
+	if why == "" {
+		done, err := countSelfHelp(ctx, s.store, q.TaskID, c.Class, q.Cause)
+		if err != nil {
+			return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
+		}
+		if hit = limitHit(l, done, c.Class, q.Cause, recommended(q)); hit.limit != "" {
+			why = fmt.Sprintf(limitWhy, hit.limit)
+		}
+	}
+	if why != "" {
+		if err := s.recordRefusal(ctx, q, task.Project, c.Class, why, hit); err != nil {
 			return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 		}
 		return fmt.Errorf("%w: question %q of task %q %s; the owner answers it", ErrAutoRefused, id, q.TaskID, why)
@@ -71,8 +82,8 @@ func (s *Service) AutoAnswer(ctx context.Context, id string) error {
 	return nil
 }
 
-// autoRefusal says why fanin must not answer q of class c, whose task has had done auto answers; empty means it may.
-func autoRefusal(q model.OwnerQuestion, c Classification, done int) string {
+// autoRefusal says why fanin must not answer q of class c, whatever it did before; empty means it may.
+func autoRefusal(q model.OwnerQuestion, c Classification) string {
 	switch {
 	case !c.Routine:
 		return fmt.Sprintf("is of the owner-only class %s", c.Class)
@@ -80,19 +91,37 @@ func autoRefusal(q model.OwnerQuestion, c Classification, done int) string {
 		return fmt.Sprintf("is of class %s, which does not pick %q", c.Class, recommended(q))
 	case q.Kind != model.QuestionStuck:
 		return fmt.Sprintf("is a %s question, for which fanin runs no command", q.Kind)
-	case done >= AutoAnswerLimit:
-		return fmt.Sprintf("is on a task fanin already answered %d times", done)
 	}
 	return ""
 }
 
-// recordRefusal appends auto_refused for q, naming its class.
+// recordRefusal appends auto_refused for q unless it has one; a limit that was hit is added to the question's text
+// and noted.
 func (s *Service) recordRefusal(ctx context.Context, q model.OwnerQuestion, project string, class model.StopClass,
-	why string) error {
-	return s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	why string, hit limitRefusal) error {
+	if done, err := Refused(ctx, s.store, q.TaskID, q.ID); err != nil || done {
+		return err
+	}
+	attrs := model.Attrs{model.AttrClass: string(class), model.AttrQuestion: q.ID}
+	if hit.limit != "" {
+		attrs[model.AttrLimit] = string(hit.limit)
+		q.Question = fmt.Sprintf(limitedQuestion, q.Question, hit.text)
+	}
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if hit.limit != "" {
+			if err := tx.SetQuestionText(ctx, q.ID, q.Question); err != nil {
+				return err
+			}
+		}
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventAutoRefused, Project: project, TaskID: q.TaskID,
-			RunID: q.RunID, Detail: fmt.Sprintf(AutoRefusedDetail, q.TaskID, q.ID, why),
-			Attrs: model.Attrs{model.AttrClass: string(class)}})
+			RunID: q.RunID, Detail: fmt.Sprintf(AutoRefusedDetail, q.TaskID, q.ID, why), Attrs: attrs})
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	if hit.limit != "" && s.notifier != nil {
+		s.pushNote(ctx, project, q.ID, q, s.notifier.NotifyLimit)
+	}
+	return nil
 }

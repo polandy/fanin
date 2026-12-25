@@ -409,8 +409,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `migrations/(\d{4})_`), and a running task that calls `fanin_reserve`.
 - Then: fanind fetches `origin/<base>`, lists it, and records for the task the lowest number of the series above
   the base's highest that no task holds: max(base, reserved) + 1, or a number a canceled task gave back. The answer
-  is zero-padded to the widest number of the series on the base (4 when it has none). A second call reserves a
-  further number. `reserve_numbers` is live and off by default.
+  is zero-padded to the widest number of the series on the base (4 when it has none). A second call answers the
+  held number (CH-102). `reserve_numbers` is live and off by default.
 - Source: owner task fanin-896. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
   `internal/config/reserve_numbers_test.go`, `cmd/fanind/clash_test.go`. Mark: CHANGES (new).
 
@@ -813,4 +813,78 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: `config validate` refuses it without `serial: true` and with `max_parallel` below 2, naming the key, the value
   and the fix. A valid one loads, and `project_info.serial_parallel` reports `optimistic`.
 - Source: owner decision 2026-12-24 (hotfix order). Test: `internal/config/serial_test.go`, `cmd/fanind/projectinfo_test.go`.
+  Mark: CHANGES (new).
+
+**CH-95**
+- Given: task B with `after: ["A@started"]` and a queued A.
+- Then: B stays queued with the text `after A (waits for its start)` (kind `predecessor`, planned), and starts in
+  the step after A's `run_started` when a place is free. The start of A drops the wait and logs `task_released` on B. A
+  task named twice waits at the strongest level; a circle is still shown as one.
+- Source: owner task fanin-1705. Test: 
+  `internal/sched/after_started_test.go`, `internal/store/task_after_test.go`, `internal/model/after_level_test.go`. Mark: CHANGES (new).
+
+**CH-96**
+- Given: B waits `A@started` and A has not started: it is in the backlog or paused before its first run, or it is canceled.
+- Then: B waits while A is in the backlog or paused. A cancel of A without a replacement drops the wait as at the merged
+  level (OA-22). With a replacement the wait moves to it and keeps its level; a replacement that has started meets it.
+- Source: owner task fanin-1705. Test: 
+  `internal/owner/cancel_started_test.go`, `internal/store/task_after_test.go`, `internal/sched/after_started_test.go`. Mark: CHANGES (new).
+
+**CH-97**
+- Given: B waited `A@started`, A started, then failed or went back to `queued`.
+- Then: B is still free and has no stuck question about A. A new `A@started` wait on such an A is met at once.
+- Source: owner task fanin-1705. Test: 
+  `internal/store/task_after_test.go`, `internal/intake/after_started_test.go`, `internal/owner/cancel_started_test.go`. Mark: CHANGES (new).
+
+**CH-98**
+- Given: B waits `A@started` and C at the merged level.
+- Then: once A has started, B waits for C's merge only.
+- Source: owner task fanin-1705. Test: 
+  `internal/sched/after_started_test.go`, `internal/store/task_after_test.go`. Mark: CHANGES (new).
+
+**CH-99**
+- Given: an after entry `A@begun` or `A@started` on add or edit.
+- Then: `A@begun` is a 400 naming the entry and the levels `started`, `merged` and `verified`. `A@started` is stored in
+  `after_ids`; an edit to it is an edit of `after` and the edit history keeps the level before.
+- Source: owner task fanin-1705. Test: 
+  `internal/model/after_level_test.go`, `internal/api/task_routes_test.go`, `internal/intake/after_started_test.go`. Mark: CHANGES (new).
+
+**CH-100**
+- Given: a chain file line that ends in one or more `|after=<entry>` segments.
+- Then: the task waits for these entries at their levels, not for the line before. An empty or unknown entry is a usage
+  error naming the line.
+- Source: owner task fanin-1705. Test: 
+  `internal/intake/after_started_test.go`, `cmd/fanin/cmd_task_test.go`. Mark: CHANGES (new).
+
+**CH-101**
+- Given: a predecessor that cannot be read, or a stored after entry with an unknown level.
+- Then: the read is an error of the step and frees nothing; the wait stays.
+- Source: owner task fanin-1705. Test: 
+  `internal/store/task_after_test.go`, `internal/sched/after_started_test.go`. Mark: CHANGES (new).
+
+**CH-102**
+- Given: a running task that holds a number of a series above the base's highest.
+- Then: `fanin_reserve` without `further`, in the same run or a later one, answers the lowest such number with
+  `held: true` and `numbers`, all the task holds in the series, ascending. It records nothing. The store decides it
+  in the reserving transaction, so two calls at the same moment get the same number.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
+  `pkg/faninmcp/reserve_test.go`. Mark: CHANGES (new).
+
+**CH-103**
+- Given: a task holding a number, and a second new file of the series.
+- Then: `fanin_reserve` with `further: true` records one more number as CH-48 does and lists both in `numbers`. A
+  later call without it answers the lowest held one.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
+  `internal/api/reserve_routes_test.go`, `pkg/faninmcp/reserve_test.go`. Mark: CHANGES (new).
+
+**CH-104**
+- Given: a task whose held number is meanwhile on the base (at or below its highest).
+- Then: that number is not answered again; the task gets another held one above the base, else the next free one.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
+  Mark: CHANGES (new).
+
+**CH-105**
+- Given: two tasks of one project, one of them holding a number.
+- Then: the other is never answered that number; it gets its own.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
   Mark: CHANGES (new).

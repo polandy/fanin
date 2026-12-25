@@ -11,6 +11,8 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `merge_after.go` | Records a merge, lifts its ci hold and runs the hook | - |
 | `merge_ci.go` | Judges the checks on a base head and finds active ci holds | `merge_ci_test.go` |
+| `merge_decided.go` | Decides a merge anew when the head or the project config changed | `merge_decided_test.go` |
+| `merge_held.go` | Held merges: passes the turn past a hold and starts them again after the lift | `merge_queue_test.go` |
 | `merge_policy.go` | Applies the go merge policy and binds a go to its head | `merge_policy_test.go` |
 | `merge_queue.go` | MergeQueue: serial merge, the owner's go and the CI hold | `merge_queue_test.go` |
 | `merge_regate.go` | Reads the gate again under the merge lock before merging | `merge_queue_test.go` |
@@ -28,14 +30,17 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `gate_ungated.go` | Handles a gating task whose runs name no done_pr PR | - |
 | `gated.go` | Green PRs that wait for the owner's go, asked once | `step_faults_test.go` |
 | `head_retry.go` | Reads a PR head again after transient errors with doubling backoff | `gate_control_test.go` |
+| `ready_conflict.go` | Sends a PR that waits for the go and conflicts with its base back to its worker | `ready_conflict_test.go` |
 | `regate.go` | Reads the green gate again for a merge job | `gate_control_test.go` |
 | `review.go` | Runs the fresh PR review and posts its verdict | `review_test.go` |
 | `review_blockers.go` | The blocker ledger of review rounds and its policy | `review_blockers_test.go` |
 | `review_nudge.go` | Skips repeated review nudges and waits for a ruling arbiter | - |
 | `review_record.go` | Appends review results, findings and blocker rounds in a transaction | - |
+| `review_hold.go` | Keeps a review run, a fresh one included, that met the forge rate hold from starting or counting as failed | `review_hold_test.go` |
 | `shape_pr.go` | Ends or gates a running PR task by its reported result | `shape_pr_test.go` |
 | `shape_pr_read.go` | Hands the gate the head already read and counts nudges | `loopfacts_test.go` |
 | `shape_pr_red.go` | Answers a red gate with a review, fix, conflict or verify nudge | - |
+| `unmoved_head.go` | Answers a `done_pr` on a head that is still red, then asks the owner | `unmoved_head_test.go` |
 
 ## Timers
 
@@ -76,12 +81,15 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `busy.go` | Says why a run without a heartbeat is still busy | `busy_test.go` |
 | `dispatch.go` | Fills the free slots of every project with ready tasks | `dispatch_test.go` |
 | `dispatch_hold.go` | The holds and pending pause that keep a fresh worker from a task | `admission_test.go` |
+| `dispatch_offer.go` | Dispatch over every project; while the load can hold a start, one start at a time by the offer order | `load_hold_test.go` |
 | `dispatch_spawn.go` | Writes the next run of a task and builds its run spec | - |
 | `parked.go` | Watches parked PRs and asks or closes the park questions | `branch_faults_test.go` |
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
 | `place.go` | Asks the placement for the host of a start, before its pick and before its run, and lets the load keeper see it | `place_test.go`, `place_watch_test.go` |
-| `place_spread.go` | Spreads the new tasks of a project over its hosts by their live workers | `place_spread_test.go` |
+| `place_fit.go` | Says whether a host has the needed labels and passed the project's `host_check` | `place_fit_test.go` |
+| `place_spread.go` | Finds the allowed hosts of a new task and chooses one by load, else by live workers | `place_spread_test.go`, `place_fit_test.go` |
+| `place_why.go` | Words why no host takes a ready task | `place_fit_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
 | `start_picked.go` | The tasks a pick may choose, and the start of the picked one | - |
@@ -91,11 +99,12 @@ group of the file it was split from, else of the code it serves; a removed file 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `attrs.go` | Reason and cause attributes of nudges and red gate verdicts | `attrs_test.go` |
-| `budget_hold.go` | Says when a state budget stands still: a drain, a verify, a slot wait | `state_budget_hold_test.go` |
+| `budget_hold.go` | Says when a state budget stands still (a drain, a verify, a slot wait) and records the verify hold | `state_budget_hold_test.go` |
 | `deploy_drain.go` | Reads the deploy drain and ends it at its deadline | `deploy_drain_test.go` |
 | `deps.go` | The scheduler's collaborators and the package errors | - |
 | `deps_check.go` | Checks required dependencies and fills optional ones with no-ops | `deps_check_test.go` |
 | `drain.go` | Refuses new background work while fanind drains | `drain_test.go` |
+| `drain_wall.go` | The quota and drain time a run's `worker_max_wall` leaves out | `wall_test.go` |
 | `events.go` | Reads new store events after each project's cursor and applies them | `events_test.go` |
 | `host.go` | The loop state accessors the components reach the scheduler through | `merge_queue_test.go` |
 | `live_runs.go` | Cancels a task's live runs so it never has two | - |
@@ -204,12 +213,13 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `head_carry.go` | Keeps a fresh run at work on a head it did not push and tracks the steps of a head's turn | `head_carry_test.go` |
 | `head_gate.go` | Tracks PR heads and gates again when a push moves one | `head_gate_test.go` |
 | `head_gating.go` | Sends a head pushed on a carried gate through hygiene and scope before any gate or merge | `head_gating_test.go` |
+| `forge_outage.go` | Waits out a forge network failure of a review, verify or catch-up without counting an attempt | `forge_outage_test.go` |
 | `hygiene.go` | Repairs title and behind-base state of a reported PR head | `hygiene_test.go` |
 | `hygiene_outage.go` | Keeps a task gating when PR hygiene meets a forge network failure | - |
 | `outage.go` | Holds merges on a forge CI outage and polls its status | `outage_test.go` |
 | `quality.go` | Records review verdicts and red CI runs in the quality record | - |
 | `rate_hold.go` | Holds a forge account's calls after a rate limit | `rate_hold_test.go` |
-| `rate_limit.go` | Defers a gate step that failed on a forge rate limit | `rate_limit_test.go` |
+| `forge_defer.go` | Defers a step that failed on a forge rate limit and starts it again | `forge_defer_test.go`, `rate_limit_test.go` |
 | `reader_forward.go` | Forwards optional forge calls, failing closed when one is missing | `reader_forward_test.go` |
 | `token_scope.go` | Warns when the forge token lacks the workflow scope | `token_scope_test.go` |
 
@@ -230,6 +240,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `base_watch.go` | Re-reads the base branch on a timer to notice it turning red | `base_watch_test.go` |
 | `breaker.go` | The cause key of failed checks, for the red-cause breaker | `breaker_test.go` |
+| `ci_log.go` | Reads the failed CI log of a verdict once, off the loop, and keeps its digest | `ci_log_test.go` |
 | `ci_green.go` | Lifts a ci hold on a green base head, never an older one | `ci_green_test.go` |
 | `ci_hold_set.go` | Opens a ci hold with its fix task in one transaction | `lane_dedupe_test.go` |
 | `diagnosis.go` | Hands a red run once to a fresh run on the upgrade model | `diagnosis_test.go` |
@@ -239,7 +250,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `fix_wait.go` | Parks a task behind the open fix task of its red key | `fix_wait_test.go` |
 | `hints.go` | Digests failed CI logs for fix nudges and fix tasks | `base_watch_test.go` |
 | `hold_park.go` | Parks a red PR behind the project's ci hold naming its checks | `hold_park_test.go` |
-| `main_tests.go` | Reads whether a test passes on the base branch head | `main_tests_test.go` |
+| `main_tests.go` | Reads which tests pass on the base branch head | `main_tests_test.go` |
 | `nondeterministic_red.go` | Parks a CI red of tests that passed elsewhere behind a fix | `nondeterministic_red_test.go` |
 | `own_red.go` | Sends a worker back to fix a red its own PR caused | `own_red_test.go` |
 | `red_failures.go` | Asks the owner about a repeated red with its CI log digest | `red_failures_test.go` |
@@ -322,7 +333,8 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `cancel.go` | Drops loop state and closes panes of cancelled or resumed tasks | `cancel_test.go` |
 | `reap.go` | Closes live workers of ended runs and tasks | `reap_test.go` |
-| `reaper.go` | Registers run resources and removes them through the worktree maker | `reaper_test.go` |
+| `reap_pass.go` | Runs one reaper pass off the loop: claims, checks again, growing pauses | `reap_pass_test.go` |
+| `reaper.go` | Registers run resources and removes them through the worktree maker, on the host each is on | `reaper_test.go`, `reaper_remote_test.go` |
 | `remover.go` | Removes one registered resource outside the reaper's pass | `remover_test.go` |
 | `run_temp.go` | Creates, lists and removes the temp directories of runs | `run_temp_test.go` |
 | `sweep_trees.go` | Removes worktree directories of done or canceled tasks | `sweep_trees_test.go` |

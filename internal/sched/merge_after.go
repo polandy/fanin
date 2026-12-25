@@ -89,7 +89,7 @@ func (s *MergeQueue) hookResultPath(j mergeJob) string {
 }
 
 // mergeDone ends the merged run and task with detail, closes the pane and cleans up after the merge (SCENARIOS
-// MG-7); neither step can undo the record.
+// MG-7); neither step can undo the record. Then it reads the PRs that wait for the go again (SCENARIOS CF-7).
 func (s *MergeQueue) mergeDone(ctx context.Context, j mergeJob, detail string) error {
 	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := toSucceeded(ctx, tx, j.run.ID, detail); err != nil {
@@ -131,7 +131,7 @@ func (s *MergeQueue) mergeDone(ctx context.Context, j mergeJob, detail string) e
 			}
 		})
 	})
-	return nil
+	return s.host.readWaiting(ctx, j.p)
 }
 
 // hookFailedDetail is the owner detail of a merge whose hook failed with why; stopped is what hold holds.
@@ -150,8 +150,11 @@ func (s *MergeQueue) closedPR(ctx context.Context, p config.Project, run model.R
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		merged, err := s.d.CIFixes.Merged(ctx, p, pr)
+		var cut *mergeJob
 		if err == nil && merged {
-			err = s.liftFixed(ctx, p, run.TaskID, MergedOutsideDetail+strconv.Itoa(pr))
+			if cut, err = s.cutMerge(ctx, p, run, pr); err == nil && cut == nil {
+				err = s.liftFixed(ctx, p, run.TaskID, MergedOutsideDetail+strconv.Itoa(pr))
+			}
 		}
 		s.host.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.host.gone(ctx, run.TaskID) {
@@ -160,6 +163,8 @@ func (s *MergeQueue) closedPR(ctx context.Context, p config.Project, run model.R
 			switch {
 			case err != nil:
 				err = s.host.blockAnalysis(ctx, p, run, model.StopGate, fmt.Sprintf("%s; merge state unreadable: %v", why, err))
+			case cut != nil:
+				err = s.endCutMerge(ctx, *cut)
 			case merged:
 				err = s.mergedOutside(ctx, p, run, pr)
 			default:

@@ -18,8 +18,16 @@ type budgetPass struct {
 	started bool
 	// owed are the tasks whose budget could not be armed; the next timer pass arms them.
 	owed map[model.TaskID]bool
-	// heldAt is when a verify or slot hold last kept a task's budget still; the budget counts anew from it.
+	// heldAt is when a verify, a slot hold or a log read last kept a task's budget still; it counts anew from then.
 	heldAt map[model.TaskID]time.Time
+}
+
+// held notes that task id's budget was kept still at now.
+func (b *budgetPass) held(id model.TaskID, now time.Time) {
+	if b.heldAt == nil {
+		b.heldAt = map[model.TaskID]time.Time{}
+	}
+	b.heldAt[id] = now
 }
 
 // onStoreEvent applies one store event of a scheduled project, then arms its task's state budget again.

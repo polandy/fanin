@@ -63,6 +63,7 @@ func (h *harness) notOn(host string) []string {
 
 // TestFirstRunStoresTheHost covers SCENARIOS LD-14.
 func TestFirstRunStoresTheHost(t *testing.T) {
+	parallel(t)
 	t.Run("LD-14_the_first_run_stores_the_projects_host_on_the_task_and_the_run", func(t *testing.T) {
 		h, _ := remoteHarness(t, config.WorkerRuntimeHC)
 		h.start()
@@ -83,6 +84,7 @@ func TestFirstRunStoresTheHost(t *testing.T) {
 
 // TestKeptHost covers SCENARIOS LD-14: every later run stays where the worktree is, whatever the config says.
 func TestKeptHost(t *testing.T) {
+	parallel(t)
 	t.Run("LD-14_a_handover_after_a_config_change_stays_on_the_kept_host", func(t *testing.T) {
 		h, _ := remoteHarness(t, config.WorkerRuntimeHC)
 		h.start()
@@ -157,6 +159,7 @@ func TestKeptHost(t *testing.T) {
 
 // TestHostReleased covers SCENARIOS LD-14: the reaper removes on the kept host and lets go of it.
 func TestHostReleased(t *testing.T) {
+	parallel(t)
 	setup := func(t *testing.T) (*harness, model.Run) {
 		h, _ := remoteHarness(t, config.WorkerRuntimeHC)
 		h.start()
@@ -193,6 +196,7 @@ func TestHostReleased(t *testing.T) {
 
 // TestContinuedBranchTakesTheHost covers SCENARIOS LD-14.
 func TestContinuedBranchTakesTheHost(t *testing.T) {
+	parallel(t)
 	setup := func(t *testing.T) (*harness, model.Run) {
 		h, _ := remoteHarness(t, config.WorkerRuntimeHC)
 		h.start()
@@ -205,14 +209,30 @@ func TestContinuedBranchTakesTheHost(t *testing.T) {
 		task.Branch = branch
 		return task
 	}
-	t.Run("LD-14_a_branch_with_a_live_worktree_starts_on_its_host", func(t *testing.T) {
-		h, run := setup(t)
+	failed := func(h *harness, run model.Run) {
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.SetRunState(ctx, run.ID, model.RunFailed, "x"); err != nil {
 				return err
 			}
 			return tx.SetTaskState(ctx, "a1", model.TaskFailed, "x")
 		})
+	}
+	t.Run("LD-14_a_branch_whose_worktree_is_on_an_unlisted_host_takes_the_projects_host", func(t *testing.T) {
+		h, run := setup(t)
+		failed(h, run)
+		h.addTask(cont(run.Branch))
+		h.quiet()
+		if diff := cmp.Diff([]string{nextDown}, h.hostWaits("a2")); diff != "" {
+			t.Errorf("waits of a2 (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("LD-14_a_branch_with_a_live_worktree_starts_on_its_host", func(t *testing.T) {
+		h, run := setup(t)
+		projects := slices.Clone(h.cfg.Projects)
+		projects[0].Hosts = []string{hostNext, hostFar}
+		h.cfg.Projects = projects
+		h.restart()
+		failed(h, run)
 		h.addTask(cont(run.Branch))
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 		if got := h.startSpec(AgentName("a2", 1)).Host; got != hostFar || h.task("a2").Host != hostFar {
@@ -234,6 +254,7 @@ func TestContinuedBranchTakesTheHost(t *testing.T) {
 
 // TestSweepByTaskHost covers SCENARIOS LD-14: the sweep judges a local directory only by tasks that ran here.
 func TestSweepByTaskHost(t *testing.T) {
+	parallel(t)
 	sweep := func(t *testing.T, projectHost string) []string {
 		h, dir := sweepHarness(t, "alpha-a5-here", "alpha-a6-there", "alpha-a7-nowhere")
 		for id, host := range map[model.TaskID]string{"a5": config.HostLocal, "a6": hostFar, "a7": ""} {
@@ -242,11 +263,9 @@ func TestSweepByTaskHost(t *testing.T) {
 				h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.PlaceTask(ctx, id, host) })
 			}
 		}
-		s := &Scheduler{d: Deps{Worktrees: h.wt, Store: h.st, Log: slog.New(slog.DiscardHandler)}}
 		p := h.cfg.Projects[0]
 		p.Host = projectHost
-		s.projects = []config.Project{p}
-		s.sweepTrees(t.Context())
+		h.bareSweeper(p).sweep(t.Context())
 		for i, o := range h.wt.on {
 			h.wt.on[i] = strings.ReplaceAll(o, dir+string(os.PathSeparator), "")
 		}
@@ -310,6 +329,7 @@ func (r hostRunner) Run(context.Context, runtime.Cmd) (runtime.Result, error) {
 
 // TestCloneCallsNameTheirHost covers SCENARIOS LD-14: a git call in the clone runs on the host its caller names.
 func TestCloneCallsNameTheirHost(t *testing.T) {
+	parallel(t)
 	t.Run("LD-14_the_unpushed_scan_runs_on_the_tasks_host", func(t *testing.T) {
 		var ran []string
 		p := config.Project{Name: projAlpha, Path: thisClone, Host: hostFar}

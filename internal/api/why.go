@@ -50,6 +50,7 @@ var waitWhy = map[model.WaitKind]WhyCode{
 	model.WaitDuplicate:     WhyAfterTasks,
 	model.WaitModelQuota:    WhyTimer,
 	model.WaitHost:          WhyTimer,
+	model.WaitHostFull:      WhyTimer,
 }
 
 // shortHead is how many characters of a head commit a reason shows.
@@ -64,9 +65,12 @@ type LeaseInFlight struct {
 
 // ArmedTimer is an armed timer of the task.
 type ArmedTimer struct {
+	ID        string
 	Kind      string
 	DueAt     time.Time
 	CreatedAt time.Time
+	// Failure is the error of the timer's failed handler while it is tried again; empty for none (SCENARIOS WD-41).
+	Failure string
 }
 
 // WhyInput is what WhyOf reads about one task.
@@ -194,6 +198,10 @@ func driverWhy(in WhyInput) Why {
 		return r.State == model.RunStarting || r.State == model.RunWorking || r.State == model.RunStalled
 	}); i >= 0 {
 		r := in.Runs[i]
+		if v := in.Verdict; t.State == model.TaskRunning && v != nil && v.BaseConflict {
+			return newWhy(WhyWorkerRunning, r.StartedAt, "run %s of task %s is %s, so its worker drives it: PR #%d conflicts "+
+				"with its base at head %s", r.ID, t.ID, r.State, v.PR, shortSHA(v.Head))
+		}
 		return newWhy(WhyWorkerRunning, r.StartedAt, "run %s of task %s is %s, so its worker drives it", r.ID, t.ID, r.State)
 	}
 	if len(in.Leases) > 0 {
@@ -274,6 +282,10 @@ func waitingWhy(in WhyInput) (Why, bool) {
 	if !ok {
 		return Why{}, false
 	}
+	if w.Kind == model.WaitHost || w.Kind == model.WaitHostFull {
+		// The text may hold two sentences.
+		return newWhy(code, t.UpdatedAt, "task %s %s", t.ID, w.Text), true
+	}
 	body := sentenceBody(w.Text)
 	if code == WhyAfterTasks && len(in.AfterOpen) > 0 {
 		ids := make([]string, len(in.AfterOpen))
@@ -298,6 +310,9 @@ func gateWhy(t model.Task, v *model.GateVerdict, gateHead string) Why {
 	head := shortSHA(v.Head)
 	var phase string
 	switch {
+	case v.BaseConflict:
+		return newWhy(WhyGate, v.At, "PR #%d of task %s conflicts with its base at head %s, so its worker merges the base next",
+			v.PR, t.ID, head)
 	case v.State == model.VerdictPending:
 		phase = "CI"
 	case v.State == model.VerdictRed:
@@ -328,4 +343,15 @@ func shortSHA(head string) string {
 		return head[:shortHead]
 	}
 	return head
+}
+
+// nameFailures adds each failing timer of timers to sentence, which names what holds the task (SCENARIOS WD-41).
+func nameFailures(sentence string, timers []ArmedTimer) string {
+	for _, t := range timers {
+		if t.Failure != "" {
+			sentence = fmt.Sprintf("%s; its %s, tried again at %s.", strings.TrimSuffix(sentence, "."),
+				sentenceBody(t.Failure), t.DueAt.UTC().Format(time.RFC3339))
+		}
+	}
+	return sentence
 }

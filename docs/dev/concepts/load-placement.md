@@ -154,7 +154,7 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
 - **Tie-break (step 2).** Among the allowed hosts with room: the lowest charged load per core; within 0.1 the fewest
   live workers; then the order of the project's list, so the first host stays the home with the warm caches.
 - **With `off`.** No load is read and nothing is judged: a start takes the allowed host of the list with the fewest
-  live workers for its cores, on a tie the first ([the spread](../spec/placement.md#the-spread), built); for
+  live workers for its cores, on a tie the first ([the choice](../spec/placement.md#the-choice), built); for
   a project with one host that is this host. The filters of section 4 (labels, `host_check`, `up`, the kept host) hold in
   every mode; `os` and `arch` come from the probe in every mode too.
 - **Restart.** Readings and charges are in memory. After a restart every host is `unknown` until its first reading,
@@ -166,7 +166,7 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
 |---|---|
 | Repo checkout | A remote clone is created and fed by fanind (`git init` and the mirror feed, RH-8) at the first start there. `local` keeps its own clone. The same `path` and `worktree_dir` on every allowed host |
 | Mirror | One bare mirror per host and project, on the control host. fanind does not make it: no config key holds the origin URL, so the owner runs `git clone --bare` once per host and project, and until then the feed is `ErrNoMirror`. A host without the project's mirror is not allowed for that project, with the clone command as the reason. Two hosts of one project with the same `mirror_dir` would share a mirror: a load error |
-| Toolchain | A project key `host_check`, a shell command (for example the versions of its build tools). fanind runs it in the host's `workdir` (on `local` in the project's `path`), not in the clone, which a new host does not have before its first start. It runs on each host of the list at start and when the host becomes `up`; `fanin doctor` prints one row per project and host. A host that fails is not allowed for that project, with the first output line as the reason. An unreadable check is `unknown`, never passed |
+| Toolchain | A project key `host_check`, a shell command (for example the versions of its build tools). fanind runs it in the host's `workdir` (on `local` in the project's `path`), not in the clone, which a new host does not have before its first start. It runs on each host of the list at start and when the host becomes `up`, and again every 5 min while it does not pass; `fanin doctor` prints one row per project and host. A host that fails is not allowed for that project, with the first output line as the reason. An unreadable check is `unknown`, never passed |
 | Worktree and caches | The worktree is made on the chosen host. Build caches and dependency directories are per host and are not synced: the first run on a new host is slower. The tie-break keeps a project at home while it can |
 | Credentials | A remote host holds no forge or git credential by design; delivery is `fanin_push`. The worker's own login must exist on every allowed host (part of the doctor row `remote-host`, task 6). Secrets a project's tests need are the owner's to place, and `host_check` can test for them. The quota gate stays per worker kind, not per host |
 | Runtime | A project with any remote host in its list follows the remote rules for all of them: hc, Claude only, and `verify_run` only with `local` as the first host (RH-32 to RH-34; the verify run itself stays on the control host, VF-61). How a worker delivers follows the task's host: `fanin_push` on a remote one, `git push` on `local` |
@@ -235,7 +235,7 @@ host_check: "go version && golangci-lint version"
 One new wait reason, `host_full`, in the words "full" and "has room", always with the measure and its limit. A host
 that is not `up` keeps today's reason (wait kind `host`).
 
-- **`fanin why`** (code `host_full`):
+- **`fanin why`** (wait kind `host_full`; its code is `timer`, since a new one breaks the API contract):
   - `task t12 waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room.`
   - `task t12 waits: host A is full (2 GiB memory left, limit 4 GiB), host B is unreachable.`
   - `task t12 waits: its worktree is on host A, which is full (load 1.4 per core, limit 1.0). A started task never moves.`
@@ -262,37 +262,25 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 - Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-2**
-- Given: `enforce`, host A reads load 1.2 per core, a ready ordinary task of a project on host A.
-- Then: no picker and no run starts; the task's wait kind is `host_full` and `fanin why` names host A, the measure,
-  the value and the limit. After two readings at 0.6 the task starts on the next pass.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-3**
 - Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-4**
-- The arithmetic has [moved](../scenarios/LD-load-placement.md).
-- Still to test: 10 ready tasks in three projects on an idle 16-core host: 7 start in the first pass and 3 wait with
-  `host_full`; 3 min later, with an idle reading, the rest start. The first to start is the fix-lane task, then the
-  tasks of the top-ranked project, then the others by longest waiting, whatever the order of the project files.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-5**
-- The parsing and the judge's part have [moved](../scenarios/LD-load-placement.md).
-- Still to test: no ordinary task starts on an `unknown` host, and `fanin why` names the missing reading and its age.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-6**
-- The arithmetic has [moved](../scenarios/LD-load-placement.md).
-- Still to test: a fix-lane task, a `high` task and an ordinary task, all ready, on a soft-full host A: the fix-lane
-  task starts, the `high` task starts once the settling time has passed, the ordinary task waits. With host A at
-  `max_workers` or below the disk limit, none of the three starts.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-7**
-- Given: host A full and a gating task there whose PR turns red.
-- Then: the fix nudge reaches its live worker; a handover's fresh run starts on host A. Neither waits on the load.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-8**
-- Given: host A full for 30 min on the manual clock with two tasks waiting.
-- Then: one owner note names host A, the measure and the two tasks; no `stalled` question is raised (WD-13); a
-  second note follows only after the host had room in between.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-9**
 - Has [moved](../scenarios/LD-load-placement.md).
@@ -305,53 +293,31 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 - Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-12** (step 2)
-- Given: a project with `hosts: [a, b]`, A full, B with room.
-- Then: the task starts on B; its worktree, run files and mirror feed use B's runner; the task and the run store B.
-- The wiring of every listed host, the start on B while A is not `up` and the spread with `off` have
-  [moved](../scenarios/LD-load-placement.md). Still to test: the choice by load.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-13** (step 2)
-- Given: both at 0.3 per core; then A at 0.3 and B at 0.6.
-- Then: the task goes to A both times (the list order on a near tie, the lower load otherwise).
-- The tie-break by live workers and list order has [moved](../scenarios/LD-load-placement.md).
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-14** (step 2)
-- Given: a task that ran on B, parked with its worktree there, is resumed while B is full or unreachable and A idle.
-- Then: it waits; `fanin why` says its worktree is on host B; no run starts on A. Once the reaper has removed the
-  worktree, a later task on the same branch may start on A.
+- Has [moved](../scenarios/LD-load-placement.md). Still to test: the wait on a kept host that is full, with `enforce`.
 
 **LD-15** (step 2)
-- Given: a project with `hosts: [a, b]` and the rule `macos` needs `os:darwin`; host A is linux with the label
-  `docker` and has room, host B is darwin without labels and full; tasks t1 (no needs), t2 (label `macos`) and t3
-  (own needs `docker`).
-- Then: t1 and t3 start on A; t2 waits for B and never starts on A, also as a `high` or a fix-lane task. Adding a
-  task with the needs `browser`, or with `docker` and `os:darwin` together, is refused, naming the label no host of
-  the list has. A project file whose default needs or rule no host of its list can meet fails the config load,
-  naming the project, the label and the fix. `labels: [os:linux]` in `hosts.yaml` fails the load.
+- Has [moved](../scenarios/LD-load-placement.md), but for a task's own needs. Still to test: a task with its own needs
+  `docker` starts on the host that has it; adding one with the needs `browser`, or with `docker` and `os:darwin`
+  together, is refused, naming the label no host of the list has.
 
 **LD-16** (step 2)
-- Given: `host_check` fails on B, cannot be read on C, passes on A.
-- Then: B and C are not allowed for the project, each with its reason in `fanin doctor` and `fanin why`; tasks
-  start on A only. An ssh failure during the check is `unknown`, never a pass. A host that states `docker` while
-  `docker info` fails there gets a doctor warning, not a failure, and keeps the label.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-17** (step 2)
-- Given: every host of the project's list is full or not `up`.
-- Then: the placement answer names no host and carries one reason per host; with `enforce` the task waits with
-  these reasons, no stuck budget is spent and no run row is written. When no host is allowed at all (label,
-  `host_check`, not `up`, no mirror), the task is skipped the same way in `off` and `observe` too, and the ready
-  task behind it starts in the same pass. With `observe` and every host `up` but full, it
-  starts on the one with the lowest charged load and the would-hold is recorded.
-- The skip with `off` (not `up`, no mirror) has [moved](../scenarios/LD-load-placement.md).
+- Has [moved](../scenarios/LD-load-placement.md). Still to test: with `enforce` and every host full the task waits with
+  one reason per host, no stuck budget is spent and no run row is written.
 
 **LD-18**
-- The order has [moved](../scenarios/LD-load-placement.md).
-- Still to test: the tasks start in that order on host A's free slots.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-19**
-- The order has [moved](../scenarios/LD-load-placement.md).
-- Still to test: with both top projects at their `max_parallel`, Q's task takes the free slot at once and `fanin why`
-  on a waiting top task names `slots_busy`, not the host.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-20** (step 2)
 - Given: a running fanind; `hosts.yaml` gains host C with all its keys, and a project's `hosts` gains `c`; then
@@ -460,15 +426,10 @@ Host C is new, project alpha lists it, a task runs there from start to cleanup:
 | Review | On the control host, from the home's mirror or clone, which reads the pushed branch from origin | 7 |
 | Fix round, handover, resume | The kept host C, also when it is full (a wait with its reason) or no longer listed | 4, 7, 8 |
 | Merge | On the forge; the base feed then updates each host's own mirror and clone | 7 |
-| Reap | The worktree and the branch on C go, then `tasks.host` is released. An unreachable C is an error: the worktree counts as still there and the task keeps its host | 7 |
+| Reap | The worktree and the branch on C go, then `tasks.host` is released; the run directory follows by `runs.host` (RH-26). An unreachable C is an error: the worktree counts as still there and the task keeps its host | 7 |
 
 **Still missing after all eleven tasks**, none of it on the shortest path:
 
-- **Run directories, terminals and mirror refs on a remote host (RH-26).** They stay after a finished run; fanind
-  warns at start. Every added host fills slowly, and from `enforce` on the disk limit stops its new starts. Until it
-  is built the owner deletes old run directories by hand. Recommended next, before a third host is in daily use.
-- **Reaping while a host is down (RH-27).** Nothing is lost, but each pass still tries, spends its budget and writes
-  `resource_kept`. Recommended together with RH-26.
 - **A key for the origin URL**, so that fanind clones a missing mirror itself. Until then one command per host and
   project.
 - **Work not pushed on a host that is lost for good** is lost. Only pushed commits go on in a new task.

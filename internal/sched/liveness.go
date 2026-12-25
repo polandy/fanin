@@ -87,31 +87,34 @@ func (s *Timers) raiseDeadlock(ctx context.Context, p config.Project, v model.Li
 	return nil
 }
 
-// readyInput returns the ready ones of tasks nobody picks for, and why the host of a ready task holds its start: its
-// host is not up, or none of the project's several hosts takes it now (LD-17).
+// readyInput returns the ready ones of tasks nobody picks for, and why no host takes the start of a ready task: its host
+// is not up, or none of the project's hosts takes it now (LD-17).
 func (s *Timers) readyInput(ctx context.Context, p config.Project, tasks []model.Task) ([]model.Task,
-	map[model.TaskID]string, error) {
+	map[model.TaskID]model.HostWait, error) {
 	ready, err := s.d.Store.ReadyOf(ctx, tasks)
 	if err != nil {
 		return nil, nil, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
-	down, err := s.d.startHolds(ctx, p, ready)
+	waits, err := s.hostWaits(ctx, p, ready)
 	if err != nil {
 		return nil, nil, err
 	}
+	return slices.DeleteFunc(ready, func(t model.Task) bool { return s.host.isPicking(t.ID) }), waits, nil
+}
+
+// hostWaits is why no host takes each of the ready tasks that wait for one.
+func (s *Timers) hostWaits(ctx context.Context, p config.Project, ready []model.Task) (map[model.TaskID]model.HostWait, error) {
+	out := map[model.TaskID]model.HostWait{}
 	for _, t := range ready {
-		if down[t.ID] != "" || t.Shape == model.ShapePlan || len(p.HostNames()) < 2 {
-			continue
-		}
-		at, err := s.host.place(ctx, p, t)
+		w, ok, err := s.host.hostWait(ctx, p, t)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		if at.Host == "" {
-			down[t.ID] = placeWhy(at)
+		if ok {
+			out[t.ID] = w
 		}
 	}
-	return slices.DeleteFunc(ready, func(t model.Task) bool { return s.host.isPicking(t.ID) }), down, nil
+	return out, nil
 }
 
 // livenessInput reads what the invariant needs; an unreadable store is an error, never a verdict.
@@ -128,7 +131,7 @@ func (s *Timers) livenessInput(ctx context.Context, p config.Project) (in model.
 		return in, nil, err
 	}
 	in.Busy = load.busy
-	if in.Ready, in.HostDown, err = s.readyInput(ctx, p, v.tasks); err != nil {
+	if in.Ready, in.HostWaits, err = s.readyInput(ctx, p, v.tasks); err != nil {
 		return in, nil, err
 	}
 	if in.Open, err = s.host.openPRsOf(ctx, p, v); err != nil {

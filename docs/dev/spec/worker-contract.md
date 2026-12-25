@@ -169,7 +169,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/verify` | `{}` | `faninmcp.VerifyResult`, once the steps end |
 | `POST /api/v1/runs/{id}/hook` | `{"event": "tool"\|"stop"\|"end", "active": bool, "reason": "..."}` | `faninmcp.HookAnswer` `{"block": bool, "reason": "..."}` |
 | `POST /api/v1/runs/{id}/ask` | `faninmcp.Ask` | `faninmcp.AskAnswer`, once the question is closed |
-| `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "..."}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080"}` |
+| `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "...", "further": false}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080", "held": true, "numbers": ["0080"]}` |
 | `POST /api/v1/runs/{id}/pr-images` | `faninmcp.PRImagesUpload` `{"pr": 42, "images": [{"name": "a.png", "content": "<base64>"}]}` | `faninmcp.PRImagesAnswer` `{"branch": "...", "commit": "...", "images": [{"name": "a.png", "url": "..."}]}` |
 | `POST /api/v1/runs/{id}/push` | `faninmcp.Push` `{"branch": "...", "title": "...", "body": "..."}` | `faninmcp.PushAnswer` `{"pushed": "<sha>", "pr": 42, "url": "...", "opened": true, "updated": false}` |
 
@@ -219,6 +219,19 @@ limit, and answers once
   steps then do not run (SCENARIOS QL-4, [quality](quality.md)). The push guard hook runs the same tier.
 - Before the steps, a task with `allowed_paths` gets the scope check (SCENARIOS GD-10, [guard](guard.md)): a path
   outside the scope is `fail` at step `scope`, with the paths in `log`, and no step runs.
+- After the scope check and before the first step, `fanin_verify` (the tool only, not the push hook or `fanin_push`,
+  which keep their own checks) computes the test-first order of the worktree's commits above `origin/<base>` with
+  the review's own function (`review.TestFirst`, SCENARIOS VF-63, [review](review.md)), also for a project without
+  steps and on a remote host. fanind wires it as `verify.Deps.TestFirst`, which is optional: nil leaves the check out,
+  and the push paths' verifier has none, so they hold up exactly what GD-13 to GD-15 say. The check states no order
+  where the review states none: a project that is not on a GitHub forge, and a change of `review_skip_paths` only
+  (GD-14). A broken order is `fail` at step `test-first`, `detail` the fact's reason, `log` that reason and the
+  advice to reorder the commits (the failing test is its own commit before the source change), and no step runs.
+  It fails only while no commit of the branch is pushed (`origin/<branch>` does not exist). On a pushed branch the
+  call logs a warning and goes on: the review decides there, and an owner waiver stays valid. `test first`,
+  `not applicable` and no commit above the base go on to the steps. A history that cannot be read is an error.
+  With steps configured, a run a drain refuses (RP-53) is refused before the history is read: a refused run runs
+  no git command.
 - The first step that does not pass ends the call; later steps do not run. The tool shows the worker one line
   (`verify fail at step test (exit 2); passed before: lint`) plus the log, nothing else.
 - A step marked `heavy` takes its host's lease first (`verify.Leases`, in memory, keyed by the project's `host`),
@@ -299,7 +312,11 @@ A planner and a reviewer have no `fanin_decide`; their prompts carry the same ru
 A worker of a project with `reserve_numbers: true` takes every number of the project's numbered series
 (migrations, ADRs) from `fanin_reserve`, never from its checkout (SCENARIOS CH-48, CH-52). The argument `series` is
 the pattern the prompt lists or a path of a file of the series; the answer names the number, zero-padded like the
-series on the base. Each call reserves one more number. The gate checks that every new numbered file of the PR uses
+series on the base. Calling again, also in a later run of the task, returns the lowest number above the base that
+the task already holds, with `held: true` (CH-102); `further: true` reserves one more, for a second file of the series
+(CH-103). The answer lists in `numbers` all the task holds in the series. A host whose `fanin` predates `further`
+(protocol below 5) is still served but cannot send it, so its tasks get one number of a series until it is updated.
+The gate checks that every new numbered file of the PR uses
 a number its task reserved (CH-53); see [sched](sched-dispatch.md#reserved-numbers-ch-48-to-ch-53).
 
 ## PR images
@@ -346,10 +363,15 @@ image) never pushes an assets branch itself: the push guard denies any branch bu
   `needs_owner` and the owner gets a note, as for every question ([owner](owner.md)). `WaitAnswer` then waits on
   the store until the question is closed.
 - The answer is `faninmcp.AskAnswer`: `question_id`, `answer`, `option` (the picked option counted from 1, 0 for
-  free text) and `owner` (true for an owner answer). The tool shows `the owner picked option 2: wait`, `the owner
-  answered: <text>`, or `fanin closed the question without an owner answer: <why>; decide yourself, or report
+  free text) and `owner` (true for an owner answer). An answer fanind gave itself that equals an option's label
+  (a widening, [gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8)) carries `option`,
+  `picked_by_fanind` and, for a widening, `widened` (the question's `widen_paths`, comma-separated), with `owner` false, so it never
+  counts as an owner answer (SCENARIOS SC-56). The tool shows `the owner picked option 2: wait`, `the owner
+  answered: <text>`, `fanind picked option 1: Widen allowed_paths; allowed_paths now covers: <paths>`, or `fanin closed the question without an owner answer: <why>; decide yourself, or report
   blocked with reason needs_decision`.
-- fanin closes a question without an owner answer when the run asks another one (`superseded by a newer question`),
+- An older daemon sends no `picked_by_fanind`, so its fanind answer reads as a close; an older host ignores the new
+  fields and shows the same.
+- fanin closes a question without a pick when the run asks another one (`superseded by a newer question`),
   when the pane answer closes it (`answered in the pane`, SCENARIOS AW-26), or when the run ends (`worker ended:
   run <id> is <state>`, SCENARIOS AW-27). An owner answer to it afterwards is `owner.ErrStaleAnswer`.
 - A dropped connection or a fanind restart leaves the question open; the same question asked again by the run
@@ -358,7 +380,7 @@ image) never pushes an assets branch itself: the push guard denies any branch bu
 ## Approval is the owner's
 
 The run's `settings.json` carries the project's `permissions.allow` (PM-2, [spec](permission.md)) and `permissions.deny`: `Bash(fanin answer *)`, `Bash(fanin task *)`,
-`Bash(gh pr merge *)`, `Bash(gh api *statuses*)` and the owner MCP tool `mcp__fanin-owner__fanin_answer`. The run's
+`Bash(fanin autonomy *)`, `Bash(fanin away *)`, `Bash(gh pr merge *)`, `Bash(gh api *statuses*)` and the owner MCP tool `mcp__fanin-owner__fanin_answer`. The run's
 `opencode.json` denies the same commands as bash patterns and every tool of the `fanin-owner` server. The worker's
 MCP config env holds only the daemon URL, run ID and run token; the forge credential that posts `fanin/review` and
 `fanin/scope` stays in fanind's own environment (SCENARIOS SP-13). The opencode launcher must load `opencode.json`

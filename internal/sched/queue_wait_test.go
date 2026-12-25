@@ -40,6 +40,7 @@ func (h *harness) queueKinds(id model.TaskID) []string {
 
 // see SCENARIOS SF-31
 func TestQueueWaiting(t *testing.T) {
+	parallel(t)
 	t.Run("SF-31_a_queued_task_records_its_wait_kind_once_per_change", func(t *testing.T) {
 		h := gatingConfig(2)(t)
 		h.start()

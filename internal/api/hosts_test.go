@@ -226,3 +226,43 @@ func TestHostLoad(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS LD-22: the snapshot carries the keeper's idle block of a host as it is, and no idle key for the others
+// or without a keeper.
+func TestLD22SnapshotCarriesTheIdleBlock(t *testing.T) {
+	idle := wire.HostIdle{Since: t0, Free: 3, Waiting: 5, Kind: string(model.WaitPredecessor), Task: "t-1",
+		Project: projAlpha, Sentence: "Host nuc: 3 of 4 places free for 15 min while 5 tasks wait."}
+	for name, keeper := range map[string]func(string) (wire.HostIdle, bool){
+		"keeper":    func(host string) (wire.HostIdle, bool) { return idle, host == hostNUC },
+		"no keeper": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			clk := clock.NewManual(t0)
+			st := storetest.Open(t, clk)
+			reg := NewRegistry()
+			RegisterBuiltins(reg)
+			h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: fixed(configured),
+				Fleet: fakeFleet{hosts: []wire.Host{{Name: hostNUC}, {Name: hostBox}}}, Placement: fixed(hostPlacement),
+				HostIdle: keeper})
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			srv := httptest.NewServer(h)
+			t.Cleanup(srv.Close)
+			hosts := snapshot(t, &env{st: st, clk: clk, srv: srv, reg: reg}).Hosts
+			if len(hosts) != 2 {
+				t.Fatalf("hosts = %d, want 2", len(hosts))
+			}
+			var want *wire.HostIdle
+			if keeper != nil {
+				want = &idle
+			}
+			if d := cmp.Diff(want, hosts[0].Idle); d != "" {
+				t.Errorf("nuc idle (-want +got):\n%s", d)
+			}
+			if hosts[1].Idle != nil {
+				t.Errorf("box idle = %+v, want none", hosts[1].Idle)
+			}
+		})
+	}
+}

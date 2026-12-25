@@ -15,11 +15,13 @@ import (
 // GuardNeedsGo is the last reason of a RED for a diff that loosens a guarded file.
 const GuardNeedsGo = "loosens a quality guard; it needs the owner's go for this PR"
 
-// guard turns the green res into a RED with CauseOwner when the PR changes a guarded file and the change loosens it.
+// guard holds a PR that changes a guarded file when the change loosens it or moves the file away.
 // A suppression list is judged by its content, every other file by its diff; an unreadable diff or list is an error
 // wrapping ErrUnreadable, never a pass (SCENARIOS QL-6).
-func guard(ctx context.Context, r Reader, t Target, files []string, res Result) (Result, error) {
+func guard(ctx context.Context, r Reader, t Target, files []string,
+	patches []forge.FilePatch, head string) (hold, error) {
 	changed := scope.Inside(t.GuardPaths, files)
+	gone := scope.Inside(t.GuardPaths, oldPaths(patches))
 	var lists []string
 	fr, canRead := r.(forge.FileReader)
 	if canRead {
@@ -29,12 +31,8 @@ func guard(ctx context.Context, r Reader, t Target, files []string, res Result) 
 			}
 		}
 	}
-	if len(changed) == 0 {
-		return res, nil
-	}
-	patches, err := guardPatches(ctx, r, t)
-	if err != nil {
-		return Result{}, err
+	if len(changed) == 0 && len(gone) == 0 {
+		return hold{}, nil
 	}
 	var found []loosen.Finding
 	var regular []string
@@ -46,9 +44,9 @@ func guard(ctx context.Context, r Reader, t Target, files []string, res Result) 
 		regular = append(regular, f)
 	}
 	if len(regular) > 0 {
-		byContent, err := guardLists(ctx, r, fr, t, res.Head, regular)
+		byContent, err := guardLists(ctx, r, fr, t, head, regular)
 		if err != nil {
-			return Result{}, err
+			return hold{}, err
 		}
 		found = append(found, byContent...)
 	}
@@ -59,50 +57,41 @@ func guard(ctx context.Context, r Reader, t Target, files []string, res Result) 
 		}
 	}
 	found = append(found, loosen.Guarded(t.GuardPaths, in)...)
-	if len(found) == 0 {
-		return res, nil
-	}
-	reasons := make([]string, 0, len(found)+1)
-	for _, f := range found {
-		reasons = append(reasons, fmt.Sprintf("guarded file %s: %s: %s", f.File, f.Kind, f.Line))
-	}
-	out := red(CauseOwner, append(reasons, GuardNeedsGo)...)
-	out.Head = res.Head
-	return out, nil
+	return guardHold(changed, gone, found, patches), nil
 }
 
 // ownerFindings turns the green res into one RED with CauseOwner that names both the owner paths and the guard
-// loosenings of the PR, so the owner's go covers everything it releases (SCENARIOS MG-43).
+// loosenings of the PR, so the owner's go covers everything it releases (SCENARIOS MG-43). A checkable PR on the
+// cleared head keeps res (SCENARIOS QL-55).
 func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
 	files, err := r.Files(ctx, t.Repo, t.Number)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
-	owned, loosened := res, res
+	patches, err := guardPatches(ctx, r, t)
+	if err != nil {
+		return Result{}, err
+	}
+	var owned, loosened hold
 	if t.OwnerPathsFile != "" {
-		if owned, err = ownerPaths(ctx, r, t, files, res); err != nil {
+		if owned, err = ownerPaths(ctx, r, t, files, oldPaths(patches)); err != nil {
 			return Result{}, err
 		}
 	}
 	if len(t.GuardPaths) > 0 {
-		if loosened, err = guard(ctx, r, t, files, res); err != nil {
+		if loosened, err = guard(ctx, r, t, files, patches, res.Head); err != nil {
 			return Result{}, err
 		}
 	}
-	switch {
-	case owned.Verdict.IsGreen():
-		return loosened, nil
-	case !loosened.Verdict.IsGreen():
-		owned.Reasons = append(owned.Reasons, loosened.Reasons...)
-	}
-	return owned, nil
+	return owned.join(loosened).result(res, t.GuardCleared), nil
 }
 
 // guardPatches reads the PR's diff.
 func guardPatches(ctx context.Context, r Reader, t Target) ([]forge.FilePatch, error) {
 	pr, ok := r.(forge.Patches)
 	if !ok {
-		return nil, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which quality.guard_paths needs",
+		return nil, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which quality.guard_paths and "+
+			"gate.owner_paths_file need",
 			ErrUnreadable, t.Repo)
 	}
 	patches, err := pr.Patches(ctx, t.Repo, t.Number)

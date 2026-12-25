@@ -159,12 +159,12 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 		Kinds: cfg.WorkerKinds, Remotes: remotes}
 	sk := hostSkills{skillProvisioner: skillProvisioner{runner: runner}, live: live, owner: hg.owner, files: files}
 	temp := runTempOf(cfg, d)
-	reviewer := newReviews(fg, runner, d.clock, log, st, sched.Remover{Trees: trees, Store: st})
+	reviewer := newReviews(fg, runner, d.clock, log, st, sched.Remover{Trees: trees, Store: st, Hosts: d.hosts})
 	reviewer.temp = temp
 	verifier := newVerifyRuns(fg, runner, st, filepath.Join(filepath.Dir(cfg.Store), RunsDir))
 	verifier.temp = temp
-	rm := sched.Remover{Trees: trees, Store: st}
-	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: controlPicker{Picker: pk, dirs: dirs}, Clock: d.clock, Log: log,
+	rm := sched.Remover{Trees: trees, Store: st, Hosts: d.hosts}
+	sd := sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: controlPicker{Picker: pk, dirs: dirs}, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: hg}, Notify: notifier, Gates: fg, Opener: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, MainTests: sched.CIMainTests{CI: fg, Logs: fg}, ReviewText: fg,
 		Merger: fg, Cleaner: hostCleaner{git: hg, forge: fg, rm: rm}, WipBranches: fg, Hook: hook.New(st, runner, d.clock, log), PreGo: controlPreGo{PreGoCheck: hook.NewPreGo(runner), dirs: dirs}, StateDir: state,
 		Drain: d.drain, Quota: d.quota, Usage: sched.CommandUsage{Runner: runner}, Worktrees: trees, Reap: d.reap, Hosts: d.hosts, Loads: loadWatch(d.loads), Skills: sk, Legacy: sk, Installer: sched.CommandInstaller{Runner: hg}, Branches: sched.GitBranchWork{Runner: hg, Own: &sched.OwnRepos{Runner: runner, Base: fg, Dir: filepath.Join(state, sched.OwnReposDir)}}, PRs: fg,
@@ -186,7 +186,14 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 		HostCores:   hostCores(d.hosts.Load, goruntime.NumCPU()),
 		HostMirror:  hostMirror(live, state),
 		BaseFeed:    feed,
-		RemoteHosts: wiredHosts(remotes, log)}, fg, nil
+		RemoteHosts: wiredHosts(remotes)}
+	if d.loads != nil {
+		sd.HostPlatform, d.loads.d.Notify = d.loads.Platform, notifier
+	}
+	if d.checks != nil {
+		sd.HostCheck, sd.HostChanged = d.checks.Result, d.checks.changed
+	}
+	return sd, fg, nil
 }
 
 // realWorkers switches per project between the herdr runtime behind the opencode sandbox and hc, and the headless

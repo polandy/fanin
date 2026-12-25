@@ -77,8 +77,8 @@ func (h *harness) telemetryDaily() []model.TelemetryDaily {
 // until the posted function ran.
 func (h *harness) loopBarrier(beats *atomic.Int64) int64 {
 	h.t.Helper()
-	got, posted := make(chan int64, 1), make(chan bool, 1)
-	go func() { posted <- h.s.post(h.t.Context(), func(context.Context) { got <- beats.Load() }) }()
+	got := make(chan int64, 1)
+	posted := h.postOff(h.t.Context(), func(context.Context) { got <- beats.Load() })
 	for {
 		select {
 		case n := <-got:
@@ -95,6 +95,7 @@ func (h *harness) loopBarrier(beats *atomic.Int64) int64 {
 
 // see SCENARIOS OB-16
 func TestTelemetryLiveness(t *testing.T) {
+	parallel(t)
 	t.Run("OB-16_a_heartbeat_writes_no_event_and_wakes_no_step", func(t *testing.T) {
 		var beats atomic.Int64
 		h := newHarness(t, testConfig())
@@ -174,6 +175,7 @@ func TestTelemetryLiveness(t *testing.T) {
 
 // see SCENARIOS OB-17
 func TestTelemetryRetention(t *testing.T) {
+	parallel(t)
 	retention := 14 * 24 * time.Hour
 	t.Run("OB-17_the_daily_pass_rolls_old_rows_into_sums_and_deletes_only_them", func(t *testing.T) {
 		cfg := testConfig()
@@ -233,6 +235,7 @@ func TestTelemetryRetention(t *testing.T) {
 }
 
 func TestCIRetentionPass(t *testing.T) {
+	parallel(t)
 	t.Run("CI-5_a_failing_CI_prune_is_logged_retried_and_fails_no_step", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -257,6 +260,7 @@ func TestCIRetentionPass(t *testing.T) {
 
 // see SCENARIOS SQ-32
 func TestStorageMaintenancePass(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-32_a_busy_checkpoint_is_logged_and_retried_after_the_retry_interval", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

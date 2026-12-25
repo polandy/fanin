@@ -26,6 +26,7 @@ func (h *harness) hold() (end func()) {
 
 // see SCENARIOS RP-53
 func TestVerifyHoldRefusesNoWork(t *testing.T) {
+	parallel(t)
 	t.Run("RP-53_in_the_hold_a_review_takes_its_lease", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		stuck := &stuckReviewer{next: rv, in: make(chan struct{}, 1), release: released(t)}
@@ -63,6 +64,7 @@ func TestVerifyHoldRefusesNoWork(t *testing.T) {
 
 // see SCENARIOS RP-54
 func TestVerifyHoldBecomesTheDrain(t *testing.T) {
+	parallel(t)
 	t.Run("RP-54_after_the_last_verify_a_new_lease_is_refused_and_drain_started_is_recorded_once", func(t *testing.T) {
 		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		r.drainSw = drain.New()
@@ -92,6 +94,7 @@ func TestVerifyHoldBecomesTheDrain(t *testing.T) {
 
 // see SCENARIOS RP-57
 func TestStopInTheVerifyHoldEndsRun(t *testing.T) {
+	parallel(t)
 	t.Run("RP-57_a_stop_in_the_hold_ends_the_loop", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.drainSw = drain.New()

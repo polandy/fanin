@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -177,6 +178,7 @@ type Reviewer struct {
 	events Events
 	cfg    Config
 	http   HTTPDoer
+	clock  clock.Clock
 }
 
 // New returns a Reviewer; Review checks cfg.
@@ -217,7 +219,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("review: comments of %s#%d before the run: %w", req.Repo, req.Number, err)
 	}
-	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
+	if err := r.fetch(ctx, req.Dir, pr); err != nil {
 		return Result{}, err
 	}
 	if len(r.cfg.Render) == 0 {
@@ -241,7 +243,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	var res Result
-	ev, err := r.collect(ctx, req, pr, wt)
+	ev, err := r.prepare(ctx, req, pr, wt)
 	if err == nil {
 		res, err = r.run(ctx, req, pr, wt, before, ev, inc)
 	}
@@ -295,6 +297,9 @@ func readHead(ctx context.Context, f prReader, repo string, number int) (forge.P
 	case pr.HeadBranch == "" || strings.HasPrefix(pr.HeadBranch, "-"):
 		return forge.PR{}, fmt.Errorf("%w: %s#%d head branch %q; re-read the PR", ErrUnreadable, repo,
 			number, pr.HeadBranch)
+	case pr.BaseBranch == "" || strings.HasPrefix(pr.BaseBranch, "-"):
+		return forge.PR{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, repo,
+			number, pr.BaseBranch)
 	}
 	return pr, nil
 }
@@ -328,7 +333,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if err != nil {
 			return res, runError(req, err)
 		}
-		after, err := r.forge.Comments(ctx, req.Repo, req.Number)
+		after, err := r.commentsAfter(ctx, req)
 		if err != nil {
 			return res, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
 		}

@@ -10,7 +10,7 @@ interface, defined next to it and implemented by `Scheduler`; `New` binds each t
 
 | Component | Files | State it owns | Host |
 | --- | --- | --- | --- |
-| `MergeQueue` (MG) | `merge_queue.go`, `merge_serial.go`, `merge_after.go`, `merge_ci.go`, `merge_policy.go`, `merge_regate.go`, `pre_go.go` | `goAgain`, `readyHead`, `goHead`, `mergeErr`, `policyRefused`, `movedRounds`, `syncs` | `mergeHost` |
+| `MergeQueue` (MG) | `merge_queue.go`, `merge_serial.go`, `merge_after.go`, `merge_ci.go`, `merge_policy.go`, `merge_regate.go`, `pre_go.go` | `goAgain`, `readyHead`, `askedHead`, `goHead`, `mergeErr`, `policyRefused`, `movedRounds`, `syncs` | `mergeHost` |
 | `GateControl` (GH) | `gate_control.go`, `gated.go`, `gate_ungated.go`, `regate.go`, `broken_gate.go`, `review.go`, `review_record.go`, `review_blockers.go`, `review_nudge.go`, `shape_pr.go`, `shape_pr_red.go`, `shape_pr_read.go`, `head_retry.go`, `ci_hold.go`, `ci_adopt.go` | `headReads`, `filesReads`, `reviewed`, `reviewFails`, `nudgedReview`, `fresh`, `descOnly`, `reviewDrain`, `ciReading`, `ciUnread`, `sharedReds` | `gateHost` |
 | `Timers` (WD, AW) | `timers.go`, `timer.go`, `timer_fire.go`, `nudge.go`, `nudge_record.go`, `stalled.go`, `timeout.go`, `runaway.go`, `liveness.go`, `fix_waiters.go` | `stalled`, `stallCause`, `stallWake`, `deadlocked`, `fixBlocked` | `timerHost` |
 | `Reconciler` (RP, WD-8, WD-9, WD-16, WD-30) | `reconciler.go`, `progress.go`, `repairs.go`, `driver.go`, `reconcile_defer.go`, `restart.go`, `restart_result.go`, `restart_hook.go`, `resume.go`, `stuck.go`, `lease.go` | `reconcileAt`, `deferredSince`, `inflight`, `unreported`, `cutReviews`, `hookResults`, `repairs`, `quiet`, `gateSince`, `undriven`, `driverless`, `prReading`, `saving` | `reconcileHost` |
@@ -103,10 +103,12 @@ on the injected clock). The failed write changes nothing, so a run is never ende
 write. The retry also runs the reconciliation pass, so a step cut off by the failure (a lost lease, a missed
 timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
 
-- **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, its timer, its slot fill, a
-  hand-off to the owner of one of its runs, its merge) holds that project only, logged with its `project`. A held
-  project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
-  at the hold's end. A store read that serves every project (the events, the due timers) holds the whole loop.
+- **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, a store fault of its timer,
+  its slot fill, a hand-off to the owner of one of its runs, its merge) holds that project only, logged with its
+  `project`. A held project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
+  at the hold's end. A timer of one task whose handler fails for another reason than the store holds only that timer
+  ([sched-timers](sched-timers.md#a-timer-whose-handler-fails-wd-41), WD-41). A store read that serves every
+  project (the events, the due timers) holds the whole loop.
 - **Event cursor (FP-10).** Each scheduled project has its own cursor in `event_cursors`: every event of the
   project up to it is applied. An event moves its project's cursor once its handler returns; the cursor is
   written in the transaction of the loop's next transition or after the step (`Store.SaveEventCursors`, which
@@ -116,10 +118,12 @@ timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unrea
   last event.
 - **Loop goroutine (CH-41, WD-26).** The loop makes no forge, `gh`, git or `hc` call for the overlap rank; it
   reads the cache that background reads fill. Calls still made inline, each a follow-up to move off the loop the
-  same way: `PRGates.For` and the gate reader's `PR`, the red-verdict reads (`ReviewText`, `FailedLog`,
-  `BaseChecks`), `BusyProbe.Busy`, `WorkerRuntime.Observe`/`Prompt`/`Stop`, the reaper's `Worktrees.Remove`/
-  `DeleteBranch`/`RemoveDetached` and `Notifier.Notify`. The test fakes fail any other adapter call made on the
-  loop goroutine (`internal/sched/loopguard_test.go`).
+  same way: `PRGates.For` and the gate reader's `PR`, the red-verdict reads (`ReviewText`,
+  `BaseChecks`), `BusyProbe.Busy`, `WorkerRuntime.Observe`/`Prompt` and `Notifier.Notify`. The forge reads among them
+  resolve the repo with `git remote get-url`, which waits for the clone's git lock. The test fakes fail any other
+  adapter call made on the loop goroutine, every removal of the reaper included (`internal/sched/loopguard_test.go`).
+  A failed CI log is never read inline (GH-114): the test harness wraps every log reader with the guard, so a fake
+  that does not report itself is caught too.
 - **Slow step (OB-24).** Each step phase and each posted result is timed on the injected clock; one that takes
   `SlowStep` (5 s) or longer logs `sched: slow loop step` at warn with `phase` and `took`.
 - **Poison event (FP-11).** An event whose handler fails `EventAttempts` (5) times in a row is quarantined: an

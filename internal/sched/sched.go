@@ -46,7 +46,9 @@ type Scheduler struct {
 	netDown map[model.TaskID]netOutage
 	// hygieneDown tracks the forge network outage a task's PR hygiene met (SCENARIOS PH-14).
 	hygieneDown map[model.TaskID]netOutage
-	busy        map[model.TaskID]turnState
+	// agentDown tracks the forge network outage a task's reviews, verifies and catch-ups met (SCENARIOS GH-112).
+	agentDown map[model.TaskID]netOutage
+	busy      map[model.TaskID]turnState
 	// slotWaits are the gate returns waiting for a slot (CH-10), drainHeld those a drain holds back (RP-42).
 	slotWaits, drainHeld map[model.TaskID]*slotWait
 	// held is a merge a hold paused.
@@ -58,7 +60,9 @@ type Scheduler struct {
 	// stuckReads: MG-16 reads the gate.
 	stuckReads   map[model.TaskID]bool
 	heads        headState
+	logs         ciLogs                  // the failed CI logs read for each task's newest verdict (GH-114)
 	scopeChecked map[model.TaskID]bool   // tasks whose token scope was checked at gate start (MG-28)
+	scopeOwed    map[model.TaskID]bool   // widened scopes a rate limit kept from being posted (GH-106)
 	retries      retryState              // pre-go and merge retries and their backoffs (MG-22, RP-27)
 	descReview   map[model.TaskID]string // OC-30: description fingerprint seen
 	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).
@@ -92,13 +96,11 @@ type Scheduler struct {
 	// autoRefused marks a question fanin must not answer on its own; it is not offered again (OA-25).
 	autoRefused map[string]bool
 	done        chan func(context.Context)
-	reapScans   int // SW-7
-	sweepErr    map[string]string
-	temp        tempState // the run temp directories still to remove (SCENARIOS SW-22, SW-23)
-	// wipBusy marks projects with a wip pass in flight, wipErr the last delete error and wipUnknown the logged
-	// branches of no task (SW-21).
+	reapScans   int         // SW-7
+	reaper      reaperState // the pass in flight and the removals it retries (SCENARIOS SW-25 to SW-29)
+	temp        tempState   // the run temp directories still to remove (SCENARIOS SW-22, SW-23)
+	// wipBusy marks projects with a wip pass in flight, wipUnknown the logged branches of no task (SW-21).
 	wipBusy    map[string]bool
-	wipErr     map[string]string
 	wipUnknown map[string]bool
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
@@ -110,6 +112,8 @@ type Scheduler struct {
 	Admission
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
+	// backgroundEnded, set by tests before Run, runs each time background drops; it must not block.
+	backgroundEnded func()
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
 	refused    atomic.Int64
 	drainStart <-chan struct{}
@@ -128,13 +132,13 @@ type Scheduler struct {
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, salvageTries: map[model.TaskID]int{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
-		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
+		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, agentDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
-		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
+		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, scopeOwed: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, asides: map[model.TaskID]uint64{}, saved: map[model.TaskID]store.LoopState{},
 		releaseReading: map[string]bool{}, ownRed: map[model.RunID]ownRedReport{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, hostOwes: map[model.RunID]hostOwed{}}
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, hostOwes: map[model.RunID]hostOwed{}, reaper: newReaperState()}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
 	s.Reconciler, s.Admission = newReconciler(&s.d, s), newAdmission(&s.d, s)
@@ -145,6 +149,10 @@ func New(d Deps) (*Scheduler, error) {
 		s.d.Placer = spread{s: s}
 	}
 	s.d.fillOptional()
+	if w, ok := s.d.Placer.(watched); ok {
+		w.picks = s.picksOn
+		s.d.Placer = w
+	}
 	for _, p := range d.Config.Projects {
 		if p.Loop != config.LoopFanin {
 			continue
@@ -201,7 +209,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	s.askAllStuck(ctx)
 	// A stop wins over any work picked alongside it: no step runs on a cancelled ctx.
 	for ctx.Err() == nil {
-		changed, resumed := s.d.Store.Changed(), s.armDrainStart()
+		changed, drainChanged := s.d.Store.Changed(), s.armDrainStart()
 		s.timedStep(ctx)
 		if err := s.flushLoop(ctx); err != nil {
 			s.fail(ctx, err)
@@ -223,13 +231,14 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-ctx.Done():
 		case <-changed:
 		case <-wake:
-		case <-resumed:
+		case <-drainChanged:
 		case <-s.drainStart:
 			draining = true
 		case <-s.drainStop:
 			draining = true
+		case <-s.d.HostChanged:
 		case <-s.d.Reap.C():
-			s.reconcileAt = time.Time{}
+			s.askReap()
 		case posted = <-s.done:
 		}
 		if ctx.Err() == nil && draining {

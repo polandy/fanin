@@ -98,9 +98,14 @@ func (h *harness) moveHost(state model.HostState) {
 // hostWaits lists the details of id's queue_waiting events of kind host.
 func (h *harness) hostWaits(id model.TaskID) []string {
 	h.t.Helper()
+	return h.waitsOf(id, model.WaitHost)
+}
+
+func (h *harness) waitsOf(id model.TaskID, kind model.WaitKind) []string {
+	h.t.Helper()
 	var out []string
 	for _, ev := range h.eventsOf(id, model.EventQueueWaiting) {
-		if ev.Attrs[model.AttrKind] == string(model.WaitHost) {
+		if ev.Attrs[model.AttrKind] == string(kind) {
 			out = append(out, ev.Detail)
 		}
 	}
@@ -118,6 +123,7 @@ func (h *harness) unknown(id model.RunID) bool {
 }
 
 func TestHostGateHoldsStarts(t *testing.T) {
+	parallel(t)
 	for _, state := range []model.HostState{model.HostTunnelDown, model.HostUnreachable, model.HostVersionMismatch} {
 		t.Run("RH-31_no_run_starts_on_a_host_in_state_"+string(state), func(t *testing.T) {
 			h := farHarness(t, state)
@@ -181,6 +187,7 @@ func TestHostGateHoldsStarts(t *testing.T) {
 }
 
 func TestHostGateLiveRuns(t *testing.T) {
+	parallel(t)
 	t.Run("RH-31_a_live_run_is_unknown_not_stalled_and_resumes_with_a_fresh_window", func(t *testing.T) {
 		h := farHarness(t, model.HostUp)
 		run := h.startOwner("a1")
@@ -299,6 +306,7 @@ func (h *harness) heldSteps(id model.TaskID) []string {
 }
 
 func TestHostGateHoldsSteps(t *testing.T) {
+	parallel(t)
 	nudge := func(h *harness, run model.Run) {
 		h.t.Helper()
 		h.onLoop(func(ctx context.Context) {
@@ -402,6 +410,7 @@ func TestHostGateHoldsSteps(t *testing.T) {
 
 // The host pass drops nothing of another host: a local run is never parked.
 func TestHostGateSparesLocalRuns(t *testing.T) {
+	parallel(t)
 	t.Run("RH-31_a_local_run_ignores_the_health_of_other_hosts", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

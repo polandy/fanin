@@ -42,12 +42,13 @@ func (h *harness) reapPass() {
 	h.reapAfter(ReconcileEvery)
 }
 
-// reapAfter moves the clock by d and waits until a reaper pass looked at a resource.
+// reapAfter moves the clock by d and waits until a reaper pass that looked at a resource ended.
 func (h *harness) reapAfter(d time.Duration) {
 	h.t.Helper()
+	h.onLoopUntil(func() bool { return !h.s.reaper.busy })
 	before := h.scans()
 	h.advance(d)
-	h.onLoopUntil(func() bool { return h.s.reapScans > before })
+	h.onLoopUntil(func() bool { return h.s.reapScans > before && !h.s.reaper.busy })
 }
 
 // faultKind makes each registration of kind abort.
@@ -82,6 +83,7 @@ func kindsOf(rs map[model.ResourceKind]model.Resource) []model.ResourceKind {
 
 // see SCENARIOS SW-1, SW-2, SW-3, SW-4: the reaper does what the hourly sweep did.
 func TestReaper(t *testing.T) {
+	parallel(t)
 	all := []model.ResourceKind{model.ResourceLocalBranch, model.ResourcePane, model.ResourceRunDir,
 		model.ResourceWorktree}
 

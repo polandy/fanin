@@ -215,8 +215,8 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
 		var files []string
 		var filesErr error
-		if err == nil && step.Final && step.Err == nil && needsFiles(p, task, step.Result.Verdict) {
-			files, filesErr = tap.Files(ctx, target.Repo, target.Number)
+		if err == nil && step.Final && step.Err == nil {
+			files, filesErr = s.finalReads(ctx, p, run, task, target, tap, step)
 		}
 		synced := s.readSync(ctx, p, run, sync, tap)
 		s.post(ctx, func(ctx context.Context) {
@@ -261,8 +261,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	return nil
 }
 
-// gated applies one gate step on target: a head without a review gets fanin's review, a PR task goes on in gatedPR,
-// a green analysis PR waits for the owner's go, any other final answer goes to the owner.
+// gated applies one gate step: review or verify, gatedPR, the go of a green analysis PR, or the owner.
 func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, task model.Task, target gate.Target,
 	step gate.Step, files []string, filesErr error) error {
 	pr := target.Number
@@ -281,6 +280,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	if step.Err == nil {
 		step.Result, step.Err = s.stickyRed(ctx, run.TaskID, step.Result)
 	}
+	s.endGreenOutage(run.TaskID, step)
 	s.clashScan(ctx, p, run, pr, step.Err == nil)
 	switch {
 	case step.Err == nil && s.verifiable(run.TaskID, step.Result):
@@ -295,6 +295,8 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		return s.gateBroken(ctx, p, run, pr, strings.Join(step.Result.Reasons, "; "))
 	case step.Result.Cause == gate.CauseOutage:
 		return s.forgeOutage(ctx, p, run, pr, step.Result)
+	case step.Result.Cause == gate.CauseClosed:
+		return s.closedAnalysis(ctx, p, run, pr, ref+" "+step.Result.String())
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, model.StopOther, ref+" "+step.Result.String())
 	}
@@ -308,10 +310,19 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: PR files unreadable; counted as code",
 			"pr", ref, "err", filesErr)
 	}
-	s.bindReady(run.TaskID, step.Result.Head)
+	head := step.Result.Head
+	if !s.standingGo(run.TaskID, head) {
+		if err := s.endGo(ctx, p, run, head, approvalEnded); err != nil {
+			return err
+		}
+		delete(s.goAgain, run.TaskID)
+	}
 	v := greenVerdict(target, step.Result)
 	v.Summary = step.Result.String() + "; " + note
-	return s.askCurrent(ctx, p, run, pr, step.Result.Head, func(ctx context.Context) error { return s.ready(ctx, p, run, v) })
+	return s.askCurrent(ctx, p, run, pr, head, func(ctx context.Context) error {
+		s.bindAsked(run.TaskID, head)
+		return s.ready(ctx, p, run, v)
+	})
 }
 
 // verdict records v, stamped now, as the task's gate verdict; the task stays gating (SCENARIOS UI-11).
@@ -361,7 +372,7 @@ func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Time
 	if !ok {
 		return s.ungated(ctx, p, task, runs)
 	}
-	return s.gateTurn(ctx, p, run, pr)
+	return s.gateOwed(ctx, p, run, pr)
 }
 
 // gatedPR is the latest run and the PR of a task whose runs reported a done_pr: the task's own PR, which each gate

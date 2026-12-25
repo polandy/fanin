@@ -1253,6 +1253,12 @@ paths:
           description: Task, hold or run ID.
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoRequest'
       responses:
         '202':
           description: accepted, waiting for the approval
@@ -1260,6 +1266,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Confirmation'
+        '400':
+          $ref: '#/components/responses/Error400'
         '404':
           $ref: '#/components/responses/Error404'
         '409':
@@ -3490,7 +3498,8 @@ paths:
     post:
       summary: Reserve the next number of a numbered series for the run's task
       description: >-
-        The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a
+        The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already
+        holds above the base is answered again. A project without reserve_numbers or a
         series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
       operationId: post_runs_id_reserve
       x-fanin-auth: run
@@ -3512,6 +3521,7 @@ paths:
               required: [series]
               properties:
                 series: {type: string}
+                further: {type: boolean}
       responses:
         '200':
           description: ok
@@ -3630,6 +3640,111 @@ paths:
           $ref: '#/components/responses/Error413'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/settings:
+    get:
+      summary: Read the autonomy policy and limits, globally and per project
+      operationId: get_settings
+      x-fanin-auth: read
+      security:
+        - ownerToken: []
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/settings/autonomy:
+    put:
+      summary: Set the global autonomy policy and limits
+      operationId: put_settings_autonomy
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutonomyRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/autonomy:
+    put:
+      summary: Set the autonomy policy and limits of one project
+      operationId: put_projects_p_autonomy
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutonomyRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+    delete:
+      summary: Let a project follow the global autonomy again
+      operationId: delete_projects_p_autonomy
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
 components:
   securitySchemes:
     ownerToken:
@@ -3710,6 +3825,78 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorBody'
   schemas:
+    AutonomyLimits:
+      type: object
+      description: >-
+        AutonomyLimits are the limits that hold for a scope; each is at least 1.
+      required: [answers_per_task, resumes_per_task, new_tasks_per_run, merges_per_run]
+      properties:
+        answers_per_task:
+          type: integer
+        resumes_per_task:
+          type: integer
+        new_tasks_per_run:
+          type: integer
+        merges_per_run:
+          type: integer
+    Autonomy:
+      type: object
+      description: >-
+        Autonomy is the policy, autopilot or ask, and the limits of a scope.
+      required: [policy, limits]
+      properties:
+        policy:
+          type: string
+        limits:
+          $ref: '#/components/schemas/AutonomyLimits'
+    ProjectAutonomy:
+      type: object
+      description: >-
+        ProjectAutonomy is a project's value; Own says the project has a setting of its own.
+      required: [project, own, policy, limits]
+      properties:
+        project:
+          type: string
+        own:
+          type: boolean
+        policy:
+          type: string
+        limits:
+          $ref: '#/components/schemas/AutonomyLimits'
+    Settings:
+      type: object
+      description: >-
+        Settings is the answer of GET /api/v1/settings: the global value and the value of every project.
+      required: [global, projects]
+      properties:
+        global:
+          $ref: '#/components/schemas/Autonomy'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectAutonomy'
+    AutonomyLimitsChange:
+      type: object
+      description: >-
+        AutonomyLimitsChange names the limits to change; an absent one stays as it is.
+      properties:
+        answers_per_task:
+          type: integer
+        resumes_per_task:
+          type: integer
+        new_tasks_per_run:
+          type: integer
+        merges_per_run:
+          type: integer
+    AutonomyRequest:
+      type: object
+      description: >-
+        AutonomyRequest is the body of PUT .../autonomy: only the keys it names change.
+      properties:
+        policy:
+          type: string
+        limits:
+          $ref: '#/components/schemas/AutonomyLimitsChange'
     Ack:
       type: object
       description: >-
@@ -3745,6 +3932,11 @@ components:
         cascade:
           type: boolean
           description: The cancel also cancels the tasks that wait on the task.
+        created:
+          type: boolean
+          description: >-
+            Set on the answer of go and cancel only; false when an identical pending request was returned
+            (SCENARIOS UT-3).
     ConfirmSessionRequest:
       type: object
       description: >-
@@ -4340,6 +4532,12 @@ components:
           type: string
         cascade:
           type: boolean
+        origin:
+          type: string
+          description: Where the request came from, web, cli, mcp or api; missing means api. It grants nothing.
+        approves_now:
+          type: boolean
+          description: The asker approves in the same step. It grants nothing.
     Deploy:
       type: object
       description: >-
@@ -4364,6 +4562,21 @@ components:
           description: 'Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).'
           items:
             $ref: '#/components/schemas/PendingTask'
+        wait:
+          $ref: '#/components/schemas/DeployWait'
+    DeployWait:
+      type: object
+      description: >-
+        DeployWait is a deploy_waiting event: the reason (merge, interval, ...), its detail and when it was recorded.
+      required: [reason, at]
+      properties:
+        reason:
+          type: string
+        detail:
+          type: string
+        at:
+          type: string
+          format: date-time
     DeployMain:
       type: object
       description: >-
@@ -4638,6 +4851,17 @@ components:
         at:
           type: string
           format: date-time
+    GoRequest:
+      type: object
+      description: >-
+        GoRequest is the optional body of POST /api/v1/tasks/{id}/go (SCENARIOS UT-3). Unknown keys are ignored.
+      properties:
+        origin:
+          type: string
+          description: Where the request came from, web, cli, mcp or api; missing means api. It grants nothing.
+        approves_now:
+          type: boolean
+          description: The asker approves in the same step. It grants nothing.
     Health:
       type: object
       description: >-
@@ -4801,6 +5025,38 @@ components:
           description: 'When state last changed.'
         load:
           $ref: '#/components/schemas/HostLoad'
+        idle:
+          $ref: '#/components/schemas/HostIdle'
+    HostIdle:
+      type: object
+      description: >-
+        HostIdle is a worker host that has had free places for 15 minutes while queued tasks that may run there wait,
+        in every placement.load mode (SCENARIOS LD-22). It is absent while the host is not idle with work waiting. The
+        sentence is fanind's words; a client prints it and judges nothing.
+      required: [since, free, waiting, kind, sentence]
+      properties:
+        since:
+          type: string
+          format: date-time
+          description: 'When free places and waiting work began.'
+        free:
+          type: integer
+          description: 'max_workers of the host less the runs on it that hold a slot.'
+        waiting:
+          type: integer
+          description: 'The queued tasks of the loop: fanin projects that list the host and may run there.'
+        kind:
+          type: string
+          description: 'The wait kind of the cause that holds the most waiting tasks back; ready when nothing holds them.'
+        task:
+          type: string
+          description: 'The root task of that wait; absent without one.'
+        project:
+          type: string
+          description: 'The project of the root task when it is another one, else that of the first waiting task behind the cause.'
+        sentence:
+          type: string
+          description: 'The state in one sentence, e.g. "Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running."'
     HostLoad:
       type: object
       description: >-
@@ -5959,7 +6215,7 @@ components:
         priority:
           type: string
         after:
-          description: Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
+          description: Tasks to wait for, each `<id>` or `<id>@merged` (done), `<id>@verified` (done and its post-merge hook passed) or `<id>@started` (has left the queue once); another level is a 400 (SCENARIOS CH-64, CH-95).
           type: array
           items:
             type: string
@@ -5994,7 +6250,7 @@ components:
         worker:
           type: string
         after:
-          description: Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
+          description: Tasks to wait for, each `<id>` or `<id>@merged` (done), `<id>@verified` (done and its post-merge hook passed) or `<id>@started` (has left the queue once); another level is a 400 (SCENARIOS CH-64, CH-95).
           type: array
           items:
             type: string
@@ -6398,7 +6654,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate, model_quota or host.'
+          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate, model_quota, host or host_full.'
         wait_kind:
           type: string
           description: 'WaitKind is "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9).'

@@ -14,6 +14,9 @@ import (
 // ErrCompanion is a scope_companions rule with an invalid glob or one whose allow glob can reach a guarded path.
 var ErrCompanion = errors.New("config: invalid scope_companions rule")
 
+// CheckableSection is the line of an owner-path list that starts its checkable part.
+const CheckableSection = "[checkable]"
+
 // ScopeCompanion lets fanind add a file matching Allow to a task that owns a file matching When, also while another
 // started task holds it (SCENARIOS SC-37).
 type ScopeCompanion struct {
@@ -79,7 +82,7 @@ func checkoutOwnerPaths(p Project) (globs []string, err error) {
 		return nil, fmt.Errorf("read gate.owner_paths_file %q: %w; fix the file or the key", name, err)
 	}
 	for line := range strings.Lines(string(body)) {
-		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+		if line = strings.TrimSpace(line); line != "" && line != CheckableSection && !strings.HasPrefix(line, "#") {
 			out = append(out, line)
 		}
 	}

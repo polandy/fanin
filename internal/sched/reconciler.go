@@ -83,6 +83,8 @@ type reconcileHost interface {
 	busyTurns() map[model.TaskID]turnState
 	catchingUpOn(id model.TaskID) bool
 	headStepping(id model.TaskID) bool
+	logAwaited(id model.TaskID) bool
+	keepLogs(open map[model.TaskID]bool)
 	cursorOf(project string) int64
 	eventCursor() int64
 	gateStates() map[model.TaskID]gate.State
@@ -96,7 +98,7 @@ type reconcileHost interface {
 	watchedRuns() map[model.RunID]*watch
 	goAgains() map[model.TaskID]bool
 	mergeErrs() map[model.TaskID]bool
-	readyHeads() map[model.TaskID]string
+	hasVerdictHead(id model.TaskID) bool
 	reviewFailsOf(id model.TaskID) reviewFails
 }
 

@@ -64,7 +64,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 					s.heads.moving[run.TaskID] = next.HeadSHA
 				}
 				err = s.tidied(ctx, p, run, task, pr, next, rep.Violations)
-			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
+			} else if deferred, derr := s.deferForge(ctx, p, run, ref, err); deferred {
 				err = derr
 			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried {
 				err = rerr

@@ -154,6 +154,7 @@ func blockedPick(h *harness) chan struct{} {
 
 // see SCENARIOS WD-9
 func TestLeaseExpiry(t *testing.T) {
+	parallel(t)
 	t.Run("WD-9_a_gate_read_that_never_returns_is_read_again", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		g := &stuckGates{forge: r.f, in: make(chan struct{}, 1)}
@@ -271,6 +272,7 @@ func TestLeaseExpiry(t *testing.T) {
 
 // see SCENARIOS WD-9
 func TestLeaseFaults(t *testing.T) {
+	parallel(t)
 	t.Run("WD-9_an_unwritable_lease_starts_no_pick_and_is_retried", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.fault("leases", "INSERT")
@@ -392,6 +394,27 @@ func TestLeaseFaults(t *testing.T) {
 		if !r.taskIn("a1", model.TaskCanceled)() {
 			t.Error("task left canceled after its pre-go lease expired")
 		}
+	})
+
+	t.Run("WD-9_a_pre-go_result_after_its_lease_ended_gives_no_verdict", func(t *testing.T) {
+		fr := &preGoRunner{out: preGoOut, in: make(chan struct{}, 1), block: make(chan struct{})}
+		r := preGoRig(t, fr)
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.await(fr.in)
+		// Ended in the store alone, so the activity is not cancelled and its result always reaches the loop.
+		for _, l := range r.leases() {
+			if ended, err := r.st.EndLease(t.Context(), l); err != nil || !ended {
+				t.Fatalf("EndLease of %s = %v, %v; want true", l.Kind, ended, err)
+			}
+		}
+		close(fr.block)
+		r.until(r.logged(LeaseStaleLog))
+		r.noBackground()
+		if v := r.events("a1", model.EventGateVerdict); len(v) != 0 {
+			t.Errorf("verdicts = %q, want the late check result dropped", v)
+		}
+		r.noMerge()
 	})
 
 	t.Run("WD-9_an_expired_lease_this_process_never_took_is_ended_alone", func(t *testing.T) {

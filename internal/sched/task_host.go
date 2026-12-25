@@ -30,6 +30,14 @@ func onHost(p config.Project, host string) config.Project {
 // hostName is the host of p by its written-out name.
 func hostName(p config.Project) string { return cmp.Or(p.Host, config.HostLocal) }
 
+// hostNames are the hosts of p by their written-out names, at least one.
+func hostNames(p config.Project) []string {
+	if names := p.HostNames(); len(names) > 0 {
+		return names
+	}
+	return []string{hostName(p)}
+}
+
 // onHostOf is OnTaskHost for a step that has only the ID of its task.
 func (d *Deps) onHostOf(ctx context.Context, p config.Project, id model.TaskID) (config.Project, error) {
 	task, err := d.Store.Task(ctx, id)
@@ -39,8 +47,7 @@ func (d *Deps) onHostOf(ctx context.Context, p config.Project, id model.TaskID) 
 	return OnTaskHost(p, task), nil
 }
 
-// startOn is p on the host the next run of task starts on: the kept one, else the host of the open worktree that has
-// the branch task continues, else the project's (LD-14).
+// startOn is p on the host the next run of task starts on: the one keptHost names, else the project's (LD-14).
 func (d *Deps) startOn(ctx context.Context, p config.Project, task model.Task) (config.Project, error) {
 	host, err := d.keptHost(ctx, p, task)
 	if err != nil {
@@ -50,7 +57,7 @@ func (d *Deps) startOn(ctx context.Context, p config.Project, task model.Task) (
 }
 
 // keptHost is the host the next run of task must start on: the kept one, else the host of the open worktree that has
-// the branch task continues; empty when the task is free to go to any host of p (LD-14).
+// the branch task continues, if p still lists it; empty when the task is free to go to any host of p (LD-14).
 func (d *Deps) keptHost(ctx context.Context, p config.Project, task model.Task) (string, error) {
 	if task.Host != "" || task.Branch == "" {
 		return task.Host, nil
@@ -58,6 +65,9 @@ func (d *Deps) keptHost(ctx context.Context, p config.Project, task model.Task) 
 	host, err := d.Store.BranchHost(ctx, p.Name, task.Branch, task.ID)
 	if err != nil {
 		return "", fmt.Errorf("sched: read the host of branch %s for task %s: %w", task.Branch, task.ID, err)
+	}
+	if !slices.Contains(hostNames(p), host) {
+		return "", nil
 	}
 	return host, nil
 }
@@ -78,19 +88,6 @@ func (d *Deps) startHold(ctx context.Context, p config.Project, task model.Task)
 		return model.HostNotConfigured(at.Host), nil
 	}
 	return d.hostHold(at), nil
-}
-
-// startHolds is startHold for each of tasks.
-func (d *Deps) startHolds(ctx context.Context, p config.Project, tasks []model.Task) (map[model.TaskID]string, error) {
-	out := make(map[model.TaskID]string, len(tasks))
-	for _, t := range tasks {
-		why, err := d.startHold(ctx, p, t)
-		if err != nil {
-			return nil, err
-		}
-		out[t.ID] = why
-	}
-	return out, nil
 }
 
 // hostsHold reports whether a host holds the start of every queued task of tasks; without one the project's host

@@ -24,15 +24,16 @@ func repeatedAsk(t *testing.T, log string) model.OwnerQuestion {
 	r.f.files = []string{"internal/x/x.go"}
 	r.withOwner()
 	r.start()
-	_, run2 := r.repeatRun()
+	_, run2 := r.repeatRun(r.reportEdited)
 	r.nudgedWith(run2, 1)
-	r.report(run2, donePR)
+	r.reportEdited(run2)
 	r.until(r.taskIn("a1", model.TaskNeedsOwner))
 	return r.stuckQuestion("a1")
 }
 
 // see SCENARIOS GH-77
 func TestRepeatedRedRecommendation(t *testing.T) {
+	parallel(t)
 	t.Run("GH-77_a_lint_red_in_the_diff_recommends_resume_and_quotes_the_failing_line", func(t *testing.T) {
 		q := repeatedAsk(t, buildLintLog)
 		if got := q.Options[q.Recommended].Label; got != owner.StuckResume {

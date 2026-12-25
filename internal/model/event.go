@@ -15,7 +15,9 @@ const (
 	EventTokenUsage     EventType = "token_usage"
 	EventResultReported EventType = "result_reported"
 	// EventLateResult records a result of a run fanind had timed out or handed over; its detail is the kind (WD-10).
-	EventLateResult  EventType = "late_result"
+	EventLateResult EventType = "late_result"
+	// EventTimerFailed records the first failure of a task's timer; its detail is the error (SCENARIOS WD-41).
+	EventTimerFailed EventType = "timer_failed"
 	EventGateVerdict EventType = "gate_verdict"
 	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-39).
 	EventGateStarted EventType = "gate_started"
@@ -174,8 +176,12 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
-	// EventDrainEnded records that a deploy drain ended: its detail says whether it expired (SCENARIOS DP-17).
+	// EventDrainEnded records that a drain or a verify hold ended; its detail says which and whether it expired
+	// (SCENARIOS DP-17, WD-34, WD-39).
 	EventDrainEnded EventType = "drain_ended"
+	// EventVerifyHoldStarted records that a drain began to hold new verify runs and pushes, so it has no project; a
+	// drain_started or drain_ended ends the hold (SCENARIOS WD-39).
+	EventVerifyHoldStarted EventType = "verify_hold_started"
 	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
 	// and its detail names the revision (SCENARIOS PL-6).
 	EventPlanRequeued EventType = "plan_requeued"
@@ -185,6 +191,8 @@ const (
 	// EventForgeRateLimited records a gate step deferred until a forge rate limit lifts; its detail names the wait
 	// (SCENARIOS GH-35).
 	EventForgeRateLimited EventType = "forge_rate_limited"
+	// AttrCutMerge marks a merge a rate limit kept from being confirmed (SCENARIOS GH-107).
+	AttrCutMerge = "cut_merge"
 	// EventModelQuotaLimited records a run held or an agent deferred until the model's usage limit lifts; its detail
 	// names the reset (SCENARIOS GH-65).
 	EventModelQuotaLimited EventType = "model_quota_limited"
@@ -268,10 +276,11 @@ const (
 // AllOutageSteps lists every OutageStep.
 var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, OutageLifted, OutagePersisted}
 
-// Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
+// Daemon reports whether t may have no project: an event of fanind itself or of the global settings (CR-1, AU-23).
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
-		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad
+		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad ||
+		t == EventVerifyHoldStarted || t == EventAutonomySet || t == EventHostIdle
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -320,6 +329,7 @@ var AllEventTypes = []EventType{
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
+	EventGreenDiscarded, EventTimerFailed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

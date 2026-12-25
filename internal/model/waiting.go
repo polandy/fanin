@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // WaitKind names why a queued task does not start (SCENARIOS UI-R15).
@@ -22,11 +23,13 @@ const (
 	WaitDuplicate     WaitKind = "duplicate"
 	WaitModelQuota    WaitKind = "model_quota"
 	WaitHost          WaitKind = "host"
+	WaitHostFull      WaitKind = "host_full"
 )
 
 // AllWaitKinds lists every WaitKind.
 var AllWaitKinds = []WaitKind{WaitActivePR, WaitParkedCeiling, WaitProjectPaused, WaitHold, WaitSlotsBusy,
-	WaitPredecessor, WaitOwnerQuestion, WaitFixLane, WaitDuplicate, WaitModelQuota, WaitHost}
+	WaitPredecessor, WaitOwnerQuestion, WaitFixLane, WaitDuplicate, WaitModelQuota, WaitHost,
+	WaitHostFull}
 
 // waitsForAnswer is the line of a task that waits on an owner question.
 const waitsForAnswer = "waits for your answer"
@@ -148,8 +151,8 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 		}
 		return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on PR " + sk.Wait.Label(),
 			Text: fmt.Sprintf("waits on open PR %s: %s", sk.Wait.Label(), limit) + holderAsked(sk.Wait.Task, in)}
-	case SkipHost:
-		return Waiting{Kind: WaitHost, Short: sk.Detail, Text: sk.Detail}
+	case SkipHost, SkipHostFull:
+		return Waiting{Kind: sk.Kind.WaitKind(), Short: sk.Detail, Text: sk.Text}
 	case SkipFixLane:
 		return Waiting{Kind: WaitFixLane, Short: "fix lane full", Text: sk.Detail}
 	case SkipParkedCeiling:
@@ -184,9 +187,16 @@ func besideWaiting(sk Skip) (Waiting, bool) {
 }
 
 // waitingOnChain names the root of t's chain when a task in After is not done; the walk ends at the first task of
-// another project and at a circle.
+// another project and at a circle. A wait for a start names that task, unless the chain behind it is a circle.
 func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 	holder, path := t, []TaskID{t.ID}
+	var start *Waiting
+	named := func(w Waiting) (Waiting, bool) {
+		if start != nil {
+			return *start, true
+		}
+		return w, true
+	}
 	for {
 		next, ok := openAfter(holder, in)
 		if !ok {
@@ -196,19 +206,37 @@ func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 			return circleWaiting(holder.ID, "", circle), true
 		}
 		path = append(path, next)
-		if f, ok := in.Foreign[next]; ok {
-			return foreignWaiting(next, f, path), true
+		f, foreign := in.Foreign[next]
+		if start == nil && holder.LevelOf(next) == AfterStarted {
+			w := startWaiting(next, f.Project)
+			start = &w
+		}
+		if foreign {
+			if _, circle := circleTo(path, f.WaitsFor); circle && f.State == TaskQueued {
+				return foreignWaiting(next, f, path), true
+			}
+			return named(foreignWaiting(next, f, path))
 		}
 		rt, open := in.Open[next]
 		if !open || rt.State != TaskQueued {
-			return rootWaiting(holder, next, in), true
+			return named(rootWaiting(holder, next, in))
 		}
 		holder = rt
 	}
 	if len(path) == 1 {
 		return Waiting{}, false
 	}
-	return rootWaiting(holder, holder.ID, in), true
+	return named(rootWaiting(holder, holder.ID, in))
+}
+
+// startWaiting is the wait for the start of task id; project is empty inside one project (SCENARIOS CH-95, XP-50).
+func startWaiting(id TaskID, project string) Waiting {
+	name := string(id)
+	if project != "" {
+		name += " in " + project
+	}
+	return Waiting{Kind: WaitPredecessor, Class: WaitPlanned, Root: id, RootProject: project,
+		Short: afterShort(id, project), Text: fmt.Sprintf("after %s (waits for its start)", name)}
 }
 
 // rootWaiting says why root, the end of a chain inside one project, is not done; holder, the task
@@ -294,5 +322,6 @@ func WhyNothingStarts(ready []Waiting, worker bool) string {
 	if len(ready) == 1 {
 		noun = "task waits"
 	}
-	return fmt.Sprintf("%d ready %s, none starts: %s", len(ready), noun, ready[0].Text)
+	return fmt.Sprintf("%d ready %s, none starts: %s", len(ready), noun,
+		strings.TrimPrefix(ready[0].Text, "waits: "))
 }

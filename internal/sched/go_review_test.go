@@ -58,6 +58,7 @@ const blockersText = "Blockers\n- b1: fix b1"
 
 // see SCENARIOS VF-10
 func TestGoVerify(t *testing.T) {
+	parallel(t)
 	t.Run("VF-10_a_go_on_a_green_head_without_a_verify_starts_the_verify_and_nudges_nobody", func(t *testing.T) {
 		r, v := goVerifyRig(t, noVerifyPR(headFirst))
 		v.hold, v.held = make(chan struct{}), make(chan struct{}, 1)
@@ -75,6 +76,7 @@ func TestGoVerify(t *testing.T) {
 
 // see SCENARIOS OC-41
 func TestGoReview(t *testing.T) {
+	parallel(t)
 	t.Run("OC-41_a_go_on_a_green_head_without_a_review_starts_the_review_and_nudges_nobody", func(t *testing.T) {
 		r, rv := goReviewRig(t, "", noReviewPR(headFirst))
 		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
@@ -140,6 +142,7 @@ func TestGoReview(t *testing.T) {
 
 // see SCENARIOS OC-41
 func TestGoDuringReview(t *testing.T) {
+	parallel(t)
 	policies := []struct{ name, policy string }{{"default", ""}, {"go", config.MergePolicyGo}}
 	for _, tc := range policies {
 		t.Run("OC-41_a_review_that_ends_during_the_re-gate_of_a_go_merges_and_nudges_nobody_policy_"+tc.name, func(t *testing.T) {
@@ -174,6 +177,18 @@ func TestGoDuringReview(t *testing.T) {
 		r.noMerge()
 		if n := r.events("a1", model.EventWorkerNudged); len(n) != 1 {
 			t.Errorf("nudges = %q, want one", n)
+		}
+	})
+
+	t.Run("MG-50_a_go_before_the_verdict_merges_no_head_pushed_during_the_re-gate", func(t *testing.T) {
+		r, _ := goDuringReview(t, config.MergePolicyGo, "", "", greenAt(headPushed))
+		r.until(func() bool {
+			return len(r.events("a1", model.EventGateVerdict)) > 0 || r.task("a1").State == model.TaskDone
+		})
+		r.noBackground()
+		r.noMerge()
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task state = %s, want %s", got, model.TaskGating)
 		}
 	})
 

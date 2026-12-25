@@ -9,6 +9,7 @@ import (
 )
 
 func TestOneLiveRunPerTask(t *testing.T) {
+	parallel(t)
 	t.Run("SP-31_a_second_start_for_a_task_with_a_working_run_ends_the_first", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -35,6 +36,7 @@ func TestOneLiveRunPerTask(t *testing.T) {
 
 // see SCENARIOS SP-31
 func TestLoadEndedTaskSlots(t *testing.T) {
+	parallel(t)
 	t.Run("SP-31_a_live_run_of_an_ended_task_holds_its_slot", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.setHold(model.HoldStop, "")

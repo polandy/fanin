@@ -381,14 +381,14 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 	delete(s.gates, id)
 	if task.State.Terminal() {
 		delete(s.reviewed, id)
-		delete(s.reviewFails, id)
+		s.forgetAgentFails(id)
 		delete(s.verified, id)
 		delete(s.verifyFails, id)
 		delete(s.verifyOut, id)
 		delete(s.verifyWaits, id)
 		delete(s.readyHead, id)
 		s.forgetGo(id)
-		delete(s.heads.gated, id)
+		s.heads.forget(id)
 		delete(s.expected, id)
 		s.heads.endTurn(id)
 	}

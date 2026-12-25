@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -47,6 +48,9 @@ type gateHost interface {
 	acceptedReview(ctx context.Context, p config.Project, run model.Run, pr int,
 		res gate.Result) (done bool, err error)
 	activeCIHold(ctx context.Context, project string, task model.TaskID) (model.Hold, bool, error)
+	agentOutage(ctx context.Context, p config.Project, run model.Run, head string,
+		cause error) (due time.Time, detail string)
+	agentOutages() map[model.TaskID]netOutage
 	adoptHead(ctx context.Context, p config.Project, run model.Run, task model.Task, head string) error
 	alsoReview(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) string
 	arbitrate(ctx context.Context, p config.Project, run model.Run, call arbiterCall) error
@@ -58,7 +62,10 @@ type gateHost interface {
 	askOwnerErr(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, err error, detail string) error
 	askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)
+	approvedOther(ctx context.Context, id model.TaskID, head string) (bool, error)
+	baseFailLog(ctx context.Context, p config.Project, sha string) (digest.Digest, error)
 	bindReady(id model.TaskID, head string)
+	bindAsked(id model.TaskID, head string)
 	blockAnalysis(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, why string) error
 	blocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 		res model.Result) error
@@ -72,9 +79,11 @@ type gateHost interface {
 	clashRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
 	closeAnalysis(ctx context.Context, p config.Project, run model.Run, detail string) error
 	closedPR(ctx context.Context, p config.Project, run model.Run, pr int, why string) error
+	cutMerge(ctx context.Context, p config.Project, run model.Run, pr int) (*mergeJob, error)
 	committed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 		res model.Result) error
-	deferRateLimit(ctx context.Context, p config.Project, run model.Run, ref string,
+	gateLeftScope(ctx context.Context, p config.Project, run model.Run) (bool, error)
+	deferForge(ctx context.Context, p config.Project, run model.Run, ref string,
 		err error) (bool, error)
 	disputed(ctx context.Context, run model.Run, l []model.Blocker) (bool, error)
 	effortOpts(ctx context.Context, p config.Project, run model.Run) ([]nudgeOpt, error)
@@ -106,6 +115,7 @@ type gateHost interface {
 	liftBecause(ctx context.Context, p config.Project, h model.Hold, why string) (bool, error)
 	liftGreen(ctx context.Context, p config.Project, h model.Hold, head forge.BranchHead) (bool, error)
 	liftIfGreen(ctx context.Context, p config.Project, h model.Hold) (lifted bool, readErr, err error)
+	logRead(id model.TaskID, pr int) error
 	memory(ctx context.Context, p config.Project) string
 	mockupGate(ctx context.Context, p config.Project, task model.Task, run model.Run, pr int) (bool, error)
 	note(ctx context.Context, log *slog.Logger, run model.Run, n notify.Note)
@@ -128,7 +138,13 @@ type gateHost interface {
 	quotaDefersAgent(ctx context.Context, p config.Project, id model.TaskID) (bool, error)
 	quotaLimited(ctx context.Context, project string, id model.TaskID, runID model.RunID,
 		notice string) (time.Time, error)
+	scopeBlocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
+		res model.Result) (bool, error)
 	rateHeld(ctx context.Context, p config.Project, run model.Run, kind string) (bool, error)
+	// startRateHold holds the account's forge calls until reset plus the margin.
+	startRateHold(ctx context.Context, p config.Project, run model.Run, reset time.Time) error
+	// rateHoldEnd is when the account's hold lifts; zero without one.
+	rateHoldEnd(p config.Project) time.Time
 	ready(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
 	rearm(ctx context.Context, t store.Timer, due time.Time,
 		extra func(context.Context, *store.Tx) error) error
@@ -143,11 +159,12 @@ type gateHost interface {
 	reportPushOf(ctx context.Context, p config.Project, run model.Run) (reportPush, error)
 	retryCarried(ctx context.Context, p config.Project, task model.Task, runs []model.Run) bool
 	reviewHint(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) string
+	reviewTreeFree(project string) func(context.Context) time.Time
 	reviewResultPath(run model.Run, head string) string
 	scopeOrGate(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head forge.PR) error
 	setCIHold(ctx context.Context, p config.Project, red []string, head forge.BranchHead,
-		fix model.TaskID) (model.TaskID, error)
+		fix model.TaskID, d digest.Digest) (model.TaskID, error)
 	sharedRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
 	startGate(ctx context.Context, p config.Project, run model.Run, pr int, head *forge.PR) error
 	startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error
@@ -161,6 +178,8 @@ type gateHost interface {
 	treeFor(ctx context.Context, p config.Project, task model.Task, hint string) (worktree.Tree, bool, error)
 	triageRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
 		why string) (handled bool, note string, err error)
+	gatedText(id model.TaskID) string
+	unmovedReport(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR) (handled bool, err error)
 	verdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
 	verifyHint(p config.Project, id model.TaskID, res gate.Result, why string) string
 	writeReviewResult(ctx context.Context, p config.Project, path string, run model.Run, pr int, out ReviewOutcome)
@@ -185,7 +204,7 @@ type gateHost interface {
 func newGateControl(d *Deps, host gateHost) GateControl {
 	return GateControl{d: d, host: host, headReads: map[model.TaskID]int{}, expected: map[model.TaskID]expectedHead{}, filesReads: map[model.TaskID]int{},
 		reviewed: map[model.TaskID]string{}, reviewFails: map[model.TaskID]reviewFails{},
-		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}},
+		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}, until: map[model.TaskID]time.Time{}, again: map[model.TaskID]bool{}},
 		reviewDrain: map[model.TaskID]string{}, ciReading: map[string]bool{},
 		ciUnread: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, covers: map[model.TaskID]goCover{}}
 }
@@ -199,4 +218,10 @@ func (s *GateControl) logFor(project string, task model.TaskID, run model.RunID)
 func (s *GateControl) reviewFailsOf(id model.TaskID) reviewFails { return s.reviewFails[id] }
 
 // freshHeld says a queued task is held from a worker while its fresh review runs (SCENARIOS OC-64).
-func (s *GateControl) freshHeld(id model.TaskID) bool { return s.fresh.hold[id] }
+func (s *GateControl) freshHeld(id model.TaskID) bool {
+	if end, ok := s.fresh.until[id]; ok && !s.d.Clock.Now().Before(end) {
+		delete(s.fresh.until, id)
+		delete(s.fresh.hold, id)
+	}
+	return s.fresh.hold[id]
+}

@@ -114,6 +114,14 @@ func readyStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 	return r, func() model.Run { return r.ready("a1", prNumber) }
 }
 
+// waitingStepRig is a PR rig whose a1 is ready for go.
+func waitingStepRig(t *testing.T) (*mergeRig, func() model.Run) {
+	r := prRig(t, mergeConfig())
+	r.guarded(true)
+	r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
+	return r, r.readyPR
+}
+
 // see SCENARIOS WD-8
 func TestStepFaultSweep(t *testing.T) {
 	parallel(t)
@@ -235,6 +243,19 @@ func TestStepFaultSweep(t *testing.T) {
 		{"a_changed_queue_wait", queuedStepRig, func(r *mergeRig, ctx context.Context, _ swept) error {
 			r.s.stopped[projAlpha] = true
 			return r.s.liveness(ctx, r.alpha())
+		}},
+		{"a_conflict_of_a_PR_that_waits_for_the_go", waitingStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
+			r.s.goHead["a1"] = greenPR().HeadSHA
+			return r.s.conflictFound(ctx, r.alpha(), a.run, prNumber, conflictPR())
+		}},
+		{"a_conflicting_read_of_a_PR_that_waits_for_the_go", waitingStepRig, func(r *mergeRig, ctx context.Context, _ swept) error {
+			return r.s.headSeen(ctx, r.alpha(), "a1", prNumber, conflictPR())
+		}},
+		{"a_read_of_the_PRs_that_wait_for_the_go", waitingStepRig, func(r *mergeRig, ctx context.Context, _ swept) error {
+			return r.s.readWaiting(ctx, r.alpha())
+		}},
+		{"a_go_of_a_PR_that_waits", waitingStepRig, func(r *mergeRig, ctx context.Context, _ swept) error {
+			return r.s.ownerGo(ctx, r.alpha(), "a1", greenPR().HeadSHA)
 		}},
 		{"a_merge_start_of_a_green_task", readyStepRig, func(r *mergeRig, ctx context.Context, _ swept) error {
 			return r.s.startMerge(ctx, r.alpha(), "a1", false)

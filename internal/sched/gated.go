@@ -42,11 +42,12 @@ func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.R
 		delete(s.host.goAgains(), run.TaskID)
 	}
 	v.State, v.Head, v.Summary = model.VerdictGreen, res.Head, why
-	s.host.bindReady(run.TaskID, res.Head)
 	if stands {
+		s.host.bindReady(run.TaskID, res.Head)
 		return s.host.ready(ctx, p, run, v)
 	}
 	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error {
+		s.host.bindAsked(run.TaskID, res.Head)
 		if err := s.host.ready(ctx, p, run, v); err != nil {
 			return err
 		}
@@ -262,25 +263,31 @@ func (s *GateControl) regateUnparsed(ctx context.Context, p config.Project, t mo
 	return s.host.gateTurn(ctx, p, run, pr)
 }
 
-// waitsOnSomething says whether gating task id has a worker turn, held merge, lease, gate wait, timer or slot wait that will
-// move it on its own, or a stuck green check or a catch-up in flight.
+// waitsOnSomething is movesOnItsOwn; an unreadable lease counts as a wait.
 func (s *GateControl) waitsOnSomething(ctx context.Context, id model.TaskID, armed map[model.TaskID]bool) bool {
+	moves, err := s.movesOnItsOwn(ctx, id, armed)
+	return moves || err != nil
+}
+
+// movesOnItsOwn says whether gating task id has a worker turn, held merge, lease, gate wait, timer or slot wait that will
+// move it on its own, or a stuck green check or a catch-up in flight.
+func (s *GateControl) movesOnItsOwn(ctx context.Context, id model.TaskID, armed map[model.TaskID]bool) (bool, error) {
 	if s.host.busyTurns()[id] != turnIdle || armed[id] || s.host.slotWaiting()[id] != nil || s.host.stuckReading()[id] ||
 		s.host.catchingUpOn(id) {
-		return true
+		return true, nil
 	}
 	if _, gating := s.host.gateStates()[id]; gating {
-		return true
+		return true, nil
 	}
 	if _, held := s.host.heldMerges()[id]; held {
-		return true
+		return true, nil
 	}
 	for _, k := range []model.LeaseKind{model.LeaseMerge, model.LeasePreGo, model.LeaseVerify, model.LeaseReview} {
 		if has, err := s.host.hasLease(ctx, id, k); err != nil || has {
-			return true
+			return has, err
 		}
 	}
-	return false
+	return false, nil
 }
 
 // headMovedOn says whether the PR head of task id is no longer the one v is for: v is stale and the gate of the

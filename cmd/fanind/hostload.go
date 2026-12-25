@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"maps"
 	goruntime "runtime"
 	"slices"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -34,6 +34,8 @@ type hostLoadDeps struct {
 	// Reader reads the host fanind runs on.
 	Reader hostload.Reader
 	Log    *slog.Logger
+	// Notify gets the note of a host that stays full (LD-8); nil sends none.
+	Notify notify.Notifier
 }
 
 // hostLoads keeps the load of every worker host in memory and judges the starts there (docs/dev/spec/placement.md, The
@@ -52,6 +54,9 @@ type hostLoads struct {
 	asked *askedStart
 	// pending are the would-hold events the loop has not written yet, oldest first.
 	pending []model.Event
+	// idleD are the reads of the idle watch and idle its state by host; only the loop moves it.
+	idleD idleDeps
+	idle  map[string]*idleEntry
 }
 
 // hostEntry is one host.
@@ -70,6 +75,9 @@ type hostEntry struct {
 	wouldHold int64
 	// held are the tasks this host held, or would hold, by id.
 	held map[model.TaskID]heldTask
+	// fullSince is when the host was last seen without room after it had room; noted is set once its note is sent.
+	fullSince time.Time
+	noted     bool
 }
 
 // askedStart is an answer whose start may follow.
@@ -105,9 +113,6 @@ func newHostLoads(ctx context.Context, d hostLoadDeps) (*hostLoads, error) {
 		if r.StartedAt.After(since) {
 			e.starts = append(e.starts, hostload.Start{At: r.StartedAt, Passed: r.Priority})
 		}
-	}
-	if cfg.Placement.Load == config.PlacementEnforce {
-		d.Log.WarnContext(ctx, "fanind: the config has a key that does not do what it says yet", "warning", config.EnforceObserves)
 	}
 	return k, nil
 }
@@ -217,16 +222,21 @@ func (k *hostLoads) observe(cfg config.Config, host string, r *hostload.Reading,
 	return e.recorded, e.explain(k.judged(cfg, host, e).Judge(now))
 }
 
-// Watch judges a start of task on at.Host (sched.LoadWatch). With placement.load off it reads nothing. No start is held
-// yet: one the judge does not admit is marked and goes ahead.
+// Watch judges a start of task on at.Host (sched.LoadWatch), charged with the starts in picking. With placement.load
+// off it reads nothing. A start the judge does not admit names no host in enforce; in observe it is marked and goes
+// ahead.
 func (k *hostLoads) Watch(ctx context.Context, task model.Task, p config.Project, class hostload.Class,
-	at sched.Placement) (sched.Placement, error) {
+	at sched.Placement, picking []hostload.Class) (sched.Placement, error) {
 	cfg := k.d.Config.Current()
 	if !cfg.Placement.Watches() {
 		k.ask(nil)
 		return at, nil
 	}
 	workers, err := k.liveWorkers(ctx, cfg)
+	if err != nil && cfg.Placement.Load == config.PlacementEnforce {
+		k.ask(nil)
+		return sched.Placement{}, fmt.Errorf("judge the load of host %s: %w; the start waits for the next pass", at.Host, err)
+	}
 	if err != nil {
 		k.ask(&askedStart{task: task.ID, host: at.Host, passes: class == hostload.ClassPriority})
 		return at, fmt.Errorf("judge the load of host %s: %w", at.Host, err)
@@ -240,35 +250,34 @@ func (k *hostLoads) Watch(ctx context.Context, task model.Task, p config.Project
 			delete(other.held, task.ID)
 		}
 	}
-	answer := k.judged(cfg, at.Host, e).Admit(class, k.d.Clock.Now())
-	v := e.explain(answer.Verdict)
+	now := k.d.Clock.Now()
+	answer := charged(k.judged(cfg, at.Host, e), picking, now).Admit(class, now)
+	v := e.aged(e.explain(answer.Verdict), now)
 	k.asked = &askedStart{task: task.ID, host: at.Host, passes: answer.Passes}
 	if answer.Start {
 		delete(e.held, task.ID)
 		return at, nil
 	}
-	e.hold(task.ID, k.d.Clock.Now())
+	e.hold(task.ID, p.Name, now)
+	if cfg.Placement.Load == config.PlacementEnforce {
+		k.asked = nil
+		why := sched.LoadReason(at.Host, v)
+		why.Ahead = k.ahead(cfg, e, task, p, now)
+		at.Candidates = markHeld(at.Candidates, at.Host, why)
+		at.Host = ""
+		return at, nil
+	}
 	ev := loadEvent(at.Host, e.recorded, v)
 	ev.Detail, ev.Project, ev.TaskID = model.DetailWouldHold, p.Name, task.ID
 	k.asked.held = &ev
 	at.WouldHold = true
-	at.Candidates = markHeld(at.Candidates, at.Host, v)
+	at.Candidates = markHeld(at.Candidates, at.Host, sched.LoadReason(at.Host, v))
 	return at, nil
 }
 
-func (k *hostLoads) ask(a *askedStart) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.asked = a
-}
-
-// markHeld is a copy of candidates in which host has v as its reason.
-func markHeld(candidates []sched.Candidate, host string, v hostload.Verdict) []sched.Candidate {
-	kind := sched.PlaceFull
-	if v.State == model.HostLoadUnknown {
-		kind = sched.PlaceUnknown
-	}
-	held := sched.Candidate{Host: host, Reason: sched.PlaceReason{Kind: kind, Text: "host " + host + ": " + why(v), Verdict: v}}
+// markHeld is a copy of candidates in which host has why as its reason.
+func markHeld(candidates []sched.Candidate, host string, why sched.PlaceReason) []sched.Candidate {
+	held := sched.Candidate{Host: host, Reason: why}
 	out := slices.Clone(candidates)
 	if i := slices.IndexFunc(out, func(c sched.Candidate) bool { return c.Host == host }); i >= 0 {
 		out[i] = held
@@ -330,11 +339,16 @@ func (k *hostLoads) Metrics() []metrics.HostLoad {
 	cfg, now := k.d.Config.Current(), k.d.Clock.Now()
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	idle := k.idlePlaces()
 	out := make([]metrics.HostLoad, 0, len(k.hosts))
-	for _, host := range slices.Sorted(maps.Keys(k.hosts)) {
-		e := k.hosts[host]
-		m := metrics.HostLoad{Host: host, WouldHold: e.wouldHold,
-			Full: k.judged(cfg, host, e).Judge(now).State == model.HostLoadFull}
+	for _, host := range k.metricHosts() {
+		m := metrics.HostLoad{Host: host, IdlePlaces: idle[host]}
+		e, ok := k.hosts[host]
+		if !ok {
+			out = append(out, m)
+			continue
+		}
+		m.WouldHold, m.Full = e.wouldHold, k.judged(cfg, host, e).Judge(now).State == model.HostLoadFull
 		if e.last != nil && !e.noLoad && now.Sub(e.lastAt) <= hostload.StaleAfter {
 			m.MemoryAvailable = e.last.MemoryAvailable
 			if e.last.Load1 != nil && e.last.Cores != nil && *e.last.Cores > 0 {

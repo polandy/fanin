@@ -161,7 +161,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		if err != nil {
 			return err
 		}
-		next.ID, next.Number, next.Worker = RunID(task.ID, n), n, model.Worker{Agent: AgentName(task.ID, n)}
+		next.ID, next.Number, next.Worker = RunID(task.ID, n), n, newWorker(hostName(p), AgentName(task.ID, n))
 		if o.diagnosis {
 			ev := model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: task.ID, RunID: run.ID,
 				Detail: DiagnosisDetail, Attrs: model.Attrs{model.AttrKind: string(model.NudgeKindDiagnosis)}}
@@ -196,7 +196,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		}
 		s.branchFacts(ctx, p, hasTree, pr, &ho)
 		if o.failures && pr != 0 {
-			ho.Failures = s.ciDigest(ctx, p, run, pr).Render(digest.MaxBytes)
+			ho.Failures = s.readCIDigest(ctx, p, run, pr).Render(digest.MaxBytes)
 		}
 		if o.diagnosis && hasTree {
 			ho.Merge = s.mergeFacts(ctx, p, tree.Path)
@@ -249,9 +249,13 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 	return h, nil
 }
 
-// launch writes the run's files and starts its worker in the background; a failure fails the run (SP-8).
+// launch writes the run's files and starts its worker in the background; a failure fails the run (SP-8). A
+// start that needs what the reaper is removing waits for that removal (SCENARIOS SW-26).
 func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Task, run model.Run, spec runtime.RunSpec) {
 	spec.RunID, spec.Agent = run.ID, run.Worker.Agent
+	if s.waitsForReaper(p, task, run, spec) {
+		return
+	}
 	if err := s.register(ctx, p, run, spec); err != nil {
 		s.spawnFailed(ctx, p, run, err)
 		return

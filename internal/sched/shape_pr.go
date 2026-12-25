@@ -190,6 +190,9 @@ func (s *GateControl) headRead(ctx context.Context, p config.Project, run model.
 		return err
 	}
 	run.Branch = head.HeadBranch
+	if handled, err := s.host.unmovedReport(ctx, p, run, pr, head); handled || err != nil {
+		return err
+	}
 	if s.d.Hygiene != nil && s.d.Gates != nil {
 		return s.host.hygieneHead(ctx, p, run, task, pr, head)
 	}
@@ -222,7 +225,7 @@ func (s *GateControl) gatedGreen(ctx context.Context, p config.Project, run mode
 	if asked, err := s.blockedInGate(ctx, p, run.TaskID); asked || err != nil {
 		return err
 	}
-	if err := s.greenGate(ctx, p, run.TaskID, v.PR, res.Head); err != nil {
+	if err := s.greenGate(ctx, p, run.TaskID, v.PR); err != nil {
 		return err
 	}
 	if asked, err := s.host.mockupGate(ctx, p, task, run, v.PR); asked || err != nil {
@@ -257,29 +260,17 @@ func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run mo
 		if err := s.host.verdict(ctx, p, run, v); err != nil {
 			return err
 		}
+		s.host.bindReady(run.TaskID, res.Head)
 		return s.host.startMerge(ctx, p, run.TaskID, false)
 	}
 	if err := s.dropUngivenGo(ctx, run.TaskID, res.Head); err != nil {
 		return err
 	}
 	v.Summary = res.String() + "; " + note
-	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error { return s.host.ready(ctx, p, run, v) })
-}
-
-// dropUngivenGo ends the standing go of task id when the owner gave none for head nor any since the last verdict: a
-// merge that started on its own is no go for a PR that now needs one (SCENARIOS MG-40).
-func (s *GateControl) dropUngivenGo(ctx context.Context, id model.TaskID, head string) error {
-	if !s.host.goAgains()[id] || s.host.standingGo(id, head) {
-		return nil
-	}
-	f, err := s.d.Store.DecisionFacts(ctx, id)
-	if err != nil {
-		return fmt.Errorf("sched: read the go of %s: %w", id, err)
-	}
-	if f.GoSeq <= f.VerdictSeq {
-		delete(s.host.goAgains(), id)
-	}
-	return nil
+	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error {
+		s.host.bindAsked(run.TaskID, res.Head)
+		return s.host.ready(ctx, p, run, v)
+	})
 }
 
 // gatedRed applies a red final gate answer res of a PR task: it records the red verdict unless a slot or drain
@@ -287,6 +278,12 @@ func (s *GateControl) dropUngivenGo(ctx context.Context, id model.TaskID, head s
 func (s *GateControl) gatedRed(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result, files []string, filesErr error) error {
 	v.Red = res.Failed
+	if res.Cause == gate.CauseCI {
+		if err := s.host.logRead(run.TaskID, v.PR); err != nil {
+			return err
+		}
+		v.Description = s.host.gatedText(run.TaskID)
+	}
 	res.RedKey = s.host.redKey(ctx, p, run, v.PR, res)
 	v.Cause = res.RedKey
 	repeated, parked, err := s.host.repeatRed(ctx, p, run, v.PR, res)
@@ -328,7 +325,7 @@ func (s *GateControl) redPR(ctx context.Context, p config.Project, run model.Run
 		}
 		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseOwner:
-		s.host.bindReady(run.TaskID, res.Head)
+		s.host.bindAsked(run.TaskID, res.Head)
 		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseClash:
 		return s.host.clashRed(ctx, p, cur, pr, res)

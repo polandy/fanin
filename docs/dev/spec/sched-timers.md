@@ -30,6 +30,19 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   - else, while the task has used fewer than `max_runs_per_task` runs, the run is handed over with
     `worker timeout: no heartbeat or result for <d>` (WD-7);
   - else the run ends `timed_out` with that detail and the task fails (then OA-13).
+- **A timeout while the owner is asked (WD-40)**: a run that timed out, or passed `worker_max_wall`, while its task is
+  in a state that cannot pause (`needs_owner`) is neither handed over nor gated, whatever runs remain, and the task
+  does not move: in one transaction the run ends `timed_out` with the same detail and its timers are disarmed. The
+  spares below still come first. The owner's open question stays answerable:
+  - a question that needs no live worker (`stuck`, `blocker`, ...) stays as it is;
+  - a question only the ended worker could take (`tool`, `scope`, `permission`, `dialog`, `transcript`) closes with
+    `worker ended: ...` (AW-27) and is asked again in the same transaction as a `stuck` question with the same text,
+    its options in the text and the same stop cause. Its options are `cancel` and `redirect`, recommended: the text of
+    a redirect starts a fresh run with the owner's answer. The old option numbers no longer count,
+    so a number without a question ID is refused ([owner](owner.md), `ErrStaleAnswer`). The owner gets a note for the new question (`notified` or `notify_failed`);
+    its text ends with the answer command and the question's ID;
+  - a replaced `scope` question can no longer widen by an answer. Its text names its paths in the command
+    `fanin task scope <task> --add ...`, to run before the redirect, and leaves `Widen allowed_paths` out.
 - **When the timeout spares a run**: it logs `worker timeout spared` and looks again one timeout later. It spares
   a run when:
   - the worker is working;
@@ -82,6 +95,20 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
   paused once it has used `max_runs_per_task` runs. A dialog, a held lock, own background work or an unknown
   status still spares it; a run without a sign of work for `worker_timeout` still times out.
+- **Wall credit (WD-39, GH-65)**: `wallCredit` (`internal/sched/drain_wall.go`) is the time a run's
+  `worker_max_wall` leaves out. It covers the time the model quota held the run (`quotaWall`, in memory) and the time
+  fanind refused new verify runs and pushes with 503 `draining`. Only the overlap with the run's own life counts, and
+  time that both cover counts once. No other budget moves: `worker_timeout`, tokens, fix rounds and
+  `max_runs_per_task` stay, and the `wall time spent` reason still names the whole running time.
+  - The drain time comes from the event log, so it survives the restart. It starts at `verify_hold_started` (the
+    verify hold) or at the `drain_started` of the full drain, whichever comes first, and ends at the next
+    `drain_ended` of the process (`verify hold ended`, `process drain ended`, `process drain ended past drain_timeout`).
+  - A cancel ends the credit at the cancel. A drain that a restart or a crash ended gets its `drain_ended` on the new
+    process's first loop step, before any timer fires, so nothing after that start is credited.
+  - A deploy drain credits nothing: it refuses no verify run and no push.
+  - The limit moves while a drain is on, so the timer then looks again after `SlotRepoll` (30 s) at the earliest. A
+    run whose limit falls within 30 s after such a look can end up to 30 s late.
+  - An unreadable event log is an error of the timer, never a spent wall.
 - **When a result arrives**: on `result_reported` the run moves to reported and both timers are disarmed. The
   slot stays held until the task leaves running.
 - **`state_budget` (WD-28)**: one timer per open task bounds how long it sits in one phase of its state without
@@ -168,7 +195,32 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   acknowledged question nor closes an open one; only a new `state_since`, `task_released` or `task_edited` starts a
   new stay that may ask again; once the task makes progress, the open budget question closes (`the task moved on`). An
   arm that cannot read the store is logged and owed: the applied event stands and the next timer pass arms it; failing
-  there holds the project like any timer error.
+  there holds the project like a store fault.
+
+## A timer whose handler fails (WD-41)
+
+A failed handler of one task's timer concerns that task only. `fireTimers` goes on with the next due timer, and the same
+step fills the free slots. `putOff` (`internal/sched/timer_fire.go`) writes, in one transaction:
+
+- **The next try.** The timer keeps its id and is armed again `RetryAfter` (30 s) later. Each further failure doubles
+  the wait, up to `TimerRetryMax` (30 min). The wait is read from the timer's row (due time less arming time), so a
+  restart keeps it. A same-kind timer that the handler armed before it failed is replaced.
+- **One event.** The first failure appends `timer_failed` (attrs `timer`, the kind, and `timer_id`) with the error as
+  its detail. A later failure of the same timer id appends none and is only logged (`sched: timer failed, tried again
+  later`).
+
+The failure ends when that timer id is no longer armed: the handler succeeded (it disarms the timer or arms a new one
+with a new id), or something else disarmed it. A later failure is a new one: a new event and a wait of 30 s.
+`fanin why` adds the timer, its error and the next try to the sentence of whatever holds the task, while the timer is
+armed.
+
+Still held as a project (FP-12) for `RetryAfter`:
+
+- a store fault (`store.IsFault`: the database refused or lost a statement, or a stored value is unreadable), and a
+  failure that cannot be recorded. A violated constraint (a unique or foreign key) is the handler's own error, not a
+  fault; a trigger that refuses a write is a fault;
+- a drain that refuses the handler's work, which is no failure;
+- a timer without a task (`base_watch` and the like), which has no task to name it on.
 
 ## Held budgets (WD-34 to WD-36, DP-25)
 
@@ -188,7 +240,8 @@ longer. A process drain has no stored deadline; `drain_timeout` from its start i
 
 After a hold the budget starts anew. A verify or slot hold moves the start to the last look that found it. A process
 drain that ended inside its deadline, by `fanin drain --cancel` or a restart, appends `drain_ended` (`process drain
-ended`; past the deadline `process drain ended past drain_timeout`, which moves nothing). `reported`, `gate_read`,
+ended`; past the deadline `process drain ended past drain_timeout`, which moves nothing). The end of a verify hold
+that was canceled or cut by a restart (`verify hold ended`, WD-39) moves nothing either. `reported`, `gate_read`,
 `review_start` and a red `ci_pending` count from that event. `queued_blocked` does not: what blocks it is not the
 drain, and restarting a 24 h budget on every deploy would hide it.
 

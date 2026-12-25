@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,13 @@ type blockingMerger struct {
 	in    chan struct{}
 	mu    sync.Mutex
 	calls int
+	heads []string
+}
+
+func (m *blockingMerger) boundHeads() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.heads)
 }
 
 func (m *blockingMerger) Merge(ctx context.Context, _ config.Project, pr int, head string) error {
@@ -37,6 +45,7 @@ func (m *blockingMerger) Merge(ctx context.Context, _ config.Project, pr int, he
 	}
 	m.mu.Lock()
 	m.calls++
+	m.heads = append(m.heads, head)
 	first := m.calls == 1
 	m.mu.Unlock()
 	m.log.add("merge #" + strconv.Itoa(pr))
@@ -81,6 +90,7 @@ func (r *mergeRig) noSecondWorker() {
 
 // see SCENARIOS SP-18
 func TestRestart(t *testing.T) {
+	parallel(t)
 	t.Run("SP-18_a_running_task_keeps_its_worker_and_merges_once", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()
@@ -353,8 +363,8 @@ func TestRestart(t *testing.T) {
 		r.restartWith(func(*fakeRuntime) {})
 		r.until(func() bool { return len(r.events("a1", model.EventGateVerdict)) == 2 })
 		r.until(func() bool { return r.loopOf("a1").Phase == "" })
-		if got := r.loopOf("a1").ReadyHead; got != greenPR().HeadSHA {
-			t.Errorf("ready head = %q, want %q: the read again binds the green head (MG-20)", got, greenPR().HeadSHA)
+		if got := r.loopOf("a1").AskedHead; got != greenPR().HeadSHA {
+			t.Errorf("asked head = %q, want %q: the read again binds the green head (MG-20)", got, greenPR().HeadSHA)
 		}
 	})
 

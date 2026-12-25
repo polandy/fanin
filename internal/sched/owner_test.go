@@ -50,7 +50,7 @@ func (h *harness) sendHeld(agent string, ev runtime.RunEvent) {
 	h.rt.mu.Lock()
 	feed := h.rt.feed(agent)
 	h.rt.mu.Unlock()
-	go func() { feed <- ev }()
+	h.feedEvent(feed, ev)
 	h.until(func() bool { return h.s.applied.Load() > n })
 }
 
@@ -89,6 +89,7 @@ func (f *flakyQuestions) AnsweredInPane(ctx context.Context, run model.RunID) (i
 }
 
 func TestDialogToOwner(t *testing.T) {
+	parallel(t)
 	t.Run("AW-9_a_dialog_becomes_an_owner_question_and_a_note", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -180,6 +181,7 @@ func TestDialogToOwner(t *testing.T) {
 }
 
 func TestAnsweredInPaneToOwner(t *testing.T) {
+	parallel(t)
 	t.Run("WA-3_an_answer_in_the_pane_closes_the_open_question", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -255,6 +257,7 @@ func TestAnsweredInPaneToOwner(t *testing.T) {
 }
 
 func TestOwnerDelivery(t *testing.T) {
+	parallel(t)
 	t.Run("OA-1_an_option_number_is_pressed_in_the_worker_pane", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := h.withOwner()

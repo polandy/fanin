@@ -143,7 +143,7 @@ a phase.
 | up to date with the base | `up_to_date`, `behind` (with the commit count when the gate compared), `conflict`, `unknown` | `Mergeable` (`CONFLICTING` is `conflict`, `MERGEABLE` is `up_to_date`, anything else `unknown`); a `behind` red (`Result.Behind`) or a base merge fanind runs before the review or verify (`catchUpThen`) is `behind` |
 | CI | `running` (n of m green and the open checks), `green`, `red` (the failed checks), `none` (no check), `unknown` | the latest check of each name except `fanin/review`, `fanin/verify` included; a required check nobody posted counts as open; a head without a needed verify verdict has `fanin/verify` open; a sticky red (GH-83) stays `red` with its failed checks |
 | review | `runs`, `ready`, `adopted`, `not_ready`, `none`, `unknown` | the newest `fanin/review` status of the head; a review lease in flight is `runs`; `adopted` is a success that no review run of this head posted (the base-merge carry, `review_skip_paths`, the owner's acceptance, `gate.ReviewAdopted`); a state outside success, pending and failure is `unknown` |
-| merge turn | `none` (not in line), `queued` (position from 1 and the task ahead), `next`, `merging` | the API: the task that holds its project's `merge` lease merges; every other gating task whose phase would be merging lines up behind it by the start of its phase |
+| merge turn | `none` (not in line), `queued` (position from 1 and the task ahead), `next`, `merging` | the API: the task that holds its project's `merge` lease merges; behind it stand the tasks of the stored [merge line](sched-merge.md#merge-line-mg-44-to-mg-50), the one with the turn first (`next`, also while its catch-up CI runs), the waiting ones by position; a gating task not in line whose phase would be merging follows by the start of its phase; a parked task has no place of its own (MG-48) |
 
 A read that fails (an error of the turn, a final `ErrUnreachable`, or a failed read the watcher retries) keeps the
 head of the reading before and sets every condition to `unknown` (`gate.UnreadableReading`).
@@ -175,7 +175,7 @@ row; a changed phase also sets `since` to now and appends one `gate_phase` event
 appends an event for an unchanged read (GH-86, GH-87).
 
 **Object.** The API builds the gate object of every gating task from the stored record and the facts the snapshot
-already holds (the undriven episode, the verdict's `ready`, the open questions, the holds, the `merge` leases):
+already holds (the undriven episode, the verdict's `ready`, the open questions, the holds, the `merge` leases, the stored merge line):
 `phase`, `word`, `sentence`, `waits_on`, `since` (the start of the fact that sets the phase: the undriven episode, the
 go or question, the hold, else the stored phase's `since`), `head`, the four conditions and `eta`. The sentence names
 the numbers, for example "CI runs on abc123d: 9 of 12 green, test and e2e still running. Usually green after 13 min,
@@ -450,7 +450,9 @@ changes nothing. The cap of `scope.MaxPaths` entries is not per round.
   and no path is protected (SC-30), it is answered `Widen allowed_paths` by fanind; the paths may be directories or
   globs. `ask.Service` expands each `{a,b}` group of `widen_paths` and of the paths the text names
   (`scope.ExpandBraces`) and drops a nested, unbalanced or over-long brace pattern, so no brace pattern is stored as
-  a literal path; a question left with no path is refused as invalid (SC-31). `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
+  a literal path; a question left with no path is refused as invalid (SC-31). The waiting `fanin_ask` call returns
+  this answer as fanind's pick with the widened paths, not as a close (SC-56, [worker contract](worker-contract.md#ask)).
+  `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
   `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, a glob or directory
   counting when it may cover one (`scope.Overlaps`). An exact feature map file (`scope.FeatureMapGlob`, `.claude/skills/verify-<project>/features/*.md`), which a project's review rules require to be kept up to date, is a doc file and not protected, on a refused push and on a scope question alike; every other file under `.claude/` stays protected (SC-33). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
@@ -552,6 +554,31 @@ fanin never merges a head that lacks the current base: it updates the branch and
 newer review), and a PR adding a series number (`clash_series`) the base took since the branch point is RED `series`
 before CI: "renumber X after merging main".
 
+## The failed log of a red (SCENARIOS GH-114)
+
+The scheduler reads the failed CI log of a final CI red once per verdict, in the background job that read the gate
+(`finalReads`) or re-gated under the merge lock (`withRedLog`, after the lock is released), before the verdict is
+posted to the loop. The digest is kept per task in `ciLogs` until the next final verdict, a failed read as
+`digest.Unreadable`, and is not read again in between:
+
+- On the loop `ciDigest` only looks the digest up. A gate red whose digest is missing fails the step with
+  `ErrLogNotRead`, never a verdict without it, and the reconciler reads the gate again.
+- Off the loop `readCIDigest` (fix nudge, handover, flaky triage) uses the kept digest and reads the log only when there
+  is none, as for a red with a conflict as its first cause, or after a restart.
+- After a restart the digest is gone. The question of a second `done_pr` on the red head then waits for a background
+  read (`withCIDigest`), and a resumed task stays queued until the read is back (`continuation`).
+- A red an earlier run already got on that head (GH-32) also needs the base: `readGateLogs` reads the base checks and,
+  when the base is red on the same checks, its failed log, so `repeatRed` and `setCIHold` read nothing.
+- A gate read may end while a triage or a main check of the red before it still runs. When its verdict renewed the
+  record and no digest is there yet, the late answer is dropped and the gate is read again (`overtaken`).
+- The main check of the failing tests (`MainTests.TestsOnMain`) takes all tests of the digest in one call, and its
+  answer is kept with the digest.
+
+While the loop waits for such a read, the task's state budget stands still: the check looks again after `SlotRepoll`
+and the budget counts anew from the last look. The read is bounded by the forge timeout of each call and, in a gate
+turn, by the gate lease. Reads hold the budget for one gate lease at most, counted from the first hold since the task's
+newest progress; a new gate turn does not start that time again (GH-115). A read that panics ends the wait (GH-116).
+
 ## A red head stays red (SCENARIOS GH-83)
 
 A red build is never flaky and never merges on a rerun. Once a gate read recorded a CI red on head H (a red
@@ -579,7 +606,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -588,6 +615,10 @@ change to the guard code and to its list are reviewed together.
 
 After every other check is green and no go is bound to the head, `gate.Read` lists the PR's files once and reads
 the list from the base branch (`forge.FileReader`), never from the PR head, so a PR cannot drop its own entry.
+A renamed file counts under its old path too, here and for `quality.guard_paths`, where an old path that matches
+is RED with `guarded file <old path>: moved away` whatever the diff does (QL-51). The old paths come from the
+`rename from` lines of the diff (`forge.Patches`), unquoted where git quotes them; a diff that cannot be read, or a
+rename without its old path, is an error wrapping `ErrUnreadable`.
 The list file always counts as listed: editing it needs the go too. A match is RED with cause `owner` (event
 reason `guarded_path`), reasons `changes owner paths: <files>` and `gate.OwnerPathsNeedGo`; the scheduler treats
 it like a loosening guarded diff (QL-6): ready for go with one owner question (MG-15), and the go on that head
@@ -598,9 +629,41 @@ Fail closed: a list missing on the base, an entry `allowed_paths` would refuse (
 or a forge without `FileReader` is the same RED with the cause as its first reason. A file list or list read that
 fails (network, auth) is an error wrapping `ErrUnreadable`, retried like any unreadable gate, never a pass.
 
+The list may have a second, checkable part: the line `[checkable]` (`gate.CheckableSection`), alone and at most
+once, starts it. The entries before it are for the owner only; a file that matches only entries after it may be
+released by the second check (`gate.OwnerList`: `OwnerOnly` and `CheckableOf`). A file both parts match is
+owner-only, as is a file neither matches and the list file itself. A second section line, or any other line in square
+brackets without a slash, is an invalid line, so a typo never becomes a glob. The gate and the companion rules hold
+every entry of both parts: a PR on a checkable path is RED with cause `owner` until its head is cleared (below). An older fanind reads
+`[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
+entry, so a rollback stays safe.
+
 fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
 deny pushes, and the config code and schema that switch any of these.
+
+### What the second guard check may clear (SCENARIOS QL-55, QL-56)
+
+`Target.GuardCleared` is the head the second guard check ([guard-check](guard-check.md)) cleared, empty for none.
+Nothing sets it yet, so nothing passes that did not pass before; fanin's own list already names the paths of that
+code. For a green PR without a go the gate evaluates both guard settings, `gate.owner_paths_file` and
+`quality.guard_paths`, joins their reasons, owner paths first, and decides in this order:
+
+1. The owner's alone, never `Result.Checkable`: a file of the first part of the list or the list itself; a list that is
+   missing, invalid or that the forge cannot read; a file guarded by either setting that the PR moves away; and a file
+   guarded by either setting that is in a workflow directory (`pathglob.WorkflowDirs`), under a `.claude/` directory at
+   any depth, a `scripts/check-*`, `scripts/verify*` or `scripts/ci*` file (`pathglob.CIGuardPaths`,
+   `pathglob.VerifyScripts`) or secret-like (`scope.SecretLike`), whatever the project's list says.
+2. The owner's alone too: a definite loosening of a `quality.guard_paths` file, which is every `loosen.Kind` but
+   `Ambiguous`, and an ambiguous one whose diff the forge did not give. An ambiguous change with a diff is checkable.
+3. What remains is `Checkable`. When `GuardCleared` equals the PR's head and neither is empty, the result is the green
+   one, unchanged. Otherwise it is RED with cause `owner`, and `Result.GuardFiles` names the files that hold the PR.
+
+One owner-only file makes the whole PR the owner's: it is not `Checkable`, `GuardFiles` is empty and a cleared head
+releases nothing. A `quality.guard_paths` file that only tightens holds nothing, so alone it stays green and it is not
+in `GuardFiles`; when it is of a kind of step 1 and another file holds the PR, the PR is still the owner's alone.
+`loosen.Diff` is not run on a file only the owner-path list names: its word list is made for config lines and would
+call Go code a loosening. A read that fails is an error also when the head is cleared.
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 
@@ -655,6 +718,7 @@ timer is due; every turn counts.
 | Forge rate limit (`forge.ErrRateLimited`) | `gate_retry` at the reset plus `gate.RateLimitMargin` (5 s); uses up no wait and no read error | `gate.rate_limit_resets` (default 3) guessed resets in a row; a reset the forge named is not counted (GH-103), such limits end after `gate.KnownRateLimitMax` (6 h) since the first without a good read | `gate unreachable` naming the count or the time, one question (GH-94) |
 | GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `never_started` `required check <name> never started on <sha>` after `required_wait`, RED `behind` when the head lacks base commits (GH-59); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
 | Forge network failure (refused, DNS, timeout, 5xx; `forge.ErrNetwork`) | `gate_retry`, 60 s, doubling, capped at 10 min (`gate.NetworkBackoffMax`); uses up no wait and no read error | `gate.network_outage` since the first failure in a row | `gate unreachable`, a retryable question with `retry gate` recommended (GH-57) |
+| Forge network failure in a review, a verify or the catch-up before them (GH-112) | `gate_retry`, the same backoff; no attempt counted | `gate.network_outage` since the first failure in a row | `forge unreachable since <HH:MM UTC>: <error>`, one question, no project hold (GH-113) |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |
 | Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> polls` |

@@ -53,10 +53,14 @@ type Reader interface {
 	LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error)
 	// LatestEventsOf returns the newest event of type typ of each task of ids in one read; a task without one is absent.
 	LatestEventsOf(ctx context.Context, typ model.EventType, ids []model.TaskID) (map[model.TaskID]model.Event, error)
+	// CurrentDeployWait returns the deploy_waiting event the self-deploy is in now; none is ErrNotFound (SCENARIOS DP-32).
+	CurrentDeployWait(ctx context.Context) (model.Event, error)
 	// SuspectWaitsOf returns the tests whose fix each task of ids waits on in one read; a task without one is absent.
 	SuspectWaitsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]string, error)
 	// GateRecordsOf returns the gate record of each task of ids in one read; a task without one is absent (GH-84).
 	GateRecordsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.GateRecord, error)
+	// MergeTurns returns the merge lines of every project by project and position (SCENARIOS MG-48).
+	MergeTurns(ctx context.Context) ([]model.MergeTurn, error)
 	// CIGreenSpans returns the CI times of the newest green heads of a project, at most limit (SCENARIOS GH-90).
 	CIGreenSpans(ctx context.Context, project string, limit int) ([]time.Duration, error)
 	// VerifyRunsByProject returns the newest verify runs of a project, at most limit.

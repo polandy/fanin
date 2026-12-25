@@ -55,15 +55,46 @@ func (w Waiter) tier() int {
 
 // Choose is the index of the host an ordinary start goes to, or -1 when none takes it: the lowest charged load per
 // core; among those within NearLoad of it the fewest live workers; then the first of the list.
-func Choose(hosts []Load, now time.Time) int {
+func Choose(hosts []Load, now time.Time) int { return ChooseFor(hosts, ClassOrdinary, now) }
+
+// ChooseFor is Choose for a start of class: among the hosts that admit it, by charged load per core; one without a
+// reading only when no admitting host has one.
+func ChooseFor(hosts []Load, class Class, now time.Time) int {
+	if i := pickOf(hosts, func(h Load) (float64, bool) {
+		if !h.Admit(class, now).Start {
+			return 0, false
+		}
+		return h.PerCore(now)
+	}); i >= 0 {
+		return i
+	}
+	return pickOf(hosts, func(h Load) (float64, bool) { return 0, h.Admit(class, now).Start })
+}
+
+// LeastLoaded is Choose among the hosts that have a load reading, with room or not; -1 when none has one.
+func LeastLoaded(hosts []Load, now time.Time) int {
+	return pickOf(hosts, func(h Load) (float64, bool) { return h.PerCore(now) })
+}
+
+// PerCore is the charged load per core at now; ok is false without a reading that still counts and has it.
+func (h Load) PerCore(now time.Time) (load float64, ok bool) {
+	if !h.State.fresh(now) {
+		return 0, false
+	}
+	g, missing := loadGauge(h.State.reading, h.unsettled(now))
+	return g.value, missing == ""
+}
+
+// pickOf is the tie-break among the hosts for which load answers ok.
+func pickOf(hosts []Load, load func(Load) (float64, bool)) int {
 	type option struct {
 		index, workers int
 		load           float64
 	}
 	var options []option
 	for i, h := range hosts {
-		if a := h.Admit(ClassOrdinary, now); a.Start {
-			options = append(options, option{index: i, workers: h.Workers, load: a.Verdict.Value})
+		if v, ok := load(h); ok {
+			options = append(options, option{index: i, workers: h.Workers, load: v})
 		}
 	}
 	if len(options) == 0 {

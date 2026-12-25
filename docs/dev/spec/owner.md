@@ -56,7 +56,11 @@ The `resume` option of a plan task does not promise a note (`owner.DescResumePla
 
 The steps below are for every other kind than `stuck`.
 
-`Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53). `ask` moves the task to
+`Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53).
+A `stuck` question asked in the step that ended its run, in place of a question of that run (closed `worker ended: ...` at
+the same time, WD-40), takes an answer without `Ref.QuestionID` only with text, which redirects. Anything else may have
+been read from the old question and is `ErrStaleAnswer` naming the new ID and options; `Ref.Revision` alone does not
+bind it, as the new question leaves the revision as it was. `ask` moves the task to
 `needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
 `owner.Ref` (`QuestionID`, `Revision`) binds the answer: a set field that names an unknown or closed question, a
 question of another task, or a revision other than the task's current one is
@@ -89,7 +93,7 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | Call | Effect |
 |---|---|
 | `Go(task)` | the task must be in `gating`, else `ErrNotReady`; logs `owner_go` (SCENARIOS OA-6). The `Go` answer to a `gated` question does the same bound to the question's head, refused with `ErrHeadMoved` once that head moved (MG-34). The API no longer calls it on the owner token: it runs when an `Approve` applies a go ([Confirmation](#confirmation-of-go-and-cancel)) |
-| `RequestGo(task)`, `RequestCancel(task, replacement, reason, cascade)` | check the go or cancel as `Go` or `CancelWith` would (the same `ErrNotReady`, `ErrNotCancellable`, `ErrBadReplacement`, `store.ErrNotFound`) and store a pending confirmation; the task does not change (OA-68) |
+| `RequestGo(task, ask)`, `RequestCancel(task, replacement, reason, cascade, ask)` | check the go or cancel as `Go` or `CancelWith` would (the same `ErrNotReady`, `ErrNotCancellable`, `ErrBadReplacement`, `store.ErrNotFound`) and store a pending confirmation; the task does not change (OA-68) |
 | `Approve(id)`, `Deny(id)`, `Confirmations(status)` | see [Confirmation](#confirmation-of-go-and-cancel) |
 | `Cancel(task, reason)` | ends an open task `canceled`: its open run is `canceled`, its open questions are answered with the cancel, and `task_cancelled` with the reason (default `DefaultCancelReason`) is logged last. A `done`, `post_merge` or `canceled` task is `ErrNotCancellable`. The scheduler then closes the worker's pane, frees a merge lock the task left and drops a go still waiting for the lock (SCENARIOS OA-8). A replacement also becomes the task's `superseded_by` through `SupersedeTx`; a title never names one, so without it each dependent drops its wait on the canceled task, with a decision record and `task_released` (actor `fanind`: `fanin dropped the wait for <id>: it was cancelled without a replacement`), and is asked nothing (OA-22, OA-47, OA-49). The dependents are the queued tasks of any project whose wait ends in the task (`Tx.OpenWaits`, XP-40 to XP-43); one that cannot be read fails the cancel (XP-48). A replacement is of the task's own project and closes no circle over all projects; a moved wait keeps its level (XP-42, XP-45, XP-46). `CancelCascade` / `CancelWith(..., cascade)` also cancels the queued dependents recursively with the same reason; a cascade with a replacement is `ErrBadReplacement`. `CancelEffects(task, replacement, cascade)` gives the effect line for the owner's approval and changes nothing: `3 tasks no longer wait for it and can start: quill-4 (quill), harbor-7 (harbor), fanin-13`, `Cancelled together with the 3 tasks that wait for it: ...` (the whole cascade) or `3 tasks wait for <replacement> instead: ...`; a task of another project carries its project, and no waiter gives no line. No confirmation carries the line yet (UT-16) |
 | `Supersede(old, by, reason)` | sets `old.superseded_by` to `by` and logs `task_superseded` (`<old> superseded by <by>[: <reason>]`, with the actor), then logs `task_edited` on each queued task of any project whose wait moved (actor `fanind`: `fanin moved the wait from <old> to <by>: <old> was replaced`; a cancel with a replacement logs it too) and closes the open stuck questions of the queued tasks that are no longer stranded, in `old`'s project and in every project of such a waiter (XP-44, XP-47). `old` must be failed or canceled, `by` another, not canceled task of its project, and neither the chain nor the waits of all projects, backlog included, may cycle (XP-46, XP-46a; a circle that only lies behind `by` was there before and refuses nothing, XP-46c); else `ErrBadReplacement` naming the rule, and nothing changes. `SupersedeTx` is the same inside a transaction, shared by cancel and intake (`--replaces`). While `by` is open it also inherits through `Tx.InheritFix` what made `old` a fix: the fix lane at `old`'s place (the earlier `fix_lane_seq`) with its fix cause, the `fix_task` of the suspect tests and active ci holds, the lane duplicates, and `old`'s priority when it ranks higher (OA-63). When `old` has a `task_expedited` event and `by` got the fix lane, `by` gets one too (`<original detail> from <old>`, attr `inherited_from`; `start_now` and its suffix are not carried, and an inherited detail names only the direct predecessor; no owner touch or steering), and the `task_superseded` detail gains `; <by> inherited the expedite of <old>` before the rank note (OA-103). A queued or paused `by` also takes `old`'s rank (`Tx.SetTaskRank`), so tasks ranked behind `old` stay behind `by`; the `task_superseded` detail ends with `; inherited rank <n>`, or with a note that `old` has no rank (rank 0) and `by` keeps its append place (OA-67). Stuck checks and release resolve each wait through the chain (OA-48, CH-17) |
@@ -104,7 +108,7 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | `QueueBatch(project, batch)` | applies `batch.Ops` (a priority change via `SetPriority`'s rules, a move via `MoveTask`'s, or both, priority first) in one store transaction: one error rolls every op back. A `batch.Revision` above 0 that is not `store.QueueRevision(project)` is `ErrQueueChanged` (409 `stale`). No ops, more than `model.MaxQueueBatchOps` or an op with neither priority nor place is `ErrInvalidBatch`, a task of another project `ErrCrossProject`. The answer is the queue revision the batch left and the undo: the old priorities, then each moved task `after` its old predecessor (or `top`), in the old order, which rebuilds the old order exactly while the revision holds. A scheduler start waits for the batch's commit (one write connection), so it never lands mid-batch (SCENARIOS OA-61, OA-62) |
 | `AskStuckWith(task, before)` | `AskStuck` that first runs `before` in the same transaction: the scheduler's move to `needs_owner` and the question land together (SCENARIOS OA-16) |
 | `CloseStale(task)` | closes the open `stuck` questions of a task that is no longer stuck, and every open question of a `done` or `canceled` one, with `no longer stuck: <task> is <state>`, logged as `question_answered`; it returns whether it closed one (SCENARIOS OA-18) |
-| `AutoAnswer(question)` | answers an open `stuck` question with its recommended option as `fanin` when the [autopilot class table](autopilot.md#classes) makes it routine and that option is one of the row's, and fanind answered fewer than `AutoAnswerLimit` (2) of the task's questions; it runs the option's command with reason `fanin answered question <id>` and logs `auto_answered` (`auto-answered <task>: <option>`) in the same transaction. A question of a cause `other`, a high-impact label or an owner-only class, or recommending an option of no row (`cancel`, `release`, `mark done`, ...), is `ErrAutoRefused`, stays open and logs `auto_refused` with its `class` (SCENARIOS OA-23..OA-25, AU-2, AU-4) |
+| `AutoAnswer(question)` | refuses while the project's [owner settings](autopilot.md#owner-settings) do not read (AU-25); otherwise answers an open `stuck` question with its recommended option as `fanin` when the [autopilot class table](autopilot.md#classes) makes it routine and that option is one of the row's, and no [limit on self-help](autopilot.md#per-task) is hit (`AutoAnswer` takes the project's `owner.Limits`; a hit names itself in the question's text and sends one note); it runs the option's command with reason `fanin answered question <id>` and logs `auto_answered` (`auto-answered <task>: <option>`) in the same transaction. A question of a cause `other`, a high-impact label or an owner-only class, or recommending an option of no row (`cancel`, `release`, `mark done`, ...), is `ErrAutoRefused`, stays open and logs `auto_refused` with its `class` and `question`, once per question (SCENARIOS OA-23..OA-25, AU-2, AU-4, AU-7 to AU-10) |
 | `Decisions(openOnly)` | lists the worker decisions `fanin_decide` recorded, or with `openOnly` only the unsettled ones (`pending`, legacy `open`), important ones first, each group oldest first (SCENARIOS OA-42, OA-46) |
 | `DecisionsPage(query)` | one page of the decisions log, newest first, filtered by project, state and text, with the count of the matches and the cursor of the next page (SCENARIOS AC-35) |
 | `TaskDecisions(task)` | every decision of a task in any state, oldest first; a pending one carries the task's PR and `SpecMissing` while the PR's blocker ledger holds an open `fanind-decision-spec` blocker (SCENARIOS AC-36) |
@@ -138,8 +142,9 @@ by an owner review queue (owner decision 2026-12-17). Its states (`model.Decisio
   the notifications send nothing for it, `fanin overview` has no decision section, and the snapshot carries no decisions and the web UI has no count, no Confirm and no
   Accept all (UI-R17, UI-R19). `fanin decision list` and `overturn` stay; the confirm routes answer 410 (OA-56).
 
-The scheduler offer of the other routine classes, the limits, owner settings, away and the digest are specified, not
-built: [autopilot](autopilot.md).
+The owner's [settings](autopilot.md#owner-settings) for the policy and limits are stored and shown (AU-23 to AU-25).
+The scheduler offer of the other routine classes, the enforcement of the policy and the per-run limits, away and the digest are
+specified, not built: [autopilot](autopilot.md).
 
 ## Waiting
 
@@ -175,13 +180,26 @@ other commands stay immediate.
   pending confirmation has the attention `confirm` (owner) and the stage `owner` (UI-37).
 - **Fail closed** (OA-73): without a confirm token, or with a store that cannot be written, `go` and `cancel` answer 500
   and store nothing; there is no direct path.
-- *Target (approved 2026-12-22, not built; [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built), UT-1 to UT-8, UT-16, UT-17):* a request carries who asked
-  (`origin`: `web`, `cli`, `mcp` or `api`) and `approves_now` when the asker approves in the same step (the web sheet,
-  `--confirm`). A request without `approves_now` sends a push at once; every pending request sends one reminder five
-  minutes before it expires (`model.ConfirmReminderLead`), both also while the owner is away, because of the 15
-  minutes, which stay. The answer says with `created` whether this request stored the row or met an identical pending one. An
-  expired row stays readable for 24 hours (`model.ConfirmationShown`) until the owner dismisses it or asks again;
-  asking again is a new request with the same reason, replacement and cascade. Each row carries its `title`,
-  `effects`, `dependents` and `verb`, built by the daemon from what the command will do, and
-  `GET /api/v1/confirmations/session` says whether this browser holds the approval cookie. The two-token rule does
-  not change: the origin and `approves_now` are information, the confirm credential alone approves.
+- **Origin, reminder and dismissal** (UT-1, UT-2): a row also holds `requested_by` (`web`, `cli`, `mcp`, `api`;
+  an empty origin is `api`), `approves_now`, `reminded_at` and `dismissed_at`. A request that meets an identical
+  pending row returns it unchanged, so the first asker stays, with `Created` false. `Store.ShownConfirmations` lists
+  the pending rows, the next to expire first, then each row expired for less than `model.ConfirmationShown` (24 hours;
+  from `expires_at` on, stored `pending` or `expired`) that is not dismissed and has no newer row of the same action
+  and task, the latest first. `Tx.DismissConfirmation` hides an expired row without changing its status (otherwise
+  `model.ErrConfirmationNotExpired`); a second dismiss keeps the first time. `Store.DueConfirmationReminders` lists
+  the pending rows within `model.ConfirmReminderLead` (5 minutes) of expiry without a `reminded_at`, leaving out a
+  request with that long or less to run; `Tx.MarkConfirmationReminded` records the reminder (unknown id:
+  `ErrNotFound`). No caller reads these lists or sends a reminder yet.
+- **Asker** (UT-3): `RequestGo` and `RequestCancel` take a `model.ConfirmAsk` (`Origin`, `ApprovesNow`) and put it
+  into the row; `confirmation_requested` carries it as the attrs `origin` and `approves_now` (`true`/`false`). The API
+  reads both from the optional body and passes `api` when no origin is given; no client, CLI, MCP or web caller sends
+  one yet. The answer's `created` says whether this request stored the row. Both values are information only: they
+  grant nothing and skip no check, and the confirm token alone approves.
+- *Target (approved 2026-12-22, not built; [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built),
+  UT-1 to UT-8, UT-16, UT-17):* the web sheet and `--confirm` send their origin and `approves_now` when the asker
+  approves in the same step. A request without `approves_now` sends a push at once; every pending request sends one
+  reminder five minutes before it expires (`model.ConfirmReminderLead`), both also while the owner is away, because of
+  the 15 minutes, which stay. An expired row stays readable for 24 hours (`model.ConfirmationShown`) until the owner
+  dismisses it or asks again; asking again is a new request with the same reason, replacement and cascade. Each row
+  carries its `title`, `effects`, `dependents` and `verb`, built by the daemon from what the command will do, and `GET
+  /api/v1/confirmations/session` says whether this browser holds the approval cookie.

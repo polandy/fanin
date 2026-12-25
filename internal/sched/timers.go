@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -30,7 +31,7 @@ type Timers struct {
 // timerHost is what Timers calls outside itself: runs, leases, store transitions, gates, notes and the loop state
 // it reads.
 type timerHost interface {
-	place(ctx context.Context, p config.Project, task model.Task) (Placement, error)
+	hostWait(ctx context.Context, p config.Project, t model.Task) (model.HostWait, bool, error)
 	startsHeld() bool
 	activity(ctx context.Context, run model.Run) (time.Time, error)
 	afterScan(ctx context.Context, p config.Project, h runtime.RunHandle, ev runtime.RunEvent,
@@ -61,6 +62,7 @@ type timerHost interface {
 	loadOf(ctx context.Context, p config.Project, v projectView) (load, error)
 	markRedPRs(ctx context.Context, open []model.OpenPR, v projectView) error
 	noteFixLane(ctx context.Context, p config.Project, in model.LivenessInput) error
+	note(ctx context.Context, log *slog.Logger, run model.Run, n notify.Note)
 	nudgeGone(ctx context.Context, p config.Project, run model.Run, cause error, text string) bool
 	nudgeLost(ctx context.Context, p config.Project, run model.Run, cause error)
 	openPRsOf(ctx context.Context, p config.Project, v projectView) ([]model.OpenPR, error)
@@ -72,7 +74,7 @@ type timerHost interface {
 	quotaPlanned(project string) bool
 	quotaStop(ctx context.Context, p config.Project, w *watch, ev runtime.RunEvent) error
 	quotaUntil() (time.Time, bool)
-	quotaWall(id model.RunID) time.Duration
+	wallCredit(ctx context.Context, run model.Run) (time.Duration, error)
 	raiseFixBlocks(ctx context.Context, p config.Project, v model.Liveness) error
 	recordQueueWaits(ctx context.Context, p config.Project, in model.LivenessInput,
 		v model.Liveness) error

@@ -15,6 +15,7 @@ import (
 
 // TestAskOwnerSetsCause covers SCENARIOS OA-25 and AU-1: each stop asks with its cause.
 func TestAskOwnerSetsCause(t *testing.T) {
+	parallel(t)
 	permanent := errors.New("forge: 403 forbidden")
 	transient := fmt.Errorf("forge: read: %w", forge.ErrNetwork)
 	cases := []struct {
@@ -67,6 +68,7 @@ func TestAskOwnerSetsCause(t *testing.T) {
 }
 
 func TestAskOwnerErrSparesACancelledRead(t *testing.T) {
+	parallel(t)
 	t.Run("GH-55_a_read_cancelled_by_shutdown_asks_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()

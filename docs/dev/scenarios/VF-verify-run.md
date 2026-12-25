@@ -258,7 +258,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   entry or "requires approval" in the answer or the reasons).
 - Then: it is `ErrPermissionDenied`, a fanin config error naming the denied call: no status, no maintenance task, no
   retry (except VF-56's one retry of a call outside the rules); the owner is asked once with a stop hold on the project. A run that still ended pass or fail keeps its verdict.
-- Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/sched/verify_test.go`. Mark: CHANGES (new).
+- Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/sched/verify_test.go`,
+  `internal/sched/verify_hint_test.go`. Mark: CHANGES (new).
 
 **VF-47**
 - Given: a verify run whose skill calls its helpers below `.claude/skills/<skill>/` (any depth), with or without a
@@ -383,7 +384,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   no agent runs for a missing checkout, no status is posted and the gate holds. A failed run nudges the worker on its
   host with the findings as before; the evidence path in the nudge is named as being on the control host. A task on
   the control host and a project on the control host alone get the run and the nudge as before.
-- Source: —. Test: `cmd/fanind/verifyrun_test.go`, `internal/verify/agent_test.go`, `internal/sched/verify_test.go`.
+- Source: —. Test: `cmd/fanind/verifyrun_test.go`, `internal/verify/agent_test.go`, `internal/sched/verify_test.go`,
+  `internal/sched/verify_hint_test.go`.
   Mark: CHANGES (new).
 
 **VF-62**
@@ -392,3 +394,16 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   host, where its evidence directory is made and the verify run runs; an ordinary task of the project still goes to
   the host with the fewest workers.
 - Source: —. Test: `internal/sched/place_spread_test.go`. Mark: CHANGES (new).
+
+**VF-63**
+- Given: a worktree whose commits above `origin/<base>` break the test-first order, none of them pushed, in a project
+  on a GitHub forge.
+- Then: `fanin_verify` is `fail` at step `test-first` with the reason and the advice to reorder, before any
+  configured step, also for a project without steps. A test commit before the source change, docs only, or no
+  commit above the base passes and the steps run; a broken order on a pushed branch passes with a warning logged; a
+  history that cannot be read is an error with no outcome recorded. A project that is not on a GitHub forge, and a
+  change of `review_skip_paths` only, pass (GD-14). The push hook and `fanin_push` run no such check, and a run a
+  drain refuses reads no history. The review and the check give the same fact for the same history.
+- Source: `internal/review/commitorder.go`, `internal/verify/testfirst.go`, `cmd/fanind/verifier.go`.
+  Test: `internal/verify/testfirst_test.go`, `cmd/fanind/testfirst_wiring_test.go`,
+  `internal/review/testfirst_test.go`. Mark: CHANGES (new).

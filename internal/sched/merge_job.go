@@ -26,8 +26,12 @@ type mergeJob struct {
 	goHead string
 	// checkedHead, when set, is the only head whose scope was checked; a re-gate of another ends as moved (GH-105).
 	checkedHead string
-	// readyHead is the head of the last green verdict, the merge's head without a go head or re-gate (MG-20).
-	readyHead string
+	// decided marks a merge started on a verdict or a go given just now with p (SCENARIOS MG-50).
+	decided bool
+	// outdated marks a merge whose approval no longer holds: another project config, or its go ended (SCENARIOS MG-50).
+	outdated bool
+	// approvedHead is the head the merge was approved for, the only one it merges (SCENARIOS MG-20, MG-50).
+	approvedHead string
 	// mergedHead is the merged head; hookStarts, hookAttempt and hookHold are a restart's hook retry (MG-21, RP-26).
 	mergedHead, hookHold    string
 	hookStarts, hookAttempt int
@@ -74,12 +78,15 @@ type mergeEnd struct {
 	// red is a red re-gate: the worker gets a nudge.
 	red     *gate.Result
 	pending bool   // re-reads the gate; the merge follows its green
+	limited bool   // with pending: a rate limit cut a read, so the merge is over and the gate decides anew (GH-107)
 	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
 	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
 	made    string // the merge commit of fanind's branch update, "" when unknown (MG-43)
 	own     bool   // moved only by fanind's own base sync: not counted (MG-37)
 	// sync is the base sync the forge accepted while the PR still answers the old head: the gate reads on (MG-37).
 	sync *ownSync
+	// outdated is a merge decided for another head or project config: nothing merged, the gate decides anew (MG-50).
+	outdated bool
 	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
 	policy bool
 	// head is the refused head of policy, or the merged head of a record retry (RP-27).

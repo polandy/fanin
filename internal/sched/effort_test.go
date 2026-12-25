@@ -45,11 +45,12 @@ func (r *mergeRig) effortEvents(id model.TaskID) []string {
 
 // see SCENARIOS AW-58
 func TestEffortStep(t *testing.T) {
+	parallel(t)
 	t.Run("AW-58_the_first_red_raises_the_effort_once_before_the_fix_nudge", func(t *testing.T) {
 		r := prRig(t, effortConfig(), buildRedPR("h1"))
 		r.start()
 		run := r.startPR("a1", "")
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(func() bool { return len(r.rt.sent(run.Worker.Agent)) >= 2 })
 		sent := r.rt.sent(run.Worker.Agent)
 		if sent[0] != EffortCommand+effortHigh {
@@ -71,11 +72,11 @@ func TestEffortStep(t *testing.T) {
 		r := prRig(t, effortConfig(), buildRedPR("h1"))
 		r.start()
 		run := r.startPR("a1", "")
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.nudgedWith(run, 2)
 		r.until(r.runIn(run.ID, model.RunWorking))
 		r.until(r.taskIn("a1", model.TaskRunning))
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 		if got := r.run(run.ID).State; got != model.RunRolledOver {
 			t.Errorf("run 1 = %s, want rolled over", got)
@@ -93,11 +94,11 @@ func TestEffortStep(t *testing.T) {
 		r := prRig(t, cfg, buildRedPR("h1"))
 		r.start()
 		run := r.startPR("a1", "")
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.nudgedWith(run, 1)
 		r.until(r.runIn(run.ID, model.RunWorking))
 		r.until(r.taskIn("a1", model.TaskRunning))
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.nudgedWith(run, 2)
 		if got := r.effortEvents("a1"); len(got) != 0 {
 			t.Errorf("effort events = %q, want none", got)
@@ -129,7 +130,7 @@ func TestEffortStep(t *testing.T) {
 		r := prRig(t, cfg, buildRedPR("h1"))
 		r.start()
 		run := r.startPR("a1", kindOC)
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.nudgedWith(run, 1)
 		if got := r.effortEvents("a1"); len(got) != 0 {
 			t.Errorf("effort events = %q, want none for opencode", got)
@@ -144,7 +145,7 @@ func TestEffortStep(t *testing.T) {
 		r.rt.promptErr = errors.New("herdr: pane gone")
 		r.start()
 		run := r.startPR("a1", "")
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(r.taskIn("a1", model.TaskFailed))
 		if got := r.run(run.ID).State; got != model.RunFailed {
 			t.Errorf("run = %s, want failed", got)

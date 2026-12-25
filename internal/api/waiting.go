@@ -52,6 +52,7 @@ func (s *Server) setWaiting(ctx context.Context, snap *wire.Snapshot, f waitFact
 	for id, sk := range f.skips {
 		skips[model.TaskID(id)] = sk
 	}
+	s.addHostSkips(skips)
 	info := map[string]wire.ProjectInfo{}
 	for _, p := range snap.ProjectInfo {
 		info[p.Name] = p
@@ -81,6 +82,22 @@ func (s *Server) setWaiting(ctx context.Context, snap *wire.Snapshot, f waitFact
 	}
 	setWhyNothing(snap, f.tasks, ready, startable)
 	return nil
+}
+
+// addHostSkips adds the waits only the scheduler can tell: no host takes the task (SCENARIOS RH-31, LD-17). As in the
+// scheduler, they come before the PR limits and the holds.
+func (s *Server) addHostSkips(skips map[model.TaskID]model.Skip) {
+	if s.cfg.Queue == nil {
+		return
+	}
+	for _, q := range s.cfg.Queue() {
+		for _, e := range q.Entries {
+			if w := e.Wait; w != nil && (w.Kind == model.WaitHost || w.Kind == model.WaitHostFull) {
+				skips[e.Task.ID] = model.HostSkip(e.Task.ID,
+					model.HostWait{NotUp: w.Kind == model.WaitHost, Short: w.Short, Text: w.Text})
+			}
+		}
+	}
 }
 
 // setWhyNothing gives each project without a startable task the line why nothing starts there, from its ready waits.

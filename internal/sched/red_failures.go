@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/scope"
 )
 
@@ -31,20 +32,6 @@ const (
 	// carries.
 	ownerTests, ownerAsserts, ownerErrors = 3, 3, 3
 )
-
-// ciDigest reads the failed CI log of PR pr into a digest; an unreadable log is warned about and the digest says so.
-func (s *Scheduler) ciDigest(ctx context.Context, p config.Project, run model.Run, pr int) digest.Digest {
-	if s.d.FailLog == nil {
-		return digest.Digest{}
-	}
-	raw, err := s.d.FailLog.FailedLog(ctx, p, pr)
-	if err != nil {
-		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: failed step log unreadable; the digest says so",
-			"pr", pr, "err", err)
-		return digest.Unreadable(err)
-	}
-	return digest.Parse(raw)
-}
 
 // askRepeatedRed asks the owner about a red that fix rounds did not clear, lead first: a failed diagnosis run is
 // named, an unreadable log names its reason, the failing tests, error lines and first assertion lines ride along,
@@ -180,8 +167,8 @@ func inPaths(file string, paths []string) bool {
 	return false
 }
 
-// diagnosisFailed reports whether run is a task's diagnosis run whose first gate verdict is on the last head of the
-// run before it and which stated no blocker.
+// diagnosisFailed reports whether run is a task's diagnosis run whose first gate verdict or nudge-no-push is on the
+// last head of the run before it and which stated no blocker.
 func (s *Scheduler) diagnosisFailed(ctx context.Context, run model.Run) (bool, error) {
 	cur, err := s.d.Store.Run(ctx, run.ID)
 	if err != nil {
@@ -200,6 +187,9 @@ func (s *Scheduler) diagnosisFailed(ctx context.Context, run model.Run) (bool, e
 	})
 	before := ""
 	for _, ev := range evs {
+		if diag && ev.RunID == run.ID && ev.Type == model.EventWorkerNudged && ev.Detail == string(prompt.NudgeNoPush) {
+			return ev.Attrs[model.AttrHead] == before, nil
+		}
 		if !diag || ev.Type != model.EventGateVerdict {
 			continue
 		}

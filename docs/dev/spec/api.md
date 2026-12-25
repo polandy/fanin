@@ -121,8 +121,8 @@ none of the existing ones.
 | `POST /api/v1/tasks/check` | queue tier; body `wire.TaskRequest`; 200 `wire.TaskCheck` (`warnings`, always a list; `lane`; `strict`): intake's dry run, nothing queued. Refusals as `POST /api/v1/tasks` (400, 404, 409), see [intake](intake.md#dry-run-and-repo-tree-scenarios-in-24-in-25) (SCENARIOS IN-24) |
 | `PATCH /api/v1/tasks/{id}` | queue tier; body `wire.EditTaskRequest` (`task`, `title`, `model`, `priority`, `after`; an absent field keeps its value); `wire.EditedTask` (`task`, `fields`, `warnings`). 400 for a value that breaks an intake rule or a wait cycle, 403 `forbidden` for the queue token on a task it did not queue, 404 unknown, 409 `conflict` when the task is not queued or backlog or has a run, see [intake](intake.md#edit-a-queued-task-scenarios-in-7in-13) (SCENARIOS IN-7..IN-11) |
 | `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id`, `revision` and `note` for the next run, OA-100..OA-102: 400 for a blank note, 409 `no next run`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed question or a past revision (SCENARIOS OA-9), 409 `conflict` for an answer without `question_id` when the task has several open questions (OA-53), 502 `delivery_failed` |
-| `POST /api/v1/tasks/{id}/go` | owner tier; 202 `wire.Confirmation` (`id`, `action`, `task`, `expires_at`) and the event `confirmation_requested`: the task changes only when the confirm token approves it ([Confirmation](owner.md#confirmation-of-go-and-cancel), SCENARIOS OA-68). 409 `conflict` when the task is not in `gating`, 404 when unknown, 500 `internal` naming `owner_confirm_token_env` while no confirm token is configured, and nothing is stored (OA-73) |
-| `POST /api/v1/tasks/{id}/cancel` | owner tier; optional body `wire.CancelRequest` (`reason`, `replacement`, `cascade`); 202 `wire.Confirmation` as for go. 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8), 500 without a confirm token (OA-73) |
+| `POST /api/v1/tasks/{id}/go` | owner tier; optional body `wire.GoRequest` (`origin`: `web`, `cli`, `mcp` or `api`, missing means `api`; `approves_now`), stored with the request and information only; unknown keys are ignored (UT-3). 400 `origin: "<value>" is not one of web, cli, mcp, api` or for a body that is no JSON, nothing stored. 202 `wire.Confirmation` (`id`, `action`, `task`, `expires_at`, `created`: false when an identical pending request was returned) and the event `confirmation_requested`: the task changes only when the confirm token approves it ([Confirmation](owner.md#confirmation-of-go-and-cancel), SCENARIOS OA-68). 409 `conflict` when the task is not in `gating`, 404 when unknown, 500 `internal` naming `owner_confirm_token_env` while no confirm token is configured, and nothing is stored (OA-73) |
+| `POST /api/v1/tasks/{id}/cancel` | owner tier; optional body `wire.CancelRequest` (`reason`, `replacement`, `cascade`, and `origin`, `approves_now` as for go); 202 `wire.Confirmation` as for go, 400 for an unknown origin (UT-3). 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8), 500 without a confirm token (OA-73) |
 | `GET /api/v1/confirmations` | `wire.Confirmations`: the pending, unexpired confirmations, newest first (OA-68); a cancel's entry carries its `reason`, `replacement` and `cascade` |
 | `POST /api/v1/confirmations/session` | owner tier (the web UI's session); body `wire.ConfirmSessionRequest` (`token`). The right confirm token sets the cookie `fanin_confirm` (HttpOnly, SameSite=Strict, `Secure` over HTTPS, path `/api/v1/confirmations`, `ConfirmSessionTTL` 8 h, payload issued and expiry signed with an HMAC key derived from the confirm token, never from the owner token) and answers `wire.Ack` with the expiry; the token is never echoed. 401 for a wrong or empty token and no cookie, 400 for a body that is no JSON, 500 without a configured confirm token. `POST /auth/logout` drops the cookie too (SCENARIOS OA-79) |
 | `POST /api/v1/confirmations/{id}/approve` | confirm tier; `wire.Ack`. Checks the task again and runs the go or cancel in one transaction. 409 `conflict` for a confirmation that is closed (a second approve, OA-72), expired (OA-70, closed as `expired`) or whose task changed meanwhile (OA-71, closed as `denied`), 404 unknown id, 401 for any other token (OA-69); nothing is applied on a 409 |
@@ -139,6 +139,8 @@ none of the existing ones.
 | `POST /api/v1/projects/{p}/holds/ci` | body `wire.CIHoldRequest` (`fix`, `reason`, `scope` base or branches, `prs`); `wire.Ack` whose detail names the new ci hold; 404 for an unknown project or task, 400 for a bad fix task or an unknown scope (SCENARIOS MG-8, FX-2) |
 | `GET /api/v1/projects/{p}/paths?prefix=` | `wire.PathList` (`prefix`, `entries` of `path`, `dir`, `files`, `truncated`): one directory of a local project's repo tree, at most 50 entries; 404 unknown project, 409 `conflict` for a project on another host or a fanind without a file lister, 500 when the listing fails, see [intake](intake.md#dry-run-and-repo-tree-scenarios-in-24-in-25) (SCENARIOS IN-25) |
 | `POST /api/v1/projects/{p}/verify/init` | optional body `wire.VerifyInitRequest` (`app`); 201 with the queued `wire.Task`; 409 `conflict` for a refusal (no `verify_run`, app mismatch, skill dir on base, paused project), 404 for an unknown project, 500 without `Config.VerifyInit` (SCENARIOS VF-23) |
+| `GET /api/v1/settings` | `wire.Settings`: the global autonomy `policy` and `limits`, and per configured project the value with `own` (it has a setting of its own); 500 naming scope and key when a stored setting does not read (AU-23, AU-25) |
+| `PUT /api/v1/settings/autonomy`, `PUT /api/v1/projects/{p}/autonomy`, `DELETE /api/v1/projects/{p}/autonomy` | owner token only; body `wire.AutonomyRequest` (only the keys it names change; 400 for an unknown key or policy, a limit below 1 or a body that names nothing); DELETE lets the project follow the global value; `wire.Ack`; 404 for a project outside the config ([autopilot](autopilot.md#owner-settings)) |
 | `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config; `pause` takes an optional body `wire.PauseRequest` (`for`, a Go duration above zero: the project resumes by itself then, FP-13), 400 for a bad duration |
 | `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md); a report identical to the run's recorded result is 200 with `status` `unchanged` (`wire.StatusUnchanged`) and records nothing (SCENARIOS WD-18) |
 | `POST /api/v1/tasks/{id}/scope` | body `wire.ScopeRequest` (`add`: globs, `reason` optional); `wire.Ack`; 400 on no globs, an invalid glob or a body that is no JSON, 404 when unknown, 409 when the task is finished (SCENARIOS SC-3) |
@@ -236,7 +238,7 @@ the block and judges nothing.
 | Field | Meaning |
 |---|---|
 | `state` | `room`, `full` or `unknown`; `unknown` is never room. A client that does not know a value shows no reading |
-| `mode` | the effective mode: `observe` while no start is held, which is also the case for `enforce` (see `config.EnforceObserves`); `enforce` once the hold is built. The held tasks are those it would hold |
+| `mode` | the mode in force, `observe` or `enforce`. In `observe` the held tasks are those it would hold, in `enforce` those it holds |
 | `measure` | what decided the state: `workers`, `disk`, `memory`, `load`, `swap` or `reading`; absent for `room` |
 | `sentence` | the state in words with its value and limit: `Has room`, `Full: load 3.1 per core, limit 1.0`, `No reading: <reason>` |
 | `load_per_core`, `memory_available_bytes`, `memory_available_percent`, `disk_free_bytes` | `{value, limit}` as the judge sees them, with the settling charge; one the reading lacks, or any while the reading is older than 90 s, is absent |
@@ -255,6 +257,23 @@ it admits, or asks for another host, leaves the list. A host with state `room` l
   host's slots only when its runs there end. `used` can therefore exceed `capacity`; a client clamps its bar and
   never divides by a `capacity` of 0.
 - A host the fleet does not list is not shown, even when a project names it.
+
+### Host idle
+
+`host.idle` (`wire.HostIdle`) is set while the host has had free places for 15 minutes with queued work waiting that
+may run there ([placement](placement.md#the-idle-watch), LD-22), in every mode of `placement.load`; it is absent
+otherwise. `api.Config.HostIdle` asks the keeper for each host by name, beside `HostLoads`, because the load block is
+absent while `placement.load` is `off` and the idle block is not. A client prints `sentence` and judges nothing.
+
+| Field | Meaning |
+|---|---|
+| `since` | when the free places and the waiting work began |
+| `free` | `max_workers` less the runs on the host that hold a slot |
+| `waiting` | the queued tasks of the `loop: fanin` projects that list the host and may run there |
+| `kind` | the wait kind of the cause that holds the most of them back; `ready` when nothing holds them |
+| `task` | the root task of that wait; absent without one |
+| `project` | the project of the root when it is another one, else that of the cause's first waiting task |
+| `sentence` | the state in one sentence, e.g. `Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running.` |
 
 ## Task read
 
@@ -291,7 +310,9 @@ reads, so its detail is the same as before; a damaged archive is a 500 `internal
 
 `wire.Task.waiting` (omitted when nothing holds the task back) is `{kind, short, text, root?}` for a queued task.
 `kind` is `predecessor`, `owner_question`, `project_paused`, `active_pr`, `parked_ceiling`, `hold`, `fix_lane`, `duplicate` (CH-39) or
-`slots_busy`, checked in that order; also `model_quota` and `host` (the project's worker host is not `up`, RH-31). `short` is the line of a row, `text` the full sentence, `root` the task a chain
+`slots_busy`, checked in that order; also `model_quota`, `host` (no host takes the task and one is not `up`, RH-31) and `host_full` (no host takes it for
+other reasons, LD-17); the last two come from the scheduler's published queue. `fanin why` answers
+both with the code `timer`: a new code would break the closed set of the contract. `short` is the line of a row, `text` the full sentence, `root` the task a chain
 member finally waits for (its `text` names the root's own reason). `wire.ProjectInfo.why_nothing` is one line when the
 project has ready tasks, none of them startable and no worker; it is empty otherwise. Both are derived in
 `model.WaitingOf` and `model.WhyNothingStarts` from the same rules the scheduler applies (`Admit`, `Evaluate`, the
@@ -555,7 +576,6 @@ The [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) a
 
 | Route | Tier | Does |
 |---|---|---|
-| `POST /api/v1/tasks/{id}/go`, `/cancel` | owner | accept `origin` and `approves_now`; the 202 answer carries `created`, false when an identical pending request was returned (UT-3) |
 | `POST /api/v1/confirmations/{id}/dismiss` | owner | hides an expired confirmation (UT-5) |
 | `GET /api/v1/confirmations/session` | owner | `{unlocked, until}` from the approval cookie (UT-17) |
 | `GET /api/v1/owner/acts` | owner | what the owner decided, newest first (UT-14) |

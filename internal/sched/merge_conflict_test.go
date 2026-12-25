@@ -22,6 +22,7 @@ func conflictRig(t *testing.T, runs int) *mergeRig {
 }
 
 func TestMergeNotMergeable(t *testing.T) {
+	parallel(t)
 	notMergeable := fmt.Errorf("%w: the merge commit cannot be cleanly created", forge.ErrNotMergeable)
 
 	t.Run("MG-23_a_not_mergeable_merge_starts_a_fresh_run_without_asking_the_owner", func(t *testing.T) {
@@ -104,6 +105,7 @@ func TestMergeNotMergeable(t *testing.T) {
 }
 
 func TestMergeNotMergeableUnreadableStore(t *testing.T) {
+	parallel(t)
 	t.Run("MG-23_an_unreadable_store_is_an_error_never_a_conflict_run", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
 		s := &Scheduler{d: Deps{Store: h.st}}

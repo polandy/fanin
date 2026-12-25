@@ -577,21 +577,16 @@ func TestRH38TrackedFilesOfARemoteProjectComeFromTheMirror(t *testing.T) {
 }
 
 // see SCENARIOS RH-9
-func TestRH9RemoteHostsAreWiredWithAWarning(t *testing.T) {
-	cfg, logs := hgConfig(), &lockedBuffer{}
+func TestRH9RemoteHostsAreWired(t *testing.T) {
+	cfg := hgConfig()
 	remotes := remoteHosts(cfg, testutil.NewRecordingRunner(t))
 	h, ok := remotes[hgHost]
 	if !ok || len(remotes) != 1 || h.FS == nil || h.FaninPath != "/opt/fanin" || h.Workdir != "/srv/fanin" || h.TunnelPort != 7421 {
 		t.Errorf("remotes = %+v, want build1 with its keys", remotes)
 	}
-	got := wiredHosts(remotes, slog.New(slog.NewTextHandler(logs, nil)))
+	got := wiredHosts(remotes)
 	if diff := cmp.Diff(map[string]bool{hgHost: true}, got); diff != "" {
 		t.Errorf("wired (-want +got):\n%s", diff)
-	}
-	for _, want := range []string{"level=WARN", "run directories", "host=" + hgHost} {
-		if !strings.Contains(logs.String(), want) {
-			t.Errorf("log %q lacks %q", logs, want)
-		}
 	}
 	host := cfg.Hosts[hgHost]
 	host.Address = ""

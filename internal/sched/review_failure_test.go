@@ -14,6 +14,7 @@ import (
 
 // see SCENARIOS OC-39
 func TestReviewFailureDrivesTheGate(t *testing.T) {
+	parallel(t)
 	t.Run("OC-39_two_unreadable_reviews_then_a_good_one_end_green_without_a_question_or_a_reconcile_loop", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), forge.PR{}, forge.PR{}, greenAt(headFirst))
 		rv.errs = []error{review.ErrUnreadable, review.ErrUnreadable}
@@ -39,6 +40,7 @@ func TestReviewFailureDrivesTheGate(t *testing.T) {
 }
 
 func TestReviewFailureStoreFault(t *testing.T) {
+	parallel(t)
 	t.Run("OC-39_a_store_that_cannot_be_read_while_a_review_fails_is_reported_and_the_retry_still_runs", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), forge.PR{}, greenAt(headFirst))
 		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
@@ -59,6 +61,7 @@ func TestReviewFailureStoreFault(t *testing.T) {
 }
 
 func TestReviewFailureEscalation(t *testing.T) {
+	parallel(t)
 	t.Run("OC-39_a_review_failing_beyond_the_bound_asks_one_question_naming_it_and_no_reconcile_loop", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst))
 		r.withOwner()

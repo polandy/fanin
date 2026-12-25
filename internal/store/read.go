@@ -57,7 +57,7 @@ func scanTask(sc scanner) (model.Task, error) {
 	if t.Priority, err = model.ParsePriority(priority); err != nil {
 		return model.Task{}, corrupt("task", id, err)
 	}
-	if t.After, t.AfterVerified, err = decodeAfter(after); err != nil {
+	if t.After, t.AfterVerified, t.AfterStarted, err = decodeAfterLevels(after); err != nil {
 		return model.Task{}, corrupt("task", id, err)
 	}
 	if len(t.After) == 0 {
@@ -305,6 +305,18 @@ func (s *Store) LastProjectEvent(ctx context.Context, project string, typ model.
 		AND e.project_id = `+projectID+` ORDER BY e.seq DESC LIMIT 1`, string(typ), project))
 	if err != nil {
 		return model.Event{}, notFound(err, "event "+string(typ)+" of project", project)
+	}
+	return ev, nil
+}
+
+// CurrentDeployWait returns the newest deploy_waiting event newer than every deploy_started and deployed event: the
+// wait a self-deploy is in now; none is ErrNotFound.
+func (s *Store) CurrentDeployWait(ctx context.Context) (model.Event, error) {
+	ev, err := s.evq().one(ctx, s.db.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.type_id = `+typeID+`
+		AND e.seq > COALESCE((SELECT MAX(seq) FROM events WHERE type_id IN (`+typeID+`, `+typeID+`)), 0)
+		ORDER BY e.seq DESC LIMIT 1`, string(model.EventDeployWaiting), string(model.EventDeployStarted), string(model.EventDeployed)))
+	if err != nil {
+		return model.Event{}, notFound(err, "event "+string(model.EventDeployWaiting), "current")
 	}
 	return ev, nil
 }

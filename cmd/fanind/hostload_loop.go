@@ -46,7 +46,7 @@ func (k *hostLoads) run(ctx context.Context) {
 	}
 }
 
-// step reads this host and writes what is pending.
+// step reads this host, writes what is pending and moves the idle watch of every host.
 func (k *hostLoads) step(ctx context.Context) {
 	r := k.d.Reader.Read(ctx, hostDisks(k.d.Config.Current(), config.HostLocal))
 	if ctx.Err() != nil {
@@ -54,6 +54,8 @@ func (k *hostLoads) step(ctx context.Context) {
 	}
 	k.Loaded(ctx, config.HostLocal, &r, true)
 	k.flush(ctx)
+	k.noteFull(ctx)
+	k.idleTick(ctx)
 }
 
 // flush writes the pending events in order; the first that fails stays for the next tick. Only the loop calls it.
