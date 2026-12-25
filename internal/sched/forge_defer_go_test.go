@@ -172,7 +172,7 @@ func TestForgeDeferOwedMergeTakesTheReloadedConfig(t *testing.T) {
 
 // see SCENARIOS GH-107, WD-9
 func TestForgeDeferOwedMergeIsGatedAnew(t *testing.T) {
-	for name, now := range map[string]forge.PR{"red": redPR(), "pending": pendingPR()} {
+	for name, now := range map[string]forge.PR{"red_gate": redPR(), "pending_gate": pendingPR()} {
 		t.Run("GH-107_an_owed_merge_of_an_expired_lease_reads_the_gate/"+name, func(t *testing.T) {
 			cfg := mergeRetryConfig()
 			cfg.Projects[0].Merge.Policy = config.MergePolicyAuto
@@ -206,7 +206,7 @@ func TestForgeDeferOwedMergeIsGatedAnew(t *testing.T) {
 				t.Errorf("merge calls = %d, want only the stuck one", got)
 			}
 			if got := r.task("a1").State; got == model.TaskDone {
-				t.Errorf("task state = %s, want the %s gate to hold it", got, name)
+				t.Errorf("task state = %s, want the %s to hold it", got, name)
 			}
 		})
 	}
