@@ -7,10 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
@@ -32,6 +32,10 @@ const (
 
 // ocStateScript prints the sandbox clone's HEAD and its changed files.
 const ocStateScript = "git rev-parse HEAD && git status --porcelain"
+
+// ocPlacedScript prints the sandbox clone's HEAD, its index as a tree and every file that differs from the index.
+const ocPlacedScript = "git rev-parse HEAD && git write-tree && git diff --name-status && " +
+	"git ls-files --others --exclude-standard"
 
 const ocTextEvent = "text"
 
@@ -100,14 +104,19 @@ func (o *Opencode) Review(ctx context.Context, req OpencodeRequest) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	diff, err := o.diff(ctx, req.Dir, pr)
+	git := gitIn(o.runner, req.Dir)
+	if _, err := git(ctx, nil, "fetch", "-q", remote, pr.BaseBranch, pr.HeadBranch); err != nil {
+		return Result{}, err
+	}
+	in, err := readInstructions(ctx, git, pr)
 	if err != nil {
 		return Result{}, err
 	}
-	if err := o.checkClone(ctx, req, pr, "before"); err != nil {
+	diff, err := o.diff(ctx, git, pr, in)
+	if err != nil {
 		return Result{}, err
 	}
-	res, err := o.run(ctx, req, pr, model, OCPrompt(pr, diff))
+	res, err := o.runPlaced(ctx, req, pr, in, model, OCPrompt(pr, diff)+in.note())
 	if err != nil {
 		return Result{}, err
 	}
@@ -148,32 +157,80 @@ func (o *Opencode) model() (string, error) {
 	return m, nil
 }
 
-// diff fetches base and head into the checkout and returns the PR diff.
-func (o *Opencode) diff(ctx context.Context, dir string, pr forge.PR) (string, error) {
-	if pr.BaseBranch == "" || strings.HasPrefix(pr.BaseBranch, "-") {
-		return "", fmt.Errorf("%w: PR %d base branch %q; re-read the PR", ErrUnreadable, pr.Number, pr.BaseBranch)
+// diff returns the PR diff without the instruction files, which their own note carries.
+func (o *Opencode) diff(ctx context.Context, git gitFunc, pr forge.PR, in instructions) (string, error) {
+	args := []string{"diff", remote + "/" + pr.BaseBranch + "..." + pr.HeadSHA}
+	if len(in.files) > 0 {
+		args = append(args, "--")
 	}
-	git := []string{gitProgram, "-C", dir}
-	fetch := append(append([]string{}, git...), "fetch", "-q", remote, pr.BaseBranch, pr.HeadBranch)
-	if _, err := o.runner.Run(ctx, runtime.Cmd{Argv: fetch, Timeout: runtime.GitNetTimeout}); err != nil {
-		return "", fmt.Errorf("review: %s: %w", strings.Join(fetch, " "), err)
+	for _, f := range in.files {
+		args = append(args, ":(exclude,literal)"+f.path)
 	}
-	argv := append(append([]string{}, git...), "diff", remote+"/"+pr.BaseBranch+"..."+pr.HeadSHA)
-	out, err := o.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitTimeout})
-	if err != nil {
-		return "", fmt.Errorf("review: %s: %w", strings.Join(argv, " "), err)
-	}
-	return string(out.Stdout), nil
+	return git(ctx, nil, args...)
 }
 
-// checkClone refuses a sandbox clone off the PR head or with changed files.
-func (o *Opencode) checkClone(ctx context.Context, req OpencodeRequest, pr forge.PR, when string) error {
-	out, err := o.sandbox(ctx, req, []byte(ocStateScript), "--script")
+// cloneGit runs git in the sandbox clone.
+func (o *Opencode) cloneGit(req OpencodeRequest) gitFunc {
+	return func(ctx context.Context, env []string, args ...string) (string, error) {
+		words := slices.Concat([]string{"env"}, env, []string{gitProgram}, args)
+		for i, w := range words {
+			words[i] = "'" + strings.ReplaceAll(w, "'", `'\''`) + "'"
+		}
+		out, err := o.sandbox(ctx, req, []byte(strings.Join(words, " ")), "--script")
+		if err != nil {
+			return "", fmt.Errorf("review: git %s in the sandbox clone %s: %w", args[0], req.Label, err)
+		}
+		return string(out), nil
+	}
+}
+
+// runPlaced runs the review while the clone holds the merge base's instruction files, then moves it back to the head.
+// A clone a cut-off review left in exactly that state is taken over.
+func (o *Opencode) runPlaced(ctx context.Context, req OpencodeRequest, pr forge.PR, in instructions,
+	model, prompt string) (res Result, err error) {
+	dirty := o.checkClone(ctx, req, pr, "before", "")
+	if len(in.files) == 0 && dirty == nil {
+		return o.run(ctx, req, pr, model, prompt, "")
+	}
+	if len(in.files) == 0 || dirty != nil && !errors.Is(dirty, ErrCloneState) {
+		return Result{}, dirty
+	}
+	git := o.cloneGit(req)
+	bare, tree, err := in.trees(ctx, git)
+	if err != nil {
+		return Result{}, errors.Join(dirty, err)
+	}
+	if dirty != nil {
+		if err := o.checkClone(ctx, req, pr, "before", tree); err != nil {
+			return Result{}, dirty
+		}
+	} else if err := in.place(ctx, git, bare, tree); err != nil {
+		return Result{}, err
+	}
+	defer func() {
+		if err = errors.Join(err, in.restore(ctx, git, tree)); err != nil {
+			res = Result{}
+		}
+	}()
+	if err := o.checkClone(ctx, req, pr, "before", tree); err != nil {
+		return Result{}, err
+	}
+	return o.run(ctx, req, pr, model, prompt, tree)
+}
+
+// checkClone refuses a sandbox clone off the PR head or with changed files. With tree, the clone's index and files
+// must be exactly that tree.
+func (o *Opencode) checkClone(ctx context.Context, req OpencodeRequest, pr forge.PR, when, tree string) error {
+	script := ocStateScript
+	if tree != "" {
+		script = ocPlacedScript
+	}
+	out, err := o.sandbox(ctx, req, []byte(script), "--script")
 	if err != nil {
 		return fmt.Errorf("review: read the sandbox clone of %s %s the review: %w", req.Label, when, err)
 	}
 	head, status, _ := strings.Cut(strings.TrimRight(string(out), "\n"), "\n")
-	if head != pr.HeadSHA || strings.TrimSpace(status) != "" {
+	if head != pr.HeadSHA || strings.TrimSpace(status) != tree {
 		return fmt.Errorf("%w: %s the review of %s#%d the sandbox clone %s is at %q with changes %q, want head %s "+
 			"and no changes; review not posted, move the leftovers out of the clone", ErrCloneState, when, req.Repo,
 			req.Number, req.Label, head, status, pr.HeadSHA)
@@ -182,7 +239,8 @@ func (o *Opencode) checkClone(ctx context.Context, req OpencodeRequest, pr forge
 }
 
 // run runs the review and checks the clone after it, once more with CorrectionNote when the text has no verdict.
-func (o *Opencode) run(ctx context.Context, req OpencodeRequest, pr forge.PR, model, prompt string) (Result, error) {
+func (o *Opencode) run(ctx context.Context, req OpencodeRequest, pr forge.PR, model, prompt, tree string) (Result,
+	error) {
 	title, base := "review PR "+strconv.Itoa(req.Number), prompt
 	for try := 1; ; try++ {
 		out, err := o.sandbox(ctx, req, []byte(prompt), "--run", "--model", model, "--title", title)
@@ -193,7 +251,7 @@ func (o *Opencode) run(ctx context.Context, req OpencodeRequest, pr forge.PR, mo
 		if err != nil {
 			return Result{}, fmt.Errorf("review of %s#%d: %w", req.Repo, req.Number, err)
 		}
-		if err := o.checkClone(ctx, req, pr, "after"); err != nil {
+		if err := o.checkClone(ctx, req, pr, "after", tree); err != nil {
 			return Result{}, err
 		}
 		verdict, text, err := Parse(body)
@@ -267,13 +325,9 @@ func OCPrompt(pr forge.PR, diff string) string {
 	b.WriteString("\n" + prompt.BlockingRule + "\n\n" + prompt.BlockingRuleWins + "\n\n")
 	b.WriteString("Change nothing: no edits, no commits, no pushes, no files outside the answer.\n")
 	if len(diff) > DiffMax {
-		cut := DiffMax
-		for cut > 0 && !utf8.RuneStart(diff[cut]) {
-			cut--
-		}
 		fmt.Fprintf(&b, "\nThe diff below is cut: only the first %d of %d bytes; read the rest with git diff %s/%s...%s.\n",
 			DiffMax, len(diff), remote, pr.BaseBranch, pr.HeadSHA)
-		diff = diff[:cut]
+		diff = head(diff, DiffMax)
 	}
 	b.WriteString("\n```diff\n" + diff + "\n```\n")
 	return b.String()
