@@ -42,7 +42,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   file list or diff is an error, never a pass. A guarded suppression list (`*suppressions.json`) is judged by its
   content at the merge base and the head: one that only shrinks stays green, a new entry or a higher count is RED and
   named with both counts, a list that does not parse exactly, is no regular file (a symlink) or shows no file mode in
-  the diff (a pure rename) is ambiguous, and a failed read is an error.
+  the diff (a pure rename) is ambiguous, and a failed read is an error. Which of these REDs the second guard check may
+  clear: QL-55.
 - Source: issue Q-01, Q-09, task fanin-1237. Test: `internal/loosen/loosen_test.go`,
   `internal/loosen/suppressions_test.go`, `internal/gate/guard_test.go`,
   `internal/forge/diff_test.go`, `internal/forge/github/read_test.go`, `internal/forge/github/mergebase_test.go`,
@@ -109,7 +110,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   PR outside the list merges as before. A list missing on the base, an invalid entry or a forge that cannot read
   repo files holds the PR the same way (fail closed); a forge read that fails is an error, never a pass.
   fanin's own list holds the paths of the not-built second guard check (they may match no file yet) and no
-  `[checkable]` line, so every entry is the owner's alone ([guard-check](../spec/guard-check.md)).
+  `[checkable]` line, so every entry is the owner's alone ([guard-check](../spec/guard-check.md)). Which held PRs the
+  second guard check may clear: QL-55.
 - Source: task fanin-636, fanin-1473. Test: `internal/gate/owner_paths_test.go` (`TestQL16ShippedListSecondGuardCheck`), `internal/sched/gate_go_test.go`,
   `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`, `internal/config/config_test.go`,
   `cmd/fanind/required_test.go`. Mark: CHANGES (new).
@@ -385,6 +387,26 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
 
 **QL-55**
+- Given: a green PR without a go that is held by files of the checkable part of the owner-path list, by an ambiguous
+  change of a `quality.guard_paths` file, or by both. Nothing sets the cleared head yet.
+- Then: without a verdict it is RED with cause `owner` and the reasons of QL-6 and QL-16, owner paths first, marked
+  checkable, and names the files that hold it, each once; a file of `quality.guard_paths` that only tightens is not
+  among them.
+  When the head the second check cleared is the PR's head, the result is the green one, unchanged: title, reviewer
+  and draft mark stay.
+- Source: task fanin-1478. Test: `internal/gate/guard_clear_test.go`. Mark: CHANGES (new).
+
+**QL-56**
+- Given: the same PR with a cleared head that may not release it.
+- Then: a verdict for another head clears nothing, and neither do two empty heads. The PR is RED with cause `owner` and
+  not checkable, also with its head cleared, as soon as one file is the owner's alone: a file of the first part of the
+  list, the list itself or a list that cannot be used, a guarded file moved away, a definite loosening (every kind but
+  an ambiguous change, and an ambiguous one without a diff), or a guarded workflow, `.claude/`, `scripts/check-*`,
+  `scripts/verify*`, `scripts/ci*` or secret-like file, even one that only tightens beside a file that holds the PR.
+  An unreadable diff is an error although the head is cleared.
+- Source: task fanin-1478. Test: `internal/gate/guard_clear_test.go`. Mark: CHANGES (new).
+
+**QL-57**
 - Given: fanin's own owner-path list `.fanin/owner-paths` and the wall: the list and the agent instructions, CI and
   checks, `internal/owner/`, `internal/pathglob/`, `internal/review/`, the gate and scope code, the forge reads of a
   PR's diff, files, head, base, checks and required contexts on both forges, the scheduler files that answer,
@@ -394,7 +416,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   cause `owner` until the owner's go (QL-16).
 - Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`. Mark: CHANGES (new).
 
-**QL-56**
+**QL-58**
 - Given: a green PR that changes a file the owner-path list matches and that is an exact entry of
   `scope_shared_paths` (fanin's: `scripts/scenario-open.txt`, `quality/baseline.json`).
 - Then: when its patch only tightens the file (`loosen.Ratchet`), the file is no changed owner path and a PR with

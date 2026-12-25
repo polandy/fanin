@@ -581,7 +581,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56, QL-57, QL-58)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -609,11 +609,11 @@ once, starts it. The entries before it are for the owner only; a file that match
 released by the second check (`gate.OwnerList`: `OwnerOnly` and `CheckableOf`). A file both parts match is
 owner-only, as is a file neither matches and the list file itself. A second section line, or any other line in square
 brackets without a slash, is an invalid line, so a typo never becomes a glob. The gate and the companion rules hold
-every entry of both parts: a PR on a checkable path is still RED with cause `owner`. An older fanind reads
+every entry of both parts: a PR on a checkable path is RED with cause `owner` until its head is cleared (below). An older fanind reads
 `[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
 entry, so a rollback stays safe.
 
-Shared ratchet files (SCENARIOS QL-56): a matched file that is an exact entry of `projects.<p>.scope_shared_paths`
+Shared ratchet files (SCENARIOS QL-58): a matched file that is an exact entry of `projects.<p>.scope_shared_paths`
 (`Target.SharedPaths`) and that the PR only tightens is no changed owner path. The judgement is `loosen.Ratchet`
 through `scope.DropTightened`, the same as the scope check (SC-34), and it fails closed: the file stays an owner path
 when the forge offers no diff (`forge.Patches`), when the diff has no patch or more than one for it, when the file is
@@ -628,7 +628,7 @@ and names only the files still matched, so a PR on gate code that also tightens 
 code.
 
 fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths), the whole wall of code that can give, carry,
-skip or judge a go (SCENARIOS QL-55): scope checks and widening, the gate and its verdicts, quality guards, owner-only
+skip or judge a go (SCENARIOS QL-57): scope checks and widening, the gate and its verdicts, quality guards, owner-only
 actions and their authorisation (all of `internal/owner/`), merge policy, hold handling, the hooks that deny pushes, the
 config code and schema that switch any of these, the list itself with the agent instructions (`.fanin/`, `.claude/`,
 `CLAUDE.md`), CI and checks (`.github/`, `Makefile`, `scripts/`, `quality/`, `.golangci.yml`), path matching and the
@@ -648,9 +648,28 @@ aside; the entries of the second guard check's code that is not built yet are th
 covered by another. `internal/owner/` is one directory entry that holds every file below it, new and
 nested ones too, and no entry names a single file of it (owner decision, 2026-12-25).
 
-A second guard check may later clear a PR on the part of the list after a `[checkable]` line; the part before it, and
-a list without the line, stay the owner's alone. Not built: [guard-check](guard-check.md). The list already names the
-paths of that code.
+### What the second guard check may clear (SCENARIOS QL-55, QL-56)
+
+`Target.GuardCleared` is the head the second guard check ([guard-check](guard-check.md)) cleared, empty for none.
+Nothing sets it yet, so nothing passes that did not pass before; fanin's own list already names the paths of that
+code. For a green PR without a go the gate evaluates both guard settings, `gate.owner_paths_file` and
+`quality.guard_paths`, joins their reasons, owner paths first, and decides in this order:
+
+1. The owner's alone, never `Result.Checkable`: a file of the first part of the list or the list itself; a list that is
+   missing, invalid or that the forge cannot read; a file guarded by either setting that the PR moves away; and a file
+   guarded by either setting that is in a workflow directory (`pathglob.WorkflowDirs`), under a `.claude/` directory at
+   any depth, a `scripts/check-*`, `scripts/verify*` or `scripts/ci*` file (`pathglob.CIGuardPaths`,
+   `pathglob.VerifyScripts`) or secret-like (`scope.SecretLike`), whatever the project's list says.
+2. The owner's alone too: a definite loosening of a `quality.guard_paths` file, which is every `loosen.Kind` but
+   `Ambiguous`, and an ambiguous one whose diff the forge did not give. An ambiguous change with a diff is checkable.
+3. What remains is `Checkable`. When `GuardCleared` equals the PR's head and neither is empty, the result is the green
+   one, unchanged. Otherwise it is RED with cause `owner`, and `Result.GuardFiles` names the files that hold the PR.
+
+One owner-only file makes the whole PR the owner's: it is not `Checkable`, `GuardFiles` is empty and a cleared head
+releases nothing. A `quality.guard_paths` file that only tightens holds nothing, so alone it stays green and it is not
+in `GuardFiles`; when it is of a kind of step 1 and another file holds the PR, the PR is still the owner's alone.
+`loosen.Diff` is not run on a file only the owner-path list names: its word list is made for config lines and would
+call Go code a loosening. A read that fails is an error also when the head is cleared.
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 

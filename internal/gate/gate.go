@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -139,21 +138,10 @@ type Result struct {
 	Rerun *Result
 	// RerunGreen marks a green verdict reached after the gate awaited a re-run of a red check (SCENARIOS GH-91).
 	RerunGreen bool
-}
-
-// Jobs counts the checks in one phase and says how long the oldest has been in it.
-type Jobs struct {
-	Count int
-	// Oldest is zero when the forge gave no time or the gate has no clock.
-	Oldest time.Duration
-}
-
-// String renders j as "2 queued, oldest 3m0s" with the phase name.
-func (j Jobs) String() string {
-	if j.Oldest <= 0 {
-		return strconv.Itoa(j.Count)
-	}
-	return fmt.Sprintf("%d, oldest %s", j.Count, j.Oldest)
+	// Checkable marks a CauseOwner RED the second guard check may clear (SCENARIOS QL-55).
+	Checkable bool
+	// GuardFiles are the guarded files that check judges, set with Checkable only.
+	GuardFiles []string
 }
 
 // String renders r as the loop shows it: "GREEN <title>", "PENDING: checks running", "RED: a; b".
@@ -212,10 +200,13 @@ type Target struct {
 	Mirror Mirror
 	// OwnerPathsFile is the repo file on Base listing the paths whose change needs the owner's go (QL-16).
 	OwnerPathsFile string
-	// SharedPaths are the project's scope_shared_paths; one the PR only tightens is no changed owner path (QL-56).
+	// SharedPaths are the project's scope_shared_paths; one the PR only tightens is no changed owner path (QL-58).
 	SharedPaths []string
 	// GuardGo says the owner gave the go for this PR, so neither a loosening guarded diff nor an owner path holds it.
 	GuardGo bool
+	// GuardCleared is the head the second guard check cleared, "" for none; it releases a checkable PR on exactly
+	// that head (SCENARIOS QL-55).
+	GuardCleared string
 	// VerifyRequired says a fanin/verify verdict is needed for this PR's diff (verify_run.required_for); without it
 	// the gate ignores that status.
 	VerifyRequired bool
@@ -334,14 +325,6 @@ func sortChecks(checks []forge.Check, now time.Time) (bad []string, queued, runn
 		}
 	}
 	return bad, queued, running
-}
-
-func (j *Jobs) add(c forge.Check, now time.Time) {
-	j.Count++
-	if c.UpdatedAt.IsZero() || now.IsZero() {
-		return
-	}
-	j.Oldest = max(j.Oldest, now.Sub(c.UpdatedAt))
 }
 
 // notStarted names the required checks that are Expected or missing from checks, in config order and then the

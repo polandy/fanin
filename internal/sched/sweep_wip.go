@@ -112,7 +112,7 @@ func (s *Scheduler) wipDue(ctx context.Context, p config.Project, heads, open []
 	var due []wipBranch
 	for _, branch := range heads {
 		name, ok := strings.CutPrefix(branch, WipBranchPrefix)
-		if !ok || continued[branch] || slices.Contains(open, branch) {
+		if !ok || continued[branch] || slices.Contains(open, branch) || s.reaper.wips[branch].waits(s.d.Clock.Now()) {
 			continue
 		}
 		id := model.TaskID(name)
@@ -131,7 +131,7 @@ func (s *Scheduler) wipDue(ctx context.Context, p config.Project, heads, open []
 		due = append(due, wipBranch{name: branch, task: id})
 	}
 	slices.SortStableFunc(due, func(a, b wipBranch) int {
-		return boolCompare(s.wipErr[a.name] != "", s.wipErr[b.name] != "")
+		return boolCompare(s.reaper.wips[a.name].cause != "", s.reaper.wips[b.name].cause != "")
 	})
 	return due[:min(len(due), ReapPerPass)]
 }
@@ -211,21 +211,20 @@ func (s *Scheduler) wipDeleted(ctx context.Context, p config.Project, b wipBranc
 	log := s.d.Log.With("project", p.Name, "task_id", string(b.task))
 	switch {
 	case errors.Is(err, forge.ErrNotFound):
-		delete(s.wipErr, b.name)
+		delete(s.reaper.wips, b.name)
 	case err != nil:
-		log.WarnContext(ctx, "sched: wip sweep: the forge kept the branch", "branch", b.name, "err", err)
-		if s.wipErr[b.name] == err.Error() {
-			return
-		}
-		if s.wipEvent(ctx, log, p, b.task, model.EventResourceKept,
-			fmt.Sprintf("branch %s stays on the forge, tried again on the next pass: %v", b.name, err)) {
-			if s.wipErr == nil {
-				s.wipErr = map[string]string{}
+		prev := s.reaper.wips[b.name]
+		next := prev.again(s.reaper.began, config.HostLocal, err.Error())
+		if prev.cause != next.cause {
+			log.WarnContext(ctx, "sched: wip sweep: the forge kept the branch", "branch", b.name, "err", err)
+			if !s.wipEvent(ctx, log, p, b.task, model.EventResourceKept,
+				fmt.Sprintf("branch %s stays on the forge, tried again within the hour: %v", b.name, err)) {
+				next.cause = prev.cause
 			}
-			s.wipErr[b.name] = err.Error()
 		}
+		s.reaper.wips[b.name] = next
 	default:
-		delete(s.wipErr, b.name)
+		delete(s.reaper.wips, b.name)
 		s.wipEvent(ctx, log, p, b.task, model.EventWipBranchDeleted, "deleted branch "+b.name+" on the forge")
 	}
 }

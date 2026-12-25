@@ -267,9 +267,9 @@ var wall = []string{
 	"internal/sched/shape_pr_read.go",
 }
 
-// TestQL55ShippedListCoversTheWall: see SCENARIOS QL-55. Every file of the wall exists and the shipped list matches it, every file below
+// TestQL57ShippedListCoversTheWall: see SCENARIOS QL-57. Every file of the wall exists and the shipped list matches it, every file below
 // a wall directory too, all in the owner-only part; every entry matches a file and none is covered by a wider one.
-func TestQL55ShippedListCoversTheWall(t *testing.T) {
+func TestQL57ShippedListCoversTheWall(t *testing.T) {
 	globs := shippedList(t)
 	body, err := os.ReadFile(filepath.Join(repoRoot, ownerList))
 	if err != nil {
@@ -309,9 +309,9 @@ func TestQL55ShippedListCoversTheWall(t *testing.T) {
 	}
 }
 
-// TestQL55ShippedListHoldsAllOfOwner: see SCENARIOS QL-55. internal/owner/ is one directory entry: it matches a new or
+// TestQL57ShippedListHoldsAllOfOwner: see SCENARIOS QL-57. internal/owner/ is one directory entry: it matches a new or
 // nested file of the package too, and no entry names a single file of it (owner, 2026-12-25).
-func TestQL55ShippedListHoldsAllOfOwner(t *testing.T) {
+func TestQL57ShippedListHoldsAllOfOwner(t *testing.T) {
 	globs := shippedList(t)
 	if !slices.Contains(globs, "internal/owner/") {
 		t.Errorf("%s has no entry internal/owner/", ownerList)
@@ -397,9 +397,9 @@ func sharedTarget(t gate.Target) gate.Target {
 	return t
 }
 
-// TestQL56SharedTightenedIsNoOwnerPath: see SCENARIOS QL-56. An exact shared ratchet file the PR only tightens is no changed owner path;
+// TestQL58SharedTightenedIsNoOwnerPath: see SCENARIOS QL-58. An exact shared ratchet file the PR only tightens is no changed owner path;
 // any doubt about its patch, and any other listed file, keeps it one.
-func TestQL56SharedTightenedIsNoOwnerPath(t *testing.T) {
+func TestQL58SharedTightenedIsNoOwnerPath(t *testing.T) {
 	owned := func(files ...string) []string { return []string{"changes owner paths: " + strings.Join(files, ", ")} }
 	tests := []struct {
 		name    string
@@ -486,9 +486,9 @@ func TestQL56SharedTightenedIsNoOwnerPath(t *testing.T) {
 	}
 }
 
-// TestQL56ListFileNeverExempt: see SCENARIOS QL-56. The owner list itself stays an owner path even when it is in
+// TestQL58ListFileNeverExempt: see SCENARIOS QL-58. The owner list itself stays an owner path even when it is in
 // scope_shared_paths and the PR only removes a line of it.
-func TestQL56ListFileNeverExempt(t *testing.T) {
+func TestQL58ListFileNeverExempt(t *testing.T) {
 	f := sharedForge(openPR(), []string{mainGo, ownerList}, sharedPatch(ownerList, "@@ -5,2 +5,1 @@\n scripts/\n-quality/\n"))
 	target := sharedTarget(githubTarget())
 	target.SharedPaths = append(target.SharedPaths, ownerList)
@@ -502,9 +502,9 @@ func TestQL56ListFileNeverExempt(t *testing.T) {
 	}
 }
 
-// TestQL56SharedFailClosed: see SCENARIOS QL-56. An unreadable diff is an error and a forge without diffs keeps the shared file an owner
+// TestQL58SharedFailClosed: see SCENARIOS QL-58. An unreadable diff is an error and a forge without diffs keeps the shared file an owner
 // path, so neither makes the PR green.
-func TestQL56SharedFailClosed(t *testing.T) {
+func TestQL58SharedFailClosed(t *testing.T) {
 	t.Run("diff_read_fails", func(t *testing.T) {
 		f := sharedForge(openPR(), []string{mainGo, scenarioOpen}, nil)
 		f.patchErr = forge.ErrNetwork
@@ -619,7 +619,7 @@ func TestQL48CheckablePathStillHeld(t *testing.T) {
 		ff := &fileForge{fakeForge: answer(openPR()), contents: listing("internal/gate/\n[checkable]\ndocs/\n")}
 		ff.files = []string{mainGo, "docs/y.md"}
 		got := readOwner(t, ff, ownerTarget(githubTarget()))
-		want := redAt(gate.CauseOwner, "changes owner paths: docs/y.md", gate.OwnerPathsNeedGo)
+		want := checkableAt([]string{"docs/y.md"}, "changes owner paths: docs/y.md", gate.OwnerPathsNeedGo)
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Fatalf("verdict (-want +got):\n%s", diff)
 		}

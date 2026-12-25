@@ -42,48 +42,52 @@ func (l OwnerList) CheckableOf(files []string) []string {
 	return slices.DeleteFunc(scope.Inside(l.Checkable, files), func(f string) bool { return slices.Contains(owned, f) })
 }
 
-// ownerPaths turns the green res into a RED with CauseOwner when the PR changes a path the owner-path list on the
-// base branch names, or the list itself. A missing or invalid list holds the PR the same way; a forge read that
-// fails is an error wrapping ErrUnreadable (SCENARIOS QL-16).
-func ownerPaths(ctx context.Context, r Reader, t Target, files []string, res Result) (Result, error) {
-	globs, why, err := ownerList(ctx, r, t)
+// ownerPaths holds a PR that changes a path the owner-path list on the base branch names, or the list itself; old are
+// the paths it moved away. A missing or invalid list holds the PR for the owner alone; a forge read that fails is an
+// error wrapping ErrUnreadable (SCENARIOS QL-16).
+func ownerPaths(ctx context.Context, r Reader, t Target, files, old []string) (hold, error) {
+	list, why, err := ownerList(ctx, r, t)
 	if err != nil {
-		return Result{}, err
+		return hold{}, err
 	}
-	if why == "" {
-		matched, err := exemptShared(ctx, r, t, scope.Inside(append(globs, t.OwnerPathsFile), files))
-		if err != nil {
-			return Result{}, err
-		}
-		if len(matched) == 0 {
-			return res, nil
-		}
-		why = "changes owner paths: " + strings.Join(matched, ", ")
+	if why != "" {
+		return hold{reasons: []string{why, OwnerPathsNeedGo}, ownerOnly: true}, nil
 	}
-	out := red(CauseOwner, why, OwnerPathsNeedGo)
-	out.Head = res.Head
-	return out, nil
+	list.Owner = append(list.Owner, t.OwnerPathsFile)
+	globs := slices.Concat(list.Owner, list.Checkable)
+	matched, err := exemptShared(ctx, r, t, scope.Inside(globs, slices.Concat(files, old)))
+	if err != nil {
+		return hold{}, err
+	}
+	if len(matched) == 0 {
+		return hold{}, nil
+	}
+	return hold{
+		reasons:   []string{"changes owner paths: " + strings.Join(matched, ", "), OwnerPathsNeedGo},
+		files:     matched,
+		ownerOnly: len(list.OwnerOnly(matched)) > 0 || len(scope.Inside(globs, old)) > 0 || ownerOnlyKind(matched),
+	}, nil
 }
 
 // ownerList reads the list from the base branch; why is set when the list holds the PR instead of naming globs.
-func ownerList(ctx context.Context, r Reader, t Target) (globs []string, why string, err error) {
+func ownerList(ctx context.Context, r Reader, t Target) (list OwnerList, why string, err error) {
 	where := fmt.Sprintf("owner path list %s", t.OwnerPathsFile)
 	fr, ok := r.(forge.FileReader)
 	if !ok {
-		return nil, fmt.Sprintf("%s: the forge of %s cannot read repo files", where, t.Repo), nil
+		return OwnerList{}, fmt.Sprintf("%s: the forge of %s cannot read repo files", where, t.Repo), nil
 	}
 	body, err := fr.File(ctx, t.Repo, t.Base, t.OwnerPathsFile)
 	if errors.Is(err, forge.ErrNotFound) {
-		return nil, fmt.Sprintf("%s not found on %s; add it or drop gate.owner_paths_file", where, t.Base), nil
+		return OwnerList{}, fmt.Sprintf("%s not found on %s; add it or drop gate.owner_paths_file", where, t.Base), nil
 	}
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: %s on %s: %w", ErrUnreadable, where, t.Base, err)
+		return OwnerList{}, "", fmt.Errorf("%w: %s on %s: %w", ErrUnreadable, where, t.Base, err)
 	}
-	globs, err = ParseOwnerPaths(body)
+	list, err = ParseOwnerList(body)
 	if err != nil {
-		return nil, fmt.Sprintf("%s on %s %v", where, t.Base, err), nil
+		return OwnerList{}, fmt.Sprintf("%s on %s %v", where, t.Base, err), nil
 	}
-	return globs, "", nil
+	return list, "", nil
 }
 
 // ParseOwnerPaths returns the globs of both parts of an owner-path list in file order.
@@ -130,7 +134,7 @@ func ParseOwnerList(body []byte) (OwnerList, error) {
 
 // exemptShared drops from matched the exact shared paths whose patch only tightens them (loosen.Ratchet through
 // scope.DropTightened). It fails closed: a forge without diffs, a patch that is missing, truncated, binary or of a
-// moved, new or deleted file keeps the path (SCENARIOS QL-56).
+// moved, new or deleted file keeps the path (SCENARIOS QL-58).
 func exemptShared(ctx context.Context, r Reader, t Target, matched []string) ([]string, error) {
 	shared := slices.DeleteFunc(slices.Clone(matched), func(p string) bool {
 		return p == t.OwnerPathsFile || !slices.Contains(t.SharedPaths, p)
@@ -185,7 +189,7 @@ func wholePatch(ctx context.Context, fr forge.FileReader, t Target, p string, pa
 var valueLine = regexp.MustCompile(`^(\s*"[^"]*"\s*:\s*)-?\d+(?:\.\d+)?(,?)\s*$`)
 
 // valueEdits reports whether every added line of patch swaps the number of a removed value line with the same key in
-// its hunk, so a number in an ID or a key is never read as a limit; a patch of removals alone passes (SCENARIOS QL-56).
+// its hunk, so a number in an ID or a key is never read as a limit; a patch of removals alone passes (SCENARIOS QL-58).
 func valueEdits(patch string) bool {
 	var removed []string
 	for line := range strings.Lines(patch) {
