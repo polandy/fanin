@@ -30,7 +30,7 @@ func rerunRig(t *testing.T) (*mergeRig, model.Run) {
 func TestRerunAfterFixRound(t *testing.T) {
 	t.Run("GH-91_the_old_red_run_of_an_edited_description_is_awaited_without_a_question", func(t *testing.T) {
 		r, run := rerunRig(t)
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerWait]; return ok })
 		if got := r.questionsOf("a1"); got != 0 {
 			t.Errorf("open questions = %d, want none while the re-run is awaited", got)
@@ -39,7 +39,7 @@ func TestRerunAfterFixRound(t *testing.T) {
 
 	t.Run("GH-91_a_newer_green_run_of_the_same_head_merges", func(t *testing.T) {
 		r, run := rerunRig(t)
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerWait]; return ok })
 		green := headed(greenPR(), "h1")
 		green.Checks[0].Name, green.Checks[0].UpdatedAt = checkBuild, epoch.Add(time.Hour)
@@ -50,7 +50,7 @@ func TestRerunAfterFixRound(t *testing.T) {
 
 	t.Run("GH-91_no_newer_run_before_the_deadline_nudges_again_as_before", func(t *testing.T) {
 		r, run := rerunRig(t)
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerWait]; return ok })
 		r.advance(rerunWait)
 		r.nudgedWith(run, 2)

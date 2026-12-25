@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -38,6 +39,8 @@ type watch struct {
 	bgSince  time.Time
 	// verifyAwaited is set when a stop waited on the run's verify; the next judged stop reads its outcome (AW-56).
 	verifyAwaited bool
+	// unanswered is set while the answer to the last done_pr is not sent yet (SCENARIOS GH-109).
+	unanswered atomic.Bool
 	// dialogAt is when the newest dialog event arrived.
 	dialogAt time.Time
 	// owed is the newest dialog or pane answer not yet handed to the owner channel.
