@@ -40,6 +40,8 @@ const (
 	ReviewCancelled = "sched: fanin review cancelled, its head is no longer gated"
 	// GoReviews is logged when an owner go's re-gate finds a head without a review and starts fanin's review.
 	GoReviews = "sched: go re-gate starts the fanin review"
+	// ReviewRateHeld is logged when a review met the forge rate hold; it runs again after it and counts no attempt.
+	ReviewRateHeld = "sched: review met a forge rate limit, it runs again after the hold"
 	// ReviewAttempts caps the failed review runs on one head; the last one hands the task to the owner.
 	ReviewAttempts = 3
 )
@@ -207,19 +209,19 @@ func (s *GateControl) reviewFailed(ctx context.Context, p config.Project, run mo
 		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, s.d.Clock.Now().Add(gate.WatchInterval),
 			reviewResult{})
 	}
-	if held, err := s.reviewRateLimited(ctx, p, run, pr, cause); err != nil || held {
-		if err != nil {
-			return err
-		}
-		log.InfoContext(ctx, "sched: review met a forge rate limit, it runs again after the hold", "pr", pr, "head", head)
-		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, time.Time{}, reviewResult{})
-	}
 	if notice, ok := quota.NoticeOf(cause); ok {
 		until, err := s.host.quotaLimited(ctx, p.Name, run.TaskID, run.ID, notice)
 		if err != nil {
 			return err
 		}
 		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, until, reviewResult{})
+	}
+	if held, err := s.reviewRateLimited(ctx, p, run, pr, cause); err != nil || held {
+		if err != nil {
+			return err
+		}
+		log.InfoContext(ctx, ReviewRateHeld, "pr", pr, "head", head)
+		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, time.Time{}, reviewResult{})
 	}
 	typ, msg := model.EventReviewFailed, ReviewFailed
 	if errors.Is(cause, headless.ErrTimeout) {

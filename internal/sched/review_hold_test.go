@@ -152,22 +152,23 @@ func TestFreshReviewRateHold(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.pauseOnReview(run)
 		rv.setPosts(greenAt("h1"))
+		reset := r.clk.Now().Add(resetIn)
 		r.onLoop(func(ctx context.Context) {
-			if err := r.s.startRateHold(ctx, r.s.projects[0], run, epoch.Add(resetIn)); err != nil {
+			if err := r.s.startRateHold(ctx, r.s.projects[0], run, reset); err != nil {
 				t.Error(err)
 			}
 		})
 		r.resumeTask("a1")
-		r.until(func() bool { return r.timers("a1")[gate.TimerRetry].Equal(epoch.Add(holdEnd)) })
+		r.until(func() bool { return r.timers("a1")[gate.TimerRetry].Equal(reset.Add(gate.RateLimitMargin)) })
 		r.noBackground()
 		next := RunID("a1", 2)
-		if got := r.run(next).State; got == model.RunWorking {
-			t.Fatalf("run %s works during the hold, want the task held for its fresh review", next)
+		if _, err := r.st.Run(t.Context(), next); err == nil {
+			t.Fatalf("run %s exists during the hold, want the task held for its fresh review", next)
 		}
 		if got := rv.reviewed(); len(got) != 1 {
 			t.Fatalf("reviews during the hold = %v, want only the first", got)
 		}
-		r.advance(holdEnd)
+		r.advance(resetIn + gate.RateLimitMargin)
 		r.until(r.runIn(next, model.RunWorking))
 		if got := rv.reviewed(); len(got) != 2 {
 			t.Errorf("reviews after the hold = %v, want the fresh review before the worker", got)
