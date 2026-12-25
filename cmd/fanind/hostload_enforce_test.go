@@ -216,3 +216,30 @@ func TestLD2AnUnreadableStoreHoldsTheStart(t *testing.T) {
 		t.Errorf("answer = %+v, %v; want no host beside an error that names host-a", at, err)
 	}
 }
+
+// see SCENARIOS LD-8: the note says full only of a full host, and counts the waiting tasks in words.
+func TestLD8TheNoteText(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		state   model.HostLoadState
+		waiting []string
+		want    string
+	}{
+		{"LD-8_full_two_tasks", model.HostLoadFull, []string{"t1", "t2"},
+			"host host-a has been full for 30 min (load 1.2 per core, limit 1.0); 2 tasks wait for it: t1, t2. " +
+				"Load from outside fanin does not clear by waiting."},
+		{"LD-8_unknown_one_task", model.HostLoadUnknown, []string{"t1"},
+			"host host-a has had no usable load reading for 30 min (no reading for 2 min); 1 task waits for it: t1. " +
+				"Load from outside fanin does not clear by waiting."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			words := "load 1.2 per core, limit 1.0"
+			if c.state == model.HostLoadUnknown {
+				words = "no reading for 2 min"
+			}
+			if got := fullNoteText(loadHost, 30, c.state, words, c.waiting); got != c.want {
+				t.Errorf("note = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
