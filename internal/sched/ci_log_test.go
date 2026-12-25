@@ -14,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/triage"
 )
 
 // errLoopRead is what a held log answers the loop, which must not wait for it.
@@ -315,6 +316,37 @@ func TestFailedLogAfterARestart(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-114_a_task_that_waits_for_its_log_is_driven", func(t *testing.T) {
+		fl := &heldFailLog{hold: newStepHold()}
+		r := prRig(t, mergeConfig(), buildRedPR("h1"))
+		r.failLog = fl
+		r.withOwner()
+		r.start()
+		run, a2 := r.startPR("a1", ""), r.startPR("a2", "")
+		r.redRound(run, 1)
+		r.unmovedRound(run, 2)
+		r.quiet()
+		r.stop()
+		r.reopen()
+		r.withOwner()
+		r.start()
+		r.lateKept(a2)
+		fl.armed.Store(true)
+		r.report(run, donePR)
+		r.await(fl.hold.entered)
+		for range 2 * UndrivenPasses {
+			r.advance(ReconcileEvery)
+		}
+		if got := r.events("a2", model.EventUndriven); len(got) != 1 {
+			t.Errorf("a2 undriven = %q, want one: the passes ran", got)
+		}
+		if got := r.events("a1", model.EventUndriven); len(got) != 0 {
+			t.Errorf("a1 undriven = %q while its log is read, want none", got)
+		}
+		close(fl.hold.release)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+	})
+
 	t.Run("GH-114_a_resumed_run_waits_for_the_log_and_carries_it", func(t *testing.T) {
 		r, _ := failuresRig(t, modelOpus, usageLog)
 		q := r.repeatedRed(r.startScoped("a1", []string{testsDir}), true)
@@ -327,6 +359,58 @@ func TestFailedLogAfterARestart(t *testing.T) {
 		r.until(r.runIn(RunID("a1", 3), model.RunWorking))
 		if got := r.startSpec(AgentName("a1", 3)).Prompt; !strings.Contains(got, usageAssert) {
 			t.Errorf("resumed prompt lacks %q:\n%s", usageAssert, got)
+		}
+	})
+}
+
+// heldMain is a main check that holds its first call.
+type heldMain struct {
+	fakeMainTests
+	hold *stepHold
+}
+
+func (m *heldMain) TestsOnMain(ctx context.Context, p config.Project, tests []string) (map[string]MainTest, error) {
+	m.hold.first()
+	return m.fakeMainTests.TestsOnMain(ctx, p, tests)
+}
+
+// see SCENARIOS GH-114
+func TestFailedLogOvertaken(t *testing.T) {
+	parallel(t)
+	t.Run("GH-114_a_main_check_a_newer_verdict_overtook_reads_the_gate_again", func(t *testing.T) {
+		mt := &heldMain{hold: newStepHold()}
+		cfg := mergeConfig()
+		cfg.Projects[0].SourcePaths = []string{"internal/**"}
+		r := prRig(t, cfg, redPR())
+		r.failLog = &fakeFailLog{log: flakyUILog}
+		r.f.files = []string{"scripts/ci.sh"}
+		r.mainTests = mt
+		r.start()
+		a1 := r.startPR("a1", "")
+		r.report(a1, donePR)
+		r.await(mt.hold.entered)
+		before := r.redVerdicts("a1")
+		r.onLoop(func(context.Context) { r.s.logs.renew("a1", prNumber) })
+		close(mt.hold.release)
+		if text := r.nudgedWith(a1, 1); !strings.Contains(text, flakyUITest) {
+			t.Errorf("fix nudge = %q, want %q", text, flakyUITest)
+		}
+		if got := r.redVerdicts("a1"); got != before+1 {
+			t.Errorf("red verdicts = %d, want %d: the gate was read again", got, before+1)
+		}
+	})
+
+	t.Run("GH-114_a_triage_a_newer_verdict_overtook_reads_the_gate_again", func(t *testing.T) {
+		tr := &fakeTriager{res: triage.Result{Class: triage.ClassCapability, Diagnosis: diagVague},
+			held: make(chan struct{}, 8), release: make(chan struct{})}
+		r, _ := triageRigLog(t, modelOpus, tr, &fakeFailLog{log: flakyUILog})
+		r.twoRoundsThenRed()
+		r.await(tr.held)
+		r.onLoop(func(context.Context) { r.s.logs.renew("a1", prNumber) })
+		close(tr.release)
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		if got := len(tr.requests()); got != 2 {
+			t.Errorf("triage runs = %d, want 2: the overtaken one judges nothing", got)
 		}
 	})
 }
@@ -348,23 +432,26 @@ func (l *plainLog) FailedLogOn(ctx context.Context, p config.Project, _ string) 
 	return l.FailedLog(ctx, p, 0)
 }
 
+// see SCENARIOS GH-114
 func TestLoopGuardLogs(t *testing.T) {
-	probe := &guardProbe{}
-	fl := guardLogs(&plainLog{})
-	id := goroutineID()
-	loopGoroutines.Store(id, probe)
-	_, err := fl.FailedLog(t.Context(), config.Project{}, 1)
-	_, baseErr := fl.(BaseFailLogs).FailedLogOn(t.Context(), config.Project{}, "h1")
-	loopGoroutines.Delete(id)
-	if err != nil || baseErr != nil {
-		t.Fatal(err, baseErr)
-	}
-	if len(probe.errs) != 2 || !strings.Contains(probe.errs[0], callFailedLog) || !strings.Contains(probe.errs[1], callFailedLogOn) {
-		t.Errorf("GH-114 guard reports = %q, want one for each log read on the loop", probe.errs)
-	}
-	for call := range knownInline {
-		if slices.Contains([]string{callFailedLog, callFailedLogOn}, call) {
-			t.Errorf("GH-114 %s is a known inline call, want no log read on the loop", call)
+	t.Run("GH-114_the_guard_reports_every_log_read_on_the_loop", func(t *testing.T) {
+		probe := &guardProbe{}
+		fl := guardLogs(&plainLog{})
+		id := goroutineID()
+		loopGoroutines.Store(id, probe)
+		_, err := fl.FailedLog(t.Context(), config.Project{}, 1)
+		_, baseErr := fl.(BaseFailLogs).FailedLogOn(t.Context(), config.Project{}, "h1")
+		loopGoroutines.Delete(id)
+		if err != nil || baseErr != nil {
+			t.Fatal(err, baseErr)
 		}
-	}
+		if len(probe.errs) != 2 || !strings.Contains(probe.errs[0], callFailedLog) || !strings.Contains(probe.errs[1], callFailedLogOn) {
+			t.Errorf("guard reports = %q, want one for each log read on the loop", probe.errs)
+		}
+		for call := range knownInline {
+			if slices.Contains([]string{callFailedLog, callFailedLogOn}, call) {
+				t.Errorf("%s is a known inline call, want no log read on the loop", call)
+			}
+		}
+	})
 }
