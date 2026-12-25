@@ -2956,7 +2956,9 @@ type Why struct {
 	Gate *Gate `json:"gate,omitempty"`
 
 	// NextLook NextLook is when the armed gate timer of a gating task is due; absent when none is armed.
-	NextLook   *time.Time    `json:"next_look,omitempty"`
+	NextLook *time.Time `json:"next_look,omitempty"`
+
+	// ReasonCode The set may grow: show the sentence for a code you do not know.
 	ReasonCode WhyReasonCode `json:"reason_code"`
 	Sentence   string        `json:"sentence"`
 
@@ -2964,7 +2966,7 @@ type Why struct {
 	Since time.Time `json:"since"`
 }
 
-// WhyReasonCode defines model for Why.ReasonCode.
+// WhyReasonCode The set may grow: show the sentence for a code you do not know.
 type WhyReasonCode string
 
 // Worker Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.

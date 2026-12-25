@@ -6420,6 +6420,9 @@ components:
           type: string
           enum: [terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot,
             host_full, worker_running, lease, gate, timer, ready, no_driver]
+          x-extensible-enum: [terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot,
+            host_full, worker_running, lease, gate, timer, ready, no_driver]
+          description: 'The set may grow: show the sentence for a code you do not know.'
         sentence:
           type: string
         since:
