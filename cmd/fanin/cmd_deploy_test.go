@@ -368,3 +368,31 @@ func TestDeployDeployedCoverage(t *testing.T) {
 		t.Error("a failing git check recorded the deploy")
 	}
 }
+
+// see SCENARIOS DP-33: status and overview print the wait min_interval holds next to the deploy line.
+func TestDP33DeployIntervalWaitLine(t *testing.T) {
+	dir := t.TempDir()
+	if err := deploy.Mark(dir, "deadbeef0001", false, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	st, _, url := startDaemonIn(t, dir)
+	detail := "the last deploy was at 10:00; next not before 12:00"
+	err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDeployWaiting, Project: "fanin", Detail: detail,
+			Attrs: model.Attrs{model.AttrReason: string(model.WaitInterval)}})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"status", "overview"} {
+		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, cmd)
+		if code != cli.ExitOK {
+			t.Fatalf("%s: exit %d, stderr %s", cmd, code, errOut)
+		}
+		want := "deploy: waiting (interval): " + detail + "\n"
+		if !strings.Contains(out, want) {
+			t.Errorf("%s = %q, want it to contain %q", cmd, out, want)
+		}
+	}
+}

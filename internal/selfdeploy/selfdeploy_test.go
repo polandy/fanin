@@ -659,6 +659,27 @@ func TestDP28RetryIgnoresMinInterval(t *testing.T) {
 	f.run.Done()
 }
 
+// see SCENARIOS DP-28: a retry that falls inside min_interval of the last deployed event still runs.
+func TestDP28RetryInsideMinIntervalRuns(t *testing.T) {
+	f := newFixture(t)
+	f.deployedOnce(t, minInterval)
+	d := f.deployerEvery(t, newer, minInterval)
+	f.clk.Advance(time.Hour)
+	f.merge(t, "t1")
+	f.finish(t, "t1")
+	f.tick(t, d)
+	f.clk.Advance(minInterval)
+	f.run.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: "boom"})
+	f.tick(t, d)
+	d = f.deployerEvery(t, newer, 100*minInterval)
+	f.clk.Advance(retryAfter)
+	f.run.Expect(argv, testutil.Reply{})
+	f.tick(t, d)
+	wantKinds(t, f, "deploy_started/none", "deployed/none", "deploy_waiting/interval", "deploy_started/interval",
+		"deploy_failed/command", "deploy_started/retry")
+	f.run.Done()
+}
+
 // see SCENARIOS DP-29: a restart inside the interval keeps the wait; a log without a deployed event is not delayed.
 func TestDP29RestartKeepsWaitAndFirstDeployIsFree(t *testing.T) {
 	t.Run("restart", func(t *testing.T) {
