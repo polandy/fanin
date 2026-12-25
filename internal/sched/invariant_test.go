@@ -135,12 +135,26 @@ func (h *harness) timerProgress(ctx context.Context) {
 	}
 }
 
+// putOffLogged reports whether logged has the failure line of timer t itself.
+func putOffLogged(t store.Timer, logged string) bool {
+	for line := range strings.Lines(logged) {
+		if strings.Contains(line, TimerFailedLog) && strings.Contains(line, fmt.Sprintf(" task_id=%s ", t.TaskID)) &&
+			strings.Contains(line, fmt.Sprintf(" timer=%s ", t.Kind)) {
+			return true
+		}
+	}
+	return false
+}
+
 // sparedTimer lists the explicit exceptions of timerProgress: a timer that only looks again.
 func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string) bool {
 	if h.staleTimer(ctx, t) {
 		return true
 	}
 	switch {
+	case putOffLogged(t, logged):
+		// A repeated failure only waits longer (SCENARIOS WD-41).
+		return true
 	case strings.Contains(logged, QuotaTimerHeld):
 		// A held run's timers wait for the reset (SCENARIOS GH-65).
 		return true
