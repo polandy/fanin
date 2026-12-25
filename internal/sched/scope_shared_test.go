@@ -1,6 +1,8 @@
 package sched
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -8,8 +10,10 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const sharedBaseline = "quality/baseline.json"
@@ -87,4 +91,87 @@ func TestSerialDisjointSharedSC34(t *testing.T) {
 		h.addTask(withPaths("a2", "web/", sharedBaseline))
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 	})
+}
+
+const (
+	adrPattern = `adr/(\d{4})-`
+	adrOld     = "docs/dev/adr/0027-x.md"
+	adrNew     = "docs/dev/adr/0028-x.md"
+)
+
+// reserveConfig is widenConfig with reserve_numbers on.
+func reserveConfig() config.Config {
+	cfg := widenConfig()
+	cfg.Projects[0].ReserveNumbers = true
+	return cfg
+}
+
+// see SCENARIOS CH-95
+func TestScopeRenumberedCH95(t *testing.T) {
+	t.Run("CH-95_a_file_renamed_to_the_reserved_number_is_never_widened_into", func(t *testing.T) {
+		files := append(slices.Clone(plainFiles), adrNew)
+		r, sc := widenRig(t, reserveConfig(), files)
+		r.f.patches = []forge.FilePatch{{Path: adrNew, From: adrOld}}
+		sc.stateFor = func(allowed []string) forge.StatusState {
+			if len(scope.Outside(allowed, plainFiles)) == 0 {
+				return forge.StatusSuccess
+			}
+			return forge.StatusFailure
+		}
+		r.start()
+		base := append(slices.Clone(widenBase), adrOld)
+		run := r.startScoped("a1", base)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.ReserveNumber(ctx, projAlpha, adrPattern, "a1", 27)
+			return err
+		})
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		r.drained()
+		want := append(slices.Clone(base), plainFiles...)
+		if d := cmp.Diff(want, r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+}
+
+// see SCENARIOS CH-96
+func TestScopeRenumberedCH96(t *testing.T) {
+	t.Run("CH-96_a_file_renamed_to_an_unreserved_number_is_widened_as_today", func(t *testing.T) {
+		files := []string{adrNew}
+		r, _ := widenRig(t, reserveConfig(), files)
+		r.f.patches = []forge.FilePatch{{Path: adrNew, From: adrOld}}
+		r.start()
+		base := append(slices.Clone(widenBase), adrOld)
+		run := r.startScoped("a1", base)
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		r.drained()
+		if d := cmp.Diff(append(slices.Clone(base), adrNew), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+}
+
+// see SCENARIOS CH-98
+func TestPRScopeFactsCH98(t *testing.T) {
+	r, _ := widenRig(t, reserveConfig(), nil)
+	p := reserveConfig().Projects[0]
+	p.ClashSeries = []string{"no-group"}
+	if _, err := r.s.prScopeFacts(t.Context(), p, model.Task{ID: "a1"}); err == nil {
+		t.Fatal("prScopeFacts accepted a series without a capture group")
+	}
+	p.ClashSeries = nil
+	f, err := r.s.prScopeFacts(t.Context(), p, model.Task{ID: "a1"})
+	if err != nil || len(f.Series) == 0 {
+		t.Fatalf("prScopeFacts = %+v, %v, want the default series", f, err)
+	}
+	errClosed := errors.New("store closed")
+	r.f.files, r.f.patches = []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: adrOld}}
+	f.Allowed = []string{adrOld}
+	f.Reserved = func() (map[string][]int, error) { return nil, errClosed }
+	if _, err := prFilesOutside(t.Context(), r.f, gate.Target{Repo: repoAlpha, Number: prNumber}, f); !errors.Is(err,
+		errClosed) {
+		t.Fatalf("prFilesOutside = %v, want %v: an unreadable reservation fails closed", err, errClosed)
+	}
 }

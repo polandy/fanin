@@ -686,3 +686,117 @@ func TestStepsRunInTheRunsTempDir(t *testing.T) {
 		}
 	})
 }
+
+const (
+	adrSeries = `adr/(\d{4})-`
+	adrOld    = "docs/dev/adr/0027-x.md"
+	adrNew    = "docs/dev/adr/0028-y.md"
+)
+
+var (
+	// renameDiff is the git call that lists the branch's renames with git's default similarity.
+	renameDiff = []string{"git", "diff", "-M", "--name-status", "-z", "--diff-filter=R", "origin/main...HEAD"}
+	addedADR   = "diff --git a/" + adrNew + " b/" + adrNew + "\nnew file mode 100644\nindex 0..1\n--- /dev/null\n+++ b/" +
+		adrNew + "\n@@ -0,0 +1 @@\n+# 0028\n"
+	errClosed = errors.New("store closed")
+)
+
+// fakeReservations holds the numbers of every task, or fails with err.
+type fakeReservations struct {
+	held map[string][]int
+	err  error
+}
+
+func (f fakeReservations) Reservations(context.Context, model.TaskID) (map[string][]int, error) {
+	return f.held, f.err
+}
+
+// reserveService is scopedService of a project with reserve_numbers whose tasks hold res.
+func reserveService(t *testing.T, r runtime.Runner, res Reservations, series ...string) *Service {
+	t.Helper()
+	p := project(projAlpha, config.HostLocal, lint)
+	p.Base, p.ReserveNumbers, p.ClashSeries = "main", true, series
+	s := newService(t, r, clock.NewManual(time.Time{}), scopedRuns(adrOld), p)
+	s.d.Reservations = res
+	return s
+}
+
+// renumberRunner answers the scope diffs of a branch that renamed adrOld to adrNew.
+func renumberRunner(t *testing.T, renames testutil.Reply) *testutil.RecordingRunner {
+	r := testutil.NewRecordingRunner(t)
+	r.Expect(scopeDiff, testutil.Reply{Stdout: adrOld + "\x00" + adrNew + "\x00"})
+	r.Expect(scopePatch(adrNew), testutil.Reply{Stdout: addedADR})
+	r.Expect(renameDiff, renames)
+	return r
+}
+
+// see SCENARIOS CH-95
+func TestVerifyScopeRenumberedCH95(t *testing.T) {
+	renamed := testutil.Reply{Stdout: "R096\x00" + adrOld + "\x00" + adrNew + "\x00"}
+	t.Run("CH-95_rename_to_the_reserved_number_passes", func(t *testing.T) {
+		r := renumberRunner(t, renamed)
+		r.Expect(sh("make lint"), testutil.Reply{})
+		got, err := reserveService(t, r, fakeReservations{held: map[string][]int{adrSeries: {28}}}).Run(
+			context.Background(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomePass {
+			t.Fatalf("Run = %+v, %v, want pass", got, err)
+		}
+	})
+	t.Run("CH-95_without_reserve_numbers_no_rename_is_read", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: adrNew + "\x00"})
+		r.Expect(scopePatch(adrNew), testutil.Reply{Stdout: addedADR})
+		s := reserveService(t, r, fakeReservations{held: map[string][]int{adrSeries: {28}}})
+		s.d.Reservations = nil
+		got, err := s.Run(context.Background(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Log, adrNew) {
+			t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, adrNew)
+		}
+	})
+	t.Run("CH-95_no_series_file_outside_reads_no_rename", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "cmd/z.go\x00"})
+		r.Expect(scopePatch("cmd/z.go"), testutil.Reply{})
+		got, err := reserveService(t, r, fakeReservations{err: errClosed}).Run(context.Background(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail {
+			t.Fatalf("Run = %+v, %v, want fail", got, err)
+		}
+	})
+}
+
+// see SCENARIOS CH-96
+func TestVerifyScopeRenumberedCH96(t *testing.T) {
+	r := renumberRunner(t, testutil.Reply{Stdout: "R096\x00" + adrOld + "\x00" + adrNew + "\x00"})
+	got, err := reserveService(t, r, fakeReservations{held: map[string][]int{adrSeries: {29}}}).Run(
+		context.Background(), "r1", testToken)
+	if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Log, adrNew) {
+		t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, adrNew)
+	}
+}
+
+// see SCENARIOS CH-98
+func TestVerifyScopeRenumberedCH98(t *testing.T) {
+	ctx := context.Background()
+	held := fakeReservations{held: map[string][]int{adrSeries: {28}}}
+	t.Run("CH-98_unreadable_reservations_fail_closed", func(t *testing.T) {
+		r := renumberRunner(t, testutil.Reply{Stdout: "R096\x00" + adrOld + "\x00" + adrNew + "\x00"})
+		if got, err := reserveService(t, r, fakeReservations{err: errClosed}).Run(ctx, "r1", testToken); !errors.Is(err,
+			errClosed) {
+			t.Fatalf("Run = %+v, %v, want %v", got, err, errClosed)
+		}
+	})
+	t.Run("CH-98_unreadable_renames_fail_closed", func(t *testing.T) {
+		r := renumberRunner(t, testutil.Reply{Stderr: "fatal: bad revision", ExitCode: 128})
+		if got, err := reserveService(t, r, held).Run(ctx, "r1", testToken); err == nil {
+			t.Fatalf("Run = %+v, want an error", got)
+		}
+	})
+	t.Run("CH-98_invalid_series_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: adrNew + "\x00"})
+		r.Expect(scopePatch(adrNew), testutil.Reply{Stdout: addedADR})
+		if got, err := reserveService(t, r, held, "no-group").Run(ctx, "r1", testToken); err == nil {
+			t.Fatalf("Run = %+v, want an error", got)
+		}
+	})
+}
