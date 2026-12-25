@@ -166,7 +166,7 @@ func (d *doctor) faninProblem(h config.Host, a hosthealth.Answer, err error) err
 	case err != nil:
 		return err
 	case a.Version != d.build():
-		return fmt.Errorf("fanin at %s is build %s, fanind is %s; install fanind's build at %s", h.FaninPath, a.Version, d.build(), h.FaninPath)
+		return fmt.Errorf("fanin at %s is build %s, fanind's is %s; install fanind's build at %s", h.FaninPath, a.Version, d.build(), h.FaninPath)
 	}
 	return nil
 }

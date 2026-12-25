@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/doctor"
+	"github.com/polandy/fanin/internal/hosthealth"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/sshexec"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -160,4 +161,50 @@ func TestRH29NoRowsWithoutAListedHost(t *testing.T) {
 			t.Errorf("unexpected %s row %q", r.Check, r.Subject)
 		}
 	}
+}
+
+// see SCENARIOS RH-29: host-hc fails closed on an hc that does not answer or answers no list.
+func TestRH29HostHCFailsClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		fail  error
+		out   string
+		wants []string
+	}{
+		{"RH-29_host-hc_call_fails", errors.New("hc broke"), "", []string{"not read", "hc broke", "hc machine ls"}},
+		{"RH-29_host-hc_not_json", nil, garbled, []string{"no machine list", "hc machine ls --json"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := rhHosts()
+			if tc.fail != nil {
+				r.fails = map[string]error{cmdHCMachines: tc.fail}
+			} else {
+				r.answers[cmdHCMachines] = tc.out
+			}
+			res := runRH(t, listedCfg(t, "", "host-a", "host-b", "host-c"), r)
+			wantRow(t, find(t, res, doctor.CheckHostHC, hcHost), doctor.Fail, tc.wants...)
+			wantRow(t, find(t, res, doctor.CheckHostSSH, hcHost), doctor.OK)
+		})
+	}
+}
+
+// see SCENARIOS RH-29: an hc that lists the host online is ok.
+func TestRH29HostHCOnline(t *testing.T) {
+	r := rhHosts()
+	r.answers[cmdHCMachines] = `{"machines":[{"name":"host-a","online":true},{"name":"host-b"},{"name":"host-c"}]}`
+	wantRow(t, find(t, runRH(t, listedCfg(t, "", "host-a", "host-b", "host-c"), r), doctor.CheckHostHC, hcHost), doctor.OK)
+}
+
+// see SCENARIOS RH-29: without Deps.Version, as fanin doctor runs, the host's build is compared with this binary's.
+func TestRH29HostFaninUsesTheBinaryBuild(t *testing.T) {
+	build := hosthealth.BuildVersion()
+	answer := func(v string) remoteAnswer {
+		return remoteAnswer{addr: addrA, part: partProbe, out: `{"version":"` + v + `","protocol":` + strconv.Itoa(faninmcp.Protocol) + `,"tunnel":"ok"}`}
+	}
+	run := func(v string) []doctor.Result {
+		return doctor.Run(context.Background(), doctor.Deps{ConfigDir: listedCfg(t, "", "host-a", "host-b", "host-c"), Runner: rhHosts(answer(v)),
+			Getenv: env, Cgroups: fakeCgroups{7: cgroupUser}, FindInPath: func(name, _ string) (string, error) { return "/unit/bin/" + name, nil }})
+	}
+	wantRow(t, find(t, run(build), doctor.CheckHostFanin, hcHost), doctor.OK, build)
+	wantRow(t, find(t, run(build+"-other"), doctor.CheckHostFanin, hcHost), doctor.Fail, build+"-other", build)
 }
