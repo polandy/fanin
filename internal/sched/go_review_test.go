@@ -177,6 +177,18 @@ func TestGoDuringReview(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-50_a_go_before_the_verdict_merges_no_head_pushed_during_the_re-gate", func(t *testing.T) {
+		r, _ := goDuringReview(t, config.MergePolicyGo, "", "", greenAt(headPushed))
+		r.until(func() bool {
+			return len(r.events("a1", model.EventGateVerdict)) > 0 || r.task("a1").State == model.TaskDone
+		})
+		r.noBackground()
+		r.noMerge()
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task state = %s, want %s", got, model.TaskGating)
+		}
+	})
+
 	t.Run("OC-41_a_go_for_a_head_the_PR_left_during_the_re-gate_merges_nothing_and_ends", func(t *testing.T) {
 		r, _ := goDuringReview(t, config.MergePolicyGo, headFirst, "", greenAt(headPushed))
 		r.until(func() bool {

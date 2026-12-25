@@ -2,11 +2,17 @@ package sched
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -135,7 +141,7 @@ func TestWaitingMergeDecidedAnew(t *testing.T) {
 			r.asksForGo()
 		})
 	}
-	t.Run("MG-50_a_go_for_the_head_stands_through_a_reload_after_one_more_gate_turn", func(t *testing.T) {
+	t.Run("MG-50_a_reload_ends_the_go_and_asks_again", func(t *testing.T) {
 		r, b, runs := lineRig(t, 2, 0, func(p *config.Project) { p.Merge.Policy = config.MergePolicyGo })
 		r.green(runs...)
 		b.grow()
@@ -149,12 +155,10 @@ func TestWaitingMergeDecidedAnew(t *testing.T) {
 		if err := r.reconfigure(cfg); err != nil {
 			t.Fatal(err)
 		}
-		before := len(r.events("a2", model.EventGateVerdict))
 		passOn(r)
-		r.until(r.taskIn("a2", model.TaskDone))
-		r.wantMerges(merged43)
-		if got := len(r.events("a2", model.EventGateVerdict)) - before; got != 1 {
-			t.Errorf("gate verdicts of a2 after the reload = %d, want 1", got)
+		r.asksForGo()
+		if got := len(r.events("a2", model.EventGoEnded)); got != 1 {
+			t.Errorf("go_ended of a2 = %d, want 1", got)
 		}
 	})
 	t.Run("MG-50_an_unchanged_PR_merges_straight_away", func(t *testing.T) {
@@ -163,6 +167,137 @@ func TestWaitingMergeDecidedAnew(t *testing.T) {
 		passOn(r)
 		r.until(r.taskIn("a2", model.TaskDone))
 		r.wantUpdates(b, "#42@h42")
+		r.wantMerges(merged43)
+	})
+}
+
+// leftover arms a gate timer of a2 while its merge waits and fires it, so the gate reads the present head.
+func (r *mergeRig) leftover() {
+	r.t.Helper()
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: "a2", Kind: gate.TimerRetry,
+			DueAt: r.clk.Now().Add(time.Second)})
+		return err
+	})
+	calls := func() int {
+		r.f.mu.Lock()
+		defer r.f.mu.Unlock()
+		return r.f.calls
+	}
+	reads := calls()
+	r.advance(time.Second)
+	r.noBackground()
+	if calls() == reads {
+		r.t.Fatal("the leftover gate timer read no PR")
+	}
+}
+
+// approved is what the merge line of a2 was approved with.
+func (r *mergeRig) approved() model.MergeApproval {
+	r.t.Helper()
+	turns, err := r.st.MergeTurns(r.t.Context())
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, m := range turns {
+		if m.TaskID == "a2" {
+			return m.Approved
+		}
+	}
+	r.t.Fatalf("a2 is not in line: %+v", turns)
+	return model.MergeApproval{}
+}
+
+// see SCENARIOS MG-50: a gate read while the PR waits changes nothing of what was approved.
+func TestWaitingMergeApprovalKept(t *testing.T) {
+	r, b := autoRig(t)
+	before := r.approved()
+	if before.Head != "h43" || before.Go || before.Config == "" {
+		t.Errorf("approval = %+v, want h43 without a go and with its config", before)
+	}
+	r.pushed(b)
+	r.leftover()
+	if diff := cmp.Diff(before, r.approved()); diff != "" {
+		t.Errorf("approval after the read of a new head (-want +got):\n%s", diff)
+	}
+	r.onLoop(func(context.Context) {
+		if got := r.s.readyHead["a2"]; got != "h43" {
+			t.Errorf("ready head = %q, want h43: merge.auto_paths does not allow the new one", got)
+		}
+	})
+	r.ci("a1", 42, forge.CheckFailure)
+	r.asksForGo()
+}
+
+// see SCENARIOS MG-50: the owner's go on an analysis PR is for one head, whatever the CI of a later one says.
+func TestWaitingAnalysisGo(t *testing.T) {
+	rig := func(t *testing.T) (*mergeRig, *lineBase) {
+		r, b, runs := ownedLineRig(t, 1, 1, func(r *mergeRig) { r.withOwner() })
+		b.holds("h43")
+		r.f.answerFor(linePR(43, "h43", forge.CheckSuccess))
+		run := r.startAnalysis("a2")
+		r.green(runs...)
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: 43})
+		r.until(func() bool { return len(r.events("a2", model.EventGateVerdict)) == 1 })
+		r.goMerge("a2")
+		r.settled()
+		r.wantUpdates(b, "#42@h42")
+		if got := r.approved(); got.Head != "h43" || !got.Go {
+			t.Errorf("approval = %+v, want a go for h43", got)
+		}
+		return r, b
+	}
+	push := func(r *mergeRig, b *lineBase, ci forge.CheckState) {
+		b.holds("pushed")
+		r.f.answerFor(linePR(43, "pushed", ci))
+	}
+	asked := func(r *mergeRig, want int) {
+		r.t.Helper()
+		r.noBackground()
+		r.until(func() bool {
+			return len(r.events("a2", model.EventGateVerdict)) >= want || slices.Contains(r.log.all(), merged43)
+		})
+		r.noBackground()
+		r.wantMerges()
+		if got := len(r.events("a2", model.EventGoEnded)); got != 1 {
+			r.t.Errorf("go_ended = %d, want 1", got)
+		}
+	}
+	for _, ci := range []forge.CheckState{forge.CheckPending, forge.CheckSuccess} {
+		t.Run(fmt.Sprintf("MG-50_a_head_pushed_with_CI_%s_at_the_turn_asks_again", ci), func(t *testing.T) {
+			r, b := rig(t)
+			push(r, b, ci)
+			r.ci("a1", 42, forge.CheckFailure)
+			r.noBackground()
+			if ci != forge.CheckSuccess {
+				r.ci("a2", 43, forge.CheckSuccess)
+			}
+			asked(r, 2)
+		})
+	}
+	t.Run("MG-50_a_head_pushed_with_red_CI_at_the_turn_asks_again_once_it_is_green", func(t *testing.T) {
+		r, b := rig(t)
+		push(r, b, forge.CheckFailure)
+		r.ci("a1", 42, forge.CheckFailure)
+		r.until(r.taskIn("a2", model.TaskNeedsOwner))
+		r.f.answerFor(linePR(43, "pushed2", forge.CheckSuccess))
+		b.holds("pushed2")
+		r.retryGateOf("a2")
+		asked(r, 2)
+	})
+	t.Run("MG-50_a_head_pushed_after_a_pending_read_at_the_turn_asks_again", func(t *testing.T) {
+		r, b := rig(t)
+		r.f.answerFor(linePR(43, "h43", forge.CheckPending))
+		r.ci("a1", 42, forge.CheckFailure)
+		r.noBackground()
+		push(r, b, forge.CheckPending)
+		r.ci("a2", 43, forge.CheckSuccess)
+		asked(r, 2)
+	})
+	t.Run("MG-50_an_unchanged_head_merges_on_the_go", func(t *testing.T) {
+		r, _ := rig(t)
+		r.ci("a1", 42, forge.CheckFailure)
+		r.until(r.taskIn("a2", model.TaskDone))
 		r.wantMerges(merged43)
 	})
 }

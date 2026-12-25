@@ -116,8 +116,8 @@ func (f *fakeMergeHost) closeGated(_ context.Context, id model.TaskID) error {
 
 func (f *fakeMergeHost) freezeOnGo(context.Context, config.Project, model.Task) error { return nil }
 
-func (f *fakeMergeHost) readGate(context.Context, mergeJob) (gate.Result, error) {
-	return f.gateRes, f.gateErr
+func (f *fakeMergeHost) readGate(context.Context, mergeJob) (gate.Result, string, error) {
+	return f.gateRes, f.gateRes.Head, f.gateErr
 }
 
 func (f *fakeMergeHost) stickyRed(_ context.Context, _ model.TaskID, res gate.Result) (gate.Result, error) {
@@ -289,6 +289,12 @@ func TestMergeQueueRegate(t *testing.T) {
 			res: gate.Result{Verdict: gate.Green, Head: "h1"}, anew: true},
 		{name: "MG-12_a_green_re_gate_on_another_head_than_the_go_moved", gates: unitGates{},
 			res: gate.Result{Verdict: gate.Green, Head: "h2"}, goHead: "h1", moved: true},
+		{name: "MG-50_a_pending_re_gate_on_another_head_decides_anew", gates: unitGates{},
+			res: gate.Result{Verdict: gate.Pending, Head: "h2"}, ready: "h1", anew: true},
+		{name: "MG-50_a_red_re_gate_on_another_head_decides_anew", gates: unitGates{},
+			res: gate.Result{Verdict: gate.Red, Head: "h2"}, ready: "h1", anew: true},
+		{name: "MG-12_a_pending_re_gate_on_another_head_than_the_go_moved", gates: unitGates{},
+			res: gate.Result{Verdict: gate.Pending, Head: "h2"}, goHead: "h1", ready: "h1", moved: true},
 		{name: "MG-2_a_pending_re_gate_reads_again", gates: unitGates{}, res: gate.Result{Verdict: gate.Pending},
 			pending: true},
 		{name: "GH-107_a_limited_re_gate_is_pending_never_a_question", gates: unitGates{}, err: limited(resetIn),
@@ -299,7 +305,7 @@ func TestMergeQueueRegate(t *testing.T) {
 			q, host := newUnitQueue(t, Deps{Gates: tc.gates})
 			host.gateRes, host.gateErr = tc.res, tc.err
 			job := j
-			job.goHead, job.readyHead = tc.goHead, tc.ready
+			job.goHead, job.approvedHead = tc.goHead, tc.ready
 			end, head, stop := q.regate(t.Context(), job)
 			if head != tc.head || stop != (tc.head == "") || end.moved != tc.moved || end.pending != tc.pending ||
 				end.outdated != tc.anew {
@@ -411,6 +417,13 @@ func linePR(pr int, head string, ci forge.CheckState) forge.PR {
 // lineRig starts tasks a1, a2, ... with PRs #42, #43, ... whose heads are pre base commits behind.
 func lineRig(t *testing.T, n, pre int, edit ...func(*config.Project)) (*mergeRig, *lineBase, []model.Run) {
 	t.Helper()
+	return ownedLineRig(t, n, pre, func(*mergeRig) {}, edit...)
+}
+
+// ownedLineRig is lineRig with wire run on the rig before its start.
+func ownedLineRig(t *testing.T, n, pre int, wire func(*mergeRig), edit ...func(*config.Project)) (*mergeRig, *lineBase,
+	[]model.Run) {
+	t.Helper()
 	cfg := mergeConfig()
 	cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
 	cfg.Projects[0].Gate.GitHub.MaxWaits = 10
@@ -430,6 +443,7 @@ func lineRig(t *testing.T, n, pre int, edit ...func(*config.Project)) (*mergeRig
 			}
 		}
 	})
+	wire(r)
 	r.start()
 	runs := make([]model.Run, n)
 	for i := range runs {
@@ -767,7 +781,19 @@ func TestMergeLineUnreadable(t *testing.T) {
 			}
 			return err
 		},
-		"MG-44_the_line_does_not_advance":   func(q *MergeQueue) error { return q.advanceTurns(t.Context()) },
+		"MG-44_the_line_does_not_advance": func(q *MergeQueue) error { return q.advanceTurns(t.Context()) },
+		"MG-50_a_merge_is_not_approved": func(q *MergeQueue) error {
+			_, err := q.approval(t.Context(), j)
+			return err
+		},
+		"MG-50_a_merge_is_not_bound": func(q *MergeQueue) error {
+			job := j
+			return q.bindApproval(t.Context(), &job)
+		},
+		"MG-50_a_go_is_not_compared": func(q *MergeQueue) error {
+			_, err := q.approvedOther(t.Context(), "a1", "h1")
+			return err
+		},
 		"MG-46_a_lift_starts_no_held_merge": func(q *MergeQueue) error { return q.retryHeld(t.Context(), projAlpha) },
 	}
 	for name, step := range steps {
