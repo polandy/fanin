@@ -119,3 +119,33 @@ func TestUIR60_ProjectInfoModels(t *testing.T) {
 		t.Errorf("models (-want +got):\n%s", diff)
 	}
 }
+
+// see SCENARIOS UI-41: a top-ranked project shows its rank; a normal one, or none, shows nothing.
+func TestUI41ProjectInfoRank(t *testing.T) {
+	cfg := config.Config{Projects: []config.Project{
+		{Name: "alpha", Rank: model.RankTop, Color: palette.Teal},
+		{Name: "beta", Rank: model.RankNormal, Color: palette.Teal},
+		{Name: "gamma", Color: palette.Teal},
+	}}
+	resolve := projectInfo(cfg)
+	for project, want := range map[string]string{"alpha": "top", "beta": "", "gamma": ""} {
+		got, err := resolve(project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Rank != want {
+			t.Errorf("%s: Rank = %q, want %q", project, got.Rank, want)
+		}
+	}
+}
+
+// see SCENARIOS UI-38: the API reads the keeper through hostLoadsOf; without a keeper it has no block.
+func TestUI38HostLoadsOfNilKeeper(t *testing.T) {
+	if hostLoadsOf(nil) != nil {
+		t.Error("hostLoadsOf(nil) is not nil, want no function without a keeper")
+	}
+	r := newLoadRig(t, config.PlacementObserve)
+	if _, ok := hostLoadsOf(r.k)(loadHost); !ok {
+		t.Error("hostLoadsOf(keeper) answered no block in observe mode")
+	}
+}
