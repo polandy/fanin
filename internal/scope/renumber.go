@@ -20,8 +20,8 @@ func RenumberedRule(series, number string) Rule {
 }
 
 // Renumbered maps each path of outside that renumbers a series file to its rule. One strict rule: the source is a
-// exact file entry of allowed_paths that the diff deletes or renames and that the tree of the judged head (AtHead) lacks;
-// the target equals it except for the digits of the number in the file name (renumbers); it is the only target of that
+// exact file entry of allowed_paths that the diff deletes or renames and that the tree of the judged head (AtHead)
+// lacks; the target equals it except for the digits of the number in the file name (renumbers); it is the only target of that
 // source and the source the only one that fits it; neither path is protected (scope.Protected), the target is no
 // shared path and its number is one the task holds in that series. Anything else stays outside. Reserved and AtHead
 // are read only for a candidate; their errors are returned (SCENARIOS CH-102..CH-105).
@@ -83,8 +83,8 @@ func renumberRule(f Facts, patches []forge.FilePatch, pt forge.FilePatch, held f
 }
 
 // sourceOf returns the file of sr that pt renumbers: the one exact file of allowed, no glob entry, that the diff
-// removes and pt equals except for the number. ok is false when none or several fit, git names another rename source, or the diff has a
-// second target for it.
+// removes and pt equals except for the number. ok is false when none or several fit, git names another rename source,
+// or the diff has a second target for it.
 func sourceOf(allowed []string, sr clash.Series, patches []forge.FilePatch, pt forge.FilePatch) (from string, ok bool) {
 	for _, a := range allowed {
 		if a == from || !exactFile(a) || !renumbers(sr, a, pt) || !removed(patches, a) {
