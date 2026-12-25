@@ -187,9 +187,16 @@ func besideWaiting(sk Skip) (Waiting, bool) {
 }
 
 // waitingOnChain names the root of t's chain when a task in After is not done; the walk ends at the first task of
-// another project and at a circle.
+// another project and at a circle. A wait for a start names that task, unless the chain behind it is a circle.
 func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 	holder, path := t, []TaskID{t.ID}
+	var start *Waiting
+	named := func(w Waiting) (Waiting, bool) {
+		if start != nil {
+			return *start, true
+		}
+		return w, true
+	}
 	for {
 		next, ok := openAfter(holder, in)
 		if !ok {
@@ -199,19 +206,37 @@ func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 			return circleWaiting(holder.ID, "", circle), true
 		}
 		path = append(path, next)
-		if f, ok := in.Foreign[next]; ok {
-			return foreignWaiting(next, f, path), true
+		f, foreign := in.Foreign[next]
+		if start == nil && holder.LevelOf(next) == AfterStarted {
+			w := startWaiting(next, f.Project)
+			start = &w
+		}
+		if foreign {
+			if _, circle := circleTo(path, f.WaitsFor); circle && f.State == TaskQueued {
+				return foreignWaiting(next, f, path), true
+			}
+			return named(foreignWaiting(next, f, path))
 		}
 		rt, open := in.Open[next]
 		if !open || rt.State != TaskQueued {
-			return rootWaiting(holder, next, in), true
+			return named(rootWaiting(holder, next, in))
 		}
 		holder = rt
 	}
 	if len(path) == 1 {
 		return Waiting{}, false
 	}
-	return rootWaiting(holder, holder.ID, in), true
+	return named(rootWaiting(holder, holder.ID, in))
+}
+
+// startWaiting is the wait for the start of task id; project is empty inside one project (SCENARIOS CH-95, XP-50).
+func startWaiting(id TaskID, project string) Waiting {
+	name := string(id)
+	if project != "" {
+		name += " in " + project
+	}
+	return Waiting{Kind: WaitPredecessor, Class: WaitPlanned, Root: id, RootProject: project,
+		Short: afterShort(id, project), Text: fmt.Sprintf("after %s (waits for its start)", name)}
 }
 
 // rootWaiting says why root, the end of a chain inside one project, is not done; holder, the task
