@@ -261,8 +261,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	return nil
 }
 
-// gated applies one gate step on target: a head without a review gets fanin's review, a PR task goes on in gatedPR,
-// a green analysis PR waits for the owner's go, any other final answer goes to the owner.
+// gated applies one gate step: review or verify, gatedPR, the go of a green analysis PR, or the owner.
 func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, task model.Task, target gate.Target,
 	step gate.Step, files []string, filesErr error) error {
 	pr := target.Number
