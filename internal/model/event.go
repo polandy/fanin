@@ -273,7 +273,7 @@ var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, Outag
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
-		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad
+		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad || t == EventHostIdle
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).

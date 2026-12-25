@@ -4831,6 +4831,38 @@ components:
           description: 'When state last changed.'
         load:
           $ref: '#/components/schemas/HostLoad'
+        idle:
+          $ref: '#/components/schemas/HostIdle'
+    HostIdle:
+      type: object
+      description: >-
+        HostIdle is a worker host that has had free places for 15 minutes while queued tasks that may run there wait,
+        in every placement.load mode (SCENARIOS LD-22). It is absent while the host is not idle with work waiting. The
+        sentence is fanind's words; a client prints it and judges nothing.
+      required: [since, free, waiting, kind, sentence]
+      properties:
+        since:
+          type: string
+          format: date-time
+          description: 'When free places and waiting work began.'
+        free:
+          type: integer
+          description: 'max_workers of the host less the runs on it that hold a slot.'
+        waiting:
+          type: integer
+          description: 'The queued tasks of the loop: fanin projects that list the host and may run there.'
+        kind:
+          type: string
+          description: 'The wait kind of the cause that holds the most waiting tasks back; ready when nothing holds them.'
+        task:
+          type: string
+          description: 'The root task of that wait; absent without one.'
+        project:
+          type: string
+          description: 'The project of the root task when it is another one, else that of the first waiting task behind the cause.'
+        sentence:
+          type: string
+          description: 'The state in one sentence, e.g. "Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running."'
     HostLoad:
       type: object
       description: >-

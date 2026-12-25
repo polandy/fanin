@@ -1218,6 +1218,9 @@ type Host struct {
 	// Capacity Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.
 	Capacity int `json:"capacity"`
 
+	// Idle HostIdle is a worker host that has had free places for 15 minutes while queued tasks that may run there wait, in every placement.load mode (SCENARIOS LD-22). It is absent while the host is not idle with work waiting. The sentence is fanind's words; a client prints it and judges nothing.
+	Idle *HostIdle `json:"idle,omitempty"`
+
 	// Label The machine's own name when it differs from name, e.g. the hostname behind local.
 	Label    *string    `json:"label,omitempty"`
 	LastSeen *time.Time `json:"last_seen,omitempty"`
@@ -1248,6 +1251,30 @@ type Host struct {
 	Used       int        `json:"used"`
 	Warning    *string    `json:"warning,omitempty"`
 	Workers    []Worker   `json:"workers"`
+}
+
+// HostIdle HostIdle is a worker host that has had free places for 15 minutes while queued tasks that may run there wait, in every placement.load mode (SCENARIOS LD-22). It is absent while the host is not idle with work waiting. The sentence is fanind's words; a client prints it and judges nothing.
+type HostIdle struct {
+	// Free max_workers of the host less the runs on it that hold a slot.
+	Free int `json:"free"`
+
+	// Kind The wait kind of the cause that holds the most waiting tasks back; ready when nothing holds them.
+	Kind string `json:"kind"`
+
+	// Project The project of the root task when it is another one, else that of the first waiting task behind the cause.
+	Project *string `json:"project,omitempty"`
+
+	// Sentence The state in one sentence, e.g. "Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running."
+	Sentence string `json:"sentence"`
+
+	// Since When free places and waiting work began.
+	Since time.Time `json:"since"`
+
+	// Task The root task of that wait; absent without one.
+	Task *string `json:"task,omitempty"`
+
+	// Waiting The queued tasks of the loop: fanin projects that list the host and may run there.
+	Waiting int `json:"waiting"`
 }
 
 // HostLoad HostLoad is fanind's keeper's view of a worker host (SCENARIOS UI-38). It is absent while placement.load is off. State, Sentence, the numbers and the held tasks are the keeper's words; a client prints them and judges nothing. A client that meets a state it does not know shows the host as without a reading.

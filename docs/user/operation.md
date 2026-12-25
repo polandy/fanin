@@ -55,6 +55,17 @@ With `placement.load` observe or enforce, each host also gets a line after the f
 and the tasks the host holds with the time (UTC) of the oldest. No start is held yet, in any mode: with `observe` and with `enforce` alike the line says
 `would hold 4 tasks since 14:02`, and a host with room lists no held task. A top-ranked project's line has `top` after its name; a normal one shows no rank.
 
+In every `placement.load` mode, under the host lines, a host that has had free places for 15 minutes while queued work
+that may run there waits gets one more line, such as
+`Host far: 3 of 4 places free for 20 min while 5 tasks wait. 4 stand behind t-1, which is running.` It counts the
+free places (`max_workers` less the runs that hold a slot; a run that gates or waits for you holds none) and the waiting
+tasks, and names the one cause that holds the most of them back: the task at the end of their wait and what that task
+does, in the words of `fanin why`. Start there: `fanin why t-1`. Without a root task the line names the wait itself, such
+as `5 of them wait: project paused.`; `nothing holds them, yet none starts` means the scheduler leaves a ready task alone,
+which `fanind` also logs as a warning. A host that is not up, full or unknown by load (with `observe` or `enforce`), or
+at `max_workers` gets no such line. The line only reports: `fanind` starts, asks and changes nothing because of it. The
+same state is in the `host_idle` events and the metric `fanin_host_idle_places`.
+
 A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
 `lane ui: a12 running; 2 queued, a14 waits on a12: lane ui busy` or `lane backend: free; 1 queued`: the tasks that
 hold the lane (or `free`), how many of its tasks are queued and the first one's waiting line. Fix-lane tasks hold no

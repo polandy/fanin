@@ -142,6 +142,7 @@ type Config struct {
 	// Placement answers every configured project's host and max_parallel, in config order; it feeds the host capacity.
 	Placement func() []ProjectPlacement
 	HostLoads func(host string) (wire.HostLoad, bool) // the keeper's load block of a host; false: none (placement.load off)
+	HostIdle  func(host string) (wire.HostIdle, bool) // the keeper's idle block of a host; false while it is not idle (LD-22)
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
 	// Milestones runs the milestone commands; without it the milestone routes answer 500 and the snapshot lists none.

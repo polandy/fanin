@@ -31,6 +31,11 @@ func (s *Server) hostLoad(hosts []wire.Host, used map[string]int, now time.Time)
 				h.Load = &l
 			}
 		}
+		if s.cfg.HostIdle != nil {
+			if idle, ok := s.cfg.HostIdle(h.Name); ok {
+				h.Idle = &idle
+			}
+		}
 		if at, ok := s.seen[h.Name]; ok && (h.LastSeen == nil || at.After(*h.LastSeen)) {
 			h.LastSeen = &at
 		}
