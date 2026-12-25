@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
@@ -25,7 +27,35 @@ func (f *forges) PostScope(ctx context.Context, p config.Project, pr int, head s
 	if err != nil {
 		return scope.Verdict{}, err
 	}
+	if facts, err = f.renumberFacts(ctx, p, pr, task, facts); err != nil {
+		return scope.Verdict{}, err
+	}
 	return scope.PostFor(ctx, client, repo, pr, head, facts)
+}
+
+// renumberFacts adds to facts the series of p and the numbers task holds where p reserves numbers; a PR of another
+// task holds none for task (SCENARIOS CH-95, CH-98).
+func (f *forges) renumberFacts(ctx context.Context, p config.Project, pr int, task model.Task, facts scope.Facts) (
+	scope.Facts, error) {
+	if !p.ReserveNumbers || f.reservations == nil {
+		return facts, nil
+	}
+	series, err := clash.ParseSeries(p.ClashSeries)
+	if err != nil {
+		return scope.Facts{}, fmt.Errorf("scope: project %s clash_series: %w", p.Name, err)
+	}
+	facts.Series = series
+	facts.Reserved = func() (map[string][]int, error) {
+		holder, numbers, err := f.reservations.PRReservations(ctx, p.Name, pr)
+		if err != nil {
+			return nil, fmt.Errorf("read the reserved numbers of %s PR #%d: %w", p.Name, pr, err)
+		}
+		if holder != task.ID {
+			return nil, nil
+		}
+		return numbers, nil
+	}
+	return facts, nil
 }
 
 // scopeFacts are what the scope of task is judged by; the files are those of the clone here, whatever host p is bound

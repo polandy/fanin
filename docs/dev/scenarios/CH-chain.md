@@ -814,3 +814,33 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   and the fix. A valid one loads, and `project_info.serial_parallel` reports `optimistic`.
 - Source: owner decision 2026-12-24 (hotfix order). Test: `internal/config/serial_test.go`, `cmd/fanind/projectinfo_test.go`.
   Mark: CHANGES (new).
+
+**CH-95**
+- Given: a project with `reserve_numbers: true`, a task whose `allowed_paths` name `docs/dev/adr/0027-x.md` and which
+  holds 0028 of `adr/(\d{4})-`, and a PR that renames the file (git rename, default similarity) to
+  `docs/dev/adr/0028-…`, or adds `docs/dev/adr/0028-x.md` (the file was new on the branch).
+- Then: `fanin/scope`, `fanin_verify` and the push guard take the new path as in scope, rule `renumbered series file`
+  naming the series and the number; the widening path asks for no widening of it.
+- Source: owner decision 2026-12-25 (zero-touch lever T5). Test: `internal/scope/implied_test.go`,
+  `internal/forge/diff_test.go`, `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`,
+  `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
+
+**CH-96**
+- Given: as CH-95, but the number is not the task's (unreserved, or held by another task), the file is only modified,
+  is added under another name, or is renamed from a file outside `allowed_paths`.
+- Then: the path stays outside the scope as before: `fanin/scope` is red and the widening path handles it.
+- Source: owner decision 2026-12-25. Test: `internal/scope/implied_test.go`, `internal/verify/verify_test.go`,
+  `internal/sched/scope_shared_test.go`, `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
+
+**CH-97**
+- Given: a rename to a held number outside every configured series, from a path outside the series into it, or from
+  another series.
+- Then: the path stays outside the scope.
+- Source: owner decision 2026-12-25. Test: `internal/scope/implied_test.go`. Mark: CHANGES (new).
+
+**CH-98**
+- Given: a renumber candidate as in CH-95 and a reservation read that fails, or renames git cannot list.
+- Then: `fanin/scope`, `fanin_verify` and the widening path return an error, never a verdict; no status is posted.
+  A diff with no series file outside reads no reservation.
+- Source: owner decision 2026-12-25. Test: `internal/scope/implied_test.go`, `internal/verify/verify_test.go`,
+  `internal/sched/scope_shared_test.go`, `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).

@@ -242,6 +242,28 @@ to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.
 `implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
 scenario pages are read from the project's checkout; a page that cannot be read is an error.
 
+### Renumbered series files (SCENARIOS CH-95 to CH-98)
+
+In a project with `reserve_numbers: true`, a worker whose series number main took meanwhile calls `fanin_reserve`
+again and renames its file (an ADR moves from `0027-` to `0028-`). `scope.Resolve` (`scope.Renumbered`) takes the
+new path as in scope, rule `renumbered series file, series <pattern>, reserved number <n>`, when all hold:
+
+- the file belongs to one of the project's series (`clash_series`, or the defaults), and its number in that series is
+  one the task holds (`store.Reservations`);
+- its patch is a git rename (git's default similarity, 50%) whose old path is an allowed file of the same series, or
+  the patch adds the file and an allowed path of that series names it with only the number changed: a file new on
+  the branch and then renumbered shows as added, not renamed;
+- the path is no protected path (as above).
+
+Any other change to such a file is judged as before: a modified file, a rename to a number the task does not hold, a
+rename from or into a path outside the series, a file of another name. The reservations are read once and only for a
+candidate; an unreadable answer is an error, never a verdict (CH-98). Without `reserve_numbers` the rule is off. The
+four readers agree: `fanin/scope` (`forges.renumberFacts` reads `store.PRReservations`, numbers of a PR of another
+task count as none), `fanin_verify` and the push guard (`verify.Deps.Reservations`; they list the renames with
+`git diff -M --name-status --diff-filter=R` because their patch diff runs with `--no-renames`), and the widening path
+(`prFilesOutside` drops the file with `scope.DropRenumbered`, so no widening event or question names it). The
+scheduler records the file in its one implied-files decision by fanind, which names the series and the number.
+
 ### Shared paths (SCENARIOS SC-34 to SC-36)
 
 Ratchet files that every task adding a scenario test edits (`scripts/scenario-open.txt`, `quality/baseline.json`)

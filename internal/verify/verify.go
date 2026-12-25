@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -79,6 +80,13 @@ type Deps struct {
 	Stop <-chan struct{}
 	// InFlight counts the tiers whose steps run and may refuse one; nil counts none (SCENARIOS RP-53).
 	InFlight InFlight
+	// Reservations reads the series numbers a task holds; nil takes no renumbered file as in scope (CH-95).
+	Reservations Reservations
+}
+
+// Reservations reads the numbers a task reserved, by series pattern (store.Store).
+type Reservations interface {
+	Reservations(ctx context.Context, id model.TaskID) (map[string][]int, error)
 }
 
 // InFlight counts a run's verify tier until end; its error refuses the tier before a step ran (internal/drain).
@@ -241,6 +249,9 @@ func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project,
 	if p.Quality != nil {
 		facts.Guard = p.Quality.GuardPaths
 	}
+	if facts, err = s.renumberFacts(ctx, r, p, task, tree, facts, out, patches); err != nil {
+		return faninmcp.VerifyResult{}, err
+	}
 	out, _, err = scope.Resolve(facts, out, patches)
 	if err != nil {
 		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
@@ -272,6 +283,39 @@ func (s *Service) diffPatches(ctx context.Context, r runtime.Runner, p config.Pr
 		return nil, fmt.Errorf("verify: project %q: %w", p.Name, err)
 	}
 	return patches, nil
+}
+
+// renumberFacts adds to facts the series and the numbers task holds where p reserves numbers, and marks in patches
+// the outside series files git detects as renamed, with its default similarity (SCENARIOS CH-95).
+func (s *Service) renumberFacts(ctx context.Context, r runtime.Runner, p config.Project, task model.Task, tree string,
+	facts scope.Facts, out []string, patches []forge.FilePatch) (scope.Facts, error) {
+	if !p.ReserveNumbers || s.d.Reservations == nil {
+		return facts, nil
+	}
+	series, err := clash.ParseSeries(p.ClashSeries)
+	if err != nil {
+		return scope.Facts{}, fmt.Errorf("verify: project %q clash_series: %w", p.Name, err)
+	}
+	if !scope.InSeries(series, out) {
+		return facts, nil
+	}
+	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "diff", "-M", "--name-status", "-z", "--diff-filter=R",
+		remote + "/" + p.Base + "...HEAD"}, Dir: tree, Timeout: scopeDiffTimeout})
+	if err != nil {
+		return scope.Facts{}, fmt.Errorf("verify: project %q: list the renamed paths against %s/%s: %w; "+
+			"fetch the base branch and try again", p.Name, remote, p.Base, err)
+	}
+	fields := strings.Split(strings.TrimSuffix(string(res.Stdout), "\x00"), "\x00")
+	for i := 0; i+2 < len(fields); i += 3 {
+		for j := range patches {
+			if patches[j].Path == fields[i+2] {
+				patches[j].From = fields[i+1]
+			}
+		}
+	}
+	facts.Series = series
+	facts.Reserved = func() (map[string][]int, error) { return s.d.Reservations.Reservations(ctx, task.ID) }
+	return facts, nil
 }
 
 // step runs one step, under the host lease when it is heavy, and settles its pass. The step runs until it ends,

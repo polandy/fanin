@@ -324,7 +324,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Hosts: hostRunners(cfg, runnerOf(d)), Clock: d.clock,
 		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), OnHost: sched.OnTaskHost, Log: log, Book: d.book,
-		Temp: verifyTemp(runTempOf(cfg, d)), InFlight: d.drain, Passed: verify.NewPassed(), Stop: d.verifyStop})
+		Temp: verifyTemp(runTempOf(cfg, d)), InFlight: d.drain, Passed: verify.NewPassed(), Stop: d.verifyStop,
+		Reservations: st})
 }
 
 // fanin names the projects with loop: fanin.

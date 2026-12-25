@@ -7,8 +7,10 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/loosen"
 	"github.com/polandy/fanin/internal/pathglob"
@@ -23,7 +25,13 @@ const (
 	RuleCitedDoc    Rule = "scenario or spec page of a cited scenario ID"
 	RuleRegistry    Rule = "registry fixture of an extended enum"
 	RuleShared      Rule = "shared path, tightened"
+	RuleRenumbered  Rule = "renumbered series file"
 )
+
+// RenumberedRule is RuleRenumbered naming the series and the reserved number the file moved to (SCENARIOS CH-95).
+func RenumberedRule(series, number string) Rule {
+	return Rule(fmt.Sprintf("%s, series %s, reserved number %s", RuleRenumbered, series, number))
+}
 
 // DescriptionImplied leads the list of files that only follow from the task's own scope.
 const DescriptionImplied = "implied by the task: "
@@ -79,6 +87,10 @@ type Facts struct {
 	Read func(path string) ([]byte, error)
 	// List returns the file names of a repo directory; nil means none is listable. A missing directory is fs.ErrNotExist.
 	List func(dir string) ([]string, error)
+	// Series are the project's numbered series; none turns the renumber rule off (SCENARIOS CH-95).
+	Series []clash.Series
+	// Reserved returns the numbers the task holds by series pattern; nil holds none. An error fails closed (CH-98).
+	Reserved func() (map[string][]int, error)
 }
 
 // Implied is one file outside allowed_paths that Resolve took as in scope.
@@ -98,13 +110,18 @@ func RegistryFiles() []string {
 
 // Resolve splits outside into the files that stay outside and those the task's own scope implies: the test file of
 // an allowed file, the scenario and spec page of a cited scenario ID and the fixtures of an enum the diff extends
-// (patches). A protected path is never implied; an unreadable page is an error (SCENARIOS SC-21..SC-23). A shared
-// path is implied exactly when its patch tightens it (loosen.Ratchet), guard path or not (SCENARIOS SC-34, SC-35).
+// (patches), and a series file renumbered to a number the task reserved. A protected path is never implied; an
+// unreadable page or reservation is an error (SCENARIOS SC-21..SC-23, CH-95..CH-98). A shared path is implied exactly
+// when its patch tightens it (loosen.Ratchet), guard path or not (SCENARIOS SC-34, SC-35).
 func Resolve(f Facts, outside []string, patches []forge.FilePatch) ([]string, []Implied, error) {
 	if len(outside) == 0 {
 		return nil, nil, nil
 	}
 	docs, err := citedDocs(f)
+	if err != nil {
+		return nil, nil, err
+	}
+	renumbered, err := Renumbered(f, outside, patches)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -121,6 +138,9 @@ func Resolve(f Facts, outside []string, patches []forge.FilePatch) ([]string, []
 			continue
 		}
 		rule := ruleFor(f, p, docs, patches)
+		if rule == "" {
+			rule = renumbered[p]
+		}
 		if rule == "" || len(Inside(protected, []string{p})) > 0 {
 			rest = append(rest, p)
 			continue
@@ -222,6 +242,80 @@ func extendsRegistry(p string, patches []forge.FilePatch) bool {
 		}
 	}
 	return false
+}
+
+// Renumbered maps each path of outside that renumbers a series file to its rule: the patch renames an allowed file
+// of a series (git's rename detection) or adds the allowed path with only its number changed, to a number of the
+// same series the task holds; never a protected path. Reserved is read once, only for a candidate; its error is returned (SCENARIOS CH-95..CH-98).
+func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[string]Rule, error) {
+	var held map[string][]int
+	read := false
+	out := map[string]Rule{}
+	protected := slices.Concat(f.Guard, WorkflowDirs, CIGuardPaths, ProtectedPaths)
+	for _, p := range outside {
+		i := slices.IndexFunc(patches, func(pt forge.FilePatch) bool { return pt.Path == p })
+		if i < 0 || (!patches[i].Added && patches[i].From == "") || len(Inside(protected, []string{p})) > 0 {
+			continue
+		}
+		for _, sr := range f.Series {
+			num, ok := sr.Number(p)
+			if !ok || !renumbersAllowed(f.Allowed, sr, patches[i]) {
+				continue
+			}
+			if !read {
+				read = true
+				if f.Reserved != nil {
+					var err error
+					if held, err = f.Reserved(); err != nil {
+						return nil, fmt.Errorf("scope: read the numbers the task reserved for %s: %w; the scope cannot "+
+							"tell a reserved number from a taken one", p, err)
+					}
+				}
+			}
+			if n, err := strconv.Atoi(num); err == nil && slices.Contains(held[sr.Pattern()], n) {
+				out[p] = RenumberedRule(sr.Pattern(), num)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// DropRenumbered returns outside without the paths Renumbered takes as in scope (SCENARIOS CH-95).
+func DropRenumbered(f Facts, outside []string, patches []forge.FilePatch) ([]string, error) {
+	renumbered, err := Renumbered(f, outside, patches)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(outside), func(p string) bool { return renumbered[p] != "" }), nil
+}
+
+// InSeries reports whether a path of paths is a file of one of series.
+func InSeries(series []clash.Series, paths []string) bool {
+	return slices.ContainsFunc(paths, func(p string) bool {
+		return slices.ContainsFunc(series, func(sr clash.Series) bool { _, ok := sr.Number(p); return ok })
+	})
+}
+
+// renumbersAllowed reports whether pt comes from an allowed file of sr: its rename source, or for an added file the
+// same path with the number of an allowed series path in place of its own.
+func renumbersAllowed(allowed []string, sr clash.Series, pt forge.FilePatch) bool {
+	if pt.From != "" {
+		_, ok := sr.Number(pt.From)
+		return ok && len(Inside(allowed, []string{pt.From})) > 0
+	}
+	for _, a := range allowed {
+		if old, ok := sr.Number(a); ok && len(Inside([]string{a}, []string{withNumber(sr, pt.Path, old)})) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// withNumber returns p, a file of sr, with its number replaced by num.
+func withNumber(sr clash.Series, p, num string) string {
+	m := regexp.MustCompile(sr.Pattern()).FindStringSubmatchIndex(p)
+	return p[:m[2]] + num + p[m[3]:]
 }
 
 // ListDir returns the names of the files in dir, for Facts.List; a missing dir is fs.ErrNotExist.

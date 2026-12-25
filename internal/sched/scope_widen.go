@@ -319,7 +319,11 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		outside, err := prFilesOutside(ctx, r, target, task.AllowedPaths, p.ScopeSharedPaths)
+		facts, err := s.prScopeFacts(ctx, p, task)
+		var outside []string
+		if err == nil {
+			outside, err = prFilesOutside(ctx, r, target, facts)
+		}
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return

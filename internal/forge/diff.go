@@ -15,6 +15,10 @@ type FilePatch struct {
 	Irregular bool
 	// ModeUnknown is set when the diff shows no file mode, as for a pure rename: the file may be a symlink.
 	ModeUnknown bool
+	// Added is set for a file the diff creates.
+	Added bool
+	// From is the old path of a file git detected as renamed, "" for any other file.
+	From string
 }
 
 // Patches is what a forge offers to read the diff of a pull request per file.
@@ -66,6 +70,8 @@ const (
 	removedMark = "-"
 	devNull     = "/dev/null"
 	renameToPre = "rename to "
+	renameFrom  = "rename from "
+	newFileMode = "new file mode "
 	bSide       = " b/"
 	indexPre    = "index "
 	// regularMode starts the git mode of every regular file, executable or not.
@@ -108,6 +114,7 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	for line := range strings.Lines(diff) {
 		text := strings.TrimRight(line, "\r\n")
 		if mode, ok := headerMode(text); ok && cur != nil && !inHunks {
+			cur.Added = cur.Added || strings.HasPrefix(text, newFileMode)
 			cur.ModeUnknown = false
 			cur.Irregular = cur.Irregular || !strings.HasPrefix(mode, regularMode)
 			continue
@@ -126,6 +133,8 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		case strings.HasPrefix(text, hunkMark):
 			inHunks = true
 			body.WriteString(line)
+		case strings.HasPrefix(text, renameFrom):
+			cur.From = strings.TrimPrefix(text, renameFrom)
 		case strings.HasPrefix(text, renameToPre):
 			cur.Path = strings.TrimPrefix(text, renameToPre)
 		case text == "+++ "+devNull:
