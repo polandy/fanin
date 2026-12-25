@@ -77,8 +77,8 @@ func (h *harness) telemetryDaily() []model.TelemetryDaily {
 // until the posted function ran.
 func (h *harness) loopBarrier(beats *atomic.Int64) int64 {
 	h.t.Helper()
-	got, posted := make(chan int64, 1), make(chan bool, 1)
-	go func() { posted <- h.s.post(h.t.Context(), func(context.Context) { got <- beats.Load() }) }()
+	got := make(chan int64, 1)
+	posted := h.postOff(h.t.Context(), func(context.Context) { got <- beats.Load() })
 	for {
 		select {
 		case n := <-got:

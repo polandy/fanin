@@ -180,7 +180,7 @@ func TestStoreFaults(t *testing.T) {
 		h.rt.mu.Lock()
 		feed := h.rt.feed(run.Worker.Agent)
 		h.rt.mu.Unlock()
-		go func() { feed <- runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallQuiet} }()
+		h.feedEvent(feed, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallQuiet})
 		h.until(func() bool { return h.s.applied.Load() > n && h.logged(stepFailed)() })
 		if got := h.run(run.ID).State; got != model.RunWorking {
 			t.Errorf("run = %s, want working", got)

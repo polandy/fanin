@@ -15,7 +15,7 @@ import (
 func (h *harness) onLoop(fn func(context.Context)) {
 	h.t.Helper()
 	ran := make(chan int64, 1)
-	go h.s.post(h.t.Context(), func(ctx context.Context) {
+	h.postOff(h.t.Context(), func(ctx context.Context) {
 		fn(ctx)
 		ran <- h.waits.Load()
 	})
