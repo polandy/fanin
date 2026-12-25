@@ -34,6 +34,7 @@ func heldLane(t *testing.T, opts ...store.Option) *mergeRig {
 
 // see SCENARIOS SQ-51
 func TestStepWithoutChangeParks(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-51_a_ready_expedited_task_under_a_ci_hold_lets_the_loop_park", func(t *testing.T) {
 		var wc *storetest.WriteCount
 		r := heldLane(t, store.WithWriteHook(func(n int, op string) error {
@@ -73,6 +74,7 @@ func TestStepWithoutChangeParks(t *testing.T) {
 
 // see SCENARIOS SQ-51
 func TestNotePassedUnreadable(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-51_an_unreadable_hold_passed_is_an_error_and_writes_nothing", func(t *testing.T) {
 		boom := errors.New("boom")
 		var broken atomic.Bool

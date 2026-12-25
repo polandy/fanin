@@ -35,6 +35,7 @@ func (r *siteRig) startReview(t *testing.T) {
 
 // see SCENARIOS GH-108
 func TestReviewRateHold(t *testing.T) {
+	parallel(t)
 	t.Run("GH-108_no_review_starts_during_a_hold", func(t *testing.T) {
 		r, rv := heldReviewRig(t)
 		r.startReview(t)
@@ -114,6 +115,7 @@ func TestReviewRateHold(t *testing.T) {
 
 // see SCENARIOS GH-108
 func TestReviewRateHoldOtherLimits(t *testing.T) {
+	parallel(t)
 	t.Run("GH-108_a_usage_limit_during_the_hold_opens_the_quota_backoff_and_counts_nothing", func(t *testing.T) {
 		r, _ := heldReviewRig(t)
 		if err := r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", limitedErr()); err != nil {
@@ -147,6 +149,7 @@ func TestReviewRateHoldOtherLimits(t *testing.T) {
 
 // see SCENARIOS GH-108
 func TestFreshReviewRateHold(t *testing.T) {
+	parallel(t)
 	t.Run("GH-108_a_resumed_task_gets_no_worker_during_the_hold_and_its_fresh_review_runs_after_it", func(t *testing.T) {
 		r, rv := freshRig(t, 2, nil)
 		r.start()
@@ -179,6 +182,7 @@ func TestFreshReviewRateHold(t *testing.T) {
 
 // see SCENARIOS GH-108
 func TestFreshReviewFailsInHold(t *testing.T) {
+	parallel(t)
 	t.Run("GH-108_a_fresh_review_that_fails_on_a_rate_limit_keeps_the_task_held_until_it_ran_again", func(t *testing.T) {
 		r, rv := freshRig(t, 3, nil)
 		rv.errs = []error{nil, fmt.Errorf("review: %w", limited(0))}

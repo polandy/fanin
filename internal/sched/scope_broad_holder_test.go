@@ -33,7 +33,7 @@ func broadHolderRig(t *testing.T, hold func(*model.Task)) (*mergeRig, model.Run)
 	t.Helper()
 	r, _ := widenRig(t, widenConfig(), nil)
 	r.withOwner()
-	r.bw = &fakeBranchWork{rt: r.rt, changed: slices.Clone(broadFiles)}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, changed: slices.Clone(broadFiles)}
 	r.branches = r.bw
 	r.start()
 	z := ownerTask("z1")
@@ -58,6 +58,7 @@ func broadHolderRig(t *testing.T, hold func(*model.Task)) (*mergeRig, model.Run)
 
 // see SCENARIOS SC-31
 func TestScopeWidenOverBroadQueuedHolders(t *testing.T) {
+	parallel(t)
 	t.Run("SC-31_a_recommended_widen_over_queued_broad_globs_is_answered_by_fanin", func(t *testing.T) {
 		r, run := broadHolderRig(t, nil)
 		r.askRecScope(r.questions.(*owner.Service), run, broadFiles, 0)
@@ -186,7 +187,7 @@ func globRigOn(t *testing.T, cfg config.Config, held []string, branch string, ed
 	t.Helper()
 	r, _ := widenRig(t, cfg, nil)
 	r.withOwner()
-	r.bw = &fakeBranchWork{rt: r.rt, changed: []string{globFile}}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, changed: []string{globFile}}
 	work := &diffBranchWork{baseBranchWork: &baseBranchWork{fakeBranchWork: r.bw}}
 	r.branches = work
 	r.clashes = &fakeClashes{base: []string{globFile, companionScope}}
@@ -221,6 +222,7 @@ func (r *mergeRig) checkRule(rule scope.Refusal) {
 
 // see SCENARIOS SC-41
 func TestScopeGlobOfStartedHolderSC41(t *testing.T) {
+	parallel(t)
 	t.Run("SC-41_a_started_glob_holder_without_a_change_to_the_file_lets_fanind_widen_and_answer", func(t *testing.T) {
 		r, run := globRig(t, widenConfig(), []string{configGlob}, func(_ *mergeRig, w *diffBranchWork) {
 			w.diff = []string{"config/other.yaml"}
@@ -267,6 +269,7 @@ func TestScopeGlobOfStartedHolderSC41(t *testing.T) {
 
 // see SCENARIOS SC-42, SC-43, SC-44, SC-45
 func TestScopeStartedHolderRefusals(t *testing.T) {
+	parallel(t)
 	ownerPaths := widenConfig()
 	ownerPaths.Projects[0].Gate.OwnerPathsFile = ownerList
 	serial := func(parallel string) config.Config {
@@ -313,6 +316,7 @@ func TestScopeStartedHolderRefusals(t *testing.T) {
 
 // see SCENARIOS SC-46
 func TestScopeRefusalRecordedSC46(t *testing.T) {
+	parallel(t)
 	t.Run("SC-46_the_owner's_answer_carries_the_rule_of_the_refusal", func(t *testing.T) {
 		r, run := globRig(t, widenConfig(), []string{globFile}, nil)
 		r.askScope(run, []string{globFile})
@@ -337,6 +341,7 @@ func TestScopeRefusalRecordedSC46(t *testing.T) {
 
 // see SCENARIOS SC-44
 func TestHolderTreesUnreadableSC44(t *testing.T) {
+	parallel(t)
 	for name, query := range map[string]string{
 		"SC-44_unreadable_tasks_are_an_error":     "FROM tasks",
 		"SC-44_unreadable_runs_are_an_error":      "FROM runs WHERE task_id",

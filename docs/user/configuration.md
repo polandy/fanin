@@ -327,13 +327,13 @@ total bytes of the filesystems of `workdir` and of the worktree dir of each proj
 the host it runs on itself. A host gets its disk numbers from its second probe on; one with an older `fanin` stays `up`
 and reports no load until `fanind`'s build is installed there.
 
-What `fanind` does with these numbers is `placement.load` in `fanin.yaml`. No start is held yet, in any mode:
+What `fanind` does with these numbers is `placement.load` in `fanin.yaml`:
 
 | Value | Effect |
 |---|---|
 | `off` (default) | the load plays no part in a start; of several hosts the one with the fewest live workers per core takes a new task |
 | `observe` | every start goes ahead, and of several hosts the one with the lowest load per core takes a new task; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
-| `enforce` | for now the same as `observe`, with a warning from `fanin config validate` |
+| `enforce` | as `observe`, and a new task waits while its host is full or has no usable reading; the fix lane, `high` tasks and start now pass a host full by its load or memory once per 3 min ([operation](operation.md#when-a-host-is-full)) |
 
 Start with `observe` and look at the events of a week before you rely on the limits.
 
@@ -800,7 +800,7 @@ Project-only keys (not allowed under `defaults`):
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
 | `host_check` | shell command | none | proves the toolchain, such as `go version && golangci-lint version`; tasks start only on hosts where it exits 0 ([labels and needs](#labels-and-needs)); `fanin doctor` runs it too; 60 s limit |
-| `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` is to go before `normal`; it reserves no slot. The key is checked and kept, but does not change the order of starts yet |
+| `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` goes before `normal` (after the fix lane) with `placement.load: enforce`; it reserves no slot, and with `off` or `observe` it changes no start |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once; a task waiting on the owner or in gating, post-merge or merging counts against none, and a CI fix task may run one past it. A red PR that goes back to its worker needs a free slot like any start |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
@@ -935,10 +935,35 @@ Settings, in a project file or under `defaults`:
 | `gate.required_checks` | list of check names | none | checks every PR head must post, GitHub and Gitea alike; one that never starts keeps the gate pending, then RED `unposted` naming it, instead of waiting for ever |
 | `gate.review_parallel` | bool | `true` | GitHub: fanin's review of a new head starts at once, in parallel with CI, instead of after green CI; the PR is green only when CI and the review are green on the same head. Review blockers reach the worker while CI still runs; `false` keeps the old order |
 | `gate.owner_paths_file` | repo-relative path | none | a file in the project's repo listing the paths whose change needs your go: one glob per line (`allowed_paths` syntax), `#` comments, and an optional `[checkable]` part (see below). The gate reads it from the base branch; a green PR that changes a listed path or the file itself turns RED with cause `owner`, names the matched paths and waits in ready for go until `fanin go`. A file missing on the base or with an invalid line holds every PR the same way until fixed. fanin's own repo ships `.fanin/owner-paths` |
+| `gate.guard_check` | block | off | the guard check of this project, see [below](#guard-check). A project key only |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 
 A project value overrides `defaults` in `fanin.yaml`, which overrides the built-in default.
+
+### Guard check
+
+`gate.guard_check` says whether fanin runs a guard check on a project's PRs. Nothing reads the key yet: setting it
+changes no gate, review or merge today.
+
+```yaml
+gate:
+  owner_paths_file: .fanin/owner-paths
+  guard_check:
+    mode: shadow    # off (default), shadow or on
+    model: opus     # default
+    timeout: 15m    # default
+```
+
+| `mode` | meaning |
+|---|---|
+| `off` | no check runs; also what a project without the block has |
+| `shadow` | the check runs beside the gate and its answer is only recorded |
+| `on` | the check's answer counts for the gate |
+
+`shadow` and `on` need `gate.owner_paths_file` or `quality.guard_paths`, else there is nothing to check and the config
+does not load. The block is not allowed under `defaults` in `fanin.yaml`: set it in each project file. To stop the
+check, write `mode: off` and reload.
 
 ## triggers.yaml
 

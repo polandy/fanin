@@ -22,6 +22,7 @@ var errLogGone = errors.New("gh api repos/o/r/actions/jobs/77/logs: HTTP 410: lo
 
 // see SCENARIOS GH-76
 func TestRedCauseText(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct{ name, log, want string }{
 		{"coverage_threshold", coverageLog, coverageErr},
 		{"test_failure", usageLog, usageAssert},

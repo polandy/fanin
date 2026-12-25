@@ -100,6 +100,7 @@ func preGoRigWith(t *testing.T, fr *preGoRunner, cfg config.Config) *mergeRig {
 }
 
 func TestPreGo(t *testing.T) {
+	parallel(t)
 	wantGit := []string{
 		"git -C " + pathAlpha + " fetch --quiet origin main " + headBranch,
 		"git -C " + pathAlpha + " worktree add --force --detach " + preGoTree + " FETCH_HEAD",
@@ -167,6 +168,7 @@ func TestPreGo(t *testing.T) {
 }
 
 func TestPreGoRemote(t *testing.T) {
+	parallel(t)
 	rig := func(t *testing.T, fr *preGoRunner) *mergeRig {
 		t.Helper()
 		cfg := mergeConfig()

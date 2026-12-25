@@ -80,6 +80,7 @@ func waitChanges() []waitChange {
 
 // see SCENARIOS GH-107, WD-9
 func TestForgeDeferLimitedMergeIsGatedAnew(t *testing.T) {
+	parallel(t)
 	for _, tc := range waitChanges() {
 		for _, restart := range []bool{false, true} {
 			name := "GH-107_after_the_wait_only_a_new_verdict_merges/" + tc.name
@@ -177,6 +178,7 @@ func limitedMerge(t *testing.T, tc waitChange, restart bool) {
 
 // see SCENARIOS GH-107, PH-8
 func TestForgeDeferMergedPRStillRunsTheHook(t *testing.T) {
+	parallel(t)
 	t.Run("GH-107_a_cut_off_merge_of_an_analysis_task_found_merged_runs_the_hook", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		gates := &fakeGates{forge: r.f}

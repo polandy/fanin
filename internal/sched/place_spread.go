@@ -26,7 +26,7 @@ const PlaceVerifyMaintain PlaceReasonKind = "verify_maintain"
 // uses it when no Placer is wired.
 type spread struct{ s *Scheduler }
 
-func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, _ hostload.Class) (Placement, error) {
+func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, class hostload.Class) (Placement, error) {
 	names := hostNames(p)
 	if len(names) == 1 {
 		host := cmp.Or(task.Host, names[0])
@@ -51,7 +51,7 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, _
 	if len(allowed) == 0 {
 		return at, nil
 	}
-	best, err := sp.choose(ctx, allowed)
+	best, err := sp.choose(ctx, allowed, class)
 	if err != nil {
 		return Placement{}, err
 	}
@@ -64,16 +64,17 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, _
 	return at, nil
 }
 
-// choose is which of the allowed hosts takes a new task: by load where one is read, else by the live workers.
-func (sp spread) choose(ctx context.Context, allowed []string) (LoadChoice, error) {
-	picking := map[string]int{}
-	for _, r := range sp.s.picking {
-		if r.host != "" {
+// choose is which of the allowed hosts takes a new task of class: by load where one is read, else by the live workers.
+func (sp spread) choose(ctx context.Context, allowed []string, class hostload.Class) (LoadChoice, error) {
+	picking, classes := map[string]int{}, map[string][]hostload.Class{}
+	for _, id := range slices.Sorted(maps.Keys(sp.s.picking)) {
+		if r := sp.s.picking[id]; r.host != "" {
 			picking[r.host]++
+			classes[r.host] = append(classes[r.host], r.class)
 		}
 	}
 	if sp.s.d.Loads != nil {
-		c, err := sp.s.d.Loads.Choose(ctx, allowed, picking)
+		c, err := sp.s.d.Loads.Choose(ctx, allowed, classes, class)
 		if err != nil || c.Host != "" {
 			return c, err
 		}
@@ -245,11 +246,16 @@ func (d *Deps) projectHold(p config.Project) string {
 
 // pickHost is the host a task about to be picked for is counted on until its run is written; ok is false when no
 // host takes its start now. The answer does not bind: the spawn asks again.
-func (s *Admission) pickHost(ctx context.Context, p config.Project, task model.Task) (host string, ok bool, err error) {
+// class is how that start meets the limits of the host.
+func (s *Admission) pickHost(ctx context.Context, p config.Project, task model.Task) (host string, class hostload.Class,
+	ok bool, err error) {
+	if class, err = s.placeClass(ctx, task); err != nil {
+		return "", "", false, err
+	}
 	if len(p.HostNames()) < 2 {
 		at, err := s.d.startOn(ctx, p, task)
-		return hostName(at), err == nil, err
+		return hostName(at), class, err == nil, err
 	}
 	at, err := s.place(ctx, p, task)
-	return at.Host, err == nil && at.Host != "", err
+	return at.Host, class, err == nil && at.Host != "", err
 }

@@ -114,6 +114,7 @@ func giteaPushRig(t *testing.T, g *giteaOpener) *mergeRig {
 }
 
 func TestOpenPushed(t *testing.T) {
+	parallel(t)
 	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
 
 	t.Run("GT-1_a_pushed_branch_gets_its_PR_titled_by_the_oldest_commit_and_the_gate_starts", func(t *testing.T) {
@@ -179,6 +180,7 @@ func TestOpenPushed(t *testing.T) {
 
 // see SCENARIOS MG-40, GT-1
 func TestPushedPRMerges(t *testing.T) {
+	parallel(t)
 	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
 	rig := func(t *testing.T) *mergeRig {
 		t.Helper()

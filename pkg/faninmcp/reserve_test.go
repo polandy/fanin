@@ -26,6 +26,30 @@ func TestReserveTool(t *testing.T) {
 			t.Errorf("requests (-want +got):\n%s", diff)
 		}
 	})
+	t.Run("CH-103_sends_further_and_lists_the_held_numbers", func(t *testing.T) {
+		fake := &fakeDaemon{status: http.StatusOK, body: `{"series":"s","number":"0081","numbers":["0080","0081"]}`}
+		srv := httptest.NewServer(fake)
+		t.Cleanup(srv.Close)
+		text, isErr := call(t, connect(t, newClient(t, srv.URL)), ToolReserve,
+			map[string]any{"series": "s", "further": true})
+		if isErr || !strings.Contains(text, "0081 of series s is reserved") || !strings.Contains(text, "0080, 0081") {
+			t.Errorf("text = %q (error %v), want the new number and both held ones", text, isErr)
+		}
+		want := []request{{Path: "/api/v1/runs/r2/reserve", Auth: "Bearer " + testToken,
+			Body: `{"series":"s","further":true}`}}
+		if diff := cmp.Diff(want, fake.got); diff != "" {
+			t.Errorf("requests (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("CH-102_says_the_number_was_already_held", func(t *testing.T) {
+		srv := httptest.NewServer(&fakeDaemon{status: http.StatusOK,
+			body: `{"series":"s","number":"0080","held":true,"numbers":["0080"]}`})
+		t.Cleanup(srv.Close)
+		text, isErr := call(t, connect(t, newClient(t, srv.URL)), ToolReserve, map[string]any{"series": "s"})
+		if isErr || !strings.Contains(text, "0080 of series s is already held") || !strings.Contains(text, "further: true") {
+			t.Errorf("text = %q (error %v), want the held number and how to get another", text, isErr)
+		}
+	})
 	t.Run("CH-52_refusal_is_a_tool_error", func(t *testing.T) {
 		srv := httptest.NewServer(&fakeDaemon{status: http.StatusBadRequest,
 			body: `{"error":{"code":"bad_request","message":"project alpha reserves no numbers"}}`})

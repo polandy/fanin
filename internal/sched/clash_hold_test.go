@@ -32,6 +32,7 @@ func pausedOnClash(t *testing.T, fc *fakeClashes) (*mergeRig, model.Run, string)
 }
 
 func TestClashResumedHold(t *testing.T) {
+	parallel(t)
 	t.Run("CH-46_a_resumed_clash_paused_task_gets_the_note_in_its_prompt", func(t *testing.T) {
 		_, _, got := pausedOnClash(t, newFakeClashes())
 		if !strings.Contains(got, "#42") || !strings.Contains(got, "0008") {
@@ -101,6 +102,7 @@ func TestClashNoteOf(t *testing.T) {
 }
 
 func TestClashTellSeen(t *testing.T) {
+	parallel(t)
 	t.Run("CH-34_a_clash_already_told_is_not_told_again_unless_forced", func(t *testing.T) {
 		r, _, _ := pausedOnClash(t, newFakeClashes(adrBase))
 		fc := r.clashes.(*fakeClashes)

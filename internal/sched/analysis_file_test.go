@@ -13,6 +13,7 @@ const (
 )
 
 func TestAnalysisFile(t *testing.T) {
+	parallel(t)
 	t.Run("AF-3_a_stored_file_ends_the_analysis_done_and_tells_the_owner_the_link", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

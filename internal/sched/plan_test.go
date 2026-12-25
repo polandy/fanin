@@ -95,6 +95,7 @@ func (h *harness) answerPlan(svc *owner.Service, id model.TaskID, raw string) {
 }
 
 func TestPlanAsked(t *testing.T) {
+	parallel(t)
 	t.Run("PL-3_the_plan_run_reads_the_repo_and_the_owner_gets_a_plan_question", func(t *testing.T) {
 		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan(""), Usage: headless.Usage{Input: 3, Output: 4}}}}
 		h, _ := planHarness(t, pl)
@@ -127,6 +128,7 @@ func TestPlanAsked(t *testing.T) {
 }
 
 func TestPlanRepaired(t *testing.T) {
+	parallel(t)
 	t.Run("PL-8_a_repaired_scope_path_is_an_event_on_the_plan_task", func(t *testing.T) {
 		res := plan.Result{Plan: testPlan(""), Repairs: []plan.Repair{{Task: "schema", From: "docs/a.md", To: "docs/a-b.md"}}}
 		h, _ := planHarness(t, &fakePlanner{res: []plan.Result{res}})
@@ -142,6 +144,7 @@ func TestPlanRepaired(t *testing.T) {
 }
 
 func TestPlanApproved(t *testing.T) {
+	parallel(t)
 	t.Run("PL-4_approve_queues_the_revisions_tasks_with_scope_checks_and_order", func(t *testing.T) {
 		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan(modelOpus)}}})
 		h.addTask(planTask("p1"))
@@ -198,6 +201,7 @@ func TestPlanApproved(t *testing.T) {
 }
 
 func TestPlanDropped(t *testing.T) {
+	parallel(t)
 	t.Run("PL-4_drop_ends_the_plan_and_queues_nothing", func(t *testing.T) {
 		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}})
 		h.addTask(planTask("p1"))
@@ -215,6 +219,7 @@ func TestPlanDropped(t *testing.T) {
 }
 
 func TestPlanRevised(t *testing.T) {
+	parallel(t)
 	t.Run("PL-4_a_text_answer_reruns_the_planner_with_the_feedback_as_revision_2", func(t *testing.T) {
 		second := testPlan("")
 		second.Summary = "one step"
@@ -248,6 +253,7 @@ func TestPlanRevised(t *testing.T) {
 }
 
 func TestPlanFailed(t *testing.T) {
+	parallel(t)
 	t.Run("PL-2_a_failed_plan_run_fails_the_task_and_tells_the_owner", func(t *testing.T) {
 		h, _ := planHarness(t, &fakePlanner{err: errPlannerDown})
 		h.addTask(planTask("p1"))
@@ -343,6 +349,7 @@ func TestPlanFailed(t *testing.T) {
 }
 
 func TestPlanRequeued(t *testing.T) {
+	parallel(t)
 	t.Run("PL-3_a_requeued_plan_task_with_an_open_question_waits_for_it_again", func(t *testing.T) {
 		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}}
 		h, _ := planHarness(t, pl)
@@ -386,6 +393,7 @@ func extPlan(ext string) plan.Plan {
 }
 
 func TestPlanExternalAfter(t *testing.T) {
+	parallel(t)
 	open := model.Task{ID: "x1", Title: "open", Prompt: "open", OwnerTask: true, State: model.TaskBacklog}
 
 	t.Run("PL-7_approve_queues_the_edge_on_an_open_existing_task", func(t *testing.T) {
@@ -472,6 +480,7 @@ var errPlanTerminated = errors.New("plan run exited with code 143")
 
 // see SCENARIOS PL-6
 func TestPlanStopRequeues(t *testing.T) {
+	parallel(t)
 	stopRun := func(h *harness, pl *fakePlanner) {
 		pl.err = errPlanTerminated
 		pl.during = func() { h.drainSw.Stop() }

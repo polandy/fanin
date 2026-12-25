@@ -107,6 +107,7 @@ func (r *budgetRig) wantNamed(parts ...string) {
 
 // see SCENARIOS WD-28: a wait behind a live predecessor is planned; only the chain head carries a budget.
 func TestStateBudgetChain(t *testing.T) {
+	parallel(t)
 	t.Run("WD-28_a_chain_of_3_behind_a_running_task_past_the_budget_asks_nothing", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask("r0"))
@@ -227,6 +228,7 @@ func TestStateBudgetChain(t *testing.T) {
 
 // see SCENARIOS WD-38: the queued_blocked budget runs only when nothing the waiter waits on moves.
 func TestStateBudgetWaitChain(t *testing.T) {
+	parallel(t)
 	t.Run("WD-38_a_running_blocker_keeps_the_waiter_silent_past_24h", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask(budgetTask))
@@ -421,6 +423,7 @@ func besideRig(t *testing.T, set func(*config.Project), seed func(h *harness)) *
 
 // see SCENARIOS WD-38: only the holders that block this waiter decide its wait.
 func TestStateBudgetBlockingHolder(t *testing.T) {
+	parallel(t)
 	lanes := func(p *config.Project) {
 		p.SerialParallel, p.MaxParkedPRs = config.SerialParallelLanes, 0
 		p.Lanes = []config.Lane{{Name: "core"}, {Name: "web", Paths: []string{"web/**"}}}
@@ -473,6 +476,7 @@ func TestStateBudgetBlockingHolder(t *testing.T) {
 
 // see SCENARIOS WD-38: the clock of an unblocked waiter counts from when its blocker left, not from its queueing.
 func TestStateBudgetBlockerLeaves(t *testing.T) {
+	parallel(t)
 	// leaves moves the blocker after 30h, checks nothing is asked and the next stall is asked a day later.
 	leaves := func(t *testing.T, r *budgetRig, blocker model.TaskID, to model.TaskState) {
 		t.Helper()
@@ -515,6 +519,7 @@ func TestStateBudgetBlockerLeaves(t *testing.T) {
 
 // see SCENARIOS WD-38: a waiter nothing blocks any more counts from when a holder left or parked, in every mode.
 func TestStateBudgetNothingBlocks(t *testing.T) {
+	parallel(t)
 	// freed makes change after 30h, checks c1 is not asked then and is asked a day later.
 	freed := func(t *testing.T, r *budgetRig, change func()) {
 		t.Helper()
@@ -650,6 +655,7 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 
 // see SCENARIOS WD-38: what changes a wait without a state change of the holder arms the waiter too.
 func TestStateBudgetWaiterRearm(t *testing.T) {
+	parallel(t)
 	t.Run("WD-38_a_merge_hold_on_a_gating_holder_arms_the_waiter", func(t *testing.T) {
 		r := serialRig(t, model.TaskGating)
 		r.queuedAfter("c1", "", model.WaitActivePR)
@@ -711,6 +717,7 @@ func TestStateBudgetWaiterRearm(t *testing.T) {
 
 // see SCENARIOS WD-38: whichever read of the chain fails, the pass fails and the owner is not asked.
 func TestStateBudgetUnreadableChain(t *testing.T) {
+	parallel(t)
 	rig := func(t *testing.T) (*budgetRig, *queryFault) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.State = testStateBudgets
