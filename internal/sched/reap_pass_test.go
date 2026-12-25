@@ -386,7 +386,7 @@ func TestStartWaitsForASharedWorktreeOrBranch(t *testing.T) {
 			h.registerFor("a5", model.ResourceWorktree, tree.Path)
 			return tree.Path
 		}},
-		{"branch", func(h *harness, tree worktree.Tree) string {
+		{"local_branch", func(h *harness, tree worktree.Tree) string {
 			h.registerFor("a5", model.ResourceLocalBranch, BranchLocator(pathAlpha, tree.Branch))
 			return tree.Branch
 		}},
