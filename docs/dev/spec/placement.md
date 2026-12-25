@@ -383,13 +383,19 @@ published queues, the live runs and the host health, and keeps the state in memo
   runs on it that hold a slot (`model.HoldsSlot`: a run whose task gates, merges, is parked or waits for the owner holds
   none). A run stored without a host counts on the control host (`local`), never on its project's host. A host that is
   not up has none; while `placement.load` is not `off`, neither has one whose load is `full` or `unknown`. With `off`
-  the load is not read.
+  the load is not read. The load judge's worker measure counts every live run, so with `observe` or `enforce` a host
+  whose runs gate or wait can read `full` and then has no free places either.
 - **Waiting work** of a host: the `queued` tasks (never `backlog`) of the `loop: fanin` projects that list the host,
   that the host is allowed for by `sched.Deps.Unfit`: the task's kept host (one kept elsewhere is not this host's work),
-  its configured worker kind (an `opencode` worker runs on the control host only), its labels and the host_check. The
-  scheduler's short-lived quota fallback of a worker kind is not read.
+  its configured worker kind (an `opencode` worker runs on the control host only), its labels and the host_check. A
+  task that continues a branch whose open worktree is on a host of its project is kept on that host, as for a start
+  (LD-14); the worktree's host is read from the store. The scheduler's short-lived quota fallback of a worker kind is
+  not read.
 - **Idle with work waiting**: free places and waiting work in every tick for `hostload.IdleAfter` (15 min). One tick
-  without either ends the stretch; a restart starts the count again.
+  without either ends the stretch; a restart starts the count again. While a drain or a deploy drain holds every start,
+  no host is idle: the drain is the cause and `fanin status` shows it already, so a stretch ends and none begins. A
+  host that no `loop: fanin` project lists any more after a reload ends its stretch on the next tick; once its `busy`
+  event is written (or none is owed) the watch forgets it, so it leaves the snapshot and the metric.
 - **The cause**: each project's first waiting task, in the scheduler's pick order, names a key: the kind and the root
   task of its published wait (`model.Waiting`), or the kind and no root. A task without a published wait has the kind
   `ready`. Each key counts every waiting task of the host whose wait has it; the most tasks win, on a tie the key whose
@@ -407,11 +413,13 @@ published queues, the live runs and the host health, and keeps the state in memo
   `free`, `waiting`, `kind`, `task` (the root, absent without one) and `since` (RFC 3339, when the stretch began). It is
   appended when the 15 minutes are reached, when the winning key changes and when the stretch ends; never on a tick that
   changes nothing. The idle event's detail is the sentence. The `busy` event carries the numbers of its tick, the kind
-  and task last recorded, and the `since` of the stretch it ends. An event that cannot be written is called for again on
-  the next tick, with the state of that tick.
+  and task last recorded, and the `since` of the stretch it ends; for a host that left the watch the numbers are `0/0`.
+  An event that cannot be written is called for again on the next tick, with the state of that tick: a new stretch that
+  reaches 15 minutes while the `busy` of the last one is still unwritten gets its own `idle` event with its own `since`.
 - **Shown** in the snapshot as `hosts[].idle` ([api](api.md#host-idle)), in `fanin status` (one line per idle host, under
   the host lines) and as `fanin_host_idle_places{host}` ([observability](observability.md#metrics)).
-- **Fail closed**: when the published queues or the live runs cannot be read, or a project that lists the host has no
+- **Fail closed**: when the published queues, the live runs, the drains or a worktree's host cannot be read, or a
+  project that lists the host has no
   published queue yet, the tick moves nothing for that host, logs the error with the host, and the state of the last good
   tick stays. A host never becomes idle or busy on an unreadable answer.
 

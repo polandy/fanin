@@ -12,6 +12,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/sched"
@@ -32,6 +33,8 @@ type idleDeps struct {
 	Unfit func(cfg config.Config, p config.Project, t model.Task, host string) sched.PlaceReason
 	// Health is the health of a remote host; false, or nil, for one nobody probes.
 	Health func(host string) (model.HostHealth, bool)
+	// Held reports whether a drain or a deploy drain holds every start; nil holds none.
+	Held func(ctx context.Context) (bool, error)
 }
 
 // idleEntry is the idle watch of one host, kept in memory only.
@@ -50,7 +53,7 @@ type idleEntry struct {
 
 // idleDepsOf are the idle watch's reads in fanind: the scheduler's queues, the filters of a start and the host health.
 func idleDepsOf(queues func() []model.ProjectQueue, loads *hostLoads, checks *hostChecks,
-	health func(string) (model.HostHealth, bool)) idleDeps {
+	health func(string) (model.HostHealth, bool), drains *drain.State) idleDeps {
 	return idleDeps{
 		Queues: func() ([]model.ProjectQueue, error) { return queues(), nil },
 		Unfit: func(cfg config.Config, p config.Project, t model.Task, host string) sched.PlaceReason {
@@ -61,6 +64,16 @@ func idleDepsOf(queues func() []model.ProjectQueue, loads *hostLoads, checks *ho
 			return d.Unfit(p, t, host)
 		},
 		Health: health,
+		Held: func(ctx context.Context) (bool, error) {
+			if drains.On() {
+				return true, nil
+			}
+			dd, on, err := loads.d.Store.DeployDrain(ctx)
+			if err != nil {
+				return false, err
+			}
+			return on && loads.d.Clock.Now().Before(dd.Until), nil
+		},
 	}
 }
 
@@ -99,6 +112,7 @@ func (k *hostLoads) idleTick(ctx context.Context) {
 	}
 	cfg, now := k.d.Config.Current(), k.d.Clock.Now()
 	hosts := idleHosts(cfg)
+	k.dropUnwatched(ctx, hosts, now)
 	queues, err := d.Queues()
 	if err != nil {
 		k.idleFailed(ctx, hosts, fmt.Errorf("read the published queues: %w", err))
@@ -108,6 +122,13 @@ func (k *hostLoads) idleTick(ctx context.Context) {
 	if err != nil {
 		k.idleFailed(ctx, hosts, fmt.Errorf("read the live runs: %w", err))
 		return
+	}
+	held := false
+	if d.Held != nil {
+		if held, err = d.Held(ctx); err != nil {
+			k.idleFailed(ctx, hosts, fmt.Errorf("read the drains: %w", err))
+			return
+		}
 	}
 	slots := map[string]int{}
 	for _, r := range runs {
@@ -120,13 +141,35 @@ func (k *hostLoads) idleTick(ctx context.Context) {
 		byName[q.Project] = q
 	}
 	for _, host := range hosts {
-		in, err := k.idleHost(cfg, d, host, byName, slots[host])
+		in, err := k.idleHost(ctx, cfg, d, host, byName, slots[host])
 		if err != nil {
 			k.idleFailed(ctx, []string{host}, err)
 			continue
 		}
 		c, ok := hostload.Idle(in)
-		k.advance(ctx, host, c, ok, in.MaxWorkers, now)
+		k.advance(ctx, host, c, ok && !held, in.MaxWorkers, now)
+	}
+}
+
+// dropUnwatched ends the stretch of each host no loop: fanin project lists any more and forgets the host once no
+// host_idle of it is owed (LD-27).
+func (k *hostLoads) dropUnwatched(ctx context.Context, hosts []string, now time.Time) {
+	k.mu.Lock()
+	var gone []string
+	for host := range k.idle {
+		if !slices.Contains(hosts, host) {
+			gone = append(gone, host)
+		}
+	}
+	k.mu.Unlock()
+	slices.Sort(gone)
+	for _, host := range gone {
+		k.advance(ctx, host, hostload.IdleCause{}, false, 0, now)
+		k.mu.Lock()
+		if e := k.idle[host]; e != nil && !e.recorded {
+			delete(k.idle, host)
+		}
+		k.mu.Unlock()
 	}
 }
 
@@ -138,8 +181,8 @@ func (k *hostLoads) idleFailed(ctx context.Context, hosts []string, err error) {
 }
 
 // idleHost is what the idle rule reads of host: its places, whether it takes a start and its waiting work by project.
-func (k *hostLoads) idleHost(cfg config.Config, d idleDeps, host string, queues map[string]model.ProjectQueue,
-	slots int) (hostload.IdleHost, error) {
+func (k *hostLoads) idleHost(ctx context.Context, cfg config.Config, d idleDeps, host string,
+	queues map[string]model.ProjectQueue, slots int) (hostload.IdleHost, error) {
 	open := true
 	if host != config.HostLocal {
 		var h model.HostHealth
@@ -158,16 +201,48 @@ func (k *hostLoads) idleHost(cfg config.Config, d idleDeps, host string, queues 
 		if !ok {
 			return in, fmt.Errorf("read the queue of project %s for host %s: %w", p.Name, host, errNoQueue)
 		}
-		tasks := []hostload.IdleTask{}
-		for _, e := range q.Entries {
-			if e.Task.State != model.TaskQueued || d.Unfit != nil && d.Unfit(cfg, p, e.Task, host).Kind != "" {
-				continue
-			}
-			tasks = append(tasks, hostload.IdleTask{ID: e.Task.ID, Project: p.Name, Queued: e.Task.CreatedAt, Wait: e.Wait})
+		tasks, err := k.waitingOn(ctx, cfg, d, p, q, host)
+		if err != nil {
+			return in, err
 		}
 		in.Projects = append(in.Projects, tasks)
 	}
 	return in, nil
+}
+
+// waitingOn are the queued tasks of p's queue q that may run on host.
+func (k *hostLoads) waitingOn(ctx context.Context, cfg config.Config, d idleDeps, p config.Project,
+	q model.ProjectQueue, host string) ([]hostload.IdleTask, error) {
+	tasks := []hostload.IdleTask{}
+	for _, e := range q.Entries {
+		if e.Task.State != model.TaskQueued {
+			continue
+		}
+		task, err := k.branchKept(ctx, p, e.Task)
+		if err != nil {
+			return nil, err
+		}
+		if d.Unfit != nil && d.Unfit(cfg, p, task, host).Kind != "" {
+			continue
+		}
+		tasks = append(tasks, hostload.IdleTask{ID: e.Task.ID, Project: p.Name, Queued: e.Task.CreatedAt, Wait: e.Wait})
+	}
+	return tasks, nil
+}
+
+// branchKept is task kept on the host of the open worktree of the branch it continues, when p lists that host (LD-14).
+func (k *hostLoads) branchKept(ctx context.Context, p config.Project, task model.Task) (model.Task, error) {
+	if task.Host != "" || task.Branch == "" {
+		return task, nil
+	}
+	host, err := k.d.Store.BranchHost(ctx, p.Name, task.Branch, task.ID)
+	if err != nil {
+		return task, fmt.Errorf("read the worktree host of task %s: %w", task.ID, err)
+	}
+	if slices.Contains(p.HostNames(), host) || len(p.HostNames()) == 0 && host == config.HostLocal {
+		task.Host = host
+	}
+	return task, nil
 }
 
 // advance moves the idle watch of host by one good tick and writes the host_idle it calls for: when idle begins, when
@@ -186,7 +261,7 @@ func (k *hostLoads) advance(ctx context.Context, host string, c hostload.IdleCau
 	e.idle = ok && now.Sub(e.since) >= hostload.IdleAfter
 	var ev model.Event
 	switch {
-	case e.idle && (!e.recorded || e.recKey != c.Key):
+	case e.idle && (!e.recorded || e.recKey != c.Key || !e.recSince.Equal(e.since)):
 		ev = idleEvent(host, model.HostIdle, c, e.since)
 		ev.Detail = hostload.IdleSentence(host, c, maxWorkers, now.Sub(e.since))
 	case !e.idle && e.recorded:
@@ -275,9 +350,9 @@ func (k *hostLoads) idlePlaces() map[string]int {
 
 // watchedIdle turns the idle watch of k on with the queues of s, when there is one, and is k's idle block for the API.
 func watchedIdle(k *hostLoads, s *sched.Scheduler, checks *hostChecks,
-	health func(string) (model.HostHealth, bool)) func(string) (wire.HostIdle, bool) {
+	health func(string) (model.HostHealth, bool), drains *drain.State) func(string) (wire.HostIdle, bool) {
 	if k != nil && s != nil {
-		k.watchIdle(idleDepsOf(s.Queues, k, checks, health))
+		k.watchIdle(idleDepsOf(s.Queues, k, checks, health, drains))
 	}
 	return hostIdleOf(k)
 }

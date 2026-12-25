@@ -26,6 +26,7 @@ const (
 	idleOther = "other"
 	idleLabel = "gpu"
 	idleMax   = 4
+	idleFirst = "t-1"
 )
 
 var errQueue = errors.New("queue board gone")
@@ -231,7 +232,7 @@ func since(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 func TestLD22HostIdleAfterFifteenMinutes(t *testing.T) {
 	r := newIdleRig(t, config.PlacementOff)
 	r.runOn(loadHost, model.TaskRunning)
-	r.queue(idleTwo, behind("t-1", model.TaskRunning), "t-2", "t-3")
+	r.queue(idleTwo, behind(idleFirst, model.TaskRunning), "t-2", "t-3")
 	r.tick()
 	start := r.clk.Now()
 	r.ticksFor(hostload.IdleAfter - hostload.ProbeInterval)
@@ -246,7 +247,7 @@ func TestLD22HostIdleAfterFifteenMinutes(t *testing.T) {
 	}
 	got, ok := r.k.Idle(loadHost)
 	want := "Host host-a: 3 of 4 places free for 20 min while 2 tasks wait. 2 stand behind t-1, which is running."
-	if !ok || got.Sentence != want || got.Kind != string(model.WaitPredecessor) || got.Task != "t-1" ||
+	if !ok || got.Sentence != want || got.Kind != string(model.WaitPredecessor) || got.Task != idleFirst ||
 		got.Project != idleTwo || !got.Since.Equal(start) || got.Free != 3 || got.Waiting != 2 {
 		t.Errorf("idle = %+v, %v; want the sentence %q", got, ok, want)
 	}
@@ -280,7 +281,7 @@ func TestLD23TwoProjectsTheBiggestCause(t *testing.T) {
 				at = r.clk.Now().Add(-1000 * time.Hour)
 			}
 			r.add(loadRemote, model.Task{ID: "f-1", CreatedAt: at}, pausedWait)
-			r.queue(idleTwo, behind("t-1", model.TaskGating), c.two...)
+			r.queue(idleTwo, behind(idleFirst, model.TaskGating), c.two...)
 			r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 			r.wantIdles(c.want)
 		})
@@ -310,7 +311,7 @@ func TestLD24NoPlaceNoIdle(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			r := newIdleRig(t, c.load)
-			r.queue(idleTwo, nil, "t-1")
+			r.queue(idleTwo, nil, idleFirst)
 			c.set(r)
 			r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 			if d := cmp.Diff(c.want, r.idles()); d != "" {
@@ -329,7 +330,7 @@ func TestLD25WaitingRunsHoldNoPlace(t *testing.T) {
 	r.runOn(loadHost, model.TaskNeedsOwner)
 	r.runOn("", model.TaskRunning)
 	r.runOn("", model.TaskRunning)
-	r.queue(idleTwo, nil, "t-1")
+	r.queue(idleTwo, nil, idleFirst)
 	r.queue(loadLocal, nil, "n-1")
 	r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 	r.wantIdles(loadHost + " idle ready  3/1")
@@ -345,7 +346,7 @@ func TestLD26OnlyAllowedWorkCounts(t *testing.T) {
 	}{
 		{"project does not list it", idleOther, model.Task{ID: "o-1"}},
 		{"label missing", loadRemote, model.Task{ID: "f-1", Labels: []string{idleLabel}}},
-		{"kept elsewhere", idleTwo, model.Task{ID: "t-1", Host: config.HostLocal}},
+		{"kept elsewhere", idleTwo, model.Task{ID: idleFirst, Host: config.HostLocal}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -365,7 +366,7 @@ func TestLD26OnlyAllowedWorkCounts(t *testing.T) {
 		r.live.Set(cfg)
 		checks := &hostChecks{d: hostCheckDeps{Health: r.healthOf}, results: map[hostCheckKey]hostCheckResult{}}
 		r.k.watchIdle(idleDepsOf(r.board, r.k, checks, r.healthOf, r.drains))
-		r.queue(idleTwo, nil, "t-1")
+		r.queue(idleTwo, nil, idleFirst)
 		r.queue(loadLocal, nil, "n-1")
 		r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 		r.wantIdles(config.HostLocal + " idle ready  2/1")
@@ -376,7 +377,7 @@ func TestLD26OnlyAllowedWorkCounts(t *testing.T) {
 // changes nothing none; the busy event's since is the idle one's.
 func TestLD27OneEventPerChange(t *testing.T) {
 	r := newIdleRig(t, config.PlacementOff)
-	r.queue(idleTwo, behind("t-1", model.TaskRunning), "t-2")
+	r.queue(idleTwo, behind(idleFirst, model.TaskRunning), "t-2")
 	r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 	r.queue(idleTwo, behind("t-5", model.TaskNeedsOwner), "t-2", "t-3")
 	r.tick()
@@ -412,7 +413,7 @@ func TestLD28ReadyIsAWarning(t *testing.T) {
 func TestLD29FailClosed(t *testing.T) {
 	t.Run("unreadable answers keep the state", func(t *testing.T) {
 		r := newIdleRig(t, config.PlacementOff)
-		r.queue(idleTwo, nil, "t-1")
+		r.queue(idleTwo, nil, idleFirst)
 		r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 		r.queues[idleTwo] = nil
 		r.queueErr = errQueue
@@ -440,7 +441,7 @@ func TestLD29FailClosed(t *testing.T) {
 	})
 	t.Run("unwritable event is written next tick", func(t *testing.T) {
 		r := newIdleRig(t, config.PlacementOff)
-		r.queue(idleTwo, nil, "t-1")
+		r.queue(idleTwo, nil, idleFirst)
 		r.tick()
 		start := r.clk.Now()
 		r.failWrites = true
@@ -457,7 +458,7 @@ func TestLD29FailClosed(t *testing.T) {
 	})
 	t.Run("restart starts the count again", func(t *testing.T) {
 		r := newIdleRig(t, config.PlacementOff)
-		r.queue(idleTwo, nil, "t-1")
+		r.queue(idleTwo, nil, idleFirst)
 		r.ticksFor(10 * time.Minute)
 		r.restartIdle()
 		r.ticksFor(10 * time.Minute)
@@ -472,7 +473,7 @@ func TestLD29FailClosed(t *testing.T) {
 		r.k.watchIdle(idleDeps{})
 		var nilKeeper *hostLoads
 		nilKeeper.watchIdle(idleDeps{})
-		r.queue(idleTwo, nil, "t-1")
+		r.queue(idleTwo, nil, idleFirst)
 		r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 		if len(r.idles()) != 0 || r.logs.Len() != 0 {
 			t.Errorf("events %q, logs %s without queues", r.idles(), r.logs)
@@ -487,7 +488,7 @@ func TestLD29FailClosed(t *testing.T) {
 // leaves the snapshot and the metric at once, and its busy event is written once, on the first tick that can.
 func TestLD27AHostLeavesTheWatch(t *testing.T) {
 	r := newIdleRig(t, config.PlacementOff)
-	r.queue(idleTwo, nil, "t-1")
+	r.queue(idleTwo, nil, idleFirst)
 	r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 	cfg := r.live.Current()
 	cfg.Projects = slices.DeleteFunc(slices.Clone(cfg.Projects), func(p config.Project) bool { return p.Host == loadHost })
@@ -528,7 +529,7 @@ func TestLD24ADrainHoldsTheStarts(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			r := newIdleRig(t, config.PlacementOff)
-			r.queue(idleTwo, nil, "t-1")
+			r.queue(idleTwo, nil, idleFirst)
 			r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 			c.set(r)
 			r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
@@ -540,7 +541,7 @@ func TestLD24ADrainHoldsTheStarts(t *testing.T) {
 	}
 	t.Run("unreadable drain", func(t *testing.T) {
 		r := newIdleRig(t, config.PlacementOff)
-		r.queue(idleTwo, nil, "t-1")
+		r.queue(idleTwo, nil, idleFirst)
 		r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 		r.drainErr = errQueue
 		r.tick()
@@ -567,7 +568,7 @@ func TestLD26AWorktreeKeepsTheBranch(t *testing.T) {
 		if err := tx.PlaceTask(ctx, old.ID, config.HostLocal); err != nil {
 			return err
 		}
-		return tx.SetTaskBranch(ctx, old.ID, "feat/x")
+		return tx.SetTaskBranch(ctx, old.ID, ghHeadBranch)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -576,7 +577,7 @@ func TestLD26AWorktreeKeepsTheBranch(t *testing.T) {
 		Project: idleTwo, TaskID: old.ID}); err != nil {
 		t.Fatal(err)
 	}
-	r.add(idleTwo, model.Task{ID: "t-1", Branch: "feat/x"}, nil)
+	r.add(idleTwo, model.Task{ID: idleFirst, Branch: ghHeadBranch}, nil)
 	r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 	r.wantIdles(config.HostLocal + " idle ready  2/1")
 }
@@ -584,12 +585,12 @@ func TestLD26AWorktreeKeepsTheBranch(t *testing.T) {
 // see SCENARIOS LD-27: a new stretch after a busy event that could not be written is recorded with its own since.
 func TestLD27ANewStretchAfterAnUnwrittenBusy(t *testing.T) {
 	r := newIdleRig(t, config.PlacementOff)
-	r.queue(idleTwo, nil, "t-1")
+	r.queue(idleTwo, nil, idleFirst)
 	r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
 	r.queue(idleTwo, nil)
 	r.failWrites = true
 	r.tick()
-	r.queue(idleTwo, nil, "t-1")
+	r.queue(idleTwo, nil, idleFirst)
 	r.tick()
 	start := r.clk.Now()
 	r.ticksFor(hostload.IdleAfter)
