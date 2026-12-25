@@ -262,10 +262,16 @@ func TestLD12TheTempSweepListsEveryListedHost(t *testing.T) {
 // placeOf asks the scheduler's placement for a start of task on the loop.
 func (h *harness) placeOf(task model.Task) (Placement, error) {
 	h.t.Helper()
+	return h.placeAs(task, hostload.ClassOrdinary)
+}
+
+// placeAs is placeOf for a start of class.
+func (h *harness) placeAs(task model.Task, class hostload.Class) (Placement, error) {
+	h.t.Helper()
 	var at Placement
 	var err error
 	h.onLoop(func(ctx context.Context) {
-		at, err = h.s.d.Placer.Place(ctx, task, h.alpha(), hostload.ClassOrdinary)
+		at, err = h.s.d.Placer.Place(ctx, task, h.alpha(), class)
 	})
 	return at, err
 }
