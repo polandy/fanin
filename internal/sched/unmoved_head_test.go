@@ -383,7 +383,7 @@ func TestOpenReview(t *testing.T) {
 			}
 			run.Result = &model.Result{Kind: model.ResultDonePR, PR: prNumber, Text: tc.text}
 			r.onLoop(func(ctx context.Context) {
-				got, err := r.s.openReview(ctx, r.alpha(), run, prNumber, "h1", tc.sent)
+				got, err := r.s.openReview(ctx, r.alpha(), run, prNumber, headed(greenPR(), "h1"), tc.sent)
 				if err != nil || got != tc.want {
 					t.Errorf("openReview = %v, %v, want %v", got, err, tc.want)
 				}
@@ -408,7 +408,7 @@ func TestUnmovedReportUnreadableStore(t *testing.T) {
 		if _, err := s.redElsewhere(t.Context(), p, run, model.GateVerdict{Head: "h1"}); err == nil {
 			t.Error("redElsewhere = nil error, want one")
 		}
-		if _, err := s.openReview(t.Context(), p, run, prNumber, "h1", 1); err == nil {
+		if _, err := s.openReview(t.Context(), p, run, prNumber, pr, 1); err == nil {
 			t.Error("openReview = nil error, want one")
 		}
 		if err := s.answerUnmoved(t.Context(), p, run, prNumber, "h1", openRed{checks: []string{checkBuild}}); err == nil {

@@ -165,6 +165,8 @@ looks at a `done_pr` on the `gated_head` of a run that was put to work after the
 - **First report** of a run on a head: the run goes back to `working` with `nudge-no-push`. No fix round and no review nudge is
   counted, because the worker got no new finding. The `head` on the `worker_nudged` event is the memory, so it survives a
   restart and holds per run and head.
+- **A stop** with the stored `done_pr` counts as a report (AW-57), but not while the answer to the report is still being
+  prepared (`watch.unanswered`): reading the CI log takes seconds, and the turn that reported ends meanwhile.
 - **Second report**: a stuck question with what is open and the worker's last output, no gate turn. It recommends
   `resume` for a review; a CI red takes the recommendation of `askRepeatedRed`.
 
@@ -172,8 +174,9 @@ The check runs before hygiene, so fanind's own base merge does not move the head
 changed nothing. A red the base has fixed meanwhile still gets through: the nudge says to merge the base and push.
 
 A fix may need no push. An edited PR title or body therefore goes to the gate: the red CI verdict stores the fingerprint
-of the text it was read with (`description`), the review stores its own (OC-30). Any edit counts, as fanind cannot know which
-checks read the text. An edit that fixes nothing costs one gate turn, and its verdict stores the new fingerprint. The gate
+of the text it was read with (`description`), the review stores its own (OC-30). Both are
+compared with the PR read of the report, not with a second read. Any edit counts, as fanind cannot know which checks
+read the text. An edit that fixes nothing costs one gate turn, and its verdict stores the new fingerprint. The gate
 also keeps every case where it decides something else: ci holds (GH-49), a fresh run's red that the base has too (GH-32), a
 fact that passes now, accepted or disputed blockers, a red scope. A review posted by someone else than fanind is not looked
 at; the gate re-reads it as in GH-10.

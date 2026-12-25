@@ -997,7 +997,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   review of it not ready.
 - Then: the run does not end and no gate turn, base merge or scope check starts. The run and its task go back to work with
   one `nudge-no-push` that names the PR and head, the failed checks with the digest of the CI log, the open findings, and
-  that a push is missing. It counts no fix round and no review nudge. Its `worker_nudged` event carries the `head`. A restart
+  that a push is missing. It counts no fix round and no review nudge. Its `worker_nudged` event carries the `head`. A stop
+  before that answer is sent is no second report. A restart
   between the red and the report changes nothing. An unreadable store is an error, never a verdict.
 - Source: owner task fanin-1659 (2026-12-24: a worker reported `done_pr` without a push, the same head was gated again and
   the task waited as being fixed with nobody on it). Test: `internal/sched/unmoved_head_test.go`. Mark: NEW.

@@ -60,7 +60,7 @@ func (s *Scheduler) unmovedReport(ctx context.Context, p config.Project, run mod
 	if open.checks, err = s.openChecks(ctx, p, run, head); err != nil {
 		return false, err
 	}
-	if open.review, err = s.openReview(ctx, p, run, pr, head.HeadSHA, sent); err != nil {
+	if open.review, err = s.openReview(ctx, p, run, pr, head, sent); err != nil {
 		return false, err
 	}
 	if len(open.checks) == 0 && !open.review {
@@ -163,24 +163,26 @@ func (s *Scheduler) redElsewhere(ctx context.Context, p config.Project, run mode
 	return verdict == ciRed && containsAll(red, v.Red), nil
 }
 
-// openReview reports whether the newest review of head sha is not ready, came before the run was sent to work at seq
+// openReview reports whether the newest review of head is not ready, came before the run was sent to work at seq
 // sent, and nothing a gate turn looks at changed since: the PR text, a computed fact, an owner's accept or a dispute.
-func (s *Scheduler) openReview(ctx context.Context, p config.Project, run model.Run, pr int, sha string,
+func (s *Scheduler) openReview(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR,
 	sent int64) (bool, error) {
 	evs, err := s.reviewEvents(ctx, run.TaskID)
 	if err != nil {
 		return false, err
 	}
-	hr := reviewsOf(evs, sha)
-	if !hr.notReady() || hr.result.Seq > sent || hr.asked && hr.requested.Seq > hr.result.Seq ||
-		s.descriptionChanged(ctx, p, run, pr) {
+	hr := reviewsOf(evs, head.HeadSHA)
+	if !hr.notReady() || hr.result.Seq > sent || hr.asked && hr.requested.Seq > hr.result.Seq {
 		return false, nil
+	}
+	if seen, err := s.descriptionSeen(ctx, p, run, pr); err != nil || seen != "" && seen != review.Fingerprint(head) {
+		return false, err
 	}
 	list, _, err := s.d.Store.BlockerLedger(ctx, p.Name, pr)
 	if err != nil {
 		return false, fmt.Errorf("sched: read the blocker ledger of %s#%d: %w", p.Name, pr, err)
 	}
-	if len(list) > 0 && blockerChecklist(list, sha) == "" {
+	if len(list) > 0 && blockerChecklist(list, head.HeadSHA) == "" {
 		return false, nil
 	}
 	if disputed, err := s.disputed(ctx, run, list); err != nil || disputed {
@@ -194,12 +196,8 @@ func (s *Scheduler) answerUnmoved(ctx context.Context, p config.Project, run mod
 	open openRed) error {
 	still := fmt.Sprintf(UnmovedDetail, pr, sha)
 	hint := still
-	var log logReader
 	if len(open.checks) > 0 {
 		hint += OpenChecksLead + strings.Join(open.checks, ", ")
-		if s.d.FailLog != nil {
-			log = func(ctx context.Context) failText { return s.failLog(ctx, p, run, pr) }
-		}
 	}
 	if open.review {
 		hint += OpenReviewLead + s.reviewHint(ctx, p, run, pr, sha, "read the newest review comment of the PR") +
@@ -210,6 +208,20 @@ func (s *Scheduler) answerUnmoved(ctx context.Context, p config.Project, run mod
 	}
 	s.sentBackOn(run.TaskID, sha)
 	run.State = model.RunWorking
+	w := s.watchOf(run.ID)
+	if w != nil {
+		w.unanswered.Store(true)
+	}
+	// The log read is the last step before the text goes out.
+	log := func(ctx context.Context) (text failText) {
+		if len(open.checks) > 0 && s.d.FailLog != nil {
+			text = s.failLog(ctx, p, run, pr)
+		}
+		if w != nil {
+			w.unanswered.Store(false)
+		}
+		return text
+	}
 	return s.nudgeWith(ctx, p, run, prompt.NudgeNoPush, prompt.Vars{Hint: hint}, log, nil, withHead(sha),
 		withGoneHandover())
 }
