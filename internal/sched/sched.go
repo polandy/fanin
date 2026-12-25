@@ -113,8 +113,6 @@ type Scheduler struct {
 	applied, background atomic.Int64
 	// backgroundEnded, set by tests before Run, runs each time background drops; it must not block.
 	backgroundEnded func()
-	// sampling marks a row count of the store in flight (SCENARIOS OB-36).
-	sampling atomic.Bool
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
 	refused    atomic.Int64
 	drainStart <-chan struct{}

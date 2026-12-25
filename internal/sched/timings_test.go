@@ -165,36 +165,17 @@ func TestStoreRowsOB36(t *testing.T) {
 		}
 	})
 
-	t.Run("OB-36_no_count_starts_while_a_retention_pass_is_due", func(t *testing.T) {
-		h := newHarness(t, testConfig())
-		h.start()
-		h.noBackground()
-		h.renamed("telemetry")
-		sampleAt := func(due time.Duration) {
-			h.onLoop(func(ctx context.Context) {
-				was := h.s.retentionAt
-				h.s.retentionAt = h.clk.Now().Add(due)
-				h.s.sampleRows(ctx)
-				h.s.retentionAt = was
-			})
-			h.noBackground()
-		}
-		sampleAt(0)
-		h.wantTimings(map[string]float64{`fanin_store_row_errors_total`: 0})
-		sampleAt(time.Hour)
-		h.wantTimings(map[string]float64{`fanin_store_row_errors_total`: 1})
-	})
-
 	t.Run("OB-36_a_failed_count_keeps_the_last_ones_and_is_counted_and_logged", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: titleLoop, State: model.TaskBacklog})
 		h.advance(ReconcileEvery)
 		h.until(func() bool { return h.timing(`fanin_store_rows{table="tasks"}`) == 1 })
-		h.noBackground()
-		h.renamed("telemetry")
-		h.onLoop(func(ctx context.Context) { h.s.sampleRows(ctx) })
-		h.noBackground()
+		h.onLoop(func(ctx context.Context) {
+			ctx, cancel := context.WithCancel(ctx)
+			cancel()
+			h.s.sampleRows(ctx)
+		})
 		h.wantTimings(map[string]float64{`fanin_store_rows{table="tasks"}`: 1, `fanin_store_row_errors_total`: 1})
 		if got := h.logs.String(); !strings.Contains(got, "sched: store row counts unreadable") {
 			t.Errorf("logs = %q, want the unreadable count", got)

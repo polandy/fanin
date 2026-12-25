@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
-	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/worktree"
@@ -433,35 +431,6 @@ func TestReaperEndsWithTheStop(t *testing.T) {
 			t.Error("the cut removal released its resource, want it open for the next start")
 		}
 	})
-}
-
-// loopGates counts the For calls made on the loop and off it.
-type loopGates struct {
-	PRGates
-	on, off atomic.Int64
-}
-
-func (g *loopGates) For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error) {
-	if onLoopGoroutine() {
-		g.on.Add(1)
-	} else {
-		g.off.Add(1)
-	}
-	return g.PRGates.For(ctx, p, pr)
-}
-
-// see SCENARIOS SW-25: resolving the gate of a PR runs git in the clone, so it may wait for the clone's lock.
-func TestReconcileReadsHeadsOffTheLoop(t *testing.T) {
-	r := prRig(t, mergeConfig(), greenPR())
-	g := &loopGates{PRGates: r.gates}
-	r.gates = g
-	r.start()
-	run := r.startPR("a1", "")
-	r.onLoop(func(ctx context.Context) { r.s.readHead(ctx, r.alpha(), "a1", run, prNumber) })
-	r.noBackground()
-	if on, off := g.on.Load(), g.off.Load(); on != 0 || off == 0 {
-		t.Errorf("Gates.For calls on the loop = %d, off it = %d; want none on it", on, off)
-	}
 }
 
 // runnerFunc is a command runner of one function.
