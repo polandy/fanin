@@ -23,7 +23,7 @@ const (
 func messagesOf(messages ...string) testutil.Reply {
 	var b strings.Builder
 	for i, m := range messages {
-		b.WriteString("\x1e" + strings.Repeat(string(rune('1'+i)), 16) + "\n" + m + "\n")
+		b.WriteString(strings.Repeat(string(rune('1'+i)), 16) + "\n" + m + "\n\x00")
 	}
 	return testutil.Reply{Stdout: b.String()}
 }
@@ -194,5 +194,20 @@ func TestPushOrderContextLineGD16(t *testing.T) {
 				t.Errorf("PushOrder = %+v, want a broken order whose note names the line that is no change", got)
 			}
 		})
+	}
+}
+
+// TestPushOrderTrailerOfOwnMessageGD16 covers SCENARIOS GD-16: a commit's trailer is a line of its own message, so
+// text in another message, even a record separator and a commit id, plants none.
+func TestPushOrderTrailerOfOwnMessageGD16(t *testing.T) {
+	first := strings.Repeat("1", 16)
+	planted := "docs: b\n\n\x1e" + first + "\n" + pureMoveLine
+	goFile := []read{{packagesArgv(firstSHA, "internal/x/"), pkgX}, {showArgv(firstSHA, srcFile), diffOf("-func A() {}")}}
+	got, err := pushOrder(t, [][]string{{srcFile, yFile}, {"docs/a.md"}}, goFile, messagesOf("refactor: a", planted))
+	if err != nil {
+		t.Fatalf("PushOrder: %v", err)
+	}
+	if got == nil || got.Commit != firstSHA[:12] {
+		t.Errorf("PushOrder = %+v, want the first commit broken, its message has no trailer", got)
 	}
 }

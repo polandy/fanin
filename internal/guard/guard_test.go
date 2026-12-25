@@ -888,7 +888,7 @@ func (r orderRig) logKey() string {
 }
 
 func (r orderRig) messagesKey() string {
-	return "-C " + r.tree + " log --reverse --first-parent --no-merges --format=\x1e%H%n%B origin/main.." + orderHead
+	return "-C " + r.tree + " log -z --reverse --first-parent --no-merges --format=%H%n%B origin/main.." + orderHead
 }
 
 func (r orderRig) filesKey() string {
@@ -1015,7 +1015,7 @@ func TestPushOrderNotNeeded(t *testing.T) {
 // pureMove makes the only commit of r a rename of orderSource with a pure move trailer.
 func (r orderRig) pureMove() (diffKey string) {
 	const from, content = "internal/x/w.go", "package x\n\nfunc A() {}\n"
-	r.git.out[r.messagesKey()] = "\x1e" + sourceSHA + "\nrefactor: x\n\nTest-First: none (pure move)\n"
+	r.git.out[r.messagesKey()] = sourceSHA + "\nrefactor: x\n\nTest-First: none (pure move)\n\x00"
 	diffKey = "-C " + r.tree + " diff --no-color --no-ext-diff --no-textconv --no-relative --submodule=short --diff-algorithm=myers " +
 		"--src-prefix=a/ --dst-prefix=b/ --find-renames --unified=0 --inter-hunk-context=0 " + sourceSHA +
 		"^ " + sourceSHA
@@ -1041,13 +1041,13 @@ func TestPushOrderPureMove(t *testing.T) {
 	})
 	t.Run("GD-16_a_free_reason_is_refused_with_the_cause", func(t *testing.T) {
 		r := newOrderRig(t, source)
-		r.git.out[r.messagesKey()] = "\x1e" + sourceSHA + "\nrefactor: x\n\nTest-First: none (pure refactor)\n"
+		r.git.out[r.messagesKey()] = sourceSHA + "\nrefactor: x\n\nTest-First: none (pure refactor)\n\x00"
 		r.wantRefused(t, r.command(t, pushOwn), sourceSHA[:12], `reason "pure refactor" is not accepted`)
 	})
 	for _, subject := range []string{"chore(deps): bump x", "ci: cache"} {
 		t.Run("GD-16_a_code_change_is_refused_as_"+subject, func(t *testing.T) {
 			r := newOrderRig(t, source)
-			r.git.out[r.messagesKey()] = "\x1e" + sourceSHA + "\n" + subject + "\n"
+			r.git.out[r.messagesKey()] = sourceSHA + "\n" + subject + "\n\x00"
 			r.wantRefused(t, r.command(t, pushOwn), sourceSHA[:12], orderSource)
 		})
 	}
