@@ -23,12 +23,16 @@ type fakeMainTests struct {
 	asks []string
 }
 
-func (f *fakeMainTests) TestOnMain(_ context.Context, _ config.Project, test string) (MainTest, error) {
-	offLoop("MainTests.TestOnMain")
+func (f *fakeMainTests) TestsOnMain(_ context.Context, _ config.Project, tests []string) (map[string]MainTest, error) {
+	offLoop("MainTests.TestsOnMain")
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.asks = append(f.asks, test)
-	return f.res, f.err
+	f.asks = append(f.asks, tests...)
+	out := map[string]MainTest{}
+	for _, test := range tests {
+		out[test] = f.res
+	}
+	return out, f.err
 }
 
 // see SCENARIOS GH-58
@@ -141,14 +145,14 @@ func TestCIMainTests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ci := &fakeBaseCI{answers: []forge.BranchHead{tc.head}, err: tc.ciErr}
 			c := CIMainTests{CI: ci, Logs: &fakeBaseLog{log: tc.log, err: tc.logErr}}
-			got, err := c.TestOnMain(t.Context(), config.Project{Name: projAlpha, Base: "main"}, "TestShared")
+			res, err := c.TestsOnMain(t.Context(), config.Project{Name: projAlpha, Base: "main"}, []string{"TestShared"})
 			switch {
 			case tc.wantErr != nil && (err == nil || !errors.Is(err, tc.wantErr) && !strings.Contains(err.Error(), tc.wantErr.Error())):
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			case tc.wantErr == nil && err != nil:
 				t.Fatal(err)
 			}
-			if got != tc.want {
+			if got := res["TestShared"]; got != tc.want {
 				t.Errorf("result = %+v, want %+v", got, tc.want)
 			}
 		})
