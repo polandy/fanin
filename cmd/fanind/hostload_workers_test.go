@@ -32,11 +32,11 @@ func (r *loadRig) runOf(project, host string, task model.TaskState, state model.
 	return k
 }
 
-// see SCENARIOS LD-24: a run whose task gates, is parked or waits for the owner holds no worker slot of its host.
-func TestLD24OnlyRunsThatHoldASlotAreWorkers(t *testing.T) {
+// see SCENARIOS LD-32: a run whose task gates, is parked or waits for the owner holds no worker slot of its host.
+func TestLD32OnlyRunsThatHoldASlotAreWorkers(t *testing.T) {
 	for _, idle := range []model.TaskState{model.TaskGating, model.TaskNeedsOwner, model.TaskPaused,
 		model.TaskPostMerge} {
-		t.Run("LD-24_"+string(idle), func(t *testing.T) {
+		t.Run("LD-32_"+string(idle), func(t *testing.T) {
 			r := newLoadRig(t, config.PlacementObserve)
 			r.runOf(loadLocal, "", idle, model.RunWorking)
 			r.runOf(loadLocal, "", idle, model.RunStalled)
@@ -59,8 +59,8 @@ func TestLD24OnlyRunsThatHoldASlotAreWorkers(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-24: a live run whose task cannot be read counts as a worker; an ended one does not.
-func TestLD24ARunWithoutItsTaskIsAWorker(t *testing.T) {
+// see SCENARIOS LD-32: a live run whose task cannot be read counts as a worker; an ended one does not.
+func TestLD32ARunWithoutItsTaskIsAWorker(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		run  store.HostRun
@@ -72,7 +72,7 @@ func TestLD24ARunWithoutItsTaskIsAWorker(t *testing.T) {
 		{"a_gating_task", store.HostRun{Live: true, RunState: model.RunWorking, TaskState: model.TaskGating}, false},
 		{"ended", store.HostRun{RunState: model.RunSucceeded, TaskState: model.TaskRunning}, false},
 	} {
-		t.Run("LD-24_"+tc.name, func(t *testing.T) {
+		t.Run("LD-32_"+tc.name, func(t *testing.T) {
 			if got := holdsSlot(tc.run); got != tc.want {
 				t.Errorf("holdsSlot(%+v) = %v, want %v", tc.run, got, tc.want)
 			}
@@ -80,8 +80,8 @@ func TestLD24ARunWithoutItsTaskIsAWorker(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-24: workers that cannot be counted are logged and no change of state is recorded.
-func TestLD24UncountedWorkersRecordNoChange(t *testing.T) {
+// see SCENARIOS LD-32: workers that cannot be counted are logged and no change of state is recorded.
+func TestLD32UncountedWorkersRecordNoChange(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
 	var logged bytes.Buffer
 	r.k.d.Log = slog.New(slog.NewTextHandler(&logged, nil))
@@ -104,8 +104,8 @@ func TestLD24UncountedWorkersRecordNoChange(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-22: three busy readings keep the host's room, the fourth makes it full with one event.
-func TestLD22OneEventWhenTheLoadLasts(t *testing.T) {
+// see SCENARIOS LD-30: three busy readings keep the host's room, the fourth makes it full with one event.
+func TestLD30OneEventWhenTheLoadLasts(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
 	r.reads(busy, busy, busy, idle)
 	r.wantMoves("host-a unknown>room")

@@ -26,8 +26,8 @@ func states(n int, s model.HostLoadState) []model.HostLoadState {
 	return out
 }
 
-// TestLD22TheLoadFillsAHostOnlyWhenItLasts: see SCENARIOS LD-22.
-func TestLD22TheLoadFillsAHostOnlyWhenItLasts(t *testing.T) {
+// TestLD30TheLoadFillsAHostOnlyWhenItLasts: see SCENARIOS LD-30.
+func TestLD30TheLoadFillsAHostOnlyWhenItLasts(t *testing.T) {
 	room, full := model.HostLoadRoom, model.HostLoadFull
 	tests := []struct {
 		name  string
@@ -43,7 +43,7 @@ func TestLD22TheLoadFillsAHostOnlyWhenItLasts(t *testing.T) {
 			[]model.HostLoadState{room, room, room, full, full, room, room, room, room, full}},
 	}
 	for _, tc := range tests {
-		t.Run("LD-22_"+tc.name, func(t *testing.T) {
+		t.Run("LD-30_"+tc.name, func(t *testing.T) {
 			if d := cmp.Diff(tc.want, newHost().readLoads(tc.loads...)); d != "" {
 				t.Errorf("states (-want +got):\n%s", d)
 			}
@@ -51,8 +51,8 @@ func TestLD22TheLoadFillsAHostOnlyWhenItLasts(t *testing.T) {
 	}
 }
 
-// TestLD22TheVerdictNamesHowLongTheLoadLasted: see SCENARIOS LD-22.
-func TestLD22TheVerdictNamesHowLongTheLoadLasted(t *testing.T) {
+// TestLD30TheVerdictNamesHowLongTheLoadLasted: see SCENARIOS LD-30.
+func TestLD30TheVerdictNamesHowLongTheLoadLasted(t *testing.T) {
 	h := newHost()
 	h.readLoads(1.375, 1.375, 1.375, 1.375)
 	want := Verdict{State: model.HostLoadFull, Measure: model.HostMeasureLoad, Value: 1.375, Limit: LoadFullAt,
@@ -74,9 +74,9 @@ func TestLD22TheVerdictNamesHowLongTheLoadLasted(t *testing.T) {
 	}
 }
 
-// TestLD22ARowEndsAtAGapOrAMissingLoad: see SCENARIOS LD-22.
-func TestLD22ARowEndsAtAGapOrAMissingLoad(t *testing.T) {
-	t.Run("LD-22_a_gap_starts_the_row_again", func(t *testing.T) {
+// TestLD30ARowEndsAtAGapOrAMissingLoad: see SCENARIOS LD-30.
+func TestLD30ARowEndsAtAGapOrAMissingLoad(t *testing.T) {
+	t.Run("LD-30_a_gap_starts_the_row_again", func(t *testing.T) {
 		h := newHost()
 		h.readLoads(1.2, 1.2, 1.2)
 		h.clk.Advance(StaleAfter)
@@ -86,7 +86,7 @@ func TestLD22ARowEndsAtAGapOrAMissingLoad(t *testing.T) {
 			t.Errorf("states after the gap (-want +got):\n%s", d)
 		}
 	})
-	t.Run("LD-22_a_reading_without_load1_starts_the_row_again", func(t *testing.T) {
+	t.Run("LD-30_a_reading_without_load1_starts_the_row_again", func(t *testing.T) {
 		h := newHost()
 		h.readLoads(1.2, 1.2, 1.2)
 		if got := h.read(idle(func(r *Reading) { r.Load1 = nil })).State; got != model.HostLoadUnknown {
@@ -98,7 +98,7 @@ func TestLD22ARowEndsAtAGapOrAMissingLoad(t *testing.T) {
 			t.Errorf("states after the missing load1 (-want +got):\n%s", d)
 		}
 	})
-	t.Run("LD-22_neither_clears_a_full_host", func(t *testing.T) {
+	t.Run("LD-30_neither_clears_a_full_host", func(t *testing.T) {
 		h := newHost()
 		h.readLoads(1.2, 1.2, 1.2, 1.2)
 		h.read(idle(func(r *Reading) { r.Load1 = nil }))
@@ -109,8 +109,8 @@ func TestLD22ARowEndsAtAGapOrAMissingLoad(t *testing.T) {
 	})
 }
 
-// TestLD22AHardLimitNeedsOneReading: see SCENARIOS LD-22.
-func TestLD22AHardLimitNeedsOneReading(t *testing.T) {
+// TestLD30AHardLimitNeedsOneReading: see SCENARIOS LD-30.
+func TestLD30AHardLimitNeedsOneReading(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		reading Reading
@@ -120,7 +120,7 @@ func TestLD22AHardLimitNeedsOneReading(t *testing.T) {
 		{"memory_below_5_percent", idle(memory(4, 100)), model.HostMeasureMemory},
 		{"pressure_critical", idle(mac(PressureCritical)), model.HostMeasureMemory},
 	} {
-		t.Run("LD-22_"+tc.name, func(t *testing.T) {
+		t.Run("LD-30_"+tc.name, func(t *testing.T) {
 			v := newHost().read(tc.reading)
 			if v.State != model.HostLoadFull || v.Kind != LimitHard || v.Measure != tc.measure {
 				t.Errorf("verdict after one reading = %+v, want full by a hard %s limit", v, tc.measure)
@@ -129,8 +129,8 @@ func TestLD22AHardLimitNeedsOneReading(t *testing.T) {
 	}
 }
 
-// TestLD23TheChargeOnTheNewestReadingHoldsAStart: see SCENARIOS LD-23.
-func TestLD23TheChargeOnTheNewestReadingHoldsAStart(t *testing.T) {
+// TestLD31TheChargeOnTheNewestReadingHoldsAStart: see SCENARIOS LD-31.
+func TestLD31TheChargeOnTheNewestReadingHoldsAStart(t *testing.T) {
 	h := newHost()
 	h.readLoads(1.2, 1.2, 1.2)
 	if got := h.judge(); got.State != model.HostLoadRoom {
@@ -148,8 +148,8 @@ func TestLD23TheChargeOnTheNewestReadingHoldsAStart(t *testing.T) {
 	}
 }
 
-// TestLD22TheTimeFollowsTheOneTimeFormat: see SCENARIOS LD-22.
-func TestLD22TheTimeFollowsTheOneTimeFormat(t *testing.T) {
+// TestLD30TheTimeFollowsTheOneTimeFormat: see SCENARIOS LD-30.
+func TestLD30TheTimeFollowsTheOneTimeFormat(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		For  time.Duration

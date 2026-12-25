@@ -263,7 +263,7 @@ The order in which projects that wait for one host are served ([`spec/placement.
 
 How long the load must last, and which runs are workers ([`spec/placement.md`](../spec/placement.md#hysteresis)).
 
-**LD-22**
+**LD-30**
 - Given: host A with room reads 1.2, 1.2, 1.2 and 0.9 per core; then 1.2 four times; then 0.9, 0.7, 0.9, 0.7, 0.6.
 - Then: the first three readings over 1.0 and the one under keep its room; the fourth of four in a row makes it full,
   with one `host_load` event whose `value` is the newest reading. The verdict names how long: `load 1.3 per core for 2
@@ -271,22 +271,106 @@ How long the load must last, and which runs are workers ([`spec/placement.md`](.
   after two readings in a row at or under 0.7, as before. A gap of more than 90 s or a reading without `load1` inside
   the row starts the row again; neither clears a full host. Disk, memory below 5 % and macOS pressure `critical` still
   fill a host with one reading.
-- Source: —. Test: `internal/hostload` `TestLD22TheLoadFillsAHostOnlyWhenItLasts`,
-  `TestLD22TheVerdictNamesHowLongTheLoadLasted`, `TestLD22TheTimeFollowsTheOneTimeFormat`,
-  `TestLD22ARowEndsAtAGapOrAMissingLoad`, `TestLD22AHardLimitNeedsOneReading`; `cmd/fanind`
-  `TestLD22OneEventWhenTheLoadLasts`. Mark: CHANGES (new).
+- Source: —. Test: `internal/hostload` `TestLD30TheLoadFillsAHostOnlyWhenItLasts`,
+  `TestLD30TheVerdictNamesHowLongTheLoadLasted`, `TestLD30TheTimeFollowsTheOneTimeFormat`,
+  `TestLD30ARowEndsAtAGapOrAMissingLoad`, `TestLD30AHardLimitNeedsOneReading`; `cmd/fanind`
+  `TestLD30OneEventWhenTheLoadLasts`. Mark: CHANGES (new).
 
-**LD-23**
+**LD-31**
 - Given: host A has room after three readings of 1.2 per core; an ordinary start asks for it.
 - Then: the start is refused by its charge on the newest reading, `(load1 + 2 x (unsettled + 1)) / cores` at or over
   1.0, although the host's state is room; at 0.9 per core one more start is refused as well.
-- Source: —. Test: `internal/hostload` `TestLD23TheChargeOnTheNewestReadingHoldsAStart`. Mark: CHANGES (new).
+- Source: —. Test: `internal/hostload` `TestLD31TheChargeOnTheNewestReadingHoldsAStart`. Mark: CHANGES (new).
 
-**LD-24**
+**LD-32**
 - Given: a host with `max_workers` 2 and two live runs whose tasks are gating (or paused, waiting for the owner, after
   their merge); then two working runs as well.
 - Then: the host has room for a start, also right after a restart; with the two working runs it is full by workers, 2
   of 2. A live run whose task cannot be read counts as a worker. When the store cannot be read for the workers, the
   error is logged, the reading still counts and no change of state is recorded.
-- Source: —. Test: `cmd/fanind` `TestLD24OnlyRunsThatHoldASlotAreWorkers`, `TestLD24ARunWithoutItsTaskIsAWorker`,
-  `TestLD24UncountedWorkersRecordNoChange`; `internal/store` `TestLD24AHostRunWithoutItsTask`. Mark: CHANGES (new).
+- Source: —. Test: `cmd/fanind` `TestLD32OnlyRunsThatHoldASlotAreWorkers`, `TestLD32ARunWithoutItsTaskIsAWorker`,
+  `TestLD32UncountedWorkersRecordNoChange`; `internal/store` `TestLD32AHostRunWithoutItsTask`. Mark: CHANGES (new).
+
+### The idle watch
+
+A host with free places while work that may run there waits ([`spec/placement.md`](../spec/placement.md#the-idle-watch)).
+It is recorded in every mode of `placement.load` and starts, asks and changes nothing.
+
+**LD-22**
+- Given: host A with `max_workers: 4` and one working run; project P lists A and has two queued tasks that wait for
+  task t-1, which is running.
+- Then: after 15 minutes of ticks with free places and waiting work, one `host_idle` event with `host_idle_state: idle`,
+  `free: 3`, `waiting: 2`, `kind: predecessor`, `task: t-1` and `since` the first such tick; before that none, and later
+  ticks write none. The snapshot's `hosts[].idle` and the event's detail carry
+  `Host A: 3 of 4 places free for <minutes> min while 2 tasks wait. 2 stand behind t-1, which is running.`;
+  `fanin status` prints that line under the host lines, and `fanin_host_idle_places{host="A"}` is 3 (0 before). A host
+  that is not idle has no `idle` key and no line.
+- Source: —. Test: `internal/hostload` `TestLD22IdleNamesTheKey`, `TestLD22IdleSentence`; `internal/model`
+  `TestLD22HostIdleAttrs`, `TestLD22RootClause`; `cmd/fanind` `TestLD22HostIdleAfterFifteenMinutes`; `internal/api`
+  `TestLD22SnapshotCarriesTheIdleBlock`; `cmd/fanin` `TestLD22StatusPrintsTheIdleSentence`; `internal/metrics`
+  `TestLD22HostIdlePlaces`. Mark: CHANGES (new).
+
+**LD-23**
+- Given: projects P and Q list host A; P's first task waits on a paused project, Q's two tasks wait for t-1; then Q
+  has one such task, and P's task waits longer.
+- Then: the cause is (`predecessor`, t-1) with 2 tasks behind it; on the tie of one task each it is P's
+  `project_paused`, whose first task has waited longest; on a tie of that too, the lower task ID. Only a project's first
+  task in pick order names a candidate.
+- Source: —. Test: `internal/hostload` `TestLD23TheBiggestCauseWins`; `cmd/fanind` `TestLD23TwoProjectsTheBiggestCause`.
+  Mark: CHANGES (new).
+
+**LD-24**
+- Given: host A with waiting work that is `full` by load, has no reading, is not up, or has `max_workers` runs that
+  hold a slot; then A with room by load, and A full by load with `placement.load: off`. Separately: A idle, then a
+  drain or a deploy drain that holds every start; and a drain that cannot be read.
+- Then: the first four have no free places and never get a `host_idle`; A with room does, and with `off` the load is
+  not read, so the full host is idle too. A drain ends the stretch with one `busy` event and A stays not idle while it
+  holds; an unreadable drain logs the error and keeps the last state.
+- Source: —. Test: `internal/hostload` `TestLD24NoFreePlacesNoIdle`; `cmd/fanind` `TestLD24NoPlaceNoIdle`,
+  `TestLD24ADrainHoldsTheStarts`. Mark: CHANGES (new).
+
+**LD-25**
+- Given: on host A one working run, one of a gating task and one of a task that waits for the owner; two working runs
+  stored without a host; this host has `local_max_workers: 2` and a queued task.
+- Then: A has 3 free places; the runs without a host count on this host, which has none free and is not idle.
+  `store.HostRuns` marks a run whose task gates, merges, is parked or waits for the owner as holding no slot.
+- Source: —. Test: `internal/store` `TestLD25HostRunsHoldSlot`; `cmd/fanind` `TestLD25WaitingRunsHoldNoPlace`. Mark:
+  CHANGES (new).
+
+**LD-26**
+- Given: host A with free places and one queued task that may not run there: of a project that does not list A, with
+  a label A lacks, kept on another host, continuing a branch whose open worktree is on another host of its project, or
+  of a project whose host_check has not passed on A; a backlog task.
+- Then: A is not idle; the task whose worktree is on this host is this host's work. `sched.Deps.Unfit` refuses a host
+  for a task kept elsewhere, an `opencode` worker on a remote host, a missing label and a host_check that has not
+  passed, and allows the rest.
+- Source: —. Test: `internal/sched` `TestLD26UnfitFiltersAHost`; `cmd/fanind` `TestLD26OnlyAllowedWorkCounts`,
+  `TestLD26AWorktreeKeepsTheBranch`. Mark: CHANGES (new).
+
+**LD-27**
+- Given: host A idle behind t-1; then its first task waits for t-5; two ticks that change nothing; then runs that fill
+  its last place. Separately: A idle, then a reload after which no `loop: fanin` project lists A, with the first
+  write failing; and A idle, its `busy` event unwritable until a new stretch has lasted 15 minutes.
+- Then: one more `idle` event naming t-5, no event for the two ticks, and one `busy` event with the numbers of its tick
+  and the kind and task last recorded; all three carry the same `since`, the positive signal for the ticks between.
+  The snapshot and the metric show A as not idle. A host no project lists any more leaves the snapshot and the metric
+  on the next tick and gets one `busy` event (`0/0`) on the first tick that can write it; then the watch forgets it.
+  The new stretch gets its own `idle` event with its own `since`.
+- Source: —. Test: `cmd/fanind` `TestLD27OneEventPerChange`, `TestLD27AHostLeavesTheWatch`,
+  `TestLD27ANewStretchAfterAnUnwrittenBusy`. Mark: CHANGES (new).
+
+**LD-28**
+- Given: host A with free places and one queued task without a published wait.
+- Then: after 15 minutes the `host_idle` has `kind: ready`, the sentence ends `nothing holds them, yet none starts`,
+  and a WARN line names the `task_id`.
+- Source: —. Test: `internal/hostload` `TestLD28NoWaitIsReady`; `cmd/fanind` `TestLD28ReadyIsAWarning`. Mark: CHANGES
+  (new).
+
+**LD-29**
+- Given: host A idle; then the published queues cannot be read, a project that lists A has no published queue, the
+  live runs cannot be read; then all can be read and A has no waiting work. Separately: the idle event cannot be
+  written; and fanind restarts 10 minutes into a stretch.
+- Then: each unreadable tick logs the error with the host and A stays idle; the readable tick writes one `busy`. An
+  unwritable event is written on the next tick with the `since` of the stretch. After the restart the count starts
+  again: no event 10 minutes later, one 16 minutes later. Without the scheduler's queues the watch is off.
+- Source: —. Test: `cmd/fanind` `TestLD29FailClosed`. Mark: CHANGES (new).
