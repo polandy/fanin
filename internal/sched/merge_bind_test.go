@@ -26,7 +26,7 @@ func (r *mergeRig) dropReadyHead(id model.TaskID) {
 	}
 	for _, l := range loops {
 		if l.TaskID == id {
-			l.ReadyHead = ""
+			l.ReadyHead, l.AskedHead = "", ""
 			r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetLoopState(ctx, l) })
 			return
 		}

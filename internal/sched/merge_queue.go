@@ -2,7 +2,11 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
+	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -20,9 +24,11 @@ type MergeQueue struct {
 	host mergeHost
 	// goAgain is a standing go that the next green gate merges on.
 	goAgain map[model.TaskID]bool
-	// readyHead is the head of a task's last green verdict, the head its merge binds to (SCENARIOS MG-20); goHead
-	// the head the owner's go was given for: only that head merges on the go (SCENARIOS MG-12).
+	// readyHead is the green head the merge rule or a go allowed to merge, the head its merge binds to (SCENARIOS MG-20);
+	// askedHead the head the owner is asked about, no ready head before the go (MG-50); goHead the head the owner's go was
+	// given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
+	askedHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
 	// mergeErr: the last merge attempt errored.
 	mergeErr map[model.TaskID]bool
@@ -34,6 +40,8 @@ type MergeQueue struct {
 	// made is the base merge commits of each task fanind made, caughtUp the head it last updated before asking for the go (MG-43).
 	made     map[model.TaskID][]string
 	caughtUp map[model.TaskID]string
+	// turnWake is when the merge turn of a project runs out while another PR waits; zero without one (MG-47).
+	turnWake time.Time
 }
 
 // mergeHost is what MergeQueue calls outside itself: leases, store transitions, the gate, runs, notes and the
@@ -45,11 +53,14 @@ type mergeHost interface {
 	syncPending(ctx context.Context, j mergeJob, end mergeEnd) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)
 	backToWork(ctx context.Context, p config.Project, run model.Run, detail string) error
+	busyTurns() map[model.TaskID]turnState
 	blockAnalysis(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, why string) error
+	catchingUpOn(id model.TaskID) bool
 	clashTell(ctx context.Context, p config.Project, notes []clashNote, force bool) error
 	closeAnalysis(ctx context.Context, p config.Project, run model.Run, detail string) error
 	closeGated(ctx context.Context, id model.TaskID) error
 	conflictRun(ctx context.Context, j mergeJob, ownerDetail string) error
+	endGo(ctx context.Context, p config.Project, run model.Run, head string, why goEnd) error
 	endLease(ctx context.Context, l store.Lease) bool
 	fail(ctx context.Context, err error)
 	failRun(ctx context.Context, project string, run model.Run, err error)
@@ -57,7 +68,9 @@ type mergeHost interface {
 		text string) error
 	flushLoop(ctx context.Context) error
 	freezeOnGo(ctx context.Context, p config.Project, task model.Task) error
+	project(name string) (config.Project, bool)
 	draftEnd(ctx context.Context, j mergeJob) error
+	gateStates() map[model.TaskID]gate.State
 	gateTurn(ctx context.Context, p config.Project, run model.Run, pr int) error
 	giveUpMerge(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
 	goBackground(ctx context.Context, j mergeJob, res gate.Result) error
@@ -84,7 +97,7 @@ type mergeHost interface {
 	post(ctx context.Context, fn func(context.Context)) bool
 	preGoExpired(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
 	preMerge(ctx context.Context, j mergeJob, head string) (mergeEnd, bool)
-	readGate(ctx context.Context, j mergeJob) (gate.Result, error)
+	readGate(ctx context.Context, j mergeJob) (res gate.Result, head string, err error)
 	readWaiting(ctx context.Context, p config.Project) error
 	recordAgain(ctx context.Context, j mergeJob) mergeEnd
 	redPR(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
@@ -115,7 +128,7 @@ type mergeHost interface {
 
 func newMergeQueue(d *Deps, host mergeHost) MergeQueue {
 	return MergeQueue{d: d, host: host, goAgain: map[model.TaskID]bool{}, readyHead: map[model.TaskID]string{},
-		goHead: map[model.TaskID]string{}, mergeErr: map[model.TaskID]bool{}, policyRefused: map[model.TaskID]string{},
+		askedHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, mergeErr: map[model.TaskID]bool{}, policyRefused: map[model.TaskID]string{},
 		movedRounds: map[model.TaskID]int{}, syncs: map[model.TaskID]ownSync{},
 		made: map[model.TaskID][]string{}, caughtUp: map[model.TaskID]string{}}
 }
@@ -131,5 +144,200 @@ func (s *MergeQueue) goAgains() map[model.TaskID]bool { return s.goAgain }
 // mergeErrs is the live map of the tasks whose last merge attempt errored.
 func (s *MergeQueue) mergeErrs() map[model.TaskID]bool { return s.mergeErr }
 
-// readyHeads is the live map of the head of each task's last green verdict (SCENARIOS MG-20).
-func (s *MergeQueue) readyHeads() map[model.TaskID]string { return s.readyHead }
+// hasVerdictHead reports whether a green head of task id may merge or waits for the go (SCENARIOS MG-20).
+func (s *MergeQueue) hasVerdictHead(id model.TaskID) bool {
+	return s.readyHead[id] != "" || s.askedHead[id] != ""
+}
+
+// MergeTurnLimit is how long a PR keeps the merge turn without merging while another PR waits for it (SCENARIOS MG-47).
+const MergeTurnLimit = time.Hour
+
+// takeTurn puts j's task into its project's merge line and reports whether it has the turn; a task that must wait is
+// kept as a held merge until advanceTurns starts it (SCENARIOS MG-44, MG-45).
+func (s *MergeQueue) takeTurn(ctx context.Context, j mergeJob) (bool, error) {
+	id := j.run.TaskID
+	turns, err := s.d.Store.MergeTurns(ctx)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the merge line for %s: %w", id, err)
+	}
+	mine := turnFree(turns, j.p.Name, id)
+	before, had := s.host.heldMerges()[id]
+	var approved *model.MergeApproval
+	if j.decided && !had {
+		a, err := s.approval(ctx, j)
+		if err != nil {
+			return false, err
+		}
+		approved = &a
+	}
+	if !mine {
+		s.host.heldMerges()[id] = j
+	}
+	err = s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return enterLine(ctx, tx, j, approved, mine)
+	})
+	if err != nil {
+		delete(s.host.heldMerges(), id)
+		if had {
+			s.host.heldMerges()[id] = before
+		}
+		return false, fmt.Errorf("sched: enter %s into the merge line: %w", id, err)
+	}
+	if !mine && !had {
+		s.logFor(j.p.Name, id, j.run.ID).InfoContext(ctx, "sched: merge waits for its turn", "pr", j.ref())
+	}
+	return mine, nil
+}
+
+// enterLine puts the task of j into its merge line, with what it was approved with when approved is set and with the turn
+// when turn is.
+func enterLine(ctx context.Context, tx *store.Tx, j mergeJob, approved *model.MergeApproval, turn bool) error {
+	id := j.run.TaskID
+	if err := tx.EnterMergeLine(ctx, j.p.Name, id); err != nil {
+		return err
+	}
+	if approved != nil {
+		if err := tx.ApproveMergeTurn(ctx, id, *approved); err != nil {
+			return err
+		}
+	}
+	if !turn {
+		return nil
+	}
+	return tx.TakeMergeTurn(ctx, id)
+}
+
+// turnFree reports whether task id of project may take the merge turn: it has it, or nobody has it and no task waits
+// at a lower position.
+func turnFree(turns []model.MergeTurn, project string, id model.TaskID) bool {
+	line := model.MergeLineOf(turns, project)
+	if h, ok := line.Holder(); ok {
+		return h.TaskID == id
+	}
+	if len(line) == 0 {
+		return true
+	}
+	i := slices.IndexFunc(turns, func(t model.MergeTurn) bool { return t.TaskID == id })
+	return i >= 0 && turns[i].Position <= line[0].Position
+}
+
+// advanceTurns starts the next waiting merge of each project whose turn is free, or whose holder gives it up: nothing
+// moves it on, a hold stops it alone, or its turn ran out (SCENARIOS MG-45 to MG-47). It costs one read, and none
+// while no merge waits or fanind drains.
+func (s *MergeQueue) advanceTurns(ctx context.Context) error {
+	s.turnWake = time.Time{}
+	if s.d.Drain.On() {
+		return nil
+	}
+	projects := map[string]bool{}
+	for _, j := range s.host.heldMerges() {
+		projects[j.p.Name] = true
+	}
+	if len(projects) == 0 {
+		return nil
+	}
+	turns, err := s.d.Store.MergeTurns(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: read the merge lines: %w", err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(projects)) {
+		if err := s.advanceLine(ctx, model.MergeLineOf(turns, name)); err != nil {
+			return fmt.Errorf("sched: advance the merge line of %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// advanceLine gives the turn of one project's line to its next waiting merge when it is free or given up. A merge that
+// has the turn but failed to begin is started again (SCENARIOS MG-46).
+func (s *MergeQueue) advanceLine(ctx context.Context, line model.MergeLine) error {
+	holder, taken := line.Holder()
+	if j, unbegun := s.host.heldMerges()[holder.TaskID]; taken && unbegun {
+		return s.startMerge(ctx, j.p, holder.TaskID, true)
+	}
+	var next *mergeJob
+	for _, t := range line {
+		if j, waits := s.host.heldMerges()[t.TaskID]; waits && !t.HasTurn() {
+			next = &j
+			break
+		}
+	}
+	if next == nil {
+		return nil
+	}
+	if taken {
+		var err error
+		if next, err = s.giveUpTurn(ctx, holder, line, next); err != nil || next == nil {
+			return err
+		}
+	}
+	return s.startMerge(ctx, next.p, next.run.TaskID, true)
+}
+
+// giveUpTurn ends the turn of holder when it must pass it on and returns the merge that follows, next or the first
+// one no hold stops; nil keeps the turn.
+func (s *MergeQueue) giveUpTurn(ctx context.Context, holder model.MergeTurn, line model.MergeLine,
+	next *mergeJob) (*mergeJob, error) {
+	id := holder.TaskID
+	merging, err := s.host.hasLease(ctx, id, model.LeaseMerge)
+	if err != nil || merging || s.host.waiting(id, model.LeaseMerge) {
+		return nil, err
+	}
+	moves, err := s.turnMoves(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var free *mergeJob
+	var stopped []model.TaskID
+	if moves {
+		if free, stopped, err = s.pastHold(ctx, holder, line); err != nil {
+			return nil, err
+		}
+	}
+	end, why := (*store.Tx).ParkMergeTurn, ""
+	until := holder.Since.Add(MergeTurnLimit)
+	switch {
+	case !moves:
+		why = "nothing moves its merge on"
+	case free != nil:
+		next, why = free, "a hold stops it"
+		end = func(tx *store.Tx, ctx context.Context, id model.TaskID) error {
+			for _, t := range append(stopped, id) {
+				if err := tx.ParkMergeTurn(ctx, t); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	case !s.d.Clock.Now().Before(until):
+		end, why = (*store.Tx).RequeueMergeTurn, "its turn took over "+MergeTurnLimit.String()
+	default:
+		s.turnWake = earliest(s.turnWake, until)
+		return nil, nil
+	}
+	err = s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error { return end(tx, ctx, id) })
+	if err != nil {
+		return nil, err
+	}
+	s.logFor(holder.Project, id, "").InfoContext(ctx, "sched: merge turn passes on", "why", why,
+		"next", next.run.TaskID)
+	return next, nil
+}
+
+// turnMoves reports whether something will still move gating task id toward its merge: a gate read or wait, a catch-up,
+// a check, a review or an armed gate timer.
+func (s *MergeQueue) turnMoves(ctx context.Context, id model.TaskID) (bool, error) {
+	if _, waits := s.host.gateStates()[id]; waits || s.host.busyTurns()[id] != turnIdle || s.host.catchingUpOn(id) {
+		return true, nil
+	}
+	for _, k := range []model.LeaseKind{model.LeasePreGo, model.LeaseVerify, model.LeaseReview} {
+		if has, err := s.host.hasLease(ctx, id, k); err != nil || has {
+			return has, err
+		}
+	}
+	timers, err := s.d.Store.ArmedTimers(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read the armed timers: %w", err)
+	}
+	return slices.ContainsFunc(timers, func(t store.Timer) bool { return t.TaskID == id && gateTimer(t.Kind) }), nil
+}

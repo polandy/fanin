@@ -669,6 +669,7 @@
       "salvage_ended",
       "go_carried",
       "go_ended",
+      "green_discarded",
       "owner_note"
     ],
     "refresh_types": [
@@ -791,6 +792,7 @@
       "salvage_ended",
       "go_carried",
       "go_ended",
+      "green_discarded",
       "owner_note"
     ]
   },

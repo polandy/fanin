@@ -17,6 +17,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_runs_started_total` | counter | `project` | `run_started` events |
 | `fanin_nudges_total` | counter | `project` | `worker_nudged` events |
 | `fanin_merges_total` | counter | `project` | `merged` events |
+| `fanin_green_discarded_total` | counter | `project` | `green_discarded` events: a green result thrown away because a caught-up PR had to catch up again; expected 0 (MG-49) |
 | `fanin_reconcile_repairs_total` | counter | `project` | `reconciled` events (OB-11) |
 | `fanin_reconcile_loops_total` | counter | `reason` | repairs that kept failing and went to the owner; restarts at 0 with the daemon (WD-16) |
 | `fanin_merge_retries_total` | counter | `reason` | retries of a pre-go check or merge (`pre_go_lease`, `merge_lease`, `store_error`); restarts at 0 with the daemon (MG-22, RP-27) |

@@ -11,6 +11,8 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `merge_after.go` | Records a merge, lifts its ci hold and runs the hook | - |
 | `merge_ci.go` | Judges the checks on a base head and finds active ci holds | `merge_ci_test.go` |
+| `merge_decided.go` | Decides a merge anew when the head or the project config changed | `merge_decided_test.go` |
+| `merge_held.go` | Held merges: passes the turn past a hold and starts them again after the lift | `merge_queue_test.go` |
 | `merge_policy.go` | Applies the go merge policy and binds a go to its head | `merge_policy_test.go` |
 | `merge_queue.go` | MergeQueue: serial merge, the owner's go and the CI hold | `merge_queue_test.go` |
 | `merge_regate.go` | Reads the gate again under the merge lock before merging | `merge_queue_test.go` |
