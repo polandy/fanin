@@ -92,6 +92,36 @@ func TestBacklogHasADriver(t *testing.T) {
 			t.Errorf("tasks without driver = %d, want only a1", n)
 		}
 	})
+	t.Run("WD-30_a_task_that_left_the_backlog_is_flagged_undriven_again", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.undrivenBacklog("b1")
+		h.start()
+		h.quiet()
+		if got := h.events("b1", model.EventDriven); len(got) != 1 {
+			t.Fatalf("driven events of backlog task b1 = %q, want one", got)
+		}
+		if err := owner.New(h.st, noDeliver{}, nil).Promote(h.t.Context(), "b1", ""); err != nil {
+			t.Fatal(err)
+		}
+		id := RunID("b1", 1)
+		h.until(h.runIn(id, model.RunWorking))
+		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunState(ctx, id, model.RunReported, "") })
+		h.quiet()
+		for range 2 * UndrivenPasses {
+			h.advance(ReconcileEvery)
+			h.quiet()
+		}
+		got := h.eventsOf("b1", model.EventUndriven)
+		if len(got) != 2 || got[1].Attrs[model.AttrTaskState] != string(model.TaskRunning) {
+			t.Errorf("undriven events of b1 = %+v, want the old one and one of the running task", got)
+		}
+		if got := h.events("b1", model.EventDriven); len(got) != 1 {
+			t.Errorf("driven events of b1 = %q, want no second one", got)
+		}
+		if n := h.stats.NoDriver(); n != 1 {
+			t.Errorf("tasks without driver = %d, want b1", n)
+		}
+	})
 	t.Run("WD-30_the_open_episodes_of_backlog_tasks_end_in_one_pass_with_one_driven_event_each", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		ids := make([]model.TaskID, parkedTasks)
