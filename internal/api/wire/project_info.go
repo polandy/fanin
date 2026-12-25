@@ -45,6 +45,8 @@ type ProjectInfo struct {
 	ResumeAt    *time.Time `json:"resume_at,omitempty"`
 	// PauseSource is PauseSourceOwner or PauseSourceAuto (a breaker, hold or limit); absent while not paused.
 	PauseSource string `json:"pause_source,omitempty"`
+	// Rank is "top" for a top-ranked project and empty for a normal one (SCENARIOS UI-41).
+	Rank string `json:"rank,omitempty"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
 	Color       string `json:"color"`
 	ColorSource string `json:"color_source"`

@@ -4,7 +4,8 @@ The load reading of a worker host ([`spec/placement.md`](../spec/placement.md), 
 The judge is a pure function: LD-3, LD-4, LD-6, LD-18 and LD-19 state its answers. The scheduler asks a placement for
 the host of every start (LD-1), which spreads a project's tasks over its hosts by their live workers and reads no load
 (LD-12, LD-13, LD-17); `fanind` records what the judge says of the chosen host (LD-9). The rest (waits, `fanin why`)
-stays in the [concept](../concepts/load-placement.md) until it is built.
+stays in the [concept](../concepts/load-placement.md) until it is built. What the owner sees of the keeper's answer
+(`fanin status`, the Hosts view, the queue chip, the project rank) is in ST-11, ST-12 and UI-38 to UI-41.
 
 **LD-1**
 - Given: `placement.load: off`, or no `placement` block.

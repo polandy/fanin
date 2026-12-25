@@ -52,7 +52,7 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 	if l := deployLine(snap.Deploy); l != "" {
 		out.Println(l)
 	}
-	for _, l := range hostLines(snap.Hosts) {
+	for _, l := range append(hostLines(snap.Hosts), loadLines(snap.Hosts)...) {
 		out.Println(l)
 	}
 	projects := snap.Projects
@@ -108,6 +108,65 @@ func hostLines(hosts []wire.Host) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// The words of a host's load line; an unknown state, as from a newer daemon, reads as no reading.
+const (
+	loadRoomWord   = "has room"
+	loadNoReading  = "no reading"
+	gibibyte       = 1 << 30
+	loadModeObsrv  = "observe"
+	loadTimeFormat = "15:04"
+)
+
+// loadLines prints each host's load block as the keeper gave it: the state in words, the numbers and the tasks it
+// holds, or in observe mode would hold. A host without a block has no line (SCENARIOS ST-11).
+func loadLines(hosts []wire.Host) []string {
+	var out []string
+	for _, h := range hosts {
+		l := h.Load
+		if l == nil {
+			continue
+		}
+		state := loadNoReading
+		switch l.State {
+		case string(model.HostLoadRoom):
+			state = loadRoomWord
+		case string(model.HostLoadFull):
+			state = l.State
+		}
+		fields := []string{"host " + h.Name, state}
+		if l.LoadPerCore != nil {
+			fields = append(fields, fmt.Sprintf("load %.1f per core", l.LoadPerCore.Value))
+		}
+		if l.MemoryAvailablePct != nil {
+			fields = append(fields, fmt.Sprintf("memory %.0f %%", l.MemoryAvailablePct.Value))
+		}
+		if l.DiskFreeBytes != nil {
+			fields = append(fields, fmt.Sprintf("disk %.0f GiB", l.DiskFreeBytes.Value/gibibyte))
+		}
+		fields = append(fields, fmt.Sprintf("workers %.0f of %.0f", l.Workers.Value, l.Workers.Limit))
+		if n := len(l.HeldTasks); n > 0 {
+			verb := "holds"
+			if l.Mode == loadModeObsrv {
+				verb = "would hold"
+			}
+			held := fmt.Sprintf("%s %d %s", verb, n, plural(n, "task"))
+			if l.HeldSince != nil {
+				held += " since " + l.HeldSince.UTC().Format(loadTimeFormat)
+			}
+			fields = append(fields, held)
+		}
+		out = append(out, strings.Join(fields, fieldSpacer))
+	}
+	return out
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
 }
 
 // statusLine renders one project; an unknown state in the snapshot is an error, never a guess.
@@ -217,14 +276,19 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		}
 		items = append(items, item)
 	}
-	fields := []string{
-		project,
-		"loop=" + loop,
-		fmt.Sprintf("worker=%d", workers),
-		"merge=" + mergeField(snap.Locks, project),
-		"last: " + lastField(snap.Latest, project),
-		"open: " + orNone(strings.Join(items, ", ")),
+	fields := []string{project}
+	for _, info := range snap.ProjectInfo {
+		if info.Name == project && info.Rank == string(model.RankTop) {
+			fields = append(fields, string(model.RankTop))
+		}
 	}
+	fields = append(fields,
+		"loop="+loop,
+		fmt.Sprintf("worker=%d", workers),
+		"merge="+mergeField(snap.Locks, project),
+		"last: "+lastField(snap.Latest, project),
+		"open: "+orNone(strings.Join(items, ", ")),
+	)
 	return strings.Join(fields, fieldSpacer), nil
 }
 
