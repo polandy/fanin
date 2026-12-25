@@ -1,6 +1,7 @@
 package forge_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -48,7 +49,7 @@ func TestQL6SplitDiff(t *testing.T) {
 	want := []forge.FilePatch{
 		{Path: "Makefile", Patch: "@@ -1,2 +1,2 @@\n-lint: a\n+lint: b\n keep\n"},
 		{Path: "img.png"},
-		{Path: "new name.txt", Patch: "@@ -1 +1 @@\n-x\n+y\n"},
+		{Path: "new name.txt", From: "old.txt", Patch: "@@ -1 +1 @@\n-x\n+y\n"},
 		{Path: "gone.txt", Patch: "@@ -1 +0,0 @@\n-bye\n"},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -123,7 +124,7 @@ func TestSplitDiffModeUnknown(t *testing.T) {
 	const change = "diff --git a/l.json b/l.json\nindex 1..2 100644\n--- a/l.json\n+++ b/l.json\n@@ -1 +1 @@\n-a\n+b\n"
 	want := []forge.FilePatch{
 		{Path: "l.json", Patch: "@@ -1 +1 @@\n-a\n+b\n"},
-		{Path: "eslint-suppressions.json", ModeUnknown: true},
+		{Path: "eslint-suppressions.json", From: "x.json", ModeUnknown: true},
 		{Path: "l.json", Patch: "@@ -1 +1 @@\n-a\n+b\n"},
 	}
 	got, err := forge.SplitDiff(change + rename + change)
@@ -132,5 +133,33 @@ func TestSplitDiffModeUnknown(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("SplitDiff (-want +got):\n%s", diff)
+	}
+}
+
+// TestQL48SplitDiffRenamedFrom: the old path git quotes is read unquoted (SCENARIOS QL-48).
+func TestQL48SplitDiffRenamedFrom(t *testing.T) {
+	const diff = "diff --git a/x b/y\nsimilarity index 100%\nrename from \"g/\\303\\244.go\"\nrename to y\n"
+	got, err := forge.SplitDiff(diff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]forge.FilePatch{{Path: "y", From: "g/ä.go", ModeUnknown: true}}, got); diff != "" {
+		t.Fatalf("SplitDiff (-want +got):\n%s", diff)
+	}
+}
+
+// TestQL48RenameWithoutOldPathUnreadable: see SCENARIOS QL-48.
+func TestQL48RenameWithoutOldPathUnreadable(t *testing.T) {
+	const head = "diff --git a/x b/y\nsimilarity index 100%\n"
+	for name, in := range map[string]string{
+		"a_rename_without_its_old_path":       head + "rename to y\n",
+		"a_rename_with_a_broken_quoted_path":  head + "rename from \"x\nrename to y\n",
+		"a_later_rename_without_its_old_path": head + "rename from x\nrename to y\n" + head + "rename to y\n",
+	} {
+		t.Run("QL-48_"+name, func(t *testing.T) {
+			if got, err := forge.SplitDiff(in); !errors.Is(err, forge.ErrUnreadable) {
+				t.Fatalf("SplitDiff = %v, %v; want ErrUnreadable", got, err)
+			}
+		})
 	}
 }
