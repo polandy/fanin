@@ -184,17 +184,44 @@ func TestReleaseFilesAreGuarded(t *testing.T) {
 			t.Errorf("PM-13: %q allowed, want it refused", cmd)
 		}
 	}
+	remote := allowrule.OnHost(dirRunner{})
+	if !allowrule.Moves(t.Context(), "Bash", "rm sub/notes.md", pl, remote) {
+		t.Fatal("rm sub/notes.md refused through the host script; the rig allows no remote rm")
+	}
 	for _, g := range sched.ReleaseFiles {
 		name := strings.ReplaceAll(strings.TrimPrefix(g, "**/"), "*", ".md")
+		dir := strings.ReplaceAll(strings.TrimPrefix(g, "**/"), "*", ".d")
+		for _, d := range []string{dir, "sub/" + dir} {
+			if err := os.MkdirAll(filepath.Join(pl.Worktree, d), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for _, cmd := range []string{"rm " + name, "rm -f sub/" + name, "rm -rf sub/" + name,
-			"mv " + pl.Scratch + "/x " + name, "mv -f sub/" + name + " " + pl.Scratch + "/x", "rm -f " + strings.ToLower(name)} {
+			"mv " + pl.Scratch + "/x " + name, "mv -f sub/" + name + " " + pl.Scratch + "/x", "rm -f " + strings.ToLower(name),
+			"rm " + dir + "/x.md", "rm -f sub/" + dir + "/x.md", "mv sub/notes.md " + dir + "/x.md"} {
 			t.Run("PM-13_"+cmd, func(t *testing.T) {
-				if allowrule.Moves(t.Context(), "Bash", cmd, pl, allowrule.Local) {
-					t.Errorf("%q allowed, want it refused for %s", cmd, g)
+				for host, h := range map[string]allowrule.Host{"local": allowrule.Local, "remote": remote} {
+					if allowrule.Moves(t.Context(), "Bash", cmd, pl, h) {
+						t.Errorf("%q allowed on the %s host, want it refused for %s", cmd, host, g)
+					}
 				}
 			})
 		}
 	}
+}
+
+// dirRunner answers the host resolve script from this host's file system: per path its name when it is a directory.
+type dirRunner struct{}
+
+func (dirRunner) Run(_ context.Context, c runtime.Cmd) (runtime.Result, error) {
+	var b strings.Builder
+	for _, p := range c.Argv[4:] {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			b.WriteString(p)
+		}
+		b.WriteString("\n")
+	}
+	return runtime.Result{Stdout: []byte(b.String())}, nil
 }
 
 // see SCENARIOS PM-13
