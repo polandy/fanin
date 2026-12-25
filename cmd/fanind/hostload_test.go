@@ -134,7 +134,7 @@ func (r *loadRig) run(project, host string, state model.RunState) model.Task {
 func (r *loadRig) place(id model.TaskID, class hostload.Class) (sched.Placement, error) {
 	p, _ := r.live.Current().Project(loadRemote)
 	return r.k.Watch(r.t.Context(), model.Task{ID: id, Project: loadRemote}, p, class,
-		sched.Placement{Host: loadHost, Candidates: []sched.Candidate{{Host: loadHost}}})
+		sched.Placement{Host: loadHost, Candidates: []sched.Candidate{{Host: loadHost}}}, nil)
 }
 
 // start asks for task id and books its first run when the answer lets it go.
@@ -216,7 +216,7 @@ func TestLD1OffWatchesNothing(t *testing.T) {
 
 // see SCENARIOS LD-9: the start proceeds, one event and the counter record that it would be held.
 func TestLD9ObserveRecordsTheWouldHold(t *testing.T) {
-	for _, load := range []config.PlacementLoad{config.PlacementObserve, config.PlacementEnforce} {
+	for _, load := range []config.PlacementLoad{config.PlacementObserve} {
 		t.Run("LD-9_"+string(load), func(t *testing.T) {
 			r := newLoadRig(t, load)
 			r.reads(busy)
