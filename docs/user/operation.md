@@ -782,6 +782,10 @@ If a later gate of the same PR comes back green (for example after `retry gate`)
 and the merge goes on; the `hold_lifted` event says why. A `stop` hold you set, or one for another cause or PR,
 is never lifted that way.
 
+A forge that is unreachable during a review, a verify or the branch catch-up before them costs no attempt and sets no
+hold: fanind tries again with a growing wait. Only after `gate.network_outage` does it ask you once, with a question
+starting `forge unreachable since`. Answer `retry gate` once the forge is back.
+
 A `merge` hold `forge CI outage #<n>: …` comes from GitHub failing to start the PR's workflow runs (they ended in
 `startup_failure`). Workers keep starting; only merges wait. fanind polls the forge's status page
 (`gate.github.status_url`, every `gate.github.status_interval`) and, once it reports the component operational,
@@ -1021,7 +1025,8 @@ A stop drains `fanind` instead of cutting the work it owns:
 `fanin_verify` or push answers `draining`, and reviews, gate reads, merges and new workers go on. It then prints
 `Holding new verify runs; other work goes on. Waiting for:` with one line per verify run. When the last of them ends,
 `fanind` goes into the full drain by itself; run `fanin drain` again to see what that waits for. Without a verify run in
-flight the full drain starts at once.
+flight the full drain starts at once. The time in which either stage refuses verify runs and pushes does not count
+against the `worker_max_wall` of a live run, so waiting for the restart uses up no wall time.
 
 The full drain keeps what a restart cannot leave half-done going: gate reads and the
 merge of a PR whose gate is green go on (a gate read is read-only, a merge is one forge call). It starts no worker
