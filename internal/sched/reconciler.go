@@ -96,7 +96,7 @@ type reconcileHost interface {
 	watchedRuns() map[model.RunID]*watch
 	goAgains() map[model.TaskID]bool
 	mergeErrs() map[model.TaskID]bool
-	readyHeads() map[model.TaskID]string
+	hasVerdictHead(id model.TaskID) bool
 	reviewFailsOf(id model.TaskID) reviewFails
 }
 

@@ -143,7 +143,7 @@ a phase.
 | up to date with the base | `up_to_date`, `behind` (with the commit count when the gate compared), `conflict`, `unknown` | `Mergeable` (`CONFLICTING` is `conflict`, `MERGEABLE` is `up_to_date`, anything else `unknown`); a `behind` red (`Result.Behind`) or a base merge fanind runs before the review or verify (`catchUpThen`) is `behind` |
 | CI | `running` (n of m green and the open checks), `green`, `red` (the failed checks), `none` (no check), `unknown` | the latest check of each name except `fanin/review`, `fanin/verify` included; a required check nobody posted counts as open; a head without a needed verify verdict has `fanin/verify` open; a sticky red (GH-83) stays `red` with its failed checks |
 | review | `runs`, `ready`, `adopted`, `not_ready`, `none`, `unknown` | the newest `fanin/review` status of the head; a review lease in flight is `runs`; `adopted` is a success that no review run of this head posted (the base-merge carry, `review_skip_paths`, the owner's acceptance, `gate.ReviewAdopted`); a state outside success, pending and failure is `unknown` |
-| merge turn | `none` (not in line), `queued` (position from 1 and the task ahead), `next`, `merging` | the API: the task that holds its project's `merge` lease merges; every other gating task whose phase would be merging lines up behind it by the start of its phase |
+| merge turn | `none` (not in line), `queued` (position from 1 and the task ahead), `next`, `merging` | the API: the task that holds its project's `merge` lease merges; behind it stand the tasks of the stored [merge line](sched-merge.md#merge-line-mg-44-to-mg-50), the one with the turn first (`next`, also while its catch-up CI runs), the waiting ones by position; a gating task not in line whose phase would be merging follows by the start of its phase; a parked task has no place of its own (MG-48) |
 
 A read that fails (an error of the turn, a final `ErrUnreachable`, or a failed read the watcher retries) keeps the
 head of the reading before and sets every condition to `unknown` (`gate.UnreadableReading`).
@@ -175,7 +175,7 @@ row; a changed phase also sets `since` to now and appends one `gate_phase` event
 appends an event for an unchanged read (GH-86, GH-87).
 
 **Object.** The API builds the gate object of every gating task from the stored record and the facts the snapshot
-already holds (the undriven episode, the verdict's `ready`, the open questions, the holds, the `merge` leases):
+already holds (the undriven episode, the verdict's `ready`, the open questions, the holds, the `merge` leases, the stored merge line):
 `phase`, `word`, `sentence`, `waits_on`, `since` (the start of the fact that sets the phase: the undriven episode, the
 go or question, the hold, else the stored phase's `since`), `head`, the four conditions and `eta`. The sentence names
 the numbers, for example "CI runs on abc123d: 9 of 12 green, test and e2e still running. Usually green after 13 min,

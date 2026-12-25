@@ -64,8 +64,7 @@ type snapFacts struct {
 	overBudget map[model.TaskID]model.Event
 	// undriven and driven are the newest undriven and driven events of each open task (SCENARIOS WD-30).
 	undriven, driven map[model.TaskID]model.Event
-	// gates is the stored gate record of each open task that has one (SCENARIOS GH-84).
-	gates map[model.TaskID]model.GateRecord
+	gateLine
 	// startNow are the open tasks the owner starts now (SCENARIOS OA-95).
 	startNow map[model.TaskID]bool
 }
@@ -173,8 +172,8 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.driven, err = src.LatestEventsOf(ctx, model.EventDriven, ids); err != nil {
 		return f, fmt.Errorf("read the driven events of the open tasks: %w", err)
 	}
-	if f.gates, err = src.GateRecordsOf(ctx, ids); err != nil {
-		return f, fmt.Errorf("read the gate records of the open tasks: %w", err)
+	if err = readGateFacts(ctx, src, ids, &f); err != nil {
+		return f, err
 	}
 	f.doneIDs, f.hooks, err = s.doneWaits(ctx, f)
 	return f, err
