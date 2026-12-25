@@ -13,7 +13,7 @@ const full = {
   load_per_core: num(3.14, 1), memory_available_bytes: num(12 * GIB, 4 * GIB), memory_available_percent: num(12.4, 10),
   disk_free_bytes: num(40 * GIB, 10 * GIB), workers: num(6, 6), reading_age_seconds: 12, held_tasks: ['t1', 't2', 't3', 't4'], held_since: '2026-12-24T14:02:00Z',
 };
-const host = (load, extra = {}) => ({ name: 'host A', reachable: true, load, ...extra });
+const host = (load, extra = {}) => ({ name: 'A', reachable: true, load, ...extra });
 
 test('UI-38 a full host: chip, sentence, four numbers each next to its limit, held tasks and the age', () => {
   const v = L.loadView(host(full), hhmm);

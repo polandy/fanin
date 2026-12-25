@@ -433,18 +433,18 @@ func TestST11StatusLoadLines(t *testing.T) {
 		Workers: *num(0, 6), HeldTasks: []string{}}
 	newer := wire.HostLoad{State: "overheated", Mode: "enforce", Workers: *num(1, 6), HeldTasks: []string{}}
 	hosts := []wire.Host{
-		{Name: "host A", Load: &full}, {Name: "host B", Load: &observe}, {Name: "host C", Load: &one},
-		{Name: "host D", Load: &room}, {Name: "host E", Load: &nothing}, {Name: "host F", Load: &newer},
-		{Name: "host G"},
+		{Name: "A", Load: &full}, {Name: "host B", Load: &observe}, {Name: "host C", Load: &one},
+		{Name: "D", Load: &room}, {Name: "host E", Load: &nothing}, {Name: "host F", Load: &newer},
+		{Name: "G"},
 	}
 	sp := fieldSpacer
 	want := []string{
-		"host host A" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "holds 4 tasks since 14:02",
-		"host host B" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "would hold 4 tasks since 14:02",
-		"host host C" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "holds 1 task since 14:02",
-		"host host D" + sp + "has room" + sp + "workers 2 of 6",
-		"host host E" + sp + "no reading" + sp + "workers 0 of 6",
-		"host host F" + sp + "no reading" + sp + "workers 1 of 6",
+		"host A" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "holds 4 tasks since 14:02",
+		"host B" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "would hold 4 tasks since 14:02",
+		"host C" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "holds 1 task since 14:02",
+		"host D" + sp + "has room" + sp + "workers 2 of 6",
+		"host E" + sp + "no reading" + sp + "workers 0 of 6",
+		"host F" + sp + "no reading" + sp + "workers 1 of 6",
 	}
 	if d := cmp.Diff(want, loadLines(hosts)); d != "" {
 		t.Errorf("load lines (-want +got):\n%s", d)
