@@ -53,8 +53,12 @@ type AskAnswer struct {
 	Answer string `json:"answer"`
 	// Option is the picked option counted from 1; 0 for free text or a close by fanin.
 	Option int `json:"option,omitempty"`
-	// Owner is true when the owner answered, false when fanin closed the question.
+	// Owner is true when the owner answered, false when fanind picked or fanin closed the question.
 	Owner bool `json:"owner,omitempty"`
+	// PickedByFanind is true when fanind answered with an option itself; an older daemon never sets it.
+	PickedByFanind bool `json:"picked_by_fanind,omitempty"`
+	// Widened lists the paths, comma-separated, that allowed_paths covers after fanind picked the widening.
+	Widened string `json:"widened,omitempty"`
 	// Routine is true when fanin opened no question (routine, or a scope question with nothing left to widen); Answer tells the worker what to do.
 	Routine bool `json:"routine,omitempty"`
 }
@@ -64,6 +68,12 @@ func (a AskAnswer) Text() string {
 	switch {
 	case a.Routine:
 		return a.Answer
+	case a.PickedByFanind:
+		s := fmt.Sprintf("fanind picked option %d: %s", a.Option, a.Answer)
+		if a.Widened != "" {
+			s += "; allowed_paths now covers: " + a.Widened
+		}
+		return s
 	case !a.Owner:
 		return fmt.Sprintf("fanin closed the question without an owner answer: %s; %s", a.Answer, askClosedHint)
 	case a.Option > 0:

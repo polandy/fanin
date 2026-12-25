@@ -57,7 +57,7 @@ func (e *env) selfWiden(t *testing.T, id string, fail error) error {
 func TestAskSelfWiden(t *testing.T) {
 	picked := func(id string) faninmcp.AskAnswer {
 		return faninmcp.AskAnswer{QuestionID: id, Answer: model.ScopeWiden, Option: 1, PickedByFanind: true,
-			Widened: []string{widenFile, widenFile2}}
+			Widened: widenFile + ", " + widenFile2}
 	}
 	t.Run("SC-56_the_waiting_worker_gets_the_pick_and_the_widened_paths", func(t *testing.T) {
 		e, id, ch := askScope(t)

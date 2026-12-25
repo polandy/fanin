@@ -59,7 +59,7 @@ func TestAskAnswerText(t *testing.T) {
 		{"AW-26_closed_by_fanin", AskAnswer{Answer: "answered in the pane"},
 			"fanin closed the question without an owner answer: answered in the pane; " + askClosedHint},
 		{"SC-56_picked_by_fanind", AskAnswer{Answer: "Widen allowed_paths", Option: 1, PickedByFanind: true,
-			Widened: []string{"a/b.go", "docs/c.md"}},
+			Widened: "a/b.go, docs/c.md"},
 			"fanind picked option 1: Widen allowed_paths; allowed_paths now covers: a/b.go, docs/c.md"},
 		{"SC-56_picked_by_fanind_without_paths", AskAnswer{Answer: "ship", Option: 2, PickedByFanind: true},
 			"fanind picked option 2: ship"},
