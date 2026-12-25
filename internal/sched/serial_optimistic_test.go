@@ -52,6 +52,7 @@ func (h *harness) assertHoldersWait(id model.TaskID) {
 
 // see SCENARIOS CH-91
 func TestSerialOptimisticAdmits(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name  string
 		paths []string
@@ -72,6 +73,7 @@ func TestSerialOptimisticAdmits(t *testing.T) {
 
 // see SCENARIOS CH-92
 func TestSerialOptimisticCap(t *testing.T) {
+	parallel(t)
 	// twoRunning has a1 and a2 running and a3 queued behind them.
 	twoRunning := func(t *testing.T) *harness {
 		h := optimisticHarness(t)
@@ -123,6 +125,7 @@ func TestSerialOptimisticCap(t *testing.T) {
 
 // see SCENARIOS CH-92: the count of holders fails closed and comes from the store.
 func TestSerialOptimisticFailures(t *testing.T) {
+	parallel(t)
 	t.Run("CH-92_an_unreadable_holder_run_fails_the_step_and_starts_nothing", func(t *testing.T) {
 		h := optimisticHarness(t)
 		h.seedOpenPR("a1", model.TaskNeedsOwner)

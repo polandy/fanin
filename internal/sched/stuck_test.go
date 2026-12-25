@@ -61,6 +61,7 @@ func (h *harness) checkStuck(q model.OwnerQuestion, want []string, text string) 
 }
 
 func TestStuckQuestion(t *testing.T) {
+	parallel(t)
 	stopped := []string{owner.StuckResume, owner.StuckCancel}
 
 	t.Run("OA-13_a_paused_task_frees_its_slot_and_asks_the_owner", func(t *testing.T) {

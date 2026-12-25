@@ -72,6 +72,7 @@ func (h *harness) reconciled(id model.TaskID, reason string) {
 }
 
 func TestReconcile(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_a_timer_the_test_removes_behind_the_loop_is_no_violation", func(t *testing.T) {
 		r := strandedGate(t)
 		var found []string

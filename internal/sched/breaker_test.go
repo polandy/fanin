@@ -47,6 +47,7 @@ func (r *mergeRig) causeRound(run model.Run, n int, check string) string {
 
 // see SCENARIOS GH-33
 func TestRedCauseBreaker(t *testing.T) {
+	parallel(t)
 	t.Run("GH-33_the_same_red_test_twice_starts_one_diagnosis_run_and_no_second_nudge", func(t *testing.T) {
 		r := diagnosisRig(t, modelOpus)
 		run := r.startPR("a1", "")

@@ -85,6 +85,7 @@ func (r *mergeRig) startScoped(id model.TaskID, allowed []string) model.Run {
 
 // see SCENARIOS SC-2
 func TestScope(t *testing.T) {
+	parallel(t)
 	allowed := []string{"internal/scope/"}
 
 	t.Run("SC-2_a_reported_head_gets_fanin_scope_before_the_gate_and_success_merges", func(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 )
 
 func TestMovedRounds(t *testing.T) {
+	parallel(t)
 	t.Run("MG-36_a_head_that_keeps_moving_gates_each_new_head_and_then_asks_the_owner", func(t *testing.T) {
 		r := policyRig(t, config.MergePolicyAuto, nil, forge.KindGitHub, codeFile)
 		r.m.err = fmt.Errorf("%w: expected head sha didn't match current head ref (HTTP 422)", forge.ErrHeadMoved)
@@ -70,6 +71,7 @@ func movingRig(t *testing.T, b BranchWork) *mergeRig {
 }
 
 func TestMovedRoundsOwnSync(t *testing.T) {
+	parallel(t)
 	t.Run("MG-37_three_own_base_syncs_in_a_row_ask_no_owner", func(t *testing.T) {
 		r := movingRig(t, &seqBranches{seq: []bool{true}})
 		r.verdicts(5)
@@ -106,6 +108,7 @@ func TestMovedRoundsOwnSync(t *testing.T) {
 }
 
 func TestMovedRoundsNoopSync(t *testing.T) {
+	parallel(t)
 	t.Run("MG-37_an_update_that_leaves_the_head_unchanged_counts_and_asks_the_owner", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Merge.MovedRounds = 2

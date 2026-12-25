@@ -41,6 +41,7 @@ func (h *harness) pausedWithQuestion(task model.Task) model.OwnerQuestion {
 }
 
 func TestAutoAnswer(t *testing.T) {
+	parallel(t)
 	t.Run("OA-23_the_recommended_option_is_applied_after_the_grace_period_and_recorded", func(t *testing.T) {
 		h := autoHarness(t, true)
 		q := h.retryableQuestion(ownerTask("a1"))
@@ -137,6 +138,7 @@ func (h *harness) retryableQuestion(task model.Task) model.OwnerQuestion {
 }
 
 func TestAutoAnswerNeedsChangedInput(t *testing.T) {
+	parallel(t)
 	t.Run("OA-25_a_spent_budget_and_a_spawn_failure_stay_open_while_a_routine_question_is_answered", func(t *testing.T) {
 		h := autoHarness(t, true)
 		budget := h.pausedWithQuestion(ownerTask("a1"))
@@ -178,6 +180,7 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 }
 
 func TestAutoRefusalUnreadableTask(t *testing.T) {
+	parallel(t)
 	t.Run("OA-25_an_unreadable_task_fails_the_step_and_records_no_refusal", func(t *testing.T) {
 		h := autoHarness(t, true)
 		h.pausedWithQuestion(ownerTask("a1"))

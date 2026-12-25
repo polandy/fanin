@@ -20,6 +20,7 @@ func unsentIdle() runtime.RunEvent {
 }
 
 func TestUnsentInputSubmitted(t *testing.T) {
+	parallel(t)
 	t.Run("AW-44_restart_with_unsent_input_presses_enter_and_keeps_the_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -146,6 +147,7 @@ func (h *harness) lastStateAttrs(id model.TaskID) model.Attrs {
 }
 
 func TestUnsentTitledBox(t *testing.T) {
+	parallel(t)
 	t.Run("AW-48_restart_with_a_nudge_in_a_titled_box_presses_enter_instead_of_blocking", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

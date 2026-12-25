@@ -60,6 +60,7 @@ func (r *mergeRig) wantGateStarts(n int) {
 }
 
 func TestHeadGate(t *testing.T) {
+	parallel(t)
 	t.Run("GH-39_a_push_without_a_report_starts_the_gate_within_one_reconcile_pass", func(t *testing.T) {
 		r, run := pushedRig(t)
 		r.f.answer(headed(greenPR(), headSecond))

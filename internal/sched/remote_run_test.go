@@ -126,6 +126,7 @@ func remoteHarness(t *testing.T, worker string) (*harness, *fakeFeed) {
 
 // see SCENARIOS RH-17
 func TestRH17RemoteRunStartsInHCOnly(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct{ name, runtime, kind string }{
 		{"herdr", config.RuntimeHerdr, ""}, {"no_runtime", "", ""}, {"opencode", config.WorkerRuntimeHC, intake.KindOpencode},
 	} {
