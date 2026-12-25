@@ -1,7 +1,7 @@
 # Guard check spec
 
 Status: spec of record, **not built**: every rule below is marked with the slice that builds it. Decision:
-[ADR-0036](../adr/0036-second-guard-check.md). Builds on [gate](gate.md#owner-paths-scenarios-ql-16-ql-48-ql-51-ql-52) (the owner paths) and
+[ADR-0036](../adr/0036-second-guard-check.md). Builds on [gate](gate.md#owner-paths-scenarios-ql-16-ql-48-ql-51-ql-53-ql-54) (the owner paths) and
 [autopilot](autopilot.md); it is the narrow exception to fixed rules in code of
 [ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md).
 

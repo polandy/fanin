@@ -21,7 +21,7 @@ func TestLoopBeat(t *testing.T) {
 			t.Fatal("beats after the first step = 0, want a feed once the step is done")
 		}
 		entered, release := make(chan struct{}), make(chan struct{})
-		go h.s.post(t.Context(), func(context.Context) {
+		h.postOff(t.Context(), func(context.Context) {
 			close(entered)
 			<-release
 		})

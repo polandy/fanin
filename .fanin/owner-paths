@@ -1,6 +1,6 @@
-# fanind's guard code: a PR that changes a path here, or this file, waits for the owner's go (QL-16, QL-51).
+# fanind's guard code: a PR that changes a path here, or this file, waits for the owner's go (QL-16, QL-53).
 # One glob per line in allowed_paths syntax; dir/ holds everything below it. Read from the base branch.
-# A file of scope_shared_paths that the PR only tightens does not count (QL-52).
+# A file of scope_shared_paths that the PR only tightens does not count (QL-54).
 
 # scope checks and widening
 internal/scope/

@@ -352,16 +352,24 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: task fanin-1474. Test: `internal/config/guard_check_test.go`. Mark: CHANGES (new).
 
 **QL-51**
+- Given: a green PR without a go that renames a file, in a project with `gate.owner_paths_file` or `quality.guard_paths`.
+- Then: the old path counts as changed. Out of a listed path it is RED with cause `owner` and names the old path; an
+  old path matching `quality.guard_paths` is RED with `guarded file <old path>: moved away`. A rename whose two paths
+  are unguarded stays green. A failed diff read, a forge that cannot read diffs, and a `rename to` line without
+  `rename from` are errors, never a pass.
+- Source: task fanin-1472. Test: `internal/gate/moved_test.go`, `internal/forge/diff_test.go`. Mark: CHANGES (new).
+
+**QL-53**
 - Given: fanin's own owner-path list `.fanin/owner-paths` and the wall: the list and the agent instructions, CI and
   checks, `internal/owner/`, `internal/pathglob/`, `internal/review/`, the gate and scope code, the forge reads of a
   PR's diff, files, head, base, checks and required contexts on both forges, the scheduler files that answer,
-  carry, park, replay, bind or accept a go, the kept GitHub diffs the gate reads and the store code of the go state.
+  carry, park, replay, bind, re-arm or accept a go, the kept GitHub diffs the gate reads and the store code of the go state.
 - Then: every file of the wall, and every file below its directories, exists and an entry of the owner-only part
   matches it; every entry matches a file of the repository and none is covered by a wider one. A PR on any of them is RED with
   cause `owner` until the owner's go (QL-16).
 - Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`. Mark: CHANGES (new).
 
-**QL-52**
+**QL-54**
 - Given: a green PR that changes a file the owner-path list matches and that is an exact entry of
   `scope_shared_paths` (fanin's: `scripts/scenario-open.txt`, `quality/baseline.json`).
 - Then: when its patch only tightens the file (`loosen.Ratchet`), the file is no changed owner path and a PR with
