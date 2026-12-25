@@ -228,5 +228,5 @@ func (t *Tx) LeftForConflict(ctx context.Context, id model.TaskID) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("%w: gate verdict attrs of task %s: %w", ErrCorrupt, id, err)
 	}
-	return a[model.AttrVerdict] == "" && a[model.AttrReason] == string(model.ReasonConflict), nil
+	return a[model.AttrVerdict] == "" && a[model.AttrBaseConflict] == model.AttrTrue, nil
 }

@@ -83,7 +83,7 @@ func (s *Scheduler) conflictFound(ctx context.Context, p config.Project, run mod
 		return err
 	}
 	v.State, v.Ready, v.Reason, v.Head = model.VerdictPending, false, model.ReasonConflict, head.HeadSHA
-	v.Summary = conflictSummary
+	v.BaseConflict, v.Summary = true, conflictSummary
 	detail, attrs, err := v.Record()
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
@@ -112,7 +112,7 @@ func (s *MergeQueue) goOvertaken(ctx context.Context, id model.TaskID) (bool, er
 		return false, fmt.Errorf("sched: read the facts of %s for its go: %w", id, err)
 	}
 	return f.GoSeq > 0 && f.GoSeq < f.VerdictSeq &&
-		f.VerdictAttrs[model.AttrReason] == string(model.ReasonConflict), nil
+		f.VerdictAttrs[model.AttrBaseConflict] == model.AttrTrue, nil
 }
 
 // refuseGo records that the go of task id for head merges nothing because of why.

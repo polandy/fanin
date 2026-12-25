@@ -209,11 +209,13 @@ pure catch-ups lie between ([MG-43](sched-merge.md#the-gated-question-and-its-go
 
 While a PR waits for the go, its base may move so that the two conflict (CF-7, `ready_conflict.go`). The head read below
 brings the mergeable state. `CONFLICTING` is read once more off the loop with the checks of CF-5 and CF-6
-(`rereadConflict`). A confirmed conflict replaces the ready verdict by a pending one with reason `conflict` and closes the
-`gated` question, in one transaction, and a gate turn starts from that read, so the conflict takes the red path above with
-its budget. Until that turn's verdict `Tx.LeftForConflict` refuses a go with the reason; a go recorded just before the
-conflict verdict and not yet applied ends with `go_ended` (`goOvertaken`). The new head needs a new go (MG-34). A PR that
-is only behind its base is left alone: a catch-up would move the head under the owner, and the merge catches up anyway.
+(`rereadConflict`). A confirmed conflict replaces the ready verdict by a pending one with reason `conflict` and the attr
+`base_conflict`, and closes the `gated` question, in one transaction, and a gate turn starts from that read, so the
+conflict takes the red path above with its budget. Until that turn's verdict `Tx.LeftForConflict` refuses a go with the
+reason; a go recorded just before the conflict verdict and not yet applied ends with `go_ended` (`goOvertaken`). These
+two and `fanin why` read the attr `base_conflict`, not the reason, which series, reserve and clash reds share. The new
+head needs a new go (MG-34). A PR that is only behind its base is left alone: a catch-up would move the head under the
+owner, and the merge catches up anyway.
 
 A step that hit a forge rate limit starts again by itself at the reset plus `gate.RateLimitMargin` (GH-106). The task
 and run are read anew to pick the timer:
@@ -252,7 +254,8 @@ read or a gate read in flight is read by the next pass.
   gate step in flight). Then its mergeable state counts (CF-7): `CONFLICTING` goes the way described above, `UNKNOWN` is
   logged and the next read decides. After each merge fanind did in a project (`mergeDone`) the PRs that wait for the go
   there are read at once (`readWaiting`); there is no loop of its own, and the GitHub client's PR view cache serves the
-  second read within its TTL. Only PR tasks are read: an analysis PR has no head read.
+  second read within `pr_view_ttl`, so there the CF-6 check of the branch is what confirms the conflict. Only PR tasks
+  are read: an analysis PR has no head read.
 - head ≠ `gated_head`, task `running`: as if `done_pr` had come. The run moves to `reported` (detail `PR head
   moved`) with its stall and timeout timers disarmed, then the head check, hygiene and scope run as for `done_pr`
   and the gate starts on that head.

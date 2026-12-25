@@ -50,6 +50,8 @@ type GateVerdict struct {
 	Cause string `json:"cause,omitempty"`
 	// Reason is the gate reason of a red verdict, empty for an older one.
 	Reason GateReason `json:"reason,omitempty"`
+	// BaseConflict is set when the forge says the PR conflicts with its base; other reds share ReasonConflict.
+	BaseConflict bool `json:"base_conflict,omitempty"`
 	// Repeat marks the verdict that decided a repeated red check on one head (SCENARIOS GH-32).
 	Repeat  bool   `json:"repeat,omitempty"`
 	Summary string `json:"summary"`
@@ -119,6 +121,9 @@ func (v GateVerdict) Record() (detail string, attrs Attrs, err error) {
 	if v.Repeat {
 		attrs[AttrRepeat] = AttrTrue
 	}
+	if v.BaseConflict {
+		attrs[AttrBaseConflict] = AttrTrue
+	}
 	if len(v.Red) > 0 {
 		b, err := json.Marshal(v.Red)
 		if err != nil {
@@ -153,7 +158,8 @@ func GateVerdictParts(detail string, attrs Attrs, at time.Time) (GateVerdict, er
 	}
 	v := GateVerdict{Gate: attrs[AttrGate], State: VerdictPending, Ready: attrs[AttrReady] == AttrTrue, PR: pr,
 		Repo: attrs[AttrRepo], Head: attrs[AttrHead], Cause: attrs[AttrCause], Reason: GateReason(attrs[AttrReason]),
-		Repeat: attrs[AttrRepeat] == AttrTrue, Summary: detail, Reviewer: attrs[AttrReviewer], At: at}
+		Repeat: attrs[AttrRepeat] == AttrTrue, BaseConflict: attrs[AttrBaseConflict] == AttrTrue, Summary: detail,
+		Reviewer: attrs[AttrReviewer], At: at}
 	if s := attrs[AttrVerdict]; s != "" {
 		v.State = Verdict(s)
 	}

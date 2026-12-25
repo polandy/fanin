@@ -328,8 +328,8 @@ func TestLeftForConflict(t *testing.T) {
 		v    model.GateVerdict
 		want bool
 	}{
-		{"CF-7_a_pending_verdict_for_a_conflict", model.GateVerdict{State: model.VerdictPending, Reason: model.ReasonConflict}, true},
-		{"CF-7_a_red_verdict_for_a_conflict", model.GateVerdict{State: model.VerdictRed, Reason: model.ReasonConflict}, false},
+		{"CF-7_a_pending_verdict_for_a_conflict", model.GateVerdict{State: model.VerdictPending, BaseConflict: true}, true},
+		{"CF-7_a_red_verdict_for_a_conflict", model.GateVerdict{State: model.VerdictRed, BaseConflict: true}, false},
 		{"CF-7_a_pending_verdict", model.GateVerdict{State: model.VerdictPending}, false},
 		{"CF-7_a_ready_verdict", model.GateVerdict{State: model.VerdictGreen, Ready: true}, false},
 	} {

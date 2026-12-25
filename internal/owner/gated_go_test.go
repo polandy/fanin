@@ -82,7 +82,8 @@ func TestGatedGoHead(t *testing.T) {
 	t.Run("CF-7_a_go_on_a_PR_that_left_ready_for_go_for_a_conflict_is_refused_with_the_reason", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatedAt(t, askedHead)
-		v := model.GateVerdict{State: model.VerdictPending, PR: 7, Head: askedHead, Reason: model.ReasonConflict}
+		v := model.GateVerdict{State: model.VerdictPending, PR: 7, Head: askedHead, Reason: model.ReasonConflict,
+			BaseConflict: true}
 		detail, attrs, err := v.Record()
 		if err != nil {
 			t.Fatal(err)

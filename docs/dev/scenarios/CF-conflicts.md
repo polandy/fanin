@@ -36,16 +36,18 @@ These scenarios cover a PR that conflicts with main.
 **CF-7**
 - Given: a green PR waits in ready for go (MG-15), and its base moves so that the PR conflicts with it.
 - Then: fanind sees it with the head read it makes of the PR after each merge it did in the project and on each
-  reconcile pass (GH-39). A `CONFLICTING` is read again and the branch is checked for already holding the base (CF-5,
-  CF-6). A confirmed one takes the task out of ready for go and closes the `gated` question in one transaction, then the
-  worker gets one conflict nudge from the fix budget (CF-2, CF-3), or a fresh run gets it. The new head is gated and
-  reviewed as usual and the owner is asked once for that head.
+  reconcile pass (GH-39). A `CONFLICTING` is read again (CF-5; the forge client's PR view cache may answer this read)
+  and the branch is checked for already holding the base (CF-6). A confirmed one takes the task out of ready for go and
+  closes the `gated` question in one transaction, then the worker gets one conflict nudge from the fix budget (CF-2,
+  CF-3), or a fresh run gets it. The new head is gated and reviewed as usual and the owner is asked once for that head.
 - `UNKNOWN`, an unreadable forge and a conflict the second read does not confirm change nothing and are logged; the next
   read decides. A PR that is only behind its base keeps its question and its head.
 - A go recorded before the conflict but not yet acted on merges nothing: `go_ended` names the reason (`the PR conflicts
-  with its base`). A later go is refused with the same reason. Without a free slot for the nudge, also over a restart,
-  the question is closed already and the nudge follows once a slot is free.
+  with its base`). A later go is refused with the same reason until the nudge is sent, then because the task is
+  `running`. Without a free slot for the nudge, also over a restart, the question is closed already and the nudge
+  follows once a slot is free.
 - `fanin why` says that the PR conflicts with its base, while the task gates and while its worker resolves it.
+  A series, reserve or clash red shares the reason `conflict` (EA-3) but is not named so and ends no go.
 - Source: owner task fanin-1630 (a waiting PR conflicted for over an hour, its question still offered `Go`). Test:
   `internal/sched/ready_conflict_test.go`, `internal/owner/gated_go_test.go`, `internal/store/loopfacts_test.go`,
   `internal/api/why_test.go`. Mark: NEW.
