@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -30,6 +31,37 @@ const (
 	timeoutSpared = "worker timeout spared"
 )
 
+// keptReads are the rows the progress check read of st, by name, since its writes count last moved.
+type keptReads struct {
+	mu     sync.Mutex
+	st     *store.Store
+	writes uint64
+	rows   map[string]any
+}
+
+// keptRead returns the rows kept as name, or reads and keeps them. The count is taken before the read, so rows a
+// commit changed meanwhile are read again; a failed read keeps nothing.
+func keptRead[T any](h *harness, name string, read func() (T, error)) (T, error) {
+	k := &h.kept
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if writes := h.st.WriteCount(); k.rows == nil || k.st != h.st || k.writes != writes {
+		k.st, k.writes, k.rows = h.st, writes, map[string]any{}
+	}
+	if rows, ok := k.rows[name].(T); ok {
+		return rows, nil
+	}
+	rows, err := read()
+	if err == nil {
+		k.rows[name] = rows
+	}
+	return rows, err
+}
+
+func (h *harness) keptQuestions(ctx context.Context) ([]model.OwnerQuestion, error) {
+	return keptRead(h, "questions", func() ([]model.OwnerQuestion, error) { return h.st.OpenQuestions(ctx) })
+}
+
 // timerSnap is what the harness saw of the store at a loop wait, to judge the timers that fired since.
 type timerSnap struct {
 	seq       int64
@@ -49,21 +81,21 @@ func (h *harness) snapTimers(ctx context.Context) (timerSnap, error) {
 	if sn.seq, err = h.st.LastEventSeq(ctx); err != nil {
 		return sn, err
 	}
-	tasks, err := h.st.OpenTasks(ctx)
+	tasks, err := keptRead(h, "tasks", func() ([]model.Task, error) { return h.st.OpenTasks(ctx) })
 	if err != nil {
 		return sn, err
 	}
 	for _, t := range tasks {
 		sn.states[t.ID] = t.State
 	}
-	leases, err := h.st.Leases(ctx)
+	leases, err := keptRead(h, "leases", func() ([]store.Lease, error) { return h.st.Leases(ctx) })
 	if err != nil {
 		return sn, err
 	}
 	for _, l := range leases {
 		sn.leases[l.Token] = true
 	}
-	qs, err := h.st.OpenQuestions(ctx)
+	qs, err := h.keptQuestions(ctx)
 	if err != nil {
 		return sn, err
 	}
@@ -238,13 +270,13 @@ func (h *harness) checkProgress(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	questions, err := h.st.OpenQuestions(ctx)
+	questions, err := h.keptQuestions(ctx)
 	if err != nil {
 		return
 	}
 	fixes := map[model.TaskID]bool{}
 	for _, p := range h.s.projects {
-		holds, err := h.st.Holds(ctx, p.Name)
+		holds, err := keptRead(h, "holds of "+p.Name, func() ([]model.Hold, error) { return h.st.Holds(ctx, p.Name) })
 		if err != nil {
 			return
 		}
@@ -283,7 +315,7 @@ func (h *harness) checkPhases(ctx context.Context) {
 		return
 	}
 	h.rawMu.RLock()
-	rows, err := h.st.PhaseRows(ctx)
+	rows, err := keptRead(h, "phases", func() ([]store.PhaseRow, error) { return h.st.PhaseRows(ctx) })
 	h.rawMu.RUnlock()
 	if err != nil {
 		return

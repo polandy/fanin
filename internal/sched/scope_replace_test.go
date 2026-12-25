@@ -23,7 +23,7 @@ func replaceRig(t *testing.T, cfg config.Config, owned []string, edit func(*mode
 		r.reopen()
 	}
 	r.withOwner()
-	r.bw = &fakeBranchWork{rt: r.rt, changed: append(slices.Clone(plainFiles), "CHANGELOG.md", ".github/workflows/ci.yml")}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, changed: append(slices.Clone(plainFiles), "CHANGELOG.md", ".github/workflows/ci.yml")}
 	r.branches = r.bw
 	r.start()
 	b := ownerTask("b1")

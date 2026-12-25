@@ -125,6 +125,7 @@ func (h *harness) restartWith(set func(*fakeRuntime)) {
 // reopen closes the store of a stopped scheduler, opens it again and takes a fresh runtime.
 func (h *harness) reopen() {
 	h.t.Helper()
+	h.closeRaw()
 	if err := h.st.Close(); err != nil {
 		h.t.Fatal(err)
 	}

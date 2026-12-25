@@ -67,7 +67,7 @@ func companionRig(t *testing.T, cfg config.Config, edit func(r *mergeRig, cl *fa
 	t.Helper()
 	r, _ := widenRig(t, cfg, nil)
 	r.withOwner()
-	r.bw = &fakeBranchWork{rt: r.rt, changed: []string{companionFile}}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, changed: []string{companionFile}}
 	r.branches = r.bw
 	cl := &fakeClashes{base: []string{companionFile, companionScope}}
 	r.clashes = cl
@@ -96,14 +96,7 @@ func heldRig(t *testing.T, fail error) (*mergeRig, model.Run, *heldBase) {
 // reading waits until held holds a base read.
 func (r *mergeRig) reading(held *heldBase) {
 	r.t.Helper()
-	r.untilOff(func() bool {
-		select {
-		case <-held.in:
-			return true
-		default:
-			return false
-		}
-	})
+	r.await(held.in)
 }
 
 // checkCompanion checks that a1 took companionFile by rule while b1 kept its scope and gained no after.

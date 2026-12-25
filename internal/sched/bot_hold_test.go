@@ -178,14 +178,7 @@ func botRigInPass(t *testing.T, f *fakeBots) (r *mergeRig, hold string, release 
 		hold, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: botHoldReason, FixTask: "f1"})
 		return err
 	})
-	r.untilOff(func() bool {
-		select {
-		case <-in:
-			return true
-		default:
-			return false
-		}
-	})
+	r.await(in)
 	release = sync.OnceFunc(func() { close(out) })
 	t.Cleanup(release)
 	return r, hold, release

@@ -12,7 +12,9 @@ import (
 
 // bareHarness is a harness with a loop that never waits: only background work can move its driver.
 func bareHarness(t *testing.T) *harness {
-	return &harness{t: t, s: &Scheduler{}, waiting: make(chan struct{})}
+	h := &harness{t: t, s: &Scheduler{}, waiting: make(chan struct{}), ended: make(signal, 1), past: make(chan struct{})}
+	h.s.backgroundEnded = h.ended.post
+	return h
 }
 
 // holdBackground starts counted background work that ends once release is called.
@@ -53,6 +55,57 @@ func TestHarnessWaitsOnASignal(t *testing.T) {
 			if looks != most {
 				t.Errorf("looks = %d after both ended, want %d", looks, most)
 			}
+		})
+	})
+
+	t.Run("WD-8_a_drain_and_a_calm_end_with_the_last_background_work", func(t *testing.T) {
+		for name, wait := range map[string]func(*harness){
+			"drain": (*harness).drain,
+			"calm": func(h *harness) {
+				if !(&idleRig{harness: h}).calm() {
+					t.Error("calm = false with no loop wait, want true")
+				}
+			},
+		} {
+			synctest.Test(t, func(t *testing.T) {
+				h := bareHarness(t)
+				first, second := h.holdBackground(), h.holdBackground()
+				left := int64(-1)
+				go func() {
+					wait(h)
+					left = h.s.background.Load()
+				}()
+				first()
+				synctest.Wait()
+				if left != -1 {
+					t.Errorf("%s ended with %d goroutines left, want it to wait for the last", name, left)
+				}
+				second()
+				synctest.Wait()
+				if left != 0 {
+					t.Errorf("%s left %d goroutines, want it done with 0", name, left)
+				}
+			})
+		}
+	})
+
+	t.Run("WD-8_a_late_answer_comes_once_the_driver_waits_for_background_work", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			h := bareHarness(t)
+			answered := false
+			h.s.goCounted(t.Context(), slog.New(slog.DiscardHandler), func(context.Context) {
+				h.late()
+				answered = true
+			})
+			synctest.Wait()
+			if answered {
+				t.Error("the call answered before the driver waited for it, want it held")
+			}
+			h.movedOn()
+			if !answered {
+				t.Error("movedOn returned before the held call answered")
+			}
+			h.late() // every later call answers at once
 		})
 	})
 

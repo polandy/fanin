@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -211,8 +210,7 @@ func (r *idleRig) calm() bool {
 		select {
 		case <-r.waiting:
 			return false
-		default:
-			runtime.Gosched()
+		case <-r.ended:
 		}
 	}
 	return true

@@ -73,16 +73,6 @@ type movingBase struct {
 // heldRead is a compare that closes in when it starts and answers once out is closed or its ctx ends.
 type heldRead struct{ in, out chan struct{} }
 
-// started reports whether the held compare is in flight.
-func (h heldRead) started() bool {
-	select {
-	case <-h.in:
-		return true
-	default:
-		return false
-	}
-}
-
 // hold makes the next compare of head wait.
 func (b *movingBase) hold(head string) heldRead {
 	h := heldRead{in: make(chan struct{}), out: make(chan struct{})}
@@ -722,7 +712,7 @@ func TestGoCheckOvertakenOrCutOff(t *testing.T) {
 		check := g.base.hold("w1")
 		g.f.answer(headed(greenPR(), "w1"))
 		g.advance(ReconcileEvery)
-		g.untilOff(check.started)
+		g.await(check.in)
 		g.stop()
 		g.reopen()
 		g.withOwner()
@@ -746,7 +736,7 @@ func TestGoCheckOvertakenOrCutOff(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		g.untilOff(check.started)
+		g.await(check.in)
 		g.onLoop(func(ctx context.Context) {
 			g.s.d.BaseSync = nil
 			if err := g.s.gateTurn(ctx, g.alpha(), run, prNumber); err != nil {

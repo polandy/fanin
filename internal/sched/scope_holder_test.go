@@ -24,7 +24,7 @@ func holderRig(t *testing.T, running bool) (*mergeRig, model.Run) {
 	t.Helper()
 	r, _ := widenRig(t, widenConfig(), nil)
 	r.withOwner()
-	r.bw = &fakeBranchWork{rt: r.rt, changed: slices.Clone(plainFiles)}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, changed: slices.Clone(plainFiles)}
 	r.branches = r.bw
 	r.start()
 	b := ownerTask("b1")

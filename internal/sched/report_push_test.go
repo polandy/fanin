@@ -43,7 +43,7 @@ func unpushedRig(t *testing.T, first forge.PR) (*mergeRig, *fakeBranchWork) {
 	cfg := mergeConfig()
 	cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
 	r := prRig(t, cfg, headed(first, headOld))
-	r.bw = &fakeBranchWork{rt: r.rt, remote: headOld}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, remote: headOld}
 	r.branches = r.bw
 	r.withOwner()
 	return r, r.bw
@@ -269,14 +269,7 @@ func TestReportWithUnpushedCommits(t *testing.T) {
 			r.start()
 			run := r.startPR("a1", "")
 			r.report(run, donePR)
-			r.untilOff(func() bool {
-				select {
-				case <-in:
-					return true
-				default:
-					return false
-				}
-			})
+			r.await(in)
 			r.tx(func(ctx context.Context, tx *store.Tx) error {
 				return tx.SetTaskState(ctx, "a1", model.TaskCanceled, "")
 			})

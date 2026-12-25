@@ -61,14 +61,7 @@ func (f heldScopes) PostScope(ctx context.Context, p config.Project, pr int, hea
 // the step go on.
 func (r *mergeRig) pushDuring(hold *stepHold, head forge.PR) {
 	r.t.Helper()
-	r.untilOff(func() bool {
-		select {
-		case <-hold.entered:
-			return true
-		default:
-			return false
-		}
-	})
+	r.await(hold.entered)
 	r.f.answer(head)
 	r.headSeen(projAlpha, headBranch)
 	r.untilOff(func() bool { return r.f.prReads() > 0 && r.s.background.Load() == 1 })

@@ -45,6 +45,8 @@ type fakeBranchWork struct {
 	pushed     bool
 	salvageErr error
 	salvages   []savedWork
+	// recorded is posted once Salvage recorded its call, which a held one never shows the loop.
+	recorded signal
 	// begin, when set, keeps Salvage from recording its call until it is closed; hold keeps it from answering.
 	begin, hold chan struct{}
 	// atSalvage, when set, runs inside Salvage once its call is recorded.
@@ -109,6 +111,7 @@ func (f *fakeBranchWork) Salvage(ctx context.Context, _ config.Project, tree, br
 	f.salvages = append(f.salvages, savedWork{tree: tree, branch: branch, message: message, stopped: stopped})
 	hold, at := f.hold, f.atSalvage
 	f.mu.Unlock()
+	f.recorded.post()
 	if at != nil {
 		at(ctx, branch)
 	}

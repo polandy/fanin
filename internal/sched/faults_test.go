@@ -3,7 +3,6 @@ package sched
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -47,7 +46,7 @@ func (h *harness) sqlOnLoop(stmt string) {
 }
 
 func (h *harness) exec(ctx context.Context, stmt string) error {
-	db, err := sql.Open("sqlite", "file:"+h.path+"?_pragma=busy_timeout(5000)")
+	db, err := h.rawDB()
 	if err != nil {
 		return err
 	}
@@ -66,7 +65,35 @@ func (h *harness) exec(ctx context.Context, stmt string) error {
 	if err == nil {
 		err = h.touched(ctx)
 	}
-	return errors.Join(err, db.Close())
+	return err
+}
+
+// rawDB is the one connection exec runs its statements on, beside the store's; closeRaw ends it.
+func (h *harness) rawDB() (*sql.DB, error) {
+	h.dbMu.Lock()
+	defer h.dbMu.Unlock()
+	if h.db == nil {
+		db, err := sql.Open("sqlite", "file:"+h.path+"?_pragma=busy_timeout(5000)")
+		if err != nil {
+			return nil, err
+		}
+		db.SetMaxOpenConns(1)
+		h.db = db
+	}
+	return h.db, nil
+}
+
+func (h *harness) closeRaw() {
+	h.t.Helper()
+	h.dbMu.Lock()
+	defer h.dbMu.Unlock()
+	if h.db == nil {
+		return
+	}
+	if err := h.db.Close(); err != nil {
+		h.t.Error(err)
+	}
+	h.db = nil
 }
 
 // touched counts a store write that changes and signals nothing, so the loop keeps no task read from before it: the

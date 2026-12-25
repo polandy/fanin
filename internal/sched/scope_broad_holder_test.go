@@ -33,7 +33,7 @@ func broadHolderRig(t *testing.T, hold func(*model.Task)) (*mergeRig, model.Run)
 	t.Helper()
 	r, _ := widenRig(t, widenConfig(), nil)
 	r.withOwner()
-	r.bw = &fakeBranchWork{rt: r.rt, changed: slices.Clone(broadFiles)}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, changed: slices.Clone(broadFiles)}
 	r.branches = r.bw
 	r.start()
 	z := ownerTask("z1")
@@ -186,7 +186,7 @@ func globRigOn(t *testing.T, cfg config.Config, held []string, branch string, ed
 	t.Helper()
 	r, _ := widenRig(t, cfg, nil)
 	r.withOwner()
-	r.bw = &fakeBranchWork{rt: r.rt, changed: []string{globFile}}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, changed: []string{globFile}}
 	work := &diffBranchWork{baseBranchWork: &baseBranchWork{fakeBranchWork: r.bw}}
 	r.branches = work
 	r.clashes = &fakeClashes{base: []string{globFile, companionScope}}

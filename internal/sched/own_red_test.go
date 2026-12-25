@@ -272,14 +272,7 @@ func TestOwnRedUnreadable(t *testing.T) {
 
 // awaitRead drives the loop until a held ChecksOn was entered.
 func (r *mergeRig) awaitRead(f *baseCheckLog) {
-	r.untilOff(func() bool {
-		select {
-		case <-f.entered:
-			return true
-		default:
-			return false
-		}
-	})
+	r.await(f.entered)
 }
 
 // release lets a held ChecksOn answer; a second call does nothing.
