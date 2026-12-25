@@ -51,7 +51,7 @@ func TestBranchesHold(t *testing.T) {
 		fixes := &fakeCIFixes{started: make(chan struct{}, 1), release: make(chan struct{})}
 		r, _ := setup(t, fixes, model.HoldScopeBranches)
 		r.clk.Advance(CIHoldRecheck)
-		<-fixes.started
+		r.await(fixes.started)
 		r.advance(CIHoldRecheck)
 		r.until(func() bool { return r.timers("f1")[TimerCIHold].Equal(r.clk.Now().Add(CIHoldRecheck)) })
 		r.quiet()
