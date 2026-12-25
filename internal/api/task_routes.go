@@ -218,13 +218,13 @@ func writeTaskError(s *Server, w http.ResponseWriter, r *http.Request, err error
 
 // intakeRequest is the intake form of a task request body, with the thin-task check on (SCENARIOS IN-14).
 func intakeRequest(req wire.TaskRequest) (intake.TaskRequest, error) {
-	after, verified, err := model.SplitAfter(req.After)
+	after, verified, started, err := model.SplitAfter(req.After)
 	if err != nil {
 		return intake.TaskRequest{}, err
 	}
 	return intake.TaskRequest{
 		ID: model.TaskID(req.ID), Project: req.Project, Task: req.Task, Analyze: req.Analyze, Plan: req.Plan,
-		Model: req.Model, Worker: req.Worker, After: after, AfterVerified: verified, AllowedPaths: req.AllowedPaths,
+		Model: req.Model, Worker: req.Worker, After: after, AfterVerified: verified, AfterStarted: started, AllowedPaths: req.AllowedPaths,
 		Lane:   req.Lane,
 		Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
 		Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
@@ -241,12 +241,12 @@ func editRequest(req wire.EditTaskRequest) (intake.EditRequest, error) {
 		out.Priority = &p
 	}
 	if req.After != nil {
-		after, verified, err := model.SplitAfter(*req.After)
+		after, verified, started, err := model.SplitAfter(*req.After)
 		if err != nil {
 			return out, err
 		}
 		after = nonNilIDs(after)
-		out.After, out.AfterVerified = &after, verified
+		out.After, out.AfterVerified, out.AfterStarted = &after, verified, started
 	}
 	return out, nil
 }

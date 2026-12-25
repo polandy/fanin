@@ -34,7 +34,7 @@ func runTaskEdit(ctx context.Context, g Globals, out cli.Output, args []string) 
 	mdl := fs.String("model", "", "the new worker model")
 	priority := fs.String("priority", "", "high, normal or low")
 	var after listFlag
-	fs.Var(&after, "after", `task that must be done first (repeatable); --after "" drops every wait`)
+	fs.Var(&after, "after", `task that must be done first, or only started with ID@started (repeatable); --after "" drops every wait`)
 	if err := parseTaskFlags(fs, args[1:]); err != nil {
 		return err
 	}

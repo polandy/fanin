@@ -177,7 +177,8 @@ overlap. The rank reads only the loop's cache of each active PR's changed files 
 forge seam behind `PRs` lists them) posts them back, requested at most once per `OverlapRefresh` (1 min) per PR and
 never awaited. An entry that is missing, older than `OverlapFresh` (5 min) or failed ranks as without the rule; a
 failed read logs a warning once. A task's `after` waits bind whatever its priority, since only ready tasks
-are ranked. It skips a task that a picker holds and a task
+are ranked. An `ID@started` wait (CH-95) is met by the `run_started` transaction of `ID`, so the waiting task is ready in
+the next step; the level gives it no priority. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also lets an expedited fix-lane task
 (`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
 `hold_passed` once per task. Its merge passes a ci hold too (`merge_admitted`, MG-19); a merge or stop hold still holds it ([the rule](sched-merge.md)). A replacement of an expedited task inherits its `task_expedited` event in the supersede write, so it passes the ci hold too, through any chain of replacements (OA-103).
