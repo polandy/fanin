@@ -304,8 +304,9 @@ func TestLD16TheDaemonWiresTheHostChecks(t *testing.T) {
 			sd.HostCheck != nil, sd.HostChanged != nil)
 	}
 	r.set(model.HostUp)
-	healthDeps(l.st, log, d).Loaded(t.Context(), loadHost, reading(idle), true)
-	if os, arch := sd.HostPlatform(loadHost); os != "darwin" || arch != "arm64" {
+	probe := reading(idle)
+	healthDeps(l.st, log, d).Loaded(t.Context(), loadHost, probe, true)
+	if os, arch := sd.HostPlatform(loadHost); os != probe.OS || arch != probe.Arch {
 		t.Errorf("platform of %s = %q/%q, want that of the probe", loadHost, os, arch)
 	}
 	select {
