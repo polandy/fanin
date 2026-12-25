@@ -135,6 +135,10 @@ type gateHost interface {
 	scopeBlocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 		res model.Result) (bool, error)
 	rateHeld(ctx context.Context, p config.Project, run model.Run, kind string) (bool, error)
+	// startRateHold holds the account's forge calls until reset plus the margin.
+	startRateHold(ctx context.Context, p config.Project, run model.Run, reset time.Time) error
+	// rateHoldEnd is when the account's hold lifts; zero without one.
+	rateHoldEnd(p config.Project) time.Time
 	ready(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
 	rearm(ctx context.Context, t store.Timer, due time.Time,
 		extra func(context.Context, *store.Tx) error) error
@@ -193,7 +197,7 @@ type gateHost interface {
 func newGateControl(d *Deps, host gateHost) GateControl {
 	return GateControl{d: d, host: host, headReads: map[model.TaskID]int{}, expected: map[model.TaskID]expectedHead{}, filesReads: map[model.TaskID]int{},
 		reviewed: map[model.TaskID]string{}, reviewFails: map[model.TaskID]reviewFails{},
-		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}},
+		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}, until: map[model.TaskID]time.Time{}, again: map[model.TaskID]bool{}},
 		reviewDrain: map[model.TaskID]string{}, ciReading: map[string]bool{},
 		ciUnread: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, covers: map[model.TaskID]goCover{}}
 }
@@ -207,4 +211,10 @@ func (s *GateControl) logFor(project string, task model.TaskID, run model.RunID)
 func (s *GateControl) reviewFailsOf(id model.TaskID) reviewFails { return s.reviewFails[id] }
 
 // freshHeld says a queued task is held from a worker while its fresh review runs (SCENARIOS OC-64).
-func (s *GateControl) freshHeld(id model.TaskID) bool { return s.fresh.hold[id] }
+func (s *GateControl) freshHeld(id model.TaskID) bool {
+	if end, ok := s.fresh.until[id]; ok && !s.d.Clock.Now().Before(end) {
+		delete(s.fresh.until, id)
+		delete(s.fresh.hold, id)
+	}
+	return s.fresh.hold[id]
+}

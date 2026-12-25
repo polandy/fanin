@@ -35,6 +35,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `review_blockers.go` | The blocker ledger of review rounds and its policy | `review_blockers_test.go` |
 | `review_nudge.go` | Skips repeated review nudges and waits for a ruling arbiter | - |
 | `review_record.go` | Appends review results, findings and blocker rounds in a transaction | - |
+| `review_hold.go` | Keeps a review run, a fresh one included, that met the forge rate hold from starting or counting as failed | `review_hold_test.go` |
 | `shape_pr.go` | Ends or gates a running PR task by its reported result | `shape_pr_test.go` |
 | `shape_pr_read.go` | Hands the gate the head already read and counts nudges | `loopfacts_test.go` |
 | `shape_pr_red.go` | Answers a red gate with a review, fix, conflict or verify nudge | - |
