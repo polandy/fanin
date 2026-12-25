@@ -125,3 +125,13 @@ func TestSweepWorktreeDir(t *testing.T) {
 		}
 	})
 }
+
+// mkTree makes the directory name in dir and returns its path.
+func mkTree(t *testing.T, dir, name string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.Mkdir(path, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
