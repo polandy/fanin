@@ -28,6 +28,10 @@ func TestAwaitsOwnerKinds(t *testing.T) {
 	}
 	ready := verdict(GateVerdict{State: VerdictGreen, Ready: true, Head: head, Summary: "ready"})
 	guard := verdict(GateVerdict{State: VerdictRed, Reason: ReasonGuardedPath, Head: head, Summary: "guard"})
+	green := verdict(GateVerdict{State: VerdictGreen, Head: head, Summary: "green"})
+	given := Event{Seq: 2, Type: EventOwnerGo}
+	regated := ready
+	regated.Seq = 3
 	for _, c := range []struct {
 		name string
 		in   OwnerWait
@@ -40,9 +44,17 @@ func TestAwaitsOwnerKinds(t *testing.T) {
 		{name: "paused_on_a_hold", in: OwnerWait{State: TaskPaused, Unpark: UnparkHold}},
 		{name: "gating_with_an_open_go_question_for_its_head",
 			in: OwnerWait{State: TaskGating, Verdict: ready, GoAsked: true, GoHead: head}, want: true},
-		{name: "gating_with_a_go_question_for_an_older_head",
-			in: OwnerWait{State: TaskGating, Verdict: ready, GoAsked: true, GoHead: older}},
-		{name: "gating_ready_before_its_go_question", in: OwnerWait{State: TaskGating, Verdict: ready}},
+		{name: "gating_ready_with_a_go_question_for_an_older_head",
+			in: OwnerWait{State: TaskGating, Verdict: ready, GoAsked: true, GoHead: older}, want: true},
+		{name: "gating_ready_for_go_without_a_question", in: OwnerWait{State: TaskGating, Verdict: ready}, want: true},
+		{name: "gating_ready_after_its_go", in: OwnerWait{State: TaskGating, Verdict: ready, Go: given}},
+		{name: "gating_ready_again_after_a_go_for_an_older_verdict",
+			in: OwnerWait{State: TaskGating, Verdict: regated, Go: given}, want: true},
+		{name: "gating_stuck_green_with_a_go_question_for_its_head",
+			in: OwnerWait{State: TaskGating, Verdict: green, GoAsked: true, GoHead: head}, want: true},
+		{name: "gating_stuck_green_with_a_go_question_for_an_older_head",
+			in: OwnerWait{State: TaskGating, Verdict: green, GoAsked: true, GoHead: older}},
+		{name: "gating_green_that_merges_on_its_own", in: OwnerWait{State: TaskGating, Verdict: green}},
 		{name: "gating_at_the_guard_check", in: OwnerWait{State: TaskGating, Verdict: guard}, want: true},
 		{name: "gating_while_ci_runs", in: OwnerWait{State: TaskGating,
 			Verdict: verdict(GateVerdict{State: VerdictPending, Head: head, Summary: "checks pending"})}},

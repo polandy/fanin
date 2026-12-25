@@ -237,3 +237,88 @@ func stopCause(retryable bool) model.StopCause {
 	}
 	return model.StopOther
 }
+
+// readyForGo seeds a1's green verdict that waits for the go, as the gate records it, and no gated question.
+func readyForGo(ctx context.Context, tx *store.Tx) error {
+	detail, attrs, err := model.GateVerdict{State: model.VerdictGreen, Ready: true, PR: 159, Head: "h1",
+		Summary: "ready for go"}.Record()
+	if err != nil {
+		return err
+	}
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1",
+		Detail: detail, Attrs: attrs})
+	return err
+}
+
+// see SCENARIOS CH-106, CH-107: the snapshot frees the lane of a gating holder that waits for the go, by the
+// scheduler's rule; a merge hold or a given go keeps it.
+func TestSnapshotLaneOfGoWaitingHolder(t *testing.T) {
+	const busy = "waits on a1: lane ui busy"
+	for _, tc := range []struct {
+		name string
+		seed func(context.Context, *store.Tx) error
+		want string
+	}{
+		{name: "CH-107_a_pr_ready_for_go_frees_its_lane"},
+		{name: "CH-106_a_pr_behind_a_merge_hold_keeps_its_lane", want: busy,
+			seed: func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldMerge, Reason: "merge broke"})
+				return err
+			}},
+		{name: "CH-106_a_pr_whose_go_was_given_keeps_its_lane", want: busy,
+			seed: func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1",
+					Attrs: model.Attrs{model.AttrHead: "h1"}})
+				return err
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = lanesInfo })
+			seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, Lane: "ui"},
+				model.Task{ID: "a2", Lane: "ui", AllowedPaths: []string{"docs/"}})
+			e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+				if err := readyForGo(ctx, tx); err != nil || tc.seed == nil {
+					return err
+				}
+				return tc.seed(ctx, tx)
+			})
+			got := ""
+			if w := waitingOf(t, snapshot(t, e), "a2"); w != nil {
+				got = w.Text
+			}
+			if got != tc.want {
+				t.Errorf("a2 waiting = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS CH-107, CH-108: with disjoint and optimistic the snapshot frees the place of a holder that waits on
+// the owner and names its reservation.
+func TestSnapshotPlaceOfOwnerWaitingHolder(t *testing.T) {
+	src := []string{"src/**"}
+	for _, mode := range []string{wire.SerialParallelOptimistic, "disjoint"} {
+		t.Run("CH-107_CH-108_"+mode, func(t *testing.T) {
+			e := newEnvConfig(t, func(c *Config) {
+				c.ProjectInfo = func(project string) (wire.ProjectInfo, error) {
+					info, err := serialInfo(true)(project)
+					if project == projAlpha {
+						info.SerialParallel, info.MaxParallel = mode, 1
+					}
+					return info, err
+				}
+			})
+			seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, AllowedPaths: src},
+				model.Task{ID: "a2", AllowedPaths: []string{"web/"}}, model.Task{ID: "a3", AllowedPaths: []string{"src/a.vue"}})
+			e.tx(t, readyForGo)
+			snap := snapshot(t, e)
+			if w := waitingOf(t, snap, "a2"); w != nil {
+				t.Errorf("a2 waiting = %+v, want none: a1 waits for the go", w)
+			}
+			want := model.ReservedBy("a1", "src/**")
+			if w := waitingOf(t, snap, "a3"); w == nil || w.Text != want {
+				t.Errorf("a3 waiting = %+v, want text %q", w, want)
+			}
+		})
+	}
+}

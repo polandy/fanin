@@ -242,4 +242,38 @@ func TestOwnerWaitGoInTakenLane(t *testing.T) {
 			}
 		}
 	})
+	t.Run("CH-107_CH-108_CH-110_an_ordinary_pr_ready_for_go_frees_its_lane_and_merges_on_the_go", func(t *testing.T) {
+		cfg := mergeConfig()
+		p := &cfg.Projects[0]
+		p.MaxParallel, p.MaxActivePRs, p.MaxParkedPRs, p.Serial = 2, 2, 2, true
+		p.SerialParallel, p.Merge.Policy = config.SerialParallelLanes, config.MergePolicyGo
+		p.Lanes = []config.Lane{{Name: laneWeb, Paths: []string{webPaths}}, {Name: laneCore}}
+		r := prRig(t, cfg)
+		r.f.files = []string{codeFile}
+		r.gates = &fakeGates{forge: r.f, kind: forge.KindGitHub}
+		r.withOwner()
+		r.start()
+		r.readyPR()
+		r.noMerge()
+		if qs := r.gatedQuestions(); len(qs) != 0 {
+			t.Fatalf("gated questions = %+v, want none on the ordinary go path", qs)
+		}
+		r.addTask(laneScoped("a2", laneCore, "docs/**"))
+		r.mustStart("a2")
+		r.addTask(laneScoped("a3", laneCore, "internal/x/**"))
+		if got, want := r.queueText("a3"), model.ReservedBy("a1", codeFile); got != want {
+			t.Errorf("a3 waiting = %q, want %q", got, want)
+		}
+		r.assertQueued("a3")
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.task("a2").State; got != model.TaskRunning {
+			t.Errorf("a2 = %s, want it still running in the lane", got)
+		}
+		for _, kind := range model.AllInvariantKinds {
+			if evs := r.invariantEvents("a1", kind); len(evs) != 0 {
+				t.Errorf("a1 invariant events %s = %+v, want none", kind, evs)
+			}
+		}
+	})
 }
