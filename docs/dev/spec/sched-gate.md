@@ -227,7 +227,8 @@ wait runs it again.
 
 The owed merge lives only as long as its go: whatever ends the go, carries it to another head or gates a head it was not
 given for drops the merge too, and the gate reads decide again. Under `merge.policy: go` a resumed merge with no go head
-merges nothing; its PR is gated again (a PR the forge already shows merged still ends through the merge path).
+merges nothing; its PR is gated again (a PR the forge already shows merged still ends through the merge path). The owed merge starts with the project config
+in force then, not the one it began with, so a reload during the wait applies to it.
 
 ## PR head trigger (GH-39 to GH-43)
 

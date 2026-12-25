@@ -169,6 +169,7 @@ func (s *GateControl) lastSeq(ctx context.Context, id model.TaskID, typ model.Ev
 // reads the gate.
 func (s *Scheduler) gateOwed(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	if j, ok := s.resumeOwed[run.TaskID]; ok {
+		j.p = p // the config may have been reloaded during the wait
 		return s.beginMerge(ctx, j)
 	}
 	if s.scopeOwed[run.TaskID] {
