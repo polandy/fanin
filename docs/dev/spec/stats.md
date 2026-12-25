@@ -143,6 +143,12 @@ the capacity events that are still in the log. The facts version is 5 (held span
 arrived with 4, tokens by model, fix rounds and the merged diff size with 5), so databases before this are rebuilt
 once.
 
+Which runs count (SF-85): every run with a held span or a lifetime, on the host it is stored with. A run stored without
+a host counts on `local`, the host of the runs the scheduler starts or hands over, in `slot_utilisation`,
+`peak_workers` and the busy-slot metric; the slots of `local` are that host's `max_parallel`. An imported run of a
+remote project is stored without a host as well and counts on `local` too. `FactsVersion` 10 makes the first start
+rebuild the slot hours.
+
 ## Slot waits, task times and held slots
 
 Scenarios SF-29 to SF-34. The derivation follows each task's state through its events (`stats/timeline.go`):
