@@ -224,6 +224,7 @@ func TestRenumberFactsAtHeadCH104(t *testing.T) {
 		Host: config.HostLocal}
 	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
 	added := []forge.FilePatch{{Path: adrNew, Added: true}}
+	moved := []forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true}}
 	hasCommit := []string{gitBin, "-C", p.Path, gitCatFile, "-e", headSHA + "^{commit}"}
 	fetch := []string{gitBin, "-C", p.Path, gitFetch, hgQuiet, "--no-tags", "--no-write-fetch-head", mirrorRemote,
 		headSHA}
@@ -236,22 +237,24 @@ func TestRenumberFactsAtHeadCH104(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name    string
+		patches []forge.FilePatch
 		calls   []call
 		rest    []string
 		wantErr bool
 	}{
-		{"CH-102_the_old_file_is_not_in_the_head_tree", []call{{hasCommit, testutil.Reply{}}, {lsTree, testutil.Reply{}}},
+		{"CH-102_the_old_file_is_not_in_the_head_tree", moved, []call{{hasCommit, testutil.Reply{}}, {lsTree, testutil.Reply{}}},
 			nil, false},
-		// The base ref lacks the old file in both; it is never read, the head tree still has it.
-		{"CH-104_B_main_deleted_the_old_file_after_the_branch_point",
+		// The diff neither deletes nor renames the old file: it is not gone and no tree is read.
+		{"CH-104_B_main_deleted_the_old_file_after_the_branch_point", added, nil, []string{adrNew}, false},
+		{"CH-104_B_a_stale_base_ref_lacks_the_old_file", added, nil, []string{adrNew}, false},
+		{"CH-104_B_an_old_file_that_never_existed", added, nil, []string{adrNew}, false},
+		{"CH-104_B_the_judged_head_still_has_the_old_file", moved,
 			[]call{{hasCommit, testutil.Reply{}}, {lsTree, inTree}}, []string{adrNew}, false},
-		{"CH-104_B_a_stale_base_ref_lacks_the_old_file", []call{{hasCommit, testutil.Reply{}}, {lsTree, inTree}},
-			[]string{adrNew}, false},
-		{"CH-102_a_head_missing_here_is_fetched_from_origin",
+		{"CH-102_a_head_missing_here_is_fetched_from_origin", moved,
 			[]call{{hasCommit, missing}, {fetch, testutil.Reply{}}, {lsTree, testutil.Reply{}}}, nil, false},
-		{"CH-105_a_head_origin_cannot_give_fails_closed",
+		{"CH-105_a_head_origin_cannot_give_fails_closed", moved,
 			[]call{{hasCommit, missing}, {fetch, testutil.Reply{ExitCode: 128, Stderr: "fatal: remote error"}}}, nil, true},
-		{"CH-105_an_unreadable_head_tree_fails_closed",
+		{"CH-105_an_unreadable_head_tree_fails_closed", moved,
 			[]call{{hasCommit, testutil.Reply{}}, {lsTree, testutil.Reply{ExitCode: 128, Stderr: notARepo}}}, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -268,7 +271,7 @@ func TestRenumberFactsAtHeadCH104(t *testing.T) {
 			if err != nil {
 				t.Fatalf("renumberFacts = %v", err)
 			}
-			rest, _, err := scope.Resolve(facts, []string{adrNew}, added)
+			rest, _, err := scope.Resolve(facts, []string{adrNew}, tc.patches)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("Resolve = %v, want error %v", err, tc.wantErr)
 			}

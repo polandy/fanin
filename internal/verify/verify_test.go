@@ -701,6 +701,8 @@ var (
 	addedADR   = "diff --git a/" + adrNew + " b/" + adrNew + "\nnew file mode 100644\nindex 0..1\n--- /dev/null\n+++ b/" +
 		adrNew + "\n@@ -0,0 +1 @@\n+# 0028\n"
 	errClosed = errors.New("store closed")
+	// addedAndDeleted lists the renumber as an added and a deleted file, too different for a git rename.
+	addedAndDeleted = testutil.Reply{Stdout: "A\x00" + adrNew + "\x00D\x00" + adrOld + "\x00"}
 )
 
 // fakeReservations holds the numbers of every task, or fails with err.
@@ -745,8 +747,8 @@ func TestVerifyScopeRenumberedCH102(t *testing.T) {
 			t.Fatalf("Run = %+v, %v, want pass", got, err)
 		}
 	})
-	t.Run("CH-102_a_file_new_on_the_branch_and_renumbered_passes", func(t *testing.T) {
-		r := renumberRunner(t, testutil.Reply{Stdout: "A\x00" + adrNew + "\x00"})
+	t.Run("CH-102_added_while_the_branch_deletes_the_old_file_passes", func(t *testing.T) {
+		r := renumberRunner(t, addedAndDeleted)
 		r.Expect(headLookup, testutil.Reply{})
 		r.Expect(sh("make lint"), testutil.Reply{})
 		got, err := reserveService(t, r, fakeReservations{held: map[string][]int{adrSeries: {28}}}).Run(
@@ -780,18 +782,25 @@ func TestVerifyScopeRenumberedCH102(t *testing.T) {
 // see SCENARIOS CH-104
 func TestVerifyScopeRenumberedCH104(t *testing.T) {
 	held := fakeReservations{held: map[string][]int{adrSeries: {28}}}
-	// The base ref lacks the old file in both; the head tree, which alone is read, still has it.
+	// Without a deletion or a rename in the diff the old file is not gone, whatever the base ref or the head tree holds.
 	for _, name := range []string{"CH-104_B_main_deleted_the_old_file_after_the_branch_point",
-		"CH-104_B_a_stale_base_ref_lacks_the_old_file"} {
+		"CH-104_B_a_stale_base_ref_lacks_the_old_file", "CH-104_B_an_old_file_that_never_existed"} {
 		t.Run(name, func(t *testing.T) {
 			r := renumberRunner(t, testutil.Reply{Stdout: "A\x00" + adrNew + "\x00"})
-			r.Expect(headLookup, testutil.Reply{Stdout: adrOld + "\x00"})
 			got, err := reserveService(t, r, held).Run(context.Background(), "r1", testToken)
 			if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Log, adrNew) {
 				t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, adrNew)
 			}
 		})
 	}
+	t.Run("CH-104_B_the_head_tree_still_has_the_old_file", func(t *testing.T) {
+		r := renumberRunner(t, addedAndDeleted)
+		r.Expect(headLookup, testutil.Reply{Stdout: adrOld + "\x00"})
+		got, err := reserveService(t, r, held).Run(context.Background(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Log, adrNew) {
+			t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, adrNew)
+		}
+	})
 	t.Run("CH-104_A_a_rename_with_another_slug", func(t *testing.T) {
 		const other = "docs/dev/adr/0028-y.md"
 		r := testutil.NewRecordingRunner(t)
@@ -835,7 +844,7 @@ func TestVerifyScopeRenumberedCH105(t *testing.T) {
 		}
 	})
 	t.Run("CH-105_an_unreadable_head_tree_fails_closed", func(t *testing.T) {
-		r := renumberRunner(t, testutil.Reply{Stdout: "A\x00" + adrNew + "\x00"})
+		r := renumberRunner(t, addedAndDeleted)
 		r.Expect(headLookup, testutil.Reply{Stderr: "fatal: bad revision", ExitCode: 128})
 		if got, err := reserveService(t, r, held).Run(ctx, "r1", testToken); err == nil {
 			t.Fatalf("Run = %+v, want an error", got)

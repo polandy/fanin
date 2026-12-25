@@ -16,6 +16,7 @@ import (
 const (
 	adrSeries = `adr/(\d{4})-`
 	migSeries = `migrations/(\d{4})_`
+	adrOlder  = "docs/dev/adr/0026-x.md"
 	adrOld    = "docs/dev/adr/0027-x.md"
 	adrNew    = "docs/dev/adr/0028-x.md"
 	adrNext   = "docs/dev/adr/0029-x.md"
@@ -47,6 +48,16 @@ func atHead(f *scope.Facts, paths ...string) {
 	f.AtHead = func(p string) (bool, error) { return slices.Contains(paths, p), nil }
 }
 
+// inSeries replaces the series of f by the one with pattern, in which the task holds held.
+func inSeries(f *scope.Facts, pattern string, held ...int) {
+	series, err := clash.ParseSeries([]string{pattern})
+	if err != nil {
+		panic(err)
+	}
+	f.Series = series
+	f.Reserved = func() (map[string][]int, error) { return map[string][]int{pattern: held}, nil }
+}
+
 // see SCENARIOS CH-102
 func TestResolveRenumberedCH102(t *testing.T) {
 	rule := scope.RenumberedRule(adrSeries, "0028")
@@ -55,7 +66,6 @@ func TestResolveRenumberedCH102(t *testing.T) {
 		patches []forge.FilePatch
 	}{
 		{"CH-102_git_rename_of_the_allowed_file", []forge.FilePatch{{Path: adrNew, From: adrOld}}},
-		{"CH-102_file_new_on_the_branch_shows_as_added", []forge.FilePatch{{Path: adrNew, Added: true}}},
 		{"CH-102_added_while_the_diff_deletes_the_old_file", []forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true}}},
 	}
 	for _, tt := range tests {
@@ -110,7 +120,7 @@ func TestResolveRenumberedCH103(t *testing.T) {
 		{"CH-103_no_number_reserved", nil, forge.FilePatch{Path: adrNew, Added: true}},
 		{"CH-103_added_file_of_another_name", []int{28}, forge.FilePatch{Path: adrOther, Added: true}},
 		{"CH-103_rename_of_a_file_outside_the_scope", []int{28},
-			forge.FilePatch{Path: adrNew, From: "docs/dev/adr/0026-x.md"}},
+			forge.FilePatch{Path: adrNew, From: adrOlder}},
 		{"CH-103_a_modified_file_is_judged_as_today", []int{28}, forge.FilePatch{Path: adrNew, Patch: "@@ -1 +1 @@\n"}},
 	}
 	for _, tt := range tests {
@@ -170,14 +180,40 @@ var strictCases = []renumberCase{
 		[]string{"docs/notes/0028-x.md"}, []forge.FilePatch{{Path: "docs/notes/0028-x.md", From: "docs/notes/0027-x.md"}}},
 	{"CH-104_A_into_a_series_from_outside_it", func(f *scope.Facts) { f.Allowed = []string{"docs/notes/x.md"} },
 		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, From: "docs/notes/x.md"}}},
+	{"CH-104_A_the_number_is_in_a_directory_name",
+		func(f *scope.Facts) { f.Allowed = []string{"m/migrations/0027_x/up.sql"} }, []string{"m/migrations/0028_x/up.sql"},
+		[]forge.FilePatch{{Path: "m/migrations/0028_x/up.sql", From: "m/migrations/0027_x/up.sql"}}},
+	{"CH-104_A_the_old_file_is_allowed_by_a_glob_only",
+		func(f *scope.Facts) { f.Allowed = []string{"docs/dev/adr/0027-*.md"} }, []string{adrNew},
+		[]forge.FilePatch{{Path: adrNew, From: adrOld}}},
+	{"CH-104_A_the_old_number_is_not_digits_only", func(f *scope.Facts) {
+		f.Allowed = []string{"docs/dev/adr/a027-x.md"}
+		inSeries(f, `adr/(\w{4})-`, 28)
+	}, []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: "docs/dev/adr/a027-x.md"}}},
+	{"CH-104_A_the_series_takes_a_part_of_the_number", func(f *scope.Facts) { inSeries(f, `adr/(\d{2})`, 1) },
+		[]string{"docs/dev/adr/0127-x.md"}, []forge.FilePatch{{Path: "docs/dev/adr/0127-x.md", From: adrOld}}},
+	{"CH-104_A_the_number_loses_its_zeros", func(f *scope.Facts) { inSeries(f, `adr/(\d+)-`, 28) },
+		[]string{"docs/dev/adr/28-x.md"}, []forge.FilePatch{{Path: "docs/dev/adr/28-x.md", From: adrOld}}},
+	{"CH-104_A_the_old_file_has_no_number", func(f *scope.Facts) {
+		f.Allowed = []string{"docs/dev/adr/x.md"}
+		inSeries(f, `adr/(?:(\d{4})-)?x`, 28)
+	}, []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: "docs/dev/adr/x.md"}}},
 	{"CH-104_B_the_old_file_stays_at_the_head", func(f *scope.Facts) { atHead(f, adrOld) }, []string{adrNew},
+		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true}}},
+	{"CH-104_B_an_old_file_that_never_existed", nil, []string{adrNew},
 		[]forge.FilePatch{{Path: adrNew, Added: true}}},
+	{"CH-104_B_two_removed_files_fit_the_added_one", func(f *scope.Facts) { f.Allowed = []string{adrOlder, adrOld} },
+		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOlder, Deleted: true},
+			{Path: adrOld, Deleted: true}}},
 	{"CH-104_B_a_rename_whose_source_is_still_in_the_head_tree", func(f *scope.Facts) { atHead(f, adrOld) },
 		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, From: adrOld}}},
 	{"CH-104_B_the_old_file_is_changed_not_removed", func(f *scope.Facts) { atHead(f, adrOld) }, []string{adrNew},
 		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Added: true}}},
 	{"CH-104_B_two_added_targets_of_one_source", nil, []string{adrNew, adrNext},
-		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrNext, Added: true}}},
+		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrNext, Added: true}, {Path: adrOld, Deleted: true}}},
+	{"CH-104_B_a_second_target_of_one_source_is_inside_the_scope",
+		func(f *scope.Facts) { f.Allowed = []string{adrOld, adrNext} }, []string{adrNew},
+		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrNext, Added: true}, {Path: adrOld, Deleted: true}}},
 	{"CH-104_B_a_rename_and_an_added_target_of_one_source", nil, []string{adrNew, adrNext},
 		[]forge.FilePatch{{Path: adrNew, From: adrOld}, {Path: adrNext, Added: true}}},
 	{"CH-104_C_a_secret_like_file", func(f *scope.Facts) { f.Allowed = []string{"docs/dev/adr/0027-secret.md"} },
@@ -225,7 +261,7 @@ func TestResolveRenumberedCH104(t *testing.T) {
 
 // see SCENARIOS CH-105
 func TestResolveRenumberedCH105(t *testing.T) {
-	added := []forge.FilePatch{{Path: adrNew, Added: true}}
+	moved := []forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true}}
 	t.Run("CH-105_unreadable_reservations", func(t *testing.T) {
 		f, _ := renumberFacts(t, 28)
 		f.Reserved = func() (map[string][]int, error) { return nil, errReserve }
@@ -242,7 +278,7 @@ func TestResolveRenumberedCH105(t *testing.T) {
 	t.Run("CH-105_unreadable_head_tree", func(t *testing.T) {
 		f, _ := renumberFacts(t, 28)
 		f.AtHead = func(string) (bool, error) { return false, errReserve }
-		if _, _, err := scope.Resolve(f, []string{adrNew}, added); !errors.Is(err, errReserve) {
+		if _, _, err := scope.Resolve(f, []string{adrNew}, moved); !errors.Is(err, errReserve) {
 			t.Fatalf("Resolve = %v, want %v", err, errReserve)
 		}
 	})

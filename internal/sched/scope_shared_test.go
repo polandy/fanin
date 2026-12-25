@@ -159,7 +159,8 @@ func TestScopeRenumberedStrictCH104(t *testing.T) {
 		{"CH-104_A_another_slug_is_widened_as_today", "docs/dev/adr/0028-y.md",
 			[]forge.FilePatch{{Path: "docs/dev/adr/0028-y.md", From: adrOld}}},
 		{"CH-104_B_two_targets_of_one_source_are_widened_as_today", adrNew,
-			[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: "docs/dev/adr/0029-x.md", Added: true}}},
+			[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: "docs/dev/adr/0029-x.md", Added: true},
+				{Path: adrOld, Deleted: true}}},
 	}
 	for _, tt := range widened {
 		t.Run(tt.name, func(t *testing.T) {
