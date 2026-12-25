@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -19,21 +20,30 @@ const StepTestFirst = "test-first"
 // headRef names the worktree's head for git.
 const headRef = "HEAD"
 
-// TestFirstFunc computes the test-first fact of head above origin/base in the worktree dir (review.TestFirst).
-type TestFirstFunc func(ctx context.Context, runner runtime.Runner, dir, base, head string) (model.Fact, error)
+// TestFirstFunc computes the test-first fact of the worktree dir's head above origin/<p.Base>; a project the review
+// states no order for gets a passing fact.
+type TestFirstFunc func(ctx context.Context, runner runtime.Runner, p config.Project, dir string) (model.Fact, error)
+
+// WithTestFirst returns a service that shares everything with s and also runs f before the steps: the tool of
+// fanin_verify, where the push paths keep s.
+func (s *Service) WithTestFirst(f TestFirstFunc) *Service {
+	d := s.d
+	d.TestFirst = f
+	return &Service{d: d}
+}
 
 // testFirstAdvice ends the log of a broken order.
 const testFirstAdvice = "Reorder the commits before you push: the failing test is its own commit before the source change."
 
 // testFirst runs the review's test-first computation on the worktree's commits above the base. A broken order fails
 // only while no commit of the branch is pushed; a pushed branch is left to the review.
-func (s *Service) testFirst(ctx context.Context, r runtime.Runner, p config.Project, tree string) (faninmcp.VerifyResult,
-	error) {
+func (s *Service) testFirst(ctx context.Context, r runtime.Runner, p config.Project, tree string,
+	log *slog.Logger) (faninmcp.VerifyResult, error) {
 	pass := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	if s.d.TestFirst == nil {
 		return pass, nil
 	}
-	fact, err := s.d.TestFirst(ctx, r, tree, p.Base, headRef)
+	fact, err := s.d.TestFirst(ctx, r, p, tree)
 	if err != nil {
 		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: the test-first order: %w; fetch the base branch "+
 			"and try again", p.Name, err)
@@ -46,8 +56,8 @@ func (s *Service) testFirst(ctx context.Context, r runtime.Runner, p config.Proj
 		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
 	}
 	if pushed {
-		s.d.Log.WarnContext(ctx, "verify: the test-first order is broken on a pushed branch; the review decides",
-			"project", p.Name, "reason", fact.Reason)
+		log.WarnContext(ctx, "verify: the test-first order is broken on a pushed branch; the review decides",
+			"reason", fact.Reason)
 		return pass, nil
 	}
 	return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: StepTestFirst, Detail: fact.Reason,

@@ -182,7 +182,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
   first test commit strictly before the first source commit; a test and source in the same commit, source first, or
   source without any test commit is `broken`; no source change is `not applicable`. The prompt states the result as a
   fact the reviewer may not overrule: no blocker against `test first`, a minor finding for `broken` unless a waiver
-  covers it (OC-73). One function computes the fact for the review and for `fanin_verify`'s check before the push (`review.TestFirst`, VF-63), so the two never disagree. The paths are built in, not per project (decision of task fanin-831; task fanin-1043 widened the names
+  covers it (OC-73). One function, `review.TestFirst`, computes the fact for the review and for `fanin_verify`'s check before the
+  push (VF-63), so the two never disagree. The paths are built in, not per project (decision of task fanin-831; task fanin-1043 widened the names
   instead of adding a per-project glob key, since no repo declares one). Every review computes the order afresh from the
   head it reviews, so its reason names only commits of that head (OC-61). A test-only
   helper package is test code too (OC-70): a `.go` file the paths class as source counts as test for a commit when its

@@ -149,11 +149,15 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		}
 		defer end()
 	}
-	if res, err := s.testFirst(ctx, r, p, tree); err != nil || res.Outcome != faninmcp.OutcomePass {
+	if res, err := s.testFirst(ctx, r, p, tree, log); err != nil || res.Outcome != faninmcp.OutcomePass {
 		if err == nil {
 			log.WarnContext(ctx, "verify: the test-first order is broken", "detail", res.Detail)
-			err = s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+string(res.Outcome),
-				model.Attrs{model.AttrVerifyOutcome: string(res.Outcome)})
+			err = s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+StepTestFirst,
+				model.Attrs{model.AttrVerifyStep: StepTestFirst})
+			if err == nil {
+				err = s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+string(res.Outcome),
+					model.Attrs{model.AttrVerifyOutcome: string(res.Outcome)})
+			}
 		}
 		return res, err
 	}

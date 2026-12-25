@@ -3,13 +3,17 @@ package verify
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
@@ -29,6 +33,10 @@ var (
 	tfPushedArg = []string{gitProgram, "-C", testTree, gitRevParse, "--verify", "--quiet", "origin/" + tfBranch}
 )
 
+func tfReader(ctx context.Context, r runtime.Runner, p config.Project, dir string) (model.Fact, error) {
+	return review.TestFirst(ctx, r, dir, p.Base, headRef)
+}
+
 func tfCommits(commits ...[]string) testutil.Reply {
 	var b strings.Builder
 	for i, files := range commits {
@@ -42,7 +50,7 @@ func tfService(t *testing.T, r runtime.Runner, runs *fakeRuns, buf *bytes.Buffer
 	p := project(projAlpha, config.HostLocal, steps...)
 	p.Base = baseMain
 	s := newService(t, r, clock.NewManual(time.Time{}), runs, p)
-	s.d.Log, s.d.TestFirst = slog.New(slog.NewTextHandler(buf, nil)), review.TestFirst
+	s.d.Log, s.d.TestFirst = slog.New(slog.NewTextHandler(buf, nil)), tfReader
 	return s
 }
 
@@ -56,9 +64,13 @@ func TestVerifyTestFirstVF63(t *testing.T) {
 		r.Expect(tfLog, tfCommits([]string{tfSource, tfTest}))
 		r.Expect(tfBranchArg, testutil.Reply{Stdout: tfBranch + "\n"})
 		r.Expect(tfPushedArg, testutil.Reply{ExitCode: 1})
-		got, err := tfService(t, r, tfRuns(), &bytes.Buffer{}, lint).Run(ctx, "r1", testToken)
+		runs := tfRuns()
+		got, err := tfService(t, r, runs, &bytes.Buffer{}, lint).Run(ctx, "r1", testToken)
 		if err != nil {
 			t.Fatalf("Run: %v", err)
+		}
+		if diff := cmp.Diff([]model.Attrs{{model.AttrVerifyStep: StepTestFirst}, {model.AttrVerifyOutcome: "fail"}}, runs.attrs); diff != "" {
+			t.Errorf("progress attrs (-want +got):\n%s", diff)
 		}
 		if got.Outcome != faninmcp.OutcomeFail || got.Step != StepTestFirst {
 			t.Fatalf("result = %+v, want fail at step %s", got, StepTestFirst)
@@ -122,6 +134,46 @@ func TestVerifyTestFirstVF63(t *testing.T) {
 		if len(runs.notes) != 0 {
 			t.Errorf("notes = %v, want none", runs.notes)
 		}
+	})
+	t.Run("VF-63_a_drain_refuses_the_run_before_the_history_is_read", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		ds := drain.New()
+		if _, err := ds.BeginVerify("other"); err != nil {
+			t.Fatal(err)
+		}
+		ds.Start()
+		s := tfService(t, r, tfRuns(), &bytes.Buffer{}, lint)
+		s.d.InFlight = ds
+		if _, err := s.Run(ctx, "r1", testToken); !errors.Is(err, drain.ErrDraining) {
+			t.Fatalf("Run = %v, want drain.ErrDraining", err)
+		}
+		if n := len(r.Calls()); n != 0 {
+			t.Errorf("%d commands ran in the drain, want none", n)
+		}
+	})
+	t.Run("VF-63_a_service_without_the_reader_does_not_check_the_order", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make lint"), testutil.Reply{})
+		s := tfService(t, r, tfRuns(), &bytes.Buffer{}, lint)
+		s.d.TestFirst = nil
+		got, err := s.Run(ctx, "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomePass {
+			t.Fatalf("Run = %+v, %v, want pass", got, err)
+		}
+		r.Done()
+	})
+	t.Run("VF-63_WithTestFirst_adds_the_check_to_a_service_without_it", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(tfLog, tfCommits([]string{tfSource, tfTest}))
+		r.Expect(tfBranchArg, testutil.Reply{Stdout: tfBranch + "\n"})
+		r.Expect(tfPushedArg, testutil.Reply{ExitCode: 1})
+		s := tfService(t, r, tfRuns(), &bytes.Buffer{}, lint)
+		s.d.TestFirst = nil
+		got, err := s.WithTestFirst(tfReader).Run(ctx, "r1", testToken)
+		if err != nil || got.Step != StepTestFirst {
+			t.Fatalf("Run = %+v, %v, want fail at %s", got, err, StepTestFirst)
+		}
+		r.Done()
 	})
 	t.Run("VF-63_a_project_without_steps_is_checked_then_not_configured", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)

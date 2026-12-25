@@ -219,13 +219,19 @@ limit, and answers once
   steps then do not run (SCENARIOS QL-4, [quality](quality.md)). The push guard hook runs the same tier.
 - Before the steps, a task with `allowed_paths` gets the scope check (SCENARIOS GD-10, [guard](guard.md)): a path
   outside the scope is `fail` at step `scope`, with the paths in `log`, and no step runs.
-- After the scope check and before the first step, the test-first order of the worktree's commits above `origin/<base>`
-  is computed by the review's own function (`review.TestFirst`, wired by fanind as `verify.Deps.TestFirst`; nil leaves the check out, a fanind test fails when it is not wired; SCENARIOS VF-63, [review](review.md)), also for a
-  project without steps and on a remote host. A broken order is `fail` at step `test-first`, `detail` the fact's reason,
-  `log` that reason and the advice to reorder the commits (the failing test is its own commit before the source
-  change), and no step runs (a refused run in a drain reads nothing), but only while no commit of the branch is pushed (`origin/<branch>` does not exist). On a
-  pushed branch the call logs a warning and goes on: the review decides there, and an owner waiver stays valid. `test
-  first`, `not applicable` and no commit above the base go on to the steps. A history that cannot be read is an error.
+- After the scope check and before the first step, `fanin_verify` (the tool only, not the push hook or `fanin_push`,
+  which keep their own checks) computes the test-first order of the worktree's commits above `origin/<base>` with
+  the review's own function (`review.TestFirst`, SCENARIOS VF-63, [review](review.md)), also for a project without
+  steps and on a remote host. fanind wires it as `verify.Deps.TestFirst`, which is optional: nil leaves the check out,
+  and the push paths' verifier has none, so they hold up exactly what GD-13 to GD-15 say. The check states no order
+  where the review states none: a project that is not on a GitHub forge, and a change of `review_skip_paths` only
+  (GD-14). A broken order is `fail` at step `test-first`, `detail` the fact's reason, `log` that reason and the
+  advice to reorder the commits (the failing test is its own commit before the source change), and no step runs.
+  It fails only while no commit of the branch is pushed (`origin/<branch>` does not exist). On a pushed branch the
+  call logs a warning and goes on: the review decides there, and an owner waiver stays valid. `test first`,
+  `not applicable` and no commit above the base go on to the steps. A history that cannot be read is an error.
+  With steps configured, a run a drain refuses (RP-53) is refused before the history is read: a refused run runs
+  no git command.
 - The first step that does not pass ends the call; later steps do not run. The tool shows the worker one line
   (`verify fail at step test (exit 2); passed before: lint`) plus the log, nothing else.
 - A step marked `heavy` takes its host's lease first (`verify.Leases`, in memory, keyed by the project's `host`),
