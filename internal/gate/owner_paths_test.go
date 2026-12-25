@@ -227,7 +227,7 @@ func TestQL16ShippedList(t *testing.T) {
 		t.Fatalf("ParseOwnerPaths = %v, %v; want entries", globs, err)
 	}
 	notBuilt := map[string]bool{}
-	for _, g := range secondGuardCheckPaths {
+	for _, g := range secondGuardCheckNotBuilt {
 		notBuilt[g] = true
 	}
 	for _, g := range globs {
@@ -240,12 +240,15 @@ func TestQL16ShippedList(t *testing.T) {
 	}
 }
 
-// secondGuardCheckPaths are the entries of code the second guard check will add; they may match no file yet.
-var secondGuardCheckPaths = []string{
+// secondGuardCheckNotBuilt are the entries of code the second guard check will add; they may match no file yet.
+var secondGuardCheckNotBuilt = []string{
 	"internal/guardcheck/", "internal/sched/guard_check*.go", "cmd/fanind/guard_check*.go",
 	"internal/config/guard_check*.go", "internal/store/guard_check*.go", "internal/model/guard_check*.go",
-	"internal/pathglob/", "internal/runtime/headless/", "internal/sched/gate_go_test.go",
 }
+
+// secondGuardCheckPaths are all entries of the second guard check: the not built ones and the code it rests on.
+var secondGuardCheckPaths = append(append([]string{}, secondGuardCheckNotBuilt...),
+	"internal/pathglob/", "internal/runtime/headless/", "internal/sched/gate_go_test.go")
 
 // TestQL16ShippedListSecondGuardCheck: the list holds every path of the second guard check and has no
 // [checkable] line yet, so every entry is the owner's alone.
