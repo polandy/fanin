@@ -71,7 +71,6 @@ settings:
   unknown_status_limit: 30m0s # default
   loop_stall_after: 30m0s # default
   scope_auto_widen: true # default
-  auto_answer: true # default
   auto_answer_grace: 5m0s # default
   gate:
     github:

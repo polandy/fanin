@@ -23,10 +23,16 @@ func autoHarness(t *testing.T, on bool) *harness {
 	t.Helper()
 	cfg := testConfig()
 	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
-	cfg.Projects[0].AutoAnswer = on
+	cfg.Projects[0].AutoAnswer = nil
 	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
 	h := newHarness(t, cfg)
-	h.withOwner()
+	svc := h.withOwner()
+	if !on {
+		ask := owner.PolicyAsk
+		if err := svc.SetAutonomy(t.Context(), projAlpha, owner.AutonomyChange{Policy: &ask}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	h.start()
 	return h
 }
@@ -221,4 +227,20 @@ func TestAutoAnswerUnreadableSettingAU25(t *testing.T) {
 	setOwner("autopilot")
 	h.clk.Advance(RetryAfter)
 	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+}
+
+func TestAutoAnswerEntryNotTakenOverAU22(t *testing.T) {
+	parallel(t)
+	cfg := testConfig()
+	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+	cfg.Projects[0].AutoAnswer = &config.MovedKey{Value: false}
+	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+	h := newHarness(t, cfg)
+	h.withOwner()
+	h.start()
+	h.retryableQuestion(ownerTask("a1"))
+	h.advance(2 * autoGrace)
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Fatalf("auto_answered = %q, open = %d; want the question left open", got, h.questionsOf("a1"))
+	}
 }

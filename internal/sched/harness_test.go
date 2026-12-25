@@ -100,7 +100,9 @@ func testConfig() config.Config {
 			{Name: projAlpha, Path: pathAlpha, Host: config.HostLocal, Forge: "gh", Base: baseMain, WorkerKind: kindCC,
 				MaxParallel: 2, MaxActivePRs: 1, MaxParkedPRs: 2, StallAfter: config.Duration(stallAfter), WorkerTimeout: config.Duration(workerTimeout),
 				WorkerMaxWall: config.Duration(workerMaxWall), UnknownStatusLimit: config.Duration(unknownLimit),
-				Loop: config.LoopFanin, Budgets: testBudgets},
+				Loop: config.LoopFanin, Budgets: testBudgets,
+				// Not taken over, so fanin answers nothing: a test of the auto answer drops the entry.
+				AutoAnswer: &config.MovedKey{Value: false}},
 			{Name: projBash, Path: "/r/beta", Host: config.HostLocal, Forge: "gh", Base: baseMain, WorkerKind: kindCC,
 				MaxParallel: 1, MaxActivePRs: 1, MaxParkedPRs: 2, StallAfter: config.Duration(stallAfter), WorkerTimeout: config.Duration(workerTimeout),
 				WorkerMaxWall: config.Duration(workerMaxWall), Loop: config.LoopBash, Budgets: testBudgets},
