@@ -72,7 +72,7 @@ func TestPostForAdvisoryFloor(t *testing.T) {
 		}
 		return v, f.posted[0].Description
 	}
-	for _, file := range []string{".github/workflows/ci.yml", "Makefile", ".golangci.yaml", "scripts/check-x.sh", "scripts/ci-x.sh",
+	for _, file := range []string{".github/workflows/ci.yml", makefile, ".golangci.yaml", "scripts/check-x.sh", "scripts/ci-x.sh",
 		"scripts/verify-x.sh", ".claude/settings.json", "secrets/x.yaml", "web/.env.prod"} {
 		t.Run("SC-65_"+file+"_stays_held", func(t *testing.T) {
 			v, desc := post(t, &patchForge{fakeForge: fakeForge{files: []string{readme, file}}}, facts)
@@ -109,7 +109,7 @@ func TestPostForAdvisoryFloor(t *testing.T) {
 		}
 	})
 	t.Run("SC-65_a_protected_file_moved_into_the_area_is_held", func(t *testing.T) {
-		if v, desc := post(t, moved("Makefile"), facts); v.State != forge.StatusFailure {
+		if v, desc := post(t, moved(makefile), facts); v.State != forge.StatusFailure {
 			t.Errorf("status %s %q, want a failure", v.State, desc)
 		}
 	})
