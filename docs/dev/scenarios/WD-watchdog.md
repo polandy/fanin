@@ -68,7 +68,7 @@ These scenarios cover how a hung loop is detected and killed.
   waits for a step nobody owes: when no counted background work, harness post, reap request or runtime event a test
   fed (counted until the loop applied it) is on its way, it posts a wake. The loop withdraws that wake at its next
   wait, before it hands the wait over, so a wake the driver posts after it took a wait outlives that handoff and
-  steps only a parked loop. When another reader took the wait its wake was withdrawn at (the loop signals each
+  steps only a parked loop; between that withdraw and the handoff `settle` posts none. When another reader took the wait its wake was withdrawn at (the loop signals each
   withdrawn wake once it handed that wait over), `settle` posts a fresh wake. Every runtime event a test feeds goes through `feedEvent`; an uncounted one drives the in-flight count below
   zero, and `settle` then fails at once instead of never waking the loop again. `until` (and `onLoopUntil`, `quiet`) fails with the same message once 100 steps in a
   row that it had to wake wrote nothing and started nothing: the loop parked with nothing due. Its `quiet` fails

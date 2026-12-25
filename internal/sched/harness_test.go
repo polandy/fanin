@@ -204,6 +204,8 @@ type harness struct {
 	// at its next wait, before it hands that wait over, so it wakes only a parked loop.
 	pokeMu sync.Mutex
 	poke   *pokeWake
+	// handing says the loop withdrew its wake and is handing its wait over; settle posts no wake meanwhile.
+	handing bool
 	// pokeLoop posts a no-op to the loop until expire closes; it reports whether the loop took it.
 	pokeLoop func(expire <-chan struct{}) bool
 	// posting counts the harness's own posts the loop has not taken yet.
@@ -354,11 +356,14 @@ func (h *harness) start() {
 				h.onWait()
 			}
 			h.waits.Add(1)
-			p := h.withdrawPoke() // before the handoff: a wake the driver posts after taking this wait is the next one's
+			p := h.handOff() // before the handoff: a wake the driver posts after taking this wait is the next one's
 			select {
 			case h.waiting <- struct{}{}:
 			case <-ctx.Done():
 			}
+			h.pokeMu.Lock()
+			h.handing = false
+			h.pokeMu.Unlock()
 			if p != nil {
 				close(p.handed)
 			}
@@ -538,7 +543,7 @@ func (h *harness) wake() *pokeWake {
 	}
 	h.pokeMu.Lock()
 	defer h.pokeMu.Unlock()
-	if h.poke != nil || h.s.background.Load() != 0 || h.posting.Load() != 0 || h.rt.inFlight.Load() != 0 || len(h.reap.C()) != 0 ||
+	if h.poke != nil || h.handing || h.s.background.Load() != 0 || h.posting.Load() != 0 || h.rt.inFlight.Load() != 0 || len(h.reap.C()) != 0 ||
 		len(h.hostChanged) != 0 {
 		return nil
 	}
@@ -552,9 +557,20 @@ func (h *harness) wake() *pokeWake {
 
 // withdrawPoke ends the pending wake and records whether the loop took it; the loop calls it at each wait before the handoff.
 func (h *harness) withdrawPoke() *pokeWake {
+	return h.takePoke(false)
+}
+
+// handOff is withdrawPoke at a wait, which it marks as being handed over until the loop clears handing.
+func (h *harness) handOff() *pokeWake {
+	return h.takePoke(true)
+}
+
+// takePoke ends the pending wake, setting handing to handing.
+func (h *harness) takePoke(handing bool) *pokeWake {
 	h.pokeMu.Lock()
 	p := h.poke
 	h.poke = nil
+	h.handing = handing
 	h.pokeMu.Unlock()
 	if p == nil {
 		return nil
