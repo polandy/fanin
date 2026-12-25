@@ -9,6 +9,11 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const (
+	openQuestionID = "open"
+	parkedRun      = model.RunID("f1-1")
+)
+
 // parkedRig is a budgetRig, so no loop runs, with paused fix-lane task fixID.
 func parkedRig(t *testing.T, fix model.Task) *budgetRig {
 	t.Helper()
@@ -34,7 +39,7 @@ func TestParkedTaskAsksOnce(t *testing.T) {
 			r := parkedRig(t, ownerTask(fixID))
 			h := r.h
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
-				q := model.OwnerQuestion{ID: "open", TaskID: fixID, Kind: kind, Cause: model.StopOther, Question: "?",
+				q := model.OwnerQuestion{ID: openQuestionID, TaskID: fixID, Kind: kind, Cause: model.StopOther, Question: "?",
 					Options: []model.Option{{Label: "ok"}, {Label: "no"}}}
 				if kind == model.QuestionScope {
 					q.WidenPaths = []string{"docs/dev/spec/owner.md"}
@@ -44,11 +49,11 @@ func TestParkedTaskAsksOnce(t *testing.T) {
 				return err
 			})
 			r.askPark()
-			if qs := h.openQuestions(); len(qs) != 1 || qs[0].ID != "open" {
+			if qs := h.openQuestions(); len(qs) != 1 || qs[0].ID != openQuestionID {
 				t.Fatalf("open questions = %+v, want only the %s one", qs, kind)
 			}
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
-				return tx.AnswerQuestion(ctx, "open", "ok", model.AnsweredByOwner)
+				return tx.AnswerQuestion(ctx, openQuestionID, "ok", model.AnsweredByOwner)
 			})
 			r.askPark()
 			want := 1
@@ -132,10 +137,10 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 		r := parkedRig(t, fix)
 		h := r.h
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateRun(ctx, model.Run{ID: "f1-1", TaskID: fixID, Number: 1, Branch: heldBranch, Token: "t"}); err != nil {
+			if err := tx.CreateRun(ctx, model.Run{ID: parkedRun, TaskID: fixID, Number: 1, Branch: heldBranch, Token: "t"}); err != nil {
 				return err
 			}
-			return tx.SetRunResult(ctx, "f1-1", model.Result{Kind: model.ResultDonePR, PR: 12, Branch: heldBranch})
+			return tx.SetRunResult(ctx, parkedRun, model.Result{Kind: model.ResultDonePR, PR: 12, Branch: heldBranch})
 		})
 		want(t, ask(t, r), "It waits on you for PR #12 of f1 (mend the test).")
 	})
@@ -143,5 +148,36 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 	t.Run("CH-106_nothing_else_waits_on_the_owner", func(t *testing.T) {
 		r := parkedRig(t, ownerTask(fixID))
 		want(t, ask(t, r), "It waits for you to unpark it.")
+	})
+}
+
+// see SCENARIOS CH-106: a wait that cannot be read is an error, never a question without it.
+func TestParkedWaitUnreadable(t *testing.T) {
+	parallel(t)
+	for _, table := range []string{"suspect_waits", "holds", "tasks"} {
+		t.Run("CH-106_unreadable_"+table+"_is_an_error", func(t *testing.T) {
+			r := parkedRig(t, ownerTask(fixID))
+			r.h.addTask(ownerTask("a2"))
+			r.h.tx(func(ctx context.Context, tx *store.Tx) error {
+				return tx.AddSuspectWait(ctx, projAlpha, model.HoldCheckKey+"ci", fixID)
+			})
+			fix := r.h.task(fixID)
+			fix.After = []model.TaskID{"a2"}
+			p := r.h.cfg.Projects[0]
+			restore := r.h.renamed(table)
+			defer restore()
+			if _, err := r.s.parkedWait(t.Context(), p, fix); err == nil {
+				t.Errorf("parkedWait with %s unreadable = nil error", table)
+			}
+		})
+	}
+	t.Run("CH-106_an_unknown_predecessor_is_named_as_unknown", func(t *testing.T) {
+		r := parkedRig(t, ownerTask(fixID))
+		fix := r.h.task(fixID)
+		fix.After = []model.TaskID{"ghost"}
+		got, err := r.s.parkedWait(t.Context(), r.h.cfg.Projects[0], fix)
+		if err != nil || got != "It waits for predecessor ghost (unknown)." {
+			t.Errorf("parkedWait = %q, %v; want the unknown predecessor", got, err)
+		}
 	})
 }

@@ -9,6 +9,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const oldQuestionID = "old"
+
 // see SCENARIOS WD-40
 func TestStateBudgetIsANote(t *testing.T) {
 	parallel(t)
@@ -64,13 +66,13 @@ func TestStateBudgetIsANote(t *testing.T) {
 		r.h.addTask(ownerTask(budgetTask))
 		r.sync()
 		r.do(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "old", TaskID: budgetTask, Kind: model.QuestionBudget,
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: oldQuestionID, TaskID: budgetTask, Kind: model.QuestionBudget,
 				Cause: model.StopOther, Question: "too long", Options: []model.Option{{Label: "Act"}, {Label: "Acknowledged"}}})
 			return err
 		})
 		r.restart()
 		r.restart()
-		q, err := r.h.st.Question(t.Context(), "old")
+		q, err := r.h.st.Question(t.Context(), oldQuestionID)
 		if err != nil {
 			t.Fatal(err)
 		}
