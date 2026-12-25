@@ -544,6 +544,7 @@ const (
 
 // see SCENARIOS MG-44, MG-45, MG-29, MG-49
 func TestMergeLineOrder(t *testing.T) {
+	parallel(t)
 	t.Run("MG-44_only_the_first_green_PR_catches_up_and_each_PR_catches_up_once", func(t *testing.T) {
 		r, b, runs := lineRig(t, 3, 1)
 		r.green(runs...)
@@ -598,6 +599,7 @@ func TestMergeLineOrder(t *testing.T) {
 
 // see SCENARIOS MG-46
 func TestMergeTurnFreed(t *testing.T) {
+	parallel(t)
 	t.Run("MG-46_a_red_catch-up_leaves_the_line_and_the_next_takes_the_turn", func(t *testing.T) {
 		r, b, runs := lineRig(t, 3, 1)
 		r.green(runs...)
@@ -729,6 +731,7 @@ func TestMergeTurnFreed(t *testing.T) {
 
 // see SCENARIOS MG-43, MG-45
 func TestMergeTurnCarriedGo(t *testing.T) {
+	parallel(t)
 	t.Run("MG-45_a_go_carried_over_the_catch-up_keeps_the_turn", func(t *testing.T) {
 		r, b, runs := lineRig(t, 2, 0, func(p *config.Project) { p.Merge.Policy = config.MergePolicyGo })
 		r.branches.(*pureBranches).parents = map[string]string{"h42+": "h42", "h43+": head43}
@@ -859,6 +862,7 @@ func (r *mergeRig) failLineRead(at int64) (arm func(), fired func() bool) {
 
 // see SCENARIOS MG-46: a merge that fails around taking the turn starts again without a restart or a lifted hold.
 func TestMergeTurnFailedStart(t *testing.T) {
+	parallel(t)
 	// passes gives the turn of a1 up and advances the line in one loop step, which must fail.
 	passes := func(r *mergeRig, before, after func(context.Context) error) {
 		r.t.Helper()

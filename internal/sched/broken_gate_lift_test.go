@@ -27,6 +27,7 @@ func (r *mergeRig) liftedDetails() []string {
 
 // see SCENARIOS GH-92
 func TestBrokenGateHoldLift(t *testing.T) {
+	parallel(t)
 	setStop := func(r *mergeRig, reason string) string {
 		var id string
 		r.tx(func(ctx context.Context, tx *store.Tx) error {

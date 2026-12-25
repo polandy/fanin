@@ -77,16 +77,6 @@ func (l *heldFailLog) FailedLog(context.Context, config.Project, int) (string, e
 	return "", nil
 }
 
-// reached reports whether a call entered h.
-func (h *stepHold) reached() bool {
-	select {
-	case <-h.entered:
-		return true
-	default:
-		return false
-	}
-}
-
 // sendOff is send while one background step is held: it waits until the loop is done with ev and only that step is left.
 func (r *mergeRig) sendOff(agent string, ev runtime.RunEvent) {
 	r.t.Helper()
@@ -161,7 +151,7 @@ func TestUnmovedHeadIsAnswered(t *testing.T) {
 		r.quiet()
 		log.armed.Store(true)
 		r.report(run, donePR)
-		r.untilOff(log.hold.reached)
+		r.await(log.hold.entered)
 		r.sendOff(run.Worker.Agent, idle())
 		if got := r.task("a1").State; got != model.TaskRunning {
 			t.Errorf("task = %s, want %s: the worker has not seen the answer", got, model.TaskRunning)

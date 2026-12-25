@@ -39,6 +39,7 @@ func (r *mergeRig) readsAgain() {
 }
 
 func TestGatePhaseRecord(t *testing.T) {
+	parallel(t)
 	t.Run("GH-86_identical_reads_write_no_event_a_new_phase_writes_one", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate

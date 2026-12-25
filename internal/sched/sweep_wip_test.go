@@ -95,6 +95,7 @@ func (h *harness) wipRun(id model.TaskID, state model.RunState) {
 }
 
 func TestSweepWipBranch(t *testing.T) {
+	parallel(t)
 	// marker is a done task whose branch the sweep always deletes: the positive signal beside an absence.
 	newWip := func(t *testing.T, heads ...string) (*harness, *fakeWipForge) {
 		h := newHarness(t, testConfig())

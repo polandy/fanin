@@ -10,6 +10,7 @@ import (
 
 // see SCENARIOS WD-12
 func TestLoopBeat(t *testing.T) {
+	parallel(t)
 	t.Run("WD-12_a_blocked_loop_stops_feeding_the_watchdog", func(t *testing.T) {
 		var beats atomic.Int64
 		h := newHarness(t, testConfig())
@@ -37,6 +38,7 @@ func TestLoopBeat(t *testing.T) {
 
 // see SCENARIOS OB-11
 func TestLoopStats(t *testing.T) {
+	parallel(t)
 	t.Run("OB-11_tasks_without_a_driver_are_counted_each_pass", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

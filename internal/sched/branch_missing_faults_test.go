@@ -12,6 +12,7 @@ import (
 
 // see SCENARIOS SP-41
 func TestStartFreshFaults(t *testing.T) {
+	parallel(t)
 	seed := func(t *testing.T) (*harness, *queryFault, model.Run) {
 		h, q := queryFaulted(t, testConfig())
 		h.start()

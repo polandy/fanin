@@ -2,12 +2,12 @@ package sched
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
-	goruntime "runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -218,8 +218,16 @@ type harness struct {
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
 	idle atomic.Bool
-	// past ends the calls late holds: noBackground, movedOn and stop set it.
-	past atomic.Bool
+	// db is exec's connection, guarded by dbMu.
+	dbMu sync.Mutex
+	db   *sql.DB
+	// ended is posted each time the scheduler's background count drops.
+	ended signal
+	// past ends the calls late holds once it is closed: noBackground, movedOn and stop close it through moveOn.
+	past     chan struct{}
+	pastOnce sync.Once
+	// kept are the progress check's reads of the store as last written.
+	kept keptReads
 	// onWait, when set, runs on the loop at each wait before the driver sees it.
 	onWait func()
 	// held says a failed step held the loop or a project at the loop's latest wait (crash_test.go).
@@ -265,8 +273,8 @@ type harness struct {
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
 var parallelTests sync.Map
 
-// parallel runs t in parallel once, however many harnesses it builds. A heavy top-level test calls it so it
-// overlaps the others instead of holding the sequential phase of the package.
+// parallel runs t in parallel once, however many harnesses it builds. A top-level test whose subtests build harnesses
+// calls it first, so it overlaps the others instead of holding the sequential phase of the package.
 func parallel(t *testing.T) {
 	if _, again := parallelTests.LoadOrStore(t, true); !again {
 		t.Parallel()
@@ -301,9 +309,11 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, cfg: cfg, path: path, st: st, clk: clk, rt: newFakeRuntime(), wt: &fakeWorktrees{}, pk: &fakePicker{},
-		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1", Write: atomicfile.WriteUnsynced}, logs: &syncBuffer{}, stats: &metrics.Loop{}, timings: metrics.NewTimings(), seen: map[string]bool{}}
+		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1", Write: atomicfile.WriteUnsynced}, logs: &syncBuffer{}, stats: &metrics.Loop{}, timings: metrics.NewTimings(), seen: map[string]bool{},
+		ended: make(signal, 1), past: make(chan struct{})}
 	t.Cleanup(func() {
 		h.stop()
+		h.closeRaw()
 		if err := h.st.Close(); err != nil {
 			t.Error(err)
 		}
@@ -374,6 +384,7 @@ func (h *harness) start() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	s.backgroundEnded = h.ended.post
 	h.s, h.lastChanged = s, h.st.Changed()
 	h.rt.applied.Store(&s.applied)
 	h.pokeLoop = func(expire <-chan struct{}) bool {
@@ -398,7 +409,7 @@ func (h *harness) stop() {
 	}
 	// The steps after the test's last check never had the progress check: ctx ended with the test.
 	defer h.unchecked.Store(h.unchecked.Swap(true))
-	h.past.Store(true)
+	h.moveOn()
 	if err := h.endLoop(); err != nil {
 		h.t.Errorf("Run after cancel = %v, want nil", err)
 	}
@@ -420,23 +431,35 @@ func (h *harness) endLoop() error {
 	}
 }
 
-// untilOff waits until cond holds, letting the loop run whatever background goroutines post meanwhile; for a cond
-// a goroutine's end makes true, which no loop wait signals since its count drops after its last post.
+// signal wakes the one goroutine that waits on it; a post nobody waits for yet is kept.
+type signal chan struct{}
+
+func (s signal) post() {
+	select {
+	case s <- struct{}{}:
+	default:
+	}
+}
+
+// untilOff waits until cond holds, letting the loop run whatever background goroutines post meanwhile. It looks
+// again at each loop wait and each end of background work; await waits for a call that a fake still holds.
 func (h *harness) untilOff(cond func() bool) {
 	for !cond() {
 		select {
 		case <-h.waiting:
-		default:
-			goruntime.Gosched()
+		case <-h.ended:
 		}
 	}
 }
+
+// moveOn ends the calls late holds, now and from here on.
+func (h *harness) moveOn() { h.pastOnce.Do(func() { close(h.past) }) }
 
 // noBackground waits until no counted goroutine is left and the loop parks: the step after the last post wrote
 // nothing and started nothing, so no step runs until the test moves the store, the clock or the loop.
 func (h *harness) noBackground() {
 	h.t.Helper()
-	h.past.Store(true)
+	h.moveOn()
 	for range parkSteps {
 		h.untilOff(func() bool { return h.s.background.Load() == 0 })
 		h.onLoop(func(context.Context) {})
@@ -450,16 +473,12 @@ func (h *harness) noBackground() {
 
 // late holds a fake's background call until the driver waits for background work or moved on without it: the latest
 // answer the scheduler can get. A driver that skips noBackground then always meets the answer too late.
-func (h *harness) late() {
-	for !h.past.Load() {
-		goruntime.Gosched()
-	}
-}
+func (h *harness) late() { <-h.past }
 
 // movedOn ends the calls late holds and waits until the loop took their answers.
 func (h *harness) movedOn() {
 	h.t.Helper()
-	h.past.Store(true)
+	h.moveOn()
 	h.untilOff(func() bool { return h.s.background.Load() == 0 })
 }
 

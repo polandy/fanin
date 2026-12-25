@@ -28,6 +28,7 @@ func (c *stopClock) Armed() time.Time { return time.Time{} }
 
 // see SCENARIOS RP-28
 func TestStopRunsNoStep(t *testing.T) {
+	parallel(t)
 	t.Run("RP-28_a_stop_posted_on_the_loop_runs_no_step_after_it", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		clk := &stopClock{Manual: h.clk}
