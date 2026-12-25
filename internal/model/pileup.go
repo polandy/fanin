@@ -60,10 +60,10 @@ type OpenPR struct {
 	Lane    string
 	FixLane bool
 	// AwaitsOwner marks a holder whose next step is the owner's (model.AwaitsOwner): a serial_parallel project frees
-	// its lane or place and keeps only its reservation (SCENARIOS CH-77, CH-107).
+	// its lane or place and keeps only its reservation (SCENARIOS CH-77, CH-111).
 	AwaitsOwner bool
 	// Files are the files the holder's PR changes, set with FilesRead once a read answered; without it the
-	// reservation is Paths (SCENARIOS CH-108).
+	// reservation is Paths (SCENARIOS CH-112).
 	Files     []string
 	FilesRead bool
 	// StackOn is the task whose PR branch the holder's branch builds on; the two never wait on each other (CH-79).
@@ -208,9 +208,9 @@ type Admission struct {
 	// Lane is the busy lane of a serial_parallel lanes refusal; Wait holds it (SCENARIOS CH-64).
 	Lane string
 	// Reserved is the first file of Wait's reservation that the task may touch; Wait waits on the owner
-	// (SCENARIOS CH-108).
+	// (SCENARIOS CH-112).
 	Reserved string
-	// OwnerCap is a Ceiling of max_parked_prs (Cap) holders that wait on the owner, named in Parked (SCENARIOS CH-109).
+	// OwnerCap is a Ceiling of max_parked_prs (Cap) holders that wait on the owner, named in Parked (SCENARIOS CH-113).
 	OwnerCap bool
 	Cap      int
 }

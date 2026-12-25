@@ -100,12 +100,12 @@ never a hold. The picker tries tasks in the usual order and skips a refused one,
 of a free lane starts and a waiting task of one lane never blocks the other. The fix lane keeps its own slots
 (CH-19): a fix-lane task neither waits on a lane nor holds one. A plan task passes as in CH-58; a resumed
 holder waits for its lane (CH-77, below). Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a rule of `disjoint` and `optimistic`.
-A lane holder that waits on the owner frees its lane (CH-77) and keeps only its files (CH-107 to CH-110, below).
+A lane holder that waits on the owner frees its lane (CH-77) and keeps only its files (CH-111 to CH-114, below).
 
-#### Whoever waits for the owner holds only its own files (CH-106 to CH-110)
+#### Whoever waits for the owner holds only its own files (CH-110 to CH-114)
 
 In a project with `serial_parallel` (lanes, disjoint or optimistic), `model.AwaitsOwner` is the one rule for a holder
-whose next step is the owner's (CH-106):
+whose next step is the owner's (CH-110):
 
 - `needs_owner`, whatever its newest gate verdict (a given-up merge is one of them);
 - `paused` on a cause only the owner clears (`model.UnparkOwner`, a `stop_cause` other than `transient`) with no green
@@ -119,7 +119,7 @@ whose next step is the owner's (CH-106):
   fails and the holder keeps its place.
 
 Such a holder frees its lane, its place among the `max_parallel` holders of `disjoint` and `optimistic`, and its fix
-lane slot (`holdsLane`); it counts against no limit but the cap below (CH-107). It keeps a reservation (CH-108): the
+lane slot (`holdsLane`); it counts against no limit but the cap below (CH-111). It keeps a reservation (CH-112): the
 files its PR changes, as the overlap cache of CH-41 reads them (`OpenPR.Files`, read off the loop and kept while the
 holder waits); before a read answered, its `allowed_paths`; a holder with neither reserves nothing, as CH-77 always
 freed it. A ready task whose `allowed_paths` may touch a reserved file (`limits.Overlap` against each file), and one
@@ -130,13 +130,13 @@ A moved file is reserved under each name the file list gives; the GitHub reader 
 (SC-55), so its old name is reserved only before the read answered, through the holder's `allowed_paths`, until a
 reader lists both names.
 
-At most `max_parked_prs` holders of a project wait this way (CH-109, `model.OwnerCapped`): at the cap no new ordinary
+At most `max_parked_prs` holders of a project wait this way (CH-113, `model.OwnerCapped`): at the cap no new ordinary
 task starts, a `high` one included, with `waits (<n> tasks wait for the owner, max_parked_prs is <m>: <tasks>)`;
 the fix lane, a plan task and a holder's continuation still pass. The owner gets one `parked` question that names the
 cap, the count and the waiting tasks, also when each of them has its own question; `askedCeiling` keeps it to one
 across passes and restarts, and it closes once the project is below the cap.
 
-When the owner answers, the task goes on as before (CH-110): a go merges the head it was given for, also while another
+When the owner answers, the task goes on as before (CH-114): a go merges the head it was given for, also while another
 task runs in its lane or the fix lane is full, since gating and merging take no lane and the gate's fix nudge returns
 on a return slot (CH-54). The lane invariant (FX-5, FX-6) sees no violation in that: the merging task is no queued
 occupant and waits on nothing. Everything here is read from the store, so a restart changes none of it. A project

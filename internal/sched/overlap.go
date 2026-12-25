@@ -100,7 +100,7 @@ func readsFiles(o model.OpenPR) bool {
 }
 
 // reservedFiles returns the cached changed files of PR pr of a holder that waits on the owner, with read false while
-// no fresh read answered; a missing or old entry is read again off the loop (SCENARIOS CH-41, CH-108).
+// no fresh read answered; a missing or old entry is read again off the loop (SCENARIOS CH-41, CH-112).
 func (s *Scheduler) reservedFiles(ctx context.Context, p config.Project, pr int) ([]string, bool) {
 	read, ok := s.d.PRs.(PRChanges)
 	if !ok {

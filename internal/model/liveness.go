@@ -79,7 +79,7 @@ type Skip struct {
 	Optimistic        bool
 	// Lane is the busy lane of a serial_parallel lanes refusal (SCENARIOS CH-64).
 	Lane string
-	// Reserved is the file of Wait's reservation the task waits behind (SCENARIOS CH-108).
+	// Reserved is the file of Wait's reservation the task waits behind (SCENARIOS CH-112).
 	Reserved string
 }
 

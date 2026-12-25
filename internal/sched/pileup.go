@@ -48,7 +48,7 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 }
 
 // parkOpen sets the reason and the unpark trigger of a parked holder o of task t, then whether o waits on the owner
-// and, for one with a PR, the files it reserves (SCENARIOS CH-38, CH-108).
+// and, for one with a PR, the files it reserves (SCENARIOS CH-38, CH-112).
 func (s *Admission) parkOpen(ctx context.Context, p config.Project, t model.Task, hold model.Hold, held bool,
 	o *model.OpenPR) (err error) {
 	if o.Class == model.ClassParked {
@@ -282,7 +282,7 @@ func (s *Admission) laneHolders(ctx context.Context, p config.Project, fixes map
 
 // holdsLane says recorded occupant id holds its lane slot: it is not ended, post_merge or parked (paused,
 // needs_owner, failed, or gating behind a hold that stops its merge), and in a serial_parallel project it does not
-// wait on the owner (SCENARIOS CH-107).
+// wait on the owner (SCENARIOS CH-111).
 func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.TaskID) (bool, error) {
 	t, err := s.d.Store.Task(ctx, id)
 	if err != nil {

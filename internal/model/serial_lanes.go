@@ -30,7 +30,7 @@ func laneAdmission(t Task, prs []OpenPR, limits Limits) Admission {
 
 // laneKeeper reports whether a holder of prs keeps t's lane from it: one outside the fix lane in that lane, an
 // unknown lane being the default one (SCENARIOS CH-64, CH-69). A holder that waits on the owner holds no lane; Admit
-// takes such holders out before a new task gets here (SCENARIOS CH-107). A t that holds a PR itself is never kept by a
+// takes such holders out before a new task gets here (SCENARIOS CH-111). A t that holds a PR itself is never kept by a
 // queued or an owner-waiting one, so two resumed holders cannot wait on each other (SCENARIOS CH-77).
 func laneKeeper(t Task, prs []OpenPR, limits Limits) func(OpenPR) bool {
 	lane := limits.LaneOf(t.Lane)
@@ -76,7 +76,7 @@ func OwnerWaitState(state TaskState) bool {
 // AwaitsOwner reports whether a holder's next step is the owner's: it is needs_owner whatever its verdict, paused with
 // a cause only the owner clears and no green verdict, or gating with a green verdict that is ready for the go or
 // that an open gated question for its head asks about, no go given since, or a red guarded-path verdict. An
-// unreadable verdict is an error (SCENARIOS CH-77, CH-106).
+// unreadable verdict is an error (SCENARIOS CH-77, CH-110).
 func AwaitsOwner(w OwnerWait) (bool, error) {
 	switch {
 	case w.State == TaskNeedsOwner:

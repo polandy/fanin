@@ -616,6 +616,39 @@ These scenarios cover sandboxed opencode workers and the PR review.
   `internal/review/blocking_test.go`, `internal/review/blocking_retry_test.go`, `internal/review/blocking_merge_test.go`,
   `internal/prompt/blocking_test.go`, `internal/model/blocker_test.go`, `internal/arbiter/arbiter_test.go`. Mark: CHANGES (new).
 
+**OC-74**
+- Given: a PR whose test-first order is broken and one of whose non-merge commits carries the line
+  `Test-First: none (pure move)` in column 0 of its message: a function moved to another file of its package, a file
+  split in two, a type with its method and a const moved with their doc comments, a declaration reordered in its file,
+  or a whole file renamed in its directory with the same build.
+- Then: fanind proves it from the diff against the merge base and the order is `exempt`: the test-first fact passes,
+  its reason names the commit, and the prompt says it is a fact and not to report the order. When several commits
+  carry a trailer, the oldest `pure move` one is proved. `scripts/check-test-first.sh` accepts exactly this line; the
+  proof is fanind's.
+- Source: owner task fanin-1482 (the owner allowed exceptions on 2026-12-23; the orchestrator's guard checks cut them
+  to this closed list). Test: `internal/review/orderexempt_test.go`, `internal/review/orderexempt_move_test.go`,
+  `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**OC-75**
+- Given: a PR with a broken order and a Test-First trailer fanind cannot prove: swapped detached `//go:embed`
+  comments; `package main` changed to `package t`; a whole-file rename into another package, with a blank import or a
+  method; a rename whose path git quotes; changed `package.json` scripts or run steps of an action; a `//line`,
+  `//export` or `+build` directive, a cgo preamble or `func init` in a touched file; a package var added, removed or
+  held by a renamed file; a blank or dot import added or held by a renamed file; a file that does not parse; a
+  declaration moved to another directory; a changed comment outside the declarations; an edited or renamed test
+  file; a rename to a GOOS suffix or to a test; a mode change; a changed line in a moved declaration; a blank line
+  added inside a raw string; an import replaced by a package of another path; a declaration moved into a file with
+  an import its source lacks; a declaration moved without an import it uses; an import deleted while no declaration
+  moves; a changed import named like a Go built-in (`m/error`, `m/len/v2`); an added empty `.go` file; code on the
+  line of an import; the reason `config only` or `pure refactor`, an empty or
+  upper-case reason, a line without `none (...)`, an indented line; or the trailer only in the PR body.
+- Then: the order stays `broken`; the reason says what failed and names the file (`the trailer of <sha> says pure move,
+  but internal/x/x.go holds the directive "//go:embed a.txt"`), or for any other reason `reason "<text>" is not
+  accepted; use pure move, or commit the failing test first`. A git read that fails (the messages, the merge base,
+  the diff, a file) is an error and posts nothing. The script refuses every other reason.
+- Source: owner task fanin-1482. Test: `internal/review/orderexempt_test.go`, `internal/review/orderexempt_move_test.go`,
+  `scripts/test-checks.sh`. Mark: CHANGES (new).
+
 **OC-76**
 - Given: a PR that changes, adds, deletes, renames or replaces by a symlink an instruction or setting file: `CLAUDE.md`,
   `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, `opencode.json`, `opencode.jsonc` or `.opencode/`, in any

@@ -92,10 +92,10 @@ func (h *harness) queueText(id model.TaskID) string {
 	return text
 }
 
-// see SCENARIOS CH-107, CH-108, CH-110
+// see SCENARIOS CH-111, CH-112, CH-114
 func TestOwnerWaitLanes(t *testing.T) {
 	parallel(t)
-	t.Run("CH-107_CH-108_a_pr_that_waits_for_the_go_frees_its_lane_and_holds_its_files", func(t *testing.T) {
+	t.Run("CH-111_CH-112_a_pr_that_waits_for_the_go_frees_its_lane_and_holds_its_files", func(t *testing.T) {
 		h := coreHarness(t)
 		h.seedHolder(laneScoped("a1", laneCore, "internal/core/**", "internal/legacy/**"), model.TaskGating)
 		h.waitsForGo("a1")
@@ -123,10 +123,10 @@ func TestOwnerWaitLanes(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-107
+// see SCENARIOS CH-111
 func TestOwnerWaitPlaces(t *testing.T) {
 	parallel(t)
-	t.Run("CH-107_optimistic_a_holder_paused_on_the_owner_frees_its_place", func(t *testing.T) {
+	t.Run("CH-111_optimistic_a_holder_paused_on_the_owner_frees_its_place", func(t *testing.T) {
 		cfg := serialTwoSlots()
 		cfg.Projects[0].SerialParallel = config.SerialParallelOptimistic
 		h := newHarness(t, cfg)
@@ -146,7 +146,7 @@ func TestOwnerWaitPlaces(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-107_a_fix_lane_full_of_prs_that_wait_for_the_go_starts_a_new_fix_task", func(t *testing.T) {
+	t.Run("CH-111_a_fix_lane_full_of_prs_that_wait_for_the_go_starts_a_new_fix_task", func(t *testing.T) {
 		cfg := serialTwoSlots()
 		p := &cfg.Projects[0]
 		p.SerialParallel, p.FixLaneSlots = config.SerialParallelOptimistic, 2
@@ -176,10 +176,10 @@ func TestOwnerWaitPlaces(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-109
+// see SCENARIOS CH-113
 func TestOwnerWaitCap(t *testing.T) {
 	parallel(t)
-	t.Run("CH-109_at_max_parked_prs_waiting_holders_no_task_starts_and_one_question_names_them", func(t *testing.T) {
+	t.Run("CH-113_at_max_parked_prs_waiting_holders_no_task_starts_and_one_question_names_them", func(t *testing.T) {
 		h := coreHarness(t)
 		h.withOwner()
 		h.seedHolder(laneScoped("a1", laneCore, "internal/core/**"), model.TaskNeedsOwner)
@@ -208,10 +208,10 @@ func TestOwnerWaitCap(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-110
+// see SCENARIOS CH-114
 func TestOwnerWaitGoInTakenLane(t *testing.T) {
 	parallel(t)
-	t.Run("CH-110_after_the_go_the_pr_merges_although_another_task_runs_in_its_lane", func(t *testing.T) {
+	t.Run("CH-114_after_the_go_the_pr_merges_although_another_task_runs_in_its_lane", func(t *testing.T) {
 		cfg := mergeConfig()
 		p := &cfg.Projects[0]
 		p.MaxParallel, p.MaxActivePRs, p.MaxParkedPRs, p.Serial = 2, 2, 2, true
@@ -242,7 +242,7 @@ func TestOwnerWaitGoInTakenLane(t *testing.T) {
 			}
 		}
 	})
-	t.Run("CH-107_CH-108_CH-110_an_ordinary_pr_ready_for_go_frees_its_lane_and_merges_on_the_go", func(t *testing.T) {
+	t.Run("CH-111_CH-112_CH-114_an_ordinary_pr_ready_for_go_frees_its_lane_and_merges_on_the_go", func(t *testing.T) {
 		cfg := mergeConfig()
 		p := &cfg.Projects[0]
 		p.MaxParallel, p.MaxActivePRs, p.MaxParkedPRs, p.Serial = 2, 2, 2, true

@@ -247,7 +247,7 @@ func ceilingText(p config.Project, open, need []model.OpenPR) string {
 }
 
 // ownerCapText names the cap, the count and each holder of a serial_parallel project that waits on the owner
-// (SCENARIOS CH-109).
+// (SCENARIOS CH-113).
 func ownerCapText(p config.Project, waiting []model.OpenPR) string {
 	ids := make([]string, len(waiting))
 	for i, o := range waiting {

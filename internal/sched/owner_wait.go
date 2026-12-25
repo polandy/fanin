@@ -11,7 +11,7 @@ import (
 
 // awaitsOwner reads what model.AwaitsOwner needs about holder t of class of a serial_parallel project; a gating
 // holder behind a merge hold waits on the hold. An unreadable answer is an error, never "not green" (SCENARIOS CH-77,
-// CH-106).
+// CH-110).
 func (s *Admission) awaitsOwner(ctx context.Context, p config.Project, t model.Task, class model.PRClass,
 	unpark model.Unpark) (bool, error) {
 	if !limits(p).Parallel() || !model.OwnerWaitState(t.State) || t.State == model.TaskGating && class != model.ClassActive {

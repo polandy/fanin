@@ -86,7 +86,7 @@ func readParkFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapF
 }
 
 // markOwnerWaits sets the unpark trigger and AwaitsOwner of the holders of each serial_parallel project in open, by
-// the scheduler's rule. A malformed verdict is logged and keeps the holder's place (SCENARIOS CH-77, CH-106).
+// the scheduler's rule. A malformed verdict is logged and keeps the holder's place (SCENARIOS CH-77, CH-110).
 func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[string][]model.OpenPR,
 	info []wire.ProjectInfo) {
 	tasks := map[model.TaskID]model.Task{}
@@ -114,7 +114,7 @@ func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[strin
 }
 
 // ownerWaitOf is what model.AwaitsOwner reads of holder t with open PR o; false for a task that cannot wait on the
-// owner, such as a gating one behind a merge hold or without a driver (SCENARIOS CH-106).
+// owner, such as a gating one behind a merge hold or without a driver (SCENARIOS CH-110).
 func ownerWaitOf(f snapFacts, t model.Task, o model.OpenPR, undriven map[model.TaskID]bool) (model.OwnerWait, bool) {
 	if !model.OwnerWaitState(t.State) || t.State == model.TaskGating &&
 		(undriven[t.ID] || mergeHeld(f.holds, t.Project, t.ID, o.PR)) {

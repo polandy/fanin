@@ -250,7 +250,7 @@ func readyForGo(ctx context.Context, tx *store.Tx) error {
 	return err
 }
 
-// see SCENARIOS CH-106, CH-107: the snapshot frees the lane of a gating holder that waits for the go, by the
+// see SCENARIOS CH-110, CH-111: the snapshot frees the lane of a gating holder that waits for the go, by the
 // scheduler's rule; a merge hold or a given go keeps it.
 func TestSnapshotLaneOfGoWaitingHolder(t *testing.T) {
 	const busy = "waits on a1: lane ui busy"
@@ -259,13 +259,13 @@ func TestSnapshotLaneOfGoWaitingHolder(t *testing.T) {
 		seed func(context.Context, *store.Tx) error
 		want string
 	}{
-		{name: "CH-107_a_pr_ready_for_go_frees_its_lane"},
-		{name: "CH-106_a_pr_behind_a_merge_hold_keeps_its_lane", want: busy,
+		{name: "CH-111_a_pr_ready_for_go_frees_its_lane"},
+		{name: "CH-110_a_pr_behind_a_merge_hold_keeps_its_lane", want: busy,
 			seed: func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.SetHold(ctx, model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldMerge, Reason: "merge broke"})
 				return err
 			}},
-		{name: "CH-106_a_pr_whose_go_was_given_keeps_its_lane", want: busy,
+		{name: "CH-110_a_pr_whose_go_was_given_keeps_its_lane", want: busy,
 			seed: func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1",
 					Attrs: model.Attrs{model.AttrHead: "h1"}})
@@ -293,12 +293,12 @@ func TestSnapshotLaneOfGoWaitingHolder(t *testing.T) {
 	}
 }
 
-// see SCENARIOS CH-107, CH-108: with disjoint and optimistic the snapshot frees the place of a holder that waits on
+// see SCENARIOS CH-111, CH-112: with disjoint and optimistic the snapshot frees the place of a holder that waits on
 // the owner and names its reservation.
 func TestSnapshotPlaceOfOwnerWaitingHolder(t *testing.T) {
 	src := []string{"src/**"}
 	for _, mode := range []string{wire.SerialParallelOptimistic, "disjoint"} {
-		t.Run("CH-107_CH-108_"+mode, func(t *testing.T) {
+		t.Run("CH-111_CH-112_"+mode, func(t *testing.T) {
 			e := newEnvConfig(t, func(c *Config) {
 				c.ProjectInfo = func(project string) (wire.ProjectInfo, error) {
 					info, err := serialInfo(true)(project)

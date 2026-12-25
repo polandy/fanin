@@ -729,10 +729,10 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   the snapshot no longer names the lane busy; the holder's branch and PR stay as they are. When the owner answers,
   the holder is queued again: it does not start beside the lane's running task (`lane ui busy`) but is the next one
   started in the lane after it, ahead of any new ui task. Another queued holder or one that waits on the owner never
-  makes it wait. At `max_parked_prs` holders that wait on the owner no new ordinary task starts (CH-109). A paused
+  makes it wait. At `max_parked_prs` holders that wait on the owner no new ordinary task starts (CH-113). A paused
   holder whose newest gate verdict is green keeps its lane, and so does a pause whose cause is transient or that
-  waits on a fix or a hold. A `needs_owner` holder frees its lane whatever the verdict (CH-106), a given-up merge
-  included, and keeps only its files (CH-108). An unreadable verdict is an error, never "not green": it is logged and
+  waits on a fix or a hold. A `needs_owner` holder frees its lane whatever the verdict (CH-110), a given-up merge
+  included, and keeps only its files (CH-112). An unreadable verdict is an error, never "not green": it is logged and
   the lane stays held. A strictly
   serial project (`serial: true` without lanes) keeps the holder and queues everything behind it.
 - Source: owner task fanin-1091 (one scope question held the default lane for about 11 hours with about 70 tasks
@@ -793,7 +793,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 
 **CH-92**
 - Given: the project of CH-91 with `max_parallel` tasks holding it, running, gating or parked (`failed` with its PR
-  open, or any other holder that does not wait for the owner, CH-107), and a ready task B.
+  open, or any other holder that does not wait for the owner, CH-111), and a ready task B.
 - Then: B stays queued, no `run_started` event, with the reason `waits (serial project: <n> tasks hold it, max_parallel
   reached)` and the text `waits on A: serial project, <n> tasks hold it, max_parallel reached`. It starts on the next
   step after a holder's merge or cancel, also after a restart, and then only one task starts. The fix lane, a plan task
@@ -890,6 +890,50 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   Mark: CHANGES (new).
 
 **CH-106**
+- Given: a project with `reserve_numbers: true`, a task whose `allowed_paths` name `docs/dev/adr/0027-x.md` and which
+  holds 0028 of `adr/(\d{4})-`, and a PR that renames the file (git rename) to `docs/dev/adr/0028-x.md`, or adds
+  `docs/dev/adr/0028-x.md` and deletes `0027-x.md`.
+- Then: `fanin/scope`, `fanin_verify` and the push guard take the new path as in scope, rule `renumbered series file`
+  naming the series and the number; the widening path after a red `fanin/scope` asks for no widening of it. A
+  blocked report, which has no `fanin/scope` verdict, keeps it outside like any other file.
+- Source: owner decision 2026-12-25 (zero-touch lever T5). Test: `internal/scope/renumber_test.go`,
+  `internal/forge/diff_test.go`, `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`,
+  `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
+
+**CH-107**
+- Given: as CH-106, but the number is not the task's (unreserved, or held by another task), the file is only modified,
+  is added under another name, or is renamed from a file outside `allowed_paths`.
+- Then: the path stays outside the scope as before: `fanin/scope` is red and the widening path handles it.
+- Source: owner decision 2026-12-25. Test: `internal/scope/renumber_test.go`, `internal/verify/verify_test.go`,
+  `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
+
+**CH-108**
+- Given: a renumber to a held number that breaks the strict rule. A, only the number in the file name differs from the
+  task's own allowed path: another slug, another directory or extension (`0027_x.up.sql` to `0028_x.down.sql`), another
+  series or none, a number in a directory name (`migrations/0027_x/up.sql`), an old file allowed by a glob only
+  or named literally like a glob entry (`0027_[ab].sql`, `0027_*.sql`, `0027_{a,b}.sql`), a number that is not digits
+  only, is cut by the series pattern or loses its zeros. B, the old file is gone: the diff neither deletes it nor names
+  it as the rename source (it never existed in the merge base, main deleted it after the branch point, or a stale base
+  ref lacks it), it is renamed to another name (`0027_x.sql` to `src/other.sql`) while `0028_x.sql` is added, it is
+  still in the tree of the judged head or the reader has no head-tree lookup, one old file gives two targets (one
+  already in scope counts, two series that read two numbers of one file name count together), or two removed files
+  fit one target. C, no protected path: a guard, workflow or
+  secret-like old or new path. D, no shared path: a target in `scope_shared_paths` that the diff loosens.
+- Then: the path stays outside the scope at the gate and in `fanin_verify`; the widening path follows the posted
+  verdict, so it widens as today or asks the owner (`RefusedProtected`, `RefusedShared`).
+- Source: owner decision 2026-12-25 (guard review of PR #966). Test: `internal/scope/renumber_test.go`,
+  `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`, `cmd/fanind/scope_post_test.go`.
+  Mark: CHANGES (new).
+
+**CH-109**
+- Given: a renumber candidate as in CH-106 and a reservation or head-tree read that fails (a head commit that
+  cannot be fetched counts), or changes git cannot list.
+- Then: `fanin/scope` and `fanin_verify` return an error, never a verdict; no status is posted. A diff with no
+  candidate reads neither.
+- Source: owner decision 2026-12-25. Test: `internal/scope/renumber_test.go`, `internal/verify/verify_test.go`,
+  `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
+
+**CH-110**
 - Given: a holder of a `serial_parallel` project (lanes, disjoint or optimistic).
 - Then: it waits for the owner when it is `needs_owner` whatever its newest gate verdict; `paused` on a cause only the
   owner clears with no green verdict; `gating` with a green verdict and no go since that is ready for the go (with or
@@ -899,31 +943,31 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/api/serial_test.go`.
   Mark: CHANGES (new).
 
-**CH-107**
-- Given: a holder of CH-106 and a ready task B whose `allowed_paths` touch none of its files.
+**CH-111**
+- Given: a holder of CH-110 and a ready task B whose `allowed_paths` touch none of its files.
 - Then: the holder frees its lane, its place among the `max_parallel` holders of `disjoint` and `optimistic`, and its
   fix lane slot: B starts in its lane, beside a running holder at `max_parallel` 2, and a new fix task starts in a fix
   lane full of such holders. Before and after a restart, and on the board. A strictly serial project keeps the holder.
 - Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`,
   `internal/api/serial_test.go`. Mark: CHANGES (new).
 
-**CH-108**
-- Given: a holder of CH-106 and a ready task C whose `allowed_paths` may touch a file its PR changes, or that has none.
+**CH-112**
+- Given: a holder of CH-110 and a ready task C whose `allowed_paths` may touch a file its PR changes, or that has none.
 - Then: C stays queued, no `run_started` event, with `waits on <holder>: it waits for the owner and holds <file>` (short
   `reserved by <holder>`), the first such file. Before the PR's files are read, its `allowed_paths` reserve; a holder
   with neither reserves nothing; `scope_shared_paths` reserve nothing.
 - Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`.
   Mark: CHANGES (new).
 
-**CH-109**
-- Given: `max_parked_prs` holders of CH-106 in one project and a ready ordinary task, `high` or not.
+**CH-113**
+- Given: `max_parked_prs` holders of CH-110 in one project and a ready ordinary task, `high` or not.
 - Then: it stays queued, no `run_started` event, with `waits (<n> tasks wait for the owner, max_parked_prs is <m>:
   <tasks>)`, and exactly one `parked` question names the cap, the count and the tasks, also when each has its own
   question; a further pass or a restart adds none. The fix lane, a plan task and a holder's continuation start.
 - Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`.
   Mark: CHANGES (new).
 
-**CH-110**
-- Given: a PR of CH-106 that waits for the go, and a task that started in its lane meanwhile.
+**CH-114**
+- Given: a PR of CH-110 that waits for the go, and a task that started in its lane meanwhile.
 - Then: the go merges the PR while the other task runs; no `sched_invariant_violated` event.
 - Source: owner task fanin-1699. Test: `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).
