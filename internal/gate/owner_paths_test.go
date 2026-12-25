@@ -257,6 +257,11 @@ var wall = []string{
 	"internal/sched/auto_answer.go", "internal/sched/carry_go.go", "internal/sched/parked.go",
 	"internal/sched/files.go", "internal/sched/blocker_accept.go", "internal/sched/pure_merge.go",
 	"internal/sched/own_repo.go", "internal/sched/loop_state.go", "internal/sched/sticky_red.go",
+	"internal/sched/merge_decided.go", "internal/sched/restart_result.go", "internal/sched/learn_task.go",
+	"internal/sched/shape_analysis.go", "internal/sched/go_current.go", "internal/sched/go_review.go",
+	"internal/sched/own_sync.go", "internal/sched/moved_rounds.go", "internal/sched/gate_control.go",
+	"internal/sched/merge_queue.go", "internal/forge/github/cache.go", "internal/store/loopfacts.go",
+	"internal/store/restartfacts.go",
 }
 
 // TestQL49ShippedListCoversTheWall: see SCENARIOS QL-49. Every file of the wall exists and the shipped list matches it, every file below
@@ -443,6 +448,22 @@ func TestQL50SharedTightenedIsNoOwnerPath(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestQL50ListFileNeverExempt: see SCENARIOS QL-50. The owner list itself stays an owner path even when it is in
+// scope_shared_paths and the PR only removes a line of it.
+func TestQL50ListFileNeverExempt(t *testing.T) {
+	f := sharedForge(openPR(), []string{mainGo, ownerList}, sharedPatch(ownerList, "@@ -5,2 +5,1 @@\n scripts/\n-quality/\n"))
+	target := sharedTarget(githubTarget())
+	target.SharedPaths = append(target.SharedPaths, ownerList)
+	got, err := gate.Read(context.Background(), f, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := redAt(gate.CauseOwner, "changes owner paths: "+ownerList, gate.OwnerPathsNeedGo)
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("verdict (-want +got):\n%s", diff)
 	}
 }
 
