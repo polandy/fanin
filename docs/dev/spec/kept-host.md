@@ -1,11 +1,11 @@
 # Kept host spec: the host of a task
 
-Status: the kept host is built; a new task's host is chosen by [the spread](placement.md#the-spread), not yet by load. The concept is
+Status: the kept host is built; a new task's host is [chosen](placement.md#the-choice) among the allowed ones. The concept is
 [load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-load-placement.md).
 
 The host a task runs on is a property of the task, `tasks.host`, not of its project. "The project's host" below is its
 home, the first host of its list ([placement](placement.md#hosts-of-a-project)): every task without a kept host starts
-there when the list has one host, and on the host the spread chooses when it has several.
+there when the list has one host, and on the [chosen](placement.md#the-choice) one when it has several.
 
 ## The kept host
 
@@ -16,8 +16,8 @@ there when the list has one host, and on the host the spread chooses when it has
   handover, a fix round, a resume. A changed `host` of the project moves only tasks without a kept host.
 - **A running task never moves.** While an open `worktree` row of the task exists, a write of another host fails with
   `store.ErrHostKept`.
-- A task that continues a branch takes the host of the open worktree that has the branch (`Store.BranchHost`), else the
-  project's host.
+- A task that continues a branch takes the host of the open worktree that has the branch (`Store.BranchHost`), if the
+  project still lists that host. Else it is free like any new task.
 - The host is released, set to empty, in the transaction that releases the task's last open `worktree` and
   `local_branch` row. The reaper removes the local branch after the worktree, on the same host, so releasing at
   the worktree alone would send that removal to another host. A failed removal keeps both the row and the host.

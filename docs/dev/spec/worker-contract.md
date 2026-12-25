@@ -346,10 +346,15 @@ image) never pushes an assets branch itself: the push guard denies any branch bu
   `needs_owner` and the owner gets a note, as for every question ([owner](owner.md)). `WaitAnswer` then waits on
   the store until the question is closed.
 - The answer is `faninmcp.AskAnswer`: `question_id`, `answer`, `option` (the picked option counted from 1, 0 for
-  free text) and `owner` (true for an owner answer). The tool shows `the owner picked option 2: wait`, `the owner
-  answered: <text>`, or `fanin closed the question without an owner answer: <why>; decide yourself, or report
+  free text) and `owner` (true for an owner answer). An answer fanind gave itself that equals an option's label
+  (a widening, [gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8)) carries `option`,
+  `picked_by_fanind` and, for a widening, `widened` (the question's `widen_paths`, comma-separated), with `owner` false, so it never
+  counts as an owner answer (SCENARIOS SC-56). The tool shows `the owner picked option 2: wait`, `the owner
+  answered: <text>`, `fanind picked option 1: Widen allowed_paths; allowed_paths now covers: <paths>`, or `fanin closed the question without an owner answer: <why>; decide yourself, or report
   blocked with reason needs_decision`.
-- fanin closes a question without an owner answer when the run asks another one (`superseded by a newer question`),
+- An older daemon sends no `picked_by_fanind`, so its fanind answer reads as a close; an older host ignores the new
+  fields and shows the same.
+- fanin closes a question without a pick when the run asks another one (`superseded by a newer question`),
   when the pane answer closes it (`answered in the pane`, SCENARIOS AW-26), or when the run ends (`worker ended:
   run <id> is <state>`, SCENARIOS AW-27). An owner answer to it afterwards is `owner.ErrStaleAnswer`.
 - A dropped connection or a fanind restart leaves the question open; the same question asked again by the run

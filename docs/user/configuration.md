@@ -235,12 +235,11 @@ orchestrator agent. The hosts are read through `hc`, so each needs an entry in `
 ### Labels and needs
 
 A project may list several hosts, and hosts may differ. A label says what a host offers; a need says what a
-project's tasks require, like the `runs-on` of a CI runner. Today needs are only checked when the config is loaded:
-a task's first run starts on one of the listed hosts ([several hosts](#a-project-on-several-hosts)), even if that
-host does not state what the task needs. Choosing a host by need and load is not built yet.
+project's tasks require, like the `runs-on` of a CI runner. A task starts only on a host that has every label it needs
+([several hosts](#a-project-on-several-hosts)); no priority, fix lane or `start now` passes that.
 
-`os:linux`, `os:darwin`, `arch:amd64` and `arch:arm64` are reserved for labels fanind will measure. Measuring is not
-built yet: you may name them in needs, where nothing checks them, but not write them as labels. Every other label (`docker`, `browser`, `gpu`, `fast-disk`, any name of `a-z0-9_.-`, at most 63
+`os:linux`, `os:darwin`, `arch:amd64` and `arch:arm64` are measured by fanind: name them in needs, but do not write them
+as labels. A host counts as having them from its first reading on. Every other label (`docker`, `browser`, `gpu`, `fast-disk`, any name of `a-z0-9_.-`, at most 63
 characters) is your statement, in `hosts.<name>.labels` or, for `local`, `local_labels` in `fanin.yaml`:
 
 ```yaml
@@ -259,6 +258,10 @@ host_check: "go version && golangci-lint version"
 A project whose `needs`, alone or with a rule's, no listed host states is refused when the config is loaded. `os:`
 and `arch:` needs are not judged then. `fanin doctor` warns when a stated `docker` label has no working
 `docker info`, or a stated `browser` has no `chromium`, `chromium-browser` or `google-chrome` on PATH.
+
+With a `host_check`, tasks of the project start only on hosts where the command exited 0. fanind runs it on each listed
+host when it starts and whenever the host comes up, and again every 5 min while it does not pass. Until the first run has
+ended, no task starts there. This and `needs` also hold for a project with one host.
 
 ### Paths per host
 
@@ -328,8 +331,8 @@ What `fanind` does with these numbers is `placement.load` in `fanin.yaml`. No st
 
 | Value | Effect |
 |---|---|
-| `off` (default) | the load plays no part in a start |
-| `observe` | every start goes ahead; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
+| `off` (default) | the load plays no part in a start; of several hosts the one with the fewest live workers per core takes a new task |
+| `observe` | every start goes ahead, and of several hosts the one with the lowest load per core takes a new task; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
 | `enforce` | for now the same as `observe`, with a warning from `fanin config validate` |
 
 Start with `observe` and look at the events of a week before you rely on the limits.
@@ -507,8 +510,15 @@ Before the restart that reads it:
 - the project's mirror for each worker host exists on the control host (`fanin doctor` names the
   `git clone --bare` for a missing one).
 
-Then `fanind` starts each new task on the listed host that is up and has the fewest live workers for its cores, on a
-tie the first of the list. A task keeps its host ([below](#the-host-a-task-keeps)). A host that is down or has no
+Then `fanind` starts each new task on one of the listed hosts that are up, have every
+[needed label](#labels-and-needs) and passed the `host_check`:
+
+- with `placement.load: observe` or `enforce` on the one with the lowest load per core, each start of the last 3 min
+  counted as 2 cores; hosts within 0.1 of each other go by the fewest live workers, then by the order of the list;
+- with `off`, or while no host has sent a reading, on the one with the fewest live workers for its cores.
+
+So put the strongest host first: it fills up first when all are idle. When all are full, the task still starts, on the
+one with the lowest load. A task keeps its host ([below](#the-host-a-task-keeps)). A host that is down or has no
 mirror gets no new task, the others go on (the mirror of the first listed host is needed by all of them: `fanind`
 reads the project through it), and `fanin why <task>` names the reason of each host when none takes the
 task. The project stops starting work only while none of its hosts is up. `max_parallel` is the project's limit over
@@ -522,7 +532,7 @@ tasks that already started on another host finish there, so keep that host in `h
 A task keeps the host of its first run until `fanind` has removed its worktree and local branch there, which it does
 once the task is done or canceled. Every later run of the task (a fix round, a handover, a resume) goes to that host,
 also after you reorder `hosts` or change `host`; the change applies to tasks that have not started yet. A new task
-that continues a branch starts on the host whose worktree has that branch.
+that continues a branch starts on the host whose worktree has that branch, if the project still lists it.
 
 A queued task that waits with `host <H> is not configured` keeps a host that is no longer in `hosts.yaml`. `fanind`
 does not move it, since its work is in the worktree there. Either:
@@ -769,12 +779,12 @@ Project-only keys (not allowed under `defaults`):
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `path` | absolute path | required | the clone on its host |
-| `hosts` | list of names | required, or `host` | the hosts the project may use: `local` or names of `hosts.yaml`, at least one, none twice. A task's first start goes to the first; a started task [keeps its host](#the-host-a-task-keeps). A host has the project's `path` and `worktree_dir` unless `host_paths` says otherwise |
+| `hosts` | list of names | required, or `host` | the hosts the project may use: `local` or names of `hosts.yaml`, at least one, none twice. A new task starts on [one of them](#a-project-on-several-hosts); a started task [keeps its host](#the-host-a-task-keeps). A host has the project's `path` and `worktree_dir` unless `host_paths` says otherwise |
 | `host_paths` | map of host name to `{path, worktree_dir}` | none | another clone or worktree dir on a listed host (`local` included), absolute, at least one of the two per entry; a key left out is the project's own. An entry of a host the project does not list is refused (rule `host-paths-listed`). What fanind reads for itself on the control host takes the entry of `local`, else the project's own (see [Paths per host](#paths-per-host)) |
 | `host` | name | required, or `hosts` | `host: a` means `hosts: [a]`; do not set both |
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
-| `host_check` | shell command | none | proves the toolchain, such as `go version && golangci-lint version`; `fanin doctor` runs it on each host, 60 s limit |
+| `host_check` | shell command | none | proves the toolchain, such as `go version && golangci-lint version`; tasks start only on hosts where it exits 0 ([labels and needs](#labels-and-needs)); `fanin doctor` runs it too; 60 s limit |
 | `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` is to go before `normal`; it reserves no slot. The key is checked and kept, but does not change the order of starts yet |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once; a task waiting on the owner or in gating, post-merge or merging counts against none, and a CI fix task may run one past it. A red PR that goes back to its worker needs a free slot like any start |

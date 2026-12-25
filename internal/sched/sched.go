@@ -231,6 +231,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			draining = true
 		case <-s.drainStop:
 			draining = true
+		case <-s.d.HostChanged:
 		case <-s.d.Reap.C():
 			s.reconcileAt = time.Time{}
 		case posted = <-s.done:

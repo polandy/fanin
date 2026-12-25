@@ -44,3 +44,15 @@ func init() {
 		AttrHostState: valueSet(AllHostStates)}
 	attrSchema[EventHostHeld] = map[string]attrSpec{AttrHost: {}, AttrHostState: valueSet(AllHostStates)}
 }
+
+// hostStateWords is each state a host takes no start in, after its name.
+var hostStateWords = map[HostState]string{HostUnreachable: "is unreachable", HostTunnelDown: "has no working tunnel",
+	HostVersionMismatch: "runs a fanin build of another protocol"}
+
+// Words is the state after the host's name in a sentence for the owner.
+func (s HostState) Words() string {
+	if w, ok := hostStateWords[s]; ok {
+		return w
+	}
+	return "is " + string(s)
+}
