@@ -1,15 +1,26 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/report"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 const (
@@ -77,5 +88,105 @@ func TestRenumberFactsCH98(t *testing.T) {
 	p.ClashSeries = []string{"no-group"}
 	if _, err := f.renumberFacts(t.Context(), p, 7, task, scope.Facts{}); err == nil {
 		t.Fatal("renumberFacts accepted a series without a capture group")
+	}
+}
+
+// renameDiff is the gh pr diff answer of a PR that renames adrOld to adrNew.
+const renameDiff = "diff --git a/" + adrOld + " b/" + adrNew + "\nsimilarity index 96%\nrename from " + adrOld +
+	"\nrename to " + adrNew + "\n"
+
+// see SCENARIOS CH-95
+func TestPostScopeRenumberedCH95(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		held  []int
+		state forge.StatusState
+	}{
+		{"CH-95_fanin_scope_is_green_for_the_reserved_number", []int{28}, forge.StatusSuccess},
+		{"CH-96_fanin_scope_is_red_for_another_number", []int{29}, forge.StatusFailure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, cfg, r, err := forgeSeam(t, faninConfig(t), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.reservations = fakeReservations{task: "t1", numbers: map[string][]int{adrSeries: tc.held}}
+			p := betaOf(t, cfg)
+			p.ReserveNumbers = true
+			r.Expect(originArgv, origin)
+			r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+			r.Expect([]string{"gh", ghAPI, "repos/" + ghRepo + "/compare/main...abc123"}, testutil.Reply{
+				Stdout: `{"merge_base_commit":{"sha":"base1"},"files":[{"filename":"` + adrNew + `","status":"renamed"}]}`})
+			r.Expect([]string{"gh", "pr", "diff", "7", ghRepoFlag, ghRepo}, testutil.Reply{Stdout: renameDiff})
+			desc := scope.DescriptionInside + "; " + scope.DescriptionImplied + adrNew
+			if tc.state == forge.StatusFailure {
+				desc = scope.DescriptionOutside + adrNew
+			}
+			r.Expect([]string{"gh", ghAPI, "--method", "POST", "repos/" + ghRepo + "/statuses/abc123", "-f",
+				"state=" + string(tc.state), "-f", "context=" + scope.Context, "-f", "description=" + desc},
+				testutil.Reply{})
+			v, err := f.PostScope(t.Context(), p, ghPRNumber, "abc123", model.Task{ID: "t1", AllowedPaths: []string{adrOld}})
+			if err != nil || v.State != tc.state {
+				t.Fatalf("PostScope = %+v, %v, want %s", v, err, tc.state)
+			}
+		})
+	}
+}
+
+// renumberGit answers the scope diffs of a branch that renamed adrOld to adrNew; every other command passes.
+type renumberGit struct{}
+
+func (renumberGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	argv := strings.Join(cmd.Argv, " ")
+	switch {
+	case strings.HasPrefix(argv, "git diff --name-only"):
+		return runtime.Result{Stdout: []byte(adrOld + "\x00" + adrNew + "\x00")}, nil
+	case strings.HasPrefix(argv, "git diff --no-renames -U0"):
+		return runtime.Result{Stdout: []byte("diff --git a/" + adrNew + " b/" + adrNew + "\nnew file mode 100644\n" +
+			"--- /dev/null\n+++ b/" + adrNew + "\n@@ -0,0 +1 @@\n+# 0028\n")}, nil
+	case strings.HasPrefix(argv, "git diff -M --name-status"):
+		return runtime.Result{Stdout: []byte("R096\x00" + adrOld + "\x00" + adrNew + "\x00")}, nil
+	}
+	return runtime.Result{}, nil
+}
+
+// TestNewVerifierRenumberedCH95: the verifier fanind wires reads the task's reserved numbers from the store, so
+// fanin_verify and the push guard pass a file renamed to a held number (SCENARIOS CH-95).
+func TestNewVerifierRenumberedCH95(t *testing.T) {
+	const (
+		run   = model.RunID("r1")
+		token = "run-token"
+	)
+	log := slog.New(slog.DiscardHandler)
+	clk := clock.NewManual(t0)
+	st := storetest.Open(t, clk)
+	cfg := config.Config{Projects: []config.Project{{Name: project, Path: "/srv/src/alpha", WorktreeDir: thTrees,
+		Base: baseBranch, Host: config.HostLocal, ReserveNumbers: true,
+		Verify: []config.VerifyStep{{Name: "test", Run: "make test"}}}}}
+	if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: project, Title: "x", Prompt: "p",
+			Shape: model.ShapePR, AllowedPaths: []string{adrOld}}); err != nil {
+			return err
+		}
+		if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: "t1", Number: 1, State: model.RunWorking,
+			Token: token}); err != nil {
+			return err
+		}
+		_, err := tx.ReserveNumber(ctx, project, adrSeries, "t1", 27)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RegisterResource(t.Context(), model.Resource{Kind: model.ResourceWorktree, Locator: thTree("t1"),
+		Project: project, TaskID: "t1"}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := newVerifier(cfg, report.New(st, clk, log), st, log, deps{clock: clk, runner: renumberGit{},
+		drain: drain.New()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := v.Run(t.Context(), run, token); err != nil || res.Outcome != faninmcp.OutcomePass {
+		t.Fatalf("Run = %+v, %v; want a pass for %s renamed to the held number", res, err, adrNew)
 	}
 }
