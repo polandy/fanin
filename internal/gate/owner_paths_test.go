@@ -226,9 +226,48 @@ func TestQL16ShippedList(t *testing.T) {
 	if err != nil || len(globs) == 0 {
 		t.Fatalf("ParseOwnerPaths = %v, %v; want entries", globs, err)
 	}
+	notBuilt := map[string]bool{}
+	for _, g := range secondGuardCheckPaths {
+		notBuilt[g] = true
+	}
 	for _, g := range globs {
+		if notBuilt[g] {
+			continue
+		}
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(g))); err != nil {
 			t.Errorf("entry %s: %v", g, err)
 		}
+	}
+}
+
+// secondGuardCheckPaths are the entries of code the second guard check will add; they may match no file yet.
+var secondGuardCheckPaths = []string{
+	"internal/guardcheck/", "internal/sched/guard_check*.go", "cmd/fanind/guard_check*.go",
+	"internal/config/guard_check*.go", "internal/store/guard_check*.go", "internal/model/guard_check*.go",
+	"internal/pathglob/", "internal/runtime/headless/", "internal/sched/gate_go_test.go",
+}
+
+// TestQL16ShippedListSecondGuardCheck: the list holds every path of the second guard check and has no
+// [checkable] line yet, so every entry is the owner's alone.
+func TestQL16ShippedListSecondGuardCheck(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "..", ownerList))
+	if err != nil {
+		t.Fatal(err)
+	}
+	globs, err := gate.ParseOwnerPaths(body)
+	if err != nil {
+		t.Fatalf("ParseOwnerPaths: %v", err)
+	}
+	have := map[string]bool{}
+	for _, g := range globs {
+		have[g] = true
+	}
+	for _, want := range secondGuardCheckPaths {
+		if !have[want] {
+			t.Errorf("owner-paths lacks %q", want)
+		}
+	}
+	if strings.Contains(string(body), "[checkable]") {
+		t.Error("owner-paths has a [checkable] line before the split of the list is built")
 	}
 }
