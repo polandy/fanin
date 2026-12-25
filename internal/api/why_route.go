@@ -171,9 +171,18 @@ func (s *Server) whyInput(ctx context.Context, t model.Task, f snapFacts, snap w
 	return in, s.whyWaits(ctx, f, &in)
 }
 
-// whyWaits reads the drain, the verify and the slot wait of in.Task.
+// whyWaits reads the planned milestone, the drain, the verify and the slot wait of in.Task.
 func (s *Server) whyWaits(ctx context.Context, f snapFacts, in *WhyInput) error {
 	t := in.Task
+	if t.State == model.TaskBacklog && t.Milestone != "" {
+		m, err := s.Source().Milestone(ctx, t.Milestone)
+		if err != nil {
+			return fmt.Errorf("read milestone %q of task %q: %w", t.Milestone, t.ID, err)
+		}
+		if m.State == model.MilestonePlanned {
+			in.StartsWith = m.ID
+		}
+	}
 	in.Draining = s.cfg.Drain.On()
 	d, on, err := s.Source().DeployDrain(ctx)
 	if err != nil {
