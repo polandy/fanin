@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/allowrule"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/runtmp"
@@ -20,24 +21,32 @@ import (
 
 const ownersFile = "owner-paths.txt"
 
-func permProject(t *testing.T, owners string) config.Project {
+func permProject(t *testing.T) config.Project {
 	t.Helper()
 	dir := t.TempDir()
-	if owners != "" {
-		if err := os.WriteFile(filepath.Join(dir, ownersFile), []byte(owners), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	p := config.Project{Name: "quill", Path: dir, WorktreeDir: filepath.Join(dir, "trees"),
+	p := config.Project{Name: "quill", Path: dir, Base: "main", WorktreeDir: filepath.Join(dir, "trees"),
 		Quality: &config.Quality{GuardPaths: []string{"quality/baseline.json"}}}
 	p.Gate.OwnerPathsFile = ownersFile
 	return p
 }
 
+// owners is a base branch whose owner-path list is body, or that lacks one when err is set.
+func owners(body string, err error) baseFile {
+	return func(_ context.Context, p config.Project, path string) ([]byte, error) {
+		if err != nil {
+			return nil, err
+		}
+		if path != ownersFile || p.Base != "main" {
+			return nil, forge.ErrNotFound
+		}
+		return []byte(body), nil
+	}
+}
+
 // see SCENARIOS PM-13
 func TestGuardedGlobs(t *testing.T) {
 	t.Run("PM-13_guard_lists_owner_paths_and_the_list_itself", func(t *testing.T) {
-		got, err := guardedGlobs(permProject(t, "# owner\ninternal/gate/**\n"))
+		got, err := guardedGlobs(t.Context(), permProject(t), owners("# owner\ninternal/gate/**\n", nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -47,19 +56,27 @@ func TestGuardedGlobs(t *testing.T) {
 			}
 		}
 	})
-	t.Run("PM-13_missing_list_guards_its_name", func(t *testing.T) {
-		got, err := guardedGlobs(permProject(t, ""))
-		if err != nil || !slices.Contains(got, ownersFile) {
-			t.Errorf("guarded = %q, %v; want the list's name", got, err)
+	t.Run("PM-13_list_missing_on_the_base_branch_is_an_error", func(t *testing.T) {
+		if got, err := guardedGlobs(t.Context(), permProject(t), owners("", forge.ErrNotFound)); !errors.Is(err, forge.ErrNotFound) {
+			t.Errorf("guarded = %q, %v; want the missing list's error", got, err)
 		}
 	})
-	t.Run("PM-13_unreadable_list_is_an_error", func(t *testing.T) {
-		p := permProject(t, "")
-		if err := os.Mkdir(filepath.Join(p.Path, ownersFile), 0o700); err != nil {
-			t.Fatal(err)
+	t.Run("PM-13_invalid_list_is_an_error", func(t *testing.T) {
+		if _, err := guardedGlobs(t.Context(), permProject(t), owners("[x]\n", nil)); err == nil {
+			t.Error("an invalid list gave no error")
 		}
-		if _, err := guardedGlobs(p); err == nil {
-			t.Error("a list that is a directory gave no error")
+	})
+	t.Run("PM-13_no_list_configured_guards_the_built_in_paths", func(t *testing.T) {
+		p := permProject(t)
+		p.Gate.OwnerPathsFile = ""
+		got, err := guardedGlobs(t.Context(), p, owners("", errors.New("not read")))
+		if err != nil || !slices.Contains(got, ".claude/") || slices.Contains(got, ownersFile) {
+			t.Errorf("guarded = %q, %v; want the built-in lists only", got, err)
+		}
+	})
+	t.Run("PM-13_without_a_forge_the_list_is_an_error", func(t *testing.T) {
+		if _, err := guardedGlobs(t.Context(), permProject(t), baseFileOf(nil)); !errors.Is(err, errNoForge) {
+			t.Errorf("err = %v, want errNoForge", err)
 		}
 	})
 }
@@ -71,9 +88,9 @@ func TestRunPlaces(t *testing.T) {
 	hostErr := errors.New("no such host")
 	hosts := func(string) (runtime.Runner, error) { return nil, hostErr }
 	t.Run("PM-12_local_run_gets_its_directories", func(t *testing.T) {
-		p := permProject(t, "")
+		p := permProject(t)
 		temp := runtmp.Dirs{Base: t.TempDir(), UID: os.Getuid()}
-		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, temp, hosts)
+		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, temp, hosts, owners("x/**\n", nil))
 		pl, resolve, err := places(t.Context(), run, model.Task{ID: run.TaskID, Project: p.Name, Title: "x"}, "/srv/wt")
 		if err != nil || resolve == nil || pl.Cwd != "/srv/wt" || pl.Worktree == "" || pl.Scratch == "" ||
 			!slices.Contains(pl.Guarded, ownersFile) {
@@ -81,23 +98,23 @@ func TestRunPlaces(t *testing.T) {
 		}
 	})
 	t.Run("PM-14_unknown_project_is_an_error", func(t *testing.T) {
-		places := runPlaces(config.Config{}, st, nil, hosts)
+		places := runPlaces(config.Config{}, st, nil, hosts, owners("x/**\n", nil))
 		if _, _, err := places(t.Context(), run, model.Task{ID: run.TaskID, Project: ownersFile}, ""); !errors.Is(err, errNoProject) {
 			t.Errorf("err = %v, want errNoProject", err)
 		}
 	})
 	t.Run("PM-14_unreachable_host_is_an_error", func(t *testing.T) {
-		p := permProject(t, "")
-		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, nil, hosts)
+		p := permProject(t)
+		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, nil, hosts, owners("x/**\n", nil))
 		task := model.Task{ID: run.TaskID, Project: p.Name, Title: "x", Host: hostNUC}
 		if _, _, err := places(t.Context(), run, task, ""); !errors.Is(err, hostErr) {
 			t.Errorf("err = %v, want the host error", err)
 		}
 	})
 	t.Run("PM-14_remote_host_resolves_there", func(t *testing.T) {
-		p := permProject(t, "")
+		p := permProject(t)
 		remote := func(string) (runtime.Runner, error) { return failingRunner{}, nil }
-		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, nil, remote)
+		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, nil, remote, owners("x/**\n", nil))
 		task := model.Task{ID: run.TaskID, Project: p.Name, Title: "x", Host: hostNUC}
 		_, resolve, err := places(t.Context(), run, task, "")
 		if err != nil {
@@ -108,13 +125,10 @@ func TestRunPlaces(t *testing.T) {
 		}
 	})
 	t.Run("PM-13_unreadable_owner_list_is_an_error", func(t *testing.T) {
-		p := permProject(t, "")
-		if err := os.Mkdir(filepath.Join(p.Path, ownersFile), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, nil, hosts)
+		p := permProject(t)
+		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, nil, hosts, owners("", forge.ErrNotFound))
 		if _, _, err := places(t.Context(), run, model.Task{ID: run.TaskID, Project: p.Name}, ""); err == nil {
-			t.Error("an unreadable owner list gave places")
+			t.Error("an owner list missing on the base branch gave places")
 		}
 	})
 }
@@ -124,4 +138,43 @@ type failingRunner struct{}
 
 func (failingRunner) Run(context.Context, runtime.Cmd) (runtime.Result, error) {
 	return runtime.Result{}, errors.New("ssh: connect refused")
+}
+
+// fileForge serves repo files keyed repo@ref:path.
+type fileForge struct {
+	forge.Forge
+	files map[string]string
+}
+
+func (f fileForge) File(_ context.Context, repo, ref, path string) ([]byte, error) {
+	body, ok := f.files[repo+"@"+ref+":"+path]
+	if !ok {
+		return nil, forge.ErrNotFound
+	}
+	return []byte(body), nil
+}
+
+// see SCENARIOS PM-13
+func TestBaseFileOf(t *testing.T) {
+	t.Run("PM-13_owner_list_is_read_from_the_base_branch", func(t *testing.T) {
+		fg, p := assetRig(t, fileForge{files: map[string]string{"o/r@" + baseBranch + ":" + ownersFile: "internal/gate/**\n"}}, 1)
+		p.Gate.OwnerPathsFile = ownersFile
+		got, err := guardedGlobs(t.Context(), p, baseFileOf(fg))
+		if err != nil || !slices.Contains(got, "internal/gate/**") {
+			t.Errorf("guarded = %q, %v; want the base branch's globs", got, err)
+		}
+	})
+	t.Run("PM-13_forge_that_cannot_read_files_is_an_error", func(t *testing.T) {
+		fg, p := assetRig(t, &assetForge{}, 0)
+		if _, err := baseFileOf(fg)(t.Context(), p, ownersFile); !errors.Is(err, errNoForge) {
+			t.Errorf("err = %v, want errNoForge", err)
+		}
+	})
+	t.Run("PM-13_unknown_project_is_an_error", func(t *testing.T) {
+		fg, p := assetRig(t, &assetForge{}, 0)
+		p.Name = "fanin"
+		if _, err := baseFileOf(fg)(t.Context(), p, ownersFile); !errors.Is(err, forge.ErrUnknownProject) {
+			t.Errorf("err = %v, want the unknown project", err)
+		}
+	})
 }

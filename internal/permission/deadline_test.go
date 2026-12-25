@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/allowrule"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/storetest"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -50,6 +51,14 @@ func (e *env) restart(t *testing.T) *env {
 	return re
 }
 
+// wantState fails t unless the task is in state want, as after an owner's answer.
+func (e *env) wantState(t *testing.T, want model.TaskState) {
+	t.Helper()
+	if task, err := e.st.Task(t.Context(), taskID); err != nil || task.State != want {
+		t.Errorf("task = %s, %v; want %s", task.State, err, want)
+	}
+}
+
 func TestDecideDeadline(t *testing.T) {
 	t.Run("PM-10_unanswered_prompt_is_denied_by_rule_after_the_deadline", func(t *testing.T) {
 		e := newEnv(t)
@@ -70,6 +79,36 @@ func TestDecideDeadline(t *testing.T) {
 			!strings.Contains(q.Answer, "WebFetch") || strings.Contains(q.Answer, "x.example") {
 			t.Errorf("question = %+v, %v; want closed by fanin with the tool and no input", q, err)
 		}
+		e.wantState(t, model.TaskRunning)
+	})
+	t.Run("PM-10_task_with_another_open_question_stays_with_the_owner", func(t *testing.T) {
+		e := newEnv(t)
+		ch := e.decideAsync(t, bash("make deploy"))
+		<-e.asked
+		err := e.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, Question: "ship?",
+				Options: []model.Option{{Label: "ship"}, {Label: "wait"}}})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.clk.Advance(PromptTimeout)
+		if r := <-ch; !r.a.Deny {
+			t.Fatalf("Decide = %+v, %v; want Deny", r.a, r.err)
+		}
+		e.wantState(t, model.TaskNeedsOwner)
+	})
+	t.Run("PM-10_denial_by_rule_runs_the_task_on", func(t *testing.T) {
+		e := newEnv(t)
+		ch := e.decideAsync(t, bash("make deploy"))
+		<-e.asked
+		e.wantState(t, model.TaskNeedsOwner)
+		e.clk.Advance(PromptTimeout)
+		if r := <-ch; !r.a.Deny {
+			t.Fatalf("Decide = %+v, %v; want Deny", r.a, r.err)
+		}
+		e.wantState(t, model.TaskRunning)
 	})
 	t.Run("PM-10_reason_names_the_form_by_tool_and_command", func(t *testing.T) {
 		for _, tc := range []struct {
@@ -178,6 +217,14 @@ func TestDeadlineRestart(t *testing.T) {
 		if err != nil || q.AnsweredBy != model.AnsweredByFanin || !strings.HasPrefix(q.Answer, TimeoutAnswer) {
 			t.Errorf("question after start-up = %+v, %v; want denied by rule", q, err)
 		}
+		re.wantState(t, model.TaskRunning)
+		ch := re.decideAsync(t, bash("make deploy"))
+		if r := <-ch; r.err != nil || !r.a.Deny || !strings.Contains(r.a.Reason, formNone) {
+			t.Fatalf("the hook's retry = %+v, %v; want the denial by rule at once", r.a, r.err)
+		}
+		if qs, err := re.st.TaskQuestions(t.Context(), taskID); err != nil || len(qs) != 1 {
+			t.Errorf("questions after the retry = %d, %v; want only the stored one", len(qs), err)
+		}
 	})
 	t.Run("PM-11_open_prompt_before_its_deadline_is_denied_once_it_passes", func(t *testing.T) {
 		e := newEnv(t)
@@ -191,6 +238,7 @@ func TestDeadlineRestart(t *testing.T) {
 		if err != nil || q.AnsweredBy != model.AnsweredByFanin || !strings.HasPrefix(q.Answer, TimeoutAnswer) {
 			t.Errorf("question after the deadline = %+v, %v; want denied by rule", q, err)
 		}
+		re.wantState(t, model.TaskRunning)
 	})
 }
 
