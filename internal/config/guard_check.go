@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 // ErrGuardCheck is a gate.guard_check block where none is allowed or with a mode that has nothing to check.
@@ -74,8 +76,15 @@ func validateGuardCheck(file string, p Project) error {
 		"quality.guard_paths, or set the mode to %q", ErrGuardCheck, file, mode, GuardModeOff)
 }
 
+// ErrReservedProjectName refuses a project file whose name is the global scope of the owner settings.
+var ErrReservedProjectName = errors.New("reserved project name")
+
 // validateProject runs the checks of a merged project that the schema cannot express.
 func validateProject(file string, p Project) error {
+	if projectName(file) == model.OwnerScopeGlobal {
+		return fmt.Errorf("%w: %s: project %q is the scope of the global owner settings; rename the file",
+			ErrReservedProjectName, file, model.OwnerScopeGlobal)
+	}
 	if err := p.Learn.validate(file, p.Quality); err != nil {
 		return err
 	}

@@ -42,7 +42,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   file list or diff is an error, never a pass. A guarded suppression list (`*suppressions.json`) is judged by its
   content at the merge base and the head: one that only shrinks stays green, a new entry or a higher count is RED and
   named with both counts, a list that does not parse exactly, is no regular file (a symlink) or shows no file mode in
-  the diff (a pure rename) is ambiguous, and a failed read is an error.
+  the diff (a pure rename) is ambiguous, and a failed read is an error. Which of these REDs the second guard check may
+  clear: QL-55.
 - Source: issue Q-01, Q-09, task fanin-1237. Test: `internal/loosen/loosen_test.go`,
   `internal/loosen/suppressions_test.go`, `internal/gate/guard_test.go`,
   `internal/forge/diff_test.go`, `internal/forge/github/read_test.go`, `internal/forge/github/mergebase_test.go`,
@@ -109,7 +110,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   PR outside the list merges as before. A list missing on the base, an invalid entry or a forge that cannot read
   repo files holds the PR the same way (fail closed); a forge read that fails is an error, never a pass.
   fanin's own list holds the paths of the not-built second guard check (they may match no file yet) and no
-  `[checkable]` line, so every entry is the owner's alone ([guard-check](../spec/guard-check.md)).
+  `[checkable]` line, so every entry is the owner's alone ([guard-check](../spec/guard-check.md)). Which held PRs the
+  second guard check may clear: QL-55.
 - Source: task fanin-636, fanin-1473. Test: `internal/gate/owner_paths_test.go` (`TestQL16ShippedListSecondGuardCheck`), `internal/sched/gate_go_test.go`,
   `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`, `internal/config/config_test.go`,
   `cmd/fanind/required_test.go`. Mark: CHANGES (new).
@@ -358,3 +360,48 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   are unguarded stays green. A failed diff read, a forge that cannot read diffs, and a `rename to` line without
   `rename from` are errors, never a pass.
 - Source: task fanin-1472. Test: `internal/gate/moved_test.go`, `internal/forge/diff_test.go`. Mark: CHANGES (new).
+
+**QL-52**
+- Given: a PR's guarded files, its other files, the head and a nonce.
+- Then: the prompt holds the spec's definition of loosening word for word and the diff between two marker lines with the
+  nonce, each file with its modes and old path, and no PR text; past 200 KB, or with a hidden character, an other file is
+  only named, a guarded patch never. The run is offered `Read`, `Grep` and `Glob` only, with the flags that confine it to
+  its working directory and load no settings, `CLAUDE.md` or MCP servers. Every file judged `no` is `clear`, one `yes` is
+  `loosens`, else `unsure`. `why` and `summary` are plain text of at most 300 characters.
+- Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
+
+**QL-53**
+- Given: an answer of the guard check that is not exactly the asked one.
+- Then: no block, two blocks, an open block, text after the block, any other code fence, bad JSON, an unknown or double
+  key, a wrong nonce or head (also in a block quoted from the diff), a file missing, twice or not guarded, an empty `why`
+  or `summary` and any other value are `ErrUnreadable`, never a verdict. A timeout and an input without a head, a nonce or
+  a guarded file are errors too.
+- Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
+
+**QL-54**
+- Given: guarded files of which one has no hunks, changes its mode, is or was no regular file, is renamed, has an unknown
+  mode or old path or is in the diff twice; or more than 800 changed lines or 100,000 bytes of guarded patches; or a
+  control (tab excepted), separator, zero-width or bidirectional character in a changed line; or the nonce in the diff.
+- Then: the verdict is `unsure` with that reason and no model is asked; an added or deleted regular file, exactly 800
+  lines, a tab, or a hidden character in an unchanged line do not stop the run.
+- Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
+
+**QL-55**
+- Given: a green PR without a go that is held by files of the checkable part of the owner-path list, by an ambiguous
+  change of a `quality.guard_paths` file, or by both. Nothing sets the cleared head yet.
+- Then: without a verdict it is RED with cause `owner` and the reasons of QL-6 and QL-16, owner paths first, marked
+  checkable, and names the files that hold it, each once; a file of `quality.guard_paths` that only tightens is not
+  among them.
+  When the head the second check cleared is the PR's head, the result is the green one, unchanged: title, reviewer
+  and draft mark stay.
+- Source: task fanin-1478. Test: `internal/gate/guard_clear_test.go`. Mark: CHANGES (new).
+
+**QL-56**
+- Given: the same PR with a cleared head that may not release it.
+- Then: a verdict for another head clears nothing, and neither do two empty heads. The PR is RED with cause `owner` and
+  not checkable, also with its head cleared, as soon as one file is the owner's alone: a file of the first part of the
+  list, the list itself or a list that cannot be used, a guarded file moved away, a definite loosening (every kind but
+  an ambiguous change, and an ambiguous one without a diff), or a guarded workflow, `.claude/`, `scripts/check-*`,
+  `scripts/verify*`, `scripts/ci*` or secret-like file, even one that only tightens beside a file that holds the PR.
+  An unreadable diff is an error although the head is cleared.
+- Source: task fanin-1478. Test: `internal/gate/guard_clear_test.go`. Mark: CHANGES (new).
