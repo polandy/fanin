@@ -138,7 +138,7 @@ type Config struct {
 	Decisions DecisionReview
 	// Archive opens an archived task for the task read; without it a task that is only a tombstone answers 404.
 	Archive ArchiveOpener
-	Fleet Fleet // feeds the hosts view; without it the snapshot lists no hosts
+	Fleet   Fleet // feeds the hosts view; without it the snapshot lists no hosts
 	// Placement answers every configured project's host and max_parallel, in config order; it feeds the host capacity.
 	Placement func() []ProjectPlacement
 	HostLoads func(host string) (wire.HostLoad, bool) // the keeper's load block of a host; false: none (placement.load off)
