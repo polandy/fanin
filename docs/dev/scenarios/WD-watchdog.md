@@ -432,7 +432,8 @@ These scenarios cover how a hung loop is detected and killed.
   over a day is not noted at the moment its
   blocker leaves or parks, and is noted a full budget later if it
   still waits. A holder's state change, `hold_set` and `hold_lifted` arm the waiter again.
-  `parked_ceiling` always runs the clock. A `parked_ceiling` note says it waits for the parked PR ceiling to free up. The note says `It waits on <id>, which is <state>.`
+  `parked_ceiling` always runs the clock; its note says it waits for the parked PR ceiling to free up.
+  A note behind a named blocker says `It waits on <id>, which is <state>.`
   (`unknown` for a task the store does not know). A chain where nothing moves is noted exactly once, for its head. A
   reopened store keeps the deadline. A cycle of `superseded_by` links, or an unreadable chain, is an error of the
   pass and notes nothing; the arm is owed to the next pass, and a cycle keeps no other budget or timer from firing.
