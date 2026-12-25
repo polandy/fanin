@@ -396,8 +396,8 @@ published queues, the live runs and the host health, and keeps the state in memo
   runs on it that hold a slot (`model.HoldsSlot`: a run whose task gates, merges, is parked or waits for the owner holds
   none). A run stored without a host counts on the control host (`local`), never on its project's host. A host that is
   not up has none; while `placement.load` is not `off`, neither has one whose load is `full` or `unknown`. With `off`
-  the load is not read. The load judge's worker measure counts every live run, so with `observe` or `enforce` a host
-  whose runs gate or wait can read `full` and then has no free places either.
+  the load is not read. The load judge's worker measure counts the same runs ([The keeper](#the-keeper)), so runs that
+  gate or wait never make a host `full`.
 - **Waiting work** of a host: the `queued` tasks (never `backlog`) of the `loop: fanin` projects that list the host,
   that the host is allowed for by `sched.Deps.Unfit`: the task's kept host (one kept elsewhere is not this host's work),
   its configured worker kind (an `opencode` worker runs on the control host only), its labels and the host_check. A
