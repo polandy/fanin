@@ -20,6 +20,8 @@ import (
 const (
 	proj      = "alpha"
 	testToken = "run-secret"
+	first     = "0079"
+	second    = "0080"
 	migs      = `migrations/(\d{4})_`
 	adrs      = `adr/(\d{4})-`
 )
@@ -95,11 +97,11 @@ func TestReserve(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Reserve: %v", err)
 		}
-		if diff := cmp.Diff(faninmcp.ReserveAnswer{Series: migs, Number: "0079"}, got); diff != "" {
+		if diff := cmp.Diff(faninmcp.ReserveAnswer{Series: migs, Number: first, Numbers: []string{first}}, got); diff != "" {
 			t.Errorf("answer (-want +got):\n%s", diff)
 		}
 		got, err = e.svc.Reserve(ctx, runOf("b"), testToken, faninmcp.Reserve{Series: "internal/store/migrations/0079_x.sql"})
-		if err != nil || got.Number != "0080" || got.Series != migs {
+		if err != nil || got.Number != second || got.Series != migs {
 			t.Errorf("Reserve by path = %+v, %v; want 0080 of %s", got, err, migs)
 		}
 		got, err = e.svc.Reserve(ctx, runOf("b"), testToken, faninmcp.Reserve{Series: adrs})
@@ -118,7 +120,7 @@ func TestReserve(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := e.svc.Reserve(ctx, runOf("b"), testToken, faninmcp.Reserve{Series: migs})
-		if err != nil || got.Number != "0079" {
+		if err != nil || got.Number != first {
 			t.Errorf("Reserve after cancel = %+v, %v; want the released 0079", got, err)
 		}
 	})
@@ -157,7 +159,7 @@ func TestReserve(t *testing.T) {
 		e := newEnv(t, on(), "a")
 		for i := range 2 {
 			got, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs})
-			if err != nil || got.Number != "0079" {
+			if err != nil || got.Number != first {
 				t.Fatalf("call %d: Reserve = %+v, %v; want 0079", i+1, got, err)
 			}
 		}
@@ -174,7 +176,7 @@ func TestReserve(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := e.svc.Reserve(ctx, "r-a-2", testToken, faninmcp.Reserve{Series: migs})
-		want := faninmcp.ReserveAnswer{Series: migs, Number: "0079", Held: true, Numbers: []string{"0079"}}
+		want := faninmcp.ReserveAnswer{Series: migs, Number: first, Held: true, Numbers: []string{first}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Errorf("Reserve in run 2: %v, answer (-want +got):\n%s", err, diff)
 		}
@@ -186,13 +188,13 @@ func TestReserve(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs, Further: true})
-		want := faninmcp.ReserveAnswer{Series: migs, Number: "0080", Numbers: []string{"0079", "0080"}}
+		want := faninmcp.ReserveAnswer{Series: migs, Number: second, Numbers: []string{first, second}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Errorf("further: %v, answer (-want +got):\n%s", err, diff)
 		}
 		wantHeld(t, e, "a", 79, 80)
 		got, err = e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs})
-		if err != nil || got.Number != "0079" || !got.Held {
+		if err != nil || got.Number != first || !got.Held {
 			t.Errorf("call after further = %+v, %v; want the lowest held 0079", got, err)
 		}
 	})
@@ -203,7 +205,7 @@ func TestReserve(t *testing.T) {
 		}
 		e.base.files = append(e.base.files, "internal/store/migrations/0079_x.sql")
 		got, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs})
-		want := faninmcp.ReserveAnswer{Series: migs, Number: "0080", Numbers: []string{"0079", "0080"}}
+		want := faninmcp.ReserveAnswer{Series: migs, Number: second, Numbers: []string{first, second}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Errorf("Reserve: %v, answer (-want +got):\n%s", err, diff)
 		}
@@ -214,7 +216,7 @@ func TestReserve(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := e.svc.Reserve(ctx, runOf("b"), testToken, faninmcp.Reserve{Series: migs})
-		want := faninmcp.ReserveAnswer{Series: migs, Number: "0080", Numbers: []string{"0080"}}
+		want := faninmcp.ReserveAnswer{Series: migs, Number: second, Numbers: []string{second}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Errorf("Reserve of b: %v, answer (-want +got):\n%s", err, diff)
 		}

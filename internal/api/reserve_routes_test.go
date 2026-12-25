@@ -17,11 +17,13 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
+const routeNumber = "0080"
+
 // fakeReserver answers every reserve call with err or number 0080; a call without further finds it held.
 type fakeReserver struct{ err error }
 
 func (f fakeReserver) Reserve(_ context.Context, _ model.RunID, _ string, in faninmcp.Reserve) (faninmcp.ReserveAnswer, error) {
-	res := faninmcp.ReserveAnswer{Series: in.Series, Number: "0080", Held: !in.Further, Numbers: []string{"0080"}}
+	res := faninmcp.ReserveAnswer{Series: in.Series, Number: routeNumber, Held: !in.Further, Numbers: []string{routeNumber}}
 	return res, f.err
 }
 
@@ -49,7 +51,7 @@ func TestReserveRoute(t *testing.T) {
 	}
 	t.Run("CH-52_answers_the_number", func(t *testing.T) {
 		got, err := serve(t, fakeReserver{}).Reserve(ctx, in)
-		if err != nil || got.Number != "0080" {
+		if err != nil || got.Number != routeNumber {
 			t.Fatalf("Reserve = %+v, %v; want 0080", got, err)
 		}
 	})
