@@ -68,7 +68,7 @@ type TaskAddInput struct {
 	Plan         string   `json:"plan,omitempty" jsonschema:"a goal to split into tasks instead of a change"`
 	Model        string   `json:"model,omitempty" jsonschema:"model override"`
 	Worker       string   `json:"worker,omitempty" jsonschema:"worker kind override"`
-	After        []string `json:"after,omitempty" jsonschema:"ids of tasks that must finish first"`
+	After        []string `json:"after,omitempty" jsonschema:"ids of tasks that must finish first; <id>@started waits only for the start of that task, <id>@verified also for its post-merge hook"`
 	AllowedPaths []string `json:"allowed_paths,omitempty" jsonschema:"file scope of the task"`
 	Lane         string   `json:"lane,omitempty" jsonschema:"lane of a serial_parallel lanes project; default derived from allowed_paths"`
 	Branch       string   `json:"branch,omitempty" jsonschema:"a pushed branch to continue; needs pr"`

@@ -314,3 +314,10 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 - Source: review of owner task fanin-1360. Test: `internal/owner/stranded_cross_test.go`
   (`TestXP_49_the_stuck_question_of_a_failed_task_counts_and_releases_the_waiters_of_other_projects`,
   `TestXP_49_an_unreadable_waiter_of_another_project_releases_nothing`). Mark: NEW.
+
+**XP-50**
+- Given: a task of quill waits `<id>@started` for a task of another project, an analysis included.
+- Then: it is accepted, waits with the text `after <id> in <project> (waits for its start)`, and starts once that task
+  has started.
+- Source: owner task fanin-1705. Test: `internal/sched/after_started_test.go`, `internal/intake/after_started_test.go`,
+  `internal/model/after_level_test.go`. Mark: NEW.

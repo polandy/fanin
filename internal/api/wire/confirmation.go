@@ -13,6 +13,8 @@ type Confirmation struct {
 	Reason      string `json:"reason,omitempty"`
 	Replacement string `json:"replacement,omitempty"`
 	Cascade     bool   `json:"cascade,omitempty"`
+	// Created is set on the answer of go and cancel only: false when an identical pending request was returned.
+	Created *bool `json:"created,omitempty"`
 }
 
 // Confirmations is the answer of GET /api/v1/confirmations: the pending ones, newest first.

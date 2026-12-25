@@ -15,7 +15,7 @@ type TaskEditInput struct {
 	Title    *string   `json:"title,omitempty" jsonschema:"the new title"`
 	Model    *string   `json:"model,omitempty" jsonschema:"the new owner model"`
 	Priority *string   `json:"priority,omitempty" jsonschema:"high, normal or low"`
-	After    *[]string `json:"after,omitempty" jsonschema:"the task ids it waits on; an empty list drops all waits"`
+	After    *[]string `json:"after,omitempty" jsonschema:"the task ids it waits on, with an optional level: <id>@started, <id>@merged (the default) or <id>@verified; an empty list drops all waits"`
 }
 
 // taskEdit runs fanin_task_edit: it sends only the given fields (SCENARIOS IN-7).

@@ -19,8 +19,9 @@ type NoteOwner interface {
 type Owner interface {
 	AnswerText(ctx context.Context, task model.TaskID, raw, text string, ref owner.Ref) (owner.Delivery, error)
 	Go(ctx context.Context, task model.TaskID) error
-	RequestGo(ctx context.Context, task model.TaskID) (model.Confirmation, error)
-	RequestCancel(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool) (model.Confirmation, error)
+	RequestGo(ctx context.Context, task model.TaskID, ask model.ConfirmAsk) (model.Confirmation, error)
+	RequestCancel(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool,
+		ask model.ConfirmAsk) (model.Confirmation, error)
 	Confirmations(ctx context.Context, status model.ConfirmStatus) ([]model.Confirmation, error)
 	Approve(ctx context.Context, id string) error
 	Deny(ctx context.Context, id string) error
