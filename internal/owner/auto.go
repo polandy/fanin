@@ -49,6 +49,10 @@ func (s *Service) AutoAnswer(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 	}
+	// Fail closed: nothing is answered while the project's settings do not read (SCENARIOS AU-25).
+	if _, _, err := s.Autonomy(ctx, task.Project); err != nil {
+		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
+	}
 	facts, err := s.store.DecisionFacts(ctx, q.TaskID)
 	if err != nil {
 		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)

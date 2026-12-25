@@ -380,7 +380,7 @@ image) never pushes an assets branch itself: the push guard denies any branch bu
 ## Approval is the owner's
 
 The run's `settings.json` carries the project's `permissions.allow` (PM-2, [spec](permission.md)) and `permissions.deny`: `Bash(fanin answer *)`, `Bash(fanin task *)`,
-`Bash(gh pr merge *)`, `Bash(gh api *statuses*)` and the owner MCP tool `mcp__fanin-owner__fanin_answer`. The run's
+`Bash(fanin autonomy *)`, `Bash(fanin away *)`, `Bash(gh pr merge *)`, `Bash(gh api *statuses*)` and the owner MCP tool `mcp__fanin-owner__fanin_answer`. The run's
 `opencode.json` denies the same commands as bash patterns and every tool of the `fanin-owner` server. The worker's
 MCP config env holds only the daemon URL, run ID and run token; the forge credential that posts `fanin/review` and
 `fanin/scope` stays in fanind's own environment (SCENARIOS SP-13). The opencode launcher must load `opencode.json`
