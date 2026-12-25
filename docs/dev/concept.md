@@ -105,6 +105,7 @@ fanin does not run merges itself. It combines existing building blocks and stays
   carries that head's review; CI still gates it ([ADR-0002](adr/0002-carry-review-over-base-merge.md)).
 - The review run: [`spec/review.md`](spec/review.md). The gate verdicts and the wait policy:
   [`spec/gate.md`](spec/gate.md).
+- A planned second check of guarded PRs, not built: [`spec/guard-check.md`](spec/guard-check.md).
 
 ### D6. The data model follows the Symphony SPEC
 
