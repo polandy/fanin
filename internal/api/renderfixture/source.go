@@ -81,7 +81,10 @@ func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[
 	return s.LatestEventsOf(ctx, model.EventGateVerdict, ids)
 }
 
-// SuspectWaitsOf is empty: no fixture task waits on a fix.
+func (s *source) CurrentDeployWait(context.Context) (model.Event, error) {
+	return model.Event{}, store.ErrNotFound
+}
+
 func (s *source) SuspectWaitsOf(context.Context, []model.TaskID) (map[model.TaskID][]string, error) {
 	return map[model.TaskID][]string{}, nil
 }

@@ -309,6 +309,18 @@ func (s *Store) LastProjectEvent(ctx context.Context, project string, typ model.
 	return ev, nil
 }
 
+// CurrentDeployWait returns the newest deploy_waiting event newer than every deploy_started and deployed event: the
+// wait a self-deploy is in now; none is ErrNotFound.
+func (s *Store) CurrentDeployWait(ctx context.Context) (model.Event, error) {
+	ev, err := s.evq().one(ctx, s.db.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.type_id = `+typeID+`
+		AND e.seq > COALESCE((SELECT MAX(seq) FROM events WHERE type_id IN (`+typeID+`, `+typeID+`)), 0)
+		ORDER BY e.seq DESC LIMIT 1`, string(model.EventDeployWaiting), string(model.EventDeployStarted), string(model.EventDeployed)))
+	if err != nil {
+		return model.Event{}, notFound(err, "event "+string(model.EventDeployWaiting), "current")
+	}
+	return ev, nil
+}
+
 // ProjectEventsAfter returns the events of type typ of project with a sequence number above seq, in append order.
 func (s *Store) ProjectEventsAfter(ctx context.Context, project string, typ model.EventType, seq int64) ([]model.Event, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.type_id = `+typeID+`
