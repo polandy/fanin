@@ -258,7 +258,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   entry or "requires approval" in the answer or the reasons).
 - Then: it is `ErrPermissionDenied`, a fanin config error naming the denied call: no status, no maintenance task, no
   retry (except VF-56's one retry of a call outside the rules); the owner is asked once with a stop hold on the project. A run that still ended pass or fail keeps its verdict.
-- Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/sched/verify_test.go`. Mark: CHANGES (new).
+- Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/sched/verify_test.go`,
+  `internal/sched/verify_hint_test.go`. Mark: CHANGES (new).
 
 **VF-47**
 - Given: a verify run whose skill calls its helpers below `.claude/skills/<skill>/` (any depth), with or without a
@@ -383,7 +384,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   no agent runs for a missing checkout, no status is posted and the gate holds. A failed run nudges the worker on its
   host with the findings as before; the evidence path in the nudge is named as being on the control host. A task on
   the control host and a project on the control host alone get the run and the nudge as before.
-- Source: —. Test: `cmd/fanind/verifyrun_test.go`, `internal/verify/agent_test.go`, `internal/sched/verify_test.go`.
+- Source: —. Test: `cmd/fanind/verifyrun_test.go`, `internal/verify/agent_test.go`, `internal/sched/verify_test.go`,
+  `internal/sched/verify_hint_test.go`.
   Mark: CHANGES (new).
 
 **VF-62**

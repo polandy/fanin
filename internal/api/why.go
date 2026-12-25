@@ -195,6 +195,10 @@ func driverWhy(in WhyInput) Why {
 		return r.State == model.RunStarting || r.State == model.RunWorking || r.State == model.RunStalled
 	}); i >= 0 {
 		r := in.Runs[i]
+		if v := in.Verdict; t.State == model.TaskRunning && v != nil && v.BaseConflict {
+			return newWhy(WhyWorkerRunning, r.StartedAt, "run %s of task %s is %s, so its worker drives it: PR #%d conflicts "+
+				"with its base at head %s", r.ID, t.ID, r.State, v.PR, shortSHA(v.Head))
+		}
 		return newWhy(WhyWorkerRunning, r.StartedAt, "run %s of task %s is %s, so its worker drives it", r.ID, t.ID, r.State)
 	}
 	if len(in.Leases) > 0 {
@@ -303,6 +307,9 @@ func gateWhy(t model.Task, v *model.GateVerdict, gateHead string) Why {
 	head := shortSHA(v.Head)
 	var phase string
 	switch {
+	case v.BaseConflict:
+		return newWhy(WhyGate, v.At, "PR #%d of task %s conflicts with its base at head %s, so its worker merges the base next",
+			v.PR, t.ID, head)
 	case v.State == model.VerdictPending:
 		phase = "CI"
 	case v.State == model.VerdictRed:

@@ -23,7 +23,8 @@ func (s *Service) Go(ctx context.Context, id model.TaskID) error {
 	return nil
 }
 
-// checkGo refuses a go on a task that is not in gating and returns the task.
+// checkGo refuses a go on a task that is not in gating or whose PR just left ready for go for a conflict, and returns
+// the task (see SCENARIOS CF-7).
 func checkGo(ctx context.Context, tx *store.Tx, id model.TaskID) (model.Task, error) {
 	task, err := tx.Task(ctx, id)
 	if err != nil {
@@ -32,6 +33,14 @@ func checkGo(ctx context.Context, tx *store.Tx, id model.TaskID) (model.Task, er
 	if task.State != model.TaskGating {
 		return model.Task{}, fmt.Errorf("%w: task %q is %s; go releases only a task in %s", ErrNotReady, id, task.State,
 			model.TaskGating)
+	}
+	conflict, err := tx.LeftForConflict(ctx, id)
+	if err != nil {
+		return model.Task{}, err
+	}
+	if conflict {
+		return model.Task{}, fmt.Errorf("%w: the PR of task %q conflicts with its base; its worker merges the base, then "+
+			"fanin asks for the go of the new head", ErrNotReady, id)
 	}
 	return task, nil
 }
