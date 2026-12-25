@@ -1398,8 +1398,9 @@ paths:
       summary: Approve a pending go or cancel
       description: >-
         Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and
-        runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed
-        (OA-71), and nothing is applied.
+        runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71)
+        or the PR head of a go moved (OA-105); 403 for a go that needs the web UI's confirm session (OA-106). Nothing
+        is applied on a 409 or 403.
       operationId: post_confirmations_id_approve
       x-fanin-auth: confirm
       security:
@@ -1420,6 +1421,8 @@ paths:
                 $ref: '#/components/schemas/Ack'
         '401':
           $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
         '404':
           $ref: '#/components/responses/Error404'
         '409':

@@ -23,7 +23,7 @@ type Owner interface {
 	RequestCancel(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool,
 		ask model.ConfirmAsk) (model.Confirmation, error)
 	Confirmations(ctx context.Context, status model.ConfirmStatus) ([]model.Confirmation, error)
-	Approve(ctx context.Context, id string) error
+	Approve(ctx context.Context, id string, by model.ConfirmBy) error
 	Deny(ctx context.Context, id string) error
 	LiftHold(ctx context.Context, id string) error
 	SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error

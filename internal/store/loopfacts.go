@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -203,17 +204,43 @@ var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdi
 // PRHeads returns the PR heads the scheduler last knew for task id: the head of its last gate turn and the head of
 // its newest gate verdict, each empty when unknown (SCENARIOS MG-34).
 func (t *Tx) PRHeads(ctx context.Context, id model.TaskID) (gated, verdict string, err error) {
+	cur, err := t.CurrentPR(ctx, id)
+	return cur.Gated, cur.Verdict, err
+}
+
+// CurrentPR is what the store knows of a task's PR now: the head the scheduler last gated and its latest verdict.
+type CurrentPR struct {
+	// PR is the latest verdict's PR, 0 without a verdict.
+	PR int
+	// Gated and Verdict are the last gated head and the latest verdict's head; either may be empty.
+	Gated, Verdict string
+	// Reason is the latest verdict's gate reason.
+	Reason model.GateReason
+	// Ready says the latest verdict is ready for the go, so the gate read the owner paths of its head.
+	Ready bool
+}
+
+// CurrentPR reads the PR facts of task id inside the transaction (SCENARIOS OA-105, OA-106).
+func (t *Tx) CurrentPR(ctx context.Context, id model.TaskID) (CurrentPR, error) {
+	var cur CurrentPR
 	var attrs string
-	err = t.tx.QueryRowContext(ctx, `SELECT gated_head, verdict_attrs FROM task_loop WHERE task_id = ?`, id).Scan(&gated,
+	err := t.tx.QueryRowContext(ctx, `SELECT gated_head, verdict_attrs FROM task_loop WHERE task_id = ?`, id).Scan(&cur.Gated,
 		&attrs)
 	if err != nil {
-		return "", "", notFound(err, "task loop", string(id))
+		return CurrentPR{}, notFound(err, "task loop", string(id))
 	}
 	a, err := model.ParseAttrs(model.EventGateVerdict, attrs)
 	if err != nil {
-		return "", "", fmt.Errorf("%w: gate verdict attrs of task %s: %w", ErrCorrupt, id, err)
+		return CurrentPR{}, fmt.Errorf("%w: gate verdict attrs of task %s: %w", ErrCorrupt, id, err)
 	}
-	return gated, a[model.AttrHead], nil
+	cur.Verdict, cur.Reason = a[model.AttrHead], model.GateReason(a[model.AttrReason])
+	cur.Ready = a[model.AttrReady] == model.AttrTrue
+	if raw := a[model.AttrPR]; raw != "" {
+		if cur.PR, err = strconv.Atoi(raw); err != nil {
+			return CurrentPR{}, fmt.Errorf("%w: gate verdict PR %q of task %s: %w", ErrCorrupt, raw, id, err)
+		}
+	}
+	return cur, nil
 }
 
 // LeftForConflict reports whether the newest gate verdict of task id took its PR out of ready for go because it

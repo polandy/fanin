@@ -364,6 +364,8 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrAmbiguousAnswer), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotMovable), errors.Is(err, owner.ErrCrossProject), errors.Is(err, owner.ErrMixedLane), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrScopeClosed),
 		errors.Is(err, model.ErrTransition), errors.Is(err, owner.ErrHasDriver):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
+	case errors.Is(err, owner.ErrConfirmSession):
+		WriteError(w, http.StatusForbidden, wire.CodeForbidden, err.Error())
 	case errors.Is(err, owner.ErrStaleAnswer), errors.Is(err, owner.ErrQueueChanged):
 		WriteError(w, http.StatusConflict, wire.CodeStale, err.Error())
 	case errors.Is(err, owner.ErrDelivery):

@@ -889,3 +889,35 @@ These scenarios cover how owner answers reach workers and what the owner session
   note reaches the run.
 - Source: owner task fanin-1298. Test: `internal/owner/hand_note_test.go`, `internal/sched/hand_note_test.go`,
   `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).
+
+**OA-105**
+- Given: a task in `gating` whose PR fanind knows at a head, and the owner token's go.
+- Then: the pending confirmation stores the PR and the full head. Approving after a push (a gated or verdict head
+  that differs) is 409 naming both short heads, closes the row `denied` and records no `owner_go`; the task still
+  waits in `gating`, and a second approve is `ErrConfirmClosed`. A head that cannot be read is refused and closes the
+  row too. A go request while fanind knows no PR head is 409 and stores nothing; a go for a new head is a new row. The
+  applied `owner_go` carries the stored head. Approve and cancel behave so with the token and with the confirm session.
+- Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`, `internal/api/confirm_head_test.go`.
+  Mark: CHANGES (new).
+
+**OA-106**
+- Given: a go confirmation whose task's latest verdict, read on the server, has the reason `guarded_path` (an owner
+  path, QL-16, or a loosened guard, QL-6).
+- Then: approving with the bare confirm token is 403 naming the confirm session, applies nothing and leaves the row
+  pending; the web UI's signed-in confirm session approves the same row on the same head. The token is refused the
+  same way while the head's latest verdict is not ready for the go, and works after the ready verdict. After a push the
+  token's approve is OA-105's refusal and closes the row. The scheduler's ready verdict of such a PR carries the
+  reason. A cancel of such a task stays confirmable by the token.
+- Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`, `internal/api/confirm_head_test.go`,
+  `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
+
+**OA-107**
+- Given: a pending go confirmation and a store whose write fails at the approve.
+- Then: the row stays pending and no `owner_go` is recorded; the next approve applies the go once, and a second
+  approve of the same id is `ErrConfirmClosed`.
+- Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`. Mark: CHANGES (new).
+
+**OA-108**
+- Given: a store with confirmations from before migration 0130: an open go, an open cancel and an approved go.
+- Then: the migration ends the open go as `denied` with a stale reason; the cancel and the approved go are unchanged.
+- Source: owner task fanin-1700. Test: `internal/store/confirmation_head_test.go`. Mark: CHANGES (new).

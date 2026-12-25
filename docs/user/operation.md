@@ -323,6 +323,12 @@ and answer 410.
   agent's or worker's environment. Unset, they print the fix (`export FANIN_CONFIRM_TOKEN=…`), exit 2 and send nothing.
   `--confirm` on `go` and `task cancel` asks and approves in one command; when the approval fails the confirmation
   stays pending and the command names its id.
+- A go is bound to the PR head fanind knew when you asked: a push before you confirm refuses the go (both short heads
+  are named) and ends that confirmation; ask again for the new head. A go cannot be asked before the gate read the PR.
+  A PR that changes owner paths or loosens a guard (cause `owner`) is released only from the web UI's confirm page in
+  a signed-in confirm session: `fanin confirm` with the confirm token is refused with a message naming the session,
+  and the confirmation stays pending for the web UI. `fanin confirm` is refused the same way while the PR is not ready
+  for the go yet (checks still running or red): confirm again once it is ready, or approve it in the confirm session.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
