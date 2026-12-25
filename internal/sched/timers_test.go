@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -87,6 +88,19 @@ func armAt(t *testing.T, st *store.Store, task model.TaskID, kind string, due ti
 
 // see SCENARIOS WD-1, WD-8
 func TestTimersFire(t *testing.T) {
+	t.Run("WD-38_a_cyclic_chain_does_not_keep_a_due_timer_from_firing", func(t *testing.T) {
+		st := openStore(t)
+		armAt(t, st, "a1", TimerStall, epoch)
+		tm, host := newUnitTimers(t, Deps{Store: st})
+		host.payErr = fmt.Errorf("c1: %w", model.ErrSupersedeCycle)
+		if err := tm.fireTimers(t.Context()); !errors.Is(err, model.ErrSupersedeCycle) {
+			t.Errorf("fireTimers = %v, want %v", err, model.ErrSupersedeCycle)
+		}
+		if len(host.fired) != 1 {
+			t.Errorf("fired %v, want a1", host.fired)
+		}
+	})
+
 	t.Run("WD-1_every_due_timer_fires_and_a_failed_one_holds_only_its_project", func(t *testing.T) {
 		st := openStore(t)
 		armAt(t, st, "a1", TimerStall, epoch)
