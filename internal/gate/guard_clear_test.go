@@ -17,6 +17,7 @@ const (
 	splitList   = "internal/gate/\n[checkable]\ninternal/sched/\n"
 	ambiguous   = "+foo: bar\n"
 	tightening  = "-max: 12\n+max: 10\n"
+	plainEdit   = "+a\n"
 	workflow    = ".github/workflows/ci.yml"
 	otherHead   = "0123feed"
 	ownerReason = "changes owner paths: "
@@ -69,7 +70,7 @@ func checkableAt(files []string, reasons ...string) gate.Result {
 func TestQL54Checkable(t *testing.T) {
 	code := change{checkGo, "+// nolint: a word the config detector would call an exception\n"}
 	t.Run("QL-54 a checkable path without a verdict is RED, cause owner, checkable", func(t *testing.T) {
-		got := readClear(t, clearForge(openPR(), splitList, code, change{mainGo, "+a\n"}), clearTarget(""))
+		got := readClear(t, clearForge(openPR(), splitList, code, change{mainGo, plainEdit}), clearTarget(""))
 		wantResult(t, checkableAt([]string{checkGo}, ownerReason+checkGo, gate.OwnerPathsNeedGo), got)
 	})
 	t.Run("QL-54 an ambiguous change of a guard path is checkable", func(t *testing.T) {
@@ -95,7 +96,7 @@ func TestQL54Checkable(t *testing.T) {
 
 // see SCENARIOS QL-54
 func TestQL54ClearedHead(t *testing.T) {
-	changes := []change{{checkGo, "+a\n"}, {guardFile, ambiguous}}
+	changes := []change{{checkGo, plainEdit}, {guardFile, ambiguous}}
 	giteaPR := openPR(check("ci", forge.CheckSuccess, 0), review(forge.CheckSuccess, 1, ""))
 	draftPR := openPR()
 	draftPR.Draft = true
@@ -127,13 +128,13 @@ func TestQL54ClearedHead(t *testing.T) {
 // see SCENARIOS QL-55
 func TestQL55OtherHead(t *testing.T) {
 	t.Run("QL-55 a verdict for another head clears nothing", func(t *testing.T) {
-		got := readClear(t, clearForge(openPR(), splitList, change{checkGo, "+a\n"}), clearTarget(otherHead))
+		got := readClear(t, clearForge(openPR(), splitList, change{checkGo, plainEdit}), clearTarget(otherHead))
 		wantResult(t, checkableAt([]string{checkGo}, ownerReason+checkGo, gate.OwnerPathsNeedGo), got)
 	})
 	t.Run("QL-55 two empty heads clear nothing", func(t *testing.T) {
 		pr := openPR()
 		pr.HeadSHA = ""
-		got := readClear(t, clearForge(pr, splitList, change{checkGo, "+a\n"}), clearTarget(""))
+		got := readClear(t, clearForge(pr, splitList, change{checkGo, plainEdit}), clearTarget(""))
 		want := checkableAt([]string{checkGo}, ownerReason+checkGo, gate.OwnerPathsNeedGo)
 		want.Head = ""
 		wantResult(t, want, got)
@@ -149,11 +150,11 @@ func wantOwnerOnly(t *testing.T, f *ownerPatchForge, tg gate.Target, reasons ...
 
 // see SCENARIOS QL-55
 func TestQL55OwnerOnlyFile(t *testing.T) {
-	code := change{checkGo, "+a\n"}
+	code := change{checkGo, plainEdit}
 	const name = "QL-55 one owner-only file beside a checkable one is not checkable, also with a cleared head"
 	for _, file := range []string{gateGo, ownerList} {
 		t.Run(name+"/"+file, func(t *testing.T) {
-			f := clearForge(openPR(), splitList, code, change{file, "+a\n"})
+			f := clearForge(openPR(), splitList, code, change{file, plainEdit})
 			wantOwnerOnly(t, f, clearTarget(""), ownerReason+checkGo+", "+file, gate.OwnerPathsNeedGo)
 		})
 	}
@@ -191,7 +192,7 @@ func TestQL55DefiniteLoosening(t *testing.T) {
 		"no_diff":         {"", "ambiguous change: no diff available"},
 	} {
 		t.Run("QL-55 a definite loosening is RED although the head is cleared/"+name, func(t *testing.T) {
-			f := clearForge(openPR(), splitList, change{checkGo, "+a\n"}, change{guardFile, tc.body})
+			f := clearForge(openPR(), splitList, change{checkGo, plainEdit}, change{guardFile, tc.body})
 			if tc.body == "" {
 				f.patches[1].Patch = ""
 			}
@@ -220,7 +221,7 @@ func TestQL55ProtectedKinds(t *testing.T) {
 		})
 	}
 	t.Run(name+"tightened_beside_a_checkable_file", func(t *testing.T) {
-		f := clearForge(openPR(), splitList, change{checkGo, "+a\n"}, change{workflow, tightening})
+		f := clearForge(openPR(), splitList, change{checkGo, plainEdit}, change{workflow, tightening})
 		wantOwnerOnly(t, f, clearTarget("", workflow), ownerReason+checkGo, gate.OwnerPathsNeedGo)
 	})
 	t.Run(name+"a_tightened_one_alone_stays_green", func(t *testing.T) {
@@ -234,7 +235,7 @@ func TestQL55ProtectedKinds(t *testing.T) {
 // see SCENARIOS QL-55
 func TestQL55Unreadable(t *testing.T) {
 	t.Run("QL-55 an unreadable diff is an error although the head is cleared", func(t *testing.T) {
-		f := clearForge(openPR(), splitList, change{checkGo, "+a\n"})
+		f := clearForge(openPR(), splitList, change{checkGo, plainEdit})
 		if got := readClear(t, f, clearTarget(headSHA)); !got.Verdict.IsGreen() {
 			t.Fatalf("Read = %+v; want green while the diff is readable", got)
 		}
