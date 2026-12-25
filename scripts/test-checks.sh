@@ -726,7 +726,7 @@ tf_helper_repo only && git -C "$tmp/tf/only" checkout -q main && git -C "$tmp/tf
   git -C "$tmp/tf/only" checkout -q feat/x && git -C "$tmp/tf/only" merge -q main &&
   tf_commit only internal/xtest/h.go "test: helper only" && tf_commit only internal/x/x.go "fix: green"
 expect pass "test-first counts a helper-only commit as the test commit" tf_run only
-tf_helper_repo tick && tf_helper_history tick && tf_put tick internal/x/x.go 'package x\n\nimport _ `example.com/m/internal/xtest`\n' &&
+tf_helper_repo tick && tf_helper_history tick && tf_put tick internal/x/x.go "package x\n\nimport _ \`example.com/m/internal/xtest\`\n" &&
   tf_commit tick internal/x/x.go "fix: import it"
 expect pass "test-first rejects a helper production code imports with backticks" tf_names tick HEAD~3
 tf_helper_repo skipped && tf_put skipped vendor/v/v.go "$tf_importer" &&
