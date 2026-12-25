@@ -79,18 +79,9 @@ func mainCI(checks []forge.Check) (state string, failing []string) {
 	return wire.CIUnknown, failing
 }
 
-// deployWaiter is the source read of the wait a self-deploy is in now; a source without it shows no wait.
-type deployWaiter interface {
-	CurrentDeployWait(ctx context.Context) (model.Event, error)
-}
-
 // deployWaitOf reads the wait the self-deploy is in now (SCENARIOS DP-32); nil when it waits on nothing.
 func deployWaitOf(ctx context.Context, src Source) (*wire.DeployWait, error) {
-	dw, ok := src.(deployWaiter)
-	if !ok {
-		return nil, nil
-	}
-	w, err := dw.CurrentDeployWait(ctx)
+	w, err := src.CurrentDeployWait(ctx)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil
 	}

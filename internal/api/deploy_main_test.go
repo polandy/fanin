@@ -128,7 +128,10 @@ func TestSnapshotDeployCarriesDeployedAt(t *testing.T) {
 // see SCENARIOS DP-32: the snapshot's deploy block carries the wait min_interval holds, until a deploy starts.
 func TestDP32SnapshotDeployCarriesIntervalWait(t *testing.T) {
 	dir := t.TempDir()
-	e := newEnvConfig(t, func(cfg *Config) { cfg.StateDir = dir })
+	e := newEnvConfig(t, func(cfg *Config) {
+		cfg.StateDir = dir
+		cfg.Source = cfg.Source.(*store.Store).Reader() // as fanind wires it
+	})
 	if err := deploy.Mark(dir, deployedSHA, false, t0); err != nil {
 		t.Fatal(err)
 	}
@@ -162,9 +165,6 @@ func TestDP32SnapshotDeployCarriesIntervalWait(t *testing.T) {
 	}
 }
 
-// plainSource is a Source without the deploy wait read.
-type plainSource struct{ Source }
-
 // waitFailSource fails the deploy wait read.
 type waitFailSource struct{ Source }
 
@@ -172,21 +172,13 @@ func (waitFailSource) CurrentDeployWait(context.Context) (model.Event, error) {
 	return model.Event{}, errStore
 }
 
-// see SCENARIOS DP-32: an unreadable wait fails the snapshot; a source that keeps none shows none.
+// see SCENARIOS DP-32: an unreadable wait fails the snapshot.
 func TestDP32SnapshotDeployWaitReadFailsClosed(t *testing.T) {
 	t.Run("unreadable", func(t *testing.T) {
 		dir := t.TempDir()
 		e := newEnvConfig(t, func(cfg *Config) { cfg.StateDir = dir; cfg.Source = waitFailSource{cfg.Source} })
 		if r := e.get(t, "/api/v1/snapshot", nil, nil); r.StatusCode != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500: %s", r.StatusCode, r.Body)
-		}
-	})
-	t.Run("no wait read", func(t *testing.T) {
-		dir := t.TempDir()
-		e := newEnvConfig(t, func(cfg *Config) { cfg.StateDir = dir; cfg.Source = plainSource{cfg.Source} })
-		var snap wire.Snapshot
-		if r := e.get(t, "/api/v1/snapshot", &snap, nil); r.StatusCode != http.StatusOK || snap.Deploy == nil || snap.Deploy.Wait != nil {
-			t.Fatalf("status = %d, deploy = %+v, want 200 and no wait", r.StatusCode, snap.Deploy)
 		}
 	})
 }

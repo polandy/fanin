@@ -299,8 +299,8 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    `deploy` object carries the same, the wait in `deploy.wait`.
 
 With `self_deploy` set, fanind runs the command once a merge of that project has landed and no merge or post-merge
-step of it is in flight, within 30 s; with `min_interval` set it waits until that long after the last deploy. The command runs through `sh -c` in the state directory with
-`FANIN_STATE_DIR` set, and must detach the deploy, because the restart stops everything in fanind's cgroup. A
+step of it is in flight, within 30 s; with `min_interval` set it waits until that long after the last deploy. The command runs through
+`sh -c` in the state directory with `FANIN_STATE_DIR` set, and must detach the deploy, because the restart stops everything in fanind's cgroup. A
 oneshot unit that runs `deploy-self.sh deploy` as fanind's user (with the environment above) is one way:
 
 ```yaml
