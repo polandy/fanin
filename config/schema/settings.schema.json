@@ -122,7 +122,7 @@
           }
         },
         "scope_auto_widen": {"description": "fanind adds exact files outside a task's allowed_paths on its own, logs a decision and asks the owner only for a glob, a guard path, a workflow file, a file another open task holds that is no companion or past 10 such files per fix round (SC-4, SC-5, SC-37, SC-39)", "type": "boolean", "default": true},
-        "auto_answer": {"description": "moved: has no effect and can be deleted, the autonomy policy is kept in fanin ('fanin autonomy') (AU-22)"},
+        "auto_answer": {"description": "moved: taken over once into the autonomy policy kept in fanin ('fanin autonomy') (AU-22)"},
         "auto_answer_grace": {"description": "how long a routine stuck question waits for the owner before fanind answers it (OA-23)", "$ref": "#/$defs/duration", "default": "5m"},
         "stop_requires_base": {"description": "a run with an open PR may not stop behind the base: always refuses every behind branch, overlap only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (GD-9)", "enum": ["always", "overlap"], "default": "overlap"},
         "post_merge_fail": {"description": "a failed post_merge_hook holds merges (hold_merges) or also new workers (stop_all) until fanin hold lift (MG-9)", "enum": ["hold_merges", "stop_all"], "default": "hold_merges"},

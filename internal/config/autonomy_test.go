@@ -48,7 +48,7 @@ func TestAutoAnswerMovedKey(t *testing.T) {
 		}
 	})
 	t.Run("AU-22_an_entry_under_defaults_is_kept_apart", func(t *testing.T) {
-		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + "defaults: {auto_answer: false}\n"}))
+		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + "  auto_answer: false\n"}))
 		if got := cfg.DefaultAutoAnswer; got == nil || got.Value != false {
 			t.Errorf("DefaultAutoAnswer = %+v, want false", got)
 		}

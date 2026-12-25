@@ -243,7 +243,7 @@ Settings, in a project file or under `defaults`:
 | `scope_shared_paths` | list of exact files | none | files any task may change without owning them, only to tighten them; no glob, directory, workflow, CI guard or secret file (`config.ErrSharedPath`) ([gate](gate.md#shared-paths-scenarios-sc-34-to-sc-36), SC-34 to SC-36) |
 | `scope_companions` | list of `{when, allow}` globs | none | a file matching `allow` that another started task holds is widened into when the task owns a file matching `when`; an `allow` that can reach a workflow, CI guard, protected, `quality.guard_paths` or owner-path-list path is an error (`config.ErrCompanion`) ([gate](gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38), SC-37) |
 | `scope_auto_widen` | bool | `true` | fanind adds exact files outside a task's `allowed_paths` itself when `scope.CheckWiden` passes; off, every widening is a scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-4, SC-5) |
-| `auto_answer` | any | none | moved key: not read, never refuses a start, marked `(no effect)` by `config effective`; taken over once into the project's [autonomy policy](autopilot.md#the-moved-key-auto_answer) (AU-22) |
+| `auto_answer` | any | none | moved key: never refuses a start, marked `(no effect)` by `config effective`; taken over once into the [autonomy policy](autopilot.md#the-moved-key-auto_answer) (AU-22) |
 | `auto_answer_grace` | duration | `5m` | how long such a question waits for the owner first (OA-23) |
 | `lessons.window` | duration | `168h` | how far back the red gate verdicts are counted for the worker checklist ([prompt](prompt.md#lessons), RC-2) |
 | `lessons.max` | 0–8 | `5` | most red causes the checklist names; `0` turns it off (RC-2, RC-5) |

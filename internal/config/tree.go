@@ -349,6 +349,9 @@ func (t tree) build() (Config, error) {
 		return Config{}, err
 	}
 	daemonDefaults, _ := t.root[fileFanin].m[keyDefaults].(map[string]any)
+	if v, ok := daemonDefaults[keyAutoAnswer]; ok {
+		cfg.DefaultAutoAnswer = &MovedKey{Value: v}
+	}
 	if err := refuseGuardDefaults(t.root[fileFanin]); err != nil {
 		return Config{}, err
 	}

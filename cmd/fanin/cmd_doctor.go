@@ -35,7 +35,7 @@ func runDoctor(ctx context.Context, g Globals, out cli.Output, _ []string) error
 		return cli.Usagef("doctor needs the config directory; set --config or $%s", envConfig)
 	}
 	res := doctor.Run(ctx, doctor.Deps{ConfigDir: g.Config, Getenv: g.Getenv, Runner: doctorRunner})
-	res = append(res, movedKeyRows(g.Config)...)
+	res = append(res, movedKeyRows(ctx, g.Config)...)
 	var rows, sb strings.Builder
 	rows.WriteString("CHECK\tSUBJECT\tSTATUS\tDETAIL\n")
 	for _, r := range res {
@@ -59,16 +59,20 @@ func runDoctor(ctx context.Context, g Globals, out cli.Output, _ []string) error
 const checkMovedKey = "moved-key"
 
 // movedKeyRows warns once per moved key; a config that does not load has its own failed row.
-func movedKeyRows(dir string) []doctor.Result {
+func movedKeyRows(ctx context.Context, dir string) []doctor.Result {
 	cfg, err := config.Load(dir)
 	if err != nil {
 		return nil
 	}
+	noEffect, closeStore := movedKeys(ctx, cfg)
 	var rows []doctor.Result
 	for _, p := range cfg.Projects {
-		for _, w := range p.MovedKeys() {
+		for _, w := range p.MovedKeys(noEffect) {
 			rows = append(rows, doctor.Result{Check: checkMovedKey, Subject: p.Name, Status: doctor.Warn, Detail: w})
 		}
+	}
+	if err := closeStore(); err != nil {
+		rows = append(rows, doctor.Result{Check: checkMovedKey, Status: doctor.Fail, Detail: err.Error()})
 	}
 	return rows
 }

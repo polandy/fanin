@@ -143,6 +143,8 @@ type Config struct {
 	Projects []Project
 	// Triggers are the intake sources of triggers.yaml.
 	Triggers Triggers
+	// DefaultAutoAnswer is the moved auto_answer under defaults, for the one-time take-over (AU-22).
+	DefaultAutoAnswer *MovedKey `yaml:"-"`
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
 	TrustedProxy *TrustedProxy
 	OIDC         *OIDC // browser sign-in through an identity provider; nil leaves it off

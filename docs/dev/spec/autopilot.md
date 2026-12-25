@@ -274,17 +274,23 @@ block "What happened without you" of `#report`; fanin's decisions are entries of
 
 ### The moved key `auto_answer`
 
-fanin no longer reads `auto_answer`: any value loads, and `config validate`, `doctor`, the start and a reload say it
-has no effect and can be deleted. It is taken over once per installation (AU-22). At a start, after the store is open
-and before the scheduler starts, one transaction writes each written entry as the project's policy (`false` is `ask`,
-`true` is `autopilot`), one `autonomy_set` per project written and the mark `auto_answer_taken_over` (scope
-`global`). A project with a stored policy keeps it, and `true` writes nothing over a global `ask`: the owner's own
-setting wins. A stored setting that does not parse stops no start: only the policy rows are read, and `true` writes
-nothing over an unreadable global policy. The take-over is all or nothing: one value that is neither `true` nor `false` writes no row and no
-mark, records `auto_answer_rejected` with an error line, and the start goes on; the next start tries again. Until the
-take-over ran or the owner stored the project's policy, a project whose entry is not `true` is treated as `ask`, so
-a refused take-over never turns a written `false` into answers. `fanin autonomy` shows the stored settings, not that
-fallback. A reload takes nothing over.
+fanin does not read `auto_answer` as a setting: any value loads. It is taken over once per installation (AU-22). At a
+start, after the store is open and before the scheduler starts, one transaction writes each written entry as the
+project's policy (`false` is `ask`, `true` is `autopilot`), a `false` under `defaults` as the global `ask`, one
+`autonomy_set` per row written and the mark `auto_answer_taken_over` (scope `global`). A stored policy stays, and
+`true` writes nothing over a global `ask`: the owner's own setting wins. A stored setting that does not parse stops
+no start: only the policy rows are read, and `true` writes nothing over an unreadable global policy. The take-over is
+all or nothing: one value that is neither `true` nor `false` writes no row and no mark, records
+`auto_answer_rejected` with an error line, and the start goes on; the next start tries again. A reload takes nothing
+over.
+
+One thing outlives the take-over: a project whose entry is not `true` and that has no stored policy of its own is
+treated as `ask`. So neither a refused take-over nor a project added or renamed later turns a written `false` into
+answers. `fanin autonomy` shows the stored settings, not that fallback.
+
+`config validate`, `doctor`, the start and a reload say the entry has no effect and can be deleted only once the mark
+is stored and the value is `true` or the project has a stored policy. Else they say it still counts and must be kept;
+`validate` and `doctor` read the store for this, and a store that does not read, as before the first start, counts.
 
 ## Requirements
 

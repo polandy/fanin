@@ -12,5 +12,5 @@ func (c Config) Warnings() []string {
 				p.Name, p.MaxActivePRs, p.MaxParallel))
 		}
 	}
-	return append(out, c.MovedKeys()...)
+	return out
 }

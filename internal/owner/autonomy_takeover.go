@@ -110,36 +110,50 @@ func takeOver(ctx context.Context, tx *store.Tx, project string, policy Policy) 
 	if err := tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: project, Key: keyPolicy, Value: string(policy)}); err != nil {
 		return err
 	}
+	scope := project
+	if scope == store.OwnerScopeGlobal {
+		project = ""
+	}
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventAutonomySet, Project: project,
-		Detail: fmt.Sprintf(takenOverDetail, project, before, policy)})
+		Detail: fmt.Sprintf(takenOverDetail, scope, before, policy)})
 	return err
 }
 
 // PolicyInEffect is the policy the scheduler answers by. unclaimedAsk says the project still writes an auto_answer
-// that is not true: until the take-over ran or the owner stored a policy, that is ask (SCENARIOS AU-22, AU-25).
+// that is not true: without a stored policy of its own that is ask, taken over or not (SCENARIOS AU-22, AU-25).
 func (s *Service) PolicyInEffect(ctx context.Context, project string, unclaimedAsk bool) (Policy, error) {
 	look, err := s.snapshot(ctx)
 	if err != nil {
 		return "", err
 	}
 	a, _, err := resolve(look, project)
-	if err != nil {
-		return "", err
-	}
-	if !unclaimedAsk {
-		return a.Policy, nil
+	if err != nil || !unclaimedAsk {
+		return a.Policy, err
 	}
 	_, own, err := look(project, keyPolicy)
 	if err != nil {
 		return "", fmt.Errorf("%w: scope %q key %q: %w", ErrUnreadableSetting, project, keyPolicy, err)
 	}
-	_, done, err := look(store.OwnerScopeGlobal, keyAutoAnswerTakenOver)
-	if err != nil {
-		return "", fmt.Errorf("%w: scope %q key %q: %w", ErrUnreadableSetting, store.OwnerScopeGlobal,
-			keyAutoAnswerTakenOver, err)
-	}
-	if own || done {
+	if own {
 		return a.Policy, nil
 	}
 	return PolicyAsk, nil
+}
+
+// EntryHasNoEffect says whether project's auto_answer of value can be deleted: the take-over ran, and the value is
+// true or the project has a stored policy of its own (SCENARIOS AU-22).
+func (s *Service) EntryHasNoEffect(ctx context.Context, project string, value any) (bool, error) {
+	look, err := s.snapshot(ctx)
+	if err != nil {
+		return false, err
+	}
+	_, done, err := look(store.OwnerScopeGlobal, keyAutoAnswerTakenOver)
+	if err != nil {
+		return false, fmt.Errorf("%w: key %q: %w", ErrUnreadableSetting, keyAutoAnswerTakenOver, err)
+	}
+	_, own, err := look(project, keyPolicy)
+	if err != nil {
+		return false, fmt.Errorf("%w: scope %q key %q: %w", ErrUnreadableSetting, project, keyPolicy, err)
+	}
+	return done && (value == true || own), nil
 }
