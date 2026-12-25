@@ -31,11 +31,11 @@ func (r *budgetRig) askPark() {
 	}
 }
 
-// see SCENARIOS CH-106
+// see SCENARIOS CH-110
 func TestParkedTaskAsksOnce(t *testing.T) {
 	parallel(t)
 	for _, kind := range model.AllQuestionKinds {
-		t.Run("CH-106_an_open_"+string(kind)+"_question_holds_the_parked_one_back", func(t *testing.T) {
+		t.Run("CH-110_an_open_"+string(kind)+"_question_holds_the_parked_one_back", func(t *testing.T) {
 			r := parkedRig(t, ownerTask(fixID))
 			h := r.h
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -67,7 +67,7 @@ func TestParkedTaskAsksOnce(t *testing.T) {
 	}
 }
 
-// see SCENARIOS CH-106
+// see SCENARIOS CH-110
 func TestParkedQuestionNamesTheWait(t *testing.T) {
 	parallel(t)
 	ask := func(t *testing.T, r *budgetRig) string {
@@ -88,7 +88,7 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 	pred := ownerTask("a2")
 	pred.Title = "the predecessor"
 
-	t.Run("CH-106_a_predecessor_by_id_and_title", func(t *testing.T) {
+	t.Run("CH-110_a_predecessor_by_id_and_title", func(t *testing.T) {
 		fix := ownerTask(fixID)
 		fix.After = []model.TaskID{"a2"}
 		r := newBudgetRig(t)
@@ -100,7 +100,7 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 		want(t, ask(t, r), "It waits for predecessor a2 (the predecessor).")
 	})
 
-	t.Run("CH-106_a_ci_hold_by_id_and_reason", func(t *testing.T) {
+	t.Run("CH-110_a_ci_hold_by_id_and_reason", func(t *testing.T) {
 		r := parkedRig(t, ownerTask(fixID))
 		h := r.h
 		h.addTask(pred)
@@ -117,7 +117,7 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 		want(t, ask(t, r), "It waits for ci hold "+id+" ("+mainRed+").")
 	})
 
-	t.Run("CH-106_a_suspect_test_fix_by_id_and_title", func(t *testing.T) {
+	t.Run("CH-110_a_suspect_test_fix_by_id_and_title", func(t *testing.T) {
 		r := parkedRig(t, ownerTask(fixID))
 		h := r.h
 		h.addTask(pred)
@@ -131,7 +131,7 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 		want(t, ask(t, r), "It waits for predecessor a2 (the predecessor).")
 	})
 
-	t.Run("CH-106_its_PR_by_number_and_title", func(t *testing.T) {
+	t.Run("CH-110_its_PR_by_number_and_title", func(t *testing.T) {
 		fix := ownerTask(fixID)
 		fix.Title = "mend the test"
 		r := parkedRig(t, fix)
@@ -145,17 +145,17 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 		want(t, ask(t, r), "It waits on you for PR #12 of f1 (mend the test).")
 	})
 
-	t.Run("CH-106_nothing_else_waits_on_the_owner", func(t *testing.T) {
+	t.Run("CH-110_nothing_else_waits_on_the_owner", func(t *testing.T) {
 		r := parkedRig(t, ownerTask(fixID))
 		want(t, ask(t, r), "It waits for you to unpark it.")
 	})
 }
 
-// see SCENARIOS CH-106: a wait that cannot be read is an error, never a question without it.
+// see SCENARIOS CH-110: a wait that cannot be read is an error, never a question without it.
 func TestParkedWaitUnreadable(t *testing.T) {
 	parallel(t)
 	for _, table := range []string{"suspect_waits", "holds", "tasks"} {
-		t.Run("CH-106_unreadable_"+table+"_is_an_error", func(t *testing.T) {
+		t.Run("CH-110_unreadable_"+table+"_is_an_error", func(t *testing.T) {
 			r := parkedRig(t, ownerTask(fixID))
 			r.h.addTask(ownerTask("a2"))
 			r.h.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -171,7 +171,7 @@ func TestParkedWaitUnreadable(t *testing.T) {
 			}
 		})
 	}
-	t.Run("CH-106_an_unknown_predecessor_is_named_as_unknown", func(t *testing.T) {
+	t.Run("CH-110_an_unknown_predecessor_is_named_as_unknown", func(t *testing.T) {
 		r := parkedRig(t, ownerTask(fixID))
 		fix := r.h.task(fixID)
 		fix.After = []model.TaskID{"ghost"}

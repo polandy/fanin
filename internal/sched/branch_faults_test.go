@@ -457,7 +457,7 @@ func TestUnwritableStoreBranches(t *testing.T) {
 		h.start()
 		var err error
 		h.onLoop(func(ctx context.Context) {
-			// another open question of l1 would hold the parked one back (CH-106)
+			// another open question of l1 would hold the parked one back (CH-110)
 			h.sql(`UPDATE owner_questions SET answered_at = 1, answer = 'closed' WHERE kind != 'parked' AND answered_at = 0`)
 			err = h.s.watchFixPark(ctx, h.alpha())
 		})

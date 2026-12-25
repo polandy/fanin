@@ -111,7 +111,7 @@ func (h *harness) closeOwn(ids ...model.TaskID) {
 	h.quiet()
 }
 
-// untilParked closes the other open questions of fixID, which hold the parked one back (CH-106), and waits for it.
+// untilParked closes the other open questions of fixID, which hold the parked one back (CH-110), and waits for it.
 func (h *harness) untilParked() {
 	h.t.Helper()
 	h.onLoopUntil(func() bool { return !h.s.reconcileAt.IsZero() })

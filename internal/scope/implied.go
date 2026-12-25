@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/loosen"
 	"github.com/polandy/fanin/internal/pathglob"
@@ -23,6 +24,14 @@ const (
 	RuleCitedDoc    Rule = "scenario or spec page of a cited scenario ID"
 	RuleRegistry    Rule = "registry fixture of an extended enum"
 	RuleShared      Rule = "shared path, tightened"
+	RuleRenumbered  Rule = "renumbered series file"
+)
+
+// The git --name-status letters MarkChanges reads.
+const (
+	renameStatus  = "R"
+	deletedStatus = "D"
+	addedStatus   = "A"
 )
 
 // DescriptionImplied leads the list of files that only follow from the task's own scope.
@@ -79,6 +88,13 @@ type Facts struct {
 	Read func(path string) ([]byte, error)
 	// List returns the file names of a repo directory; nil means none is listable. A missing directory is fs.ErrNotExist.
 	List func(dir string) ([]string, error)
+	// Series are the project's numbered series; none turns the renumber rule off (SCENARIOS CH-106).
+	Series []clash.Series
+	// Reserved returns the numbers the task holds by series pattern; nil holds none. An error fails closed (CH-109).
+	Reserved func() (map[string][]int, error)
+	// AtHead reports whether a path is a file in the tree of the judged head, on top of the diff's rename sources and
+	// deletions; nil leaves the diff alone to decide. An unreadable head is an error, never gone (CH-108, CH-109).
+	AtHead func(path string) (bool, error)
 }
 
 // Implied is one file outside allowed_paths that Resolve took as in scope.
@@ -98,13 +114,18 @@ func RegistryFiles() []string {
 
 // Resolve splits outside into the files that stay outside and those the task's own scope implies: the test file of
 // an allowed file, the scenario and spec page of a cited scenario ID and the fixtures of an enum the diff extends
-// (patches). A protected path is never implied; an unreadable page is an error (SCENARIOS SC-21..SC-23). A shared
-// path is implied exactly when its patch tightens it (loosen.Ratchet), guard path or not (SCENARIOS SC-34, SC-35).
+// (patches), and a series file renumbered to a number the task reserved. A protected path is never implied; an
+// unreadable page or reservation is an error (SCENARIOS SC-21..SC-23, CH-106..CH-109). A shared path is implied exactly
+// when its patch tightens it (loosen.Ratchet), guard path or not (SCENARIOS SC-34, SC-35).
 func Resolve(f Facts, outside []string, patches []forge.FilePatch) ([]string, []Implied, error) {
 	if len(outside) == 0 {
 		return nil, nil, nil
 	}
 	docs, err := citedDocs(f)
+	if err != nil {
+		return nil, nil, err
+	}
+	renumbered, err := Renumbered(f, outside, patches)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -121,6 +142,9 @@ func Resolve(f Facts, outside []string, patches []forge.FilePatch) ([]string, []
 			continue
 		}
 		rule := ruleFor(f, p, docs, patches)
+		if rule == "" {
+			rule = renumbered[p]
+		}
 		if rule == "" || len(Inside(protected, []string{p})) > 0 {
 			rest = append(rest, p)
 			continue
