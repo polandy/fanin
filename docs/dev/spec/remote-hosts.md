@@ -393,7 +393,7 @@ a worker host, is kept with an error: its host is unknown.
 must be a direct child of `<workdir>/runs/`: an empty run ID, one with a `/`, `.` or `..`, and a `workdir` that is not
 absolute are `ErrRunDirPath` before any command runs. After the `rm`, `test ! -e` must confirm that it is gone. The
 control host's copy (`runs/<run>/`) goes after the host's directory, so a removal that fails half way keeps the row
-and the copy, and the next pass does the whole removal again.
+and the copy, and a later pass does the whole removal again (SW-27).
 
 **While the host is not `up`** (see Health), nothing on it is reaped and nothing is judged: no resource counts as
 removed or gone, no worktree as clean or dirty, no branch as pushed (`Worktrees.Release` refuses with
