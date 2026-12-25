@@ -59,7 +59,7 @@ func TestFiles(t *testing.T) {
 	ctx := context.Background()
 	three := compareDoc("modified:go.mod", "added:internal/forge/forge.go", "removed:old.go")
 
-	t.Run("SC-41_files_come_from_the_merge_base_of_base_and_head", func(t *testing.T) {
+	t.Run("SC-55_files_come_from_the_merge_base_of_base_and_head", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, three)
 		got, err := c.Files(ctx, repo, number)
@@ -68,7 +68,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_after_a_force_push_the_list_is_of_the_new_head", func(t *testing.T) {
+	t.Run("SC-55_after_a_force_push_the_list_is_of_the_new_head", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		t.Cleanup(r.Done)
 		c := github.New(r, clock.NewManual(start), nil, github.WithReadCache(time.Minute))
@@ -94,7 +94,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_files_of_the_base_are_not_listed", func(t *testing.T) {
+	t.Run("SC-55_files_of_the_base_are_not_listed", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, compareDoc("modified:own.go", "added:own_test.go"))
 		got, err := c.Files(ctx, repo, number)
@@ -103,7 +103,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_a_rename_counts_with_its_new_name", func(t *testing.T) {
+	t.Run("SC-55_a_rename_counts_with_its_new_name", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, testutil.Reply{Stdout: "{" + mergeBase +
 			`,"files":[{"filename":"new.go","previous_filename":"old.go","status":"renamed"}]}`})
@@ -113,7 +113,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_no_files_is_an_empty_list", func(t *testing.T) {
+	t.Run("SC-55_no_files_is_an_empty_list", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, compareDoc())
 		if got, err := c.Files(ctx, repo, number); err != nil || got == nil || len(got) != 0 {
@@ -121,7 +121,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_299_files_are_taken_from_the_compare_answer", func(t *testing.T) {
+	t.Run("SC-55_299_files_are_taken_from_the_compare_answer", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, compareDoc(manyEntries(299)...))
 		if got, err := c.Files(ctx, repo, number); err != nil || len(got) != 299 {
@@ -129,7 +129,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_300_files_fall_back_to_the_pull_request_list", func(t *testing.T) {
+	t.Run("SC-55_300_files_fall_back_to_the_pull_request_list", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		t.Cleanup(r.Done)
 		var buf strings.Builder
@@ -150,7 +150,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_an_empty_line_of_the_fallback_is_unreadable", func(t *testing.T) {
+	t.Run("SC-55_an_empty_line_of_the_fallback_is_unreadable", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, compareDoc(manyEntries(300)...))
 		r.Expect(pullFilesArgv, testutil.Reply{Stdout: "go.mod\n\n"})
@@ -159,7 +159,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_a_failed_fallback_is_an_error", func(t *testing.T) {
+	t.Run("SC-55_a_failed_fallback_is_an_error", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, compareDoc(manyEntries(300)...))
 		r.Expect(pullFilesArgv, testutil.Reply{ExitCode: 1, Stderr: netStderr})
@@ -169,10 +169,10 @@ func TestFiles(t *testing.T) {
 	})
 
 	for name, answer := range map[string]string{
-		"SC-41_an_answer_without_files_is_unreadable":            "{" + mergeBase + "}",
-		"SC-41_an_answer_without_merge_base_is_unreadable":       `{"files":[]}`,
-		"SC-41_a_merge_base_without_an_id_is_unreadable":         `{"merge_base_commit":{},"files":[]}`,
-		"SC-41_an_empty_filename_is_unreadable":                  "{" + mergeBase + `,"files":[{"status":"added"}]}`,
+		"SC-55_an_answer_without_files_is_unreadable":            "{" + mergeBase + "}",
+		"SC-55_an_answer_without_merge_base_is_unreadable":       `{"files":[]}`,
+		"SC-55_a_merge_base_without_an_id_is_unreadable":         `{"merge_base_commit":{},"files":[]}`,
+		"SC-55_an_empty_filename_is_unreadable":                  "{" + mergeBase + `,"files":[{"status":"added"}]}`,
 		"GH-5_an_answer_that_cannot_be_decoded_is_unreadable":    `{"files":`,
 		"GH-5_an_empty_answer_is_unreadable_not_an_empty_change": "",
 	} {
@@ -185,7 +185,7 @@ func TestFiles(t *testing.T) {
 		})
 	}
 
-	t.Run("SC-41_a_failed_compare_is_an_error_not_an_empty_list", func(t *testing.T) {
+	t.Run("SC-55_a_failed_compare_is_an_error_not_an_empty_list", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
 		if got, err := c.Files(ctx, repo, number); !errors.Is(err, forge.ErrNotFound) || got != nil {
@@ -193,7 +193,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_a_failed_pr_read_is_an_error", func(t *testing.T) {
+	t.Run("SC-55_a_failed_pr_read_is_an_error", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: netStderr})
 		if got, err := c.Files(ctx, repo, number); !errors.Is(err, forge.ErrNetwork) || got != nil {
@@ -201,7 +201,7 @@ func TestFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_a_rate_limit_is_passed_on", func(t *testing.T) {
+	t.Run("SC-55_a_rate_limit_is_passed_on", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, testutil.Reply{ExitCode: 1, Stderr: fmt.Sprintf(
 			"gh: API rate limit exceeded (HTTP 403)\nx-ratelimit-remaining: 0\nx-ratelimit-reset: %d",
@@ -216,7 +216,7 @@ func TestFiles(t *testing.T) {
 func TestAddedFiles(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("SC-41_added_files_are_those_with_status_added", func(t *testing.T) {
+	t.Run("SC-55_added_files_are_those_with_status_added", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, compareDoc("added:docs/dev/adr/0010-x.md", "modified:"+readmeFile, "renamed:new.go",
 			"added:b.go"))
@@ -236,7 +236,7 @@ func TestAddedFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-41_an_empty_added_filename_is_unreadable", func(t *testing.T) {
+	t.Run("SC-55_an_empty_added_filename_is_unreadable", func(t *testing.T) {
 		c, r := newClient(t)
 		expectCompare(t, r, compareDoc("added:"))
 		if _, err := c.AddedFiles(ctx, repo, number); !errors.Is(err, forge.ErrUnreadable) {

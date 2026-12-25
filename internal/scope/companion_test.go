@@ -1,6 +1,7 @@
 package scope_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -112,5 +113,63 @@ func TestCheckWidenCompanions(t *testing.T) {
 				t.Errorf("TakenCompanions (-want +got):\n%s", d)
 			}
 		})
+	}
+}
+
+// see SCENARIOS SC-41 to SC-45
+func TestCheckWidenStartedHolders(t *testing.T) {
+	const file, other = "internal/api/api.go", "internal/api/new.go"
+	glob := []string{"internal/**"}
+	tests := []struct {
+		name    string
+		paths   []string
+		holders []scope.StartedHolder
+		edit    func(f *scope.WidenFacts)
+		want    scope.Refusal
+		// globbed are the files that pass although a glob covers them.
+		globbed []string
+	}{
+		{"SC-41 a glob alone holds nothing", []string{file}, []scope.StartedHolder{{Allowed: glob, Changed: []string{other}}},
+			nil, "", []string{file}},
+		{"SC-41 a directory alone holds nothing", []string{file}, []scope.StartedHolder{{Allowed: []string{"internal/api/"}}},
+			nil, "", []string{file}},
+		{"SC-41 a file no holder covers", []string{file}, []scope.StartedHolder{{Allowed: []string{"web/"}, Unread: true}},
+			nil, "", nil},
+		{"SC-41 a companion the holder changed passes", []string{schemaFile},
+			[]scope.StartedHolder{{Allowed: []string{"config/"}, Changed: []string{schemaFile}}}, nil, "", nil},
+		{"SC-41 without the companion facts", []string{file}, []scope.StartedHolder{{Allowed: glob}},
+			func(f *scope.WidenFacts) { f.Companions = nil }, scope.RefusedOtherTask, []string{file}},
+		{"SC-42 one of two files is changed", []string{file, other},
+			[]scope.StartedHolder{{Allowed: glob, Changed: []string{other}}}, nil, scope.RefusedOtherTask, []string{file}},
+		{"SC-42 the second holder changed it", []string{file},
+			[]scope.StartedHolder{{Allowed: glob}, {Allowed: glob, Changed: []string{file}}}, nil, scope.RefusedOtherTask, nil},
+		{"SC-43 an entry names it beside a glob", []string{file},
+			[]scope.StartedHolder{{Allowed: append(slices.Clone(glob), file), Unread: true}}, nil, scope.RefusedOtherTask, nil},
+		{"SC-44 an unreadable diff wins over a named file", []string{file},
+			[]scope.StartedHolder{{Allowed: []string{file}}, {Allowed: glob, Unread: true}}, nil, scope.RefusedUnreadable, nil},
+		{"SC-44 a companion needs no diff", []string{schemaFile},
+			[]scope.StartedHolder{{Allowed: []string{"config/"}, Unread: true}}, nil, "", nil},
+		{"SC-45 a covered owner path", []string{file}, []scope.StartedHolder{{Allowed: glob}},
+			func(f *scope.WidenFacts) { f.Companions.OwnerPaths = []string{"internal/api/"} }, scope.RefusedOwnerPath,
+			[]string{file}},
+		{"SC-45 a covered protected path", []string{"Makefile"}, []scope.StartedHolder{{Allowed: []string{"**"}}}, nil,
+			scope.RefusedProtected, []string{"Makefile"}},
+	}
+	for _, tt := range tests {
+		for _, question := range []bool{false, true} {
+			t.Run(tt.name, func(t *testing.T) {
+				f := companionFacts(tt.paths...)
+				f.Others, f.Started, f.Question = nil, tt.holders, question
+				if tt.edit != nil {
+					tt.edit(&f)
+				}
+				if got := scope.CheckWiden(f); got != tt.want {
+					t.Errorf("CheckWiden = %q, want %q", got, tt.want)
+				}
+				if got := f.GlobOnly(); !slices.Equal(got, tt.globbed) {
+					t.Errorf("GlobOnly = %q, want %q", got, tt.globbed)
+				}
+			})
+		}
 	}
 }

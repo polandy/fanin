@@ -9,8 +9,8 @@ import (
 
 func TestCompareRange(t *testing.T) {
 	for name, pr := range map[string]forge.PR{
-		"SC-41_no_base_branch_is_refused": {HeadSHA: "abc"},
-		"SC-41_no_head_is_refused":        {BaseBranch: "main"},
+		"SC-55_no_base_branch_is_refused": {HeadSHA: "abc"},
+		"SC-55_no_head_is_refused":        {BaseBranch: "main"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got, err := compareRange(pr); !errors.Is(err, forge.ErrInvalidRequest) || got != "" {

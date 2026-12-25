@@ -13,7 +13,7 @@ with `net/http` (see Gitea below).
 | Method | GitHub call |
 |---|---|
 | `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup` |
-| `Files(repo, n)` | `gh api repos/R/compare/base...head` with the base branch and head commit of `PR(repo, n)`: [changed files](#changed-files-of-a-github-pull-request-scenarios-sc-41) |
+| `Files(repo, n)` | `gh api repos/R/compare/base...head` with the base branch and head commit of `PR(repo, n)`: [changed files](#changed-files-of-a-github-pull-request-scenarios-sc-55) |
 | `AddedFiles(repo, n)` | the same list, entries whose `status` is `added`: the paths a PR adds (CH-30) |
 | `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable); `isCrossRepository` is `PR.Fork` (RH-45) |
 | `Open(req)` | `gh pr create --repo R --head H --base B --title T --body-file -`, body on stdin; returns the PR number |
@@ -122,7 +122,7 @@ head moves. Without a noted head they always run, and a failed read is never kep
 that PR's view. Any write of the client (PR create, edit, comment, merge, auto-merge, status, branch update or
 delete, rerun, asset push) drops every kept view. Each map holds at most 1024 entries and starts over when full.
 
-## Changed files of a GitHub pull request (SCENARIOS SC-41)
+## Changed files of a GitHub pull request (SCENARIOS SC-55)
 
 `Files` and `AddedFiles` compare `base...head`. The three dots make GitHub diff from the merge base of the current
 base branch and the head, so a file only the base changed is never listed, also right after the branch was rebased or
