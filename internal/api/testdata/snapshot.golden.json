@@ -670,6 +670,7 @@
       "go_carried",
       "go_ended",
       "green_discarded",
+      "autonomy_set",
       "owner_note"
     ],
     "refresh_types": [
@@ -793,6 +794,7 @@
       "go_carried",
       "go_ended",
       "green_discarded",
+      "autonomy_set",
       "owner_note"
     ]
   },

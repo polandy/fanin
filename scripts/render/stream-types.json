@@ -122,6 +122,7 @@
     "go_carried",
     "go_ended",
     "green_discarded",
+    "autonomy_set",
     "owner_note"
   ],
   "heartbeat_event": "heartbeat",
@@ -247,6 +248,7 @@
     "go_carried",
     "go_ended",
     "green_discarded",
+    "autonomy_set",
     "owner_note"
   ]
 }

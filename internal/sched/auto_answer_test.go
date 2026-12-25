@@ -211,12 +211,14 @@ func TestAutoAnswerUnreadableSettingAU25(t *testing.T) {
 		}
 	}
 	setOwner("sometimes")
-	h.advance(autoGrace)
-	h.advance(RetryAfter)
+	// A held project reads no events, so the hold itself is the signal that AutoAnswer was tried and failed.
+	held := func() bool { _, ok := h.last.Load().held[projAlpha]; return ok }
+	h.clk.Advance(autoGrace)
+	h.until(held)
 	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
 		t.Fatalf("auto_answered = %q, open = %d; want the question left open", got, h.questionsOf("a1"))
 	}
 	setOwner("autopilot")
-	h.advance(RetryAfter)
+	h.clk.Advance(RetryAfter)
 	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
 }

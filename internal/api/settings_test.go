@@ -70,12 +70,12 @@ func TestSettingsRoutes(t *testing.T) {
 			Limits: &wire.AutonomyLimitsChange{MergesPerRun: &merges}}); err != nil {
 			t.Fatal(err)
 		}
-		alpha, beta := settingsOf(t, c, projAlpha), settingsOf(t, c, projBeta)
+		alpha, gamma := settingsOf(t, c, projAlpha), settingsOf(t, c, projGamma)
 		if !alpha.Own || alpha.Policy != ask || alpha.Limits.MergesPerRun != merges {
 			t.Errorf("alpha = %+v", alpha)
 		}
-		if beta.Own || beta.Policy != ask || beta.Limits.MergesPerRun != 30 {
-			t.Errorf("beta = %+v", beta)
+		if gamma.Own || gamma.Policy != ask || gamma.Limits.MergesPerRun != 30 {
+			t.Errorf("gamma = %+v", gamma)
 		}
 		if _, err := c.ClearProjectAutonomy(ctx, projAlpha); err != nil {
 			t.Fatal(err)
@@ -94,7 +94,7 @@ func TestSettingsRoutes(t *testing.T) {
 		{"a_limit_of_zero", "", wire.AutonomyRequest{Policy: &ask,
 			Limits: &wire.AutonomyLimitsChange{AnswersPerTask: &zero}}, http.StatusBadRequest},
 		{"nothing_named", "", wire.AutonomyRequest{}, http.StatusBadRequest},
-		{"an_unknown_project", "nope", wire.AutonomyRequest{Policy: &ask}, http.StatusNotFound},
+		{"an_unknown_project", nope, wire.AutonomyRequest{Policy: &ask}, http.StatusNotFound},
 		{"the_global_scope_as_a_project", "global", wire.AutonomyRequest{Policy: &ask}, http.StatusNotFound},
 	} {
 		t.Run("AU-23_"+tc.name+"_changes_nothing", func(t *testing.T) {
@@ -146,7 +146,7 @@ func TestSettingsRoutes(t *testing.T) {
 	t.Run("AU-25_an_unreadable_setting_gives_no_values", func(t *testing.T) {
 		e, c := newSettingsEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: projBeta, Key: "autonomy.policy", Value: "x"})
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: projGamma, Key: "autonomy.policy", Value: "x"})
 		})
 		got, err := c.Settings(ctx)
 		if status := apiStatus(t, err); status != http.StatusInternalServerError ||
