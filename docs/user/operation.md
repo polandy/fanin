@@ -547,6 +547,25 @@ and answer 410.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 
+## Autonomy policy and limits
+
+```sh
+fanin autonomy                          # the global value and each project's (also: fanin autonomy show)
+fanin autonomy set --policy ask         # for every project without its own setting
+fanin autonomy set --project quill --merges-per-run 5
+fanin autonomy clear --project quill    # quill follows the global value again
+```
+
+The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per-task` (4), `--resumes-per-task` (2),
+`--new-tasks-per-run` (10) and `--merges-per-run` (30), each at least 1. A project takes its own value, else the
+global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
+The settings live in fanin's database, not in a config file.
+
+**Not enforced yet:** fanin stores and shows them, but what it answers by itself still follows `auto_answer` of the
+project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
+answers no question of the affected project until you set the value again. Widening a worker's scope
+(`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
+
 ## A task that waits for another project
 
 ```sh
@@ -1480,6 +1499,12 @@ counts by its old and its new path); the worker reverts the path or reports `blo
 the paths in `widen_paths`. fanind widens exact plain files itself and nudges the worker to push again; otherwise you
 get the scope question or widen with `fanin task scope --add`, which takes effect without a restart.
 
+`fanin_verify` (not the push hook or `fanin_push`) also checks the test-first order of the branch before its first
+step, in a project on a GitHub forge: while no commit of the branch is pushed, a first source change with no earlier
+test-only commit fails at step `test-first` with the reason, so the worker reorders the commits before it pushes.
+Once a commit is pushed it only logs a warning, and a change of `review_skip_paths` only is not checked. A history
+that cannot be read is an error. The push hook's own check below is unchanged.
+
 In a project on a GitHub forge the hook also checks the test-first order of the whole branch before a `git push` of
 the task branch. It denies the push when the first commit that changes source has no test-only commit before it, also
 when that commit was pushed earlier; the denial names the commit and its files. The worker puts the failing tests in a
@@ -1722,7 +1747,8 @@ There is no separate sweep.
 Each reconcile pass (every minute) removes those of a `done` or `canceled` task, run directories after 7
 days, and the panes and review worktrees of a `failed` task or of an ended run that is not the task's latest. A
 worktree with uncommitted files stays: the task's feed shows one `resource_kept` event with its path; commit or clean
-the files and the next pass removes it. Any other failure is logged as a warning and retried each minute. The metric
+the files and a later pass removes it. A removal that fails is logged as a warning once, until its error changes, and tried
+again after a minute, then after twice as long each time, up to an hour; `fanin sweep --now` tries it at once. The metric
 `fanin_resources_open{kind}` counts the resources still open per kind; a count that only grows points at a removal
 that keeps failing.
 
@@ -1737,12 +1763,12 @@ in that same cancel (`fanin task cancel --replacement`): a task that is queued, 
 continues the saved branch, and one that names the canceled run's own branch gets the work pushed there. For a branch
 left by an earlier version, open a PR from it before you upgrade. Branches of `paused` or `needs_owner` tasks and of task ids fanin does
 not know stay. The feed shows one `wip_branch_deleted` event per branch; a failed delete shows as a `resource_kept`
-event and is retried each pass.
+event and is retried with the same growing pause.
 
 `fanin --config DIR sweep` lists the resources the reaper could not remove, with the error it kept (`dirty` for
 uncommitted files, `unreachable` for a worker host that is not `up`); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep
 --now` (with `$FANIN_URL` and the owner token, like `fanin drain`) asks fanind for one reaper pass instead of
-waiting for the next minute. A worktree that existed before the resource table has no row and stays; list it with
+waiting for the next minute; it also tries the removals that failed before and wait for their next try. A worktree that existed before the resource table has no row and stays; list it with
 `worktrees`.
 
 `fanin --config DIR worktrees [PROJECT...]` lists every linked worktree with its path, branch, task state (`orphan`

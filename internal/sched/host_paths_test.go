@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,9 +98,7 @@ func TestLD21TheSweepReadsTheControlHostsWorktreeDir(t *testing.T) {
 	p.HostPaths = map[string]config.HostDirs{config.HostLocal: {Path: hpClone, WorktreeDir: dir},
 		hostFar: {WorktreeDir: hpTrees}}
 	h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.PlaceTask(ctx, "a5", config.HostLocal) })
-	s := &Scheduler{d: Deps{Worktrees: h.wt, Store: h.st, Log: slog.New(slog.DiscardHandler)},
-		projects: []config.Project{p}}
-	s.sweepTrees(t.Context())
+	h.bareSweeper(p).sweep(t.Context())
 	if diff := cmp.Diff([]string{done}, h.wt.removedAll()); diff != "" {
 		t.Errorf("removed (-want +got):\n%s", diff)
 	}

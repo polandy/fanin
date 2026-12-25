@@ -123,6 +123,7 @@
     "go_ended",
     "green_discarded",
     "timer_failed",
+    "autonomy_set",
     "owner_note",
     "verify_hold_started"
   ],
@@ -250,6 +251,7 @@
     "go_ended",
     "green_discarded",
     "timer_failed",
+    "autonomy_set",
     "owner_note",
     "verify_hold_started"
   ]
