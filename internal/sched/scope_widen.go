@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
@@ -62,18 +63,23 @@ func scopeOptions() []model.Option {
 }
 
 // widening is one request fanind weighs: the files, what asked for them, the scope question it answers, if any, and
-// done, which gets the failed rule or "" once it is weighed. A replacement of the task calls no done.
+// done, which gets the failed rule or "" once it is weighed. A replacement of the task calls no done. hinted runs
+// instead of all that when allowed_paths are only a hint.
 type widening struct {
 	files    []string
 	why      string
 	question *model.OwnerQuestion
 	done     func(context.Context, scope.Refusal) error
+	hinted   func(context.Context, config.Project) error
 }
 
 // autoWiden runs owner.AutoWidenTx for w of run's task with the project's settings. A refusal for another open
 // task's scope is weighed again with the companion facts and the holders' diffs, read off the loop, before anything else
 // follows (SCENARIOS SC-37, SC-41); without a base reader it is final.
 func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, w widening) error {
+	if took, err := s.asHint(ctx, run, w); took || err != nil {
+		return err
+	}
 	refusal, err := s.widenTx(ctx, p, run, w, nil, nil)
 	if err != nil {
 		return err
@@ -94,7 +100,7 @@ func (s *Scheduler) widenRefused(ctx context.Context, p config.Project, run mode
 	}
 	if refusal == scope.RefusedOtherTask && !sideBySide(p) {
 		pending, err := s.startReplace(ctx, p, run, w.files, w.question,
-			func(ctx context.Context) error { return w.done(ctx, refusal) })
+			func(ctx context.Context) error { return s.hintedDone(ctx, run, w, refusal) })
 		if err != nil || pending {
 			return err
 		}
@@ -107,6 +113,12 @@ func (s *Scheduler) widenRefused(ctx context.Context, p config.Project, run mode
 func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.Run, files []string, head, why string,
 	entry widenEntry) error {
 	return s.autoWiden(ctx, p, run, widening{files: files, why: why,
+		hinted: func(ctx context.Context, p config.Project) error {
+			if entry == entryBlocked {
+				return s.goOnHinted(ctx, p, run, files)
+			}
+			return s.repostScope(ctx, p, run.TaskID)
+		},
 		done: func(ctx context.Context, refusal scope.Refusal) error {
 			if refusal != "" {
 				return s.askWiden(ctx, p, run, files, head, refusal)
@@ -202,6 +214,13 @@ func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.E
 	if err != nil {
 		return fmt.Errorf("sched: read the open question of %s: %w", ev.TaskID, err)
 	}
+	if owner.OnlyScope(q) {
+		if _, hint, err := s.scopeIsHint(ctx, ev.TaskID); err != nil {
+			return err
+		} else if hint {
+			return s.closeHinted(ctx, ev.TaskID)
+		}
+	}
 	if q.Kind != model.QuestionScope || q.RunID == "" || q.RunID != ev.RunID {
 		return nil
 	}
@@ -219,7 +238,8 @@ func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.E
 		return nil
 	}
 	return s.autoWiden(ctx, p, run, widening{files: q.WidenPaths, why: fmt.Sprintf(widenWhyAsk, run.ID, q.Question),
-		question: &q, done: func(ctx context.Context, refusal scope.Refusal) error {
+		question: &q, hinted: func(ctx context.Context, _ config.Project) error { return s.closeHinted(ctx, run.TaskID) },
+		done: func(ctx context.Context, refusal scope.Refusal) error {
 			s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: scope question weighed by fanind",
 				"paths", q.WidenPaths, "rule", refusal)
 			if refusal == scope.RefusedProtected {
@@ -259,7 +279,8 @@ func (s *Scheduler) scopeQuestionOpen(ctx context.Context, run model.Run) (bool,
 
 // scopeAnswered goes on once the owner's answer to the run's scope question is the last one the run waited for:
 // leave as is gates the PR with fanin/scope red, a widening of a blocked run sends it back to work, adopting a
-// done_pr it reported meanwhile (SCENARIOS SC-6, SC-19).
+// done_pr it reported meanwhile (SCENARIOS SC-6, SC-19). A question superseded by the scope mode resumes the blocked run
+// or posts fanin/scope again (SCENARIOS SC-60).
 func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev model.Event) error {
 	if ev.RunID == "" {
 		return nil
@@ -288,12 +309,14 @@ func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev mode
 	if err != nil || !ok {
 		return err
 	}
-	widen := q.Answer == model.ScopeWiden
+	widen, hinted := q.Answer == model.ScopeWiden, q.Answer == model.ScopeHinted
 	switch {
-	case run.Result.Kind == model.ResultBlocked && widen:
+	case run.Result.Kind == model.ResultBlocked && (widen || hinted):
 		return s.resumeWidened(ctx, p, run, q)
 	case run.Result.Kind == model.ResultBlocked:
 		return s.blockAnalysis(ctx, p, run, blockedCause(run.Result.Reason), run.Result.Text)
+	case run.Result.Kind == model.ResultDonePR && hinted:
+		return s.repostScope(ctx, p, run.TaskID)
 	case run.Result.Kind == model.ResultDonePR && !widen:
 		return s.gateScopeRed(ctx, p, run, run.Result.PR, q.Head)
 	}
@@ -305,7 +328,7 @@ func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev mode
 // took the report (SCENARIOS SC-8).
 func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) (bool, error) {
-	if s.d.Gates == nil || s.d.Scopes == nil || len(task.AllowedPaths) == 0 {
+	if s.d.Gates == nil || s.d.Scopes == nil || len(task.AllowedPaths) == 0 || p.ScopeAdvises(task) {
 		return false, nil
 	}
 	pr, err := s.heldPR(ctx, task)

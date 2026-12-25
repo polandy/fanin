@@ -519,3 +519,64 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/worker-contract.md#ask)).
 - Source: owner task fanin-1115 (a worker dropped the change its widening was for). Test:
   `internal/ask/selfwiden_test.go`, `pkg/faninmcp/ask_test.go`. Mark: NEW.
+
+**SC-57**
+- Given: a project with `scope_mode: advise` (default `enforce`, only from the owner's config) and a branch that changes a
+  file outside the task's `allowed_paths`.
+- Then: `fanin_verify`, the push guard and `fanin_push` pass as if the file were allowed and name it once in their answer; a
+  failing step still fails. A diff that cannot be read is an error. Under `enforce` the push is refused as in GD-10
+  ([spec](../spec/gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64)).
+- Source: owner task fanin-1744. Test: `internal/verify/scope_hint_test.go`, `internal/guard/guard_test.go`,
+  `cmd/fanind/push_test.go`, `internal/sched/deliver_test.go`, `pkg/faninmcp/note_test.go`,
+  `internal/config/scope_mode_test.go`. Mark: NEW.
+
+**SC-58**
+- Given: SC-57's project and a reported PR with files outside `allowed_paths`.
+- Then: `fanin/scope` is success and its description counts the files; the gate goes on, nothing is widened and no question
+  is asked. An unreadable file list posts nothing and goes to the owner as an error. Under `enforce` the files are widened
+  or asked about as in SC-4 and SC-5.
+- Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/scope/area_test.go`. Mark: NEW.
+
+**SC-59**
+- Given: SC-57's project, and a worker that asks a scope question or reports `blocked` for files outside `allowed_paths`.
+- Then: `fanin_ask` answers at once that the list is a hint and opens no question; one with an owner-only class is asked
+  without the paths. The `blocked` run goes back to work with `nudge-scope-hint`; after 3 of them the report is handled as any
+  other `blocked` one. A scope question that still gets in is closed as superseded. The worker prompt says that the list is a
+  hint.
+- Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/ask/hint_test.go`. Mark: NEW.
+
+**SC-60**
+- Given: an open scope question, and `fanin config reload` (or a restart) that sets `scope_mode: advise`.
+- Then: fanind closes the question as superseded; a worker waiting in `fanin_ask` is told to go on, a `blocked` run is sent
+  back to work, and the PR of a reported run gets a green `fanin/scope` and its gate. A widening or replacement still being
+  read off the loop at the reload changes nothing. The question of a learn or webhook task stays open.
+- Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/ask/hint_test.go`,
+  `internal/config/scope_mode_test.go`. Mark: NEW.
+
+**SC-61**
+- Given: SC-57's project and a learn task or a task a webhook queued (label `webhook`, or an ID of the form
+  `<project>-issue-<n>` or `<project>-alert-<hex>`).
+- Then: its `allowed_paths` stay a fence as under `enforce`: verify and push refuse a file outside and `fanin/scope` is red;
+  fanind never widens or replaces it, so every request is the owner's scope question.
+- Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/verify/scope_hint_test.go`,
+  `internal/intake/webhook_test.go`, `cmd/fanind/scope_outside_test.go`. Mark: NEW.
+
+**SC-62**
+- Given: SC-57's project and a review of a PR with files outside `allowed_paths`.
+- Then: the prompt lists their names as quoted data, read by fanind from the forge, with the task text and no reason from the
+  worker; a file is a blocker only when it clearly has nothing to do with the task, else at most a note. An unreadable file
+  list is an error and no review runs. Under `enforce` the prompt is unchanged.
+- Source: owner task fanin-1744. Test: `internal/review/outside_test.go`, `internal/review/outside_prompt_test.go`,
+  `cmd/fanind/scope_outside_test.go`. Mark: NEW.
+
+**SC-63**
+- Given: SC-57's project and a PR that adds a file in a screenshot or log folder (`.shots/`, `shots/`, `.screenshots/`,
+  `.logs/`) or an editor, merge or OS leftover (`.idea/`, `.DS_Store`, `*.swp`, `*.orig`, ...).
+- Then: PR hygiene names the files and sends the worker back like a broken PR rule (PH-10, PH-12). A file the base branch
+  tracks is no leftover. An unreadable file list or base file is an error.
+- Source: owner task fanin-1744. Test: `internal/hygiene/leftover_test.go`, `internal/sched/scope_hint_test.go`. Mark: NEW.
+
+**SC-64**
+- Given: SC-57's project and a PR that changes an owner path (QL-16) or loosens a `quality.guard_paths` file (QL-6).
+- Then: `fanin/scope` is green and the gate still holds the PR for the owner's go, as under `enforce`.
+- Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`. Mark: NEW.

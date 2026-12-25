@@ -181,7 +181,7 @@ func (s *Scheduler) gateLeftScope(ctx context.Context, p config.Project, run mod
 		return false, nil
 	}
 	q, ok, err := s.pendingScopeAnswer(ctx, run)
-	if err != nil || !ok || q.Answer == model.ScopeWiden {
+	if err != nil || !ok || q.Answer == model.ScopeWiden || q.Answer == model.ScopeHinted {
 		return false, err
 	}
 	return true, s.gateScopeRed(ctx, p, run, run.Result.PR, q.Head)

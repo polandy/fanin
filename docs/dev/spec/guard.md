@@ -18,6 +18,8 @@ push.
 - Paths outside the scope: the call answers `fail` at step `scope`, no verify step runs, and the guard denies the
   push. The text names every path and the two ways out: revert the change to that path, or report `blocked` with
   reason `needs_decision` naming the paths, after which the orchestrator widens the scope with `task scope --add`.
+- In a project with `scope_mode: advise` the paths outside deny nothing: the guard passes the push and adds their names to the
+  session once per head ([gate](gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64), SC-57).
 - No `allowed_paths`: no check and no git call. A project without `verify` steps is still checked.
 - A diff that cannot be read is an error, never a verdict; the guard denies the push (fail closed).
 - The gate lists only the new path of a renamed file on the forge; the guard is the stricter side and also counts the

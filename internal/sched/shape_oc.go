@@ -56,6 +56,8 @@ var ocBranchPattern = regexp.MustCompile(`^oc/[A-Za-z0-9._-]+$`)
 type OCPR struct {
 	Repo   string
 	Number int
+	// TaskID is the task the review reads the scope of; a delivery leaves it empty.
+	TaskID model.TaskID
 }
 
 // OCDelivery pushes an opencode branch and opens or reuses its PR; OCPush is the real one (SCENARIOS OC-1).
@@ -88,7 +90,9 @@ func (s *Scheduler) committed(ctx context.Context, p config.Project, task model.
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		pr, err := s.d.OCDeliver.Deliver(ctx, p, res.Branch)
 		if err == nil && sandbox {
-			err = s.d.OCReview.Review(ctx, p, pr)
+			reviewed := pr
+			reviewed.TaskID = run.TaskID
+			err = s.d.OCReview.Review(ctx, p, reviewed)
 		}
 		if ctx.Err() != nil {
 			return

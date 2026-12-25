@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -33,6 +34,8 @@ type Questions interface {
 type Deps struct {
 	Runs      Runs
 	Questions Questions
+	// Config says where allowed_paths are only a hint; nil keeps them a fence everywhere (SCENARIOS SC-59).
+	Config config.Source
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 }
@@ -63,6 +66,15 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.AskAnswer{}, err
 	}
 	scoped := len(in.WidenPaths) > 0
+	if scoped && s.hinted(task) {
+		if in.Class == "" {
+			s.d.Log.InfoContext(ctx, "ask: scope question not needed, allowed_paths is a hint", "task_id", string(task.ID),
+				"run_id", string(id), "project", task.Project)
+			return faninmcp.AskAnswer{Answer: fmt.Sprintf(faninmcp.AskScopeHintFmt, strings.Join(in.WidenPaths, ", ")),
+				Routine: true}, nil
+		}
+		in.WidenPaths, scoped = nil, false
+	}
 	if in.Class == "" && !scoped {
 		s.d.Log.InfoContext(ctx, "ask: routine question refused", "task_id", string(task.ID), "run_id", string(id),
 			"project", task.Project)
@@ -109,6 +121,15 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 	return answer(done), nil
 }
 
+// hinted reports whether the allowed_paths of task are only a hint in its project now.
+func (s *Service) hinted(task model.Task) bool {
+	if s.d.Config == nil {
+		return false
+	}
+	p, ok := s.d.Config.Current().Project(task.Project)
+	return ok && p.ScopeAdvises(task)
+}
+
 // toQuestion validates in against the faninmcp caps and the owner question rules and converts it.
 func toQuestion(task model.Task, run model.RunID, in faninmcp.Ask) (model.OwnerQuestion, error) {
 	if n := len([]rune(in.Question)); n > faninmcp.AskQuestionCap {
@@ -147,6 +168,9 @@ func toQuestion(task model.Task, run model.RunID, in faninmcp.Ask) (model.OwnerQ
 
 // answer maps a closed question to the tool result; an owner or fanind answer equal to a label is that option.
 func answer(q model.OwnerQuestion) faninmcp.AskAnswer {
+	if q.AnsweredBy == model.AnsweredByFanin && q.Answer == model.ScopeHinted {
+		return faninmcp.AskAnswer{QuestionID: q.ID, Answer: q.Answer, Routine: true}
+	}
 	a := faninmcp.AskAnswer{QuestionID: q.ID, Answer: q.Answer, Owner: q.AnsweredBy == model.AnsweredByOwner}
 	if !a.Owner && q.AnsweredBy != model.AnsweredByFanin {
 		return a

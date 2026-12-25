@@ -75,6 +75,8 @@ type Facts struct {
 	Guard []string
 	// Shared are the project's scope_shared_paths: any task may tighten them without owning them (SC-34).
 	Shared []string
+	// Advisory marks allowed_paths as a hint: PostFor counts the files outside and posts success (SC-58).
+	Advisory bool
 	// Read returns a repo file of the checkout; nil means none is readable. A missing file is fs.ErrNotExist.
 	Read func(path string) ([]byte, error)
 	// List returns the file names of a repo directory; nil means none is listable. A missing directory is fs.ErrNotExist.

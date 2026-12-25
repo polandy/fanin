@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // Errors of WidenScope; the API maps them to status codes.
@@ -102,6 +103,33 @@ func closeCoveredScopeQuestions(ctx context.Context, tx *store.Tx, id model.Task
 			continue
 		}
 		if err := tx.AnswerQuestion(ctx, q.ID, model.ScopeWiden, model.AnsweredByFanin); err != nil {
+			return err
+		}
+		if err := resumeTask(ctx, tx, q); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// OnlyScope reports whether q asks for nothing but files outside allowed_paths; one with an owner-only class asks for
+// more (SCENARIOS SC-60).
+func OnlyScope(q model.OwnerQuestion) bool {
+	return q.Cause == model.StopScope || q.Kind == model.QuestionScope && !faninmcp.IsNonRoutine(string(q.Cause))
+}
+
+// SupersedeScopeTx closes every open scope question of task id with model.ScopeHinted, as fanin's own close, and
+// resumes the task (SCENARIOS SC-60).
+func SupersedeScopeTx(ctx context.Context, tx *store.Tx, id model.TaskID) error {
+	qs, err := tx.OpenTaskQuestions(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, q := range qs {
+		if !OnlyScope(q) {
+			continue
+		}
+		if err := tx.AnswerQuestion(ctx, q.ID, model.ScopeHinted, model.AnsweredByFanin); err != nil {
 			return err
 		}
 		if err := resumeTask(ctx, tx, q); err != nil {

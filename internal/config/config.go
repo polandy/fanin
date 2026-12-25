@@ -272,6 +272,8 @@ type Project struct {
 	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked
 	// (SCENARIOS WD-13); zero turns the watchdog off.
 	LoopStallAfter Duration `yaml:"loop_stall_after"`
+	// ScopeMode says whether a task's allowed_paths are a fence or a hint (SCENARIOS SC-57).
+	ScopeMode ScopeMode `yaml:"scope_mode"`
 	// ScopeAutoWiden lets fanind add plain files outside a task's allowed_paths on its own (SCENARIOS SC-4, SC-5).
 	ScopeAutoWiden bool `yaml:"scope_auto_widen"`
 	// DefaultAllowedPaths is the allowed_paths of an owner task queued without --allow (SCENARIOS IN-22, IN-23).

@@ -214,11 +214,14 @@ limit, and answers once
 | `step` | the step that failed, timed out or found the lease busy |
 | `detail` | `exit <code>`, the time limit, or the lease wait with the run's place in the host's queue |
 | `log` | the end of that step's stdout then stderr: the last 60 lines, at most 6000 bytes of them |
+| `note` | the changed files outside `allowed_paths` where they are only a hint; never changes `outcome` (SCENARIOS SC-57) |
 
 - A project with `quality.mirror` has that one command as its whole tier, a single step named `mirror`; its `verify`
   steps then do not run (SCENARIOS QL-4, [quality](quality.md)). The push guard hook runs the same tier.
 - Before the steps, a task with `allowed_paths` gets the scope check (SCENARIOS GD-10, [guard](guard.md)): a path
-  outside the scope is `fail` at step `scope`, with the paths in `log`, and no step runs.
+  outside the scope is `fail` at step `scope`, with the paths in `log`, and no step runs. In a project with `scope_mode: advise` the check passes and `note` names the
+  paths; `fanin_push` answers the same `note`, and the push guard hook adds it to the session
+  ([gate](gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64), SCENARIOS SC-57). An older host does not show the note.
 - After the scope check and before the first step, `fanin_verify` (the tool only, not the push hook or `fanin_push`,
   which keep their own checks) computes the test-first order of the worktree's commits above `origin/<base>` with
   the review's own function (`review.TestFirst`, SCENARIOS VF-63, [review](review.md)), also for a project without
@@ -369,6 +372,10 @@ image) never pushes an assets branch itself: the push guard denies any branch bu
   counts as an owner answer (SCENARIOS SC-56). The tool shows `the owner picked option 2: wait`, `the owner
   answered: <text>`, `fanind picked option 1: Widen allowed_paths; allowed_paths now covers: <paths>`, or `fanin closed the question without an owner answer: <why>; decide yourself, or report
   blocked with reason needs_decision`.
+- In a project with `scope_mode: advise` a scope question opens none: the answer says that the list is a hint and to go on
+  (`faninmcp.AskScopeHintFmt`). With an owner-only `class` the question is asked without its `widen_paths`. A scope question
+  closed because the mode changed answers `model.ScopeHinted`, shown as it is, without the advice to report blocked
+  (SCENARIOS SC-59, SC-60). The worker prompt carries `prompt.ScopeHintBlock`.
 - An older daemon sends no `picked_by_fanind`, so its fanind answer reads as a close; an older host ignores the new
   fields and shows the same.
 - fanin closes a question without a pick when the run asks another one (`superseded by a newer question`),

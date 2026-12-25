@@ -242,6 +242,34 @@ to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.
 `implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
 scenario pages are read from the project's checkout; a page that cannot be read is an error.
 
+### Scope as a hint (SCENARIOS SC-57 to SC-64)
+
+`projects.<p>.scope_mode` is `enforce` (default, everything else in this chapter) or `advise`, where `allowed_paths` is a hint
+for lane, order and review ([ADR-0037](../adr/0037-allowed-paths-as-a-hint.md)). `config.Project.ScopeAdvises(task)` is the
+one predicate; it reads fanind's own config, never a file of the project's repository. A task that is
+`model.Task.Fenced` keeps the fence: one with the label `learn`, or one from a webhook (label `webhook`, or for a task queued before
+that label an ID `<project>-issue-<n>` or `<project>-alert-<hex>`). Under `advise` fanind never widens a fenced task
+(`scope.RefusedFenced`, docs and companions included) nor replaces it; the owner gets the scope question. Under `enforce`
+learn and webhook tasks are widened as before.
+
+- Verify and push: `verify.Service.Run` passes the scope check and names the files once in `note` (`scope.Advice`, at most 20
+  names); the push guard and `fanin_push` hand the note on. An unreadable diff stays an error (SC-57).
+- Status: `scope.PostFor` posts success with the number of files outside (`scope.DescriptionAdvised`); `scope.AreaOf` reads
+  them, and a list that cannot be read is an error (SC-58).
+- No question: `fanin_ask` opens none for `widen_paths`; a `blocked` report on files outside gets `nudge-scope-hint`, at most
+  `sched.ScopeHintNudges` (3) per task, then the usual way of a `blocked` report. `sched.asHint` reads the current mode
+  before each widening, replacement and question, also after a read off the loop (SC-59, SC-60).
+- Mode change: the first step after a start or a reload closes the open scope questions of tasks whose list became a hint
+  (`owner.SupersedeScopeTx`, answer `model.ScopeHinted` by fanin). A question that also has an owner-only class stays open. A
+  change back to `enforce` counts from the next push and the next head; it takes back no posted status (SC-60).
+- Review: the prompt lists the files outside and the task text (`review.OutsideScope`, [review](review.md)) (SC-62).
+- Hygiene: `hygiene.Tidy` names files that look checked in by accident ([PR hygiene](#pr-hygiene-scenarios-ph-1-to-ph-20)) (SC-63).
+- The floor: owner paths, `quality.guard_paths`, the guard check, the review and CI read the real diff and do not know the
+  mode (SC-64).
+
+Lanes (`config.Project.LaneFor`), `disjoint` admission and overlap ordering (`scope.PathsOverlap`) read `allowed_paths`
+itself, not the scope verdict, so they work the same in both modes.
+
 ### Shared paths (SCENARIOS SC-34 to SC-36)
 
 Ratchet files that every task adding a scenario test edits (`scripts/scenario-open.txt`, `quality/baseline.json`)
@@ -726,6 +754,10 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   is `Report.Violations`: the scheduler sends one `nudge-hygiene` with the exact corrections, sets the task back to
   running and gates nothing; the nudge counts no fix round (PH-10). After `sched.RuleNudges` such nudges on a task the
   head is gated (PH-12). Unreadable commits are `hygiene.ErrCommits`, handled like any hygiene failure.
+- **Leftovers (SC-63).** In a project with `scope_mode: advise`, `hygiene.Tidy` names PR files in a folder `.shots`, `shots`,
+  `.screenshots`, `.logs`, `.idea`, `.vs` or `__MACOSX`, and files named `.DS_Store`, `Thumbs.db`, `desktop.ini`, `*~`, `*.swp`,
+  `*.swo`, `*.orig` or `*.rej`, unless the base branch has that very file. They go into `Violations` like a broken project rule. A file
+  list or base file that cannot be read is `hygiene.ErrFiles`, never "no leftover".
 - **Numbers (PH-18, PH-19).** `hygiene.Tidy.NumberCheck` (on in `cmd/fanind`) reads `origin/<branch>` against
   `origin/<base>` in the same worktree after the catch-up. (a) `hygiene.BodyNumbers`: on a PR body line that says
   something is added (add, new, create, introduce, renumber), a numbered file name (`0082_x.sql`), a `migration NNNN`

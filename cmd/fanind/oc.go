@@ -9,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // ocDelivery is the scheduler's opencode delivery seam: sched.OCPush on the project's forge (SCENARIOS OC-1, OC-12).
@@ -37,6 +38,7 @@ func (d ocDelivery) Deliver(ctx context.Context, p config.Project, branch string
 // ocReviews is the scheduler's sandbox review seam: review.Opencode with the project's review_model and
 // review_timeout, in the sandbox clone named after the project (SCENARIOS OC-4, OC-12).
 type ocReviews struct {
+	st     *store.Store
 	forges *forges
 	runner runtime.Runner
 }
@@ -54,10 +56,14 @@ func (o ocReviews) Review(ctx context.Context, p config.Project, pr sched.OCPR) 
 		return fmt.Errorf("%w: project %s is on a %s forge; fanin reviews GitHub projects only, review its PR #%d "+
 			"by hand", forge.ErrInvalidRequest, p.Name, kind, pr.Number)
 	}
+	area, err := o.forges.outsideScope(ctx, o.st, p, pr.TaskID, client, pr.Repo, pr.Number)
+	if err != nil {
+		return err
+	}
 	cfg := review.DefaultOpencodeConfig()
 	cfg.Model, cfg.Timeout = p.ReviewModel, p.ReviewTimeout.Std()
 	_, err = review.NewOpencode(o.runner, f, cfg).Review(ctx, review.OpencodeRequest{Project: p.Name, Label: p.Name,
-		Repo: pr.Repo, Number: pr.Number, Dir: p.Path})
+		Repo: pr.Repo, Number: pr.Number, Dir: p.Path, Scope: area})
 	if err != nil {
 		return fmt.Errorf("fanind: opencode review of PR #%d of project %s: %w", pr.Number, p.Name, err)
 	}

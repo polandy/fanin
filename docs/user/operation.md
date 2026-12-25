@@ -487,7 +487,9 @@ and answer 410.
   (`scope_companions` in [configuration](configuration.md)), the task stays at 10 self-widened files or fewer in this
   fix round and at 20 entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
-  that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
+  that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`. In a
+  project with `scope_mode: advise` none of this happens: the list is only a hint
+  ([configuration](configuration.md)).
   A started task holds a file when its `allowed_paths` name exactly that file or its branch has changed it; a glob or
   directory over the file alone does not hold it (SC-41), except with `serial_parallel: disjoint` or `optimistic`. If both tasks then
   edit the file, the later PR gets a merge conflict and its worker is told to resolve it. A branch fanind cannot read

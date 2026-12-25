@@ -223,6 +223,9 @@ func (s *Scheduler) headLeftRed(ctx context.Context, p config.Project, task mode
 	if !ok || last.ID != run.ID {
 		return false, nil
 	}
+	if q.Answer == model.ScopeHinted {
+		return true, s.repostScope(ctx, p, task.ID)
+	}
 	return true, s.gateScopeRed(ctx, p, run, pr, q.Head)
 }
 

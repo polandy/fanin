@@ -35,6 +35,8 @@ type Scheduler struct {
 	budgets      budgetPass
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
+	// hintsRead is set once the open scope questions were weighed against the current scope modes (SCENARIOS SC-60).
+	hintsRead bool
 	// stopped are the projects a consumed pause holds until they are resumed.
 	stopped map[string]bool
 	retryAt time.Time
