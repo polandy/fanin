@@ -71,24 +71,27 @@ type widening struct {
 }
 
 // autoWiden runs owner.AutoWidenTx for w of run's task with the project's settings. A refusal for another open
-// task's scope is weighed again with the companion facts, read off the loop, before anything else follows
-// (SCENARIOS SC-37); without a base reader it is final.
+// task's scope is weighed again with the companion facts and the holders' diffs, read off the loop, before anything else
+// follows (SCENARIOS SC-37, SC-41); without a base reader it is final.
 func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, w widening) error {
-	refusal, err := s.widenTx(ctx, p, run, w, nil)
+	refusal, err := s.widenTx(ctx, p, run, w, nil, nil)
 	if err != nil {
 		return err
 	}
 	if refusal == scope.RefusedOtherTask && s.d.Clashes != nil {
-		s.startCompanions(ctx, p, run, w)
-		return nil
+		return s.startCompanions(ctx, p, run, w)
 	}
 	return s.widenRefused(ctx, p, run, w, refusal)
 }
 
-// widenRefused goes on with the weighed refusal, "" for a pass: another open task's scope starts the replacement off
-// the loop, which calls done when it is refused (SCENARIOS SC-14, SC-27); never in a sideBySide project (CH-62, CH-93).
+// widenRefused goes on with the weighed refusal, "" for a pass: the refusal of a worker's question is recorded with
+// its rule (SC-46), then another open task's scope starts the replacement off the loop, which calls done when it is
+// refused (SCENARIOS SC-14, SC-27); never in a sideBySide project (CH-62, CH-93).
 func (s *Scheduler) widenRefused(ctx context.Context, p config.Project, run model.Run, w widening,
 	refusal scope.Refusal) error {
+	if err := s.recordRefused(ctx, w.question, holderRefusal(p, refusal)); err != nil {
+		return err
+	}
 	if refusal == scope.RefusedOtherTask && !sideBySide(p) {
 		pending, err := s.startReplace(ctx, p, run, w.files, w.question,
 			func(ctx context.Context) error { return w.done(ctx, refusal) })

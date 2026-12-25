@@ -158,7 +158,7 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		return fmt.Errorf("%w: run %q already has a late result of kind %s", ErrUnchanged, id, res.Kind)
 	}
 	if err != nil {
-		return err
+		return s.dropped(ctx, id, token, res, err)
 	}
 	return stands
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -100,6 +101,13 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	if a, ok := answerAttr(q, answer, by); ok {
 		attrs[model.AttrAnswer] = a
 	}
+	rule, err := t.refusedRule(ctx, q)
+	if err != nil {
+		return err
+	}
+	if rule != "" {
+		attrs[model.AttrRule] = rule
+	}
 	if by == model.AnsweredByOwner {
 		arbiter, err := t.AskedFromArbiter(ctx, id)
 		if err != nil {
@@ -120,6 +128,23 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 		Attrs: model.Attrs{model.AttrKind: model.InterventionAnswerOffRecommendation},
 	})
 	return err
+}
+
+// refusedRule is the rule of the newest auto_refused event of scope question q; empty means fanind refused none
+// (SCENARIOS SC-46).
+func (t *Tx) refusedRule(ctx context.Context, q model.OwnerQuestion) (string, error) {
+	if q.Kind != model.QuestionScope {
+		return "", nil
+	}
+	var rule string
+	err := t.tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(attrs, '$.rule'), '') FROM events e
+		WHERE e.task_id = ? AND e.type_id = `+typeID+`
+		AND CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.question') = ? END ORDER BY e.seq DESC LIMIT 1`,
+		string(q.TaskID), string(model.EventAutoRefused), q.ID).Scan(&rule)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("store: read the rule that refused question %q: %w", q.ID, err)
+	}
+	return rule, nil
 }
 
 // AskedFromArbiter reports whether the question_asked event of question id carries the arbiter attr.

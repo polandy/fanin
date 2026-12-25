@@ -41,6 +41,9 @@ const remoteWarning = "fanind: remote worker host in use: the run directories of
 // errHostGit is a git push in a remote worktree that is not the plain branch push fanind makes.
 var errHostGit = errors.New("fanind: git push not supported in a remote worktree")
 
+// errNoMirrorDir is a project on a worker host whose mirror directory is not known.
+var errNoMirrorDir = errors.New("fanind: project has no mirror")
+
 func isRemote(p config.Project) bool { return p.Host != "" && p.Host != config.HostLocal }
 
 // hostRunners resolves a worker host's name to its ssh runner, for the worktrees and the verify tier.
@@ -114,7 +117,10 @@ type hostGit struct {
 	at *config.Project
 }
 
-var _ sched.HostedRunner = hostGit{}
+var (
+	_ sched.HostedRunner = hostGit{}
+	_ sched.OriginRunner = hostGit{}
+)
 
 // On is g with every command on p's host.
 func (g hostGit) On(p config.Project) runtime.Runner {
@@ -161,6 +167,20 @@ func (g hostGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, erro
 		return runtime.Result{}, err
 	}
 	return r.Run(ctx, cmd)
+}
+
+// OriginOf is the project's mirror for a tree on a worker host, whose fetch would move the refs of the host's clone;
+// "" for a tree here (SCENARIOS SC-49).
+func (g hostGit) OriginOf(ctx context.Context, tree string) (string, runtime.Runner, error) {
+	p, err := g.projectOf(ctx, tree)
+	if err != nil || !isRemote(p) {
+		return "", nil, err
+	}
+	dir := g.delivery.Mirror(p)
+	if dir == "" {
+		return "", nil, fmt.Errorf("%w: %s on host %s; wire the mirror directory", errNoMirrorDir, p.Name, p.Host)
+	}
+	return dir, g.delivery.Local, nil
 }
 
 // projectOf is the project a command in dir runs for, on its host; a zero one runs here.
