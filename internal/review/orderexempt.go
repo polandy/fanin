@@ -20,6 +20,12 @@ const (
 // metaHeaders mark a file change that is no change of lines.
 var metaHeaders = []string{"old mode ", "new mode ", "copy from ", "copy to ", "Binary files ", "GIT binary patch"}
 
+// diffFlags pin every diff.* key of the git config the proof's diff would read: no filter, prefix, algorithm or
+// context of the config changes what parseDiff reads.
+var diffFlags = []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
+	"--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=0",
+	"--inter-hunk-context=0"}
+
 // trailer is the Test-First line of a commit message.
 type trailer struct {
 	sha, reason string
@@ -76,8 +82,7 @@ func (r *Reviewer) trailers(ctx context.Context, dir, base, head string) ([]trai
 
 // changes reads the diff between two revisions for provePureMove.
 func (r *Reviewer) changes(ctx context.Context, dir, from, to string) ([]fileChange, error) {
-	diff, err := r.gitOut(ctx, dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
-		"--unified=0", from, to)
+	diff, err := r.gitOut(ctx, dir, append(slices.Clone(diffFlags), from, to)...)
 	if err != nil {
 		return nil, fmt.Errorf("review: the diff of %s against %s for the pure move: %w", short(to), short(from), err)
 	}
@@ -203,7 +208,9 @@ type diffLine struct {
 type fileChange struct {
 	oldPath, newPath string
 	// meta is a change git shows as no line: a mode, a copy or a binary file; quoted is a path git quotes.
-	meta, quoted   bool
+	meta, quoted bool
+	// stray is a line of a hunk that is no change: a -U0 diff has none.
+	stray          bool
 	removed, added []diffLine
 }
 
@@ -233,7 +240,9 @@ func parseDiff(diff string) []fileChange {
 	var files []fileChange
 	var oldN, newN int
 	inHunk := false
-	for _, l := range strings.Split(diff, "\n") {
+	lines := strings.Split(diff, "\n")
+	last := len(lines) - 1
+	for i, l := range lines {
 		if strings.HasPrefix(l, diffStart) {
 			rest := strings.TrimPrefix(l, diffStart)
 			p := headerPath(rest)
@@ -255,6 +264,9 @@ func parseDiff(diff string) []fileChange {
 		case inHunk && strings.HasPrefix(l, "+"):
 			f.added = append(f.added, diffLine{newN, l[1:]})
 			newN++
+		case inHunk && strings.HasPrefix(l, `\`):
+		case inHunk && (l != "" || i < last):
+			f.stray = true
 		case inHunk:
 		case strings.HasPrefix(l, "--- "):
 			f.oldPath = sidePath(strings.TrimPrefix(l, "--- "), "a/")

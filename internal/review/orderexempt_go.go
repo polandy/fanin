@@ -148,6 +148,8 @@ func entryFailure(f fileChange) string {
 		return "test file " + strings.Join(ps, " -> ") + " changes"
 	case slices.ContainsFunc(ps, func(p string) bool { return path.Ext(p) != goExt }):
 		return ps[len(ps)-1] + " changes, and a pure move changes Go files only"
+	case f.stray:
+		return ps[len(ps)-1] + ": its diff holds a line that is no change"
 	case f.meta:
 		return ps[len(ps)-1] + " changes its mode or is binary"
 	case len(ps) == 2 && path.Dir(ps[0]) != path.Dir(ps[1]):
