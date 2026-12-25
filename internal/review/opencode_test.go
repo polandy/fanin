@@ -62,7 +62,7 @@ func ocRig(t *testing.T) (*testutil.RecordingRunner, *ocForge, *review.Opencode)
 	f := &ocForge{fakeForge: newForge()}
 	cfg := review.DefaultOpencodeConfig()
 	cfg.Model = ocModel
-	return r, f, review.NewOpencode(r, f, cfg)
+	return r, f, review.NewOpencode(&instructionGit{Runner: r}, f, cfg)
 }
 
 func ocRequest() review.OpencodeRequest {
@@ -149,7 +149,7 @@ func TestOpencodeReview(t *testing.T) {
 		expectDiff(r, "d\n", clean)
 		r.Expect(ocRun, testutil.Reply{Stdout: textEvents(readyBody)})
 		r.Expect(ocState, testutil.Reply{Stdout: clean})
-		if _, err := review.NewOpencode(r, f, cfg).Review(t.Context(), ocRequest()); err != nil {
+		if _, err := review.NewOpencode(&instructionGit{Runner: r}, f, cfg).Review(t.Context(), ocRequest()); err != nil {
 			t.Fatalf("Review: %v", err)
 		}
 		r.Done()
@@ -160,7 +160,7 @@ func TestOpencodeReview(t *testing.T) {
 		f := &ocForge{fakeForge: newForge()}
 		cfg := review.DefaultOpencodeConfig()
 		cfg.Policy = filepath.Join(t.TempDir(), "missing.json")
-		if _, err := review.NewOpencode(r, f, cfg).Review(t.Context(), ocRequest()); err == nil ||
+		if _, err := review.NewOpencode(&instructionGit{Runner: r}, f, cfg).Review(t.Context(), ocRequest()); err == nil ||
 			!strings.Contains(err.Error(), "cloud-fallback") {
 			t.Fatalf("err = %v, want the policy error naming cloud-fallback", err)
 		}
