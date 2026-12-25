@@ -2,6 +2,7 @@ package hostload
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -45,5 +46,52 @@ func TestLD17LeastLoaded(t *testing.T) {
 	}
 	if d := cmp.Diff([]int{1, 0, 0, 1, -1, -1}, got); d != "" {
 		t.Errorf("least loaded (-want +got):\n%s", d)
+	}
+}
+
+// waitOf is the wait model.WaitingOf gives queued task t-2 of project a after task root, whose state is in in.
+func waitOf(t *testing.T, root model.TaskID, in model.WaitInput) *model.Waiting {
+	t.Helper()
+	w, ok := model.WaitingOf(model.Task{ID: "t-2", Project: "a", State: model.TaskQueued, After: []model.TaskID{root}}, in)
+	if !ok {
+		t.Fatal("t-2 has no wait")
+	}
+	return &w
+}
+
+// see SCENARIOS LD-22: the sentence names the free places, the waiting work, the root and what the root does in the
+// words of its wait.
+func TestLD22IdleSentence(t *testing.T) {
+	running := waitOf(t, "t-1", model.WaitInput{Open: map[model.TaskID]model.Task{"t-1": {ID: "t-1", State: model.TaskRunning}}})
+	foreign := waitOf(t, "b-1", model.WaitInput{Foreign: map[model.TaskID]model.ForeignTask{
+		"b-1": {Project: "b", State: model.TaskFailed}}})
+	started := waitOf(t, "t-1", model.WaitInput{Open: map[model.TaskID]model.Task{"t-1": {ID: "t-1", State: model.TaskQueued}}})
+	circle := &model.Waiting{Kind: model.WaitPredecessor, Root: "t-1", Text: "waits in a circle: t-1 -> t-2"}
+	paused := &model.Waiting{Kind: model.WaitProjectPaused, Short: "project paused", Text: "project paused: resume it"}
+	head := "Host far: 3 of 4 places free for 17 min while 5 tasks wait. "
+	cases := []struct {
+		name   string
+		w      *model.Waiting
+		behind int
+		want   string
+	}{
+		{"root in the project", running, 4, head + "4 stand behind t-1, which is running."},
+		{"root of the queue", started, 1, head + "1 stands behind t-1, which is queued."},
+		{"root in another project", foreign, 2, head + "2 stand behind b-1 in b: it failed."},
+		{"root without a clause", circle, 2, head + "2 stand behind t-1: waits in a circle: t-1 -> t-2."},
+		{"no root", paused, 5, head + "5 of them wait: project paused."},
+		{"ready", nil, 1, head + "1 of them waits: nothing holds them, yet none starts."},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cause := IdleCause{Free: 3, Waiting: 5, Behind: c.behind, First: IdleTask{ID: "t-2", Wait: c.w}}
+			if got := IdleSentence("far", cause, 4, 17*time.Minute+50*time.Second); got != c.want {
+				t.Errorf("sentence\n got %q\nwant %q", got, c.want)
+			}
+		})
+	}
+	one := IdleSentence("far", IdleCause{Free: 1, Waiting: 1, Behind: 1}, 1, IdleAfter)
+	if want := "Host far: 1 of 1 places free for 15 min while 1 task waits. 1 of them waits: " + readyWords + "."; one != want {
+		t.Errorf("sentence\n got %q\nwant %q", one, want)
 	}
 }

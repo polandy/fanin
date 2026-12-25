@@ -37,3 +37,15 @@ func TestLD9HostMetrics(t *testing.T) {
 		t.Error("host metrics without a source")
 	}
 }
+
+// see SCENARIOS LD-22: fanin_host_idle_places is the free places of an idle host and 0 for the others.
+func TestLD22HostIdlePlaces(t *testing.T) {
+	hosts := func() []metrics.HostLoad { return []metrics.HostLoad{{Host: "a", IdlePlaces: 3}, {Host: "b"}} }
+	body := scrapeWith(t, openStore(t), metrics.WithHosts(hosts))
+	for _, want := range []string{"# TYPE fanin_host_idle_places gauge", `fanin_host_idle_places{host="a"} 3`,
+		`fanin_host_idle_places{host="b"} 0`} {
+		if !hasLine(body, want) {
+			t.Errorf("metrics lack %q", want)
+		}
+	}
+}
