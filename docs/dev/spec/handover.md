@@ -34,7 +34,8 @@ counts every processed token for the report.
 Before a red CI verdict spends fix rounds or a handover, `repeatRed` reads the task's earlier `gate_verdict` events.
 A red verdict of another run with the same `head` and the same `red` checks makes this one a repeat: no run starts on
 that head. A check red on the base head too opens a ci hold on the adoptable or new fix task and pauses the task as a
-waiter on that fix; otherwise one fix round follows and the next repeat asks the owner. The scheduler stamps `Head`
+waiter on that fix. A red of the PR alone does not reach the gate while the PR text is the same: the report is answered
+as in GH-109. With an edited PR text one fix round follows and the next repeat asks the owner. The scheduler stamps `Head`
 and `Failed` on the gate result from the PR it read (`ciTap.stampRed`).
 
 ## Compaction instead of a handover

@@ -24,9 +24,9 @@ func repeatedAsk(t *testing.T, log string) model.OwnerQuestion {
 	r.f.files = []string{"internal/x/x.go"}
 	r.withOwner()
 	r.start()
-	_, run2 := r.repeatRun()
+	_, run2 := r.repeatRun(r.reportEdited)
 	r.nudgedWith(run2, 1)
-	r.report(run2, donePR)
+	r.reportEdited(run2)
 	r.until(r.taskIn("a1", model.TaskNeedsOwner))
 	return r.stuckQuestion("a1")
 }
