@@ -133,7 +133,7 @@ func patternRune(r rune) bool {
 	if ok, err := path.Match(s, s); err != nil || !ok {
 		return true
 	}
-	if ok, _ := path.Match(s, probe); ok {
+	if ok, err := path.Match(s, probe); err != nil || ok {
 		return true
 	}
 	lit := "a" + s + "b"

@@ -293,6 +293,15 @@ func TestResolveRenumberedCH104(t *testing.T) {
 			t.Fatalf("Renumbered = %v, %v, want %s", got, err, adrNew)
 		}
 	})
+	t.Run("CH-104_a_rename_of_another_file_is_no_second_target", func(t *testing.T) {
+		f, _ := renumberFacts(t, 28, 29)
+		patches := []forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true},
+			{Path: adrNext, From: "docs/notes/x.md"}}
+		got, err := scope.Renumbered(f, []string{adrNew}, patches)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("Renumbered = %v, %v, want %s", got, err, adrNew)
+		}
+	})
 }
 
 // see SCENARIOS CH-105
