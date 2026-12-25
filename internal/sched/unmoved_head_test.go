@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -89,7 +90,7 @@ func (r *mergeRig) answeredOnce(run model.Run, first string, want ...string) {
 func TestUnmovedHeadIsAnswered(t *testing.T) {
 	t.Run("GH-109_a_report_on_the_head_with_the_red_check_names_the_check_and_the_missing_push", func(t *testing.T) {
 		r, run := redOnce(t)
-		r.answeredOnce(run, "nudge-fix", checkBuild)
+		r.answeredOnce(run, string(prompt.NudgeFix), checkBuild)
 	})
 
 	t.Run("GH-109_a_report_on_the_head_of_the_not_ready_review_names_the_open_findings", func(t *testing.T) {
@@ -102,7 +103,7 @@ func TestUnmovedHeadIsAnswered(t *testing.T) {
 		r.send(run.Worker.Agent, idle())
 		r.nudgedWith(run, 2)
 		r.quiet()
-		if diff := cmp.Diff([]string{"nudge-fix", noPushNudge}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+		if diff := cmp.Diff([]string{string(prompt.NudgeFix), noPushNudge}, r.events("a1", model.EventWorkerNudged)); diff != "" {
 			t.Errorf("nudges (-want +got):\n%s", diff)
 		}
 	})
@@ -121,7 +122,7 @@ func TestUnmovedHeadIsAnswered(t *testing.T) {
 		r.restart()
 		r.report(run, donePR)
 		r.until(func() bool { return len(r.events("a1", model.EventWorkerNudged)) >= 2 })
-		if diff := cmp.Diff([]string{"nudge-fix", noPushNudge}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+		if diff := cmp.Diff([]string{string(prompt.NudgeFix), noPushNudge}, r.events("a1", model.EventWorkerNudged)); diff != "" {
 			t.Errorf("nudges (-want +got):\n%s", diff)
 		}
 	})
