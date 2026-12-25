@@ -1,5 +1,5 @@
 'use strict';
-// SCENARIOS UI-38, UI-39, UI-40, UI-41: the words of a host's load block; the views print what the keeper gave.
+// SCENARIOS UI-38 to UI-42: the words of a host's load block; the views print what the keeper gave.
 const test = require('node:test');
 const assert = require('node:assert');
 let L;
@@ -76,4 +76,14 @@ test('UI-41 the Projects view prints top and nothing for normal', () => {
   assert.strictEqual(L.rankText({ rank: 'top' }), 'top');
   assert.strictEqual(L.rankText({ rank: 'normal' }), '');
   assert.strictEqual(L.rankText({}), '');
+});
+
+// see SCENARIOS UI-42
+test('UI-42 the idle line links the first whole-word task ID of the sentence and changes no text', () => {
+  const s = 'Host far: 3 of 4 places free. 4 stand behind t-1, which is running.';
+  assert.deepStrictEqual(L.idleParts({ sentence: s, task: 't-1' }), ['Host far: 3 of 4 places free. 4 stand behind ', 't-1', ', which is running.']);
+  assert.deepStrictEqual(L.idleParts({ sentence: 't-12 waits on t-1.', task: 't-1' }), ['t-12 waits on ', 't-1', '.']);
+  assert.deepStrictEqual(L.idleParts({ sentence: s }), [s, '', '']);
+  assert.deepStrictEqual(L.idleParts({ sentence: s, task: 't-9' }), [s, '', '']);
+  assert.strictEqual(L.idleParts(undefined), null);
 });

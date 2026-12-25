@@ -57,6 +57,16 @@ export function loadView(h, hhmm) {
   return { chip, sentence, numbers: numbersOf(l), held: heldOf(l, hhmm), age: ageText(l.reading_age_seconds) };
 }
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// idleParts splits the daemon's sentence around the first whole-word task ID, null while the host is not idle.
+export function idleParts(idle) {
+  if (!idle) return null;
+  const { sentence, task } = idle;
+  const m = task ? new RegExp('(?<![\\w-])' + escapeRe(task) + '(?![\\w-])').exec(sentence) : null;
+  return m ? [sentence.slice(0, m.index), task, sentence.slice(m.index + task.length)] : [sentence, '', ''];
+}
+
 // queueChip is the chip of a waiting task held by a host, null for a task no host holds. Only enforce holds.
 export function queueChip(hosts, taskId) {
   for (const h of hosts || []) {
