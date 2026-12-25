@@ -66,6 +66,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `models.aliases` | map of name to canonical model name | none | the ledger stores the canonical name; no chains, no self-alias, see [observability](observability.md#model-names-dated-prices-and-backfill-scenarios-ob-12-to-ob-14) |
 | `prices` | list of `{model, from, input, cache_write, cache_read, output, checked?}` | none | dated USD per million tokens; `from` is a UTC day (`YYYY-MM-DD`), each model once per day, all four kinds ≥ 0; the row's USD-eq uses the latest entry not after its booking day; an unpriced model has no USD-eq, see [observability](observability.md#model-names-dated-prices-and-backfill-scenarios-ob-12-to-ob-14); `checked` (optional, `YYYY-MM-DD`) is the day the price was last compared with the provider, shown in Stats > Cost |
 | `subscription` | list of `{from, monthly_usd}` | none | the dated monthly subscription fee in USD the stats cost answer prorates per calendar day; `from` is a day (`YYYY-MM-DD`), once per day, the fee above 0; a fee holds until the next entry's day; without one there is no paid figure, see [stats](stats.md#cost-paid-subscription-against-the-api-equivalent-sf-56-to-sf-58) |
+| `stats.targets.<measure>` | `{min, max}` | per measure | bounds the stats API judges `cycle_time_p50`, `cycle_time_p85` (durations), `first_review_ready_ratio`, `zero_touch_ratio`, `touch_free_ratio`, `tokens_per_merge`, `ci_red_ratio` and `slot_utilisation` against; an unset one keeps its default, a min above its max is refused, see [stats](stats.md#targets-regression-and-the-service-level-expectation-metrics-m08) |
 | `trusted_proxy.cidrs` | list of CIDRs, ≥ 1 | none | addresses of a reverse proxy that authenticates the user; a prefix of length 0 is refused (`proxy-cidr`), see [api](api.md#trusted-proxy-scenarios-pa-1pa-5) |
 | `trusted_proxy.user_header` | header name | none | required with `cidrs`; the header the proxy sets to the user |
 | `trusted_proxy.secret_header` | header name | none | set together with `secret_env`; a fixed header the proxy adds with a shared secret (PA-6) |
@@ -111,7 +112,7 @@ Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6
   checked as before.
 - Two hosts of one project with the same `mirror_dir` are refused (`mirror-dir`).
 - On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
-  (`remote-no-opencode`) and a `verify_run` (`remote-no-verify-run`) are refused.
+  (`remote-no-opencode`) are refused, and a `verify_run` needs `local` as the first host (`verify-run-home-local`).
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused
   (`mirror-dir`).
 - These five keys are restart-only; `address` and `observe` stay live.

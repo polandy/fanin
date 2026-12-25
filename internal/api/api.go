@@ -138,10 +138,10 @@ type Config struct {
 	Decisions DecisionReview
 	// Archive opens an archived task for the task read; without it a task that is only a tombstone answers 404.
 	Archive ArchiveOpener
-	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
-	Fleet Fleet
+	Fleet   Fleet // feeds the hosts view; without it the snapshot lists no hosts
 	// Placement answers every configured project's host and max_parallel, in config order; it feeds the host capacity.
 	Placement func() []ProjectPlacement
+	HostLoads func(host string) (wire.HostLoad, bool) // the keeper's load block of a host; false: none (placement.load off)
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
 	// Milestones runs the milestone commands; without it the milestone routes answer 500 and the snapshot lists none.

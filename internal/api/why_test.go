@@ -39,6 +39,8 @@ func TestWhyOf(t *testing.T) {
 			[]string{"t1", string(model.TaskDone)}},
 		{"BR-12_open_owner_question_beats_a_hold", WhyInput{Task: whyOfTask(model.TaskNeedsOwner), Question: q,
 			Holds: []model.Hold{ciHold}}, WhyOwnerQuestion, later, []string{"q1"}},
+		{"BR-12_owner_action_on_a_backlog_task", WhyInput{Task: whyOfTask(model.TaskBacklog)}, WhyOwnerAction, whyT0,
+			[]string{string(model.TaskBacklog), "promotes it"}},
 		{"BR-12_owner_action_on_a_paused_task", WhyInput{Task: whyOfTask(model.TaskPaused)}, WhyOwnerAction, whyT0,
 			[]string{string(model.TaskPaused)}},
 		{"BR-12_hold_is_named", WhyInput{Task: whyOfTask(model.TaskQueued), Holds: []model.Hold{ciHold}, Paused: true},

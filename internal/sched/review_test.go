@@ -531,6 +531,33 @@ func TestFaninReviewOncePerHead(t *testing.T) {
 		}
 	})
 
+	t.Run("OC-15_a_gate_read_from_before_the_review_ended_is_read_again_and_nudges_nobody", func(t *testing.T) {
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.await(rv.held)
+		read, release := r.f.holdRead(func(pr forge.PR) bool { return !hasReview(pr) })
+		r.advance(gate.RetryInterval) // the gate_retry armed before the review reads the PR while the review runs
+		r.await(read)
+		close(rv.hold)
+		r.until(func() bool { return len(r.events("a1", model.EventReviewPosted)) == 1 })
+		release()
+		r.until(func() bool {
+			return r.task("a1").State == model.TaskDone || len(r.events("a1", model.EventWorkerNudged)) > 0
+		})
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none for a review posted while the gate was read", n)
+		}
+		if got := r.task("a1").State; got != model.TaskDone {
+			t.Errorf("task state = %s, want %s", got, model.TaskDone)
+		}
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("OC-16_the_review_of_a_new_head_names_the_head_reviewed_last", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), noReviewPR(headPushed), greenAt(headPushed))
 		r.start()

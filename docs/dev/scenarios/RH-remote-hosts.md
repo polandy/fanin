@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the health of RH-28, RH-30, RH-31 and RH-42 in `internal/hosthealth`, `internal/sched`, `internal/fleet`, `internal/api`, `cmd/fanin` and `cmd/fanind`, the protocol range of RH-41 in `pkg/faninmcp` and `internal/hosthealth`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the RH-3 and RH-24 tests are in `internal/runtime/sshexec`, `internal/config`, `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the health of RH-28, RH-30, RH-31 and RH-42 in `internal/hosthealth`, `internal/sched`, `internal/fleet`, `internal/api`, `cmd/fanin` and `cmd/fanind`, the protocol range of RH-41 in `pkg/faninmcp` and `internal/hosthealth`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`, the Git LFS objects of RH-47 and RH-48 in `internal/sched`; the RH-3 and RH-24 tests are in `internal/runtime/sshexec`, `internal/config`, `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -170,7 +170,10 @@ and `git` on PATH in the integration tests.
 - `fanin doctor` prints one `remote-host` row per worker host, failing on ssh, the protocol number, `fanin_path`, `workdir`,
   `hc machine ls`, the tunnel, a missing worker login or a missing mirror of a project that lists the host, each with
   its fix. `fanind` keeps a tunnel to every listed host.
-- Source: —. Test: `internal/doctor` `TestRH29RemoteHostRow`; `cmd/fanind` `TestRH29TunnelHostsCoverEveryListedHost`. Mark: CHANGES (new).
+- `fanin doctor` also prints the rows `host-ssh`, `host-hc`, `host-fanin`, `host-tools`, `host-clone`, `host-tunnel` and
+  `host-disk` per host a `loop: fanin` project lists, each with its fix; a build of the remote `fanin` other than fanind's
+  fails `host-fanin`, and an unreachable host fails `host-ssh` and skips the rows that need it, naming it.
+- Source: —. Test: `internal/doctor` `TestRH29RemoteHostRow`, `TestRH29HostRowsOK`, `TestRH29HostRowsFail`, `TestRH29UnreachableHostSkipsTheDependentRows`, `TestRH29NoFaninSkipsTheTunnelRow`, `TestRH29NoRowsWithoutAListedHost`, `TestRH29HostHCFailsClosed`, `TestRH29HostHCOnline`, `TestRH29HostFaninUsesTheBinaryBuild`; `cmd/fanind` `TestRH29TunnelHostsCoverEveryListedHost`. Mark: CHANGES (new).
 
 **RH-30**
 - `GET /api/v1/snapshot` `hosts` and `fanin status` show each host's state and, when it is not `up`, the cause.
@@ -193,8 +196,11 @@ and `git` on PATH in the integration tests.
 - Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-34**
-- A project on a remote worker host with `verify_run` is refused at load (rule `remote-no-verify-run`).
-- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
+- A project with `verify_run` whose first host is a worker host is refused at load (rule `verify-run-home-local`); the
+  error names `/verify_run`, the first host and the fix: put `local` first in `hosts`, or drop `verify_run`. With
+  `local` first the project loads with any worker hosts after it; with `local` alone it loads as before.
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`, `TestRH34VerifyRunNeedsTheControlHostAsHome`.
+  Mark: CHANGES (changed).
 
 **RH-35**
 - `POST /api/v1/runs/{id}/push` (`fanin_push`) checks the run token first: a missing or wrong token is 401 and a run
@@ -270,3 +276,17 @@ and `git` on PATH in the integration tests.
   the description hint and the `done_pr` refusal of AW-66 tell the worker to correct the PR text with `gh pr edit` or a
   `fanin_push` with the whole new body.
 - Source: owner task fanin-1658. Test: `internal/prompt` `TestRH46PromptsNameTheWayToCorrectThePRText`; `internal/sched` `TestRH46WorkersAreToldHowToCorrectThePRText`; `pkg/faninmcp` `TestRH37PushToolSchema`; `internal/report` `TestReportDescriptionAW66`. Mark: CHANGES (new).
+
+**RH-47**
+- Before the mirror pushes a remote branch to origin (`fanin_push` and `BranchDelivery.PushTree`), the Git LFS objects
+  that the pointers in its new commits name, and no others, are read from the host's clone, checked against their sha256,
+  stored in the mirror and uploaded with fanind's credential; the ref is pushed after that. An object the host lacks is
+  skipped when origin's history has its pointer.
+- A branch without pointers in its new commits runs no git-lfs command and nothing on the host.
+- Source: owner task fanin-1681. Test: `internal/sched` `TestRH47LFSObjectsReachOriginBeforeTheRef`, `TestRH47ABranchWithoutPointersRunsNoLFSCommand`. Mark: CHANGES (new).
+
+**RH-48**
+- An object missing on the host, a content whose sha256 is not its name, a control host without git-lfs, a refused
+  upload and any unreadable answer on the way stop the push before the ref moves, with an error that names the object
+  or the tool and what to do next. The host gets no credential, environment or stdin.
+- Source: owner task fanin-1681. Test: `internal/sched` `TestRH48LFSFailureStopsThePushBeforeTheRef`. Mark: CHANGES (new).

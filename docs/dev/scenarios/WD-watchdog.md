@@ -314,7 +314,8 @@ These scenarios cover how a hung loop is detected and killed.
   that is starting, working or stalled whose pane is not gone (`run`); an armed timer of the task other than its
   `state_budget` watchdog and the stale ones the pass disarms, or a WD-16 repair waiting out its backoff (`timer`);
   a hold that stops a gating task's merge (`hold`); a green, ready PR waiting for the go (`go`); a queued task's open
-  `after` task (`dependency`); any other queued task, which the start pass takes when a slot frees (`queue`).
+  `after` task (`dependency`); any other queued task, which the start pass takes when a slot frees (`queue`);
+  a `backlog` task, parked until the owner promotes it or its milestone starts (`backlog`).
 - Then: a task with none of them on two passes in a row gets exactly one `undriven` event (attrs `repair`,
   `task_state`, `state` of the run the event names; the detail says what was found), whatever more passes find, and
   a restart does not append it again. The task counts in `fanin_tasks_without_driver` on every pass it has no driver
@@ -327,10 +328,12 @@ These scenarios cover how a hung loop is detected and killed.
   longer an active slot. When the task has a driver again the pass appends one `driven` event (attr `driver`), and
   the attention, the flag and the parked class end. The exact fanin-567 shape (a running task, its run reported,
   its pane live, a late `done_pr` SC-20 already decided to keep) is flagged with `take_report`. A task with any one
-  driver is never flagged.
+  driver is never flagged. An episode a backlog task still has open ends on the next pass with one `driven` event
+  (`driver` `backlog`) and no note.
 - Source: owner task fanin-994 (gate visibility series, 2026-12-14; the gate stall of #606 and the undriven
   fanin-567). Test: `internal/sched/undriven_test.go`, `internal/model/pileup_test.go`,
-  `internal/api/attention_test.go`, `internal/api/why_test.go`, `internal/notify/relay_test.go`. Mark: NEW.
+  `internal/api/attention_test.go`, `internal/api/why_test.go`, `internal/notify/relay_test.go`,
+  `internal/sched/backlog_test.go`. Mark: NEW.
 
 **WD-31**
 - Given: a task with an open undriven episode (WD-30) and the owner's `fanin task repair <id>`
@@ -341,9 +344,10 @@ These scenarios cover how a hung loop is detected and killed.
   moves back to running first); `resume` ends the open run canceled and queues the task. Nothing adopts on its own.
   The repair is refused with `ErrHasDriver` (HTTP 409) and a message naming why when the task has no open episode,
   a `driven` event came after it, an open question, a live lease or an armed driving timer exists, or the task's
-  state or newest run moved since the flag; then nothing changes.
+  state or newest run moved since the flag; then nothing changes. A backlog task is always refused, its message naming
+  `fanin task promote`: a repair never queues parked work.
 - Source: owner task fanin-994. Test: `internal/owner/undriven_test.go`, `internal/sched/undriven_test.go`,
-  `internal/api/repair_route_test.go`. Mark: NEW.
+  `internal/api/repair_route_test.go`, `internal/owner/backlog_test.go`. Mark: NEW.
 
 **WD-32**
 - Given: a serial project (CH-58) whose holder task has just moved to `paused`, `needs_owner` or `failed` with its PR

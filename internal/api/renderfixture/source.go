@@ -47,6 +47,11 @@ func (s *source) Task(_ context.Context, id model.TaskID) (model.Task, error) {
 	return model.Task{}, fmt.Errorf("%w: task %q is not in the fixture", store.ErrNotFound, id)
 }
 
+// Milestone finds nothing: no task of the fixture is in a milestone.
+func (s *source) Milestone(_ context.Context, id model.MilestoneID) (model.Milestone, error) {
+	return model.Milestone{}, fmt.Errorf("%w: milestone %q is not in the fixture", store.ErrNotFound, id)
+}
+
 func (s *source) TaskQuestions(_ context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
 	var out []model.OwnerQuestion
 	for _, q := range s.f.Questions {

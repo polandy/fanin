@@ -162,7 +162,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	live := config.NewLive(cfg)
 	log := cfg.Logger(d.logOut)
-	d.secrets, d.drain, d.quota = childSecrets(cfg), drain.New(), &quota.Backoff{}
+	d.secrets, d.drain, d.quota = childSecrets(cfg), drain.New().WithLog(log), &quota.Backoff{}
 	d.reap, d.book, d.forgeLimiter = sched.NewReapTrigger(), verify.NewBook(), newForgeLimiter(cfg, d.clock)
 	d.verifyStop = make(chan struct{})
 	d.loops = newLoops(cancel, log)
@@ -297,7 +297,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	streams := &metrics.Streams{}
 	h, err := api.New(api.Config{Source: st.Reader(), OwnerToken: token, QueueToken: queueToken, ConfirmToken: confirmToken, Clock: d.clock, Logger: log, Registry: reg,
-		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Health: d.hosts.Health, Log: log}), Owner: svc, Intake: in, Milestones: ms,
+		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), HostLoads: hostLoadsOf(d.loads), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Health: d.hosts.Health, Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: workers.ask, Decide: workers.decide, Reserve: workers.reserve, PRImages: workers.prImages, Push: workers.push, Decisions: svc, Stats: statsRebuilder{st: st},
 		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Learn: st, Causes: st, Lessons: st, Formal: st, FormalCoverage: formalCoverage{cfg: live, runner: runnerOf(d)}, StatsMarkers: st, StatsTargets: statsTargetsOf(live), StatsCost: statsCostOf(live), UsageReadings: usageOf(parts.sched), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithHosts(d.loads.Metrics), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
@@ -324,7 +324,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Hosts: hostRunners(cfg, runnerOf(d)), Clock: d.clock,
 		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), OnHost: sched.OnTaskHost, Log: log, Book: d.book,
-		Temp: verifyTemp(runTempOf(cfg, d)), Passed: verify.NewPassed(), Stop: d.verifyStop})
+		Temp: verifyTemp(runTempOf(cfg, d)), InFlight: d.drain, Passed: verify.NewPassed(), Stop: d.verifyStop})
 }
 
 // fanin names the projects with loop: fanin.

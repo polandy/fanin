@@ -49,6 +49,12 @@ running daemon. Each project line shows:
   task), and the active holds; a `merge` or `stop` hold names its reason, the failed post-merge hook's last
   output line.
 
+With `placement.load` observe or enforce, each host also gets a line after the first line, such as
+`host A  full  load 3.1 per core  memory 12 %  disk 40 GiB  workers 6 of 6  holds 4 tasks since 14:02`: the state (`full`,
+`has room` or `no reading`), the load per core, the memory available, the free disk and the live workers against `max_workers`,
+and the tasks the host holds with the time (UTC) of the oldest. No start is held yet, in any mode: with `observe` and with `enforce` alike the line says
+`would hold 4 tasks since 14:02`, and a host with room lists no held task. A top-ranked project's line has `top` after its name; a normal one shows no rank.
+
 A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
 `lane ui: a12 running; 2 queued, a14 waits on a12: lane ui busy` or `lane backend: free; 1 queued`: the tasks that
 hold the lane (or `free`), how many of its tasks are queued and the first one's waiting line. Fix-lane tasks hold no
@@ -119,8 +125,8 @@ tool `fanin_why` (`task`) answers the same JSON.
 ### Undriven tasks
 
 Every open task needs a driver: a working run, a timer, a lease, an open question, a hold, an after task, your go
-or its queue slot. When the reconcile pass finds a running, gating or merging task with none of them on two passes
-in a row, it flags the task `undriven` once: one push note, the task under "Needs you" with the attention
+or its queue slot. A task in the backlog is parked on purpose and never flagged. When the reconcile pass finds a
+running, gating or merging task with none of them on two passes in a row, it flags the task `undriven` once: one push note, the task under "Needs you" with the attention
 `undriven`, `fanin why` code `undriven`, and its PR parked instead of holding the active PR slot. The attention
 names the repair, and nothing runs it on its own:
 
@@ -130,7 +136,8 @@ names the repair, and nothing runs it on its own:
 
 `fanin task repair <task>` (owner token, `POST /api/v1/tasks/{id}/repair`) runs exactly that repair. When the task
 got a driver meanwhile (a new run, a question, a lease, a timer, a changed state), it is refused with 409 and the
-reason, and nothing changes. A task that gets its driver back on its own leaves the list by itself.
+reason, and nothing changes. A backlog task is always refused; `fanin task promote` queues it. A task
+that gets its driver back on its own leaves the list by itself.
 
 ## Owner commands
 
@@ -777,7 +784,8 @@ one PR of proven corrections; with nothing to correct it ships none. A behavior 
 a fix task, not a note. Like a verify run, the worker finds `EVIDENCE_DIR` set to a fresh directory of its own run,
 and fanind first runs `verify_run.maintain.setup` (such as `npm ci`) in the worktree. When the directory cannot be
 created or the setup fails, no worker starts and the task pauses `env_broken` with the cause: fix the command or the
-dependencies, then resume it.
+dependencies, then resume it. In a project with worker hosts the maintain task runs on the control host, where the
+verify run runs.
 
 When the skill dir is not on the base branch yet, the weekly run queues nothing and records a
 `verify_maintain_skipped` event, which `fanin wait --owner` shows: run `fanin verify init <project>`, or set
@@ -952,14 +960,20 @@ A stop drains `fanind` instead of cutting the work it owns:
    wait: on expiry, what is left is cancelled and logged as an `activity_cut` event, and the next start runs it
    again: a cut review runs again on the same head, a cut hook keeps its hold (see the leases above).
 
-`fanin drain` drains without stopping, and keeps what a restart cannot leave half-done going: gate reads and the
+`fanin drain` drains without stopping. While verify runs are in flight it first holds new ones only: a new
+`fanin_verify` or push answers `draining`, and reviews, gate reads, merges and new workers go on. It then prints
+`Holding new verify runs; other work goes on. Waiting for:` with one line per verify run. When the last of them ends,
+`fanind` goes into the full drain by itself; run `fanin drain` again to see what that waits for. Without a verify run in
+flight the full drain starts at once.
+
+The full drain keeps what a restart cannot leave half-done going: gate reads and the
 merge of a PR whose gate is green go on (a gate read is read-only, a merge is one forge call). It starts no worker
 run, nudges no worker into a fix round for a red gate (that round starts once the drain ends) and starts no review,
 verify run, pre-go check, picker, plan, triage or PR hygiene. It prints `Draining: no new runs. Gates and merges
 continue.`, then `drained` when nothing it waits for is in flight, else `waiting for:` and one line per activity or
 starting run (`review of task a1 is in flight`); after that `gates and merges continue:` lists the gate reads and
-merges in flight and the gating tasks whose gates it still reads. The web UI shows the same notice while fanind
-drains. `fanind` stays in drain until
+merges in flight and the gating tasks whose gates it still reads. The web UI shows the notice of the stage `fanind` is
+in. `fanind` stays in either stage until
 it restarts or the drain is ended: `fanin drain --cancel` makes it start new work again (held work resumes at once)
 and prints `drain canceled; new work starts again`; when `fanind` does not drain it prints `not draining; nothing to
 cancel` and exits 0. A stop cannot be canceled. `scripts/deploy-self.sh deploy` runs the cancel itself on any exit after
@@ -1070,7 +1084,11 @@ refused when the worker reports.
 
 ## Web UI
 
-Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), go and cancel confirmations, PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
+Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), go and cancel confirmations, PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. With `placement.load` observe or enforce each host card has a chip (*Has room*, *Full*, *Settling*, *No reading*, *Unreachable*), the
+reason in words ("Full: load 3.1 per core, limit 1.0"), the load, memory, disk and workers each next to its limit, the tasks
+the host would hold ("Would hold 4 tasks since 14:02"; "Holds ..." once a hold exists) and the age of the reading. *No reading* is never
+room: the host has sent nothing usable, and ordinary tasks do not start there once `enforce` holds. The Queue view shows the chip "host A full" on a waiting task only once a host holds one, which no mode does yet; a top-ranked project shows "top" in the Projects view on every screen size. With `placement.load: off` none of
+this shows. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
@@ -1413,7 +1431,7 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
 - `fanin doctor` checks config, store (its `store-events` row shows the database size, free pages, WAL, rows per big table and the events of the last hour
   per type, so a runaway writer shows up there), herdr, the forge login and the `fanin/review` branch protection per project,
-  and the systemd unit. It adds a `remote-host` row per remote worker host, a `host-toolchain` row per project and
+  and the systemd unit. It adds a `remote-host` row per remote worker host and, per host a `loop: fanin` project lists, the health rows `host-ssh` (a BatchMode ssh call answers), `host-hc` (hc knows the host and does not list it offline), `host-fanin` (`fanin_path` runs and is the build of the `fanin` that runs doctor (fanind's own); another build fails and names the install fix), `host-tools` (`git` and `claude` on the ssh PATH), `host-clone` (per project: its path on the host is a clone with `refs/remotes/origin/<base>`), `host-tunnel` (the reverse tunnel answers the host's probe) and `host-disk` (the `workdir` has 5 GiB free). When ssh fails, `host-fanin`, `host-tools`, `host-clone`, `host-tunnel` and `host-disk` show `skip` and name `host-ssh`. It also adds a `host-toolchain` row per project and
   host (the project's `host_check`; `skip` without one) and a `host-label` row per host that states labels (a warning
   when a stated `docker` or `browser` does not work). The `gh` checks get the forge's `token_env` value as `GH_TOKEN` and nothing else from your shell; with that variable unset `forge-auth` warns by its name and `gh` uses its own login. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a
@@ -1502,7 +1520,9 @@ that is not the recommended option) is logged as an `owner_intervened` event wit
 workaround was needed. Answers and steps by fanin itself are not counted.
 `touch_free_ratio` is the share of merged tasks nobody but fanin touched: a touch is an answer, go, resume, retry,
 release, mark-done, scope widening, edit or workaround by anyone who is not fanin (owner key, confirmed action, queue
-key or signed-in person); events within 15 s are one touch, steering is not a touch.
+key or signed-in person); events within 15 s are one touch. Steering is not a touch: priority, move and expedite at
+any time, and, before the task's first run, a task edit, a scope widening or a hold added, lifted or changed. The
+measure has a default target of at least 40 % (`stats.targets.touch_free_ratio`).
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
 To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
 and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's

@@ -56,6 +56,7 @@ stats:                              # optional; what the stats API judges agains
     cycle_time_p85: {max: 2h}       # the service level expectation: 85 % of merges within 2 h
     first_review_ready_ratio: {min: 0.60}
     zero_touch_ratio: {min: 0.40}
+    touch_free_ratio: {min: 0.40}
     tokens_per_merge: {max: 1500000}
     ci_red_ratio: {max: 0.10}
     slot_utilisation: {min: 0.35, max: 0.80}
@@ -284,7 +285,8 @@ inside the other project's clone, and not the same worktree dir when their clone
 `host-paths-apart`). The error names both projects, the host and the key to change.
 
 A project with any remote host in its list follows the remote rules for all of them: `loop: fanin` needs
-`worker_runtime: hc`, Claude kinds only and no `verify_run`.
+`worker_runtime: hc` and Claude kinds only. A `verify_run` needs `local` as the first entry of `hosts`
+(see [Verify run](#verify-run)).
 
 Keys for a remote worker host, one that a `loop: fanin` project lists in `host` or `hosts` (setup:
 [Remote worker hosts](install.md#remote-worker-hosts)):
@@ -307,7 +309,7 @@ hosts:
 | `control_master` | `false` | `true` shares one ssh connection per host for 10 minutes, through a socket `ssh/<host>.sock` under the state dir |
 
 A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-runtime-hc`), no `opencode`
-kind or fallback (rule `remote-no-opencode`) and no `verify_run` (rule `remote-no-verify-run`), and no `loop: fanin` project on another
+kind or fallback (rule `remote-no-opencode`) and, with a `verify_run`, `local` as its first host (rule `verify-run-home-local`), and no `loop: fanin` project on another
 host may have the same clone or worktree path, `host_paths` included (rule `remote-host-path`). Restart `fanind` after adding a worker host. These five keys are
 restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
 stay live.
@@ -551,6 +553,13 @@ verify_run:
 load with the key, the value and the fix. `fanin config effective <project>` shows the block with its defaults, and
 `fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
+
+A project with `verify_run` can use worker hosts when `local` is the first entry of `hosts`, such as
+`hosts: [local, build1]`: its tasks then run on any listed host. The verify run itself always runs on the control
+host, in the project's clone there, on the exact head of the PR fetched from the forge; a head it cannot fetch gives no
+verdict and the gate waits. A failed run sends the worker back with the findings wherever it runs; the evidence stays
+on the control host. The skill's `verify-maintain` tasks run on the control host too. With a worker host first in
+`hosts` the load fails (rule `verify-run-home-local`): put `local` first, or drop `verify_run`.
 
 `maintain` is on by default once `verify_run` is set (see [Verify maintenance](operation.md#verify-maintenance)).
 `schedule` takes only a weekly cron, `M H * * D` with D 0-7 (0 and 7 are Sunday), or `off`; another form or a

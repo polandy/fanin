@@ -13,7 +13,7 @@ Every external process goes through `runtime.Runner` and has a limit (SCENARIOS 
   error, not a verdict (FP-6); a pane call fails the step.
 
 Limits are constants in `internal/runtime`: `GitTimeout` (local git), `GitNetTimeout` (fetch, push, pull, clone,
-ls-remote, bundle; chosen by `runtime.GitLimit`), `ForgeTimeout` (a `gh` call), `PaneTimeout` (a herdr call; `agent
+ls-remote, bundle, lfs; chosen by `runtime.GitLimit`), `ForgeTimeout` (a `gh` call), `PaneTimeout` (a herdr call; `agent
 start` adds `StartTimeout`) and `ToolTimeout` (docker, signal-cli, sudo probes). Longer waits own their limit:
 `github.WatchRunTimeout`, `hook.DefaultTimeout` (post-merge hook when `Request.Timeout` is zero),
 `hook.PreGoTimeout`, `headless.Spec.Timeout` and the opencode review timeout plus `ToolTimeout`.

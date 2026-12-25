@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hostload"
@@ -67,6 +68,8 @@ type hostEntry struct {
 	starts    []hostload.Start
 	workers   int
 	wouldHold int64
+	// held are the tasks this host held, or would hold, by id.
+	held map[model.TaskID]heldTask
 }
 
 // askedStart is an answer whose start may follow.
@@ -232,12 +235,19 @@ func (k *hostLoads) Watch(ctx context.Context, task model.Task, p config.Project
 	defer k.mu.Unlock()
 	e := k.entry(at.Host)
 	e.workers = workers[at.Host]
+	for h, other := range k.hosts {
+		if h != at.Host {
+			delete(other.held, task.ID)
+		}
+	}
 	answer := k.judged(cfg, at.Host, e).Admit(class, k.d.Clock.Now())
 	v := e.explain(answer.Verdict)
 	k.asked = &askedStart{task: task.ID, host: at.Host, passes: answer.Passes}
 	if answer.Start {
+		delete(e.held, task.ID)
 		return at, nil
 	}
+	e.hold(task.ID, k.d.Clock.Now())
 	ev := loadEvent(at.Host, e.recorded, v)
 	ev.Detail, ev.Project, ev.TaskID = model.DetailWouldHold, p.Name, task.ID
 	k.asked.held = &ev
@@ -343,4 +353,12 @@ func loadWatch(k *hostLoads) sched.LoadWatch {
 		return nil
 	}
 	return k
+}
+
+// hostLoadsOf is the keeper for the API, nil without one.
+func hostLoadsOf(k *hostLoads) func(string) (wire.HostLoad, bool) {
+	if k == nil {
+		return nil
+	}
+	return k.Snapshot
 }

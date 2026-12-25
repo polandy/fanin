@@ -109,6 +109,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - fanin reviews each head once, and only when the review can change the outcome: after the PR hygiene of PH-1 to
   PH-4 and once every check of the head is green. A red or pending head starts no review; a head fanin already
   reviewed is never reviewed again, even while its status does not show yet.
+- A gate read that began before the review of its head ended cannot see the posted status: its "no review" answer
+  is dropped, the gate reads again and nobody is nudged. This covers a gate turn and a merge's re-gate (OC-41).
 - The worker prompts ask for no review of the worker's own (SP-7), so a head never gets two.
 - Source: the journal (a worker review and fanin's review of the same head; reviews of heads that changed
   anyway). Test: `internal/sched/review_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
@@ -325,6 +327,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   nudges the worker for nothing; the go stands, so a ready review merges without another go and a not ready one
   nudges its blockers. A review that is there and not ready still nudges as before. The worker is never sent back
   for a missing review, so no re-report on an unchanged head is kept as a late result.
+- A go while fanin's review of the head runs: when the review ends during the go's re-gate, a "no review" answer is
+  dropped as in OC-15 and the go stands for the next gate read. A ready review merges, a not ready one nudges its
+  blockers once, and a go given for a head the PR has left ends and merges nothing (MG-43).
 - Source: task `fix(sched): an owner go on a green head without fanin/review starts the fanin review`.
   Test: `internal/sched/go_review_test.go`. Mark: CHANGES.
 
@@ -557,6 +562,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   non-test Go file imports it at that commit or at the PR head, so the order is `test first`. Imported by no test, or
   by production code (also only in a later commit), it stays source. When the import graph cannot be read (a failing git
   query, no `go.mod` above the package) the strict path verdict stands and fanind logs it.
+  `scripts/check-test-first.sh` follows the same rule (cases in `scripts/test-checks.sh`).
 - Source: owner task fanin-1231 (a commit of tests and a test helper package counted as source and the task asked the
   owner). Test: `internal/review/testhelper_test.go`, `internal/review/testhelper_integration_test.go`. Mark: CHANGES
   (new).

@@ -336,3 +336,60 @@ func TestWhyRouteWaits(t *testing.T) {
 		}
 	})
 }
+
+// failingMilestone is a store whose milestones cannot be read.
+type failingMilestone struct{ *store.Store }
+
+func (failingMilestone) Milestone(context.Context, model.MilestoneID) (model.Milestone, error) {
+	return model.Milestone{}, errors.New("disk gone")
+}
+
+// TestWhyRouteBacklogMilestone: a backlog task names its milestone's start only while that can still come (SCENARIOS BR-12).
+func TestWhyRouteBacklogMilestone(t *testing.T) {
+	const start = "milestone " + msID + " starts"
+	parked := func(t *testing.T, e *env, states ...model.MilestoneState) {
+		t.Helper()
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if _, err := tx.CreateMilestone(ctx, model.Milestone{Project: projAlpha, Title: msTitle, Goal: "g"}); err != nil {
+				return err
+			}
+			for _, s := range states {
+				if err := tx.SetMilestoneState(ctx, msID, s, "test"); err != nil {
+					return err
+				}
+			}
+			return tx.CreateTask(ctx, model.Task{ID: "w1", Project: projAlpha, Title: "why", Shape: model.ShapePR,
+				State: model.TaskBacklog, Milestone: msID})
+		})
+	}
+	cases := []struct {
+		name   string
+		states []model.MilestoneState
+		starts bool
+	}{
+		{"BR-12_a_planned_milestone_names_its_start", nil, true},
+		{"BR-12_an_active_milestone_names_only_the_promote", []model.MilestoneState{model.MilestoneActive}, false},
+		{"BR-12_a_closed_milestone_names_only_the_promote", []model.MilestoneState{model.MilestoneClosed}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e, _ := whyEnv(t)
+			parked(t, e, c.states...)
+			got, err := client.New(e.srv.URL, ownerToken, nil).Why(context.Background(), "w1")
+			if err != nil {
+				t.Fatalf("Why: %v", err)
+			}
+			if got.ReasonCode != string(WhyOwnerAction) || !strings.Contains(got.Sentence, "promotes it") ||
+				strings.Contains(got.Sentence, start) != c.starts {
+				t.Errorf("why = %+v; want %q with the promote, naming the start: %t", got, WhyOwnerAction, c.starts)
+			}
+		})
+	}
+	t.Run("BR-12_an_unreadable_milestone_is_an_error", func(t *testing.T) {
+		e := newEnvConfig(t, func(c *Config) { c.Source = failingMilestone{c.Source.(*store.Store)} })
+		parked(t, e)
+		if resp := e.do(t, http.MethodGet, "/api/v1/tasks/w1/why", ownerToken, nil); resp.StatusCode != http.StatusInternalServerError {
+			t.Errorf("status = %d, want 500", resp.StatusCode)
+		}
+	})
+}
