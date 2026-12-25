@@ -288,7 +288,7 @@ occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean 
 that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
 `answer_off_recommendation`, see [owner](owner.md); red causes: the count per cause key such as `lint`, `coverage` or
 `infra`, RC-6) or `found_by` (escaped defects: the count per finder, SF-104). The arbiter measures break down by project only; the Stats view's
-Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|model|size|kind|cause] [--range R]
+Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|model|size|kind|cause|found_by] [--range R]
 [--project P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
 none. `health` reports the watermark against the newest event, the facts version against `model.FactsVersion`,
@@ -317,7 +317,7 @@ and a field of the task read and of `POST /api/v1/tasks`, one of:
 | Value | Found by | Set by |
 | --- | --- | --- |
 | `ci_main` | red on the base branch after a merge | fanind, on the fix task it creates for a ci hold (SF-102) |
-| `gate_other` | red outside the diff of another PR | fanind, on the fix task of a test named red outside the diff: the suspect fix of `verify_red_outside_diff` and the fix of a flaky triage (SF-107) |
+| `gate_other` | red outside the diff of another PR | fanind, on the suspect fix it queues for a test it does not lay on the PR's diff: a test named by `verify_red_outside_diff`, a test of the CI digest that is not green on the base, and a red triaged as flaky that is not green on the base or whose base result is unreadable (SF-107) |
 | `review_follow_up` | a review blocker of class follow-up | fanind, on the follow-up task it queues (SF-103) |
 | `acceptance` | an acceptance check | the owner, `--found-by` |
 | `owner` | the owner | the owner, `--found-by` |

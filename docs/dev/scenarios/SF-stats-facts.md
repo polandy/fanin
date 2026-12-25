@@ -595,6 +595,7 @@
   Mark: CHANGES (new).
 
 **SF-107**
-- The fix task fanind queues for a test named red outside the diff of other PRs (`verify_red_outside_diff`, and the
-  flaky triage of a red outside the diff) carries `found_by` `gate_other`.
+- The suspect fix task fanind queues for a test it does not lay on the PR's diff (named by `verify_red_outside_diff`,
+  named by the CI digest and not green on the base, or a red triaged as flaky that is not green on the base) carries
+  `found_by` `gate_other`; the PR's own task carries none.
 - Source: owner task fanin-1558. Test: `internal/sched/found_by_test.go`. Mark: CHANGES (new).
