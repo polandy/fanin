@@ -729,11 +729,11 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   the snapshot no longer names the lane busy; the holder's branch and PR stay as they are. When the owner answers,
   the holder is queued again: it does not start beside the lane's running task (`lane ui busy`) but is the next one
   started in the lane after it, ahead of any new ui task. Another queued holder or one that waits on the owner never
-  makes it wait. Once more than `max_parked_prs` holders wait on the owner, each keeps its lane against new starts. A
-  holder whose newest gate verdict is green keeps its lane, such as one that waits for the owner's go, and so does a
-  pause whose cause is transient or that waits on a fix or a hold. A `needs_owner` holder whose merge fanind gave up (attr
-  `merge_given_up` of its newest `task_state`) frees its lane whatever the verdict. An unreadable verdict or
-  attribute is an error, never "not green": it is logged and the lane stays held. A strictly
+  makes it wait. At `max_parked_prs` holders that wait on the owner no new ordinary task starts (CH-109). A paused
+  holder whose newest gate verdict is green keeps its lane, and so does a pause whose cause is transient or that
+  waits on a fix or a hold. A `needs_owner` holder frees its lane whatever the verdict (CH-106), a given-up merge
+  included, and keeps only its files (CH-108). An unreadable verdict is an error, never "not green": it is logged and
+  the lane stays held. A strictly
   serial project (`serial: true` without lanes) keeps the holder and queues everything behind it.
 - Source: owner task fanin-1091 (one scope question held the default lane for about 11 hours with about 70 tasks
   queued), owner task fanin-1135 (a paused holder did the same), owner task fanin-1194 (a
@@ -792,8 +792,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/sched/serial_optimistic_test.go`, `internal/api/serial_test.go`. Mark: CHANGES (new).
 
 **CH-92**
-- Given: the project of CH-91 with `max_parallel` tasks holding it, running, gating or parked (`needs_owner`, `paused`,
-  `failed` with its PR open), and a ready task B.
+- Given: the project of CH-91 with `max_parallel` tasks holding it, running, gating or parked (`failed` with its PR
+  open, or any other holder that does not wait for the owner, CH-107), and a ready task B.
 - Then: B stays queued, no `run_started` event, with the reason `waits (serial project: <n> tasks hold it, max_parallel
   reached)` and the text `waits on A: serial project, <n> tasks hold it, max_parallel reached`. It starts on the next
   step after a holder's merge or cancel, also after a restart, and then only one task starts. The fix lane, a plan task
@@ -888,3 +888,40 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: the other is never answered that number; it gets its own.
 - Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
   Mark: CHANGES (new).
+
+**CH-106**
+- Given: a holder of a `serial_parallel` project (lanes, disjoint or optimistic).
+- Then: it waits for the owner when it is `needs_owner` whatever its newest gate verdict; `paused` on a cause only the
+  owner clears with no green verdict; `gating` with a ready green verdict whose head an open `gated` question asks
+  about; or `gating` with a red `guarded_path` verdict. A gating holder whose CI, review or fix still runs, whose go
+  question is for an older head, or that is held for its merge does not. An unreadable verdict is an error.
+- Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`. Mark: CHANGES (new).
+
+**CH-107**
+- Given: a holder of CH-106 and a ready task B whose `allowed_paths` touch none of its files.
+- Then: the holder frees its lane, its place among the `max_parallel` holders of `disjoint` and `optimistic`, and its
+  fix lane slot: B starts in its lane, beside a running holder at `max_parallel` 2, and a new fix task starts in a fix
+  lane full of such holders. Before and after a restart. A strictly serial project keeps the holder.
+- Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`.
+  Mark: CHANGES (new).
+
+**CH-108**
+- Given: a holder of CH-106 and a ready task C whose `allowed_paths` may touch a file its PR changes, or that has none.
+- Then: C stays queued, no `run_started` event, with `waits on <holder>: it waits for the owner and holds <file>` (short
+  `reserved by <holder>`), the first such file. Before the PR's files are read, its `allowed_paths` reserve; a holder
+  with neither reserves nothing; `scope_shared_paths` reserve nothing.
+- Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`.
+  Mark: CHANGES (new).
+
+**CH-109**
+- Given: `max_parked_prs` holders of CH-106 in one project and a ready ordinary task, `high` or not.
+- Then: it stays queued, no `run_started` event, with `waits (<n> tasks wait for the owner, max_parked_prs is <m>:
+  <tasks>)`, and exactly one `parked` question names the cap, the count and the tasks, also when each has its own
+  question; a further pass or a restart adds none. The fix lane, a plan task and a holder's continuation start.
+- Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`.
+  Mark: CHANGES (new).
+
+**CH-110**
+- Given: a PR of CH-106 that waits for the go, and a task that started in its lane meanwhile.
+- Then: the go merges the PR while the other task runs; no `sched_invariant_violated` event.
+- Source: owner task fanin-1699. Test: `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).
