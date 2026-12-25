@@ -1,7 +1,8 @@
 # ADR-0036: A second guard check by a fresh reviewer
 
-Status: proposed; only the prompt and the answer parser are built. Narrows [ADR-0018](0018-automatic-owner-answers-and-workers-never-ask.md) (fixed rules in
-code, never a model's judgement). Spec: [guard-check](../spec/guard-check.md).
+Status: proposed; only the prompt, the run and the answer parser are built. Narrows
+[ADR-0018](0018-automatic-owner-answers-and-workers-never-ask.md) (fixed rules in code, never a model's judgement). Spec:
+[guard-check](../spec/guard-check.md).
 
 ## Context
 
@@ -33,8 +34,11 @@ Owner additions of 2026-12-25:
   own checkable part, only after the go state lives in its own owner-only package (fanin-1703).
 - Hard kinds are never cleared by the check: a baseline or limit raised, a rule disabled, an exception added, a
   check or CI step removed.
-- The checker gets the diff as untrusted data: no tools but reading files in a clean copy of the base, no shell, no PR
-  text, no commit messages, no worker reasons, and a prompt that never comes from the PR. Anything but a strict, structured verdict is no verdict.
+- The checker gets the diff as untrusted data: no PR text, no commit messages, no worker reasons, and a prompt that
+  never comes from the PR. Its only tools are `Read`, `Grep` and `Glob`, which cannot leave a clean copy of the base; it
+  has no shell and loads no user or project settings, hooks, `CLAUDE.md` or MCP servers. The host's managed settings
+  still apply. What the CLI does with the flags that ensure this is
+  [probed](../spec/guard-check.md#the-checker-run), not assumed. Anything but a strict, structured verdict is no verdict.
 - A not-clear verdict goes back to the worker once; a second one is the owner's item.
 - Before mode `on`, a fixture set of loosening diffs, prompt injection included, must all be caught.
 - The normal review reads its instructions from the base (fanin-1702).

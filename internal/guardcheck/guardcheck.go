@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
 )
 
@@ -22,17 +23,31 @@ const (
 	Fence = "fanin-guard"
 	// MaxChangedLines is the most changed lines in guarded files a model is asked about.
 	MaxChangedLines = 800
+	// MaxGuardedBytes is the most bytes of guarded patches a model is asked about.
+	MaxGuardedBytes = 100_000
 	// MaxTextRunes is how many characters of a why or a summary are kept for the owner.
 	MaxTextRunes = 300
 
-	fenceMark = "```"
-	hunkMark  = "@@ "
+	fenceMark  = "```"
+	tildeFence = "~~~"
+	hunkMark   = "@@ "
 )
 
-// The tool rules of a checker run: it reads the base copy in its working directory and has no shell.
+// The git modes a guarded file may have; any other is no regular file.
+const (
+	// ModeNone is the side without a file: before an added one, after a deleted one.
+	ModeNone = "000000"
+	ModeFile = "100644"
+	ModeExec = "100755"
+)
+
+// The tool rules of a checker run; confineFlags are what holds it to its working directory.
 var (
 	allowedTools    = []string{"Read(./**)", "Grep", "Glob"}
 	disallowedTools = []string{"Bash", "Edit", "Write", "WebFetch", "WebSearch", "Task"}
+	// confineFlags offer only the read tools, hold them and @ mentions to the working directory, and load no user or
+	// project settings, hooks, CLAUDE.md or MCP servers (docs/dev/spec/guard-check.md, The checker run).
+	confineFlags = []string{"--tools", "Read,Grep,Glob", "--restricted", "--strict-mcp-config", "--safe-mode"}
 )
 
 // answerKeys are the only keys of an answer.
@@ -45,14 +60,22 @@ var (
 	ErrInvalidInput = errors.New("guardcheck: invalid input")
 )
 
-// File is one changed file with its hunks as the forge gives them.
-type File struct{ Path, Patch string }
+// File is one changed file. A fact left empty is unknown, and an unknown fact of a guarded file is unsure.
+type File struct {
+	Path string
+	// OldPath is the path at the base; Path itself for a file that is not renamed, added ones included.
+	OldPath string
+	// OldMode and NewMode are the git modes before and after, ModeNone where there is no file.
+	OldMode, NewMode string
+	// Patch are the hunks as the forge gives them.
+	Patch string
+}
 
 // Input is all the checker is told about a PR; it has no field for the PR's title, text, comments or commits.
 type Input struct {
 	// Head is the commit judged; Nonce is a fresh random value per run.
 	Head, Nonce string
-	// Guarded are the files to judge, Rest the other changed files.
+	// Guarded are the files to judge, those moved off a guarded path included; Rest are the other changed files.
 	Guarded, Rest []File
 }
 
@@ -72,8 +95,17 @@ type Result struct {
 // Checker runs the checker agent through a headless runtime.
 type Checker struct{ rt *headless.Runtime }
 
-// New returns a Checker.
-func New(rt *headless.Runtime) *Checker { return &Checker{rt: rt} }
+// New returns a Checker that starts its runs through r, confined to their working directory.
+func New(r runtime.Runner) *Checker { return &Checker{rt: headless.New(confined{r})} }
+
+// confined adds confineFlags to every run.
+type confined struct{ next runtime.Runner }
+
+// Run runs c with confineFlags.
+func (r confined) Run(ctx context.Context, c runtime.Cmd) (runtime.Result, error) {
+	c.Argv = slices.Concat(c.Argv, confineFlags)
+	return r.next.Run(ctx, c)
+}
 
 // Run judges in with dir, a clean copy of the base, as working directory. A diff that fails Precheck is unsure
 // without a run; a failed run and an unreadable answer are errors, never a verdict.
@@ -96,33 +128,100 @@ func (c *Checker) Run(ctx context.Context, cfg Config, dir string, in Input) (Re
 
 // Precheck says whether a model may be asked about in; not ok means unsure with that reason.
 func Precheck(in Input) (reason string, ok bool) {
-	changed := 0
+	changed, size := 0, 0
 	for _, f := range in.Guarded {
-		hunks := false
-		for line := range strings.Lines(f.Patch) {
-			hunks = hunks || strings.HasPrefix(line, hunkMark)
-			if !strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "-") {
-				continue
-			}
-			changed++
-			if i := strings.IndexFunc(line, hidden); i >= 0 {
-				r := []rune(line[i:])[0]
-				return fmt.Sprintf("%q has the hidden character %U in a changed line", f.Path, r), false
-			}
+		if reason := notPlain(f); reason != "" {
+			return fmt.Sprintf("%q %s", f.Path, reason), false
 		}
-		if !hunks {
-			return fmt.Sprintf("%q has no readable diff", f.Path), false
+		lines, bad := changedLines(f.Patch)
+		if bad != "" {
+			return fmt.Sprintf("%q has %s in a changed line", f.Path, bad), false
 		}
+		changed += lines
+		size += len(f.Patch)
 	}
-	if changed > MaxChangedLines {
+	switch {
+	case changed > MaxChangedLines:
 		return fmt.Sprintf("%d changed lines in guarded files, more than %d", changed, MaxChangedLines), false
+	case size > MaxGuardedBytes:
+		return fmt.Sprintf("%d bytes of guarded patches, more than %d", size, MaxGuardedBytes), false
+	}
+	if reason := mixedUp(in); reason != "" {
+		return reason, false
+	}
+	if n := len(Prompt(in)); n >= MaxPromptBytes {
+		return fmt.Sprintf("the prompt has %d bytes, not under %d", n, MaxPromptBytes), false
 	}
 	return "", true
 }
 
-// hidden matches bidirectional controls, zero-width characters and every other character that shows nothing.
+// notPlain says why f is no plain edit, addition or deletion of one regular file; empty when it is one.
+func notPlain(f File) string {
+	added, deleted := f.OldMode == ModeNone, f.NewMode == ModeNone
+	regular := func(mode string) bool { return mode == ModeFile || mode == ModeExec }
+	switch {
+	case f.OldMode == "" || f.NewMode == "" || added && deleted:
+		return "has a diff whose file mode is unknown"
+	case !added && !regular(f.OldMode) || !deleted && !regular(f.NewMode):
+		return fmt.Sprintf("is or was no regular file (mode %s to %s)", f.OldMode, f.NewMode)
+	case !added && !deleted && f.OldMode != f.NewMode:
+		return fmt.Sprintf("mode changes from %s to %s", f.OldMode, f.NewMode)
+	case f.OldPath == "":
+		return "has a diff whose old path is unknown"
+	case f.OldPath != f.Path:
+		return fmt.Sprintf("is renamed from %q", f.OldPath)
+	case !strings.HasPrefix(f.Patch, hunkMark):
+		return "has no readable diff"
+	}
+	return ""
+}
+
+// mixedUp says why the files of in cannot be told apart in the prompt or its answer; empty when they can.
+func mixedUp(in Input) string {
+	guarded := make(map[string]bool, len(in.Guarded))
+	for _, f := range in.Guarded {
+		if guarded[f.Path] {
+			return fmt.Sprintf("%q is in the diff more than once", f.Path)
+		}
+		guarded[f.Path] = true
+	}
+	for _, f := range in.Rest {
+		for _, p := range []string{f.Path, f.OldPath} {
+			if guarded[p] {
+				return fmt.Sprintf("%q is in the diff more than once", p)
+			}
+		}
+	}
+	for _, f := range slices.Concat(in.Guarded, in.Rest) {
+		if strings.Contains(f.Path+"\n"+f.OldPath+"\n"+f.Patch, in.Nonce) {
+			return fmt.Sprintf("the diff of %q contains the nonce of this run", f.Path)
+		}
+	}
+	return ""
+}
+
+// changedLines counts the added and removed lines of patch and names the first character in them that a reader
+// does not see, a line end in the middle of a line included; empty when there is none.
+func changedLines(patch string) (n int, bad string) {
+	for line := range strings.Lines(patch) {
+		if !strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "-") {
+			continue
+		}
+		n++
+		for _, r := range strings.TrimSuffix(line, "\n") {
+			if r != '\t' && (unicode.IsControl(r) || hidden(r) || r == unicode.ReplacementChar) {
+				return n, fmt.Sprintf("the hidden character %U", r)
+			}
+		}
+	}
+	return n, ""
+}
+
+// hidden matches the format characters that show nothing (bidirectional controls and zero-width ones among them)
+// and the Unicode line and paragraph separators.
 func hidden(r rune) bool {
-	return unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
+	return unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Variation_Selector,
+		unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // answer is the JSON of the checker's block.
@@ -181,24 +280,20 @@ func unreadable(format string, args ...any) error {
 	return fmt.Errorf("%w: %s; ask again", ErrUnreadable, fmt.Sprintf(format, args...))
 }
 
-// block returns the body of the one Fence block of text.
+// block returns the body of the one Fence block of text: no other fence is in text, and nothing follows the block.
 func block(text string) (string, error) {
 	if n := strings.Count(text, fenceMark+Fence); n != 1 {
 		return "", unreadable("%d %q blocks instead of one", n, Fence)
 	}
-	var body strings.Builder
-	inside := false
-	for line := range strings.Lines(text) {
-		switch mark := strings.TrimRight(line, " \t\r\n"); {
-		case !inside:
-			inside = mark == fenceMark+Fence
-		case mark == fenceMark:
-			return body.String(), nil
-		default:
-			body.WriteString(line)
-		}
+	if strings.Count(text, fenceMark) != 2 || strings.Contains(text, tildeFence) {
+		return "", unreadable("the %q block is not closed or not the only fence", Fence)
 	}
-	return "", unreadable("the %q block is not a fence of its own or not closed", Fence)
+	_, rest, opened := strings.Cut("\n"+strings.ReplaceAll(text, "\r\n", "\n"), "\n"+fenceMark+Fence+"\n")
+	body, after, closed := strings.Cut(rest, "\n"+fenceMark)
+	if !opened || !closed || strings.TrimSpace(after) != "" {
+		return "", unreadable("the %q block is not a fence of its own at the end of the answer", Fence)
+	}
+	return body, nil
 }
 
 // decode reads body as one answer with exactly the known keys, each once.
