@@ -414,3 +414,59 @@ func TestRH42StatusHostLines(t *testing.T) {
 		t.Errorf("host lines (-want +got):\n%s", d)
 	}
 }
+
+func num(v, limit float64) *wire.LoadNumber { return &wire.LoadNumber{Value: v, Limit: limit} }
+
+// see SCENARIOS ST-11: a full host's line has the numbers and the tasks it holds; in observe mode it would hold them.
+func TestST11StatusLoadLines(t *testing.T) {
+	held := time.Date(2026, 12, 24, 14, 2, 30, 0, time.UTC)
+	age := 12.0
+	full := wire.HostLoad{State: "full", Mode: "enforce", Measure: "load", Sentence: "Full: load 3.1 per core, limit 1.0",
+		LoadPerCore: num(3.14, 1), MemoryAvailablePct: num(12.4, 10), DiskFreeBytes: num(40<<30, 10<<30),
+		Workers: *num(6, 6), HeldTasks: []string{"t1", "t2", "t3", "t4"}, HeldSince: &held, ReadingAgeSeconds: &age}
+	observe := full
+	observe.Mode = "observe"
+	one := full
+	one.HeldTasks = []string{"t1"}
+	room := wire.HostLoad{State: "room", Mode: "enforce", Sentence: "Has room", Workers: *num(2, 6), HeldTasks: []string{}}
+	nothing := wire.HostLoad{State: "unknown", Mode: "enforce", Sentence: "No reading: the host has given no reading yet",
+		Workers: *num(0, 6), HeldTasks: []string{}}
+	newer := wire.HostLoad{State: "overheated", Mode: "enforce", Workers: *num(1, 6), HeldTasks: []string{}}
+	hosts := []wire.Host{
+		{Name: "host A", Load: &full}, {Name: "host B", Load: &observe}, {Name: "host C", Load: &one},
+		{Name: "host D", Load: &room}, {Name: "host E", Load: &nothing}, {Name: "host F", Load: &newer},
+		{Name: "host G"},
+	}
+	sp := fieldSpacer
+	want := []string{
+		"host host A" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "holds 4 tasks since 14:02",
+		"host host B" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "would hold 4 tasks since 14:02",
+		"host host C" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "holds 1 task since 14:02",
+		"host host D" + sp + "has room" + sp + "workers 2 of 6",
+		"host host E" + sp + "no reading" + sp + "workers 0 of 6",
+		"host host F" + sp + "no reading" + sp + "workers 1 of 6",
+	}
+	if d := cmp.Diff(want, loadLines(hosts)); d != "" {
+		t.Errorf("load lines (-want +got):\n%s", d)
+	}
+}
+
+// see SCENARIOS ST-12: a top-ranked project's line says top; a normal one's does not.
+func TestST12StatusLineShowsTopRank(t *testing.T) {
+	snap := wire.Snapshot{Projects: []string{"alpha", "beta"},
+		ProjectInfo: []wire.ProjectInfo{{Name: "alpha", Rank: "top"}, {Name: "beta"}}}
+	top, err := statusLine(snap, "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(top, "alpha"+fieldSpacer+"top"+fieldSpacer+"loop=") {
+		t.Errorf("line = %q, want top after the name", top)
+	}
+	normal, err := statusLine(snap, "beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(normal, "top") || strings.Contains(normal, "normal") {
+		t.Errorf("line = %q, want no rank", normal)
+	}
+}
