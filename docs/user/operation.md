@@ -884,19 +884,22 @@ herdr refuses as invalid is not retried, and the tab of a failed spawn is closed
 
 ### State budgets
 
-Each project's `budgets.state` bounds how long an open task may sit in one phase of its state without progress
-(see [configuration](configuration.md)): a reported run that does not reach the gate (2 minutes), a gate read
-without an answer (2 minutes), a PR whose review does not start (10 minutes), started CI checks without progress
-(2 hours), CI runs that all wait for a runner (8 hours), a queued task behind its `after` tasks, the PR limit or the parked ceiling (24 hours). Past the budget
-fanind writes one `budget_exceeded` event, counts `fanin_state_budget_exceeded_total{phase}` and asks you once: a
-`budget` question whose recommended option names what to check or run. It never recommends a resume, since
-nothing about the task changed; answering only acknowledges it. A task that waits on you and is not retryable gets
-one reminder note after 24 hours instead. It asks again only after the task made progress and stalls anew; a
-restart keeps every deadline. A check that starts, finishes or restarts on a new head (a merge to main updated the
-branch) is progress. While every pending check run of the head is queued and none runs, the runners are busy, not
-the run stuck: the gate shows `CI on <head> waits for runners since HH:MM UTC` and only the `ci_backlog` budget
-counts; its question recommends `Wait`, never a re-run, which would only add to the queue. A PR waiting for your go has no budget: its age shows in the web UI and in
-`fanin_task_state_age_seconds`.
+Each project's `budgets.state` bounds how long an open task may sit in one phase of its state without progress (see
+[configuration](configuration.md)): a reported run that does not reach the gate (2 minutes), a gate read without an
+answer (2 minutes), a PR whose review does not start (10 minutes), started CI checks without progress (2 hours), CI
+runs that all wait for a runner (8 hours), a queued task behind a stuck `after` task, a stuck open PR or the parked
+ceiling (24 hours; a wait whose blocker moves never counts, a wait that nothing blocks any more counts from when a
+task last ended, merged or parked, or a started one was queued again or put back to backlog, and the question names
+the stuck task). Past the budget fanind writes one
+`budget_exceeded` event, counts `fanin_state_budget_exceeded_total{phase}` and asks you once: a `budget` question
+whose recommended option names what to check or run. It never recommends a resume, since nothing about the task
+changed; answering only acknowledges it. A task that waits on you and is not retryable gets one reminder note after 24
+hours instead. It asks again only after the task made progress and stalls anew; a restart keeps every deadline. A
+check that starts, finishes or restarts on a new head (a merge to main updated the branch) is progress. While every
+pending check run of the head is queued and none runs, the runners are busy, not the run stuck: the gate shows `CI on
+<head> waits for runners since HH:MM UTC` and only the `ci_backlog` budget counts; its question recommends `Wait`,
+never a re-run, which would only add to the queue. A PR waiting for your go has no budget: its age shows in the web UI
+and in `fanin_task_state_age_seconds`.
 
 A budget does not count while the task only waits for fanind: a drain that refuses its next step, a verify of its
 reported run, or a fix round of a red PR waiting for a worker slot. You get no budget question and no `stalled`

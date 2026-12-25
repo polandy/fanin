@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -49,7 +50,7 @@ func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t sto
 			return s.rearm(ctx, t, now.Add(limit), nil)
 		}
 	}
-	return s.exceedBudget(ctx, p, t, v.phase, v.since, limit)
+	return s.exceedBudget(ctx, p, t, v.phase, v.since, limit, v.end)
 }
 
 // The texts of a budget question and reminder.
@@ -60,6 +61,9 @@ const (
 	budgetWait     = "Wait"
 	budgetWaitHint = "the checks are queued behind other jobs, not stuck; fanind keeps waiting and asks nothing more"
 )
+
+// unknownState names the state of an after task the store does not know.
+const unknownState = "unknown"
 
 // budgetAdvice is the recommended command per phase; none resumes without a changed input.
 var budgetAdvice = map[model.BudgetPhase]string{
@@ -75,10 +79,13 @@ var budgetAdvice = map[model.BudgetPhase]string{
 // exceedBudget records budget_exceeded for the phase, disarms t and asks the owner once; an owner wait or a daemon
 // without an owner channel gets a note instead.
 func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.Timer, phase model.BudgetPhase,
-	since time.Time, limit time.Duration) error {
+	since time.Time, limit time.Duration, end waitEnd) error {
 	age := s.d.Clock.Now().Sub(since).Round(time.Second)
 	text := fmt.Sprintf("Task %s has been in %s for %s without progress (budget %s).", t.TaskID, phase, age, limit)
 	advice := fmt.Sprintf(budgetAdvice[phase], t.TaskID)
+	if phase == model.PhaseQueuedBlocked && end.task != "" {
+		text += fmt.Sprintf(" It waits on %s, which is %s.", end.task, cmp.Or(string(end.state), unknownState))
+	}
 	record := func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.DisarmTimer(ctx, t.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err

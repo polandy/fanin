@@ -308,7 +308,7 @@ func serialBeside(t Task, prs []OpenPR, limits Limits) Admission {
 		return Admission{Wait: prs[0], Serial: true, Overlap: true, Unscoped: true}
 	}
 	for _, o := range prs {
-		if len(o.Paths) == 0 || limits.Overlap == nil || limits.Overlap(t.AllowedPaths, o.Paths) {
+		if overlaps(t, o, limits) {
 			return Admission{Wait: o, Serial: true, Overlap: true}
 		}
 	}
@@ -316,6 +316,11 @@ func serialBeside(t Task, prs []OpenPR, limits Limits) Admission {
 		return Admission{Wait: prs[0], Serial: true, Holders: len(prs)}
 	}
 	return Admission{Admit: true}
+}
+
+// overlaps reports whether t's allowed_paths may share a file with o's; unknown paths overlap.
+func overlaps(t Task, o OpenPR, limits Limits) bool {
+	return len(o.Paths) == 0 || limits.Overlap == nil || limits.Overlap(t.AllowedPaths, o.Paths)
 }
 
 // continues reports whether t is the holder of o or continues its PR by number or branch.
