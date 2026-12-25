@@ -116,10 +116,11 @@ timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unrea
   last event.
 - **Loop goroutine (CH-41, WD-26).** The loop makes no forge, `gh`, git or `hc` call for the overlap rank; it
   reads the cache that background reads fill. Calls still made inline, each a follow-up to move off the loop the
-  same way: `PRGates.For` and the gate reader's `PR`, the red-verdict reads (`ReviewText`, `FailedLog`,
+  same way: `PRGates.For` and the gate reader's `PR`, the red-verdict reads (`ReviewText`,
   `BaseChecks`), `BusyProbe.Busy`, `WorkerRuntime.Observe`/`Prompt`/`Stop`, the reaper's `Worktrees.Remove`/
   `DeleteBranch`/`RemoveDetached` and `Notifier.Notify`. The test fakes fail any other adapter call made on the
-  loop goroutine (`internal/sched/loopguard_test.go`).
+  loop goroutine (`internal/sched/loopguard_test.go`). A failed CI log is never read inline (GH-114): the test harness
+  wraps every log reader with the guard, so a fake that does not report itself is caught too.
 - **Slow step (OB-24).** Each step phase and each posted result is timed on the injected clock; one that takes
   `SlowStep` (5 s) or longer logs `sched: slow loop step` at warn with `phase` and `took`.
 - **Poison event (FP-11).** An event whose handler fails `EventAttempts` (5) times in a row is quarantined: an

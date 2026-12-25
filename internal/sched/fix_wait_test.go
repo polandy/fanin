@@ -519,10 +519,12 @@ func TestFixWaitUnreadableStore(t *testing.T) {
 			h.addTask(model.Task{ID: "f1", Title: fixRedTestX, FixLane: true, OwnerTask: true})
 			h.start()
 			h.quiet()
+			run := model.Run{ID: RunID("a1", 1), TaskID: "a1"}
+			h.s.readCIDigest(t.Context(), h.alpha(), run, prNumber)
 			var parked bool
 			err := h.failedOn(q, tc.match, tc.skip, func(ctx context.Context) error {
 				var err error
-				parked, err = h.s.parkRedOnFix(ctx, h.alpha(), model.Run{ID: RunID("a1", 1), TaskID: "a1"}, prNumber,
+				parked, err = h.s.parkRedOnFix(ctx, h.alpha(), run, prNumber,
 					[]string{redJob})
 				return err
 			})

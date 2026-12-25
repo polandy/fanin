@@ -115,6 +115,7 @@ type mergeHost interface {
 	verdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
 	verifiable(id model.TaskID, res gate.Result) bool
 	waiting(id model.TaskID, kind model.LeaseKind) bool
+	withRedLog(ctx context.Context, j mergeJob, end mergeEnd) mergeEnd
 	withDiffLines(ctx context.Context, j mergeJob) mergeJob
 	logFor(project string, task model.TaskID, run model.RunID) *slog.Logger
 	checkedHead(ctx context.Context, run model.Run) (string, error)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -201,6 +202,97 @@ func TestFailedLogReadOnce(t *testing.T) {
 }
 
 // see SCENARIOS GH-114
+func TestFailedLogMissingOnTheLoop(t *testing.T) {
+	parallel(t)
+	red := gate.Result{Verdict: gate.Red, Cause: gate.CauseCI, Head: "h1", Failed: []string{checkBuild}}
+
+	t.Run("GH-114_a_red_whose_log_was_not_read_fails_the_step_instead_of_judging", func(t *testing.T) {
+		r, run := redOnce(t, func(r *mergeRig) { r.failLog = &fakeFailLog{log: usageLog} })
+		r.quiet()
+		before := r.redVerdicts("a1")
+		var err error
+		task := r.task("a1")
+		r.onLoop(func(ctx context.Context) {
+			r.s.logs.keep(nil)
+			err = r.s.gatedPR(ctx, r.alpha(), run, task, model.GateVerdict{PR: prNumber, Head: "h1"}, red, nil, nil)
+			if got := r.s.ciDigest(ctx, r.alpha(), run, prNumber).Unreadable; got != ErrLogNotRead.Error() {
+				t.Errorf("digest reason = %q, want %q", got, ErrLogNotRead)
+			}
+		})
+		if !errors.Is(err, ErrLogNotRead) {
+			t.Errorf("gatedPR = %v, want ErrLogNotRead", err)
+		}
+		if got := r.redVerdicts("a1"); got != before {
+			t.Errorf("red verdicts = %d, want still %d", got, before)
+		}
+	})
+
+	t.Run("GH-114_a_repeated_red_whose_base_was_not_read_fails_the_step", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), buildRedPR("h1"))
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
+		r.start()
+		_, run2 := r.repeatRun(func(model.Run) {})
+		r.quiet()
+		var err error
+		r.onLoop(func(ctx context.Context) {
+			r.s.logs.keep(nil)
+			_, _, err = r.s.repeatRed(ctx, r.alpha(), run2, prNumber, red)
+		})
+		if !errors.Is(err, ErrLogNotRead) {
+			t.Errorf("repeatRed = %v, want ErrLogNotRead", err)
+		}
+	})
+
+	t.Run("GH-114_a_base_run_that_has_not_concluded_asks_the_owner_as_before", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), buildRedPR("h1"))
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.failLog = &pendingThenLog{pending: 1}
+		r.withOwner()
+		r.start()
+		r.repeatRun(r.reportSame)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		want := "set the ci hold of " + projAlpha + ": " + forge.ErrRunPending.Error()
+		if got := r.lastDetail("a1"); !strings.Contains(got, want) {
+			t.Errorf("task detail = %q, want %q", got, want)
+		}
+		if got := r.holds(); len(got) != 0 {
+			t.Errorf("holds = %+v, want none", got)
+		}
+	})
+}
+
+// see SCENARIOS GH-114
+func TestFailedLogOfARedRegate(t *testing.T) {
+	t.Run("GH-114_a_red_under_the_merge_lock_reads_its_log_once_off_the_loop", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].SharedRedMinPRs = 2
+		r := prRig(t, cfg)
+		fl := &fakeFailLog{log: usageLog}
+		r.failLog = fl
+		release := r.blockHook()
+		r.start()
+		a1, a2 := r.startPR("a1", ""), r.startPR("a2", "")
+		r.f.answerFor(holdPR(50))
+		r.f.answerFor(holdPR(51))
+		r.report(a1, model.Result{Kind: model.ResultDonePR, PR: 50})
+		r.await(r.hr.in)
+		r.report(a2, model.Result{Kind: model.ResultDonePR, PR: 51})
+		r.await(r.waits)
+		r.f.answerFor(holdPR(51, checkBuild))
+		release()
+		if text := r.nudgedWith(a2, 1); !strings.Contains(text, usageAssert) {
+			t.Errorf("fix nudge = %q, want %q", text, usageAssert)
+		}
+		if got := r.events("a2", model.EventSharedRedUnreadable); len(got) != 0 {
+			t.Errorf("shared_red_unreadable = %q, want none: the log was read", got)
+		}
+		if got := fl.reads(); got != 1 {
+			t.Errorf("log reads = %d, want 1", got)
+		}
+	})
+}
+
+// see SCENARIOS GH-114
 func TestFailedLogAfterARestart(t *testing.T) {
 	parallel(t)
 	t.Run("GH-114_the_question_of_a_second_report_reads_the_log_off_the_loop", func(t *testing.T) {
@@ -208,7 +300,10 @@ func TestFailedLogAfterARestart(t *testing.T) {
 		r, run := redOnce(t, asksOwner, func(r *mergeRig) { r.failLog = fl })
 		r.unmovedRound(run, 2)
 		r.quiet()
-		r.restart()
+		r.stop()
+		r.reopen()
+		r.withOwner()
+		r.start()
 		before := fl.reads()
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
@@ -221,10 +316,13 @@ func TestFailedLogAfterARestart(t *testing.T) {
 	})
 
 	t.Run("GH-114_a_resumed_run_waits_for_the_log_and_carries_it", func(t *testing.T) {
-		r, svc := failuresRig(t, modelOpus, usageLog)
+		r, _ := failuresRig(t, modelOpus, usageLog)
 		q := r.repeatedRed(r.startScoped("a1", []string{testsDir}), true)
 		r.quiet()
-		r.restart()
+		r.stop()
+		r.reopen()
+		svc := r.withOwner()
+		r.start()
 		answer(t, svc, "a1", q, strconv.Itoa(q.Recommended+1))
 		r.until(r.runIn(RunID("a1", 3), model.RunWorking))
 		if got := r.startSpec(AgentName("a1", 3)).Prompt; !strings.Contains(got, usageAssert) {

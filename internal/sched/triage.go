@@ -287,12 +287,12 @@ func (s *Scheduler) readFlakyMain(ctx context.Context, p config.Project, run mod
 	if res.Cause != gate.CauseCI || s.d.FailLog == nil {
 		return flakyMain{}
 	}
-	d := s.ciDigest(ctx, p, run, pr)
+	d := s.readCIDigest(ctx, p, run, pr)
 	if len(d.Tests()) == 0 {
 		return flakyMain{}
 	}
 	key := flakyKey(d, res)
-	main, ok := s.mainResult(ctx, p, run, key)
+	main, ok := s.mainResults(ctx, p, run, d.Tests())[key]
 	return flakyMain{Read: ok, Key: key, Main: main}
 }
 

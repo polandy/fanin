@@ -67,7 +67,11 @@ func (s *Scheduler) unmovedReport(ctx context.Context, p config.Project, run mod
 		return false, nil
 	}
 	if answered {
-		return true, s.askUnmoved(ctx, p, run, pr, head.HeadSHA, open)
+		ask := func(ctx context.Context) error { return s.askUnmoved(ctx, p, run, pr, head.HeadSHA, open) }
+		if len(open.checks) == 0 {
+			return true, ask(ctx)
+		}
+		return true, s.withCIDigest(ctx, p, run, pr, ask)
 	}
 	return true, s.answerUnmoved(ctx, p, run, pr, head.HeadSHA, open)
 }

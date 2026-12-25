@@ -196,7 +196,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		}
 		s.branchFacts(ctx, p, hasTree, pr, &ho)
 		if o.failures && pr != 0 {
-			ho.Failures = s.ciDigest(ctx, p, run, pr).Render(digest.MaxBytes)
+			ho.Failures = s.readCIDigest(ctx, p, run, pr).Render(digest.MaxBytes)
 		}
 		if o.diagnosis && hasTree {
 			ho.Merge = s.mergeFacts(ctx, p, tree.Path)

@@ -246,7 +246,7 @@ A green PR that is a draft (`forge.PR.Draft`, `gate.Result.Draft`) is never merg
 for go with one `gated` question and the note `DraftNote`, and a re-gate under the merge lock that still reads a draft
 waits again instead of calling the forge (MG-19).
 
-A new ci-hold fix task reads the failed run of the red base head through `BaseFailLogs.FailedLogOn` (optional on `Deps.FailLog`) and carries the rendered digest (GH-38) in its prompt and up to 3 test names in its title; without the reader the task is as before.
+A new ci-hold fix task gets the failed run of the red base head, read off the loop through `BaseFailLogs.FailedLogOn` (optional on `Deps.FailLog`, GH-114), and carries the rendered digest (GH-38) in its prompt and up to 3 test names in its title; without the reader the task is as before.
 
 ### The gated question and its Go (MG-15, MG-16, MG-34)
 
