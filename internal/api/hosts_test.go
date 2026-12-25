@@ -231,10 +231,10 @@ func TestHostLoad(t *testing.T) {
 // or without a keeper.
 func TestLD22SnapshotCarriesTheIdleBlock(t *testing.T) {
 	idle := wire.HostIdle{Since: t0, Free: 3, Waiting: 5, Kind: string(model.WaitPredecessor), Task: "t-1",
-		Project: "alpha", Sentence: "Host nuc: 3 of 4 places free for 15 min while 5 tasks wait."}
+		Project: projAlpha, Sentence: "Host nuc: 3 of 4 places free for 15 min while 5 tasks wait."}
 	for name, keeper := range map[string]func(string) (wire.HostIdle, bool){
-		"keeper": func(host string) (wire.HostIdle, bool) { return idle, host == hostNUC },
-		"none":   nil,
+		"keeper":    func(host string) (wire.HostIdle, bool) { return idle, host == hostNUC },
+		"no keeper": nil,
 	} {
 		t.Run(name, func(t *testing.T) {
 			clk := clock.NewManual(t0)

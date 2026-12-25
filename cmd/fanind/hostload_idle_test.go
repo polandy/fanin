@@ -123,7 +123,7 @@ func (r *idleRig) add(project string, t model.Task, w *model.Waiting) {
 func (r *idleRig) runOn(host string, state model.TaskState) {
 	r.t.Helper()
 	r.runs++
-	k := model.Task{ID: model.TaskID(fmt.Sprintf("busy-%d", r.runs)), Project: loadRemote, Title: "work", Shape: model.ShapePR,
+	k := model.Task{ID: model.TaskID(fmt.Sprintf("busy-%d", r.runs)), Project: loadRemote, Title: "busy run", Shape: model.ShapePR,
 		State: state}
 	err := r.st.Transition(r.t.Context(), func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, k); err != nil {

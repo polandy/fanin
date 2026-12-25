@@ -62,11 +62,11 @@ func waitOf(t *testing.T, root model.TaskID, in model.WaitInput) *model.Waiting 
 // see SCENARIOS LD-22: the sentence names the free places, the waiting work, the root and what the root does in the
 // words of its wait.
 func TestLD22IdleSentence(t *testing.T) {
-	running := waitOf(t, "t-1", model.WaitInput{Open: map[model.TaskID]model.Task{"t-1": {ID: "t-1", State: model.TaskRunning}}})
-	foreign := waitOf(t, "b-1", model.WaitInput{Foreign: map[model.TaskID]model.ForeignTask{
-		"b-1": {Project: "b", State: model.TaskFailed}}})
-	started := waitOf(t, "t-1", model.WaitInput{Open: map[model.TaskID]model.Task{"t-1": {ID: "t-1", State: model.TaskQueued}}})
-	circle := &model.Waiting{Kind: model.WaitPredecessor, Root: "t-1", Text: "waits in a circle: t-1 -> t-2"}
+	running := waitOf(t, rootT1, model.WaitInput{Open: map[model.TaskID]model.Task{rootT1: {ID: rootT1, State: model.TaskRunning}}})
+	foreign := waitOf(t, rootB, model.WaitInput{Foreign: map[model.TaskID]model.ForeignTask{
+		rootB: {Project: "b", State: model.TaskFailed}}})
+	started := waitOf(t, rootT1, model.WaitInput{Open: map[model.TaskID]model.Task{rootT1: {ID: rootT1, State: model.TaskQueued}}})
+	circle := &model.Waiting{Kind: model.WaitPredecessor, Root: rootT1, Text: "waits in a circle: t-1 -> t-2"}
 	paused := &model.Waiting{Kind: model.WaitProjectPaused, Short: "project paused", Text: "project paused: resume it"}
 	head := "Host far: 3 of 4 places free for 17 min while 5 tasks wait. "
 	cases := []struct {

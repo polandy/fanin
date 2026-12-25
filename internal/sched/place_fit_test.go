@@ -402,8 +402,8 @@ func TestLD26UnfitFiltersAHost(t *testing.T) {
 		{"allowed", config.Project{Name: "p"}, model.Task{}, remote, ""},
 		{"kept here", config.Project{Name: "p"}, model.Task{Host: remote}, remote, ""},
 		{"kept elsewhere", config.Project{Name: "p"}, model.Task{Host: config.HostLocal}, remote, PlaceKept},
-		{"opencode remote", config.Project{Name: "p", WorkerKind: "opencode"}, model.Task{}, remote, PlaceWorkerKind},
-		{"opencode local", config.Project{Name: "p"}, model.Task{WorkerKind: "opencode"}, config.HostLocal, ""},
+		{"opencode remote", config.Project{Name: "p", WorkerKind: kindOC}, model.Task{}, remote, PlaceWorkerKind},
+		{"opencode local", config.Project{Name: "p"}, model.Task{WorkerKind: kindOC}, config.HostLocal, ""},
 		{"label missing", docker, model.Task{Labels: []string{labelDocker}}, remote, PlaceLabel},
 		{"no host_check", checked, model.Task{}, remote, PlaceCheckUnknown},
 	}

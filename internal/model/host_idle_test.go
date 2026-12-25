@@ -2,6 +2,9 @@ package model
 
 import "testing"
 
+// foreignPaused is the state of a paused task of another project in the words of a wait on it.
+const foreignPaused = "it is paused"
+
 // see SCENARIOS LD-22: a host_idle carries its attrs; an unknown state or kind is refused.
 func TestLD22HostIdleAttrs(t *testing.T) {
 	good := Attrs{AttrHost: "far", AttrHostIdleState: string(HostIdle), AttrFree: "3", AttrWaiting: "0",
@@ -9,7 +12,7 @@ func TestLD22HostIdleAttrs(t *testing.T) {
 	if err := good.Validate(EventHostIdle); err != nil {
 		t.Errorf("Validate = %v, want nil", err)
 	}
-	for key, value := range map[string]string{AttrHostIdleState: "asleep", AttrKind: "nap", AttrFree: "many"} {
+	for key, value := range map[string]string{AttrHostIdleState: "asleep", AttrKind: "drowsy", AttrFree: "many"} {
 		t.Run(key, func(t *testing.T) {
 			if err := good.With(key, value).Validate(EventHostIdle); err == nil {
 				t.Errorf("Validate took %s=%s", key, value)
@@ -31,7 +34,8 @@ func TestLD22RootClause(t *testing.T) {
 	}{
 		{"in the project", rootWaiting(Task{}, "t-1", WaitInput{Open: map[TaskID]Task{"t-1": {State: TaskGating}}}),
 			"is in the gate", true},
-		{"another project", foreignWaiting("b-1", ForeignTask{Project: "b", State: TaskPaused}, nil), "it is paused", true},
+		{"another project", foreignWaiting("b-1", ForeignTask{Project: "b", State: TaskPaused}, nil),
+			foreignPaused, true},
 		{"a start", startWaiting("t-1", ""), "", false},
 		{"no root", Waiting{Kind: WaitHold, Text: "held"}, "", false},
 	}

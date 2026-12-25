@@ -11,6 +11,12 @@ import (
 
 var idleT0 = time.Unix(1_800_000_000, 0)
 
+// The root tasks of the waits in the idle tests.
+const (
+	rootT1 = "t-1"
+	rootB  = "b-1"
+)
+
 func waitingOn(kind model.WaitKind, root model.TaskID) *model.Waiting {
 	return &model.Waiting{Kind: kind, Root: root}
 }
@@ -39,7 +45,7 @@ func TestLD22IdleNamesTheKey(t *testing.T) {
 // lower task ID.
 func TestLD23TheBiggestCauseWins(t *testing.T) {
 	paused := &model.Waiting{Kind: model.WaitProjectPaused, Short: "project paused"}
-	pr := waitingOn(model.WaitActivePR, "b-1")
+	pr := waitingOn(model.WaitActivePR, rootB)
 	cases := []struct {
 		name     string
 		projects [][]IdleTask
@@ -49,11 +55,11 @@ func TestLD23TheBiggestCauseWins(t *testing.T) {
 		{"more tasks", [][]IdleTask{
 			{idleTask("a-1", "a", 0, paused)},
 			{idleTask("b-2", "b", 5, pr), idleTask("b-3", "b", 6, pr)},
-		}, IdleKey{Kind: model.WaitActivePR, Root: "b-1"}, 2},
+		}, IdleKey{Kind: model.WaitActivePR, Root: rootB}, 2},
 		{"tie goes to the longer wait", [][]IdleTask{
 			{idleTask("a-1", "a", 3, paused)},
 			{idleTask("b-2", "b", 1, pr)},
-		}, IdleKey{Kind: model.WaitActivePR, Root: "b-1"}, 1},
+		}, IdleKey{Kind: model.WaitActivePR, Root: rootB}, 1},
 		{"tie on the wait goes to the task id", [][]IdleTask{
 			{idleTask("b-2", "b", 1, pr)},
 			{idleTask("a-1", "a", 1, paused)},
