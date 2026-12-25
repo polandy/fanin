@@ -148,14 +148,16 @@ each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only
 
 ## Scheduler test harness: waits and speed
 
-The harness of `internal/sched` (`harness_test.go`) never spins (SCENARIOS WD-8). A driver that waits for the
+The harness of `internal/sched` (`harness_test.go`) never spins. A driver that waits for the
 scheduler's background work blocks until the loop waits again or the background count drops: the scheduler calls
 `backgroundEnded`, a hook only tests set, after each drop. A call that a fake holds changes neither, so a test waits
-for that call on the fake's own channel (`await`). A test of the package fails when one of its files yields in a loop.
+for that call on the fake's own channel (`await`), or the fake posts the harness's signal itself, as the branch work
+fake does once it recorded a salvage. A test of the package fails when one of its files yields in a loop.
 
-The progress check runs at every loop wait. It keeps the rows it read until the store's `WriteCount` moves, and judges
-them anew each time; a test that writes past the store calls `touched`, as `exec` does. `exec` runs its raw statements
-on one connection per harness.
+The progress check (SCENARIOS WD-8, RP-48) runs at every loop wait. It keeps the tasks, questions and holds it read
+until the store's `WriteCount` moves, and judges them anew each time. It reads leases and phases at every wait, because
+`Store.EndLease` changes both without moving the count. A test that writes past the store calls
+`touched`, as `exec` does. `exec` runs its raw statements on one connection per harness.
 
 A top-level test whose subtests build harnesses starts with `parallel(t)`. Without it only its own subtests overlap,
 and the package runs such tests one after the other with cores idle.

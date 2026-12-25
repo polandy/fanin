@@ -40,7 +40,8 @@ type keptReads struct {
 }
 
 // keptRead returns the rows kept as name, or reads and keeps them. The count is taken before the read, so rows a
-// commit changed meanwhile are read again; a failed read keeps nothing.
+// commit changed meanwhile are read again; a failed read keeps nothing. Leases and phases are never kept:
+// Store.EndLease changes both and does not count.
 func keptRead[T any](h *harness, name string, read func() (T, error)) (T, error) {
 	k := &h.kept
 	k.mu.Lock()
@@ -88,7 +89,7 @@ func (h *harness) snapTimers(ctx context.Context) (timerSnap, error) {
 	for _, t := range tasks {
 		sn.states[t.ID] = t.State
 	}
-	leases, err := keptRead(h, "leases", func() ([]store.Lease, error) { return h.st.Leases(ctx) })
+	leases, err := h.st.Leases(ctx)
 	if err != nil {
 		return sn, err
 	}
@@ -315,7 +316,7 @@ func (h *harness) checkPhases(ctx context.Context) {
 		return
 	}
 	h.rawMu.RLock()
-	rows, err := keptRead(h, "phases", func() ([]store.PhaseRow, error) { return h.st.PhaseRows(ctx) })
+	rows, err := h.st.PhaseRows(ctx)
 	h.rawMu.RUnlock()
 	if err != nil {
 		return
