@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // The test-first facts a review saw and a recheck finds.
@@ -37,16 +38,16 @@ func freshRig(t *testing.T, readyFrom int, seen []model.Fact, blockers ...[]mode
 	return r, rv
 }
 
-// pauseOnReview reports run's PR, waits for its one review nudge, reports the same head again and reads the gate
-// until the task pauses on the review nudged on this head (GH-10).
+// pauseOnReview spends run's review nudges, reports its PR and waits until the task pauses on the review of this head
+// (OC-31).
 func (r *mergeRig) pauseOnReview(run model.Run) {
 	r.t.Helper()
-	r.redRound(run, 1)
+	b := r.run(run.ID).Budget
+	b.ReviewNudges = ReviewNudges
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetRunCounts(ctx, run.ID, b)
+	})
 	r.report(run, donePR)
-	for i := 0; i <= ReviewRepolls && !r.taskIn(run.TaskID, model.TaskPaused)(); i++ {
-		r.until(func() bool { return r.taskIn(run.TaskID, model.TaskPaused)() || r.pollArmed(run.TaskID) })
-		r.advance(ReviewRepoll)
-	}
 	r.until(r.taskIn(run.TaskID, model.TaskPaused))
 }
 
@@ -143,6 +144,24 @@ func TestFreshReviewOnFactFlip(t *testing.T) {
 			t.Errorf("OC-63: fact reads = %d, want none: no fact failed", got)
 		}
 	})
+
+	t.Run("OC-63_the_facts_of_one_review_are_rechecked_once", func(t *testing.T) {
+		r, rv := freshRig(t, 0, factBroken, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+		rv.setFactsNow("h1", factBroken)
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		rv.setFactsNow("h1", factOK)
+		r.onLoop(func(ctx context.Context) {
+			handled, err := r.s.freshReviewTurn(ctx, r.alpha(), run, prNumber, "h1", PausedDetail)
+			if err != nil || handled {
+				t.Errorf("OC-63: freshReviewTurn = %v, %v, want the nudge to go on", handled, err)
+			}
+		})
+		if got := rv.factReads(); got != 1 {
+			t.Errorf("OC-63: fact reads = %d, want the one recheck of this review", got)
+		}
+	})
 }
 
 // see SCENARIOS OC-67
@@ -194,8 +213,8 @@ func TestFreshReviewOnResume(t *testing.T) {
 		}
 		r.report(r.run(next), donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
-		if got := len(r.rt.sent(run.Worker.Agent)); got != 1 {
-			t.Errorf("OC-64: nudges sent = %d, want the one before the pause", got)
+		if got := len(r.rt.sent(run.Worker.Agent)); got != 0 {
+			t.Errorf("OC-64: nudges sent = %d, want none: the task paused with its review nudges spent", got)
 		}
 	})
 

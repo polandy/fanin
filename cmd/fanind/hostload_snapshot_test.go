@@ -72,7 +72,7 @@ func TestUI39SnapshotWithoutAReading(t *testing.T) {
 	r := newLoadRig(t, config.PlacementEnforce)
 	for _, host := range []string{loadHost, "unlisted"} {
 		got, ok := r.k.Snapshot(host)
-		if !ok || got.State != string(model.HostLoadUnknown) || got.Mode != string(config.PlacementObserve) || got.Measure != string(model.HostMeasureReading) {
+		if !ok || got.State != string(model.HostLoadUnknown) || got.Mode != string(config.PlacementEnforce) || got.Measure != string(model.HostMeasureReading) {
 			t.Errorf("%s: Snapshot = %+v %v, want unknown by its reading", host, got, ok)
 		}
 		if got.Sentence != "No reading: the host has given no reading yet" || got.ReadingAgeSeconds != nil || got.LoadPerCore != nil {
@@ -116,14 +116,14 @@ func TestUI38SentenceByMeasure(t *testing.T) {
 	}
 }
 
-// see SCENARIOS UI-38: no start is held yet, so enforce reads like observe in the snapshot.
-func TestUI38EnforceReadsLikeObserve(t *testing.T) {
+// see SCENARIOS UI-38: the snapshot names the mode in force, so enforce lists the tasks it holds.
+func TestUI38TheSnapshotNamesTheMode(t *testing.T) {
 	r := newLoadRig(t, config.PlacementEnforce)
 	r.reads(busy)
 	r.start("t1", hostload.ClassOrdinary)
 	got, ok := r.k.Snapshot(loadHost)
-	if !ok || got.Mode != string(config.PlacementObserve) {
-		t.Errorf("Snapshot = %+v, %v; want the mode observe while enforce holds nothing", got, ok)
+	if !ok || got.Mode != string(config.PlacementEnforce) || len(got.HeldTasks) != 1 {
+		t.Errorf("Snapshot = %+v, %v; want the mode enforce holding t1", got, ok)
 	}
 }
 
@@ -136,7 +136,7 @@ func TestUI38RoomHostHoldsNothingAndAMovedTaskLeaves(t *testing.T) {
 	}
 	p, _ := r.live.Current().Project(loadLocal)
 	if _, err := r.k.Watch(t.Context(), model.Task{ID: "t1", Project: loadLocal}, p, hostload.ClassOrdinary,
-		sched.Placement{Host: config.HostLocal, Candidates: []sched.Candidate{{Host: config.HostLocal}}}); err != nil {
+		sched.Placement{Host: config.HostLocal, Candidates: []sched.Candidate{{Host: config.HostLocal}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := r.k.Snapshot(loadHost); len(got.HeldTasks) != 0 {

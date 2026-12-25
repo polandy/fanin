@@ -39,6 +39,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `shape_pr.go` | Ends or gates a running PR task by its reported result | `shape_pr_test.go` |
 | `shape_pr_read.go` | Hands the gate the head already read and counts nudges | `loopfacts_test.go` |
 | `shape_pr_red.go` | Answers a red gate with a review, fix, conflict or verify nudge | - |
+| `unmoved_head.go` | Answers a `done_pr` on a head that is still red, then asks the owner | `unmoved_head_test.go` |
 
 ## Timers
 
@@ -79,6 +80,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `busy.go` | Says why a run without a heartbeat is still busy | `busy_test.go` |
 | `dispatch.go` | Fills the free slots of every project with ready tasks | `dispatch_test.go` |
 | `dispatch_hold.go` | The holds and pending pause that keep a fresh worker from a task | `admission_test.go` |
+| `dispatch_offer.go` | Dispatch over every project; while the load can hold a start, one start at a time by the offer order | `load_hold_test.go` |
 | `dispatch_spawn.go` | Writes the next run of a task and builds its run spec | - |
 | `parked.go` | Watches parked PRs and asks or closes the park questions | `branch_faults_test.go` |
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
