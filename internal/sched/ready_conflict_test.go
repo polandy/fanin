@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -14,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // mergesPR is the PR of the task that merges while a1's PR waits for the go.
@@ -222,6 +224,33 @@ func TestReadyPRConflicts(t *testing.T) {
 		r.mergesOther("a2")
 		r.advance(SlotRepoll)
 		r.conflictNudged(run)
+	})
+
+	t.Run("CF-7_a_stop_right_after_the_conflict_is_stored_still_brings_the_nudge_after_the_restart", func(t *testing.T) {
+		var stored atomic.Bool
+		f := newFaultState(func(_ int, op string) error {
+			if stored.Load() {
+				return storetest.ErrCrash
+			}
+			stored.Store(strings.Contains(op, string(model.EventGateVerdict)))
+			return nil
+		})
+		r, run := waitingRig(t, func(r *mergeRig) {
+			r.faults, r.storeOpts = f, []store.Option{store.WithWriteHook(f.hook)}
+			r.reopen()
+			r.withOwner()
+		})
+		r.f.answer(conflictPR())
+		f.arm()
+		if !r.guard(func() {
+			r.advance(ReconcileEvery)
+			r.until(f.crashedNow)
+			r.quiet()
+		}, func(*fakeRuntime) { r.withOwner() }) {
+			t.Fatalf("no crash after the conflict verdict in %v", f.writes())
+		}
+		r.conflictNudged(run)
+		r.noMerge()
 	})
 
 	t.Run("CF-7_a_go_given_at_the_same_moment_is_refused_with_the_reason_and_merges_nothing", func(t *testing.T) {
