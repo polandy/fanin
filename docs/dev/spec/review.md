@@ -218,7 +218,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
     package at both revisions (`<file> declares package t, not x`). A rename goes to the same directory (`<old> is
     renamed to <new>, another directory`) and keeps the build of its name: the `_GOOS`/`_GOARCH` suffix and the
     `_`, `.` and `testdata` rules of `go/build` (`... which changes its build`); a rename to `_test.go` is a test.
-  - Every touched `.go` file, at the merge base and at the head, parses (`go/parser`, positions read physically with
+  - Every touched `.go` file, at the merge base and at the head, parses, an added one without changed lines and an
+    empty one included (`<file> does not parse`; `go/parser`, positions read physically with
     `PositionFor(pos, false)`), and holds no directive (`//go:`, `//line`, `/*line`, `//export`, `+build`: `<file>
     holds the directive "..."`), no cgo preamble (`<file> imports "C", whose preamble is code`) and no `func init`
     (`<file> holds func init`). A renamed file holds no package var and no blank or dot import.
@@ -236,6 +237,12 @@ The prompt keeps what fanind read itself apart from what the worker says:
     moves declarations out of more than one file: ...`); and every file that gains a declaration or an import holds
     at the head only imports, alias and path, that this source file imported at the merge base (`<file> imports
     "os", which no file its code moves from imports`).
+  - An import changes only when a declaration moves (`<file> changes imports while no declaration moves`), and never
+    when its name is a Go built-in (`<file> changes the import "m/error", whose name error is a Go built-in`; the name
+    is the alias, or the path's last element, also without a `/vN`, `.vN` or `go-` part).
+  - A file that receives a declaration holds every import, alias and path, that the declaration may use in its source:
+    each import whose name is the base of a selector the source file does not resolve (`<file> lacks the import
+    "m/rand" that "func A() int { return rand.N() }" uses`).
 
   The prompt then says `exempt` is a fact and the order is not to be reported; the reason names the commit and the
   merge base. A trailer fanind cannot prove stays `broken` with `the trailer of <sha> says pure move, but <what

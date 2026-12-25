@@ -172,6 +172,10 @@ func parseDiff(diff string) []fileChange {
 		case strings.HasPrefix(l, "+++ "):
 			f.newPath = sidePath(strings.TrimPrefix(l, "+++ "), "b/")
 			f.quoted = f.quoted || strings.HasPrefix(l, `+++ "`)
+		case strings.HasPrefix(l, "new file mode "):
+			f.oldPath = ""
+		case strings.HasPrefix(l, "deleted file mode "):
+			f.newPath = ""
 		case strings.HasPrefix(l, "rename from "), strings.HasPrefix(l, "rename to "):
 			name, p, _ := strings.Cut(strings.TrimPrefix(l, "rename "), " ")
 			f.quoted = f.quoted || strings.HasPrefix(p, `"`)

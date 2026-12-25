@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,51 @@ var (
 
 const ignoredBuild = "ignored"
 
+// builtins are Go's predeclared identifiers: an import named like one changes what a selector on it means.
+var builtins = []string{"any", "append", "bool", "byte", "cap", "clear", "close", "comparable", "complex",
+	"complex64", "complex128", "copy", "delete", "error", "false", "float32", "float64", "imag", "int", "int8",
+	"int16", "int32", "int64", "iota", "len", "make", "max", "min", "new", "nil", "panic", "print", "println", "real",
+	"recover", "rune", "string", "true", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr"}
+
+var (
+	majorElem   = regexp.MustCompile(`^v[0-9]+$`)
+	gopkgSuffix = regexp.MustCompile(`\.v[0-9]+$`)
+)
+
+// importNames are the names an import may bind: its alias, or for an unaliased path its last element and that
+// element without a `/vN`, `.vN` or `go-` part, since the declared package name is not in the importing file.
+func importNames(alias, ip string) []string {
+	if alias != "" {
+		return []string{alias}
+	}
+	elems := strings.Split(ip, "/")
+	last := elems[len(elems)-1]
+	name := last
+	if len(elems) > 1 && majorElem.MatchString(name) {
+		name = elems[len(elems)-2]
+	}
+	return slices.Compact([]string{last, strings.TrimPrefix(gopkgSuffix.ReplaceAllString(name, ""), "go-")})
+}
+
+// needs are the imports of pairs a declaration may use: those that may bind the base of a selector the file does not
+// resolve itself.
+func needs(d ast.Decl, pairs []string) []string {
+	var used []string
+	ast.Inspect(d, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Obj == nil {
+				used = append(used, id.Name)
+			}
+		}
+		return true
+	})
+	return slices.DeleteFunc(slices.Clone(pairs), func(pair string) bool {
+		alias, q, _ := strings.Cut(pair, " ")
+		ip := strings.Trim(q, `"`)
+		return !slices.ContainsFunc(importNames(alias, ip), func(n string) bool { return slices.Contains(used, n) })
+	})
+}
+
 // imports records a side's imports as alias and quoted path; a blank or dot import may not change, nor sit in a
 // renamed file.
 func (fs *fileSide) imports(f *ast.File, changed func(token.Pos) bool) string {
@@ -35,6 +81,10 @@ func (fs *fileSide) imports(f *ast.File, changed func(token.Pos) bool) string {
 		isChanged := changed(spec.Pos())
 		if isChanged {
 			fs.changed = append(fs.changed, pair)
+		}
+		if i := slices.IndexFunc(importNames(alias, ip), func(n string) bool { return slices.Contains(builtins, n) }); isChanged && i >= 0 {
+			return fmt.Sprintf("%s changes the import %q, whose name %s is a Go built-in", fs.file, ip,
+				importNames(alias, ip)[i])
 		}
 		switch {
 		case alias != "_" && alias != ".":
@@ -56,6 +106,18 @@ func (p *moveProof) importFailure() string {
 			return why
 		}
 	}
+	if i := slices.IndexFunc(p.sides, func(s fileSide) bool { return len(s.changed) > 0 }); i >= 0 && len(p.uses) == 0 {
+		return p.sides[i].file + " changes imports while no declaration moves"
+	}
+	if why := p.missingImport(); why != "" {
+		return why
+	}
+	return p.sourceFailure()
+}
+
+// sourceFailure names declarations that come out of more than one file, or a file that gains or holds an import no
+// file its code moves from imports.
+func (p *moveProof) sourceFailure() string {
 	for _, h := range p.sides {
 		if !h.added || !h.units && len(h.changed) == 0 {
 			continue
@@ -72,6 +134,21 @@ func (p *moveProof) importFailure() string {
 		}
 		if i := slices.IndexFunc(h.pairs, func(x string) bool { return !slices.Contains(allowed, x) }); i >= 0 {
 			return fmt.Sprintf("%s imports %s, which no file its code moves from imports", h.file, importPath(h.pairs[i]))
+		}
+	}
+	return ""
+}
+
+// missingImport names a file that receives a declaration without an import the declaration may use in its source.
+func (p *moveProof) missingImport() string {
+	for _, a := range p.uses {
+		for _, r := range p.uses {
+			if !a.added || r.added || r.key != a.key {
+				continue
+			}
+			if i := slices.IndexFunc(r.needs, func(n string) bool { return !slices.Contains(a.pairs, n) }); i >= 0 {
+				return fmt.Sprintf("%s lacks the import %s that %q uses", a.file, importPath(r.needs[i]), a.first)
+			}
 		}
 	}
 	return ""

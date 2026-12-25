@@ -638,7 +638,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   declaration moved to another directory; a changed comment outside the declarations; an edited or renamed test
   file; a rename to a GOOS suffix or to a test; a mode change; a changed line in a moved declaration; a blank line
   added inside a raw string; an import replaced by a package of another path; a declaration moved into a file with
-  an import its source lacks; code on the line of an import; the reason `config only` or `pure refactor`, an empty or
+  an import its source lacks; a declaration moved without an import it uses; an import deleted while no declaration
+  moves; a changed import named like a Go built-in (`m/error`, `m/len/v2`); an added empty `.go` file; code on the
+  line of an import; the reason `config only` or `pure refactor`, an empty or
   upper-case reason, a line without `none (...)`, an indented line; or the trailer only in the PR body.
 - Then: the order stays `broken`; the reason says what failed and names the file (`the trailer of <sha> says pure move,
   but internal/x/x.go holds the directive "//go:embed a.txt"`), or for any other reason `reason "<text>" is not

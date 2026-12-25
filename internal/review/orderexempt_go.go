@@ -30,6 +30,7 @@ type unit struct {
 	kind unitKind
 	// start is the first line after a doc comment.
 	from, start, to int
+	decl            ast.Decl
 }
 
 func (u unit) holds(n int) bool { return u.from <= n && n <= u.to }
@@ -49,10 +50,11 @@ type fileSide struct {
 	pairs, changed []string
 }
 
-// declUse is a declaration a side removes or adds whole.
+// declUse is a declaration a side removes or adds whole, its file's imports and those the declaration may use.
 type declUse struct {
 	file, first, key string
 	added            bool
+	pairs, needs     []string
 }
 
 // moveProof gathers what the sides of a pure move remove and add.
@@ -103,8 +105,8 @@ func entriesFailure(files []fileChange) string {
 	return ""
 }
 
-// readSides reads the base side of a Go source file that loses lines and the head side of one that gains lines or
-// is renamed, and checks each.
+// readSides reads and checks every side a Go source file has: the base of a kept or deleted file, the head of a kept
+// or added one, also without changed lines.
 func (r *Reviewer) readSides(ctx context.Context, p *moveProof, dir, base, head string, i int, f fileChange) (string,
 	error) {
 	if f.kind() != kindSource {
@@ -119,7 +121,7 @@ func (r *Reviewer) readSides(ctx context.Context, p *moveProof, dir, base, head 
 		{base, sideOf{file: f.oldPath, id: i, kept: kept}, f.removed},
 		{head, sideOf{file: f.newPath, id: i, added: true, kept: kept, renamed: kept && f.oldPath != f.newPath}, f.added},
 	} {
-		if len(s.lines) == 0 && (!s.side.added || !s.side.renamed) {
+		if s.side.file == "" {
 			continue
 		}
 		src, err := r.gitOut(ctx, dir, "cat-file", "blob", s.rev+":"+s.side.file)
@@ -161,7 +163,7 @@ func entryFailure(f fileChange) string {
 func (p *moveProof) side(s sideOf, src string, lines []diffLine) string {
 	file := s.file
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, file, src, parser.ParseComments|parser.SkipObjectResolution)
+	f, err := parser.ParseFile(fset, file, src, parser.ParseComments)
 	if err != nil {
 		return file + " does not parse"
 	}
@@ -267,7 +269,8 @@ func (p *moveProof) declSide(fs fileSide, u unit, text []string, changed map[int
 		body = append(body, text[n-1])
 	}
 	key := fs.build + "\x00" + strings.Join(body, "\n")
-	p.uses = append(p.uses, declUse{file: fs.file, first: strings.TrimSpace(text[u.start-1]), key: key, added: fs.added})
+	p.uses = append(p.uses, declUse{file: fs.file, first: strings.TrimSpace(text[u.start-1]), key: key, added: fs.added,
+		pairs: fs.pairs, needs: needs(u.decl, fs.pairs)})
 	if fs.added {
 		p.decls[key]++
 	} else {
@@ -297,7 +300,7 @@ func fileUnits(fset *token.FileSet, f *ast.File) []unit {
 	lineOf := func(pos token.Pos) int { return fset.PositionFor(pos, false).Line }
 	units := []unit{{kind: unitPackage, from: lineOf(f.Package), start: lineOf(f.Package), to: lineOf(f.Name.End())}}
 	for _, d := range f.Decls {
-		u := unit{kind: unitDecl, from: lineOf(d.Pos()), start: lineOf(d.Pos()), to: lineOf(d.End())}
+		u := unit{kind: unitDecl, from: lineOf(d.Pos()), start: lineOf(d.Pos()), to: lineOf(d.End()), decl: d}
 		g, isGen := d.(*ast.GenDecl)
 		switch {
 		case isGen && g.Tok == token.IMPORT:
