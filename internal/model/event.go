@@ -177,6 +177,9 @@ const (
 	// EventDrainEnded records that a drain or a verify hold ended; its detail says which and whether it expired
 	// (SCENARIOS DP-17, WD-34, WD-39).
 	EventDrainEnded EventType = "drain_ended"
+	// EventVerifyHoldStarted records that a drain began to hold new verify runs and pushes, so it has no project; a
+	// drain_started or drain_ended ends the hold (SCENARIOS WD-39).
+	EventVerifyHoldStarted EventType = "verify_hold_started"
 	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
 	// and its detail names the revision (SCENARIOS PL-6).
 	EventPlanRequeued EventType = "plan_requeued"

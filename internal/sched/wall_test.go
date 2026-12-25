@@ -376,6 +376,17 @@ func TestWallDrainCredit(t *testing.T) {
 			r.to(50 * time.Minute)
 			r.newProcess(5 * time.Minute)
 		}, wallMax + 35*time.Minute},
+		{"a_stop_in_the_hold_keeps_the_credit_for_the_new_process", func(r *wallRig) {
+			r.work()
+			r.to(20 * time.Minute)
+			r.beginHold()
+			r.to(50 * time.Minute)
+			r.drainSw.Stop()
+			if err := r.loopEnded(); err != nil {
+				r.t.Fatal(err)
+			}
+			r.newProcess(5 * time.Minute)
+		}, wallMax + 35*time.Minute},
 		{"a_run_started_after_the_drain_gets_nothing", func(r *wallRig) {
 			r.beginHold()
 			r.to(35 * time.Minute)
