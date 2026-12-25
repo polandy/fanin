@@ -344,7 +344,9 @@ The merge of a task with `fix_lane` set also passes a ci hold of its project, it
 
 A PR the gate reads as not open (`closed`) is read once through `CIFixes.Merged`: merged outside fanind, the task
 ends `done` with `merged outside fanind: #<n>` (a `merged` event, the ci hold it fixed lifted, no post-merge hook);
-unmerged or unreadable, it goes to the owner as before. A failed PR hygiene reads the PR the same way (PH-8) and, when
+unmerged or unreadable, it goes to the owner as before. A merge a rate limit kept from being confirmed after a restart
+ends through the merge path instead, with its hook ([rate limit waits](sched-gate.md), GH-107).
+A failed PR hygiene reads the PR the same way (PH-8) and, when
 it is merged, ends the task through the merge path: the same `merged outside fanind: #<n>` record, with the PR head
 as `head`, and the post-merge hook runs once.
 

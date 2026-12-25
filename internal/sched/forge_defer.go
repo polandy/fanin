@@ -109,35 +109,83 @@ func (s *GateControl) weighDeferred(ctx context.Context, p config.Project, task 
 	return true, s.host.blockAnalysis(ctx, p, run, blockedCause(res.Reason), res.Text)
 }
 
-// oweResume keeps a resumed merge whose PR a rate limit kept from being read: the PR may be merged already, which
-// no gate read turns green.
-func (s *MergeQueue) oweResume(j mergeJob, end mergeEnd) {
-	if !end.resume {
-		return
+// The values of model.AttrCutMerge: whose merge a rate limit kept from being confirmed.
+const (
+	cutOwnMerge     = "own"
+	cutOutsideMerge = "outside"
+)
+
+// gateAnew ends merge j and takes a normal gate turn. A rate-limited merge a restart cut off keeps only a go bound to
+// a head and is noted, so finding its PR merged still runs the hook (SCENARIOS GH-107).
+func (s *MergeQueue) gateAnew(ctx context.Context, j mergeJob, limited bool) error {
+	id := j.run.TaskID
+	cut := limited && j.resume == resumeMerge
+	if cut {
+		if err := s.noteCutMerge(ctx, j); err != nil {
+			return err
+		}
 	}
-	j.lease, j.owed = store.Lease{}, true
-	s.resumeOwed[j.run.TaskID] = j
+	s.goAgain[id] = !cut || j.goHead != ""
+	return s.host.gateTurn(ctx, j.p, j.run, j.pr)
 }
 
-// forgetPending drops what was kept for a later merge of task id, now that one begins.
-func (s *MergeQueue) forgetPending(id model.TaskID) {
-	delete(s.host.heldMerges(), id)
-	delete(s.mergeErr, id)
-	s.dropStanding(id)
+func (s *MergeQueue) noteCutMerge(ctx context.Context, j mergeJob) error {
+	whose := cutOwnMerge
+	if j.outside {
+		whose = cutOutsideMerge
+	}
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventForgeRateLimited, Project: j.p.Name,
+			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: "forge rate limited: merge of " + j.ref() + " unconfirmed",
+			Attrs: model.Attrs{model.AttrPR: strconv.Itoa(j.pr), model.AttrCutMerge: whose}})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("sched: note the cut-off merge of %s: %w", j.run.TaskID, err)
+	}
+	return nil
 }
 
-// dropStanding drops the standing go of task id and the resumed merge owed on it: without that go nothing may start
-// the merge again, after a restart either (SCENARIOS GH-107).
-func (s *MergeQueue) dropStanding(id model.TaskID) {
-	delete(s.goAgain, id)
-	delete(s.resumeOwed, id)
+// cutMerge is the job that ends the cut-off merge of PR pr through the merge path, nil when none was noted.
+func (s *MergeQueue) cutMerge(ctx context.Context, p config.Project, run model.Run, pr int) (*mergeJob, error) {
+	events, err := s.d.Store.TaskEventsOfType(ctx, run.TaskID, model.EventForgeRateLimited)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the cut-off merge of %s: %w", run.TaskID, err)
+	}
+	for _, ev := range events {
+		whose := ev.Attrs[model.AttrCutMerge]
+		if whose == "" || ev.Attrs[model.AttrPR] != strconv.Itoa(pr) {
+			continue
+		}
+		task, err := s.d.Store.Task(ctx, run.TaskID)
+		if err != nil {
+			return nil, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+		}
+		return &mergeJob{p: p, run: run, pr: pr, shape: task.Shape, resume: resumeMerge,
+			outside: whose == cutOutsideMerge}, nil
+	}
+	return nil, nil
 }
 
-// merging reports whether a merge of task id is in flight, waits for its retry or is owed after a rate limit; the
-// stored phase then stays merging, so a restart runs the merge again (SCENARIOS GH-107).
-func (s *Scheduler) merging(id model.TaskID) bool {
-	_, owed := s.resumeOwed[id]
-	return owed || s.inFlight(id, model.LeaseMerge) || s.waiting(id, model.LeaseMerge)
+// endCutMerge runs j unless a merge of its task is already on its way.
+func (s *MergeQueue) endCutMerge(ctx context.Context, j mergeJob) error {
+	merging, err := s.host.hasLease(ctx, j.run.TaskID, model.LeaseMerge)
+	if err != nil || merging || s.host.waiting(j.run.TaskID, model.LeaseMerge) {
+		return err
+	}
+	return s.beginMerge(ctx, j)
+}
+
+// closedAnalysis settles an analysis task whose PR is closed: a cut-off merge of it is looked up first.
+func (s *GateControl) closedAnalysis(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
+	j, err := s.host.cutMerge(ctx, p, run, pr)
+	if err != nil {
+		return err
+	}
+	if j == nil {
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
+	}
+	return s.host.closedPR(ctx, p, run, pr, why)
 }
 
 // gateLeftScope gates the PR of a run whose outside files the owner left as is, since a rate limit kept that gate
@@ -165,13 +213,8 @@ func (s *GateControl) lastSeq(ctx context.Context, id model.TaskID, typ model.Ev
 	return ev.Seq, nil
 }
 
-// gateOwed runs what a rate limit deferred ahead of the gate read (a resumed merge, a widened scope's post), else
-// reads the gate.
+// gateOwed posts a widened scope a rate limit deferred ahead of the gate read, else reads the gate.
 func (s *Scheduler) gateOwed(ctx context.Context, p config.Project, run model.Run, pr int) error {
-	if j, ok := s.resumeOwed[run.TaskID]; ok {
-		j.p = p // the config may have been reloaded during the wait
-		return s.beginMerge(ctx, j)
-	}
 	if s.scopeOwed[run.TaskID] {
 		return s.repostScope(ctx, p, run.TaskID)
 	}

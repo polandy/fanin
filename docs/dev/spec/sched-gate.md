@@ -219,18 +219,16 @@ the task's newest `forge_rate_limited` event is newer than its newest `result_re
 dropped. A widened scope that could not be posted on a `gating` task is posted on the `gate_retry` before the gate
 reads, and the gate reads at once after it (the mark is loop state: after a restart the gate reads the old status).
 
-A merge whose re-gate or restart check hits a limit stays pending: the gate reads and defers, and the merge follows
-its green, the go still standing. A merge resumed after a restart whose PR could not be read runs again on the
-`gate_retry` instead of a gate read (GH-107): the PR may be merged already, which no gate read turns green, and the
-post-merge hook still runs once. That retry only records a PR the forge already shows merged: an open one goes back
-through the normal gate turn, so the gate, the merge rule and the release rule of that moment decide, and a standing go
-still merges on a green for its head. While that merge is owed the task keeps the phase `merging`, so a restart during the
-wait runs it again.
+A merge whose re-gate or restart check hits a limit is over (GH-107): the task goes back to `gating` without a merge,
+neither in memory nor in the store, and the normal gate turn after the reset decides anew. So the gate, the merge rule,
+the release rule, the holds and the config of that moment apply, after a restart during the wait too, and nothing merges
+without a new verdict of the current head. A go given for a head still merges on a green for that head. A merge a restart
+had cut off keeps no go without a head.
 
-The owed merge lives only as long as its go: whatever ends the go, carries it to another head or gates a head it was not
-given for drops the merge too, and the gate reads decide again. Under `merge.policy: go` a resumed merge with no go head
-merges nothing; its PR is gated again (a PR the forge already shows merged still ends through the merge path). The owed merge starts with the project config
-in force then, not the one it began with, so a reload during the wait applies to it.
+The forge may have merged such a cut-off merge already. The unconfirmed merge is noted on a `forge_rate_limited` event
+(attr `cut_merge`: `own` or `outside`, attr `pr`). The note starts nothing. When the gate turn reads that PR as closed and
+the forge shows it merged, it ends through the merge path, so the post-merge hook runs once
+([merge](sched-merge.md)); without the note a merge outside fanind runs no hook, as before.
 
 ## PR head trigger (GH-39 to GH-43)
 

@@ -20,8 +20,6 @@ type mergeJob struct {
 	regate bool
 	// resume is what a restart left of the merge (SCENARIOS SP-18).
 	resume resumeKind
-	// owed marks a resumed merge deferred by a rate limit: it only records a merged PR, an open one is gated anew.
-	owed bool
 	// lease covers the merge in the store (SCENARIOS WD-9).
 	lease store.Lease
 	// goHead is the head the owner's go was given for; the re-gate merges only that head (SCENARIOS MG-12).
@@ -74,8 +72,7 @@ type mergeEnd struct {
 	// red is a red re-gate: the worker gets a nudge.
 	red     *gate.Result
 	pending bool   // re-reads the gate; the merge follows its green
-	resume  bool   // with pending: the resumed merge runs again instead (GH-107)
-	ungiven bool   // with pending: no go covers the resumed merge, so none stands (GH-107)
+	limited bool   // with pending: a rate limit cut a read, so the merge is over and the gate decides anew (GH-107)
 	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
 	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
 	made    string // the merge commit of fanind's branch update, "" when unknown (MG-43)

@@ -277,7 +277,7 @@ func (s *GateControl) dropUngivenGo(ctx context.Context, id model.TaskID, head s
 		return fmt.Errorf("sched: read the go of %s: %w", id, err)
 	}
 	if f.GoSeq <= f.VerdictSeq {
-		s.host.dropStanding(id)
+		delete(s.host.goAgains(), id)
 	}
 	return nil
 }

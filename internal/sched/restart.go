@@ -198,15 +198,12 @@ func (s *Reconciler) mergedBefore(ctx context.Context, j mergeJob, fixFor string
 	}
 	if err != nil {
 		if _, limited := forge.RateLimitUntil(err); limited {
-			return mergeEnd{pending: true, resume: true}, true
+			return mergeEnd{pending: true, limited: true}, true
 		}
 		return mergeEnd{owner: fmt.Sprintf("%s%s: merge state unreadable after a restart: %v", MergeErrorDetail,
 			j.ref(), err)}, true
 	}
 	if pr.State != forge.StateMerged {
-		if j.owed || j.p.Merge.Policy == config.MergePolicyGo && j.goHead == "" {
-			return mergeEnd{pending: true, ungiven: j.goHead == ""}, true // the gate turn decides anew (GH-107)
-		}
 		return mergeEnd{}, false
 	}
 	return s.host.afterMerge(ctx, j, fixFor, pr.HeadSHA), true

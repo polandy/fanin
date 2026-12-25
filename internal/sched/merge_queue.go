@@ -34,8 +34,6 @@ type MergeQueue struct {
 	// made is the base merge commits of each task fanind made, caughtUp the head it last updated before asking for the go (MG-43).
 	made     map[model.TaskID][]string
 	caughtUp map[model.TaskID]string
-	// resumeOwed are the resumed merges a rate limit interrupted before their PR was read (GH-107).
-	resumeOwed map[model.TaskID]mergeJob
 }
 
 // mergeHost is what MergeQueue calls outside itself: leases, store transitions, the gate, runs, notes and the
@@ -114,8 +112,7 @@ func newMergeQueue(d *Deps, host mergeHost) MergeQueue {
 	return MergeQueue{d: d, host: host, goAgain: map[model.TaskID]bool{}, readyHead: map[model.TaskID]string{},
 		goHead: map[model.TaskID]string{}, mergeErr: map[model.TaskID]bool{}, policyRefused: map[model.TaskID]string{},
 		movedRounds: map[model.TaskID]int{}, syncs: map[model.TaskID]ownSync{},
-		made: map[model.TaskID][]string{}, caughtUp: map[model.TaskID]string{},
-		resumeOwed: map[model.TaskID]mergeJob{}}
+		made: map[model.TaskID][]string{}, caughtUp: map[model.TaskID]string{}}
 }
 
 // logFor is the scheduler's logger of a project, task and run.

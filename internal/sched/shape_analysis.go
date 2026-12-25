@@ -290,6 +290,8 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		return s.gateBroken(ctx, p, run, pr, strings.Join(step.Result.Reasons, "; "))
 	case step.Result.Cause == gate.CauseOutage:
 		return s.forgeOutage(ctx, p, run, pr, step.Result)
+	case step.Result.Cause == gate.CauseClosed:
+		return s.closedAnalysis(ctx, p, run, pr, ref+" "+step.Result.String())
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, model.StopOther, ref+" "+step.Result.String())
 	}

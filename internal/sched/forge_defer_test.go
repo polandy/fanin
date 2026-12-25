@@ -469,6 +469,7 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 			r := newMergeRig(t, mergeConfig())
 			gates := &fakeGates{forge: r.f}
 			r.gates = gates
+			r.ciFixes = &fakeCIFixes{merged: map[int]bool{prNumber: tc.after.State == forge.StateMerged}}
 			m := &blockingMerger{log: r.log, f: r.f, after: tc.after, in: make(chan struct{}, 1)}
 			r.merger = m
 			r.start()

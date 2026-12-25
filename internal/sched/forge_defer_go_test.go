@@ -3,7 +3,6 @@ package sched
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -92,10 +91,10 @@ func TestForgeDeferLimitedMergeIsGatedAnew(t *testing.T) {
 	}
 }
 
-// limitedMerge expires the lease of a stuck merge, limits the read of its retry, applies tc during the wait and
+// limitedMerge cuts a merge off by a stop, limits the read of the restarted one, applies tc during the wait and
 // checks what the reset merges.
 func limitedMerge(t *testing.T, tc waitChange, restart bool) {
-	cfg := mergeRetryConfig()
+	cfg := mergeConfig()
 	cfg.Projects[0].Merge.Policy = config.MergePolicyAuto
 	if tc.goGiven {
 		cfg.Projects[0].Merge.Policy = config.MergePolicyGo
@@ -107,22 +106,18 @@ func limitedMerge(t *testing.T, tc waitChange, restart bool) {
 	r.f.files = []string{codeFile}
 	gates := &fakeGates{forge: r.f, kind: forge.KindGitHub}
 	r.gates = gates
-	in := stuckMerge(t, r, 1, false)
+	m := &blockingMerger{log: r.log, f: r.f, after: greenPR(), in: make(chan struct{}, 1)}
+	r.merger = m
 	r.start()
 	r.readyPR()
 	if tc.goGiven {
 		r.goMerge("a1")
 	}
-	r.await(in)
-	r.expire(model.LeaseMerge)
-	r.until(func() bool { return len(r.retries("a1")) == 1 })
-	var reset time.Time
-	r.onLoop(func(context.Context) {
-		reset = r.clk.Now().Add(RetryBackoff + resetIn)
-		gates.err = &forge.RateLimitedError{Until: reset, Detail: "limit"}
-	})
-	r.advance(RetryBackoff)
-	r.until(func() bool { return r.timers("a1")[gate.TimerRetry].Equal(reset.Add(gate.RateLimitMargin)) })
+	r.await(m.in)
+	r.stop()
+	gates.err = limited(resetIn)
+	r.restartWith(func(*fakeRuntime) {})
+	r.until(func() bool { return r.timers("a1")[gate.TimerRetry].Equal(resetDue) })
 	r.noBackground()
 	if r.loopOf("a1").Merging {
 		t.Error("the stored loop state still merges during the wait, want no merge kept")
@@ -139,6 +134,7 @@ func limitedMerge(t *testing.T, tc waitChange, restart bool) {
 			return err
 		})
 	}
+	verdicts := len(r.events("a1", model.EventGateVerdict))
 	change := func(p *config.Project) {
 		gates.err = nil
 		if tc.reload != nil {
@@ -152,8 +148,7 @@ func limitedMerge(t *testing.T, tc waitChange, restart bool) {
 	} else {
 		r.onLoop(func(context.Context) { change(&r.s.projects[0]) })
 	}
-	verdicts := len(r.events("a1", model.EventGateVerdict))
-	r.advance(reset.Add(gate.RateLimitMargin).Sub(r.clk.Now()))
+	r.advance(resetDue.Sub(r.clk.Now()))
 	r.until(func() bool {
 		if tc.merged != "" {
 			return r.task("a1").State == model.TaskDone
@@ -162,10 +157,10 @@ func limitedMerge(t *testing.T, tc waitChange, restart bool) {
 			r.task("a1").State == model.TaskDone
 	})
 	r.noBackground()
-	heads := r.m.boundHeads()
+	heads := m.boundHeads()
 	if tc.merged == "" {
 		if len(heads) != 1 {
-			t.Errorf("merge calls = %v, want only the stuck one", heads)
+			t.Errorf("merge calls = %v, want only the cut-off one", heads)
 		}
 		if got := r.task("a1").State; got == model.TaskDone {
 			t.Errorf("task state = %s, want the change to hold it", got)
@@ -186,6 +181,7 @@ func TestForgeDeferMergedPRStillRunsTheHook(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		gates := &fakeGates{forge: r.f}
 		r.gates = gates
+		r.ciFixes = &fakeCIFixes{merged: map[int]bool{prNumber: true}}
 		m := &blockingMerger{log: r.log, f: r.f, after: mergedPR(), in: make(chan struct{}, 1)}
 		r.merger = m
 		r.start()
@@ -199,8 +195,7 @@ func TestForgeDeferMergedPRStillRunsTheHook(t *testing.T) {
 		r.noBackground()
 		gates.err = nil
 		r.advance(resetDue.Sub(r.clk.Now()))
-		r.until(func() bool { return r.task("a1").State != model.TaskGating })
-		r.until(r.taskIn("a1", model.TaskDone))
+		r.until(func() bool { s := r.task("a1").State; return s == model.TaskDone || s == model.TaskNeedsOwner })
 		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
 			t.Errorf("merges (-want +got):\n%s", diff)
 		}

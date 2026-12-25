@@ -38,7 +38,7 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 		return mergeEnd{red: &res}, "", true
 	}
 	if _, limited := forge.RateLimitUntil(err); limited {
-		return mergeEnd{pending: true}, "", true // the gate read defers, the merge follows the green
+		return mergeEnd{pending: true, limited: true}, "", true
 	}
 	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
 }

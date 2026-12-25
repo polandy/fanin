@@ -974,10 +974,10 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 
 **GH-107**
 - Given: the re-gate of a merge, or the PR read of a merge resumed after a restart, hits a rate limit.
-- Then: no owner question and the go stands: the PR merges after the reset. A resumed merge whose PR is already merged
-  ends through the merge path and runs the post-merge hook once, also after a second restart before the reset. A go that ends or moves to another head takes the owed merge with it.
-  Under `merge.policy: go` a resumed merge with no go head merges nothing and the gate asks anew. The owed merge follows the project config in force when it starts, a reload during the wait included. After the wait it
-  only records an already merged PR; an open one is gated anew, so a red or pending gate, a release branch or
-  `oc_merge: manual` holds it.
-- Source: owner task fanin-1275. Test: `internal/sched/forge_defer_test.go`, `internal/sched/merge_queue_test.go`.
+- Then: no owner question. The merge is over: the stored phase is no longer `merging`, and after the reset the normal gate
+  turn decides anew, after a restart during the wait too. Nothing merges without a new gate verdict of the current head, so
+  a release branch, `oc_merge: manual`, `merge.policy: go`, a withdrawn go, a red gate, a hold or a new head applies. A go
+  given for a head still merges on a green for that head. A cut-off merge whose PR is already merged ends through the merge
+  path and runs the post-merge hook once, also after a second restart before the reset, for an analysis task too.
+- Source: owner task fanin-1275. Test: `internal/sched/forge_defer_test.go`, `internal/sched/forge_defer_go_test.go`, `internal/sched/merge_queue_test.go`.
   Mark: NEW.

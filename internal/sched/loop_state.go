@@ -150,7 +150,7 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	_, held := s.held[id]
 	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: held, GoStands: s.goAgain[id],
-		Merging: s.merging(id), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
+		Merging: s.inFlight(id, model.LeaseMerge) || s.waiting(id, model.LeaseMerge), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
 		GatedHead:      s.heads.gated[id],
 		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n,
 		Repairs: s.repairs[id]}

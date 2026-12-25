@@ -154,7 +154,9 @@ func (s *MergeQueue) beginMerge(ctx context.Context, j mergeJob) error {
 	if err := s.bindHeads(ctx, &j); err != nil {
 		return err
 	}
-	s.forgetPending(id)
+	delete(s.host.heldMerges(), id)
+	delete(s.goAgain, id)
+	delete(s.mergeErr, id)
 	j.sync = s.syncs[id]
 	l, actx, err := s.host.takeLeaseAt(ctx, j.p, id, model.LeaseMerge, j.ref(), s.hookResultPath(j), func(ctx context.Context) error {
 		return s.host.mergeExpired(ctx, j)
@@ -335,9 +337,7 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		s.goAgain[j.run.TaskID] = true
 		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.pending:
-		s.oweResume(j, end)
-		s.goAgain[j.run.TaskID] = !end.ungiven
-		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
+		err = s.gateAnew(ctx, j, end.limited)
 	case end.draft:
 		err = s.host.draftEnd(ctx, j)
 	case end.sync != nil:
