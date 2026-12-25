@@ -16,11 +16,16 @@ import (
 const RecoveredDetail = "result stored, gated: "
 
 // takeStored hands the stored done_pr of a live run that no result event delivered (a fix round's repeated done_pr
-// is unchanged, WD-18) to the loop as a report would; it reports whether it did (SCENARIOS AW-57).
+// is unchanged, WD-18) to the loop as a report would (SCENARIOS AW-57); a stop before the answer to that report was sent
+// is none (SCENARIOS GH-109). It reports whether the stop is dealt with.
 func (s *Scheduler) takeStored(ctx context.Context, p config.Project, run model.Run) (bool, error) {
 	if run.Result == nil || run.Result.Kind != model.ResultDonePR ||
 		(run.State != model.RunWorking && run.State != model.RunStalled) {
 		return false, nil
+	}
+	if w := s.watchOf(run.ID); w != nil && w.unanswered.Load() {
+		s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: worker stopped before the answer to its report was sent")
+		return true, nil
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: stopped worker holds a stored result, gating it",
 		"kind", string(run.Result.Kind))
