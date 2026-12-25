@@ -111,7 +111,7 @@ Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6
   checked as before.
 - Two hosts of one project with the same `mirror_dir` are refused (`mirror-dir`).
 - On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
-  (`remote-no-opencode`) and a `verify_run` (`remote-no-verify-run`) are refused.
+  (`remote-no-opencode`) are refused, and a `verify_run` needs `local` as the first host (`verify-run-home-local`).
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused
   (`mirror-dir`).
 - These five keys are restart-only; `address` and `observe` stay live.
