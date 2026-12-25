@@ -30,6 +30,8 @@ const (
 	DriverDependency DriverKind = "dependency"
 	// DriverQueue is a queued task the next start pass takes when a slot frees.
 	DriverQueue DriverKind = "queue"
+	// DriverBacklog is a task parked in the backlog until the owner promotes it or its milestone starts.
+	DriverBacklog DriverKind = "backlog"
 	// DriverVerify is a fanin_verify of the reported run in flight.
 	DriverVerify DriverKind = "verify"
 	// DriverDrain is a next step that waits only for the drain to end.
@@ -40,7 +42,7 @@ const (
 
 // AllDriverKinds lists every DriverKind.
 var AllDriverKinds = []DriverKind{DriverQuestion, DriverOwner, DriverLease, DriverRun, DriverTimer, DriverHold, DriverGo,
-	DriverDependency, DriverQueue, DriverVerify,
+	DriverDependency, DriverQueue, DriverBacklog, DriverVerify,
 	DriverDrain, DriverRepair}
 
 // UndrivenRepair is the owner-confirmed action that gives an undriven task its driver back (SCENARIOS WD-30).
