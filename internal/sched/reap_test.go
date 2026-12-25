@@ -34,6 +34,7 @@ func leak(id model.TaskID, run model.RunID, state model.RunState) string {
 }
 
 func TestTaskEndClosesEveryRun(t *testing.T) {
+	parallel(t)
 	t.Run("WD-22_a_cancel_ends_and_closes_every_open_run_of_the_task", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -64,6 +65,7 @@ func TestTaskEndClosesEveryRun(t *testing.T) {
 }
 
 func TestWorkerReaper(t *testing.T) {
+	parallel(t)
 	t.Run("WD-23_a_reported_run_of_a_done_task_is_ended_and_closed_on_the_next_pass", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

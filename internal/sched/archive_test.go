@@ -27,6 +27,7 @@ func (h *harness) live(id model.TaskID) bool {
 
 // see SCENARIOS OB-40, OB-42
 func TestArchivePass(t *testing.T) {
+	parallel(t)
 	window := model.DefaultArchiveAfter
 	t.Run("OB-40_the_daily_pass_archives_a_finished_task_past_the_window", func(t *testing.T) {
 		cfg := testConfig()

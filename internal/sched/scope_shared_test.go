@@ -30,6 +30,7 @@ func sharedConfig() config.Config {
 
 // see SCENARIOS SC-34
 func TestScopeSharedTightenedSC34(t *testing.T) {
+	parallel(t)
 	t.Run("SC-34_a_tightened_shared_path_is_never_widened_into_and_the_rest_widens", func(t *testing.T) {
 		files := append(slices.Clone(plainFiles), sharedBaseline)
 		r, sc := widenRig(t, sharedConfig(), files)
@@ -57,6 +58,7 @@ func TestScopeSharedTightenedSC34(t *testing.T) {
 
 // see SCENARIOS SC-35
 func TestScopeSharedLoosenedSC35(t *testing.T) {
+	parallel(t)
 	t.Run("SC-35_a_loosened_shared_path_goes_to_the_owner_unwidened", func(t *testing.T) {
 		files := []string{sharedBaseline}
 		r, _ := widenRig(t, sharedConfig(), files)
@@ -74,6 +76,7 @@ func TestScopeSharedLoosenedSC35(t *testing.T) {
 
 // see SCENARIOS SC-34
 func TestSerialDisjointSharedSC34(t *testing.T) {
+	parallel(t)
 	t.Run("SC-34_two_tasks_that_share_only_a_shared_path_run_side_by_side", func(t *testing.T) {
 		cfg := testConfig()
 		p := &cfg.Projects[0]

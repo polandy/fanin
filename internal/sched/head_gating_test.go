@@ -38,6 +38,7 @@ func (f *fakeScopes) scopedOn(sha string) bool {
 
 // see SCENARIOS GH-105
 func TestHeadPushedOnACarriedGate(t *testing.T) {
+	parallel(t)
 	passes := func(r *mergeRig) {
 		for range 3 {
 			r.drained()
@@ -164,6 +165,7 @@ func TestHeadPushedOnACarriedGate(t *testing.T) {
 
 // see SCENARIOS SC-6
 func TestLeftScopeOfAMovedHead(t *testing.T) {
+	parallel(t)
 	// leave asks about head2, moves the PR to next while the question is open and answers "Leave as is".
 	leave := func(t *testing.T, next forge.PR) (*mergeRig, model.OwnerQuestion) {
 		r, _ := carriedRig(t, plainFiles, true, headSecond, nil)

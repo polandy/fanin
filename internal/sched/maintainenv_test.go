@@ -89,6 +89,7 @@ func (h *harness) envBrokenPause(want string) {
 }
 
 func TestMaintainRunEnv(t *testing.T) {
+	parallel(t)
 	t.Run("VF-59_a_maintain_run_gets_a_fresh_EVIDENCE_DIR_in_its_session", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.skills = &fakeSkills{}

@@ -47,6 +47,7 @@ func (h *harness) promptOf() string {
 }
 
 func TestOwnerNotePrompt(t *testing.T) {
+	parallel(t)
 	t.Run("OA-100_the_note_reaches_exactly_the_next_runs_prompt", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.addTask(ownerTask("a1"))
@@ -103,6 +104,7 @@ func (h *harness) promptOfRun(n int) string {
 }
 
 func TestResumeWithoutNotePrompt(t *testing.T) {
+	parallel(t)
 	t.Run("OA-104_a_plain_resume_after_blocked_carries_the_recommendation_once", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
