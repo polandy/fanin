@@ -670,9 +670,11 @@
       "go_carried",
       "go_ended",
       "green_discarded",
+      "timer_failed",
       "autonomy_set",
       "owner_note",
-      "verify_hold_started"
+      "verify_hold_started",
+      "host_idle"
     ],
     "refresh_types": [
       "task_created",
@@ -795,9 +797,11 @@
       "go_carried",
       "go_ended",
       "green_discarded",
+      "timer_failed",
       "autonomy_set",
       "owner_note",
-      "verify_hold_started"
+      "verify_hold_started",
+      "host_idle"
     ]
   },
   "last_seq": 13

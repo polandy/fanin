@@ -15,7 +15,9 @@ const (
 	EventTokenUsage     EventType = "token_usage"
 	EventResultReported EventType = "result_reported"
 	// EventLateResult records a result of a run fanind had timed out or handed over; its detail is the kind (WD-10).
-	EventLateResult  EventType = "late_result"
+	EventLateResult EventType = "late_result"
+	// EventTimerFailed records the first failure of a task's timer; its detail is the error (SCENARIOS WD-41).
+	EventTimerFailed EventType = "timer_failed"
 	EventGateVerdict EventType = "gate_verdict"
 	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-39).
 	EventGateStarted EventType = "gate_started"
@@ -278,7 +280,7 @@ var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, Outag
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
 		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad ||
-		t == EventVerifyHoldStarted || t == EventAutonomySet
+		t == EventVerifyHoldStarted || t == EventAutonomySet || t == EventHostIdle
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -327,7 +329,7 @@ var AllEventTypes = []EventType{
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
-	EventGreenDiscarded,
+	EventGreenDiscarded, EventTimerFailed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
