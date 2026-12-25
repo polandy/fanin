@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/polandy/fanin/internal/forge"
@@ -45,6 +46,20 @@ func (h hold) result(res Result, cleared string) Result {
 		}
 	}
 	return out
+}
+
+// guardHold is the hold of the quality.guard_paths files the PR changed, those it moved away and its loosenings.
+func guardHold(changed, gone []string, found []loosen.Finding, patches []forge.FilePatch) hold {
+	h := hold{reasons: movedReasons(gone), ownerOnly: len(gone) > 0 || ownerOnlyKind(changed)}
+	for _, f := range found {
+		h.reasons = append(h.reasons, fmt.Sprintf("guarded file %s: %s: %s", f.File, f.Kind, f.Line))
+		h.files = append(h.files, f.File)
+		h.ownerOnly = h.ownerOnly || definite(f, patches)
+	}
+	if len(h.reasons) > 0 {
+		h.reasons = append(h.reasons, GuardNeedsGo)
+	}
+	return h
 }
 
 // ownerOnlyKind reports whether one of the guarded files is of a kind only the owner releases.

@@ -57,16 +57,7 @@ func guard(ctx context.Context, r Reader, t Target, files []string,
 		}
 	}
 	found = append(found, loosen.Guarded(t.GuardPaths, in)...)
-	out := hold{reasons: movedReasons(gone), ownerOnly: len(gone) > 0 || ownerOnlyKind(changed)}
-	for _, f := range found {
-		out.reasons = append(out.reasons, fmt.Sprintf("guarded file %s: %s: %s", f.File, f.Kind, f.Line))
-		out.files = append(out.files, f.File)
-		out.ownerOnly = out.ownerOnly || definite(f, patches)
-	}
-	if len(out.reasons) > 0 {
-		out.reasons = append(out.reasons, GuardNeedsGo)
-	}
-	return out, nil
+	return guardHold(changed, gone, found, patches), nil
 }
 
 // ownerFindings turns the green res into one RED with CauseOwner that names both the owner paths and the guard
