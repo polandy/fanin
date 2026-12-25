@@ -256,8 +256,11 @@ learn and webhook tasks are widened as before.
   names); the push guard and `fanin_push` hand the note on. An unreadable diff stays an error (SC-57).
 - Status: `scope.PostFor` posts success with the number of files outside (`scope.DescriptionAdvised`); `scope.AreaOf` reads
   them, and a list that cannot be read is an error (SC-58).
+- Shared paths: a loosened `scope_shared_paths` file outside the list is one more file outside, so it passes; one that is also
+  in `quality.guard_paths` or an owner path is held at the gate as ever.
 - No question: `fanin_ask` opens none for `widen_paths`; a `blocked` report on files outside gets `nudge-scope-hint`, at most
-  `sched.ScopeHintNudges` (3) per task, then the usual way of a `blocked` report. `sched.asHint` reads the current mode
+  `sched.ScopeHintNudges` (3) per task, then the usual way of a `blocked` report; one with reason `needs_secret` takes that way
+  at once. `sched.asHint` reads the current mode
   before each widening, replacement and question, also after a read off the loop (SC-59, SC-60).
 - Mode change: the first step after a start or a reload closes the open scope questions of tasks whose list became a hint
   (`owner.SupersedeScopeTx`, answer `model.ScopeHinted` by fanin). A question that also has an owner-only class stays open. A
@@ -756,7 +759,7 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   head is gated (PH-12). Unreadable commits are `hygiene.ErrCommits`, handled like any hygiene failure.
 - **Leftovers (SC-63).** In a project with `scope_mode: advise`, `hygiene.Tidy` names PR files in a folder `.shots`, `shots`,
   `.screenshots`, `.logs`, `.idea`, `.vs` or `__MACOSX`, and files named `.DS_Store`, `Thumbs.db`, `desktop.ini`, `*~`, `*.swp`,
-  `*.swo`, `*.orig` or `*.rej`, unless the base branch has that very file. They go into `Violations` like a broken project rule. A file
+  `*.swo`, `*.orig` or `*.rej` outside a `testdata` folder, unless the base branch has that very file. They go into `Violations` like a broken project rule. A file
   list or base file that cannot be read is `hygiene.ErrFiles`, never "no leftover".
 - **Numbers (PH-18, PH-19).** `hygiene.Tidy.NumberCheck` (on in `cmd/fanind`) reads `origin/<branch>` against
   `origin/<base>` in the same worktree after the catch-up. (a) `hygiene.BodyNumbers`: on a PR body line that says

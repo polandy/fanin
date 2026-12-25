@@ -496,7 +496,9 @@ and answer 410.
   counts as a refusal (SC-44), and so does a task whose PR is on another branch than its worktree's (SC-51, SC-53).
   A task that did anything but report nothing or one `done_pr` (a `blocked` or second report, a run that timed out or was replaced) holds all its globs cover until it ends (SC-54).
   A file in `scope_shared_paths` is never widened into: a tightening of it is in scope without an entry, a loosening
-  stays red and comes to you as a scope question (SC-34, SC-35).
+  stays red and comes to you as a scope question (SC-34, SC-35). With `scope_mode: advise` a loosening passes like any
+  other file outside, unless the task is a learn or webhook task; to hold it for your go, list the file in
+  `quality.guard_paths` too.
   A worker's own scope question that recommends `Widen allowed_paths` is answered by fanind too when no path is
   protected (a guard path, a CI or workflow file, a verify script, lint or scope config, a secret-like file;
   directories and globs are fine otherwise); a protected path keeps the question for you and its text names the
@@ -1471,7 +1473,9 @@ passed once is not verified again. For a task with `allowed_paths` the same hook
 branch's diff against `origin/<base>` and deny the push, naming every path outside the scope (a rename or deletion
 counts by its old and its new path); the worker reverts the path or reports `blocked` with reason `needs_decision` and
 the paths in `widen_paths`. fanind widens exact plain files itself and nudges the worker to push again; otherwise you
-get the scope question or widen with `fanin task scope --add`, which takes effect without a restart.
+get the scope question or widen with `fanin task scope --add`, which takes effect without a restart. In a project with
+`scope_mode: advise` the hook and `fanin_verify` do not deny the push for such a path: they name it once and go on, and no
+scope question is asked. Only learn tasks and tasks from a webhook are still refused there.
 
 `fanin_verify` (not the push hook or `fanin_push`) also checks the test-first order of the branch before its first
 step, in a project on a GitHub forge: while no commit of the branch is pushed, a first source change with no earlier

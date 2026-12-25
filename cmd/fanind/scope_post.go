@@ -59,8 +59,12 @@ func (f *forges) scopeFacts(ctx context.Context, p config.Project, task model.Ta
 // forge; a task with a fence gets nothing and an unreadable file list is an error (SCENARIOS SC-62).
 func (f *forges) outsideScope(ctx context.Context, st *store.Store, p config.Project, id model.TaskID, files scope.Files,
 	repo string, pr int) (review.OutsideScope, error) {
-	if st == nil || p.ScopeMode != config.ScopeAdvise {
+	if p.ScopeMode != config.ScopeAdvise {
 		return review.OutsideScope{}, nil
+	}
+	if st == nil {
+		return review.OutsideScope{}, fmt.Errorf("fanind: no store to read task %s for the review of PR #%d; pass the "+
+			"daemon's store to the reviewer", id, pr)
 	}
 	task, err := st.Task(ctx, id)
 	if err != nil {

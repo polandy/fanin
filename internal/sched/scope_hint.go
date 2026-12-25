@@ -46,13 +46,13 @@ func (s *Scheduler) asHint(ctx context.Context, run model.Run, w widening) (bool
 }
 
 // goOnHinted sends a blocked run back to work on files outside its hint; a run that keeps reporting them is handled as
-// any other blocked report (SCENARIOS SC-59).
+// any other blocked report, and so is a missing secret at once (SCENARIOS SC-59).
 func (s *Scheduler) goOnHinted(ctx context.Context, p config.Project, run model.Run, files []string) error {
 	n, err := s.nudgesOf(ctx, run.TaskID, prompt.NudgeScopeHint)
 	if err != nil {
 		return err
 	}
-	if n >= ScopeHintNudges && run.Result != nil {
+	if run.Result != nil && (n >= ScopeHintNudges || run.Result.Reason == model.ReasonNeedsSecret) {
 		return s.blockAnalysis(ctx, p, run, blockedCause(run.Result.Reason), run.Result.Text)
 	}
 	return s.nudgeOn(ctx, p, run, prompt.NudgeScopeHint, hintFiles(files))

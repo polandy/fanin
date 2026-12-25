@@ -33,6 +33,9 @@ var (
 	leftoverNames = []string{".DS_Store", "Thumbs.db", "desktop.ini", "*~", "*.swp", "*.swo", "*.orig", "*.rej"}
 )
 
+// fixtureDir is Go's folder of test fixtures, where a leftover name is used on purpose.
+const fixtureDir = "testdata"
+
 // leftover reports whether file looks checked in by accident: a screenshot or log folder, or an editor or OS leftover
 // (SCENARIOS SC-63).
 func leftover(file string) bool {
@@ -41,6 +44,9 @@ func leftover(file string) bool {
 		if slices.Contains(artefactDirs, d) || slices.Contains(toolDirs, d) {
 			return true
 		}
+	}
+	if slices.Contains(segs[:len(segs)-1], fixtureDir) {
+		return false
 	}
 	name := segs[len(segs)-1]
 	return slices.ContainsFunc(leftoverNames, func(p string) bool {

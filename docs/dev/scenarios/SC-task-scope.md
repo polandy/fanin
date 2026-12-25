@@ -535,15 +535,17 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Then: `fanin/scope` is success and its description counts the files; the gate goes on, nothing is widened and no question
   is asked. An unreadable file list posts nothing and goes to the owner as an error. Under `enforce` the files are widened
   or asked about as in SC-4 and SC-5.
-- Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/scope/area_test.go`. Mark: NEW.
+- Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/scope/area_test.go`,
+  `cmd/fanind/scope_hint_wiring_test.go`. Mark: NEW.
 
 **SC-59**
 - Given: SC-57's project, and a worker that asks a scope question or reports `blocked` for files outside `allowed_paths`.
 - Then: `fanin_ask` answers at once that the list is a hint and opens no question; one with an owner-only class is asked
   without the paths. The `blocked` run goes back to work with `nudge-scope-hint`; after 3 of them the report is handled as any
-  other `blocked` one. A scope question that still gets in is closed as superseded. The worker prompt says that the list is a
+  other `blocked` one, and one with reason `needs_secret` is so at once. A scope question that still gets in is closed as superseded. The worker prompt says that the list is a
   hint.
-- Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/ask/hint_test.go`. Mark: NEW.
+- Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/ask/hint_test.go`,
+  `cmd/fanind/scope_hint_wiring_test.go`. Mark: NEW.
 
 **SC-60**
 - Given: an open scope question, and `fanin config reload` (or a restart) that sets `scope_mode: advise`.
@@ -567,14 +569,15 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   worker; a file is a blocker only when it clearly has nothing to do with the task, else at most a note. An unreadable file
   list is an error and no review runs. Under `enforce` the prompt is unchanged.
 - Source: owner task fanin-1744. Test: `internal/review/outside_test.go`, `internal/review/outside_prompt_test.go`,
-  `cmd/fanind/scope_outside_test.go`. Mark: NEW.
+  `cmd/fanind/scope_outside_test.go`, `cmd/fanind/scope_hint_wiring_test.go`. Mark: NEW.
 
 **SC-63**
 - Given: SC-57's project and a PR that adds a file in a screenshot or log folder (`.shots/`, `shots/`, `.screenshots/`,
   `.logs/`) or an editor, merge or OS leftover (`.idea/`, `.DS_Store`, `*.swp`, `*.orig`, ...).
 - Then: PR hygiene names the files and sends the worker back like a broken PR rule (PH-10, PH-12). A file the base branch
-  tracks is no leftover. An unreadable file list or base file is an error.
-- Source: owner task fanin-1744. Test: `internal/hygiene/leftover_test.go`, `internal/sched/scope_hint_test.go`. Mark: NEW.
+  tracks is no leftover, nor is an `*.orig` or the like in a `testdata` folder. An unreadable file list or base file is an error.
+- Source: owner task fanin-1744. Test: `internal/hygiene/leftover_test.go`, `internal/sched/scope_hint_test.go`,
+  `cmd/fanind/scope_hint_wiring_test.go`. Mark: NEW.
 
 **SC-64**
 - Given: SC-57's project and a PR that changes an owner path (QL-16) or loosens a `quality.guard_paths` file (QL-6).
