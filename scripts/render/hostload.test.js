@@ -78,6 +78,7 @@ test('UI-41 the Projects view prints top and nothing for normal', () => {
   assert.strictEqual(L.rankText({}), '');
 });
 
+// see SCENARIOS UI-42
 test('UI-42 the idle line links the first whole-word task ID of the sentence and changes no text', () => {
   const s = 'Host far: 3 of 4 places free. 4 stand behind t-1, which is running.';
   assert.deepStrictEqual(L.idleParts({ sentence: s, task: 't-1' }), ['Host far: 3 of 4 places free. 4 stand behind ', 't-1', ', which is running.']);

@@ -103,6 +103,7 @@ test('UI-41 the queue chip names the holding host; the project shows its rank', 
 const SENTENCE = 'Host A: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind q1 in other, which is running.';
 const idle = (sentence = SENTENCE) => ({ since: H.at(-900), free: 3, waiting: 5, kind: 'predecessor', task: 'q1', project: 'other', sentence });
 
+// see SCENARIOS UI-42
 test('UI-42 an idle host shows the sentence with the task link; a host without idle shows neither', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -116,6 +117,7 @@ test('UI-42 an idle host shows the sentence with the task link; a host without i
   });
 });
 
+// see SCENARIOS UI-43
 test('UI-43 a host_idle event changes and removes the line without a reload', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -134,6 +136,7 @@ test('UI-43 a host_idle event changes and removes the line without a reload', as
   });
 });
 
+// see SCENARIOS UI-44
 test('UI-44 a 200 character sentence wraps at every width in both schemes; the link is 44 px high', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
