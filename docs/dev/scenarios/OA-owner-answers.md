@@ -60,7 +60,8 @@ These scenarios cover how owner answers reach workers and what the owner session
 - An answer that names a closed question (answered in the pane, superseded by a newer dialog), a question that
   is no longer open, an unknown question, or a revision the task has moved on from is refused
   with 409 `stale` and a message that says to read the question again. Nothing is delivered or recorded; the UI
-  refreshes its inbox. An answer that names no question takes the task's only open question; with several it is refused (OA-53).
+  refreshes its inbox. An answer that names no question takes the task's only open question; with several it is refused
+  (OA-53), and a number for a question that a timeout replaced is too (WD-40).
 - Source: watcher (an answer typed in the pane while the owner answered the old question). Test: —. Mark: CHANGES.
 
 **OA-10**
@@ -483,7 +484,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   refused with 409 `conflict`; the error lists each open question's ID, kind and options and names `--question`.
   Nothing is delivered or recorded and both questions stay open. With `--question ID` only that question is
   delivered and closed; the other stays open and the task stays `needs_owner` until none is left. No answer closes
-  another open question as a side effect. With exactly one open question the answer needs no ID, as before.
+  another open question as a side effect. With exactly one open question the answer needs no ID, as before,
+  unless a timeout replaced it (WD-40).
 - Source: owner, a Deny for a permission prompt landed as "Changes needed" on a mockup approval. Test:
   `internal/owner/answer_multi_test.go` (`TestOA53...`), `internal/api/owner_routes_test.go`. Mark: CHANGES.
 
