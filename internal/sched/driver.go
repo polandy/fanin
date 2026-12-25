@@ -150,7 +150,7 @@ func (s *Reconciler) driverInputOf(t model.Task, pr progress, asked bool) driver
 	_, held := s.host.heldMerges()[t.ID]
 	in := driverInput{state: t.State, asked: asked, mergeHeld: held, ready: s.host.hasVerdictHead(t.ID),
 		leased: pr.leased[t.ID] || picking || s.host.busyTurns()[t.ID] != turnIdle || s.prReading[t.ID] || s.saving[t.ID] ||
-			s.host.catchingUpOn(t.ID) || s.host.headStepping(t.ID),
+			s.host.catchingUpOn(t.ID) || s.host.headStepping(t.ID) || s.host.logAwaited(t.ID),
 		afterOpen: slices.ContainsFunc(t.After, func(id model.TaskID) bool { return pr.open[id] })}
 	if len(runs) > 0 && !runs[len(runs)-1].State.Terminal() {
 		in.run = runs[len(runs)-1]

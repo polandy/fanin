@@ -62,6 +62,7 @@ type Scheduler struct {
 	// stuckReads: MG-16 reads the gate.
 	stuckReads   map[model.TaskID]bool
 	heads        headState
+	logs         ciLogs                  // the failed CI logs read for each task's newest verdict (GH-114)
 	scopeChecked map[model.TaskID]bool   // tasks whose token scope was checked at gate start (MG-28)
 	scopeOwed    map[model.TaskID]bool   // widened scopes a rate limit kept from being posted (GH-106)
 	retries      retryState              // pre-go and merge retries and their backoffs (MG-22, RP-27)
