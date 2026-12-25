@@ -115,7 +115,7 @@ func TestLD22OneEventWhenTheLoadLasts(t *testing.T) {
 		t.Errorf("words = %q, want the time the load lasted", v.Words())
 	}
 	evs := r.events()
-	if d := evs[len(evs)-1].Detail; !strings.Contains(d, "room -> full") || !strings.Contains(d, " for 1.5 min,") {
+	if d := evs[len(evs)-1].Detail; !strings.Contains(d, "room -> full") || !strings.Contains(d, " for 2 min,") {
 		t.Errorf("detail = %q, want the change with the time the load lasted", d)
 	}
 }

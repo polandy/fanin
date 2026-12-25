@@ -145,7 +145,7 @@ func TestLD2EnforceHoldsAStartWhileTheHostIsFull(t *testing.T) {
 	if runs, picks := len(h.runs("a1")), h.pk.calls(); runs != 0 || picks != 0 {
 		t.Errorf("a1 has %d runs and %d picks, want none while the host is full", runs, picks)
 	}
-	want := []string{"host local is full (load 1.2 per core for 1.5 min, limit 1.0)"}
+	want := []string{"host local is full (load 1.2 per core for 2 min, limit 1.0)"}
 	if diff := gocmp.Diff(want, h.waitsOf("a1", model.WaitHostFull)); diff != "" {
 		t.Errorf("waits (-want +got):\n%s", diff)
 	}

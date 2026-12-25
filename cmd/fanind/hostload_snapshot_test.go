@@ -24,7 +24,7 @@ func TestUI38SnapshotOfAFullHost(t *testing.T) {
 	if !ok {
 		t.Fatal("Snapshot ok = false, want a block in observe mode")
 	}
-	if got.State != string(model.HostLoadFull) || got.Mode != string(config.PlacementObserve) || got.Measure != string(model.HostMeasureLoad) || got.Sentence != "Full: load 3.1 per core for 1.5 min, limit 1.0" {
+	if got.State != string(model.HostLoadFull) || got.Mode != string(config.PlacementObserve) || got.Measure != string(model.HostMeasureLoad) || got.Sentence != "Full: load 3.1 per core for 2 min, limit 1.0" {
 		t.Errorf("verdict = %q %q %q %q", got.State, got.Mode, got.Measure, got.Sentence)
 	}
 	if d := cmp.Diff([]string{"t1", "t2"}, got.HeldTasks); d != "" {

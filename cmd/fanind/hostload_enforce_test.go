@@ -76,7 +76,7 @@ func TestLD2EnforceNamesNoHost(t *testing.T) {
 	r.fill()
 	at := r.placeIn(loadRemote, "t1", hostload.ClassOrdinary)
 	why := at.Candidates[0].Reason
-	if at.Host != "" || at.WouldHold || why.Kind != sched.PlaceFull || why.Text != "host host-a is full (load 1.2 per core for 1.5 min, limit 1.0)" {
+	if at.Host != "" || at.WouldHold || why.Kind != sched.PlaceFull || why.Text != "host host-a is full (load 1.2 per core for 2 min, limit 1.0)" {
 		t.Errorf("answer = %+v, want no host, full by its load", at)
 	}
 	r.k.step(t.Context())
@@ -168,7 +168,7 @@ func TestLD8OneNoteForAHostThatStaysFull(t *testing.T) {
 		t.Fatalf("notes = %+v, want exactly one", notes)
 	}
 	text := notes[0].Text
-	for _, want := range []string{"host host-a", "load 1.2 per core for 31.5 min, limit 1.0", "30 min", "2 tasks", "t1, t2"} {
+	for _, want := range []string{"host host-a", "load 1.2 per core for 32 min, limit 1.0", "30 min", "2 tasks", "t1, t2"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("note %q lacks %q", text, want)
 		}

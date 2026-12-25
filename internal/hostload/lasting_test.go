@@ -61,7 +61,7 @@ func TestLD22TheVerdictNamesHowLongTheLoadLasted(t *testing.T) {
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("verdict after four readings (-want +got):\n%s", d)
 	}
-	if w, g := "load 1.4 per core for 1.5 min, limit 1.0", got.Words(); g != w {
+	if w, g := "load 1.4 per core for 2 min, limit 1.0", got.Words(); g != w {
 		t.Errorf("words = %q, want %q", g, w)
 	}
 	h.readLoads(1.3125)
@@ -145,5 +145,30 @@ func TestLD23TheChargeOnTheNewestReadingHoldsAStart(t *testing.T) {
 	h.readLoads(0.9)
 	if a := h.start(ClassOrdinary); a.Start || a.Verdict.For != time.Duration(0) {
 		t.Errorf("answer at 0.9 per core = %+v, want held without a time: one more start charges it to 1.025", a)
+	}
+}
+
+// TestLD22TheTimeFollowsTheOneTimeFormat: see SCENARIOS LD-22.
+func TestLD22TheTimeFollowsTheOneTimeFormat(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		For  time.Duration
+		want string
+	}{
+		{"none", 0, ""},
+		{"under a minute", 20 * time.Second, " for 1 min"},
+		{"four readings", 90 * time.Second, " for 2 min"},
+		{"minutes", 31*time.Minute + 30*time.Second, " for 32 min"},
+		{"an hour", time.Hour, " for 1 h"},
+		{"hours and minutes", 90 * time.Minute, " for 1 h 30 min"},
+		{"under two days", 47 * time.Hour, " for 47 h"},
+		{"days", 48 * time.Hour, " for 2 d"},
+		{"days and hours", 75 * time.Hour, " for 3 d 3 h"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := (Verdict{For: tc.For}).Lasted(); got != tc.want {
+				t.Errorf("Lasted() for %v = %q, want %q", tc.For, got, tc.want)
+			}
+		})
 	}
 }
