@@ -189,13 +189,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		return false, err
 	}
 	if cont.ok {
-		if lead, ok, err := s.host.runaway(ctx, task.ID); err != nil || ok {
-			if err != nil {
-				return false, err
-			}
-			return false, s.host.parkRunaway(ctx, p, cont.last, lead)
-		}
-		return s.spawnRun(ctx, p, task, slot, cont.last.Hint, "", cont.last.Branch, cont.handover)
+		return s.beginFresh(ctx, p, task, slot, cont)
 	}
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
@@ -229,6 +223,19 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		})
 	})
 	return true, nil
+}
+
+// beginFresh spawns the fresh run of a task that continues its last run, or parks a runaway one.
+func (s *Admission) beginFresh(ctx context.Context, p config.Project, task model.Task, slot int,
+	cont continued) (bool, error) {
+	lead, ok, err := s.host.runaway(ctx, task.ID)
+	if err != nil {
+		return false, err
+	}
+	if ok {
+		return false, s.host.parkRunaway(ctx, p, cont.last, lead)
+	}
+	return s.spawnRun(ctx, p, task, slot, cont.last.Hint, "", cont.last.Branch, cont.handover)
 }
 
 // PickedWaitsLog is logged when a picked task stays queued for a branch or for the work of a task it replaces
