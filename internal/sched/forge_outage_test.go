@@ -12,8 +12,10 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
+	"github.com/polandy/fanin/internal/verify"
 )
 
 var (
@@ -156,20 +158,128 @@ func TestForgeOutageGH112(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-112_a_counted_failure_ends_the_outage", func(t *testing.T) {
-		r := newSiteRig(t, model.TaskGating, model.RunReported, model.Result{Kind: model.ResultDonePR, PR: heldPR})
-		r.p.Gate.NetworkOutage = config.Duration(2 * time.Hour)
-		for _, cause := range []error{errOutage, review.ErrUnreadable} {
-			if err := r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", cause); err != nil {
+	t.Run("GH-112_a_successful_catch_up_that_starts_nothing_ends_the_outage", func(t *testing.T) {
+		r, _ := reviewRig(t, agentOutageConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		// The first Tidy call is the one before the gate, the second the failing catch-up; the later ones conflict.
+		hy := &fakeHygiene{reps: []hygiene.Report{{}}, errs: []error{errOutage}, rep: hygiene.Report{Conflict: true}}
+		r.hygiene = hy
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { return strings.Contains(r.logs.String(), ForgeOutageRetry) })
+		r.noBackground()
+		r.advance(gate.RetryInterval)
+		r.until(func() bool { return strings.Contains(r.logs.String(), ReviewCatchUpConflict) })
+		r.noBackground()
+		hy.mu.Lock()
+		hy.errs = []error{errOutage}
+		hy.mu.Unlock()
+		r.advance(3 * time.Hour)
+		r.until(func() bool {
+			return strings.Count(r.logs.String(), ForgeOutageRetry) == 2 || r.task("a1").State == model.TaskNeedsOwner
+		})
+		r.noBackground()
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task state = %s, want %s: the old outage is over", got, model.TaskGating)
+		}
+		if got := r.timers("a1")[gate.TimerRetry].Sub(r.clk.Now()); got != gate.RetryInterval {
+			t.Errorf("wait = %s, want %s: a new outage starts its backoff again", got, gate.RetryInterval)
+		}
+	})
+
+	t.Run("GH-112_a_successful_catch_up_keeps_the_outage_of_the_review_behind_it", func(t *testing.T) {
+		r := failingSteps[0].rig(t, []error{errOutage, errOutage, errOutage})
+		r.hygiene = &fakeHygiene{}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		var waits []time.Duration
+		for i := 1; i <= 3; i++ {
+			waits = append(waits, r.nextOutageWait(i))
+		}
+		r.until(r.taskIn("a1", model.TaskDone))
+		if want := []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute}; !slices.Equal(waits, want) {
+			t.Errorf("waits = %v, want %v", waits, want)
+		}
+	})
+
+	for _, step := range failingSteps[:2] {
+		t.Run("GH-112_a_run_without_error_ends_the_outage/"+step.name, func(t *testing.T) {
+			var r failingStep
+			if step.name == stepReview {
+				m, rv := reviewRig(t, agentOutageConfig(), noReviewPR(headFirst))
+				rv.errs, rv.posts = []error{errOutage}, []forge.PR{{}, reviewRedPR()}
+				rv.posts[1].HeadSHA = headFirst
+				r = failingStep{mergeRig: m, fails: func() int { return 0 }}
+			} else {
+				m, v, _ := verifyRigWith(t, agentOutageConfig(), noVerifyPR(headFirst))
+				v.errs = []error{errOutage}
+				v.posts = []forge.PR{{}, withVerify(noVerifyPR(headFirst), forge.CheckFailure)}
+				r = failingStep{mergeRig: m, fails: func() int { return 0 }}
+			}
+			r.start()
+			run := r.startPR("a1", "")
+			r.report(run, donePR)
+			r.nextOutageWait(1)
+			posted := ReviewPosted
+			if step.name == stepVerify {
+				posted = VerifyPosted
+			}
+			r.until(func() bool { return strings.Contains(r.logs.String(), posted) })
+			var down bool
+			r.onLoop(func(context.Context) { _, down = r.s.agentDown["a1"] })
+			if down {
+				t.Error("the outage is still open after a run without error")
+			}
+		})
+	}
+
+	// Each case answers a network failure, then breaks the row, then meets a network failure hours later.
+	between := map[string]func(*siteRig) error{
+		"a_counted_failure": func(r *siteRig) error {
+			return r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", review.ErrUnreadable)
+		},
+		"a_review_of_an_unsettled_head": func(r *siteRig) error {
+			return r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", review.ErrNotSettled)
+		},
+		"a_rate_limited_verify": func(r *siteRig) error {
+			return r.s.verifyFailed(t.Context(), r.p, r.run, heldPR, "h1", limited(resetIn))
+		},
+		"a_busy_verify": func(r *siteRig) error {
+			return r.s.verifyFailed(t.Context(), r.p, r.run, heldPR, "h1", verify.ErrRunBusy)
+		},
+	}
+	for name, breaks := range between {
+		t.Run("GH-112_another_outcome_ends_the_outage/"+name, func(t *testing.T) {
+			r := newSiteRig(t, model.TaskGating, model.RunReported, model.Result{Kind: model.ResultDonePR, PR: heldPR})
+			r.p.Gate.NetworkOutage = config.Duration(2 * time.Hour)
+			if err := r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", errOutage); err != nil {
 				t.Fatal(err)
 			}
-		}
-		r.h.clk.Advance(3 * time.Hour)
-		if err := r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", errOutage); err != nil {
-			t.Fatal(err)
+			if err := breaks(r); err != nil {
+				t.Fatal(err)
+			}
+			r.h.clk.Advance(3 * time.Hour)
+			if err := r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", errOutage); err != nil {
+				t.Fatal(err)
+			}
+			if got := r.h.task(deferredTask).State; got != model.TaskGating {
+				t.Errorf("task state = %s, want %s: the old outage is over", got, model.TaskGating)
+			}
+		})
+	}
+
+	t.Run("GH-112_a_new_head_starts_a_new_outage", func(t *testing.T) {
+		r := newSiteRig(t, model.TaskGating, model.RunReported, model.Result{Kind: model.ResultDonePR, PR: heldPR})
+		r.p.Gate.NetworkOutage = config.Duration(2 * time.Hour)
+		for _, head := range []string{"h1", "h2"} {
+			if err := r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, head, errOutage); err != nil {
+				t.Fatal(err)
+			}
+			r.h.clk.Advance(3 * time.Hour)
 		}
 		if got := r.h.task(deferredTask).State; got != model.TaskGating {
-			t.Errorf("task state = %s, want %s: the old outage is over", got, model.TaskGating)
+			t.Errorf("task state = %s, want %s: the outage of the old head is over", got, model.TaskGating)
 		}
 	})
 
