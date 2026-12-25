@@ -171,6 +171,8 @@ type gateHost interface {
 	treeFor(ctx context.Context, p config.Project, task model.Task, hint string) (worktree.Tree, bool, error)
 	triageRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
 		why string) (handled bool, note string, err error)
+	gatedText(id model.TaskID) string
+	unmovedReport(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR) (handled bool, err error)
 	verdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
 	verifyHint(p config.Project, id model.TaskID, res gate.Result, why string) string
 	writeReviewResult(ctx context.Context, p config.Project, path string, run model.Run, pr int, out ReviewOutcome)

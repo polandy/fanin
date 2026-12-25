@@ -25,17 +25,25 @@ const HeadDetail = "PR head moved"
 // that is starting.
 type headState struct {
 	gated, moving, sentBack, newer map[model.TaskID]string
-	polls, again, owed             map[model.TaskID]bool
-	steps                          map[model.TaskID]int
-	begun                          map[model.RunID]string
+	// text is the fingerprint of the PR title and body the last gate step read (SCENARIOS GH-111).
+	text               map[model.TaskID]string
+	polls, again, owed map[model.TaskID]bool
+	steps              map[model.TaskID]int
+	begun              map[model.RunID]string
 	// forge is the hold on forge calls after a rate limit, by forge account name (GH-95).
 	forge map[string]rateHold
 }
 
 func newHeadState() headState {
-	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{},
+	return headState{gated: map[model.TaskID]string{}, text: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{},
 		again: map[model.TaskID]bool{}, owed: map[model.TaskID]bool{}, sentBack: map[model.TaskID]string{},
 		newer: map[model.TaskID]string{}, steps: map[model.TaskID]int{}, begun: map[model.RunID]string{}}
+}
+
+// forget drops the gated head and PR text of an ended task.
+func (h headState) forget(id model.TaskID) {
+	delete(h.gated, id)
+	delete(h.text, id)
 }
 
 // headAt is the detail of a gate_started event: the PR and the head the turn starts on.
@@ -155,12 +163,9 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 	})
 }
 
-// headSeen starts a gate turn on head when it is not the task's gated head (SCENARIOS GH-39, GH-40), else it looks only
-// for a conflict of a PR that waits for the go (SCENARIOS CF-7): a running
-// task goes the done_pr way, a gating task gates again once no gate turn or merge is in flight. A working run stays at
-// work on a head it did not push and is told once, and what it pushes on that gate goes the running way (SCENARIOS
-// GH-105); a turn that ended without a gate starts again
-// (SCENARIOS GH-104).
+// headSeen starts a gate turn on head when it is not the task's gated head (SCENARIOS GH-39, GH-40, GH-104), else it
+// looks only for a conflict of a PR that waits for the go (CF-7). A running task goes the done_pr way, a gating one gates
+// again once no gate turn or merge is in flight. A working run is told once of a head it did not push (GH-105).
 func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.TaskID, pr int, head forge.PR) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {

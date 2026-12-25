@@ -40,6 +40,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `shape_pr.go` | Ends or gates a running PR task by its reported result | `shape_pr_test.go` |
 | `shape_pr_read.go` | Hands the gate the head already read and counts nudges | `loopfacts_test.go` |
 | `shape_pr_red.go` | Answers a red gate with a review, fix, conflict or verify nudge | - |
+| `unmoved_head.go` | Answers a `done_pr` on a head that is still red, then asks the owner | `unmoved_head_test.go` |
 
 ## Timers
 

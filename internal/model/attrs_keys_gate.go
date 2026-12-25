@@ -16,6 +16,8 @@ const (
 	AttrBaseConflict = "base_conflict"
 	// AttrReviewer is the review context that passed a gate_verdict.
 	AttrReviewer = "reviewer"
+	// AttrDescription is the fingerprint of the PR title and body a red CI gate_verdict was read with (SCENARIOS GH-111).
+	AttrDescription = "description"
 	// AttrRunFrom is the state a run_state event moves its run from.
 	AttrRunFrom = "from_state"
 )

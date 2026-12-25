@@ -154,19 +154,14 @@ func (s *GateControl) descriptionChanged(ctx context.Context, p config.Project, 
 	if s.d.PRs == nil {
 		return false
 	}
-	seen, ok := s.host.descReviews()[run.TaskID]
-	if !ok {
-		stored, err := s.d.Store.DescriptionSeen(ctx, p.Name, pr)
-		if err != nil {
-			s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: reviewed description unreadable; not reviewing again",
-				"pr", pr, "err", err)
-			return false
-		}
-		if stored == "" {
-			return false
-		}
-		seen = stored
-		s.host.descReviews()[run.TaskID] = stored
+	seen, err := s.descriptionSeen(ctx, p, run, pr)
+	if err != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: reviewed description unreadable; not reviewing again",
+			"pr", pr, "err", err)
+		return false
+	}
+	if seen == "" {
+		return false
 	}
 	live, err := s.d.PRs.PRView(ctx, p, pr)
 	if err != nil {
@@ -175,6 +170,21 @@ func (s *GateControl) descriptionChanged(ctx context.Context, p config.Project, 
 		return false
 	}
 	return review.Fingerprint(live) != seen
+}
+
+// descriptionSeen is the fingerprint of the PR text the last not-ready review saw, "" when none is stored.
+func (s *GateControl) descriptionSeen(ctx context.Context, p config.Project, run model.Run, pr int) (string, error) {
+	if seen, ok := s.host.descReviews()[run.TaskID]; ok {
+		return seen, nil
+	}
+	stored, err := s.d.Store.DescriptionSeen(ctx, p.Name, pr)
+	if err != nil {
+		return "", fmt.Errorf("sched: read the reviewed description of %s#%d: %w", p.Name, pr, err)
+	}
+	if stored != "" {
+		s.host.descReviews()[run.TaskID] = stored
+	}
+	return stored, nil
 }
 
 // descriptionSuffix is the nudge tail for a review that blocks only on the PR description, else empty; it reads the

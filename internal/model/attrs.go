@@ -169,7 +169,7 @@ const (
 
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue, NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort, NudgeKindHeadMoved}
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort, NudgeKindHeadMoved, NudgeKindNoPush}
 
 // MergeRetryReason says why a merge step started again (SCENARIOS MG-22, RP-27).
 type MergeRetryReason string
@@ -304,7 +304,7 @@ var (
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
-		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrBaseConflict: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrRedCause: valueSet(AllRedCauses)},
+		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrBaseConflict: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrDescription: {}, AttrRedCause: valueSet(AllRedCauses)},
 	EventStackChanged: {AttrKind: valueSet(AllStackSteps), AttrHead: {}, AttrNote: {}}, EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}, AttrInheritedFrom: {}},
 	EventHoldSet: holdSpec, EventHoldLifted: holdSpec,
 	EventProgress: {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {values: []string{AttrTrue}},
@@ -317,7 +317,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventFixQueued: {AttrSource: valueSet(AllFixSources)}, EventFixBlocked: {AttrReason: valueSet(AllFixBlockReasons)},
 	EventSchedInvariantViolated: {AttrKind: valueSet(AllInvariantKinds)}, EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
 	EventMerged: {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventGoCarried: {AttrFrom: {}, AttrHead: {}}, EventGoEnded: {AttrFrom: {}, AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
-	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
+	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}, AttrHead: {}},
 	EventRunState: {AttrHead: {}, AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},
 	EventTaskState: {AttrStopCause: valueSet(AllStopCauses), AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}, AttrCause: {},

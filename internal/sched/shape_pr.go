@@ -190,6 +190,9 @@ func (s *GateControl) headRead(ctx context.Context, p config.Project, run model.
 		return err
 	}
 	run.Branch = head.HeadBranch
+	if handled, err := s.host.unmovedReport(ctx, p, run, pr, head); handled || err != nil {
+		return err
+	}
 	if s.d.Hygiene != nil && s.d.Gates != nil {
 		return s.host.hygieneHead(ctx, p, run, task, pr, head)
 	}
@@ -275,6 +278,9 @@ func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run mo
 func (s *GateControl) gatedRed(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result, files []string, filesErr error) error {
 	v.Red = res.Failed
+	if res.Cause == gate.CauseCI {
+		v.Description = s.host.gatedText(run.TaskID)
+	}
 	res.RedKey = s.host.redKey(ctx, p, run, v.PR, res)
 	v.Cause = res.RedKey
 	repeated, parked, err := s.host.repeatRed(ctx, p, run, v.PR, res)
