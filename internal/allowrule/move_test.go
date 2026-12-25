@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,12 +19,13 @@ func newTree(t *testing.T) tree {
 	t.Helper()
 	root := t.TempDir()
 	tr := tree{wt: filepath.Join(root, "wt"), scratch: filepath.Join(root, "run"), out: filepath.Join(root, "out")}
-	for _, d := range []string{tr.wt + "/sub", tr.wt + "/scripts", tr.wt + "/.git", tr.scratch + "/x", tr.out} {
+	for _, d := range []string{tr.wt + "/sub", tr.wt + "/scripts", tr.wt + "/.git", tr.wt + "/nested/.git", tr.wt + "/other",
+		tr.scratch + "/x", tr.out} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{"a.txt", "b.txt", "sub/c.txt", "scripts/check-x"} {
+	for _, f := range []string{"a.txt", "b.txt", "sub/c.txt", "scripts/check-x", "other/d.txt"} {
 		if err := os.WriteFile(filepath.Join(tr.wt, f), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -35,7 +37,7 @@ func newTree(t *testing.T) tree {
 }
 
 func (tr tree) places() Places {
-	return Places{Cwd: tr.wt, Worktree: tr.wt, Scratch: tr.scratch, Guarded: []string{"scripts/check-*", "secrets/"}}
+	return Places{Cwd: tr.wt, Worktree: tr.wt, Scratch: tr.scratch, Guarded: []string{"scripts/check-*", "secrets/", "Makefile"}}
 }
 
 // TestMoves covers PM-12, PM-13 and PM-14: the literal rm and mv forms inside the task's directories are allowed,
@@ -57,6 +59,7 @@ func TestMoves(t *testing.T) {
 		{"PM-12_mv_n", "mv -n a.txt sub/a.txt", true},
 		{"PM-12_mv_f_to_scratch", "mv -f " + wt + "/a.txt " + sc + "/a.txt", true},
 		{"PM-12_mv_into_dir", "mv a.txt sub", true},
+		{"PM-12_mv_dir", "mv other " + sc + "/other", true},
 		{"PM-13_semicolon", "rm a.txt; rm b.txt", false},
 		{"PM-13_ampersand", "rm a.txt & rm b.txt", false},
 		{"PM-13_and", "rm a.txt && rm b.txt", false},
@@ -93,6 +96,12 @@ func TestMoves(t *testing.T) {
 		{"PM-13_git_dir", "rm -rf .git", false},
 		{"PM-13_below_git", "rm .git/config", false},
 		{"PM-13_mv_into_git", "mv a.txt .git/hooks", false},
+		{"PM-13_git_other_case", "rm -f .GIT", false},
+		{"PM-13_git_dir_other_case", "rm -rf .Git", false},
+		{"PM-13_dir_holding_git", "rm -r nested", false},
+		{"PM-13_mv_dir_holding_git", "mv nested other/nested", false},
+		{"PM-13_guarded_other_case", "rm -f makefile", false},
+		{"PM-13_guarded_dir_other_case", "rm -rf SECRETS", false},
 		{"PM-13_guarded_file", "rm scripts/check-x", false},
 		{"PM-13_dir_holding_guarded", "rm -r scripts", false},
 		{"PM-13_mv_onto_guarded", "mv a.txt scripts/check-y", false},
@@ -122,7 +131,7 @@ func TestMoves(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := Moves(t.Context(), bashTool, tc.cmd, tr.places(), LocalResolve); got != tc.want {
+			if got := Moves(t.Context(), bashTool, tc.cmd, tr.places(), Local); got != tc.want {
 				t.Errorf("Moves(%q) = %v, want %v", tc.cmd, got, tc.want)
 			}
 		})
@@ -134,34 +143,34 @@ func TestMovesPlaces(t *testing.T) {
 	tr := newTree(t)
 	ctx := t.Context()
 	t.Run("PM-12_only_the_bash_tool", func(t *testing.T) {
-		if Moves(ctx, "Write", "rm a.txt", tr.places(), LocalResolve) {
+		if Moves(ctx, "Write", "rm a.txt", tr.places(), Local) {
 			t.Error("a Write prompt was allowed as an rm form")
 		}
 	})
 	t.Run("PM-14_relative_path_without_a_cwd", func(t *testing.T) {
 		pl := tr.places()
 		pl.Cwd = ""
-		if Moves(ctx, bashTool, "rm a.txt", pl, LocalResolve) {
+		if Moves(ctx, bashTool, "rm a.txt", pl, Local) {
 			t.Error("a relative path without the hook's directory was allowed")
 		}
-		if !Moves(ctx, bashTool, "rm "+tr.wt+"/a.txt", pl, LocalResolve) {
+		if !Moves(ctx, bashTool, "rm "+tr.wt+"/a.txt", pl, Local) {
 			t.Error("an absolute path without the hook's directory was refused")
 		}
 	})
 	t.Run("PM-14_relative_cwd_is_refused", func(t *testing.T) {
 		pl := tr.places()
 		pl.Cwd = "wt"
-		if Moves(ctx, bashTool, "rm a.txt", pl, LocalResolve) {
+		if Moves(ctx, bashTool, "rm a.txt", pl, Local) {
 			t.Error("a relative hook directory was used")
 		}
 	})
 	t.Run("PM-14_no_worktree_leaves_the_scratch", func(t *testing.T) {
 		pl := tr.places()
 		pl.Worktree, pl.Cwd = "", tr.scratch
-		if Moves(ctx, bashTool, "rm "+tr.wt+"/a.txt", pl, LocalResolve) {
+		if Moves(ctx, bashTool, "rm "+tr.wt+"/a.txt", pl, Local) {
 			t.Error("a worktree path was allowed for a run without a worktree")
 		}
-		if !Moves(ctx, bashTool, "rm -r x", pl, LocalResolve) {
+		if !Moves(ctx, bashTool, "rm -r x", pl, Local) {
 			t.Error("a scratch path was refused")
 		}
 	})
@@ -172,26 +181,38 @@ func TestMovesPlaces(t *testing.T) {
 		}
 		pl := tr.places()
 		pl.Worktree, pl.Cwd = alias, alias
-		if !Moves(ctx, bashTool, "rm "+tr.wt+"/a.txt", pl, LocalResolve) {
+		if !Moves(ctx, bashTool, "rm "+tr.wt+"/a.txt", pl, Local) {
 			t.Error("the real path of a symlinked worktree was refused")
 		}
 	})
 	t.Run("PM-14_a_resolver_error_refuses", func(t *testing.T) {
 		fail := func(context.Context, []string) ([]string, error) { return nil, errors.New("host down") }
-		if Moves(ctx, bashTool, "rm a.txt", tr.places(), fail) {
+		if Moves(ctx, bashTool, "rm a.txt", tr.places(), Host{Resolve: fail}) {
 			t.Error("a failed resolution allowed the command")
 		}
 	})
 	t.Run("PM-14_a_short_answer_refuses", func(t *testing.T) {
 		short := func(context.Context, []string) ([]string, error) { return []string{tr.wt}, nil }
-		if Moves(ctx, bashTool, "rm a.txt", tr.places(), short) {
+		if Moves(ctx, bashTool, "rm a.txt", tr.places(), Host{Resolve: short}) {
 			t.Error("a resolver answer with too few paths allowed the command")
+		}
+	})
+	t.Run("PM-14_a_listing_error_refuses_a_tree", func(t *testing.T) {
+		fail := func(context.Context, string, int) ([]string, error) { return nil, errors.New("host down") }
+		if !Moves(ctx, bashTool, "rm -r other", tr.places(), Local) {
+			t.Fatal("rm -r other refused with a working listing")
+		}
+		if Moves(ctx, bashTool, "rm -r other", tr.places(), Host{Resolve: LocalResolve, List: fail}) {
+			t.Error("a failed listing allowed the command")
+		}
+		if Moves(ctx, bashTool, "rm -r other", tr.places(), Host{Resolve: LocalResolve}) {
+			t.Error("a host without a listing allowed a tree form")
 		}
 	})
 }
 
-// TestMovesAnyDepthGlob covers PM-13: a guarded glob of any depth refuses its own files and every tree form, not a
-// plain rm of another file.
+// TestMovesAnyDepthGlob covers PM-12 and PM-13: a guarded glob of any depth refuses its own files, in any case, and a
+// tree that holds one, not another file or a clean tree.
 func TestMovesAnyDepthGlob(t *testing.T) {
 	tr := newTree(t)
 	pl := tr.places()
@@ -202,19 +223,25 @@ func TestMovesAnyDepthGlob(t *testing.T) {
 	}{
 		{"PM-13_any_depth_other_file", "rm a.txt", true},
 		{"PM-13_any_depth_matching_file", "rm sub/c.txt", false},
-		{"PM-13_any_depth_rm_r", "rm -r sub", false},
-		{"PM-13_any_depth_mv", "mv a.txt sub/a.txt", false},
+		{"PM-13_any_depth_other_case", "rm sub/C.TXT", false},
+		{"PM-13_any_depth_rm_r_holding", "rm -r sub", false},
+		{"PM-13_any_depth_mv_dir_holding", "mv sub other/sub", false},
+		{"PM-13_any_depth_mv_onto", "mv a.txt other/c.txt", false},
+		{"PM-13_any_depth_mv_into_dir", "mv sub/c.txt other", false},
+		{"PM-12_any_depth_rm_r_clean_dir", "rm -r other", true},
+		{"PM-12_any_depth_mv_file", "mv a.txt sub/a.txt", true},
+		{"PM-12_any_depth_mv_clean_dir", "mv other sub/other", true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := Moves(t.Context(), bashTool, tc.cmd, pl, LocalResolve); got != tc.want {
+			if got := Moves(t.Context(), bashTool, tc.cmd, pl, Local); got != tc.want {
 				t.Errorf("Moves(%q) = %v, want %v", tc.cmd, got, tc.want)
 			}
 		})
 	}
 }
 
-// hostRunner answers HostResolve's script with out or err and records the call.
+// hostRunner answers the host scripts with out or err and records the call.
 type hostRunner struct {
 	out  string
 	err  error
@@ -230,32 +257,77 @@ func (h *hostRunner) Run(_ context.Context, c runtime.Cmd) (runtime.Result, erro
 func TestHostResolve(t *testing.T) {
 	pl := Places{Cwd: "/srv/wt", Worktree: "/srv/wt", Scratch: "/tmp/fanin-run-1/quill-1-run-1"}
 	t.Run("PM-14_host_answer_decides", func(t *testing.T) {
-		r := &hostRunner{out: "/srv/wt\n/tmp/fanin-run-1/quill-1-run-1\n/srv/wt\n"}
-		if !Moves(t.Context(), bashTool, "rm a.txt", pl, HostResolve(r)) {
+		r := &hostRunner{out: "/srv/wt\n/tmp/fanin-run-1/quill-1-run-1\n/srv/wt\n\n"}
+		if !Moves(t.Context(), bashTool, "rm a.txt", pl, OnHost(r)) {
 			t.Errorf("Moves = false, want true; argv %q", r.argv)
 		}
-		if len(r.argv) < 3 || r.argv[0] != "sh" || !strings.HasSuffix(strings.Join(r.argv, " "), " /srv/wt") {
+		if len(r.argv) < 3 || r.argv[0] != "sh" || !strings.HasSuffix(strings.Join(r.argv, " "), " /srv/wt /srv/wt/a.txt") {
 			t.Errorf("argv = %q, want a sh script with the paths", r.argv)
 		}
 	})
 	t.Run("PM-14_host_parent_outside_refuses", func(t *testing.T) {
-		r := &hostRunner{out: "/srv/wt\n/tmp/fanin-run-1/quill-1-run-1\n/srv/other\n"}
-		if Moves(t.Context(), bashTool, "rm a.txt", pl, HostResolve(r)) {
+		r := &hostRunner{out: "/srv/wt\n/tmp/fanin-run-1/quill-1-run-1\n/srv/other\n\n"}
+		if Moves(t.Context(), bashTool, "rm a.txt", pl, OnHost(r)) {
 			t.Error("a parent that resolves outside was allowed")
 		}
 	})
 	t.Run("PM-14_host_down_refuses", func(t *testing.T) {
 		r := &hostRunner{err: errors.New("ssh: connect refused")}
-		if Moves(t.Context(), bashTool, "rm a.txt", pl, HostResolve(r)) {
+		if Moves(t.Context(), bashTool, "rm a.txt", pl, OnHost(r)) {
 			t.Error("an unreachable host allowed the command")
 		}
 	})
 	t.Run("PM-14_host_short_answer_refuses", func(t *testing.T) {
 		r := &hostRunner{out: "/srv/wt\n"}
-		if Moves(t.Context(), bashTool, "rm a.txt", pl, HostResolve(r)) {
+		if Moves(t.Context(), bashTool, "rm a.txt", pl, OnHost(r)) {
 			t.Error("a short host answer allowed the command")
 		}
 	})
+}
+
+// TestHostList covers PM-13: a remote host lists a tree through its runner; an error line, a long or no answer refuses.
+func TestHostList(t *testing.T) {
+	tests := []struct {
+		name, out string
+		err       error
+		want      []string
+		wantErr   bool
+	}{
+		{"PM-13_entries", "./a\n./b/c\n", nil, []string{"a", "b/c"}, false},
+		{"PM-13_empty_dir", "", nil, nil, false},
+		{"PM-13_error_line", "./a\nfind: ./b: Permission denied\n", nil, nil, true},
+		{"PM-13_newline_in_name", "./a\nCHANGELOG\n", nil, nil, true},
+		{"PM-13_over_the_limit", "./a\n./b\n./c\n", nil, nil, true},
+		{"PM-13_no_final_newline", "./a", nil, nil, true},
+		{"PM-13_host_down", "", errors.New("ssh: connect refused"), nil, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &hostRunner{out: tc.out, err: tc.err}
+			got, err := HostList(r)(t.Context(), "/srv/wt/sub", 2)
+			if (err != nil) != tc.wantErr || !slices.Equal(got, tc.want) {
+				t.Errorf("HostList = %q, %v; want %q, error %v", got, err, tc.want, tc.wantErr)
+			}
+			if len(r.argv) < 3 || r.argv[0] != "sh" || !slices.Contains(r.argv, "/srv/wt/sub") || !slices.Contains(r.argv, "3") {
+				t.Errorf("argv = %q, want a sh script with the directory and the limit plus one", r.argv)
+			}
+		})
+	}
+}
+
+// TestLocalList covers PM-13: a local tree is listed below its root; a missing root or one over the limit refuses.
+func TestLocalList(t *testing.T) {
+	tr := newTree(t)
+	got, err := LocalList(t.Context(), tr.wt+"/nested", 2)
+	if err != nil || !slices.Equal(got, []string{".git"}) {
+		t.Errorf("LocalList = %q, %v; want [.git]", got, err)
+	}
+	if _, err := LocalList(t.Context(), tr.wt, 2); err == nil {
+		t.Error("a tree over the limit was listed")
+	}
+	if _, err := LocalList(t.Context(), tr.wt+"/gone", 2); err == nil {
+		t.Error("a missing directory was listed")
+	}
 }
 
 // FuzzMoves covers PM-13: no allowed command holds a shell metacharacter, a quote, a backslash or a .. segment.
@@ -271,7 +343,7 @@ func FuzzMoves(f *testing.F) {
 	}
 	pl := Places{Cwd: root + "/wt", Worktree: root + "/wt", Scratch: root + "/run"}
 	f.Fuzz(func(t *testing.T, cmd string) {
-		if !Moves(t.Context(), bashTool, cmd, pl, LocalResolve) {
+		if !Moves(t.Context(), bashTool, cmd, pl, Local) {
 			return
 		}
 		if strings.ContainsAny(cmd, ";&|<>$`(){}[]*?~'\"\\\n\r\t!#") || hasDotDot(cmd) {

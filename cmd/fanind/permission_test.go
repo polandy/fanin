@@ -164,20 +164,32 @@ func TestReleaseFilesAreGuarded(t *testing.T) {
 	}
 	root := t.TempDir()
 	pl := allowrule.Places{Cwd: root + "/wt", Worktree: root + "/wt", Scratch: root + "/run", Guarded: guarded}
-	for _, d := range []string{pl.Worktree + "/sub", pl.Scratch} {
+	for _, d := range []string{pl.Worktree + "/sub", pl.Worktree + "/rel", pl.Scratch} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if !allowrule.Moves(t.Context(), "Bash", "rm sub/notes.md", pl, allowrule.LocalResolve) {
-		t.Fatal("rm sub/notes.md refused; the rig allows no plain rm")
+	for _, f := range []string{"sub/notes.md", "rel/CHANGELOG.md"} {
+		if err := os.WriteFile(filepath.Join(pl.Worktree, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, cmd := range []string{"rm sub/notes.md", "rm -r sub", "rm -rf sub", "mv sub/notes.md sub/n.md", "mv sub other"} {
+		if !allowrule.Moves(t.Context(), "Bash", cmd, pl, allowrule.Local) {
+			t.Errorf("PM-12: %q refused with the guarded list fanind builds", cmd)
+		}
+	}
+	for _, cmd := range []string{"rm -r rel", "mv rel " + pl.Scratch + "/rel", "rm -f rel/changelog.md", "rm -f makefile"} {
+		if allowrule.Moves(t.Context(), "Bash", cmd, pl, allowrule.Local) {
+			t.Errorf("PM-13: %q allowed, want it refused", cmd)
+		}
 	}
 	for _, g := range sched.ReleaseFiles {
 		name := strings.ReplaceAll(strings.TrimPrefix(g, "**/"), "*", ".md")
 		for _, cmd := range []string{"rm " + name, "rm -f sub/" + name, "rm -rf sub/" + name,
-			"mv " + pl.Scratch + "/x " + name, "mv -f sub/" + name + " " + pl.Scratch + "/x"} {
+			"mv " + pl.Scratch + "/x " + name, "mv -f sub/" + name + " " + pl.Scratch + "/x", "rm -f " + strings.ToLower(name)} {
 			t.Run("PM-13_"+cmd, func(t *testing.T) {
-				if allowrule.Moves(t.Context(), "Bash", cmd, pl, allowrule.LocalResolve) {
+				if allowrule.Moves(t.Context(), "Bash", cmd, pl, allowrule.Local) {
 					t.Errorf("%q allowed, want it refused for %s", cmd, g)
 				}
 			})

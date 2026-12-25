@@ -256,11 +256,11 @@ func placesEnv(t *testing.T) (*env, string) {
 		t.Fatal(err)
 	}
 	e := newEnv(t)
-	e.svc.d.Places = func(_ context.Context, run model.Run, task model.Task, cwd string) (allowrule.Places, allowrule.Resolve, error) {
+	e.svc.d.Places = func(_ context.Context, run model.Run, task model.Task, cwd string) (allowrule.Places, allowrule.Host, error) {
 		if run.ID != runID || task.ID != taskID {
 			t.Errorf("Places got run %s task %s", run.ID, task.ID)
 		}
-		return allowrule.Places{Cwd: cwd, Worktree: wt, Scratch: root + "/run"}, allowrule.LocalResolve, nil
+		return allowrule.Places{Cwd: cwd, Worktree: wt, Scratch: root + "/run"}, allowrule.Local, nil
 	}
 	return e, wt
 }
@@ -298,8 +298,8 @@ func TestDecideForms(t *testing.T) {
 	})
 	t.Run("PM-14_places_error_is_asked", func(t *testing.T) {
 		e, wt := placesEnv(t)
-		e.svc.d.Places = func(context.Context, model.Run, model.Task, string) (allowrule.Places, allowrule.Resolve, error) {
-			return allowrule.Places{}, nil, errors.New("host down")
+		e.svc.d.Places = func(context.Context, model.Run, model.Task, string) (allowrule.Places, allowrule.Host, error) {
+			return allowrule.Places{}, allowrule.Host{}, errors.New("host down")
 		}
 		ch := e.decideAsync(t, inTree("rm a.txt", wt))
 		<-e.asked
