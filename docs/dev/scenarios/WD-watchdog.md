@@ -434,3 +434,16 @@ These scenarios cover how a hung loop is detected and killed.
 - Source: owner task fanin-1186 (a waiter was asked about after 24h although its failed predecessor had been
   replaced by a running task). Test: `internal/sched/state_budget_chain_test.go`,
   `internal/sched/state_budget_test.go`. Mark: NEW.
+
+**WD-39**
+- Given: a live run and a drain in which fanind answers new verify runs and pushes with 503 `draining`: the verify hold
+  (RP-53), the full drain, or both in turn.
+- Then: the time from the start of the drain until fanind takes them again is added to the run's `worker_max_wall`:
+  a run live through 35 minutes of it ends at its limit plus 35 minutes, also when a restart ends the drain. A run
+  started after the drain gets nothing, one started in it only the overlap. Time that the model quota (GH-65) held the
+  run as well counts once. A canceled drain credits the time until the cancel, and a drain without a recorded end
+  nothing after the start of the new process. The hold is recorded as `verify_hold_started`; a hold that ends without
+  a full drain as `drain_ended` (`verify hold ended`), which moves no state budget (WD-34). A deploy drain credits
+  nothing. An unreadable event log ends no run.
+- Source: owner task fanin-1715 (a finished run was refused `fanin_push` for over half an hour and ended with `wall
+  time spent`). Test: `internal/sched/wall_test.go` (`TestWallDrainCredit`, `TestVerifyHoldEvents`). Mark: NEW.

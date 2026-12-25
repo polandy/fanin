@@ -210,7 +210,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	s.askAllStuck(ctx)
 	// A stop wins over any work picked alongside it: no step runs on a cancelled ctx.
 	for ctx.Err() == nil {
-		changed, resumed := s.d.Store.Changed(), s.armDrainStart()
+		changed, drainChanged := s.d.Store.Changed(), s.armDrainStart()
 		s.timedStep(ctx)
 		if err := s.flushLoop(ctx); err != nil {
 			s.fail(ctx, err)
@@ -232,7 +232,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-ctx.Done():
 		case <-changed:
 		case <-wake:
-		case <-resumed:
+		case <-drainChanged:
 		case <-s.drainStart:
 			draining = true
 		case <-s.drainStop:
