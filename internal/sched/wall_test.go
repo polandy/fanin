@@ -333,6 +333,7 @@ func (r *wallRig) newProcess(down time.Duration) {
 
 // see SCENARIOS WD-39
 func TestWallDrainCredit(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name string
 		do   func(r *wallRig)
@@ -456,6 +457,7 @@ func (h *harness) holdEvents() (started, ended int) {
 
 // see SCENARIOS WD-39
 func TestVerifyHoldEvents(t *testing.T) {
+	parallel(t)
 	recorded := func(h *harness, started, ended int) func() bool {
 		return func() bool {
 			s, e := h.holdEvents()
