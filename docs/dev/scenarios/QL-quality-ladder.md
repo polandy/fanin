@@ -325,3 +325,12 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   that does not exist is a test failure that names it; a path with `<`, `*` or `NNNN` is a placeholder. The push hook
   runs the check through `scripts/source-rules.txt` (QL-45).
 - Source: task fanin-1341. Test: `internal/scenariocheck/devreadme_test.go`. Mark: CHANGES (new).
+
+**QL-48**
+- Given: an owner-path list with a `[checkable]` line.
+- Then: the entries before it are owner-only and those after it checkable; a file both parts match, one neither matches
+  and the list itself are owner-only, as is every entry of a list without the line. A PR on a checkable path is still
+  RED with cause `owner`, and a companion rule may not reach one. A second section line, another bracketed line without
+  a slash and a bad glob are errors naming the line, and the gate holds the PR.
+- Source: task fanin-1475. Test: `internal/gate/owner_paths_test.go`, `internal/config/companion_test.go`.
+  Mark: CHANGES (new).

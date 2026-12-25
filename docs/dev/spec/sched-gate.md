@@ -51,7 +51,7 @@ appends `gate_retried`), `close PR, keep branch` (resume; the owner closes the P
 
 A run takes the PR's head as its branch, even when the worker opened the PR from a branch other than the one it was
 given (GH-31); the task then continues on that branch, so the next worktree is prepared on it (SP-17), unless it already
-names one. `Deps.Hygiene` then repairs the PR's title and a behind base
+names one. A report on a head that is still red ends here (see [A report on an unmoved red head](#a-report-on-an-unmoved-red-head-gh-109-to-gh-111)). `Deps.Hygiene` then repairs the PR's title and a behind base
 (PH-1 to PH-13, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-13)) and reads the PR again when it changed;
 a repair that fails goes to the owner as `PR hygiene #<n>: …` and never gates. `Deps.Scopes` then posts `fanin/scope` on the head from the task's
 `allowed_paths` (SC-2, see [gate](gate.md#task-scope-scenarios-sc-1-sc-2)); the read's checks take its result, so
@@ -154,6 +154,32 @@ task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool
 `runaway: ...` and the owner gets one stuck question naming the lead with `cancel` and `redirect` (free text, required).
 A redirect queues the task with the text as its `task_resumed` reason, which the next handover carries; runs up to the
 one the question names no longer count.
+
+### A report on an unmoved red head (GH-109 to GH-111)
+
+A gate turn on a head that did not move can only repeat its result. So before hygiene, scope and gate, `unmovedReport`
+looks at a `done_pr` on the `gated_head` of a run that was put to work after the last gate start:
+
+- **Still open** is a check of the newest red CI verdict that the PR read just now still shows finished and red, and
+  fanind's newest review of the head when it is not ready and came before the last message to the worker.
+- **First report** of a run on a head: the run goes back to `working` with `nudge-no-push`. No fix round and no review nudge is
+  counted, because the worker got no new finding. The `head` on the `worker_nudged` event is the memory, so it survives a
+  restart and holds per run and head.
+- **A stop** with the stored `done_pr` counts as a report (AW-57), but not while the answer to the report is still being
+  prepared (`watch.unanswered`): reading the CI log takes seconds, and the turn that reported ends meanwhile.
+- **Second report**: a stuck question with what is open and the worker's last output, no gate turn. It recommends
+  `resume` for a review; a CI red takes the recommendation of `askRepeatedRed`.
+
+The check runs before hygiene, so fanind's own base merge does not move the head and start a new CI run for a worker that
+changed nothing. A red the base has fixed meanwhile still gets through: the nudge says to merge the base and push.
+
+A fix may need no push. An edited PR title or body therefore goes to the gate: the red CI verdict stores the fingerprint
+of the text it was read with (`description`), the review stores its own (OC-30). Both are
+compared with the PR read of the report, not with a second read. Any edit counts, as fanind cannot know which checks
+read the text. An edit that fixes nothing costs one gate turn, and its verdict stores the new fingerprint. The gate
+also keeps every case where it decides something else: ci holds (GH-49), a fresh run's red that the base has too (GH-32), a
+fact that passes now, accepted or disputed blockers, a red scope. A review posted by someone else than fanind is not looked
+at; the gate re-reads it as in GH-10.
 
 ### Failure triage
 
