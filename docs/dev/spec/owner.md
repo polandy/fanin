@@ -56,7 +56,11 @@ The `resume` option of a plan task does not promise a note (`owner.DescResumePla
 
 The steps below are for every other kind than `stuck`.
 
-`Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53). `ask` moves the task to
+`Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53).
+A `stuck` question asked in the step that ended its run, in place of a question of that run (closed `worker ended: ...` at
+the same time, WD-40), takes an answer without `Ref.QuestionID` only with text, which redirects. Anything else may have
+been read from the old question and is `ErrStaleAnswer` naming the new ID and options; `Ref.Revision` alone does not
+bind it, as the new question leaves the revision as it was. `ask` moves the task to
 `needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
 `owner.Ref` (`QuestionID`, `Revision`) binds the answer: a set field that names an unknown or closed question, a
 question of another task, or a revision other than the task's current one is
