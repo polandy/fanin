@@ -90,6 +90,8 @@ func TestWireMatchesGenerated(t *testing.T) {
 		{"Health", wire.Health{}, gen.Health{}},
 		{"Hold", wire.Hold{}, gen.Hold{}},
 		{"Host", wire.Host{}, gen.Host{}},
+		{"HostLoad", wire.HostLoad{}, gen.HostLoad{}},
+		{"LoadNumber", wire.LoadNumber{}, gen.LoadNumber{}},
 		{"Lease", wire.Lease{}, gen.Lease{}},
 		{"Lock", wire.Lock{}, gen.Lock{}},
 		{"MergedTask", wire.MergedTask{}, gen.MergedTask{}},
