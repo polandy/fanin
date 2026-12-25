@@ -176,6 +176,8 @@ func TestRH39HostGitReachesOriginThroughTheMirror(t *testing.T) {
 		ref := sched.RemoteRefPrefix + hgBranch
 		r.control.Expect([]string{gitProgram, "-C", hgMirror, gitFetch, "-q", "w@example.org:" + hgTree, "+HEAD:" + ref},
 			testutil.Reply{})
+		r.control.Expect([]string{gitProgram, "-C", hgMirror, "rev-list", "--objects", "--filter=blob:limit=1024",
+			"--filter=object:type=blob", ref, "--not", "--remotes=origin"}, testutil.Reply{})
 		r.control.Expect([]string{gitProgram, "-C", hgMirror, gitPush, "-q", mirrorRemote, ref + ":refs/heads/" + hgBranch}, testutil.Reply{})
 		if _, err := r.Run(t.Context(), gitIn(hgTree, gitPush, "--no-verify", mirrorRemote, "HEAD:refs/heads/"+hgBranch)); err != nil {
 			t.Fatal(err)
