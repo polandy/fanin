@@ -116,10 +116,10 @@ value, the limit, the unit and whether the limit is hard or soft; a disk verdict
 - "In a row" ends at a reading without the field and at a gap of more than 90 s. A reading not newer than the last one is
   ignored. Neither a gap nor a missing field clears a full measure.
 - A full load verdict carries how long the load has been at or over 1.0: from the first reading of the row to the newest
-  one (`Verdict.For`), in the one time format of the views (whole minutes, two units at most, days from 48 h,
-  [design concept](../design-concept.md)): `Full: load 1.3 per core for 2 min, limit 1.0`; four readings, 90 s, are
-  2 min. A host still full between the limits shows no time. The `host_load` event's `value` is the newest
-  reading; its detail names the time as well.
+  one (`Verdict.For`), in the one time format of the views (whole minutes rounded to the nearest, at least 1 min, two
+  units at most, days from 48 h, [design concept](../design-concept.md)): `Full: load 1.3 per core for 2 min, limit
+  1.0`; four readings, 90 s, are 2 min. A host still full between the limits shows no time. The `host_load` event's
+  `value` is the newest reading; its detail names the time as well.
 - The swap-out rate is the growth of the counter over the time since it was last read. The first counter gives no rate
   and holds nothing.
 
