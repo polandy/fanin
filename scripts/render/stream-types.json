@@ -124,7 +124,8 @@
     "green_discarded",
     "autonomy_set",
     "owner_note",
-    "verify_hold_started"
+    "verify_hold_started",
+    "host_idle"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -251,6 +252,7 @@
     "green_discarded",
     "autonomy_set",
     "owner_note",
-    "verify_hold_started"
+    "verify_hold_started",
+    "host_idle"
   ]
 }

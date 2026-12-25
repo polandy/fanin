@@ -48,6 +48,23 @@ type Host struct {
 	StateSince *time.Time `json:"state_since,omitempty"`
 	// Load is the keeper's view of the host; nil while placement.load is off (SCENARIOS UI-38).
 	Load *HostLoad `json:"load,omitempty"`
+	// Idle is set while the host has had free places with work waiting for 15 minutes, in every placement.load mode
+	// (SCENARIOS LD-22).
+	Idle *HostIdle `json:"idle,omitempty"`
+}
+
+// HostIdle is a host with free places while work waits there, and the one cause that holds the most of it back.
+type HostIdle struct {
+	// Since is when free places and waiting work began.
+	Since   time.Time `json:"since"`
+	Free    int       `json:"free"`
+	Waiting int       `json:"waiting"`
+	// Kind is the wait kind of the cause, ready when nothing holds its tasks; Task its root task, absent without one;
+	// Project the root's project when it is another one, else that of the cause's first waiting task.
+	Kind     string `json:"kind"`
+	Task     string `json:"task,omitempty"`
+	Project  string `json:"project,omitempty"`
+	Sentence string `json:"sentence"`
 }
 
 // HostLoad is what fanind's keeper says of a worker host. State, Sentence, the numbers and the held tasks are its words;
