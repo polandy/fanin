@@ -99,8 +99,13 @@ func (s *Scheduler) verifyOutage(ctx context.Context, p config.Project, run mode
 	return s.armRegate(ctx, p, run.TaskID, due)
 }
 
-// endIdleOutage ends the outage of task id after a successful catch-up with no run of kind behind it.
-func (s *Scheduler) endIdleOutage(ctx context.Context, id model.TaskID, kind model.LeaseKind) error {
+// endIdleOutage ends the outage of task id after a successful catch-up with no run of kind behind it; failed is the
+// error of the step behind the catch-up, returned as it is.
+func (s *Scheduler) endIdleOutage(ctx context.Context, id model.TaskID, kind model.LeaseKind, tidied bool,
+	failed error) error {
+	if !tidied || failed != nil {
+		return failed
+	}
 	running, err := s.hasLease(ctx, id, kind)
 	if err == nil && !running {
 		delete(s.agentDown, id)

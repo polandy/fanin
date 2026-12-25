@@ -43,7 +43,7 @@ func (l *lostComments) Run(_ context.Context, c runtime.Cmd) (runtime.Result, er
 		return runtime.Result{Stdout: []byte(hexHead + " " + parentHead + "\n")}, nil
 	case slices.Contains(c.Argv, "log"):
 		return runtime.Result{Stdout: []byte("\x1e" + hexHead + "\n\nx.go\n")}, nil
-	case c.Argv[0] == "claude":
+	case c.Argv[0] == kindClaude:
 		return runtime.Result{Stdout: []byte(`{"type":"result","subtype":"success","is_error":false,"result":"ok"}`)}, nil
 	}
 	return runtime.Result{}, nil

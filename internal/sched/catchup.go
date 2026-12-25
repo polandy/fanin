@@ -66,9 +66,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 			default:
 				err = start(ctx, p, run, pr, head)
 			}
-			if tidied && err == nil {
-				err = s.endIdleOutage(ctx, run.TaskID, kind)
-			}
+			err = s.endIdleOutage(ctx, run.TaskID, kind, tidied, err)
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: catch up the branch of %s before its %s: %w", run.TaskID, kind, err))
 			}
