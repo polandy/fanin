@@ -567,11 +567,11 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 		})
 	}
 	for name, moves := range map[string][]model.TaskState{
-		"paused":              {model.TaskPaused},
-		"needs_owner":         {model.TaskNeedsOwner},
-		"queued":              {model.TaskQueued},
-		"queued_then_backlog": {model.TaskQueued, model.TaskBacklog},
-		"paused_then_queued":  {model.TaskPaused, model.TaskQueued},
+		"to_paused":              {model.TaskPaused},
+		"to_needs_owner":         {model.TaskNeedsOwner},
+		"to_queued":              {model.TaskQueued},
+		"to_queued_then_backlog": {model.TaskQueued, model.TaskBacklog},
+		"to_paused_then_queued":  {model.TaskPaused, model.TaskQueued},
 	} {
 		t.Run("WD-38_a_serial_holder_without_a_PR_going_"+name+"_asks_nothing_at_once", func(t *testing.T) {
 			r := newBudgetRig(t)
