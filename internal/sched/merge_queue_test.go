@@ -77,6 +77,8 @@ func (f *fakeMergeHost) transition(ctx context.Context, fn func(ctx context.Cont
 	return f.st.Transition(ctx, fn)
 }
 
+func (f *fakeMergeHost) project(string) (config.Project, bool) { return config.Project{}, false }
+
 func (f *fakeMergeHost) gatedHead(model.TaskID) string { return f.gated }
 
 func (f *fakeMergeHost) checkedHead(context.Context, model.Run) (string, error) { return "", nil }
@@ -234,7 +236,9 @@ func TestMergeQueueStartMerge(t *testing.T) {
 		}
 	})
 	t.Run("WD-9_a_refused_lease_starts_no_merge_and_an_expired_one_retries_it", func(t *testing.T) {
-		q, host := newUnitQueue(t, Deps{Merger: unitMerger{}})
+		st := openStore(t)
+		seedTask(t, st, model.Task{ID: "a1", Project: projAlpha, Title: "x", Shape: model.ShapePR})
+		q, host := newUnitQueue(t, Deps{Merger: unitMerger{}, Store: st})
 		host.takeErr = errUnitStore
 		host.held["a1"] = mergeJob{}
 		q.goAgain["a1"], q.mergeErr["a1"], q.goHead["a1"] = true, true, "h1"
@@ -266,16 +270,22 @@ func TestMergeQueueRegate(t *testing.T) {
 		res     gate.Result
 		err     error
 		goHead  string
+		ready   string
 		head    string
 		owner   string
 		moved   bool
 		pending bool
+		anew    bool
 	}{
 		{name: "MG-2_without_gates_the_re_gate_goes_to_the_owner", owner: GateUnreadNote},
 		{name: "MG-2_an_unreadable_forge_goes_to_the_owner_never_a_merge", gates: unitGates{}, err: errUnitForge,
 			owner: "re-gate unreadable"},
 		{name: "MG-2_a_green_re_gate_binds_its_head", gates: unitGates{},
-			res: gate.Result{Verdict: gate.Green, Head: "h1"}, head: "h1"},
+			res: gate.Result{Verdict: gate.Green, Head: "h1"}, ready: "h1", head: "h1"},
+		{name: "MG-50_a_green_re_gate_on_another_head_than_the_verdict_decides_anew", gates: unitGates{},
+			res: gate.Result{Verdict: gate.Green, Head: "h2"}, ready: "h1", anew: true},
+		{name: "MG-50_a_green_re_gate_without_a_known_verdict_head_decides_anew", gates: unitGates{},
+			res: gate.Result{Verdict: gate.Green, Head: "h1"}, anew: true},
 		{name: "MG-12_a_green_re_gate_on_another_head_than_the_go_moved", gates: unitGates{},
 			res: gate.Result{Verdict: gate.Green, Head: "h2"}, goHead: "h1", moved: true},
 		{name: "MG-2_a_pending_re_gate_reads_again", gates: unitGates{}, res: gate.Result{Verdict: gate.Pending},
@@ -288,9 +298,10 @@ func TestMergeQueueRegate(t *testing.T) {
 			q, host := newUnitQueue(t, Deps{Gates: tc.gates})
 			host.gateRes, host.gateErr = tc.res, tc.err
 			job := j
-			job.goHead = tc.goHead
+			job.goHead, job.readyHead = tc.goHead, tc.ready
 			end, head, stop := q.regate(t.Context(), job)
-			if head != tc.head || stop != (tc.head == "") || end.moved != tc.moved || end.pending != tc.pending {
+			if head != tc.head || stop != (tc.head == "") || end.moved != tc.moved || end.pending != tc.pending ||
+				end.outdated != tc.anew {
 				t.Errorf("regate = %+v, %q, %v; want head %q, moved %v, pending %v", end, head, stop, tc.head, tc.moved,
 					tc.pending)
 			}

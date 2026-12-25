@@ -32,7 +32,7 @@ a head that is behind is still never merged.
 A task leaves the line in the transaction that moves it out of `gating` (a trigger), so no path can forget it. A turn
 that cannot be used passes on: nothing moves the PR any more, a hold stops it but not a waiting PR, or it took longer
 than `MergeTurnLimit` while another PR waits. The exact rules are in the
-[merge queue spec](../spec/sched-merge.md#merge-line-mg-44-to-mg-49).
+[merge queue spec](../spec/sched-merge.md#merge-line-mg-44-to-mg-50).
 
 ## Consequences
 
@@ -40,6 +40,8 @@ than `MergeTurnLimit` while another PR waits. The exact rules are in the
 - An up-to-date green PR waits for the catch-up of the first one instead of overtaking it. The throughput is one CI
   round per merge while PRs are waiting, as it was before at best.
 - The order survives a restart.
+- A PR can wait long after its verdict, so the verdict is bound to its head and project config; when either changed, the
+  gate decides anew before the merge (MG-50).
 - Revisit option C if one CI round per merge becomes the bottleneck.
 
-Tested by SCENARIOS MG-44 to MG-49.
+Tested by SCENARIOS MG-44 to MG-50.

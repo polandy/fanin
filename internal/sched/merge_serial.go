@@ -144,8 +144,9 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 	if !ok {
 		return s.noMergePR(ctx, p, id, runs)
 	}
+	decided := !regate
 	regate = regate || !holdsPR(run) || run.Result.PR != pr
-	j := mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate}
+	j := mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate, decided: decided}
 	if mine, err := s.takeTurn(ctx, j); err != nil || !mine {
 		return err
 	}
@@ -238,6 +239,9 @@ func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) m
 	}
 	if end, held := s.mergeHeld(ctx, j, through); held {
 		return end
+	}
+	if j.outdated {
+		return mergeEnd{outdated: true}
 	}
 	head := cmp.Or(j.goHead, j.readyHead)
 	if regate {
@@ -335,6 +339,8 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.pending:
 		err = s.gateAnew(ctx, j, end.limited)
+	case end.outdated:
+		err = s.decideAnew(ctx, j)
 	case end.draft:
 		err = s.host.draftEnd(ctx, j)
 	case end.sync != nil:

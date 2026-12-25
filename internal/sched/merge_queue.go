@@ -67,6 +67,7 @@ type mergeHost interface {
 		text string) error
 	flushLoop(ctx context.Context) error
 	freezeOnGo(ctx context.Context, p config.Project, task model.Task) error
+	project(name string) (config.Project, bool)
 	draftEnd(ctx context.Context, j mergeJob) error
 	gateStates() map[model.TaskID]gate.State
 	gateTurn(ctx context.Context, p config.Project, run model.Run, pr int) error
@@ -160,8 +161,16 @@ func (s *MergeQueue) takeTurn(ctx context.Context, j mergeJob) (bool, error) {
 		s.host.heldMerges()[id] = j
 	}
 	err = s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.EnterMergeLine(ctx, j.p.Name, id); err != nil || !mine {
+		if err := tx.EnterMergeLine(ctx, j.p.Name, id); err != nil {
 			return err
+		}
+		if j.decided {
+			if err := s.recordConfig(ctx, tx, j); err != nil {
+				return err
+			}
+		}
+		if !mine {
+			return nil
 		}
 		return tx.TakeMergeTurn(ctx, id)
 	})

@@ -19,6 +19,8 @@ type MergeTurn struct {
 	Parked bool
 	// SyncedHead is the green head fanind last merged the base into; empty before the first catch-up.
 	SyncedHead string
+	// Config is the fingerprint of the project config the merge was decided with; empty when unknown (SCENARIOS MG-50).
+	Config string
 }
 
 // HasTurn reports whether the task has its project's merge turn.

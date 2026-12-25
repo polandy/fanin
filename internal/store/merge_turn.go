@@ -38,6 +38,15 @@ func (t *Tx) TakeMergeTurn(ctx context.Context, id model.TaskID) error {
 	return t.inMergeLine(res, id)
 }
 
+// DecideMergeTurn records the fingerprint of the project config the merge of task id was decided with (SCENARIOS MG-50).
+func (t *Tx) DecideMergeTurn(ctx context.Context, id model.TaskID, config string) error {
+	res, err := t.tx.ExecContext(ctx, `UPDATE merge_turns SET config = ? WHERE task_id = ?`, config, id)
+	if err != nil {
+		return fmt.Errorf("store: record the config of the merge of task %s: %w", id, err)
+	}
+	return t.inMergeLine(res, id)
+}
+
 // ParkMergeTurn takes the merge turn from task id, which keeps its position but is out of the line until it enters
 // again (SCENARIOS MG-46); a task that left the line is no error.
 func (t *Tx) ParkMergeTurn(ctx context.Context, id model.TaskID) error {
@@ -89,7 +98,7 @@ func (t *Tx) inMergeLine(res sql.Result, id model.TaskID) error {
 
 // MergeTurns returns the merge lines of every project, parked tasks included, by project and position.
 func (s *Store) MergeTurns(ctx context.Context) ([]model.MergeTurn, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT task_id, project, position, entered_at, turn_since, parked, synced_head
+	rows, err := s.db.QueryContext(ctx, `SELECT task_id, project, position, entered_at, turn_since, parked, synced_head, config
 		FROM merge_turns ORDER BY project, position`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the merge lines: %w", err)
@@ -100,7 +109,7 @@ func (s *Store) MergeTurns(ctx context.Context) ([]model.MergeTurn, error) {
 			entered int64
 			since   sql.NullInt64
 		)
-		err := sc.Scan(&m.TaskID, &m.Project, &m.Position, &entered, &since, &m.Parked, &m.SyncedHead)
+		err := sc.Scan(&m.TaskID, &m.Project, &m.Position, &entered, &since, &m.Parked, &m.SyncedHead, &m.Config)
 		m.EnteredAt = fromDB(entered)
 		if since.Valid {
 			m.Since = fromDB(since.Int64)

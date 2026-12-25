@@ -620,3 +620,14 @@ These scenarios cover how merges are serialised and what happens after one.
   nothing; with the ordered turn the value stays 0. A record the store refuses is logged and the merge goes on.
 - Source: owner task fanin-997. Test: `internal/sched/merge_queue_test.go`, `internal/sched/stale_head_test.go`,
   `internal/store/merge_turn_test.go`, `internal/metrics/metrics_test.go`. Mark: NEW.
+
+**MG-50**
+- Given: a green PR that may merge and waits, in line or on a hold, and meanwhile its head changes (a push outside
+  `merge.auto_paths`, for example) or a reload or restart brings another project config (`merge.auto_paths` removed).
+- Then: when its merge starts, nothing merges. The PR goes through one normal gate turn with the present config, keeps its
+  place, and waits for the owner's go when the head or the config now needs one. This holds for a turn that passed on, the
+  turn limit, a restart and a lifted hold. An unknown head or config counts as changed.
+- A go given for the head stands through a config change: after the gate turn the PR merges without a second go. A PR whose
+  head and config are unchanged merges straight away.
+- Source: guard check of PR #968. Test: `internal/sched/merge_decided_test.go`, `internal/sched/merge_queue_test.go`,
+  `internal/store/merge_turn_test.go`. Mark: NEW.

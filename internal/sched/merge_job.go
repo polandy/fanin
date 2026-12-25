@@ -26,6 +26,10 @@ type mergeJob struct {
 	goHead string
 	// checkedHead, when set, is the only head whose scope was checked; a re-gate of another ends as moved (GH-105).
 	checkedHead string
+	// decided marks a merge started on a verdict or a go given just now with p, not one that waited (SCENARIOS MG-50).
+	decided bool
+	// outdated marks a merge that was not decided with the present project config (SCENARIOS MG-50).
+	outdated bool
 	// readyHead is the head of the last green verdict, the merge's head without a go head or re-gate (MG-20).
 	readyHead string
 	// mergedHead is the merged head; hookStarts, hookAttempt and hookHold are a restart's hook retry (MG-21, RP-26).
@@ -81,6 +85,8 @@ type mergeEnd struct {
 	own     bool   // moved only by fanind's own base sync: not counted (MG-37)
 	// sync is the base sync the forge accepted while the PR still answers the old head: the gate reads on (MG-37).
 	sync *ownSync
+	// outdated is a merge decided for another head or project config: nothing merged, the gate decides anew (MG-50).
+	outdated bool
 	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
 	policy bool
 	// head is the refused head of policy, or the merged head of a record retry (RP-27).

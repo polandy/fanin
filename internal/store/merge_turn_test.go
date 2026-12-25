@@ -111,6 +111,32 @@ func TestMergeTurnGivenUp(t *testing.T) {
 	}, "c3", "a1", "b2")
 }
 
+// see SCENARIOS MG-50: the config of a decided merge outlives a new entry and a passed turn, and goes with the place.
+func TestMergeTurnConfig(t *testing.T) {
+	s, _ := newStore(t)
+	gatingTasks(t, s, "a1")
+	enterLine(t, s, "a1")
+	want := func(config string) {
+		t.Helper()
+		if got := mergeTurns(t, s); len(got) != 1 || got[0].Config != config {
+			t.Errorf("MG-50: merge line = %+v, want a1 with config %q", got, config)
+		}
+	}
+	want("")
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.DecideMergeTurn(ctx, "a1", "c1") })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.RequeueMergeTurn(ctx, "a1") })
+	enterLine(t, s, "a1")
+	want("c1")
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, ""); err != nil {
+			return err
+		}
+		return tx.SetTaskState(ctx, "a1", model.TaskGating, "")
+	})
+	enterLine(t, s, "a1")
+	want("")
+}
+
 // see SCENARIOS MG-44: a refused entry or an unreadable store is an error, never a place in line.
 func TestMergeLineRefusals(t *testing.T) {
 	s, _ := newStore(t)
@@ -127,6 +153,8 @@ func TestMergeLineRefusals(t *testing.T) {
 			func(ctx context.Context, tx *Tx) error { return tx.EnterMergeLine(ctx, "", "q1") }},
 		{"MG-45_a_task_outside_the_line_takes_no_turn", ErrNotFound,
 			func(ctx context.Context, tx *Tx) error { return tx.TakeMergeTurn(ctx, "q1") }},
+		{"MG-50_a_task_outside_the_line_records_no_config", ErrNotFound,
+			func(ctx context.Context, tx *Tx) error { return tx.DecideMergeTurn(ctx, "q1", "c") }},
 	}
 	for _, tc := range steps {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,6 +175,7 @@ func TestMergeLineRefusals(t *testing.T) {
 			"take":    func(ctx context.Context, tx *Tx) error { return tx.TakeMergeTurn(ctx, "q1") },
 			"park":    func(ctx context.Context, tx *Tx) error { return tx.ParkMergeTurn(ctx, "q1") },
 			"requeue": func(ctx context.Context, tx *Tx) error { return tx.RequeueMergeTurn(ctx, "q1") },
+			"decide":  func(ctx context.Context, tx *Tx) error { return tx.DecideMergeTurn(ctx, "q1", "c") },
 			"sync":    func(ctx context.Context, tx *Tx) error { _, err := tx.SyncMergeTurn(ctx, "q1", "h1"); return err },
 		} {
 			if err := s.Transition(ctx, step); err == nil {

@@ -26,6 +26,8 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 			return mergeEnd{moved: true}, "", true
 		case res.Verdict.IsGreen() && j.checkedHead != "" && res.Head != j.checkedHead:
 			return mergeEnd{moved: true}, "", true
+		case res.Verdict.IsGreen() && j.goHead == "" && res.Head != "" && res.Head != j.readyHead:
+			return mergeEnd{outdated: true}, "", true
 		case res.Verdict.IsGreen():
 			return mergeEnd{}, res.Head, false
 		case res.Wait == gate.WaitNoChecks && res.Head != "" && j.goHead != "" && res.Head != j.goHead:
@@ -43,9 +45,12 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
 }
 
-// bindHeads sets the heads merge j may bind to and whether its gate is read again under the lock.
+// bindHeads sets the config and the heads merge j may bind to and whether its gate is read again under the lock.
 func (s *MergeQueue) bindHeads(ctx context.Context, j *mergeJob) (err error) {
 	id := j.run.TaskID
+	if err := s.bindConfig(ctx, j); err != nil {
+		return err
+	}
 	if j.checkedHead, err = s.host.checkedHead(ctx, j.run); err != nil {
 		return err
 	}

@@ -7,7 +7,7 @@ The serial merge, the CI hold, the gated question and its go, and the release ho
 The owner's go (`owner_go`) on a gating task merges its PR, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
 runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)), in the order of the
-[merge line](#merge-line-mg-44-to-mg-49):
+[merge line](#merge-line-mg-44-to-mg-50):
 
 - The merged PR is the task's own (`tasks.pr`, `mergePR`): each gate start stores the PR it reads there, so it is the
   PR of the green verdict. It counts once a run reported a `done_pr` or `pushed` its branch (GT-1), or while the newest
@@ -50,7 +50,7 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)), i
 - Under `merge.policy: go` a go bound to a head always re-gates under the lock; a green head other than the go's
   gets a new ready verdict and waits for a new go (MG-12), unless the go is carried to it (MG-43, below).
 - After a wait for the lock, and on every retry of a held merge, the gate is read again (`gate.Watcher`): another
-  merge may have changed the base. A red re-gate sends the run back to working with `re-gate #<n> <verdict>`
+  merge may have changed the base. A green on another head than the verdict's or the go's decides anew (MG-50). A red re-gate sends the run back to working with `re-gate #<n> <verdict>`
   and the `nudge-regate` nudge; a go bound to no head stands, so the next green report merges without a new go, while
   a go bound to a head ends on the worker's fix commit and is asked again (MG-43, below). A pending
   re-gate reads the gate again on its timers and merges once it settles green. So does a re-gate that reads
@@ -125,7 +125,7 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)), i
 - `post_merge_hook_timeout` kills the hook through its ctx on `Deps.Clock` (MG-10). A killed hook fails like a
   non-zero exit, with the last line `post-merge hook timed out after <d>`.
 
-### Merge line (MG-44 to MG-49)
+### Merge line (MG-44 to MG-50)
 
 In front of the project lock stands one line per project ([ADR-0035](../adr/0035-ordered-merge-turn.md)), stored in
 `merge_turns` and driven by `MergeQueue` (`takeTurn`, `advanceTurns`). Only the PR with the turn begins a merge, so of
@@ -141,6 +141,15 @@ the PRs in line only its branch is updated with the base; the others keep their 
   compared with the base under the lock before each merge, so a head that is behind never merges (MG-29).
 - **Waiting.** A PR without the turn is kept like a held merge (`Scheduler.held`, phase `merge_locked`), so a restart
   finds it again and the stuck check and the driver check leave it alone. Its merge starts with a re-gate.
+- **Decided for one head and config** (`merge_decided.go`, MG-50). A PR merges only on the head its green verdict, or its
+  go, was given for, and with the project config it was decided with. A verdict or a go that starts a merge stores the
+  fingerprint of that config in `merge_turns.config`, so a restart knows it too. Every merge start takes the present
+  config and compares; the re-gate under the lock compares the head. Another or an unknown value merges nothing: the PR
+  goes through one normal gate turn with the present config (file list, `merge.auto_paths`, owner findings, scope, CI,
+  review), keeps its place, and then merges or waits for the owner's go. A go bound to a head stands for that head. One
+  bound to no head (an analysis PR) ends, so the owner is asked again.
+  This covers a turn that passed on, the limit, a restart, a lifted hold and a retried merge. Any changed key of the
+  project counts, also one a new fanind version adds: it costs a gate read, not a CI run or a review.
 - **Leaving.** The row is deleted in the transaction that moves the task out of `gating` (trigger `merge_turns_leave`): a
   merge, a red gate that sends the worker back, a conflict run, a question to the owner, a closed PR, a cancel. A PR
   that comes back green enters at the end.
