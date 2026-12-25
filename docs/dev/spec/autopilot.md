@@ -10,6 +10,9 @@ judgement), [ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md), the [owner
 [worker contract](worker-contract.md#decide), [sched](sched-reconcile.md#stuck-tasks-oa-13-oa-14-oa-16-to-oa-18) and
 [notify](notify.md).
 
+A narrow exception to fixed rules in code is planned and not built: the [second guard check](guard-check.md)
+([ADR-0036](../adr/0036-second-guard-check.md)), where a model may only remove an owner question for a guarded PR.
+
 Owner decision of 2026-12-14: fanin needs the owner as little as possible. Handling a routine stop by itself is the
 default of every project, not a mode to switch on.
 
