@@ -76,7 +76,7 @@ type timerSnap struct {
 func (h *harness) snapTimers(ctx context.Context) (timerSnap, error) {
 	sn := timerSnap{at: h.clk.Now(), states: map[model.TaskID]model.TaskState{},
 		leases: map[string]bool{}, questions: map[string]bool{}}
-	_, sn.logLen = h.logs.since(0)
+	sn.logLen = h.logs.size()
 	var err error
 	if sn.seq, err = h.st.LastEventSeq(ctx); err != nil {
 		return sn, err
