@@ -2,12 +2,16 @@ package sched
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // errorReporter is the part of a test the guard reports to.
@@ -21,19 +25,15 @@ var loopGoroutines sync.Map
 // knownInline are the adapter calls the loop still makes inline, each a follow-up to move off the loop; any other
 // adapter call on the loop fails the test (SCENARIOS WD-26).
 var knownInline = map[string]bool{
-	"Gates.For":                true,
-	"Forge.PR":                 true,
-	"ReviewText.ReviewText":    true,
-	"FailLog.FailedLog":        true,
-	"BaseCI.BaseChecks":        true,
-	"Busy.Busy":                true,
-	"Runtime.Observe":          true,
-	"Runtime.Prompt":           true,
-	"Runtime.Stop":             true,
-	"Worktrees.Remove":         true,
-	"Worktrees.DeleteBranch":   true,
-	"Worktrees.RemoveDetached": true,
-	"Notifier.Notify":          true,
+	"Gates.For":             true,
+	"Forge.PR":              true,
+	"ReviewText.ReviewText": true,
+	"FailLog.FailedLog":     true,
+	"BaseCI.BaseChecks":     true,
+	"Busy.Busy":             true,
+	"Runtime.Observe":       true,
+	"Runtime.Prompt":        true,
+	"Notifier.Notify":       true,
 }
 
 // goroutineID parses the current goroutine's ID off its stack header.
@@ -54,6 +54,25 @@ func runOnLoop(t errorReporter, run func() error) error {
 	loopGoroutines.Store(id, t)
 	defer loopGoroutines.Delete(id)
 	return run()
+}
+
+// onLoopGoroutine says whether the caller runs on a harness's loop.
+func onLoopGoroutine() bool {
+	_, ok := loopGoroutines.Load(goroutineID())
+	return ok
+}
+
+// guardedFiles fails the test whose loop deletes a run directory (SCENARIOS WD-26).
+type guardedFiles struct{ RunFiles }
+
+func (g guardedFiles) RemoveRunDir(path string) error {
+	offLoop("Files.RemoveRunDir")
+	return g.RunFiles.RemoveRunDir(path)
+}
+
+func (g guardedFiles) RemoveRemoteRunDir(ctx context.Context, p config.Project, run model.RunID) error {
+	offLoop("Files.RemoveRemoteRunDir")
+	return g.RunFiles.RemoveRemoteRunDir(ctx, p, run)
 }
 
 // offLoop fails the test whose loop goroutine makes adapter call outside knownInline (SCENARIOS WD-26).
@@ -84,4 +103,12 @@ func TestLoopGuard(t *testing.T) {
 			t.Errorf("guard reports = %q, want one for the unlisted call on the loop", probe.errs)
 		}
 	})
+	for _, call := range []string{"Runtime.Stop", "Worktrees.Remove", "Worktrees.RemoveDetached", "Worktrees.DeleteBranch",
+		"Files.RemoveRunDir", "Files.RemoveRemoteRunDir"} {
+		t.Run("WD-26_"+call+"_is_no_known_inline_call", func(t *testing.T) {
+			if knownInline[call] {
+				t.Errorf("%s may run on the loop, want every removal of the reaper off it", call)
+			}
+		})
+	}
 }
