@@ -245,8 +245,8 @@ func TestLD22HostIdleAfterFifteenMinutes(t *testing.T) {
 	if _, ok := r.k.Idle(config.HostLocal); ok {
 		t.Error("this host is idle without waiting work")
 	}
-	if hostIdleOf(nil) != nil || hostIdleOf(r.k) == nil {
-		t.Error("hostIdleOf does not follow the keeper")
+	if watchedIdle(nil, nil, nil, nil) != nil || watchedIdle(r.k, nil, nil, nil) == nil {
+		t.Error("watchedIdle does not follow the keeper")
 	}
 }
 
