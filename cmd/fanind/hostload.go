@@ -264,11 +264,7 @@ func (k *hostLoads) ask(a *askedStart) {
 
 // markHeld is a copy of candidates in which host has v as its reason.
 func markHeld(candidates []sched.Candidate, host string, v hostload.Verdict) []sched.Candidate {
-	kind := sched.PlaceFull
-	if v.State == model.HostLoadUnknown {
-		kind = sched.PlaceUnknown
-	}
-	held := sched.Candidate{Host: host, Reason: sched.PlaceReason{Kind: kind, Text: "host " + host + ": " + why(v), Verdict: v}}
+	held := sched.Candidate{Host: host, Reason: sched.LoadReason(host, v)}
 	out := slices.Clone(candidates)
 	if i := slices.IndexFunc(out, func(c sched.Candidate) bool { return c.Host == host }); i >= 0 {
 		out[i] = held
