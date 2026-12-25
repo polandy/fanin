@@ -229,6 +229,33 @@ func TestWaitingMergeApprovalKept(t *testing.T) {
 	r.asksForGo()
 }
 
+// see SCENARIOS MG-50: a head the go question names is no ready head before the go, also after a restart.
+func TestAskedHeadIsNotReady(t *testing.T) {
+	r, _, runs := lineRig(t, 1, 0, func(p *config.Project) { p.Merge.Policy = config.MergePolicyGo })
+	r.green(runs...)
+	ready := func() (head string) {
+		r.onLoop(func(context.Context) { head = r.s.readyHead["a1"] })
+		return head
+	}
+	waits := func(when string) {
+		t.Helper()
+		if got := ready(); got != "" {
+			t.Errorf("ready head %s = %q, want none before the go", when, got)
+		}
+		if got := storedPhase(t, r.st, "a1"); got != model.PhaseWaitingGo {
+			t.Errorf("phase %s = %s, want %s", when, got, model.PhaseWaitingGo)
+		}
+	}
+	waits("with the question put")
+	r.restart()
+	r.quiet()
+	waits("after a restart")
+	r.wantMerges()
+	r.goMerge("a1")
+	r.until(r.taskIn("a1", model.TaskDone))
+	r.wantMerges("merge #42")
+}
+
 // see SCENARIOS MG-50: the owner's go on an analysis PR is for one head, whatever the CI of a later one says.
 func TestWaitingAnalysisGo(t *testing.T) {
 	rig := func(t *testing.T) (*mergeRig, *lineBase) {
