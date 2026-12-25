@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -411,6 +412,82 @@ func TestFailedLogOvertaken(t *testing.T) {
 		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 		if got := len(tr.requests()); got != 2 {
 			t.Errorf("triage runs = %d, want 2: the overtaken one judges nothing", got)
+		}
+	})
+}
+
+// see SCENARIOS GH-115
+func TestSlowLogsReachTheBudget(t *testing.T) {
+	parallel(t)
+	t.Run("GH-115_reads_that_outlast_every_gate_lease_still_reach_budget_exceeded", func(t *testing.T) {
+		fl := newParkedLog(usageLog, nil)
+		cfg := mergeConfig()
+		cfg.Projects[0].Budgets.State = testStateBudgets
+		r := prRig(t, cfg, redPR())
+		r.failLog = fl
+		r.withOwner()
+		r.start()
+		a1 := r.startPR("a1", "")
+		r.report(a1, donePR)
+		r.await(fl.entered)
+		exceeded := func() int { return len(r.events("a1", model.EventBudgetExceeded)) }
+		step := func(d time.Duration) {
+			for range int(d / SlotRepoll) {
+				r.clk.Advance(SlotRepoll)
+				r.onLoop(func(context.Context) {})
+			}
+		}
+		step(LeaseSlack - SlotRepoll)
+		if got := exceeded(); got != 0 {
+			t.Errorf("budget_exceeded = %d within one gate lease, want none", got)
+		}
+		step(LeaseSlack)
+		if got := fl.reads(); got < 2 {
+			t.Errorf("log reads = %d, want a second turn that reads too", got)
+		}
+		if got := exceeded(); got != 1 {
+			t.Errorf("budget_exceeded = %d after two gate leases, want 1", got)
+		}
+		close(fl.release)
+		r.nudgedWith(a1, 1)
+	})
+}
+
+// panicLog is a log reader that panics while armed.
+type panicLog struct {
+	fakeFailLog
+	armed atomic.Bool
+}
+
+func (l *panicLog) FailedLog(ctx context.Context, p config.Project, pr int) (string, error) {
+	out, err := l.fakeFailLog.FailedLog(ctx, p, pr)
+	if l.armed.Load() {
+		panic("log reader broke")
+	}
+	return out, err
+}
+
+// see SCENARIOS GH-116
+func TestPanickingLogEndsTheWait(t *testing.T) {
+	parallel(t)
+	t.Run("GH-116_a_panicking_read_leaves_the_task_to_the_watchdog", func(t *testing.T) {
+		fl := &panicLog{}
+		r, run := redOnce(t, asksOwner, func(r *mergeRig) { r.failLog = fl })
+		r.unmovedRound(run, 2)
+		r.quiet()
+		r.onLoop(func(context.Context) { r.s.logs.keep(nil) }) // as after a restart, so the question reads the log
+		before := fl.reads()
+		fl.armed.Store(true)
+		r.report(run, donePR)
+		r.untilOff(func() bool { return fl.reads() > before && r.s.background.Load() == 0 })
+		if r.s.logs.awaited("a1") {
+			t.Error("the loop still waits for the log after the read panicked")
+		}
+		for range UndrivenPasses {
+			r.advance(ReconcileEvery)
+		}
+		if got := r.events("a1", model.EventUndriven); len(got) != 1 {
+			t.Errorf("undriven = %q, want one: nothing drives the task any more", got)
 		}
 	})
 }
