@@ -4796,6 +4796,62 @@ components:
           type: string
           format: date-time
           description: 'When state last changed.'
+        load:
+          $ref: '#/components/schemas/HostLoad'
+    HostLoad:
+      type: object
+      description: >-
+        HostLoad is fanind's keeper's view of a worker host (SCENARIOS UI-38). It is absent while placement.load is
+        off. State, Sentence, the numbers and the held tasks are the keeper's words; a client prints them and judges
+        nothing. A client that meets a state it does not know shows the host as without a reading.
+      required: [state, mode, sentence, workers, settling, held_tasks]
+      properties:
+        state:
+          type: string
+          description: 'room, full or unknown; unknown is never room.'
+        mode:
+          type: string
+          description: 'observe or enforce; in observe mode a held task is one that would be held and starts anyway.'
+        measure:
+          type: string
+          description: 'The measure that decided the state: workers, disk, memory, load, swap or reading.'
+        sentence:
+          type: string
+          description: 'The state in words, with the measure, its value and its limit, e.g. "Full: load 3.1 per core, limit 1.0".'
+        load_per_core:
+          $ref: '#/components/schemas/LoadNumber'
+        memory_available_bytes:
+          $ref: '#/components/schemas/LoadNumber'
+        memory_available_percent:
+          $ref: '#/components/schemas/LoadNumber'
+        disk_free_bytes:
+          $ref: '#/components/schemas/LoadNumber'
+        workers:
+          $ref: '#/components/schemas/LoadNumber'
+        reading_age_seconds:
+          type: number
+          description: 'Age of the last load reading; absent before the first.'
+        settling:
+          type: integer
+          description: 'Starts that are still charged on top of the reading.'
+        held_tasks:
+          type: array
+          items:
+            type: string
+          description: 'Ids of the tasks the host holds; in observe mode those it would hold.'
+        held_since:
+          type: string
+          format: date-time
+          description: 'When the oldest held task was first held; absent without one.'
+    LoadNumber:
+      type: object
+      description: 'A measure and the limit it is judged by. Workers carries live workers and max_workers.'
+      required: [value, limit]
+      properties:
+        value:
+          type: number
+        limit:
+          type: number
     Lease:
       type: object
       description: >-
@@ -5126,6 +5182,9 @@ components:
         color:
           type: string
           description: 'Color is the effective palette name; ColorSource says whether it is derived or an override.'
+        rank:
+          type: string
+          description: 'top for a top-ranked project (SCENARIOS UI-41); absent for a normal one.'
         color_source:
           type: string
         state_budgets:

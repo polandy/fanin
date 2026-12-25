@@ -88,6 +88,8 @@ type Deps struct {
 	FindInPath func(name, path string) (string, error)
 	// Cgroups reads /proc/<pid>/cgroup; nil means the real /proc.
 	Cgroups CgroupReader
+	// Version is fanind's build as hosthealth.BuildVersion gives it; empty means this binary's own.
+	Version string
 }
 
 // Result is one row of the table.
@@ -165,6 +167,7 @@ func Run(ctx context.Context, d Deps) []Result {
 		dr.hostToolchain(ctx, p)
 	}
 	dr.remoteHosts(ctx)
+	dr.hostRows(ctx)
 	dr.hostLabels(ctx)
 	dr.systemd(ctx)
 	return dr.res
