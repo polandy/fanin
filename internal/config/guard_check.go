@@ -54,17 +54,21 @@ func (g GuardCheck) MarshalYAML() (any, error) {
 }
 
 // refuseGuardDefaults refuses the block under the daemon file's defaults: the mode is a decision per project.
-func refuseGuardDefaults(file string, defaults map[string]any) error {
+func refuseGuardDefaults(daemon doc) error {
+	defaults, _ := daemon.m[keyDefaults].(map[string]any)
 	gate, _ := defaults[keyGate].(map[string]any)
 	if _, ok := gate[keyGuardCheck]; !ok {
 		return nil
 	}
-	return fmt.Errorf("%w: %s: at %s: set it in each project file, not under %s", ErrGuardCheck, file,
+	return fmt.Errorf("%w: %s: at %s: set it in each project file, not under %s", ErrGuardCheck, daemon.path,
 		pointer("", keyDefaults, keyGate, keyGuardCheck), keyDefaults)
 }
 
-// validateGuardCheck refuses a mode other than off for a project that lists no guarded file.
-func validateGuardCheck(file string, p Project) error {
+// validateGuardCheck refuses the block under defaults and a mode other than off for a project that lists no guarded file.
+func validateGuardCheck(daemon doc, file string, p Project) error {
+	if err := refuseGuardDefaults(daemon); err != nil {
+		return err
+	}
 	mode := p.Gate.GuardCheck.Effective().Mode
 	if mode == GuardModeOff || p.Gate.OwnerPathsFile != "" || (p.Quality != nil && len(p.Quality.GuardPaths) > 0) {
 		return nil

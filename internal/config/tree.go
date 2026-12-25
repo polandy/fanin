@@ -348,9 +348,6 @@ func (t tree) build() (Config, error) {
 		return Config{}, err
 	}
 	daemonDefaults, _ := t.root[fileFanin].m[keyDefaults].(map[string]any)
-	if err := refuseGuardDefaults(t.root[fileFanin].path, daemonDefaults); err != nil {
-		return Config{}, err
-	}
 	for _, d := range t.projects {
 		m, err := withReviewCheckDefaults(d.m)
 		if err != nil {
@@ -387,7 +384,7 @@ func (t tree) build() (Config, error) {
 		if err := validateCompanions(d.path, p); err != nil {
 			return Config{}, err
 		}
-		if err := validateGuardCheck(d.path, p); err != nil {
+		if err := validateGuardCheck(t.root[fileFanin], d.path, p); err != nil {
 			return Config{}, err
 		}
 		p.Name = projectName(d.path)
