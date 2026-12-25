@@ -539,6 +539,25 @@ and answer 410.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 
+## Autonomy policy and limits
+
+```sh
+fanin autonomy                          # the global value and each project's (also: fanin autonomy show)
+fanin autonomy set --policy ask         # for every project without its own setting
+fanin autonomy set --project quill --merges-per-run 5
+fanin autonomy clear --project quill    # quill follows the global value again
+```
+
+The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per-task` (4), `--resumes-per-task` (2),
+`--new-tasks-per-run` (10) and `--merges-per-run` (30), each at least 1. A project takes its own value, else the
+global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
+The settings live in fanin's database, not in a config file.
+
+**Not enforced yet:** fanin stores and shows them, but what it answers by itself still follows `auto_answer` of the
+project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
+answers no question of the affected project until you set the value again. Widening a worker's scope
+(`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
+
 ## A task that waits for another project
 
 ```sh
@@ -993,6 +1012,12 @@ fanind itself also asks that each decision a PR names links its spec change (see
 minor, such as style, naming, developer docs or commit order. The review comment names it; the worker fixes it only when
 a blocking finding needs a fix round anyway. This holds even when the project's own `/pr-review` skill or `CLAUDE.md` is
 stricter. What the gate checks itself (CI, a review of the current head, the guard check, your go) does not change.
+
+The review follows the instructions of the base branch, not those of the PR. While it runs, `CLAUDE.md`,
+`CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, `opencode.json`, `opencode.jsonc` and `.opencode/`, in any
+directory, are as at the PR's merge base; the review judges the PR's change to them as a diff. A changed review skill or
+rule therefore counts from the next PR on. The PR that first adds the review skill has none to be reviewed with: merge
+the skill by hand first. A file these only point to, such as an `@import` or a hook's script, is still read from the PR.
 
 ## Stuck reviews and the arbiter
 

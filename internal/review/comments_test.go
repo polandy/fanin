@@ -59,7 +59,7 @@ func reviewWith(t *testing.T, f *flakyComments, opts ...review.Option) (*testuti
 	scriptOK(rr, testutil.Reply{Stdout: okJSON})
 	s := newSetup(rr, f.fakeForge)
 	logger := slog.New(slog.DiscardHandler)
-	r := review.New(headless.New(runtime.Timed(rr, s.clock, logger)), rr, f, s.events, s.cfg, opts...)
+	r := review.New(headless.New(runtime.Timed(rr, s.clock, logger)), &instructionGit{Runner: rr}, f, s.events, s.cfg, opts...)
 	_, err := r.Review(context.Background(), request())
 	return rr, err
 }
@@ -84,7 +84,7 @@ func TestCommentsAfterGH112(t *testing.T) {
 				f := commentsForge(errs...)
 				s := newSetup(rr, f.fakeForge)
 				logger := slog.New(slog.DiscardHandler)
-				r := review.New(headless.New(runtime.Timed(rr, s.clock, logger)), rr, f, s.events, s.cfg)
+				r := review.New(headless.New(runtime.Timed(rr, s.clock, logger)), &instructionGit{Runner: rr}, f, s.events, s.cfg)
 				_, err := r.Review(context.Background(), request())
 				if !errors.Is(err, forge.ErrNetwork) {
 					t.Errorf("Review = %v, want it to match forge.ErrNetwork", err)
@@ -145,7 +145,7 @@ func TestCommentsAfterGH112(t *testing.T) {
 		f := commentsForge(nil, errForgeNet, errForgeNet)
 		s := newSetup(rr, f.fakeForge)
 		logger := slog.New(slog.DiscardHandler)
-		r := review.New(headless.New(runtime.Timed(rr, s.clock, logger)), rr, f, s.events, s.cfg,
+		r := review.New(headless.New(runtime.Timed(rr, s.clock, logger)), &instructionGit{Runner: rr}, f, s.events, s.cfg,
 			review.WithClock(cancelClock{Clock: s.clock, cancel: cancel}))
 		_, err := r.Review(ctx, request())
 		if !errors.Is(err, context.Canceled) || !errors.Is(err, forge.ErrNetwork) {
