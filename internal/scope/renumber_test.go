@@ -58,6 +58,24 @@ func inSeries(f *scope.Facts, pattern string, held ...int) {
 	f.Reserved = func() (map[string][]int, error) { return map[string][]int{pattern: held}, nil }
 }
 
+// The file names of twoSeries: twoOld carries a number in each series, twoOldA and twoOldB renumber one each.
+const (
+	twoOld  = "m/migrations/0027_0001.sql"
+	twoOldA = "m/migrations/0028_0001.sql"
+	twoOldB = "m/migrations/0027_0002.sql"
+)
+
+// twoSeries allows twoOld under two series that each read one of its numbers, and holds the target number in each.
+func twoSeries(f *scope.Facts) {
+	patterns := []string{migSeries, `_(\d{4})\.sql`}
+	series, err := clash.ParseSeries(patterns)
+	if err != nil {
+		panic(err)
+	}
+	f.Allowed, f.Series = []string{twoOld}, series
+	f.Reserved = func() (map[string][]int, error) { return map[string][]int{patterns[0]: {28}, patterns[1]: {2}}, nil }
+}
+
 // see SCENARIOS CH-102
 func TestResolveRenumberedCH102(t *testing.T) {
 	rule := scope.RenumberedRule(adrSeries, "0028")
@@ -192,6 +210,12 @@ var strictCases = []renumberCase{
 	{"CH-104_A_a_star_glob_entry_is_no_literal_source",
 		func(f *scope.Facts) { f.Allowed = []string{"m/migrations/0027_*.sql"} }, []string{"m/migrations/0028_*.sql"},
 		[]forge.FilePatch{{Path: "m/migrations/0028_*.sql", From: "m/migrations/0027_*.sql"}}},
+	{"CH-104_A_a_brace_entry_is_no_literal_source",
+		func(f *scope.Facts) { f.Allowed = []string{"m/migrations/0027_{a,b}.sql"} }, []string{"m/migrations/0028_{a,b}.sql"},
+		[]forge.FilePatch{{Path: "m/migrations/0028_{a,b}.sql", From: "m/migrations/0027_{a,b}.sql"}}},
+	{"CH-104_A_an_escaped_entry_is_no_literal_source",
+		func(f *scope.Facts) { f.Allowed = []string{`m/migrations/0027_\x.sql`} }, []string{`m/migrations/0028_\x.sql`},
+		[]forge.FilePatch{{Path: `m/migrations/0028_\x.sql`, From: `m/migrations/0027_\x.sql`}}},
 	{"CH-104_A_the_old_number_is_not_digits_only", func(f *scope.Facts) {
 		f.Allowed = []string{"docs/dev/adr/a027-x.md"}
 		inSeries(f, `adr/(\w{4})-`, 28)
@@ -222,6 +246,12 @@ var strictCases = []renumberCase{
 		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrNext, Added: true}, {Path: adrOld, Deleted: true}}},
 	{"CH-104_B_a_rename_and_an_added_target_of_one_source", nil, []string{adrNew, adrNext},
 		[]forge.FilePatch{{Path: adrNew, From: adrOld}, {Path: adrNext, Added: true}}},
+	{"CH-104_B_an_old_file_renamed_to_another_name_is_no_source_of_an_added_one", nil, []string{adrNew},
+		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: "src/other.md", From: adrOld}}},
+	{"CH-104_B_two_series_give_one_old_file_two_targets", twoSeries, []string{twoOldA, twoOldB},
+		[]forge.FilePatch{{Path: twoOldA, Added: true}, {Path: twoOldB, Added: true}, {Path: twoOld, Deleted: true}}},
+	{"CH-104_B_no_head_tree_reader", func(f *scope.Facts) { f.AtHead = nil }, []string{adrNew},
+		[]forge.FilePatch{{Path: adrNew, From: adrOld}}},
 	{"CH-104_C_a_secret_like_file", func(f *scope.Facts) { f.Allowed = []string{"docs/dev/adr/0027-secret.md"} },
 		[]string{"docs/dev/adr/0028-secret.md"},
 		[]forge.FilePatch{{Path: "docs/dev/adr/0028-secret.md", From: "docs/dev/adr/0027-secret.md"}}},
