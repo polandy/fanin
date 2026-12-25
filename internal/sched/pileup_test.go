@@ -148,6 +148,7 @@ func (h *harness) ceilingPass(id model.TaskID) model.Waiting {
 }
 
 func TestPileUpLimits(t *testing.T) {
+	parallel(t)
 	for _, state := range []model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed} {
 		t.Run("CH-8_a_"+string(state)+"_pr_is_parked_and_does_not_block_a_new_spawn", func(t *testing.T) {
 			h := newHarness(t, testConfig())
@@ -275,6 +276,7 @@ func TestPileUpLimits(t *testing.T) {
 }
 
 func TestParkedCeiling(t *testing.T) {
+	parallel(t)
 	t.Run("CH-8_the_parked_ceiling_starts_no_ordinary_task_and_asks_the_owner_once", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -488,6 +490,7 @@ func TestParkedCeiling(t *testing.T) {
 }
 
 func TestFixLane(t *testing.T) {
+	parallel(t)
 	t.Run("CH-8_a_suspect_fix_starts_beside_an_ordinary_task_and_a_third_waits", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.seedOpenPR("a1", model.TaskPaused)
@@ -543,6 +546,7 @@ func TestFixLane(t *testing.T) {
 }
 
 func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
+	parallel(t)
 	t.Run("CH-8_a_resumed_fix_lane_task_in_gating_raises_no_parked_question", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -626,6 +630,7 @@ func (h *harness) seedHoldPark(fixState model.TaskState) {
 }
 
 func TestFixParkOnCIHold(t *testing.T) {
+	parallel(t)
 	for _, st := range []model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating} {
 		t.Run("GH-82_a_live_fix_task_"+string(st)+"_raises_no_question", func(t *testing.T) {
 			h := newHarness(t, testConfig())
@@ -672,6 +677,7 @@ func TestFixParkOnCIHold(t *testing.T) {
 
 // see SCENARIOS CH-8 and SC-32
 func TestFixParkNeedsNoSecondQuestion(t *testing.T) {
+	parallel(t)
 	ask := func(h *harness, svc *owner.Service, kind model.QuestionKind) {
 		h.t.Helper()
 		_, err := svc.AskNote(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, ID: "q-" + string(kind), TaskID: fixID,

@@ -78,6 +78,7 @@ func (r *mergeRig) ciHoldsSet() int {
 }
 
 func TestCIHoldAdoptsAFix(t *testing.T) {
+	parallel(t)
 	t.Run("MG-8_a_green_PR_touching_the_failing_job_becomes_the_fix_and_the_hold_is_not_duplicated", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
@@ -169,6 +170,7 @@ func TestCIHoldAdoptsAFix(t *testing.T) {
 }
 
 func TestCIHoldLiftedStaysLifted(t *testing.T) {
+	parallel(t)
 	t.Run("MG-8_a_lifted_hold_does_not_re-open_for_the_same_red_head_but_for_a_new_one", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
@@ -198,6 +200,7 @@ func TestCIHoldLiftedStaysLifted(t *testing.T) {
 }
 
 func TestCIHoldLiftedByHandStaysLifted(t *testing.T) {
+	parallel(t)
 	t.Run("MG-17_after_a_hold_lift_no_hold_and_no_fix_task_for_the_same_red_head_while_the_next_merge_goes_through",
 		func(t *testing.T) {
 			r := newMergeRig(t, mergeConfig())
@@ -226,6 +229,7 @@ func TestCIHoldLiftedByHandStaysLifted(t *testing.T) {
 }
 
 func TestCIHoldFixMergedElsewhere(t *testing.T) {
+	parallel(t)
 	setup := func(t *testing.T, fixes *fakeCIFixes) (*mergeRig, model.Hold) {
 		t.Helper()
 		r := newMergeRig(t, mergeConfig())

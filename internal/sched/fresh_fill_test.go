@@ -77,6 +77,7 @@ type heldFill struct {
 
 // see SCENARIOS OC-72
 func TestFillPassesOverAHeldLaneTask(t *testing.T) {
+	parallel(t)
 	stop := func(_ context.Context, h *harness, _ *store.Tx) error {
 		h.s.stopped[projAlpha] = true
 		return nil
@@ -174,6 +175,7 @@ func (tc heldFill) queue(ctx context.Context, h *harness, tx *store.Tx) error {
 
 // see SCENARIOS OC-72, OC-64, OC-67
 func TestResumedLaneTaskAfterItsFreshReview(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name          string
 		paused, ready bool

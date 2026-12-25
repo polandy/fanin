@@ -49,6 +49,7 @@ func (h *harness) queueWait(id model.TaskID) string {
 
 // see SCENARIOS CH-60
 func TestSerialDisjointAdmits(t *testing.T) {
+	parallel(t)
 	t.Run("CH-60_a_task_with_disjoint_paths_takes_the_second_slot", func(t *testing.T) {
 		h := disjointHarness(t)
 		h.start()
@@ -128,6 +129,7 @@ func (r *mergeRig) checkNotReplaced(files []string) {
 
 // see SCENARIOS CH-62
 func TestSerialDisjointWiden(t *testing.T) {
+	parallel(t)
 	t.Run("CH-62_a_push_refused_on_another_holders_paths_asks_the_owner_and_replaces_nothing", func(t *testing.T) {
 		r, run := replaceRig(t, disjointWidenConfig(), plainFiles, nil)
 		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,

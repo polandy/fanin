@@ -327,13 +327,13 @@ total bytes of the filesystems of `workdir` and of the worktree dir of each proj
 the host it runs on itself. A host gets its disk numbers from its second probe on; one with an older `fanin` stays `up`
 and reports no load until `fanind`'s build is installed there.
 
-What `fanind` does with these numbers is `placement.load` in `fanin.yaml`. No start is held yet, in any mode:
+What `fanind` does with these numbers is `placement.load` in `fanin.yaml`:
 
 | Value | Effect |
 |---|---|
 | `off` (default) | the load plays no part in a start; of several hosts the one with the fewest live workers per core takes a new task |
 | `observe` | every start goes ahead, and of several hosts the one with the lowest load per core takes a new task; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
-| `enforce` | for now the same as `observe`, with a warning from `fanin config validate` |
+| `enforce` | as `observe`, and a new task waits while its host is full or has no usable reading; the fix lane, `high` tasks and start now pass a host full by its load or memory once per 3 min ([operation](operation.md#when-a-host-is-full)) |
 
 Start with `observe` and look at the events of a week before you rely on the limits.
 
@@ -799,7 +799,7 @@ Project-only keys (not allowed under `defaults`):
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
 | `host_check` | shell command | none | proves the toolchain, such as `go version && golangci-lint version`; tasks start only on hosts where it exits 0 ([labels and needs](#labels-and-needs)); `fanin doctor` runs it too; 60 s limit |
-| `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` is to go before `normal`; it reserves no slot. The key is checked and kept, but does not change the order of starts yet |
+| `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` goes before `normal` (after the fix lane) with `placement.load: enforce`; it reserves no slot, and with `off` or `observe` it changes no start |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once; a task waiting on the owner or in gating, post-merge or merging counts against none, and a CI fix task may run one past it. A red PR that goes back to its worker needs a free slot like any start |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
@@ -890,7 +890,7 @@ Settings, in a project file or under `defaults`:
 | `learn.curate_after` | 1–100 | `5` | after this many merged learn tasks since the last curate task, fanind queues one curate task that merges duplicate learned rules, replaces prose by checks where it can and removes learned rules a check now enforces or that did not help; owner-written lines stay untouched. Never more than one is open |
 | `learn.instruction_budget` | characters | none | queues a curate task as well when the Markdown files under `learn.allowed_paths` (instructions and skills) hold more characters than this and a learn task merged since the last curate task; unset means no budget |
 | `learn.min_drop` | 1–100 | `50` | how far, in percent, the cause's reds per task must fall after the merge for the fix to count as `effective` |
-| `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
+| `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; time in which a usage limit held it or a draining fanind refused its verify runs and pushes does not count; once `budgets.max_runs_per_task` runs are used, the task pauses |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | fix rounds one run may take; one more rolls over to a fresh run. A nudge that names several reasons (failed checks, a review not ready, a conflict) is one round |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens that roll over to a fresh run (the only cap; a project with longer runs sets it in its project file or under `defaults.budgets` in `fanin.yaml`): cache reads weigh 0.1, output 5 (see [operation](operation.md)) |
@@ -929,15 +929,40 @@ Settings, in a project file or under `defaults`:
 | `gate.gitea.poll_interval` | duration | `60s` | |
 | `gate.gitea.noci_after_polls` | integer ≥ 1 | `5` | polls without a status before `NOCI` |
 | `gate.gitea.max_polls` | integer ≥ 1 | `40` | polls of running checks before RED |
-| `gate.network_outage` | duration | `2h` | how long the gate waits out a forge network outage (connection refused, DNS, timeout, 5xx) before it asks you; the task stays gating and the gate reads again with backoff up to 10 min. A longer outage asks once with `retry gate` recommended. An auth or not-found error asks at once. The same bound covers a worker's `git fetch` failing on the network before it starts: the task stays queued and retries with the same backoff, then fails with one question, `resume` recommended |
+| `gate.network_outage` | duration | `2h` | how long the gate waits out a forge network outage (connection refused, DNS, timeout, 5xx) before it asks you; the task stays gating and the gate reads again with backoff up to 10 min. A longer outage asks once with `retry gate` recommended. An auth or not-found error asks at once. The same bound covers a worker's `git fetch` failing on the network before it starts: the task stays queued and retries with the same backoff, then fails with one question, `resume` recommended. It also covers a review, a verify and the branch catch-up before them: they use up no attempt and hold no project, and after the bound fanind asks once (`forge unreachable since …`) |
 | `gate.rate_limit_resets` | integer ≥ 1 | `3` | how many guessed forge rate-limit resets in a row the gate waits out; the reset of a used-up hourly GitHub quota, which GitHub names, is waited for up to an hour and not counted, but fanin asks you once such limits have lasted 6 hours without a successful read. A task whose PR read hits the GitHub API limit stays gating and reads again just after the reset, and all tasks pause their forge reads meanwhile; otherwise only a limit that outlasts this many resets asks you, naming the count |
 | `gate.required_checks` | list of check names | none | checks every PR head must post, GitHub and Gitea alike; one that never starts keeps the gate pending, then RED `unposted` naming it, instead of waiting for ever |
 | `gate.review_parallel` | bool | `true` | GitHub: fanin's review of a new head starts at once, in parallel with CI, instead of after green CI; the PR is green only when CI and the review are green on the same head. Review blockers reach the worker while CI still runs; `false` keeps the old order |
 | `gate.owner_paths_file` | repo-relative path | none | a file in the project's repo listing the paths whose change needs your go: one glob per line (`allowed_paths` syntax), `#` comments, and an optional `[checkable]` part (see below). The gate reads it from the base branch; a green PR that changes a listed path or the file itself turns RED with cause `owner`, names the matched paths and waits in ready for go until `fanin go`. A file missing on the base or with an invalid line holds every PR the same way until fixed. fanin's own repo ships `.fanin/owner-paths` |
+| `gate.guard_check` | block | off | the guard check of this project, see [below](#guard-check). A project key only |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 
 A project value overrides `defaults` in `fanin.yaml`, which overrides the built-in default.
+
+### Guard check
+
+`gate.guard_check` says whether fanin runs a guard check on a project's PRs. Nothing reads the key yet: setting it
+changes no gate, review or merge today.
+
+```yaml
+gate:
+  owner_paths_file: .fanin/owner-paths
+  guard_check:
+    mode: shadow    # off (default), shadow or on
+    model: opus     # default
+    timeout: 15m    # default
+```
+
+| `mode` | meaning |
+|---|---|
+| `off` | no check runs; also what a project without the block has |
+| `shadow` | the check runs beside the gate and its answer is only recorded |
+| `on` | the check's answer counts for the gate |
+
+`shadow` and `on` need `gate.owner_paths_file` or `quality.guard_paths`, else there is nothing to check and the config
+does not load. The block is not allowed under `defaults` in `fanin.yaml`: set it in each project file. To stop the
+check, write `mode: off` and reload.
 
 ## triggers.yaml
 

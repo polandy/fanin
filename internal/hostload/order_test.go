@@ -93,3 +93,32 @@ func TestLD4TheTieBreakAmongHostsWithRoom(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS LD-6: a start that passes goes to the admitting host of lowest charged load, one without a reading
+// only when no admitting host has one.
+func TestLD6TheChoiceOfAPassRanksByLoad(t *testing.T) {
+	at := func(load float64) Load {
+		h := newHost()
+		h.read(idle(perCore(load)))
+		return h.Load
+	}
+	now := newHost().clk.Now().Add(ProbeInterval)
+	unread := newHost().Load
+	cases := []struct {
+		name  string
+		hosts []Load
+		want  int
+	}{
+		{"a_measured_soft_full_host_before_one_without_a_reading", []Load{unread, at(1.2)}, 1},
+		{"the_lower_charged_load", []Load{at(1.5), at(1.2)}, 1},
+		{"without_any_reading_the_first", []Load{unread, unread}, 0},
+		{"no_host", nil, -1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := ChooseFor(c.hosts, ClassPriority, now); got != c.want {
+				t.Errorf("ChooseFor = %d, want %d", got, c.want)
+			}
+		})
+	}
+}

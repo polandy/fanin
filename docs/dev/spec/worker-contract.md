@@ -169,7 +169,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/verify` | `{}` | `faninmcp.VerifyResult`, once the steps end |
 | `POST /api/v1/runs/{id}/hook` | `{"event": "tool"\|"stop"\|"end", "active": bool, "reason": "..."}` | `faninmcp.HookAnswer` `{"block": bool, "reason": "..."}` |
 | `POST /api/v1/runs/{id}/ask` | `faninmcp.Ask` | `faninmcp.AskAnswer`, once the question is closed |
-| `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "..."}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080"}` |
+| `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "...", "further": false}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080", "held": true, "numbers": ["0080"]}` |
 | `POST /api/v1/runs/{id}/pr-images` | `faninmcp.PRImagesUpload` `{"pr": 42, "images": [{"name": "a.png", "content": "<base64>"}]}` | `faninmcp.PRImagesAnswer` `{"branch": "...", "commit": "...", "images": [{"name": "a.png", "url": "..."}]}` |
 | `POST /api/v1/runs/{id}/push` | `faninmcp.Push` `{"branch": "...", "title": "...", "body": "..."}` | `faninmcp.PushAnswer` `{"pushed": "<sha>", "pr": 42, "url": "...", "opened": true, "updated": false}` |
 
@@ -306,7 +306,11 @@ A planner and a reviewer have no `fanin_decide`; their prompts carry the same ru
 A worker of a project with `reserve_numbers: true` takes every number of the project's numbered series
 (migrations, ADRs) from `fanin_reserve`, never from its checkout (SCENARIOS CH-48, CH-52). The argument `series` is
 the pattern the prompt lists or a path of a file of the series; the answer names the number, zero-padded like the
-series on the base. Each call reserves one more number. The gate checks that every new numbered file of the PR uses
+series on the base. Calling again, also in a later run of the task, returns the lowest number above the base that
+the task already holds, with `held: true` (CH-102); `further: true` reserves one more, for a second file of the series
+(CH-103). The answer lists in `numbers` all the task holds in the series. A host whose `fanin` predates `further`
+(protocol below 5) is still served but cannot send it, so its tasks get one number of a series until it is updated.
+The gate checks that every new numbered file of the PR uses
 a number its task reserved (CH-53); see [sched](sched-dispatch.md#reserved-numbers-ch-48-to-ch-53).
 
 ## PR images

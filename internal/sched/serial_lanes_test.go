@@ -40,6 +40,7 @@ func inLane(id model.TaskID, lane string) model.Task {
 
 // see SCENARIOS CH-64
 func TestSerialLanesAdmit(t *testing.T) {
+	parallel(t)
 	t.Run("CH-64_a_backend_task_starts_beside_a_ui_holder", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.start()
@@ -145,6 +146,7 @@ func (h *harness) assertLaneHeld() {
 
 // see SCENARIOS CH-77
 func TestSerialLanesParkOwnerWait(t *testing.T) {
+	parallel(t)
 	t.Run("CH-77_the_next_task_of_the_lane_starts_while_the_holder_waits_on_the_owner", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.ownerIn("a1", "ui")
@@ -215,6 +217,7 @@ func TestSerialLanesParkOwnerWait(t *testing.T) {
 
 // see SCENARIOS CH-77
 func TestSerialLanesParkPaused(t *testing.T) {
+	parallel(t)
 	t.Run("CH-77_the_next_task_of_the_lane_starts_while_the_holder_is_paused_on_the_owner", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.parkedIn("a1", model.TaskPaused, "ui")
@@ -306,6 +309,7 @@ func (h *harness) givenUpIn(id model.TaskID, lane string) {
 
 // see SCENARIOS CH-77
 func TestSerialLanesGivenUpMerge(t *testing.T) {
+	parallel(t)
 	t.Run("CH-77_a_given_up_merge_frees_the_lane_and_the_answered_holder_is_next_in_it", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.givenUpIn("a1", "ui")
@@ -370,6 +374,7 @@ func (h *harness) gatingIn(id model.TaskID, lane string) {
 
 // see SCENARIOS CH-69
 func TestSerialLanesCountPerLane(t *testing.T) {
+	parallel(t)
 	t.Run("CH-69_a_ui_task_starts_while_max_parallel_backend_tasks_gate", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.gatingIn("b1", "backend")

@@ -89,17 +89,17 @@ func TestCancel(t *testing.T) {
 			t.Errorf("Cancel after Stop = %v, On = %v; want drain.ErrStopping, true", err, s.On())
 		}
 	})
-	t.Run("DP-13_cancel_wakes_a_watcher_of_Resumed", func(t *testing.T) {
+	t.Run("DP-13_cancel_wakes_a_watcher_of_Changed", func(t *testing.T) {
 		s := drain.New()
 		s.Start()
-		resumed := s.Resumed()
+		changed := s.Changed()
 		if _, err := s.Cancel(); err != nil {
 			t.Fatal(err)
 		}
-		<-resumed
+		<-changed
 		select {
-		case <-s.Resumed():
-			t.Error("Resumed is still closed after the cancel; want a fresh channel")
+		case <-s.Changed():
+			t.Error("Changed is still closed after the cancel; want a fresh channel")
 		default:
 		}
 	})

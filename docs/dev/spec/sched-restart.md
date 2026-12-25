@@ -65,6 +65,9 @@ end:
 - **Full drain** (`draining`): when the last verify run ends, the same lock turns the hold into the full drain, so no
   verify run slips in between; the rest of this section is about it (RP-54). The hold has no limit of its own: each
   verify step ends by its `verify_timeout`, and a deploy script that gives up cancels the drain.
+- The loop wakes on `Changed()` and records the start of the hold as one `verify_hold_started` daemon event; a cancel or
+  a restart out of the hold as `drain_ended` (`verify hold ended`). They bound the
+  [wall credit](sched-timers.md) of the live runs (WD-39).
 - `Stop` goes to the full drain at once, also from the hold. `Cancel` ends either stage (RP-57).
 - `Draining()` is true in either stage and `Status()` gives the stage with the runs it waits for; self-deploy and the
   API read these. The scheduler and the routes that start work read `On()`.
@@ -77,7 +80,7 @@ The full drain:
 
 - `drain.Cancel` (`POST /api/v1/drain/cancel`, `fanin drain --cancel`; DP-13) ends a drain that `Start` began and
   answers `drain.ErrStopping` after a `Stop`. The loop reads `Started()` afresh while not draining and wakes on
-  `Resumed()`, so held work starts at once and a later drain records `drain_started` again.
+  `Changed()`, so held work starts at once and a later drain records `drain_started` again.
 - On the first full drain of either the loop records one `drain_started` daemon event (no project, no task).
 - In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease but a gate read's and a merge's
   (`model.LeaseKind.GoesOnInDrain`) and PR hygiene every reported head with `drain.ErrDraining`, counted and logged

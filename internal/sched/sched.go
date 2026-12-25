@@ -46,7 +46,9 @@ type Scheduler struct {
 	netDown map[model.TaskID]netOutage
 	// hygieneDown tracks the forge network outage a task's PR hygiene met (SCENARIOS PH-14).
 	hygieneDown map[model.TaskID]netOutage
-	busy        map[model.TaskID]turnState
+	// agentDown tracks the forge network outage a task's reviews, verifies and catch-ups met (SCENARIOS GH-112).
+	agentDown map[model.TaskID]netOutage
+	busy      map[model.TaskID]turnState
 	// slotWaits are the gate returns waiting for a slot (CH-10), drainHeld those a drain holds back (RP-42).
 	slotWaits, drainHeld map[model.TaskID]*slotWait
 	// held is a merge a hold paused.
@@ -113,6 +115,8 @@ type Scheduler struct {
 	Admission
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
+	// backgroundEnded, set by tests before Run, runs each time background drops; it must not block.
+	backgroundEnded func()
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
 	refused    atomic.Int64
 	drainStart <-chan struct{}
@@ -131,7 +135,7 @@ type Scheduler struct {
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, salvageTries: map[model.TaskID]int{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
-		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
+		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, agentDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
 		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, scopeOwed: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
@@ -148,6 +152,10 @@ func New(d Deps) (*Scheduler, error) {
 		s.d.Placer = spread{s: s}
 	}
 	s.d.fillOptional()
+	if w, ok := s.d.Placer.(watched); ok {
+		w.picks = s.picksOn
+		s.d.Placer = w
+	}
 	for _, p := range d.Config.Projects {
 		if p.Loop != config.LoopFanin {
 			continue
@@ -204,7 +212,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	s.askAllStuck(ctx)
 	// A stop wins over any work picked alongside it: no step runs on a cancelled ctx.
 	for ctx.Err() == nil {
-		changed, resumed := s.d.Store.Changed(), s.armDrainStart()
+		changed, drainChanged := s.d.Store.Changed(), s.armDrainStart()
 		s.timedStep(ctx)
 		if err := s.flushLoop(ctx); err != nil {
 			s.fail(ctx, err)
@@ -226,7 +234,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-ctx.Done():
 		case <-changed:
 		case <-wake:
-		case <-resumed:
+		case <-drainChanged:
 		case <-s.drainStart:
 			draining = true
 		case <-s.drainStop:
