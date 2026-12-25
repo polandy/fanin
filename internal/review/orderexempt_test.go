@@ -144,7 +144,11 @@ func modified(file string, removed []string) string {
 	return b.String()
 }
 
-var movedA = []string{funcA, returnOne, "}", ""}
+var (
+	movedA = []string{funcA, returnOne, "}", ""}
+	// xAfterRead is x.go at the head once func A moved out.
+	xAfterRead = blob(headSHA, srcFile, lines([]string{pkgLine, "", `import "fmt"`, "", funcB}))
+)
 
 // TestOrderExemptOC74 covers SCENARIOS OC-74: a proved Test-First: none (pure move) trailer makes the order exempt.
 func TestOrderExemptOC74(t *testing.T) {
@@ -152,13 +156,13 @@ func TestOrderExemptOC74(t *testing.T) {
 	t.Run("OC-74_a_plain_same-package_move_is_exempt", func(t *testing.T) {
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
 			diffReads(moveDiff(movedA, yAfter), blob(mergeBase, srcFile, lines(xBefore)),
-				blob(headSHA, yFile, lines(yAfter)))...)
+				xAfterRead, blob(headSHA, yFile, lines(yAfter)))...)
 		wantExempt(t, facts, err, "pure move")
 	})
 	t.Run("OC-74_a_move_with_a_changed_doc_beside_it_is_exempt", func(t *testing.T) {
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
 			diffReads(moveDiff(movedA, yAfter)+fileDiff(specFile, specFile, nil, []string{"x"}),
-				blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, yFile, lines(yAfter)))...)
+				blob(mergeBase, srcFile, lines(xBefore)), xAfterRead, blob(headSHA, yFile, lines(yAfter)))...)
 		wantExempt(t, facts, err, "pure move")
 	})
 	t.Run("OC-74_a_file_split_in_two_is_a_pure_move", func(t *testing.T) {
@@ -182,7 +186,8 @@ func TestOrderExemptOC74(t *testing.T) {
 	})
 	t.Run("OC-74_a_whole-file_rename_in_its_directory_is_a_pure_move", func(t *testing.T) {
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
-			diffReads(pureRename(wFile, "internal/x/v.go"), blob(headSHA, "internal/x/v.go", "package x\n\nfunc B() {}\n"))...)
+			diffReads(pureRename(wFile, "internal/x/v.go"), blob(mergeBase, wFile, "package x\n\nfunc B() {}\n"),
+				blob(headSHA, "internal/x/v.go", "package x\n\nfunc B() {}\n"))...)
 		wantExempt(t, facts, err, "pure move")
 	})
 	t.Run("OC-74_a_declaration_reordered_in_its_file_is_a_pure_move", func(t *testing.T) {
@@ -204,7 +209,7 @@ func TestOrderExemptOC74(t *testing.T) {
 			rr.Expect(q.argv, q.reply)
 		}
 		rr.Expect(trailerArgv, pureMove)
-		for _, q := range diffReads(moveDiff(movedA, yAfter), blob(mergeBase, srcFile, lines(xBefore)),
+		for _, q := range diffReads(moveDiff(movedA, yAfter), blob(mergeBase, srcFile, lines(xBefore)), xAfterRead,
 			blob(headSHA, yFile, lines(yAfter))) {
 			rr.Expect(q.argv, q.reply)
 		}
@@ -231,7 +236,7 @@ func TestOrderExemptOC74(t *testing.T) {
 			"\x1e" + moveSHA2 + "\nrefactor: b\n\nTest-First: none (pure move)\n"}
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), log,
 			diffReads(moveDiff(movedA, yAfter), blob(mergeBase, srcFile, lines(xBefore)),
-				blob(headSHA, yFile, lines(yAfter)))...)
+				xAfterRead, blob(headSHA, yFile, lines(yAfter)))...)
 		if err != nil {
 			t.Fatalf("Facts: %v", err)
 		}
@@ -314,7 +319,7 @@ func TestOrderExemptTrailerOC75(t *testing.T) {
 		{"a_file_before_the_move", pureMove,
 			diffReads(moveDiff(movedA, yAfter), read{blobArgv(mergeBase, srcFile), gitFailure})},
 		{"a_file_after_the_move", pureMove,
-			diffReads(moveDiff(movedA, yAfter), blob(mergeBase, srcFile, lines(xBefore)),
+			diffReads(moveDiff(movedA, yAfter), blob(mergeBase, srcFile, lines(xBefore)), xAfterRead,
 				read{blobArgv(headSHA, yFile), gitFailure})},
 	} {
 		t.Run("OC-75_a_failing_git_read_of_"+tt.name+"_is_an_error", func(t *testing.T) {
