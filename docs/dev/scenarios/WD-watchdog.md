@@ -98,7 +98,8 @@ These scenarios cover how a hung loop is detected and killed.
   run keeps its slot and is never ended on the unreadable status. Once the status has stayed unknown for
   `unknown_status_limit` (default 30 min) the owner gets one question that names the task and its slot and its task
   waits as `needs_owner`; it asks again only after the status was read once more and lost again. A status that
-  recovers before the limit asks nothing.
+  recovers before the limit asks nothing. A stopped observation (replaced, its run no longer watched, or its host
+  down) posts nothing more to the loop, so it wakes no step.
 - Source: —. Test: `internal/sched/observe_test.go`. Mark: NEW.
 
 **WD-12**
