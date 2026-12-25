@@ -1,8 +1,12 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // The store's sentinels.
@@ -30,3 +34,14 @@ var (
 	// ErrStatsMoved is a stats update whose watermark another update moved while it derived; nothing was written.
 	ErrStatsMoved = errors.New("store: stats watermark moved during the update")
 )
+
+// IsFault reports whether err says that the store cannot be read or written, rather than that it refused one record:
+// a violated constraint is the caller's error, but a trigger that aborts refuses the write itself (SCENARIOS WD-41).
+func IsFault(err error) bool {
+	if errors.Is(err, ErrCorrupt) || errors.Is(err, sql.ErrConnDone) || errors.Is(err, sql.ErrTxDone) {
+		return true
+	}
+	var se *sqlite.Error
+	return errors.As(err, &se) &&
+		(se.Code()&primaryCode != sqlite3.SQLITE_CONSTRAINT || se.Code() == sqlite3.SQLITE_CONSTRAINT_TRIGGER)
+}
