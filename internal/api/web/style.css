@@ -919,3 +919,12 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 .tp-sec + .tp-sec { border-top: 1px solid var(--line); }
 .tp-sec-b { padding: var(--sp-2) var(--sp-3) var(--sp-3); min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .disc-h .chev { transition: none; } }
+
+/* a host's load: the chip, the keeper's sentence, each number next to its limit (SCENARIOS UI-38) */
+.host-chip.full { border-color: var(--warn); color: var(--warn); }
+.host-chip.down, .host-chip.none { color: var(--muted); }
+.host-nums { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; }
+.host-nums dt { color: var(--muted); }
+.host-nums dd { margin: 0; overflow-wrap: anywhere; }
+.host-sentence, .host-held, .host-age { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
+.chip.rank { color: var(--muted); }

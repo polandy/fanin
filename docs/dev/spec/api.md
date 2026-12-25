@@ -226,6 +226,28 @@ and their workers; the daemon adds the load from the config and the store, so no
 | `state_note` | `other build <version>` of an `up` host whose build is not `fanind`'s (RH-42) | the host is not `up`, runs the same build or is not probed |
 | `state_since` | when `state` last changed | the host is not probed |
 
+### Host load
+
+`host.load` (`wire.HostLoad`) is the keeper's own view of a worker host ([placement](placement.md), UI-38 to UI-41). It
+is absent while `placement.load` is `off`, so the snapshot of an `off` daemon is as before. `api.Config.HostLoads` asks
+the keeper for each host by name; a host the keeper has no entry for gets state `unknown`, never an error. A client prints
+the block and judges nothing.
+
+| Field | Meaning |
+|---|---|
+| `state` | `room`, `full` or `unknown`; `unknown` is never room. A client that does not know a value shows no reading |
+| `mode` | the effective mode: `observe` while no start is held, which is also the case for `enforce` (see `config.EnforceObserves`); `enforce` once the hold is built. The held tasks are those it would hold |
+| `measure` | what decided the state: `workers`, `disk`, `memory`, `load`, `swap` or `reading`; absent for `room` |
+| `sentence` | the state in words with its value and limit: `Has room`, `Full: load 3.1 per core, limit 1.0`, `No reading: <reason>` |
+| `load_per_core`, `memory_available_bytes`, `memory_available_percent`, `disk_free_bytes` | `{value, limit}` as the judge sees them, with the settling charge; one the reading lacks, or any while the reading is older than 90 s, is absent |
+| `workers` | `{value: live workers, limit: max_workers}` |
+| `reading_age_seconds` | the age of the last reading; absent before the first |
+| `settling` | the starts still charged on top of the reading (3 min each) |
+| `held_tasks`, `held_since` | the ids the host holds, an empty list for none, and when the oldest was first held |
+
+The keeper lists a task as held while the judge holds it and it is asked again within one settling time (3 min); a task
+it admits, or asks for another host, leaves the list. A host with state `room` lists none. `project_info[].rank` is `top` for a top-ranked project and absent for a normal one.
+
 - An unreachable host keeps `capacity`, `used` and `projects`: they come from the config and the store, not from
   the host. Only `workers` is empty.
 - A probed host whose `state` is not `up` lists its live runs in `workers` with status `unknown` (RH-31).
