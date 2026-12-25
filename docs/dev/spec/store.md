@@ -143,11 +143,11 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 
 | Event type | Keys |
 |---|---|
-| `gate_verdict` | `gate` (forge kind or `none`; marks the attrs shape), `pr`, `verdict` (`green`, `red`; none while pending), `reason` (a red one), `ready` (`true`) on a verdict that waits for the owner's go, `repo`, `head`, `red` (JSON list of failed checks), `cause`, `repeat` (`true`), `reviewer`; `detail` is the summary only (EA-15). A row before it has `verdict`, `reason` and, if ready, `ready`, `pr`, `summary` (EA-7) |
+| `gate_verdict` | `gate` (forge kind or `none`; marks the attrs shape), `pr`, `verdict` (`green`, `red`; none while pending), `reason` (a red one), `ready` (`true`) on a verdict that waits for the owner's go, `repo`, `head`, `red` (JSON list of failed checks), `cause`, `repeat` (`true`), `reviewer`, `description` (the fingerprint of the PR title and body a red CI verdict was read with, GH-111); `detail` is the summary only (EA-15). A row before it has `verdict`, `reason` and, if ready, `ready`, `pr`, `summary` (EA-7) |
 | `review_result` | `verdict`, `round`, `head`, `failed_facts` (the computed facts the review saw failing, comma-separated, `none` when all passed; absent on a review without facts, OC-63); `detail` is `#<pr>` and the error of a failed run (EA-15) |
 | `review_requested` | `head`, `reason` (`fact`, `resume`, `restart`); `detail` is `#<pr>` (OC-63 to OC-65) |
 | `merged` | `head`, the PR head the merge merged; none on a merge outside fanind seen by the gate (MG-8) or one recorded before it (MG-21); a merge outside fanind seen by PR hygiene (PH-8) has it; `pr`, the merged PR's number, on every merge recorded since VF-29 |
-| `worker_nudged` | `kind` |
+| `worker_nudged` | `kind`; `head`, the PR head a `no_push` nudge is about (GH-109) |
 | `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover), `head` (origin's branch head before a follow-up run's worker started, on its move to `working`; GH-105); the default `detail` is empty and the line is `<from> -> <to>` |
 | `question_asked` | `kind` |
 | `question_answered` | `kind`, `answered_by`; `answer` when an option or a free text of the owner answered it (EA-16); `rule` when fanind had refused the scope question (SC-46) |

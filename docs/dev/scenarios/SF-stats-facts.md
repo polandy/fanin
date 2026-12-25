@@ -453,6 +453,13 @@
   table it cannot read fails the update and moves no watermark.
 - Source: owner task fanin-1574. Test: `internal/store/slots_horizon_test.go`. Mark: CHANGES (new).
 
+**SF-85**
+- A run stored without a host counts on `local` in `slot_utilisation`, `peak_workers` and the busy-slot metric; a
+  stored host is kept, and a handed-over task's held time counts once. A window without runs has no data, and a failed
+  slot read is an error, never zero. `FactsVersion` 10 rebuilds the slot hours once.
+- Source: owner task fanin-1172. Test: `internal/store/slots_test.go`, `internal/store/metricsdata_test.go`,
+  `internal/model/stats_slots_test.go`. Mark: CHANGES (new).
+
 **SF-88**
 - An archived task keeps where it came from: its tombstone records `origin`, the first that matches of `fix` (fix
   lane), `follow_up` (label `learn` or `verify-maintain`, or a title that starts with `follow-up: `) and `planned`

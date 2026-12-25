@@ -9,8 +9,10 @@ import (
 // AfterLevel is how far a predecessor must have come before an after edge frees its dependent.
 type AfterLevel string
 
-// The after levels (SCENARIOS CH-64).
+// The after levels (SCENARIOS CH-64, CH-95).
 const (
+	// AfterStarted is the weakest level: the predecessor has started its first run.
+	AfterStarted AfterLevel = "started"
 	// AfterMerged is the plain level: the predecessor is done.
 	AfterMerged AfterLevel = "merged"
 	// AfterVerified also needs the predecessor's post-merge hook to have passed.
@@ -30,7 +32,7 @@ const (
 	HookUnknown HookOutcome = "unknown"
 )
 
-// ParseAfterEntry splits an after entry "<id>[@merged|@verified]" into the task and its level.
+// ParseAfterEntry splits an after entry "<id>[@started|@merged|@verified]" into the task and its level.
 func ParseAfterEntry(s string) (TaskID, AfterLevel, error) {
 	id, level, found := strings.Cut(s, AfterLevelSep)
 	if id == "" {
@@ -41,26 +43,57 @@ func ParseAfterEntry(s string) (TaskID, AfterLevel, error) {
 		return TaskID(id), AfterMerged, nil
 	case AfterVerified:
 		return TaskID(id), AfterVerified, nil
+	case AfterStarted:
+		return TaskID(id), AfterStarted, nil
 	}
 	if !found {
 		return TaskID(id), AfterMerged, nil
 	}
-	return "", "", fmt.Errorf("after entry %q has the unknown level %q; use %s or %s", s, level, AfterMerged, AfterVerified)
+	return "", "", fmt.Errorf("after entry %q has the unknown level %q; use %s, %s or %s", s, level, AfterStarted, AfterMerged,
+		AfterVerified)
 }
 
-// SplitAfter parses after entries into the task IDs, in order, and the IDs of the verified ones.
-func SplitAfter(entries []string) (ids, verified []TaskID, err error) {
+// SplitAfter parses after entries into the task IDs, in order, and the IDs of the verified and of the started ones. The
+// strongest level of a task named twice counts.
+func SplitAfter(entries []string) (ids, verified, started []TaskID, err error) {
+	var merged []TaskID
 	for _, e := range entries {
 		id, level, err := ParseAfterEntry(e)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		ids = append(ids, id)
-		if level == AfterVerified && !slices.Contains(verified, id) {
-			verified = append(verified, id)
+		switch level {
+		case AfterVerified:
+			verified = appendNew(verified, id)
+		case AfterStarted:
+			started = appendNew(started, id)
+		case AfterMerged:
+			merged = append(merged, id)
 		}
 	}
-	return ids, verified, nil
+	started = slices.DeleteFunc(started, func(id TaskID) bool {
+		return slices.Contains(merged, id) || slices.Contains(verified, id)
+	})
+	return ids, verified, started, nil
+}
+
+func appendNew(ids []TaskID, id TaskID) []TaskID {
+	if slices.Contains(ids, id) {
+		return ids
+	}
+	return append(ids, id)
+}
+
+// LevelOf is the level t waits for id at.
+func (t Task) LevelOf(id TaskID) AfterLevel {
+	switch {
+	case slices.Contains(t.AfterVerified, id):
+		return AfterVerified
+	case slices.Contains(t.AfterStarted, id):
+		return AfterStarted
+	}
+	return AfterMerged
 }
 
 // NeedsVerified reports whether the after edge to id is at the verified level.
