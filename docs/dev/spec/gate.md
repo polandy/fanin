@@ -620,8 +620,8 @@ path matching and the review (`internal/pathglob/`, `internal/review/`), the for
 head, base, checks and required contexts, and the scheduler files that answer, carry, park or accept a go. The
 present groups come first; a new group is appended at the end of the file. An entry a wider entry covers is dropped.
 `internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its
-directories, must exist and be matched, and no entry may be covered by another. An entry may name code that is not
-built yet, so an entry that matches no file is no failure.
+directories, must exist and be matched, every entry must match a file of the repository (`.git` and `vendor/` aside),
+and no entry may be covered by another.
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 

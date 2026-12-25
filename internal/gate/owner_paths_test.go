@@ -218,7 +218,7 @@ func TestQL16OwnerPathsFailClosed(t *testing.T) {
 	})
 }
 
-// TestQL16ShippedList: fanin's own owner-path list parses; an entry may name code that is not built yet.
+// TestQL16ShippedList: fanin's own owner-path list parses.
 func TestQL16ShippedList(t *testing.T) {
 	if globs := shippedList(t); len(globs) == 0 {
 		t.Fatal("ParseOwnerPaths: no entries")
@@ -260,7 +260,7 @@ var wall = []string{
 }
 
 // TestQL48ShippedListCoversTheWall: see SCENARIOS QL-48. Every file of the wall exists and the shipped list matches it, every file below
-// a wall directory too, and no entry is covered by a wider one.
+// a wall directory too; every entry matches a file and none is covered by a wider one.
 func TestQL48ShippedListCoversTheWall(t *testing.T) {
 	globs := shippedList(t)
 	for _, w := range wall {
@@ -277,12 +277,40 @@ func TestQL48ShippedListCoversTheWall(t *testing.T) {
 			}
 		}
 	}
+	files := repoFiles(t)
 	for i, g := range globs {
+		if len(scope.Inside([]string{g}, files)) == 0 {
+			t.Errorf("entry %s of %s matches no file of the repository; drop or correct it", g, ownerList)
+		}
 		others := slices.Delete(slices.Clone(globs), i, i+1)
 		if len(scope.Inside(others, []string{g})) > 0 {
 			t.Errorf("entry %s is covered by a wider entry; drop it", g)
 		}
 	}
+}
+
+// repoFiles lists the repository's regular files outside .git and vendor.
+func repoFiles(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(repoRoot, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == "vendor") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(repoRoot, p)
+		out = append(out, filepath.ToSlash(rel))
+		return err
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", repoRoot, err)
+	}
+	return out
 }
 
 // filesBelow lists the regular files below the repo directory dir, at least one.
