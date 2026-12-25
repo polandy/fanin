@@ -32,6 +32,7 @@ self_deploy:                        # optional; deploy merges of fanin's own rep
   project: fanin                    # a project of projects/
   command: systemctl start --no-block fanin-self-deploy.service  # must detach; runs in the state directory
   retry_after: 20m                  # optional; wait after a failed deploy (default 20m)
+  min_interval: 2h                  # optional; least time between two deploys (default 0, off)
 notify:                             # optional push channel for owner questions
   kind: signal                      # log (default), signal or webhook
   signal_number: "+15550100"        # your own number: signal-cli account and the only recipient
@@ -155,8 +156,9 @@ must be above zero and below the unit's `TimeoutStopSec=45min`, else `fanind` do
 
 `self_deploy` makes fanind run `command` after a merge of `project` reaches its base, once no merge or post-merge
 step of it is in flight; see [Self-deploy](install.md#self-deploy-after-a-merge-to-fanins-own-repo). The project must
-be configured (`project-known`), the command set, and `retry_after` a positive duration. Unset, nothing is
-triggered.
+be configured (`project-known`), the command set, `retry_after` a positive duration and `min_interval` zero or more.
+With `min_interval`, merges that arrive less than that after the last deploy wait (`deploy_waiting` `interval`) and
+deploy together; a retry after a failed deploy is not delayed. Unset, nothing is triggered.
 
 PR titles and bodies, comments, review texts and status descriptions that `fanind` posts to a forge never carry
 local detail: absolute paths (`<path>`), `~/` paths (`<home>`), `file://` URLs (`<file-url>`) and private IPv4
@@ -657,7 +659,8 @@ With `mirror`, a worker's `fanin_verify` and the push guard hook run that one co
 disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
 `owner` and waits for your go for that PR; a tightening diff passes. A guarded lint suppression list (a file whose name ends in
 `suppressions.json`, such as `eslint-suppressions.json`) passes as long as it only loses entries or lowers counts. To hold every change to a set of files, not only a loosening one, list
-them in the repo file `gate.owner_paths_file` names.
+them in the repo file `gate.owner_paths_file` names. Renaming a file counts as changing it under its old path: moving
+a file out of `guard_paths` or out of a listed path waits for your go too.
 
 That list may have a checkable part, which the line `[checkable]` starts:
 

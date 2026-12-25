@@ -194,7 +194,7 @@ func TestQL16OwnerPathsFailClosed(t *testing.T) {
 	t.Run("forge_cannot_read_files", func(t *testing.T) {
 		ff := answer(openPR())
 		ff.files = []string{mainGo}
-		got, err := gate.Read(context.Background(), ff, ownerTarget(githubTarget()))
+		got, err := gate.Read(context.Background(), &patchForge{fakeForge: ff}, ownerTarget(githubTarget()))
 		if err != nil || got.Cause != gate.CauseOwner || got.Reasons[len(got.Reasons)-1] != gate.OwnerPathsNeedGo {
 			t.Fatalf("Read = %+v, %v; want RED owner", got, err)
 		}

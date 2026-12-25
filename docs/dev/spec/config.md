@@ -81,6 +81,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `self_deploy.project` | project name | none | fanind's own project; a merge of it triggers `command` ([daemon](daemon.md#self-deploy-trigger-internalselfdeploy-scenarios-dp-8-to-dp-12)); an unknown project is refused (`project-known`) |
 | `self_deploy.command` | string, required with `project` | none | run through `sh -c` in the state directory with `FANIN_STATE_DIR`; must detach the deploy |
 | `self_deploy.retry_after` | duration > 0 | `20m` | the wait after a failed deploy before the next trigger |
+| `self_deploy.min_interval` | duration >= 0 | `0` (off) | the least time between the last deploy and the next trigger (DP-26); a negative value is refused |
 | `oidc.issuer` | https URL | none | the OIDC provider; http only for a loopback host; the block enables web sign-in, see [api](api.md#web-sign-in-scenarios-ui-r06); restart-only |
 | `oidc.client_id` | string | required with `oidc` | the client registered at the provider |
 | `oidc.client_secret_file` | path | required with `oidc` | file holding the client secret; read at start, trimmed, never logged; empty is refused |
