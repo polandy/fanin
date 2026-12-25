@@ -14,6 +14,7 @@ import (
 
 // see SCENARIOS QL-39
 func TestQL39TimingFixRedNudgesTheWorker(t *testing.T) {
+	parallel(t)
 	t.Run("QL-39_a_timeout_only_diff_is_a_fix_round_with_the_reason", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.f.patches = []forge.FilePatch{{Path: "tests/e2e/a.spec.ts", Patch: "@@ -1 +1,2 @@\n+\ttest.slow()\n"}}

@@ -61,6 +61,7 @@ func kinds(at Placement) []string {
 
 // TestLD15OnlyAHostWithEveryNeededLabelTakesTheTask covers SCENARIOS LD-15: no priority and no fix lane passes the filter.
 func TestLD15OnlyAHostWithEveryNeededLabelTakesTheTask(t *testing.T) {
+	parallel(t)
 	for name, change := range map[string]func(*model.Task){
 		"LD-15_an_ordinary_task": func(*model.Task) {},
 		"LD-15_a_high_task":      func(k *model.Task) { k.Priority = model.PriorityHigh },
@@ -161,6 +162,7 @@ func TestLD17ProjectWhoseTasksWaitForHostsIsNotStalled(t *testing.T) {
 
 // TestLD16OnlyAHostThatPassedTheCheckTakesATask covers SCENARIOS LD-16.
 func TestLD16OnlyAHostThatPassedTheCheckTakesATask(t *testing.T) {
+	parallel(t)
 	checked := func(p *config.Project) { p.HostCheck = fitCheck }
 	t.Run("LD-16_failed_and_unknown_are_not_allowed_until_one_passes", func(t *testing.T) {
 		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp(), checked)
@@ -210,6 +212,7 @@ func TestLD16OnlyAHostThatPassedTheCheckTakesATask(t *testing.T) {
 // TestLD12TheLoadChoosesAmongTheAllowedHosts covers SCENARIOS LD-12 and LD-17: the keeper is asked for the allowed hosts
 // only, its choice is taken with its reasons, and without one the live workers decide.
 func TestLD12TheLoadChoosesAmongTheAllowedHosts(t *testing.T) {
+	parallel(t)
 	full := PlaceReason{Kind: PlaceFull, Text: "host far is full (6 of 6 workers)"}
 	setup := func(t *testing.T, w *fakeWatch) *harness {
 		h := spreadHarness(t, []string{hostFar, hostNext, config.HostLocal}, bothUp(), needsDocker)
@@ -245,13 +248,15 @@ func TestLD12TheLoadChoosesAmongTheAllowedHosts(t *testing.T) {
 			return LoadChoice{Host: hostNext, Others: map[string]PlaceReason{hostFar: full}}, nil
 		}}
 		h := setup(t, w)
-		h.onLoop(func(context.Context) { h.s.picking["zz"] = reservation{project: projAlpha, slot: 3, host: hostFar} })
+		h.onLoop(func(context.Context) {
+			h.s.picking["zz"] = reservation{project: projAlpha, slot: 3, host: hostFar, class: hostload.ClassOrdinary}
+		})
 		at, err := h.placeOf(free)
 		h.onLoop(func(context.Context) { delete(h.s.picking, "zz") })
 		if err != nil || at.Host != hostNext || !cmp.Equal(at.Candidates[0].Reason, full) {
 			t.Errorf("placement = %+v, %v; want %s and far full", at, err, hostNext)
 		}
-		want := chooseAsk{Hosts: []string{hostFar, hostNext}, Picking: map[string]int{hostFar: 1}}
+		want := chooseAsk{Hosts: []string{hostFar, hostNext}, Picking: map[string][]hostload.Class{hostFar: {hostload.ClassOrdinary}}, Class: hostload.ClassOrdinary}
 		if diff := cmp.Diff(want, w.asked[len(w.asked)-1]); diff != "" {
 			t.Errorf("question to the keeper (-want +got):\n%s", diff)
 		}
@@ -320,6 +325,7 @@ func TestLD14AHostThatCannotBeStoredGetsNoWorktree(t *testing.T) {
 // TestLD17TheShortReasonOfAKeptTaskNamesOnlyRealReasons covers SCENARIOS LD-17: the hosts a kept task may not move to
 // are no reason.
 func TestLD17TheShortReasonOfAKeptTaskNamesOnlyRealReasons(t *testing.T) {
+	parallel(t)
 	checks := &checkTable{of: map[string]HostCheck{hostFar: {State: HostCheckFailed, Detail: errCheckLine},
 		hostNext: {State: HostCheckPassed}}}
 	for _, c := range []struct {
@@ -413,5 +419,22 @@ func TestLD26UnfitFiltersAHost(t *testing.T) {
 				t.Errorf("Unfit = %+v, want kind %q", got, c.want)
 			}
 		})
+	}
+}
+
+// see SCENARIOS LD-6: the spread asks the keeper for the host of a start with that start's class, so a priority start
+// goes to a host that lets it pass.
+func TestLD6TheSpreadAsksWithTheClass(t *testing.T) {
+	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
+	w := &fakeWatch{}
+	h.loads = w
+	h.start()
+	if _, err := h.placeAs(ownerTask("a1"), hostload.ClassPriority); err != nil {
+		t.Fatal(err)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.asked) == 0 || w.asked[len(w.asked)-1].Class != hostload.ClassPriority {
+		t.Errorf("questions to the keeper = %+v, want the last with class %s", w.asked, hostload.ClassPriority)
 	}
 }

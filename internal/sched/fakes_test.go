@@ -279,6 +279,13 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
+// size is the total written.
+func (b *syncBuffer) size() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Len()
+}
+
 // since returns what was written after the first n bytes, and the total written.
 func (b *syncBuffer) since(n int) (string, int) {
 	b.mu.Lock()

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -11,24 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
 )
-
-// dispatch fills the free slots of every project a failed step does not hold, then checks its waits-for invariants
-// (SCENARIOS FP-12, FX-5, FX-6).
-func (s *Admission) dispatch(ctx context.Context) error {
-	_, limited := s.host.quotaUntil()
-	for _, p := range s.host.projectList() {
-		if s.host.errHeld(p.Name) || limited {
-			continue
-		}
-		if err := s.fillChecked(ctx, p); err != nil {
-			if ctx.Err() != nil {
-				return err
-			}
-			s.host.holdProject(ctx, p.Name, s.logFor(p.Name, "", ""), err)
-		}
-	}
-	return s.host.checkLiveness(ctx)
-}
 
 // fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot; a project whose
 // queued tasks all wait for their host gets the check alone (RH-31).
@@ -62,6 +45,9 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		return err
 	}
 	for !s.host.paused(p.Name) && s.gaps.scans[p.Name] == 0 {
+		if s.turn.done() {
+			return nil
+		}
 		load, err := s.load(ctx, p)
 		if err != nil {
 			return err
@@ -81,7 +67,7 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		if task.FixLane {
 			note = laneStartNote
 		}
-		if _, err := s.startPicked(ctx, p, task, slot, load.taken, note); err != nil {
+		if err := s.startCounted(ctx, p, task, slot, load.taken, note); err != nil {
 			return err
 		}
 	}
@@ -153,6 +139,10 @@ func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task,
 	}
 	overlap := s.host.overlapping(ctx, p, ready, open, fixes)
 	sortPickOrder(ready, overlap)
+	if i := slices.IndexFunc(ready, func(t model.Task) bool { return t.ID == s.turn.first }); i > 0 {
+		first := ready[i]
+		ready = slices.Insert(slices.Delete(ready, i, i+1), 0, first)
+	}
 	var ceiling model.TaskID
 	for _, t := range ready {
 		if backoff[t.ID] {
@@ -199,18 +189,12 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		return false, err
 	}
 	if cont.ok {
-		if lead, ok, err := s.host.runaway(ctx, task.ID); err != nil || ok {
-			if err != nil {
-				return false, err
-			}
-			return false, s.host.parkRunaway(ctx, p, cont.last, lead)
-		}
-		return s.spawnRun(ctx, p, task, slot, cont.last.Hint, "", cont.last.Branch, cont.handover)
+		return s.beginContinued(ctx, p, task, slot, cont)
 	}
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
-	host, ok, err := s.pickHost(ctx, p, task)
+	host, class, ok, err := s.pickHost(ctx, p, task)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -225,7 +209,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		s.host.endLease(ctx, l)
 		return false, err
 	}
-	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host}
+	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host, class: class}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
@@ -239,6 +223,19 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		})
 	})
 	return true, nil
+}
+
+// beginContinued spawns the fresh run of a task that continues its last run, or parks a runaway one.
+func (s *Admission) beginContinued(ctx context.Context, p config.Project, task model.Task, slot int,
+	cont continued) (bool, error) {
+	lead, ok, err := s.host.runaway(ctx, task.ID)
+	if err != nil {
+		return false, err
+	}
+	if ok {
+		return false, s.host.parkRunaway(ctx, p, cont.last, lead)
+	}
+	return s.spawnRun(ctx, p, task, slot, cont.last.Hint, "", cont.last.Branch, cont.handover)
 }
 
 // PickedWaitsLog is logged when a picked task stays queued for a branch or for the work of a task it replaces

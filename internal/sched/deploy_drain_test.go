@@ -25,6 +25,7 @@ func (h *harness) startDeployDrain() {
 
 // see SCENARIOS DP-18
 func TestDeployDrain(t *testing.T) {
+	parallel(t)
 	t.Run("DP-18_a_drain_starts_no_worker_until_it_expires_and_ends_by_itself", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -94,6 +95,7 @@ func TestDeployDrain(t *testing.T) {
 
 // see SCENARIOS DP-18
 func TestDeployDrainKeepsReads(t *testing.T) {
+	parallel(t)
 	t.Run("DP-18_a_drain_blocks_a_spawn_but_not_a_gate_read", func(t *testing.T) {
 		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		r.start()

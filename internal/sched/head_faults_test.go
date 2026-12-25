@@ -27,6 +27,7 @@ func headFaulted(t *testing.T) (*mergeRig, *queryFault, model.Run) {
 
 // see SCENARIOS GH-39, GH-40, WD-8
 func TestHeadMoves(t *testing.T) {
+	parallel(t)
 	const taskQuery = "FROM tasks WHERE id"
 
 	t.Run("GH-39_a_task_gated_before_the_head_was_kept_adopts_it_without_a_turn", func(t *testing.T) {
@@ -152,6 +153,7 @@ func TestHeadMoves(t *testing.T) {
 
 // see SCENARIOS WD-8
 func TestUndroppableLeases(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_leases_that_cannot_be_dropped_at_the_start_stop_the_loop", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.addTask(ownerTask("a1"))

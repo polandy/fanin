@@ -27,6 +27,7 @@ func decideOn(t *testing.T, st *store.Store, run model.Run) string {
 // TestMergeConfirmsDecisionsOA96 covers SCENARIOS OA-96: fanind's merge and a merge made elsewhere confirm the task's
 // decisions by merge with the PR number.
 func TestMergeConfirmsDecisionsOA96(t *testing.T) {
+	parallel(t)
 	check := func(t *testing.T, st *store.Store, id string) {
 		t.Helper()
 		d, err := st.Decision(t.Context(), id)

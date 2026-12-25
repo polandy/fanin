@@ -236,7 +236,7 @@ the block and judges nothing.
 | Field | Meaning |
 |---|---|
 | `state` | `room`, `full` or `unknown`; `unknown` is never room. A client that does not know a value shows no reading |
-| `mode` | the effective mode: `observe` while no start is held, which is also the case for `enforce` (see `config.EnforceObserves`); `enforce` once the hold is built. The held tasks are those it would hold |
+| `mode` | the mode in force, `observe` or `enforce`. In `observe` the held tasks are those it would hold, in `enforce` those it holds |
 | `measure` | what decided the state: `workers`, `disk`, `memory`, `load`, `swap` or `reading`; absent for `room` |
 | `sentence` | the state in words with its value and limit: `Has room`, `Full: load 3.1 per core, limit 1.0`, `No reading: <reason>` |
 | `load_per_core`, `memory_available_bytes`, `memory_available_percent`, `disk_free_bytes` | `{value, limit}` as the judge sees them, with the settling charge; one the reading lacks, or any while the reading is older than 90 s, is absent |

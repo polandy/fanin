@@ -54,6 +54,7 @@ func (k *hostLoads) step(ctx context.Context) {
 	}
 	k.Loaded(ctx, config.HostLocal, &r, true)
 	k.flush(ctx)
+	k.noteFull(ctx)
 	k.idleTick(ctx)
 }
 

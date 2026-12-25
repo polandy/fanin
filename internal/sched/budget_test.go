@@ -64,6 +64,7 @@ func (h *harness) startSpec(agent string) runtime.RunSpec {
 }
 
 func TestStallLadder(t *testing.T) {
+	parallel(t)
 	t.Run("AW-10_first_stall_gets_one_nudge_and_the_second_rolls_over", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -191,6 +192,7 @@ func TestStallLadder(t *testing.T) {
 }
 
 func TestNudgeToGoneTerminal(t *testing.T) {
+	parallel(t)
 	t.Run("HC-21_nudge_to_a_gone_terminal_continues_the_task_in_a_new_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.rt.promptErrs = map[string]error{"a1-1": fmt.Errorf("%w: %w: gone", runtime.ErrPromptRefused, runtime.ErrTerminalGone)}
@@ -209,6 +211,7 @@ func TestNudgeToGoneTerminal(t *testing.T) {
 }
 
 func TestSilentStopLadder(t *testing.T) {
+	parallel(t)
 	t.Run("AW-11_footer_waits_then_continue_then_secure_then_blocked", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.up.commits = []string{"abc123 add the parser"}
@@ -301,6 +304,7 @@ func TestSilentStopLadder(t *testing.T) {
 }
 
 func TestUnpushedScan(t *testing.T) {
+	parallel(t)
 	t.Run("AW-12_scan_covers_only_the_run_branch_and_the_tail_is_per_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.up.commits = []string{"abc123 wip"}
@@ -345,6 +349,7 @@ func TestUnpushedScan(t *testing.T) {
 }
 
 func TestTokenCapFollowsTheConfig(t *testing.T) {
+	parallel(t)
 	t.Run("AW-38_max_tokens_per_run_of_the_project_is_the_cap_not_3M", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxTokensPerRun = 40_000_000
@@ -365,6 +370,7 @@ func TestTokenCapFollowsTheConfig(t *testing.T) {
 }
 
 func TestRunBudgets(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name   string
 		budget model.Budget
@@ -565,6 +571,7 @@ func TestRunBudgets(t *testing.T) {
 
 // UI-R09: a budget check stays queued while its step fails and runs again after the retry; it is cleared once done.
 func TestUIR09BudgetChecks(t *testing.T) {
+	parallel(t)
 	pending := func(h *harness) int {
 		h.t.Helper()
 		got, err := h.st.BudgetChecks(h.t.Context())

@@ -71,6 +71,7 @@ func badHead() forge.PR {
 }
 
 func TestPRHygiene(t *testing.T) {
+	parallel(t)
 	t.Run("PH-1_a_bad_title_is_repaired_before_the_gate_and_the_PR_merges_without_a_nudge", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), badHead(), greenPR())
 		hy := &fakeHygiene{rep: hygiene.Report{Title: "feat: add the widget"}}
@@ -196,6 +197,7 @@ func TestPRHygiene(t *testing.T) {
 const titleRule = "pr title must match ^feat: .+ \\(#\\d+\\)$; set it to \"feat: add the widget (#42)\""
 
 func TestPRRuleNudge(t *testing.T) {
+	parallel(t)
 	t.Run("PH-10_a_title_or_trailer_violation_nudges_before_the_gate_and_counts_no_fix_round", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), greenPR(), greenPR())
 		hy := &fakeHygiene{reps: []hygiene.Report{{Violations: []string{titleRule}}}}
@@ -279,6 +281,7 @@ func (r *mergeRig) nextHeadRetry() time.Duration {
 }
 
 func TestPRHygieneForgeOutage(t *testing.T) {
+	parallel(t)
 	cfg := func() config.Config {
 		c := mergeConfig()
 		c.Projects[0].Gate.NetworkOutage = config.Duration(2 * time.Hour)

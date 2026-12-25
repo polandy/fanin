@@ -36,6 +36,7 @@ func (h *harness) writeTail(id model.RunID, tail string) {
 
 // TestRunTailFile covers SCENARIOS SQ-41 and SQ-42 in the scheduler.
 func TestRunTailFile(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-41_keeping_a_pane_tail_writes_the_file_and_no_database_row", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -83,6 +84,7 @@ func TestRunTailFile(t *testing.T) {
 
 // TestHandoverReadsTheTailFile covers SCENARIOS RP-44.
 func TestHandoverReadsTheTailFile(t *testing.T) {
+	parallel(t)
 	t.Run("RP-44_the_next_prompt_carries_the_last_lines_of_the_ended_runs_tail_file", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -121,6 +123,7 @@ func TestHandoverReadsTheTailFile(t *testing.T) {
 
 // TestHandoverOfAnUnreadableTail covers SCENARIOS RP-44 and SQ-42.
 func TestHandoverOfAnUnreadableTail(t *testing.T) {
+	parallel(t)
 	t.Run("RP-44_an_unreadable_tail_file_is_logged_and_hands_over_no_tail", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -139,6 +142,7 @@ func TestHandoverOfAnUnreadableTail(t *testing.T) {
 
 // TestSweptTail covers SCENARIOS SW-20.
 func TestSweptTail(t *testing.T) {
+	parallel(t)
 	t.Run("SW-20_a_terminal_task_leaves_no_tail_after_the_sweep", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

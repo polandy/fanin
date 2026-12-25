@@ -205,6 +205,7 @@ func (s deferSite) do(t *testing.T, err error) *siteRig {
 
 // see SCENARIOS GH-106
 func TestForgeDeferEveryCaller(t *testing.T) {
+	parallel(t)
 	for _, site := range deferSites() {
 		t.Run("GH-106_every_caller_defers/"+site.name, func(t *testing.T) {
 			site.do(t, limited(resetIn)).wantDeferred(t, site.timer)
@@ -306,6 +307,7 @@ func (r *siteRig) fireHead(t *testing.T, tm store.Timer) {
 
 // see SCENARIOS GH-106
 func TestForgeDeferBlockedReport(t *testing.T) {
+	parallel(t)
 	t.Run("GH-106_a_blocked_report_is_weighed_after_the_reset", func(t *testing.T) {
 		r, tm := blockedRetry(t)
 		r.f.files = []string{outsideFile}
@@ -358,6 +360,7 @@ func TestForgeDeferBlockedReport(t *testing.T) {
 
 // see SCENARIOS GH-106
 func TestForgeDeferWidenedScope(t *testing.T) {
+	parallel(t)
 	t.Run("GH-106_a_widened_scope_is_posted_again_before_the_gate_reads", func(t *testing.T) {
 		r := newSiteRig(t, model.TaskGating, model.RunReported, donePR)
 		r.gates.err = limited(resetIn)
@@ -388,6 +391,7 @@ func TestForgeDeferWidenedScope(t *testing.T) {
 
 // see SCENARIOS GH-106
 func TestForgeDeferGateTarget(t *testing.T) {
+	parallel(t)
 	for name, wrap := range map[string]string{
 		"verify_status_read":   "read acme/alpha#42 to post its verify statuses: %w",
 		"required_checks_read": "read the required checks of acme/alpha main: %w",
@@ -425,6 +429,7 @@ func TestForgeDeferGateTarget(t *testing.T) {
 
 // see SCENARIOS GH-107
 func TestForgeDeferKeepsTheMerge(t *testing.T) {
+	parallel(t)
 	t.Run("GH-107_a_limited_re_gate_keeps_the_merge", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		gates := &fakeGates{forge: r.f}
@@ -500,6 +505,7 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 
 // see SCENARIOS GH-106, SC-6
 func TestForgeDeferLeftScope(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name string
 		fail func(r *siteRig)

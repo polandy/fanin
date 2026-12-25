@@ -109,6 +109,7 @@ func (r *mergeRig) outageStepsAre(want ...model.OutageStep) func() bool {
 
 // see SCENARIOS GH-56
 func TestForgeOutage(t *testing.T) {
+	parallel(t)
 	degraded := forge.Health{Text: "Actions: major_outage"}
 	operational := forge.Health{Operational: true, Text: "Actions: operational"}
 

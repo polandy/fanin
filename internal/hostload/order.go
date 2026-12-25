@@ -55,11 +55,20 @@ func (w Waiter) tier() int {
 
 // Choose is the index of the host an ordinary start goes to, or -1 when none takes it: the lowest charged load per
 // core; among those within NearLoad of it the fewest live workers; then the first of the list.
-func Choose(hosts []Load, now time.Time) int {
-	return pickOf(hosts, func(h Load) (float64, bool) {
-		a := h.Admit(ClassOrdinary, now)
-		return a.Verdict.Value, a.Start
-	})
+func Choose(hosts []Load, now time.Time) int { return ChooseFor(hosts, ClassOrdinary, now) }
+
+// ChooseFor is Choose for a start of class: among the hosts that admit it, by charged load per core; one without a
+// reading only when no admitting host has one.
+func ChooseFor(hosts []Load, class Class, now time.Time) int {
+	if i := pickOf(hosts, func(h Load) (float64, bool) {
+		if !h.Admit(class, now).Start {
+			return 0, false
+		}
+		return h.PerCore(now)
+	}); i >= 0 {
+		return i
+	}
+	return pickOf(hosts, func(h Load) (float64, bool) { return 0, h.Admit(class, now).Start })
 }
 
 // LeastLoaded is Choose among the hosts that have a load reading, with room or not; -1 when none has one.

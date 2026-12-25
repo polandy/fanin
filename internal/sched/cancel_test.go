@@ -42,6 +42,7 @@ func (h *harness) awaitStart(agent string) {
 }
 
 func TestCancel(t *testing.T) {
+	parallel(t)
 	t.Run("OA-8_a_cancelled_gating_task_frees_its_slot_and_the_next_queued_task_spawns", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].MaxParallel = 1
