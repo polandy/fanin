@@ -281,7 +281,7 @@ func TestConfirmAsk(t *testing.T) {
 			return nil
 		})
 		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "build", Shape: model.ShapePR}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "ship it", Shape: model.ShapePR}); err != nil {
 				return err
 			}
 			if err := tx.SetTaskState(ctx, taskID, model.TaskRunning, ""); err != nil {

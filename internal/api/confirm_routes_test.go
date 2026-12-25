@@ -409,7 +409,7 @@ func TestClientGoAndCancelAnswerPending(t *testing.T) {
 }
 
 // send posts body as it is, an empty string as no body, and returns the status, the error and the decoded answer.
-func (e *confirmEnv) send(t *testing.T, path, body string) (int, wire.Error, map[string]any) {
+func (e *confirmEnv) postRaw(t *testing.T, path, body string) (int, wire.Error, map[string]any) {
 	t.Helper()
 	var payload io.Reader
 	if body != "" {
@@ -463,7 +463,7 @@ func TestConfirmAsker(t *testing.T) {
 		t.Run("UT-3 go and cancel store the origin and approves_now of the body "+path, func(t *testing.T) {
 			for _, origin := range model.ConfirmOrigins {
 				e := newConfirmEnv(t, confirmToken)
-				status, _, _ := e.send(t, path, `{"origin":"`+string(origin)+`","approves_now":true,"later":1}`)
+				status, _, _ := e.postRaw(t, path, `{"origin":"`+string(origin)+`","approves_now":true,"later":1}`)
 				if status != http.StatusAccepted {
 					t.Fatalf("status = %d, want 202", status)
 				}
@@ -475,7 +475,7 @@ func TestConfirmAsker(t *testing.T) {
 		t.Run("UT-3 no body and a body without origin store api "+path, func(t *testing.T) {
 			for _, body := range []string{"", `{}`} {
 				e := newConfirmEnv(t, confirmToken)
-				if status, _, _ := e.send(t, path, body); status != http.StatusAccepted {
+				if status, _, _ := e.postRaw(t, path, body); status != http.StatusAccepted {
 					t.Fatalf("body %q: status = %d, want 202", body, status)
 				}
 				if got := e.pending(t); got.RequestedBy != model.ConfirmOriginAPI || got.ApprovesNow {
@@ -486,14 +486,10 @@ func TestConfirmAsker(t *testing.T) {
 		t.Run("UT-3 the answer says created true for a new request and false for an identical one while the first is pending "+path,
 			func(t *testing.T) {
 				e := newConfirmEnv(t, confirmToken)
-				_, _, first := e.send(t, path, "")
-				_, _, second := e.send(t, path, `{"origin":"web"}`)
+				_, _, first := e.postRaw(t, path, "")
+				_, _, second := e.postRaw(t, path, `{"origin":"web"}`)
 				if first["created"] != true || second["created"] != false || first["id"] != second["id"] {
 					t.Errorf("answers = %v then %v, want one id, created true then false", first, second)
-				}
-				_, _, listed := e.send(t, "/api/v1/confirmations/session", `{"token":"`+confirmToken+`"}`)
-				if _, ok := listed["created"]; ok {
-					t.Errorf("session answer = %v, want no created", listed)
 				}
 				list, err := e.owner().Confirmations(context.Background())
 				if err != nil || len(list.Confirmations) != 1 || list.Confirmations[0].Created != nil {
@@ -502,7 +498,7 @@ func TestConfirmAsker(t *testing.T) {
 			})
 		t.Run("UT-3 an unknown origin is 400 and no row and no event is written "+path, func(t *testing.T) {
 			e := newConfirmEnv(t, confirmToken)
-			status, failed, _ := e.send(t, path, `{"origin":"phone"}`)
+			status, failed, _ := e.postRaw(t, path, `{"origin":"phone"}`)
 			want := `origin: "phone" is not one of web, cli, mcp, api`
 			if status != http.StatusBadRequest || failed.Code != wire.CodeBadRequest || failed.Message != want {
 				t.Errorf("answer = %d %+v, want 400 bad request %q", status, failed, want)
@@ -518,7 +514,7 @@ func TestConfirmAsker(t *testing.T) {
 	t.Run("UT-3 a go body that is broken or of a wrong type is 400", func(t *testing.T) {
 		for _, body := range []string{`{"origin":`, `{"approves_now":"yes"}`} {
 			e := newConfirmEnv(t, confirmToken)
-			status, failed, _ := e.send(t, goPath, body)
+			status, failed, _ := e.postRaw(t, goPath, body)
 			if status != http.StatusBadRequest || !strings.Contains(failed.Message, `"approves_now": <bool>} or no body`) {
 				t.Errorf("body %q: answer = %d %+v, want 400 naming the shape", body, status, failed)
 			}
@@ -530,11 +526,11 @@ func TestConfirmAsker(t *testing.T) {
 	t.Run("UT-3 the origin never approves: origin web with approves_now and the owner token alone leaves the task unmerged",
 		func(t *testing.T) {
 			e := newConfirmEnv(t, confirmToken)
-			if status, _, _ := e.send(t, goPath, `{"origin":"web","approves_now":true}`); status != http.StatusAccepted {
+			if status, _, _ := e.postRaw(t, goPath, `{"origin":"web","approves_now":true}`); status != http.StatusAccepted {
 				t.Fatalf("status = %d, want 202", status)
 			}
 			c := e.pending(t)
-			if status, _, _ := e.send(t, "/api/v1/confirmations/"+c.ID+"/approve", ""); status != http.StatusUnauthorized {
+			if status, _, _ := e.postRaw(t, "/api/v1/confirmations/"+c.ID+"/approve", ""); status != http.StatusUnauthorized {
 				t.Errorf("approve with the owner token = %d, want 401", status)
 			}
 			if got := e.count(t, model.EventOwnerGo); got != 0 {

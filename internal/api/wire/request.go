@@ -19,6 +19,16 @@ type CancelRequest struct {
 	Reason      string `json:"reason,omitempty"`
 	Replacement string `json:"replacement,omitempty"`
 	Cascade     bool   `json:"cascade,omitempty"`
+	// Origin and ApprovesNow are as in GoRequest.
+	Origin      string `json:"origin,omitempty"`
+	ApprovesNow bool   `json:"approves_now,omitempty"`
+}
+
+// GoRequest is the optional body of POST /api/v1/tasks/{id}/go. Origin is web, cli, mcp or api (empty means api);
+// ApprovesNow says the asker approves in the same step. Both are information only (SCENARIOS UT-3).
+type GoRequest struct {
+	Origin      string `json:"origin,omitempty"`
+	ApprovesNow bool   `json:"approves_now,omitempty"`
 }
 
 // SupersedeRequest is the body of POST /api/v1/tasks/{id}/supersede: By takes over every wait on the failed or
