@@ -28,6 +28,8 @@ type nudgePlan struct {
 	effort string
 	// goneHandover hands the run over with the nudge text when the worker's terminal no longer exists.
 	goneHandover bool
+	// head is the PR head the nudge is about, kept on its event; empty names none.
+	head string
 }
 
 // newPlan applies opts to an empty plan.
@@ -66,6 +68,9 @@ type nudgeOpt func(*nudgePlan)
 
 // withGoneHandover continues a task whose terminal is gone in a fresh run that starts with the nudge text.
 func withGoneHandover() nudgeOpt { return func(o *nudgePlan) { o.goneHandover = true } }
+
+// withHead records the PR head the nudge is about.
+func withHead(sha string) nudgeOpt { return func(o *nudgePlan) { o.head = sha } }
 
 // withEffort sends the effort command for level before the nudge and records the step.
 func withEffort(level string) nudgeOpt { return func(o *nudgePlan) { o.effort = level } }
