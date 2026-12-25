@@ -82,6 +82,7 @@ func kindsOf(rs map[model.ResourceKind]model.Resource) []model.ResourceKind {
 
 // see SCENARIOS SW-1, SW-2, SW-3, SW-4: the reaper does what the hourly sweep did.
 func TestReaper(t *testing.T) {
+	parallel(t)
 	all := []model.ResourceKind{model.ResourceLocalBranch, model.ResourcePane, model.ResourceRunDir,
 		model.ResourceWorktree}
 

@@ -21,6 +21,7 @@ import (
 )
 
 func TestResume(t *testing.T) {
+	parallel(t)
 	t.Run("SP-10_restart_observes_the_live_run_again_and_starts_no_second_worker", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
@@ -125,6 +126,7 @@ func (h *harness) restartWith(set func(*fakeRuntime)) {
 // reopen closes the store of a stopped scheduler, opens it again and takes a fresh runtime.
 func (h *harness) reopen() {
 	h.t.Helper()
+	h.closeRaw()
 	if err := h.st.Close(); err != nil {
 		h.t.Fatal(err)
 	}
@@ -297,6 +299,7 @@ func (h *harness) stuckStarting(id model.TaskID) {
 }
 
 func TestNeverStartedRun(t *testing.T) {
+	parallel(t)
 	t.Run("SP-20_a_run_in_starting_without_a_pane_after_a_restart_ends_and_the_task_spawns_again", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.stuckStarting("a1")

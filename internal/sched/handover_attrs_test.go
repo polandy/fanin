@@ -26,6 +26,7 @@ const (
 // TestHandoverReadsVerifyAttrs: the next prompt names the failed step from attrs even when the detail is reworded
 // (SCENARIOS EA-9).
 func TestHandoverReadsVerifyAttrs(t *testing.T) {
+	parallel(t)
 	t.Run("EA-9_the_failed_step_in_the_next_prompt_comes_from_attrs", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -78,6 +79,7 @@ func (r storeRuns) ProgressAttrs(_ context.Context, id model.RunID, _, text stri
 // TestHandoverShowsTheStepTheProducerWrote: a real verify run's progress notes carry the attrs, and the next prompt
 // names the failed step and outcome from them (SCENARIOS EA-13).
 func TestHandoverShowsTheStepTheProducerWrote(t *testing.T) {
+	parallel(t)
 	t.Run("EA-13_the_handover_shows_the_step_and_outcome_verify_wrote", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].VerifyTimeout = config.Duration(time.Minute)
@@ -109,6 +111,7 @@ func TestHandoverShowsTheStepTheProducerWrote(t *testing.T) {
 // TestHandoverReadsLegacyVerifyEvents: a verify note stored before attrs, with no attrs at all, still names the
 // failed step in the next prompt (SCENARIOS EA-14).
 func TestHandoverReadsLegacyVerifyEvents(t *testing.T) {
+	parallel(t)
 	t.Run("EA-14_a_legacy_verify_event_without_attrs_is_still_read", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

@@ -227,10 +227,11 @@ out the numbers of the project's series (`clash_series`, or the defaults) to tas
 the fallback for projects without it and for a PR of no open task.
 
 - The worker prompt lists the series (`prompt.Vars.Series`, `SeriesHeading`) and tells the worker to take every
-  number of them from `fanin_reserve`, once per file, never from its checkout.
+  number of them from `fanin_reserve`, never from its checkout; a second file of a series takes `further: true`.
 - `fanin_reserve` (`POST /api/v1/runs/{id}/reserve`) checks the run token, picks the series by its pattern or a
   path of one of its files, fetches `origin/<base>` into the project checkout and lists it (an unreadable base is an
-  error, never a number), and records with `Tx.ReserveNumber` the lowest number above the base's highest that no
+  error, never a number), and with `Tx.ClaimNumber` answers the lowest number above the base's highest that the task
+  already holds (CH-102); with none, or with `further`, it records with `Tx.ReserveNumber` the lowest number above the base's highest that no
   task holds: max(base, reserved) + 1, or a number a canceled task gave back. The write transaction serialises two
   tasks that reserve at once; the primary key refuses a second holder.
 - A task that moves to `done` or `canceled` releases its numbers in the same transaction (`setTaskState`); a merged

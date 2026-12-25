@@ -140,6 +140,7 @@ func TestLD1OffAnswersTheProjectsHost(t *testing.T) {
 
 // see SCENARIOS LD-1
 func TestPlacementIsAskedBeforeAndAfterThePick(t *testing.T) {
+	parallel(t)
 	t.Run("LD-1_a_picked_task_is_placed_twice_and_its_start_is_booked_once", func(t *testing.T) {
 		pl := &fakePlacer{}
 		h := placeHarness(t, testConfig(), pl)
@@ -207,6 +208,7 @@ func TestPlacementIsAskedBeforeAndAfterThePick(t *testing.T) {
 
 // see SCENARIOS LD-1
 func TestATaskWithoutAHostLetsTheNextOneStart(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name       string
 		held, next model.TaskID
@@ -290,6 +292,7 @@ func TestATaskWithoutAHostLetsTheNextOneStart(t *testing.T) {
 
 // see SCENARIOS LD-1
 func TestPlacementClass(t *testing.T) {
+	parallel(t)
 	t.Run("LD-1_a_high_task_is_a_priority_start", func(t *testing.T) {
 		pl := &fakePlacer{}
 		h := placeHarness(t, testConfig(), pl)
@@ -319,6 +322,7 @@ func TestPlacementClass(t *testing.T) {
 
 // see SCENARIOS LD-1
 func TestPlacementErrors(t *testing.T) {
+	parallel(t)
 	t.Run("LD-1_an_error_without_a_host_fails_the_step_and_starts_nothing", func(t *testing.T) {
 		pl := &fakePlacer{answer: func(int, model.Task, config.Project) (Placement, error) {
 			return Placement{}, errUnitPlace
@@ -356,6 +360,7 @@ func TestPlacementErrors(t *testing.T) {
 
 // see SCENARIOS LD-1, LD-14
 func TestTheRunStartsOnTheAnswersHost(t *testing.T) {
+	parallel(t)
 	t.Run("LD-14_the_task_the_run_and_the_worker_are_on_the_placed_host", func(t *testing.T) {
 		pl := &fakePlacer{answer: func(int, model.Task, config.Project) (Placement, error) {
 			return Placement{Host: hostFar}, nil

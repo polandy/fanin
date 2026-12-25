@@ -53,6 +53,7 @@ func (h *harness) wantTimings(want map[string]float64) {
 
 // see SCENARIOS OB-31
 func TestGateTimingsOB31(t *testing.T) {
+	parallel(t)
 	t.Run("OB-31_the_CI_wait_runs_from_the_gate_start_to_its_final_read", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
@@ -92,6 +93,7 @@ func TestGateTimingsOB31(t *testing.T) {
 
 // see SCENARIOS OB-32
 func TestMergeTimingsOB32(t *testing.T) {
+	parallel(t)
 	t.Run("OB-32_a_merge_observes_its_time_to_merge_and_fix_rounds", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
@@ -130,6 +132,7 @@ func TestMergeTimingsOB32(t *testing.T) {
 
 // see SCENARIOS OB-34
 func TestLoopStepTimingOB34(t *testing.T) {
+	parallel(t)
 	t.Run("OB-34_each_loop_step_observes_its_duration", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.beforeSpawn = func(model.TaskID) { h.clk.Advance(2 * time.Second) }
@@ -149,6 +152,7 @@ func TestLoopStepTimingOB34(t *testing.T) {
 
 // see SCENARIOS OB-36
 func TestStoreRowsOB36(t *testing.T) {
+	parallel(t)
 	t.Run("OB-36_the_reconcile_tick_samples_the_row_counts", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

@@ -67,6 +67,7 @@ func (r *budgetRig) asked(phase model.BudgetPhase) model.OwnerQuestion {
 
 // see SCENARIOS WD-33
 func TestStateBudgetCIBacklog(t *testing.T) {
+	parallel(t)
 	t.Run("WD-33_all_queued_runs_wait_past_ci_pending_and_ask_once_as_a_runner_backlog", func(t *testing.T) {
 		r := gatingBudgetRig(t)
 		r.read(ciPR("h1", forge.Check{Name: chkUnit, State: forge.CheckSuccess, UpdatedAt: epoch},
@@ -145,6 +146,7 @@ func TestStateBudgetCIBacklog(t *testing.T) {
 
 // see SCENARIOS WD-33
 func TestStateBudgetCIRunsAreNoGateRead(t *testing.T) {
+	parallel(t)
 	t.Run("WD-33_running_checks_without_a_wait_are_no_gate_read_stall_and_restarts_count_as_progress", func(t *testing.T) {
 		r := gatingBudgetRig(t)
 		r.s.gates[budgetTask] = gate.State{} // between two turns: no wait timer, no kept wait

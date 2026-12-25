@@ -33,6 +33,7 @@ func repeatedAsk(t *testing.T, log string) model.OwnerQuestion {
 
 // see SCENARIOS GH-77
 func TestRepeatedRedRecommendation(t *testing.T) {
+	parallel(t)
 	t.Run("GH-77_a_lint_red_in_the_diff_recommends_resume_and_quotes_the_failing_line", func(t *testing.T) {
 		q := repeatedAsk(t, buildLintLog)
 		if got := q.Options[q.Recommended].Label; got != owner.StuckResume {

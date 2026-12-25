@@ -33,6 +33,7 @@ func (f *fakeMainTests) TestOnMain(_ context.Context, _ config.Project, test str
 
 // see SCENARIOS GH-58
 func TestSuspectOnMain(t *testing.T) {
+	parallel(t)
 	const shared = "ex.com/p.TestShared"
 	const log = "test\tRun tests\t2026-12-01T10:00:00Z --- FAIL: TestShared (0.01s)\n" +
 		"test\tRun tests\t2026-12-01T10:00:00Z FAIL\tex.com/p\t0.1s\n"

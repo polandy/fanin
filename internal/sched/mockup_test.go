@@ -41,6 +41,7 @@ func newMockupRig(t *testing.T) *mockupRig {
 }
 
 func TestMockupApproval(t *testing.T) {
+	parallel(t)
 	t.Run("MG-13_a_green_mockup_run_waits_for_the_owner", func(t *testing.T) {
 		r := newMockupRig(t)
 		_, q := r.mockupAsked()

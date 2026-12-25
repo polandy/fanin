@@ -34,6 +34,7 @@ func limitedIdle(until time.Time) runtime.RunEvent {
 }
 
 func TestQuotaHoldsTheRun(t *testing.T) {
+	parallel(t)
 	t.Run("GH-65_idle_with_the_usage_limit_notice_holds_the_run_without_a_ladder_step", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -86,6 +87,7 @@ func TestQuotaHoldsTheRun(t *testing.T) {
 }
 
 func TestQuotaBackoffHoldsTheDaemon(t *testing.T) {
+	parallel(t)
 	t.Run("GH-66_no_new_run_and_no_stall_nudge_while_the_backoff_lasts", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].MaxParallel = 3
@@ -120,6 +122,7 @@ func TestQuotaBackoffHoldsTheDaemon(t *testing.T) {
 }
 
 func TestQuotaDefersNudges(t *testing.T) {
+	parallel(t)
 	t.Run("GH-66_a_fix_round_due_during_the_backoff_is_sent_and_counted_at_the_reset", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		r.start()
@@ -149,6 +152,7 @@ func TestQuotaDefersNudges(t *testing.T) {
 }
 
 func TestQuotaReset(t *testing.T) {
+	parallel(t)
 	t.Run("GH-67_the_reset_resumes_the_run_and_a_new_notice_extends_the_backoff", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -184,6 +188,7 @@ func TestQuotaReset(t *testing.T) {
 }
 
 func TestQuotaExtendedReset(t *testing.T) {
+	parallel(t)
 	t.Run("GH-67_a_resume_timer_waits_while_an_extended_backoff_lasts", func(t *testing.T) {
 		cfg := testConfig()
 		h := newHarness(t, cfg)
@@ -207,6 +212,7 @@ func TestQuotaExtendedReset(t *testing.T) {
 }
 
 func TestQuotaAgents(t *testing.T) {
+	parallel(t)
 	t.Run("GH-68_a_review_run_on_the_usage_limit_counts_no_attempt_and_retries_at_the_reset", func(t *testing.T) {
 		posts := []forge.PR{}
 		for range ReviewAttempts {
@@ -250,6 +256,7 @@ func limitedErr() error {
 }
 
 func TestQuotaVerifyAndArbiter(t *testing.T) {
+	parallel(t)
 	t.Run("GH-68_a_verify_run_on_the_usage_limit_counts_no_attempt", func(t *testing.T) {
 		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
 		r.withOwner()
@@ -288,6 +295,7 @@ func TestQuotaVerifyAndArbiter(t *testing.T) {
 }
 
 func TestQuotaDefersTheReview(t *testing.T) {
+	parallel(t)
 	t.Run("GH-66_no_review_starts_while_the_backoff_lasts", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		r.start()
@@ -324,6 +332,7 @@ func (h *harness) armedAt(id model.TaskID, kind string, due time.Time) func() bo
 }
 
 func TestQuotaStoreFaults(t *testing.T) {
+	parallel(t)
 	t.Run("GH-65_an_unwritable_hold_fails_the_step_and_the_next_timer_holds_the_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -349,6 +358,7 @@ func TestQuotaStoreFaults(t *testing.T) {
 }
 
 func TestQuotaEventFault(t *testing.T) {
+	parallel(t)
 	t.Run("GH-65_an_unwritable_model_quota_limited_fails_the_step_and_the_run_stays_live", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -372,6 +382,7 @@ func TestQuotaEventFault(t *testing.T) {
 }
 
 func TestQuotaLeavesResultsToTheGate(t *testing.T) {
+	parallel(t)
 	t.Run("GH-65_a_stop_with_a_stored_result_on_the_limit_is_gated_not_held", func(t *testing.T) {
 		r, run := fixRound(t)
 		r.f.answer(movedPR())
@@ -398,6 +409,7 @@ func TestQuotaLeavesResultsToTheGate(t *testing.T) {
 }
 
 func TestQuotaNoteFails(t *testing.T) {
+	parallel(t)
 	t.Run("GH-69_a_note_that_cannot_be_sent_is_logged_and_the_hold_stands", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.nt.err = errors.New("ntfy down")
@@ -412,6 +424,7 @@ func TestQuotaNoteFails(t *testing.T) {
 }
 
 func TestQuotaLaterNotice(t *testing.T) {
+	parallel(t)
 	t.Run("GH-67_a_later_notice_moves_the_resume_to_the_later_reset", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -431,6 +444,7 @@ func TestQuotaLaterNotice(t *testing.T) {
 }
 
 func TestQuotaResumeFault(t *testing.T) {
+	parallel(t)
 	t.Run("GH-67_an_unwritable_resume_keeps_its_timer_and_resumes_on_the_retry", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -451,6 +465,7 @@ func TestQuotaResumeFault(t *testing.T) {
 }
 
 func TestQuotaWallTime(t *testing.T) {
+	parallel(t)
 	t.Run("GH-65_worker_max_wall_leaves_out_the_held_time", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -471,6 +486,7 @@ func TestQuotaWallTime(t *testing.T) {
 }
 
 func TestQuotaRecoversBlockedTasks(t *testing.T) {
+	parallel(t)
 	t.Run("GH-70_a_no_status_task_whose_tail_shows_the_limit_goes_back_to_running_on_start", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -501,6 +517,7 @@ func TestQuotaRecoversBlockedTasks(t *testing.T) {
 }
 
 func TestQuotaResetOfAnIdleTask(t *testing.T) {
+	parallel(t)
 	t.Run("GH-67_the_reset_sends_no_resume_nudge_to_a_task_no_longer_running", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -518,6 +535,7 @@ func TestQuotaResetOfAnIdleTask(t *testing.T) {
 }
 
 func TestQuotaHoldsTheAwait(t *testing.T) {
+	parallel(t)
 	t.Run("GH-65_a_held_run_drops_its_footer_await_until_the_reset", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

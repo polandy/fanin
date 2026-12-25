@@ -31,6 +31,15 @@ type Admission struct {
 	violated map[string]map[string]bool
 	// endedSlots are the slots of each project's ended tasks, kept while the store commits no write (SQ-52).
 	endedSlots map[string]slotsAt
+	// turn counts the ready tasks fill started; a limit ends a fill early, so projects take a host's slots by turn.
+	turn fillTurn
+}
+
+// fillTurn is how many ready tasks fill started and may start; a zero limit is no limit. first is the task the
+// project offered, which its fill tries before its pick order.
+type fillTurn struct {
+	limit, started int
+	first          model.TaskID
 }
 
 // admissionHost is what Admission calls outside itself: the project view, the quota plan, the spawn's worktree and

@@ -60,6 +60,7 @@ func reviewCutByStop(t *testing.T, posts ...forge.PR) (*mergeRig, *fakeReviewer,
 
 // see SCENARIOS RP-21, RP-22, RP-23
 func TestRestartReviewResult(t *testing.T) {
+	parallel(t)
 	t.Run("RP-21_a_finished_review_result_is_applied_once_without_a_second_review", func(t *testing.T) {
 		r, rv, run, l := reviewCutByStop(t, forge.PR{})
 		writeResult(t, l.Result, `{"run_id":"`+string(run.ID)+`","pr":42,"head":"`+headFirst+
@@ -167,6 +168,7 @@ func hookCutByStopWith(t *testing.T, cfg config.Config) (*mergeRig, model.Run, s
 
 // see SCENARIOS RP-24, RP-25
 func TestRestartHookResult(t *testing.T) {
+	parallel(t)
 	t.Run("RP-24_a_hook_that_finished_before_the_stop_is_recorded_once", func(t *testing.T) {
 		cases := []struct {
 			name, body string
@@ -261,6 +263,7 @@ func (r *mergeRig) hookEnv(key string) []string {
 
 // see SCENARIOS RP-26, MG-21
 func TestRestartHookRetry(t *testing.T) {
+	parallel(t)
 	t.Run("RP-26_a_cut_hook_runs_once_more_with_attempt_2_and_the_same_run_id", func(t *testing.T) {
 		r, _, _ := hookCutByStopWith(t, retryConfig())
 		r.unblockHook()

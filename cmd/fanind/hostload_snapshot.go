@@ -9,13 +9,15 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
-	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 )
 
-// heldTask is a task a host holds, or in observe mode would hold.
-type heldTask struct{ since, seen time.Time }
+// heldTask is a task of project a host holds, or in observe mode would hold.
+type heldTask struct {
+	since, seen time.Time
+	project     string
+}
 
 const (
 	// reasonNoReading is the reason of a host the keeper has no entry for.
@@ -27,9 +29,6 @@ const (
 	gibBytes        = 1 << 30
 )
 
-// effectiveMode is the mode a view reads: no start is held yet, so enforce reads like observe (config.EnforceObserves).
-const effectiveMode = string(config.PlacementObserve)
-
 // Snapshot is the keeper's view of host for the snapshot; false while placement.load is off. A host the keeper has not
 // seen is unknown, never an error.
 func (k *hostLoads) Snapshot(host string) (wire.HostLoad, bool) {
@@ -40,14 +39,14 @@ func (k *hostLoads) Snapshot(host string) (wire.HostLoad, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if _, seen := k.hosts[host]; !seen {
-		return wire.HostLoad{State: string(model.HostLoadUnknown), Mode: effectiveMode,
+		return wire.HostLoad{State: string(model.HostLoadUnknown), Mode: string(cfg.Placement.Load),
 			Measure: string(model.HostMeasureReading), Sentence: sentenceNoRead + reasonNoReading, HeldTasks: []string{}}, true
 	}
 	e := k.entry(host)
 	l := k.judged(cfg, host, e)
 	v := e.explain(l.Judge(now))
 	n := l.Numbers(now)
-	out := wire.HostLoad{State: string(v.State), Mode: effectiveMode, Measure: string(v.Measure),
+	out := wire.HostLoad{State: string(v.State), Mode: string(cfg.Placement.Load), Measure: string(v.Measure),
 		Sentence: sentenceOf(v), LoadPerCore: numberOf(n.Load), MemoryAvailableBytes: numberOf(n.MemoryBytes),
 		MemoryAvailablePct: numberOf(n.MemoryPercent), DiskFreeBytes: numberOf(n.DiskBytes),
 		Workers: wire.LoadNumber{Value: n.Workers.Value, Limit: n.Workers.Limit}, Settling: n.Settling,
@@ -84,8 +83,8 @@ func numberOf(n *hostload.Number) *wire.LoadNumber {
 	return &wire.LoadNumber{Value: n.Value, Limit: n.Limit}
 }
 
-// hold records that task is held on e at now; release that it is not.
-func (e *hostEntry) hold(task model.TaskID, now time.Time) {
+// hold records that task of project is held on e at now.
+func (e *hostEntry) hold(task model.TaskID, project string, now time.Time) {
 	if e.held == nil {
 		e.held = map[model.TaskID]heldTask{}
 	}
@@ -93,7 +92,7 @@ func (e *hostEntry) hold(task model.TaskID, now time.Time) {
 	if !ok {
 		h.since = now
 	}
-	h.seen = now
+	h.seen, h.project = now, project
 	e.held[task] = h
 }
 
