@@ -34,6 +34,8 @@ type fakeWipForge struct {
 	headErr error
 	openErr error
 	deleted []string
+	// tries counts the DeleteBranch calls.
+	tries int
 	// openReads counts the OpenHeads calls.
 	openReads int
 }
@@ -57,6 +59,7 @@ func (f *fakeWipForge) DeleteBranch(_ context.Context, _ config.Project, branch 
 	offLoop("WipBranches.DeleteBranch")
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.tries++
 	if f.err != nil {
 		return f.err
 	}
@@ -227,6 +230,22 @@ func TestSweepWipBranch(t *testing.T) {
 			wantDeleted(t, f, swWipM1)
 		})
 	}
+
+	t.Run("SW-27_a_failing_delete_is_tried_with_a_growing_pause_and_logged_once", func(t *testing.T) {
+		h, f := newWip(t)
+		f.err = errors.New("503")
+		start(h)
+		tries := func() (n int) { f.set(func(f *fakeWipForge) { n = f.tries }); return n }
+		if n := tries(); n != 1 {
+			t.Fatalf("tries of the first pass = %d, want 1", n)
+		}
+		if diff := cmp.Diff([]int{1, 3, 7, 15}, h.minutesTried(20, tries)); diff != "" {
+			t.Errorf("passes that tried (-want +got):\n%s", diff)
+		}
+		if n := strings.Count(h.logs.String(), "the forge kept the branch"); n != 1 {
+			t.Errorf("log lines of one unchanged failure = %d, want 1", n)
+		}
+	})
 
 	t.Run("SW-21_a_failed_delete_is_one_event_and_the_next_pass_retries", func(t *testing.T) {
 		h, f := newWip(t)

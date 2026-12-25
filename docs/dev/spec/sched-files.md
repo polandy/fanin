@@ -333,6 +333,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `cancel.go` | Drops loop state and closes panes of cancelled or resumed tasks | `cancel_test.go` |
 | `reap.go` | Closes live workers of ended runs and tasks | `reap_test.go` |
+| `reap_pass.go` | Runs one reaper pass off the loop: claims, checks again, growing pauses | `reap_pass_test.go` |
 | `reaper.go` | Registers run resources and removes them through the worktree maker, on the host each is on | `reaper_test.go`, `reaper_remote_test.go` |
 | `remover.go` | Removes one registered resource outside the reaper's pass | `remover_test.go` |
 | `run_temp.go` | Creates, lists and removes the temp directories of runs | `run_temp_test.go` |

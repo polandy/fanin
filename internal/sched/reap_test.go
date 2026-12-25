@@ -53,6 +53,7 @@ func TestTaskEndClosesEveryRun(t *testing.T) {
 		h.until(h.stopped(first.Worker.Agent))
 		h.until(h.stopped(second.Worker.Agent))
 		h.advance(ReconcileEvery)
+		h.noBackground()
 		for _, id := range []model.RunID{first.ID, second.ID} {
 			if got := h.run(id).State; got != model.RunCanceled {
 				t.Errorf("run %s state = %s, want %s", id, got, model.RunCanceled)
@@ -75,6 +76,7 @@ func TestWorkerReaper(t *testing.T) {
 		h.advance(ReconcileEvery)
 		h.until(h.stopped(leaked.Worker.Agent))
 		h.advance(ReconcileEvery)
+		h.noBackground()
 		if n := h.stopsOf(active.Worker.Agent); n != 0 {
 			t.Errorf("close calls of the active run = %d, want 0", n)
 		}
@@ -183,6 +185,7 @@ func TestWorkerReaper(t *testing.T) {
 		h.until(func() bool { _, err := os.Stat(marker); return err == nil })
 		h.advance(ReconcileEvery)
 		h.advance(ReconcileEvery)
+		h.noBackground()
 		if got := h.rt.stops(); !slices.Equal(got, []string{run.Worker.Agent}) {
 			t.Errorf("close calls = %v, want one of %s", got, run.Worker.Agent)
 		}
