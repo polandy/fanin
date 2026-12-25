@@ -370,8 +370,8 @@ func TestForgeDeferWidenedScope(t *testing.T) {
 		if err := r.s.fireGate(t.Context(), r.p, r.armed(t, gate.TimerRetry), r.task, r.h.runs(deferredTask)); err != nil {
 			t.Fatal(err)
 		}
-		if r.f.prReads() != 0 {
-			t.Error("gate read before the scope was posted")
+		if r.s.busy[deferredTask] != turnIdle {
+			t.Error("gate turn started before the scope was posted")
 		}
 		r.step(t)
 		if got := len(r.sc.posted()); got != 1 {
