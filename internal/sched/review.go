@@ -40,6 +40,8 @@ const (
 	ReviewCancelled = "sched: fanin review cancelled, its head is no longer gated"
 	// GoReviews is logged when an owner go's re-gate finds a head without a review and starts fanin's review.
 	GoReviews = "sched: go re-gate starts the fanin review"
+	// ReviewRateHeld is logged when a review met the forge rate hold; it runs again after it and counts no attempt.
+	ReviewRateHeld = "sched: review met a forge rate limit, it runs again after the hold"
 	// ReviewAttempts caps the failed review runs on one head; the last one hands the task to the owner.
 	ReviewAttempts = 3
 )
@@ -101,6 +103,9 @@ func (s *GateControl) review(ctx context.Context, p config.Project, run model.Ru
 		return nil
 	}
 	if deferred, err := s.host.quotaDefersAgent(ctx, p, run.TaskID); err != nil || deferred {
+		return err
+	}
+	if held, err := s.host.rateHeld(ctx, p, run, gate.TimerRetry); err != nil || held {
 		return err
 	}
 	// A re-gate armed up front starts the review again after a restart; one that fires mid-run starts nothing.
@@ -210,6 +215,16 @@ func (s *GateControl) reviewFailed(ctx context.Context, p config.Project, run mo
 			return err
 		}
 		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, until, reviewResult{})
+	}
+	if held, err := s.reviewRateLimited(ctx, p, run, pr, cause); err != nil || held {
+		if err != nil {
+			return err
+		}
+		log.InfoContext(ctx, ReviewRateHeld, "pr", pr, "head", head)
+		if err := s.holdAbsorbed(ctx, p, run.TaskID); err != nil {
+			return err
+		}
+		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, time.Time{}, reviewResult{})
 	}
 	typ, msg := model.EventReviewFailed, ReviewFailed
 	if errors.Is(cause, headless.ErrTimeout) {

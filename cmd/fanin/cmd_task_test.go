@@ -183,6 +183,43 @@ func TestTaskImportAndListCommands(t *testing.T) {
 	}
 }
 
+// see SCENARIOS CH-99, CH-100
+func TestCH_100_the_started_level_reaches_the_store_from_add_edit_and_import(t *testing.T) {
+	st, url := startIntakeDaemon(t)
+	file := filepath.Join(t.TempDir(), "order.chain")
+	if err := os.WriteFile(file, []byte("opus|one\nopus|two|after=alpha-order-1@started\nopus|three\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := taskRun(t, url, "task", "import", file, "--project", projAlpha, flagAccept); code != cli.ExitOK {
+		t.Fatalf("import: exit %d, stderr %q", code, errOut)
+	}
+	if code, _, errOut := taskRun(t, url, "task", "add", flagAccept, "--project", projAlpha, flagTask, "four", "--after",
+		"alpha-order-1@started"); code != cli.ExitOK {
+		t.Fatalf("add: exit %d, stderr %q", code, errOut)
+	}
+	if code, _, errOut := taskRun(t, url, "task", "edit", "alpha-order-3", "--after", "alpha-order-2@started"); code != cli.ExitOK {
+		t.Fatalf("edit: exit %d, stderr %q", code, errOut)
+	}
+	want := map[string]model.TaskID{"one": "", "two": "alpha-order-1", "three": "alpha-order-2", "four": "alpha-order-1"}
+	tasks := queued(t, st)
+	if len(tasks) != len(want) {
+		t.Fatalf("queued = %+v; want %d tasks", tasks, len(want))
+	}
+	for _, task := range tasks {
+		on := want[task.Title]
+		if on == "" && len(task.After) == 0 {
+			continue
+		}
+		if len(task.After) != 1 || task.After[0] != on || task.LevelOf(on) != model.AfterStarted {
+			t.Errorf("%s waits for %v, started %v; want the start of %s", task.Title, task.After, task.AfterStarted, on)
+		}
+	}
+	code, _, errOut := taskRun(t, url, "task", "add", flagAccept, "--project", projAlpha, flagTask, "five", "--after", "A@begun")
+	if code == cli.ExitOK || !strings.Contains(errOut, "started, merged or verified") {
+		t.Errorf("add --after A@begun: exit %d, stderr %q; want a refusal with the three levels", code, errOut)
+	}
+}
+
 // TestTaskModelFlags covers SCENARIOS MC-1 and MC-5: --label and --upgrade reach the stored task, and the list
 // shows the chosen model with its rule.
 func TestTaskModelFlags(t *testing.T) {
