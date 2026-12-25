@@ -5,7 +5,7 @@ code, never a model's judgement). Spec: [guard-check](../spec/guard-check.md).
 
 ## Context
 
-A green, reviewed PR that changes a guarded file ([owner paths](../spec/gate.md#owner-paths-scenarios-ql-16-ql-48-ql-51-ql-52)) waits for the
+A green, reviewed PR that changes a guarded file ([owner paths](../spec/gate.md#owner-paths-ql-16)) waits for the
 owner's go, whatever the change does. Most such changes loosen nothing (a clearer message, a refactor, a new test),
 and the owner reads each of them. The mechanical loosening check (`quality.guard_paths`) sees a removed test or a
 raised limit by pattern but cannot judge Go code.
