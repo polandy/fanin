@@ -177,7 +177,7 @@ func TestDaemonScopeHint(t *testing.T) {
 	})
 	t.Run("SC-62_the_opencode_review_prompt_names_the_files", func(t *testing.T) {
 		s := newHintSeam(t, outsideFile)
-		s.p.ReviewModel = "cloud/model-x"
+		s.p.ReviewModel = ocModel
 		err := ocReviews{st: s.st, forges: s.forges, runner: s.runner}.Review(t.Context(), s.p,
 			sched.OCPR{Repo: ghRepo, Number: ghPRNumber, TaskID: s.task.ID})
 		s.promptNames(t, err)
