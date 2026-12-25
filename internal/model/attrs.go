@@ -304,7 +304,7 @@ var (
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
-		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrDescription: {}, AttrRedCause: valueSet(AllRedCauses)},
+		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrBaseConflict: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrDescription: {}, AttrRedCause: valueSet(AllRedCauses)},
 	EventStackChanged: {AttrKind: valueSet(AllStackSteps), AttrHead: {}, AttrNote: {}}, EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}, AttrInheritedFrom: {}},
 	EventHoldSet: holdSpec, EventHoldLifted: holdSpec,
 	EventProgress: {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {values: []string{AttrTrue}},
