@@ -45,7 +45,8 @@ These scenarios cover a PR that conflicts with main.
 - A go recorded before the conflict but not yet acted on merges nothing: `go_ended` names the reason (`the PR conflicts
   with its base`). A later go is refused with the same reason until the nudge is sent, then because the task is
   `running`. Without a free slot for the nudge, also over a restart, the question is closed already and the nudge
-  follows once a slot is free.
+  follows once a slot is free. A stop of fanind right after that transaction loses nothing: the restart reads the gate
+  again and the nudge follows.
 - `fanin why` says that the PR conflicts with its base, while the task gates and while its worker resolves it.
   A series, reserve or clash red shares the reason `conflict` (EA-3) but is not named so and ends no go.
 - Source: owner task fanin-1630 (a waiting PR conflicted for over an hour, its question still offered `Go`). Test:

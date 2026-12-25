@@ -253,6 +253,37 @@ func TestReadyPRConflicts(t *testing.T) {
 		r.noMerge()
 	})
 
+	t.Run("CF-7_a_conflict_whose_write_fails_keeps_the_question_and_the_next_read_nudges", func(t *testing.T) {
+		var fail atomic.Bool
+		r, run := waitingRig(t, func(r *mergeRig) {
+			r.storeOpts = []store.Option{store.WithWriteHook(func(_ int, op string) error {
+				if strings.Contains(op, string(model.EventGateVerdict)) && fail.CompareAndSwap(true, false) {
+					return errInjectedWrite
+				}
+				return nil
+			})}
+			r.reopen()
+			r.withOwner()
+		})
+		r.onLoop(func(ctx context.Context) {
+			asked := r.s.askedHead["a1"]
+			fail.Store(true)
+			if err := r.s.conflictFound(ctx, r.alpha(), r.run(run.ID), prNumber, conflictPR()); !errors.Is(err, errInjectedWrite) {
+				t.Errorf("conflictFound = %v, want the failed write", err)
+			}
+			_, waits := r.s.gates["a1"]
+			if got := r.s.askedHead["a1"]; asked == "" || got != asked || waits {
+				t.Errorf("asked head = %q, gate wait = %t; want %q still asked and no wait", got, waits, asked)
+			}
+		})
+		if n := len(r.gatedQuestions()); n != 1 {
+			t.Errorf("gated questions = %d, want the one kept", n)
+		}
+		r.f.answer(conflictPR())
+		r.advance(ReconcileEvery)
+		r.conflictNudged(run)
+	})
+
 	t.Run("CF-7_a_go_given_at_the_same_moment_is_refused_with_the_reason_and_merges_nothing", func(t *testing.T) {
 		r, run := waitingRig(t, nil)
 		r.f.answer(conflictPR())

@@ -6,6 +6,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -72,7 +73,8 @@ func (s *Scheduler) waitsForGo(ctx context.Context, run model.Run, sha string) (
 }
 
 // conflictFound takes the PR of run out of ready for go for the confirmed conflict of head: one transaction replaces
-// the ready verdict and closes the gated question, then the gate answers the conflict as any red (SCENARIOS CF-3, CF-7).
+// the ready verdict, closes the gated question and stores a fresh gate state, from which a restart reads the gate; then
+// the gate answers the conflict as any red (SCENARIOS CF-3, CF-7).
 func (s *Scheduler) conflictFound(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR) error {
 	id := run.TaskID
 	v, waits, err := s.waitsForGo(ctx, run, head.HeadSHA)
@@ -88,7 +90,8 @@ func (s *Scheduler) conflictFound(ctx context.Context, p config.Project, run mod
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	undo := s.leaveForGate(id)
+	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: p.Name, TaskID: id,
 			RunID: run.ID, Detail: detail, Attrs: attrs}); err != nil {
 			return err
@@ -96,13 +99,38 @@ func (s *Scheduler) conflictFound(ctx context.Context, p config.Project, run mod
 		return tx.CloseTaskQuestions(ctx, id, model.QuestionGated, conflictClosedAnswer)
 	})
 	if err != nil {
+		undo()
 		return fmt.Errorf("sched: take %s out of ready for go: %w", id, err)
 	}
-	s.forgetGo(id)
-	delete(s.readyHead, id)
 	s.logFor(p.Name, id, run.ID).WarnContext(ctx, "sched: the PR that waited for the go conflicts with its base",
 		"pr", pr, "head", head.HeadSHA)
 	return s.gateRead(ctx, p, run, pr, &head)
+}
+
+// leaveForGate drops the ready and asked heads of task id, whose go endGo ended, and sets a fresh gate state; undo
+// restores all of it when the write that stores it failed.
+func (s *Scheduler) leaveForGate(id model.TaskID) (undo func()) {
+	undos := []func(){entryUndo(s.readyHead, id), entryUndo(s.askedHead, id), entryUndo(s.covers, id), entryUndo(s.gates, id)}
+	s.forgetGo(id)
+	delete(s.readyHead, id)
+	s.gates[id] = gate.State{}
+	return func() {
+		for _, u := range undos {
+			u()
+		}
+	}
+}
+
+// entryUndo returns the call that gives task id its present entry of m back, or none when it has none now.
+func entryUndo[V any](m map[model.TaskID]V, id model.TaskID) func() {
+	v, ok := m[id]
+	return func() {
+		if !ok {
+			delete(m, id)
+			return
+		}
+		m[id] = v
+	}
 }
 
 // goOvertaken reports whether the newest go of task id came before the verdict that its PR conflicts with the base.

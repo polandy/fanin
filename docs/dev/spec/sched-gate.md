@@ -237,11 +237,12 @@ While a PR waits for the go, its base may move so that the two conflict (CF-7, `
 brings the mergeable state. `CONFLICTING` is read once more off the loop with the checks of CF-5 and CF-6
 (`rereadConflict`). A confirmed conflict replaces the ready verdict by a pending one with reason `conflict` and the attr
 `base_conflict`, and closes the `gated` question, in one transaction, and a gate turn starts from that read, so the
-conflict takes the red path above with its budget. Until that turn's verdict `Tx.LeftForConflict` refuses a go with the
-reason; a go recorded just before the conflict verdict and not yet applied ends with `go_ended` (`goOvertaken`). These
-two and `fanin why` read the attr `base_conflict`, not the reason, which series, reserve and clash reds share. The new
-head needs a new go (MG-34). A PR that is only behind its base is left alone: a catch-up would move the head under the
-owner, and the merge catches up anyway.
+conflict takes the red path above with its budget. The same transaction stores the loop state without the ready, asked
+and go heads and with a fresh gate state, so a restart right after it reads the gate and the nudge follows. Until that
+turn's verdict `Tx.LeftForConflict` refuses a go with the reason; a go recorded just before the conflict verdict and not
+yet applied ends with `go_ended` (`goOvertaken`). These two and `fanin why` read the attr `base_conflict`, not the
+reason, which series, reserve and clash reds share. The new head needs a new go (MG-34). A PR that is only behind its
+base is left alone: a catch-up would move the head under the owner, and the merge catches up anyway.
 
 A step that hit a forge rate limit starts again by itself at the reset plus `gate.RateLimitMargin` (GH-106). The task
 and run are read anew to pick the timer:
