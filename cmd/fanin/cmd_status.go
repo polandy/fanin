@@ -52,7 +52,7 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 	if l := deployLine(snap.Deploy); l != "" {
 		out.Println(l)
 	}
-	for _, l := range append(hostLines(snap.Hosts), loadLines(snap.Hosts)...) {
+	for _, l := range slices.Concat(hostLines(snap.Hosts), loadLines(snap.Hosts), idleLines(snap.Hosts)) {
 		out.Println(l)
 	}
 	projects := snap.Projects
@@ -158,6 +158,18 @@ func loadLines(hosts []wire.Host) []string {
 			fields = append(fields, held)
 		}
 		out = append(out, strings.Join(fields, fieldSpacer))
+	}
+	return out
+}
+
+// idleLines prints the sentence of each host that has free places while work waits there, as fanind gave it
+// (SCENARIOS LD-22).
+func idleLines(hosts []wire.Host) []string {
+	var out []string
+	for _, h := range hosts {
+		if h.Idle != nil {
+			out = append(out, h.Idle.Sentence)
+		}
 	}
 	return out
 }

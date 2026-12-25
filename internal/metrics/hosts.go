@@ -14,6 +14,8 @@ type HostLoad struct {
 	Full bool
 	// WouldHold counts the starts that went ahead only because no hold is in force.
 	WouldHold int64
+	// IdlePlaces are the free places while the host is idle with work waiting, else 0 (SCENARIOS LD-22).
+	IdlePlaces int
 }
 
 // WithHosts adds the load of every host, read from hosts at each scrape (SCENARIOS LD-9).
@@ -46,5 +48,10 @@ func writeHosts(w *bytes.Buffer, hosts []HostLoad) {
 		"# TYPE fanin_host_would_hold_total counter\n")
 	for _, h := range hosts {
 		fmt.Fprintf(w, "fanin_host_would_hold_total{host=%q} %d\n", h.Host, h.WouldHold)
+	}
+	fmt.Fprint(w, "# HELP fanin_host_idle_places Free places of a host idle for 15 minutes while work waits there, else 0.\n"+
+		"# TYPE fanin_host_idle_places gauge\n")
+	for _, h := range hosts {
+		fmt.Fprintf(w, "fanin_host_idle_places{host=%q} %d\n", h.Host, h.IdlePlaces)
 	}
 }
