@@ -378,7 +378,7 @@ func TestLD13TheAnswerNamesEveryHost(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := Placement{Host: config.HostLocal, Candidates: []Candidate{
-			{Host: hostFar, Reason: PlaceReason{Kind: PlaceNotUp, Text: "host far tunnel_down"}},
+			{Host: hostFar, Reason: PlaceReason{Kind: PlaceNotUp, Text: "host far tunnel_down", State: model.HostTunnelDown}},
 			{Host: hostNext, Reason: PlaceReason{Kind: PlaceNoMirror, Text: "host next: " + errNoMirror.Error()}},
 			{Host: config.HostLocal}}}
 		if diff := cmp.Diff(want, got); diff != "" {
@@ -438,7 +438,7 @@ func TestLD17NoHostAllowedKeepsTheTaskQueued(t *testing.T) {
 	if got := h.task("a1"); got.Host != "" || got.State != model.TaskQueued || len(h.runs("a1")) != 0 {
 		t.Fatalf("a1 = %s on %q with %d runs, want queued without a host or a run", got.State, got.Host, len(h.runs("a1")))
 	}
-	var down map[model.TaskID]string
+	var down map[model.TaskID]model.HostWait
 	var err error
 	h.onLoop(func(ctx context.Context) {
 		_, down, err = h.s.readyInput(ctx, h.alpha(), []model.Task{h.task("a1")})
@@ -446,9 +446,10 @@ func TestLD17NoHostAllowedKeepsTheTaskQueued(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "host far: " + errNoMirror.Error() + "; host next: " + errNoMirror.Error()
+	want := model.HostWait{Short: "host far: " + errNoMirror.Error() + "; host next: " + errNoMirror.Error(),
+		Text: "waits: host far: " + errNoMirror.Error() + ", host next: " + errNoMirror.Error() + "."}
 	if down["a1"] != want {
-		t.Errorf("why a1 waits = %q, want %q", down["a1"], want)
+		t.Errorf("why a1 waits = %+v, want %+v", down["a1"], want)
 	}
 	h.far.mu.Lock()
 	missing[hostFar] = false
@@ -535,7 +536,7 @@ func TestLD17ATaskNoHostTakesSpendsNoPicker(t *testing.T) {
 	h.hostMirror = func(config.Project, string) error { return errNoMirror }
 	h.start()
 	h.addTask(pickTask("a1"))
-	h.until(func() bool { return len(h.hostWaits("a1")) > 0 })
+	h.until(func() bool { return len(h.waitsOf("a1", model.WaitHostFull)) > 0 })
 	h.quiet()
 	if got := h.pk.calls(); got != 0 || len(h.runs("a1")) != 0 {
 		t.Errorf("%d picker calls and %d runs, want none while no host takes the task", got, len(h.runs("a1")))

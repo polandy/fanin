@@ -276,6 +276,30 @@ func TestWhyRouteWaits(t *testing.T) {
 		return got
 	}
 
+	t.Run("LD-17_a_task_no_host_takes_is_told_per_host", func(t *testing.T) {
+		wait := model.Waiting{Short: "host A is full"}
+		e := newEnvConfig(t, func(c *Config) {
+			c.Queue = func() []model.ProjectQueue {
+				w := wait
+				return []model.ProjectQueue{{Project: projAlpha, Entries: []model.QueueEntry{{Task: model.Task{ID: "w0"}},
+					{Task: model.Task{ID: "w1"}, Wait: &w}}}}
+			}
+		})
+		whyTask(t, e, "w1", model.TaskQueued)
+		for _, c := range []struct {
+			kind model.WaitKind
+			code WhyCode
+			text string
+		}{
+			{model.WaitHostFull, WhyHostFull, "waits: host A is full (6 of 6 workers)."},
+			{model.WaitHost, WhyTimer, "waits: its worktree is on host A, which is unreachable. A started task never moves."},
+		} {
+			wait.Kind, wait.Text = c.kind, c.text
+			if got := why(t, e, "w1"); got.ReasonCode != string(c.code) || got.Sentence != "task w1 "+c.text {
+				t.Errorf("why = %+v, want %s: task w1 %s", got, c.code, c.text)
+			}
+		}
+	})
 	t.Run("WD-34_the_process_drain_is_named", func(t *testing.T) {
 		sw := drain.New()
 		e := newEnvConfig(t, func(c *Config) { c.Drain = sw })
