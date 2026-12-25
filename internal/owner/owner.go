@@ -325,7 +325,7 @@ func (s *Service) AnswerNote(ctx context.Context, task model.TaskID, raw, text s
 	if err := s.checkRef(ctx, task, ref); err != nil {
 		return Delivery{}, err
 	}
-	q, err := s.answeredQuestion(ctx, task, ref)
+	q, err := s.answeredQuestion(ctx, task, text, ref)
 	if err != nil {
 		return Delivery{}, err
 	}

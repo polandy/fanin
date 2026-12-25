@@ -55,5 +55,5 @@ const (
 	AttrBudgetSince = "since"
 )
 
-// QuestionBudget is the kind an older version asked for an exceeded state budget; none is asked now (WD-40).
+// QuestionBudget is the kind an older version asked for an exceeded state budget; none is asked now (WD-42).
 const QuestionBudget QuestionKind = "budget"

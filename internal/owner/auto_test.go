@@ -47,7 +47,7 @@ func TestAutoAnswerRoutine(t *testing.T) {
 		e := newEnv(t)
 		e.to(t, "token budget spent", model.TaskPaused)
 		qid := e.stuckOf(t)
-		if err := e.svc.AutoAnswer(context.Background(), qid); err != nil {
+		if err := e.svc.AutoAnswer(context.Background(), qid, BuiltinAutonomy().Limits); err != nil {
 			t.Fatal(err)
 		}
 		if got := e.state(t); got != model.TaskQueued {
@@ -69,7 +69,7 @@ func TestAutoAnswerRoutine(t *testing.T) {
 	t.Run("OA-23_a_needs_owner_task_without_a_pr_is_resumed", func(t *testing.T) {
 		e := newEnv(t)
 		qid := e.waitOwner(t)
-		if err := e.svc.AutoAnswer(context.Background(), qid); err != nil {
+		if err := e.svc.AutoAnswer(context.Background(), qid, BuiltinAutonomy().Limits); err != nil {
 			t.Fatal(err)
 		}
 		if got := e.state(t); got != model.TaskQueued {
@@ -83,7 +83,7 @@ func TestAutoAnswerRoutine(t *testing.T) {
 		e := newEnv(t)
 		e.reportPR(t)
 		qid := e.waitOwner(t)
-		if err := e.svc.AutoAnswer(context.Background(), qid); err != nil {
+		if err := e.svc.AutoAnswer(context.Background(), qid, BuiltinAutonomy().Limits); err != nil {
 			t.Fatal(err)
 		}
 		if got := e.state(t); got != model.TaskRunning {
@@ -102,7 +102,7 @@ func TestAutoAnswerRoutine(t *testing.T) {
 			return tx.SetTaskPriority(ctx, taskID, model.PriorityHigh)
 		})
 		e.to(t, "", model.TaskPaused)
-		if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t)); err != nil {
+		if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t), BuiltinAutonomy().Limits); err != nil {
 			t.Fatal(err)
 		}
 		if got := e.state(t); got != model.TaskQueued {
@@ -116,7 +116,7 @@ func TestAutoAnswerRoutine(t *testing.T) {
 		if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{QuestionID: qid}); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.AutoAnswer(context.Background(), qid); !errors.Is(err, ErrAutoRefused) {
+		if err := e.svc.AutoAnswer(context.Background(), qid, BuiltinAutonomy().Limits); !errors.Is(err, ErrAutoRefused) {
 			t.Errorf("AutoAnswer = %v, want ErrAutoRefused", err)
 		}
 		if got := e.events(t, model.EventAutoAnswered); len(got) != 0 {
@@ -132,7 +132,7 @@ func TestAutoAnswerFailedTask(t *testing.T) {
 		e.edit(t, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetTaskStateCause(ctx, taskID, model.TaskFailed, model.StopTransient, failDetail)
 		})
-		if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t)); err != nil {
+		if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t), BuiltinAutonomy().Limits); err != nil {
 			t.Fatal(err)
 		}
 		if got := e.state(t); got != model.TaskQueued {
@@ -194,7 +194,7 @@ func TestAutoAnswerRefused(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
 			qid := tc.setup(t, e)
-			err := e.svc.AutoAnswer(context.Background(), qid)
+			err := e.svc.AutoAnswer(context.Background(), qid, BuiltinAutonomy().Limits)
 			if !errors.Is(err, ErrAutoRefused) {
 				t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
 			}
@@ -207,21 +207,19 @@ func TestAutoAnswerRefused(t *testing.T) {
 			}
 		})
 	}
-	t.Run("OA-25_the_third_auto_answer_of_a_task_is_refused", func(t *testing.T) {
+	t.Run("OA-25_a_resume_that_led_to_the_same_stop_is_refused", func(t *testing.T) {
 		e := newEnv(t)
-		for i := range AutoAnswerLimit {
-			e.pause(t)
-			if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t)); err != nil {
-				t.Fatalf("auto answer %d: %v", i+1, err)
-			}
+		e.to(t, "", model.TaskPaused)
+		if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t), BuiltinAutonomy().Limits); err != nil {
+			t.Fatal(err)
 		}
 		e.pause(t)
-		err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t))
+		err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t), BuiltinAutonomy().Limits)
 		if !errors.Is(err, ErrAutoRefused) {
 			t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
 		}
-		if got := e.events(t, model.EventAutoAnswered); len(got) != AutoAnswerLimit {
-			t.Errorf("auto_answered events = %v, want %d", got, AutoAnswerLimit)
+		if got := e.events(t, model.EventAutoAnswered); len(got) != 1 {
+			t.Errorf("auto_answered events = %v, want one", got)
 		}
 	})
 }
@@ -240,7 +238,7 @@ func TestAutoAnswerNeedsRetryable(t *testing.T) {
 			t.Errorf("question retryable %v recommends %q, want false and %q", (q.Cause == model.StopTransient),
 				q.Options[q.Recommended].Label, StuckCancel)
 		}
-		if err := e.svc.AutoAnswer(context.Background(), qid); !errors.Is(err, ErrAutoRefused) {
+		if err := e.svc.AutoAnswer(context.Background(), qid, BuiltinAutonomy().Limits); !errors.Is(err, ErrAutoRefused) {
 			t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
 		}
 		if got := e.state(t); got != model.TaskPaused {

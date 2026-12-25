@@ -11,7 +11,7 @@ import (
 
 const oldQuestionID = "old"
 
-// see SCENARIOS WD-40
+// see SCENARIOS WD-42
 func TestStateBudgetIsANote(t *testing.T) {
 	parallel(t)
 	waits := map[model.BudgetPhase]string{
@@ -23,7 +23,7 @@ func TestStateBudgetIsANote(t *testing.T) {
 		model.PhaseOwnerWait:     "It waits for your answer.",
 	}
 	for _, c := range budgetCases() {
-		t.Run("WD-40_"+c.name+"_one_event_one_note_no_question", func(t *testing.T) {
+		t.Run("WD-42_"+c.name+"_one_event_one_note_no_question", func(t *testing.T) {
 			r := newBudgetRig(t)
 			task := ownerTask(budgetTask)
 			if c.phase == model.PhaseQueuedBlocked {
@@ -61,7 +61,7 @@ func TestStateBudgetIsANote(t *testing.T) {
 		})
 	}
 
-	t.Run("WD-40_an_old_budget_question_is_closed_once_at_start", func(t *testing.T) {
+	t.Run("WD-42_an_old_budget_question_is_closed_once_at_start", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask(budgetTask))
 		r.sync()

@@ -95,10 +95,12 @@ func (s *Scheduler) nondetOnMain(ctx context.Context, nr nondetRed, mains map[st
 		}
 		where[key] = fmt.Sprintf(nondetOnMain, main.Head)
 	}
-	var err error
-	if where != nil {
+	again, err := s.overtaken(ctx, nr.p, nr.run, nr.pr, nr.res)
+	switch {
+	case again || err != nil:
+	case where != nil:
 		err = s.parkNondeterministic(ctx, nr, where)
-	} else {
+	default:
 		err = s.redPR(ctx, nr.p, nr.run, nr.pr, nr.res)
 	}
 	if err != nil {

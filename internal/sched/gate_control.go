@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -62,6 +63,7 @@ type gateHost interface {
 	askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)
 	approvedOther(ctx context.Context, id model.TaskID, head string) (bool, error)
+	baseFailLog(ctx context.Context, p config.Project, sha string) (digest.Digest, error)
 	bindReady(id model.TaskID, head string)
 	bindAsked(id model.TaskID, head string)
 	blockAnalysis(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, why string) error
@@ -113,6 +115,7 @@ type gateHost interface {
 	liftBecause(ctx context.Context, p config.Project, h model.Hold, why string) (bool, error)
 	liftGreen(ctx context.Context, p config.Project, h model.Hold, head forge.BranchHead) (bool, error)
 	liftIfGreen(ctx context.Context, p config.Project, h model.Hold) (lifted bool, readErr, err error)
+	logRead(id model.TaskID, pr int) error
 	memory(ctx context.Context, p config.Project) string
 	mockupGate(ctx context.Context, p config.Project, task model.Task, run model.Run, pr int) (bool, error)
 	note(ctx context.Context, log *slog.Logger, run model.Run, n notify.Note)
@@ -161,7 +164,7 @@ type gateHost interface {
 	scopeOrGate(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head forge.PR) error
 	setCIHold(ctx context.Context, p config.Project, red []string, head forge.BranchHead,
-		fix model.TaskID) (model.TaskID, error)
+		fix model.TaskID, d digest.Digest) (model.TaskID, error)
 	sharedRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
 	startGate(ctx context.Context, p config.Project, run model.Run, pr int, head *forge.PR) error
 	startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error

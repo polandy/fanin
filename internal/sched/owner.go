@@ -33,8 +33,11 @@ type Questions interface {
 		before func(ctx context.Context, tx *store.Tx) error) (bool, error)
 	// CloseStale closes the stuck questions of a task that is no longer stuck, all of an ended one (OA-18).
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
-	// AutoAnswer answers an open stuck question with its recommended option; owner.ErrAutoRefused leaves it open (OA-23).
-	AutoAnswer(ctx context.Context, question string) error
+	// AutoAnswer answers an open stuck question with its recommended option within limits; owner.ErrAutoRefused leaves
+	// it open (OA-23).
+	AutoAnswer(ctx context.Context, question string, limits owner.Limits) error
+	// Autonomy reads the owner settings that hold for a project (AU-23).
+	Autonomy(ctx context.Context, project string) (owner.Autonomy, bool, error)
 	// AskNote asks about a project's stalled loop without moving the task (WD-13); CloseNote closes it once it runs.
 	AskNote(ctx context.Context, q model.OwnerQuestion) (string, error)
 	CloseNote(ctx context.Context, task model.TaskID) error
@@ -42,7 +45,7 @@ type Questions interface {
 	ClosePark(ctx context.Context, task model.TaskID) error
 	// CloseGated closes the open gated questions of a task whose PR merged or got the go (MG-15, MG-16).
 	CloseGated(ctx context.Context, task model.TaskID) error
-	// CloseBudget closes the budget questions an older version asked (WD-40).
+	// CloseBudget closes the budget questions an older version asked (WD-42).
 	CloseBudget(ctx context.Context, task model.TaskID) error
 }
 

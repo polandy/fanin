@@ -113,7 +113,7 @@ func resumeTaskAt(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, rev 
 // BudgetClosedAnswer closes a budget question an older version asked; a note replaced it.
 const BudgetClosedAnswer = "superseded by the note"
 
-// CloseBudget closes the open budget questions of a task (see SCENARIOS WD-40).
+// CloseBudget closes the open budget questions of a task (see SCENARIOS WD-42).
 func (s *Service) CloseBudget(ctx context.Context, id model.TaskID) error {
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return tx.CloseTaskQuestions(ctx, id, model.QuestionBudget, BudgetClosedAnswer)

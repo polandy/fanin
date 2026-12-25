@@ -55,9 +55,15 @@ func (s *Service) notifyQuestion(ctx context.Context, project, id string, q mode
 	if s.notifier == nil {
 		return
 	}
+	s.pushNote(ctx, project, id, q, s.notifier.NotifyQuestion)
+}
+
+// pushNote sends one note about question id through push and logs the outcome.
+func (s *Service) pushNote(ctx context.Context, project, id string, q model.OwnerQuestion,
+	push func(ctx context.Context, project, id string, q model.OwnerQuestion) error) {
 	ev := model.Event{Type: model.EventNotified, Project: project, TaskID: q.TaskID, RunID: q.RunID,
 		Detail: notifiedDetail + id}
-	if err := s.notifier.NotifyQuestion(ctx, project, id, q); err != nil {
+	if err := push(ctx, project, id, q); err != nil {
 		ev.Type = model.EventNotifyFailed
 		ev.Detail = fmt.Sprintf(notifyFailedText, id, err)
 		s.log.ErrorContext(ctx, "owner: note failed", "task_id", q.TaskID, "run_id", q.RunID, "project", project, "err", err)
