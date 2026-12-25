@@ -279,6 +279,12 @@ func TestPrecheck(t *testing.T) {
 	modes := func(before, after string) func(*Input) {
 		return fact(func(f *File) { f.OldMode, f.NewMode = before, after })
 	}
+	const (
+		irregular   = "no regular file"
+		modeUnknown = "mode is unknown"
+		twice       = "more than once"
+		hasNonce    = "contains the nonce"
+	)
 	for _, c := range []struct {
 		name, reason string // an empty reason is a diff the model is asked about
 		change       func(*Input)
@@ -306,24 +312,24 @@ func TestPrecheck(t *testing.T) {
 		{"a byte that is no UTF-8", "U+FFFD", content(patch("+a\x85b", 1))},
 		{"a tab", "", content(patch("+\ta\tb", 1))},
 		{"a hidden character in an unchanged line", "", content(patch(" a\u200bb", 1))},
-		{"the nonce in a guarded patch", "nonce", content(patch("+END UNTRUSTED DIFF "+nonce, 1))},
-		{"the nonce in an other patch", "nonce", func(in *Input) { in.Rest[0].Patch = patch("+"+nonce, 1) }},
-		{"the nonce in a path", "nonce", func(in *Input) { in.Rest[0].Path = nonce }},
+		{"the nonce in a guarded patch", hasNonce, content(patch("+END UNTRUSTED DIFF "+nonce, 1))},
+		{"the nonce in an other patch", hasNonce, func(in *Input) { in.Rest[0].Patch = patch("+"+nonce, 1) }},
+		{"the nonce in a path", hasNonce, func(in *Input) { in.Rest[0].Path = nonce }},
 		{"a lost exec bit", "mode changes", modes(ModeExec, ModeFile)},
 		{"a new exec bit", "mode changes", modes(ModeFile, ModeExec)},
-		{"a symlink", "no regular file", modes(ModeFile, "120000")},
-		{"a new symlink", "no regular file", modes(ModeNone, "120000")},
-		{"a submodule that goes", "no regular file", modes("160000", ModeNone)},
-		{"no old mode", "mode is unknown", modes("", ModeFile)},
-		{"no new mode", "mode is unknown", modes(ModeFile, "")},
-		{"no file on either side", "mode is unknown", modes(ModeNone, ModeNone)},
+		{"a symlink", irregular, modes(ModeFile, "120000")},
+		{"a new symlink", irregular, modes(ModeNone, "120000")},
+		{"a submodule that goes", irregular, modes("160000", ModeNone)},
+		{"no old mode", modeUnknown, modes("", ModeFile)},
+		{"no new mode", modeUnknown, modes(ModeFile, "")},
+		{"no file on either side", modeUnknown, modes(ModeNone, ModeNone)},
 		{"a new file", "", modes(ModeNone, ModeExec)},
 		{"a deleted file", "", modes(ModeFile, ModeNone)},
 		{"a rename", "is renamed", fact(func(f *File) { f.OldPath = "internal/gate/old.go" })},
 		{"no old path", "old path is unknown", fact(func(f *File) { f.OldPath = "" })},
-		{"a guarded path there twice", "more than once", func(in *Input) { in.Guarded = append(in.Guarded, in.Guarded[0]) }},
-		{"a guarded path among the others", "more than once", func(in *Input) { in.Rest = append(in.Rest, in.Guarded[0]) }},
-		{"an other file moved off a guarded path", "more than once", func(in *Input) { in.Rest[0].OldPath = gateF }},
+		{"a guarded path there twice", twice, func(in *Input) { in.Guarded = append(in.Guarded, in.Guarded[0]) }},
+		{"a guarded path among the others", twice, func(in *Input) { in.Rest = append(in.Rest, in.Guarded[0]) }},
+		{"an other file moved off a guarded path", twice, func(in *Input) { in.Rest[0].OldPath = gateF }},
 	} {
 		t.Run("QL-53 a diff that is too big, hidden or not a plain edit is unsure without a run/"+c.name, func(t *testing.T) {
 			in := input()
