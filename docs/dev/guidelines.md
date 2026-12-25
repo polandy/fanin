@@ -307,6 +307,11 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 `integration` and `flake` (`nix flake check`), next to `render`. `make ci` is `fast` (fmt-check, vet, lint) followed by
 the other groups, so lint, the most common red check, fails first; run `make fast` for that stage alone, before a push.
 
+`make ci` runs on Linux and macOS; GitHub CI covers Linux only. A script or test that needs a tool macOS lacks or has in
+another form takes it from the dev shell in `flake.nix`, never from the system: `setsid` comes from `util-linux` there, and
+`script-test` names it when it is missing. After a change to process or signal handling in `scripts/`, run
+`make script-test` on macOS too.
+
 A `pull_request` or `merge_group` run runs every job. A push to `main` first runs the `reuse` job
 (`scripts/ci-reuse.sh <owner/repo> <commit>`), because a squash merge usually yields the tree the pull request head
 already passed. The other jobs are skipped, and the run is green, only when all of this holds:

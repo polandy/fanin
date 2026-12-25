@@ -418,6 +418,7 @@ expect error "run-parallel errors on no jobs at all" bash -c "$rp 2 < /dev/null"
 expect error "run-parallel errors on a line without a label" bash -c "echo true | $rp 2"
 expect error "run-parallel errors on zero slots" bash -c "printf 'a\ttrue\n' | $rp 0"
 
+expect pass "setsid is on PATH (nix develop), the held cases below start their command with it" command -v setsid
 # held <command...>: starts it, waits for $held_jobs start events, sends $held_sig to it alone, and passes when it fails
 # and no process it started is left: each inherits the write end of the fifo `alive`, which reads EOF once all are gone.
 held() {
