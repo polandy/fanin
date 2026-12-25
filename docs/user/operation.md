@@ -885,7 +885,8 @@ A Claude worker's routine prompts (a tool, a command pattern, a path) are answer
 and records a `permission_approved` event with the exact call. A prompt for claude's question tool `AskUserQuestion` gets no verdict and no permission question: its dialog reaches you as the worker's own question. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
 automatically: it becomes an owner question of kind `permission` that shows the exact command or path, and the worker
 waits. Answer `Allow` to approve it once; any other answer denies it and tells the worker. Allow nothing you have not read.
-The question closes by itself when the run ends. Commands with `;`, `&`, `|`, redirects, substitution or a newline
+The question closes by itself when the run ends; after a timeout it is [asked again](#a-timeout-while-a-task-waits-for-you).
+Commands with `;`, `&`, `|`, redirects, substitution or a newline
 and paths with `..` never match a pattern, so they are always asked. To stop asking about a routine command, add
 an entry to the project's `permissions.allow`; see [configuration](configuration.md#projectsnameyaml).
 
@@ -914,7 +915,8 @@ cancel stops a spawn that is still retrying.
 
 A run without a sign of work for `worker_timeout` is handed over to a fresh run while the task has runs left; a
 run that had reported a PR before a nudge sent it back to work gets that PR gated instead. Only the last run's
-timeout fails the task.
+timeout fails the task. A task that waits for you is the exception: see
+[below](#a-timeout-while-a-task-waits-for-you).
 
 No task stops silently. A paused or failed task, and a queued task that waits on a failed or canceled one, frees
 its slot and gets one owner question (shown in `fanin overview`, the web UI and the push note) with the options resume, release
@@ -954,6 +956,22 @@ A follow-up task a review queued works on its own prompt, never on an item picke
 
 Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.
+
+### A timeout while a task waits for you
+
+When the run of a needs-owner task reaches `worker_timeout` or `worker_max_wall`, only the run ends. The task stays
+needs-owner, whatever runs it has left: nothing is handed over, paused or failed, and no fresh run starts before you
+answer. Your question stays open:
+
+- A question about the task itself (stuck, review blocker) stays as it is.
+- A question the ended worker asked (`fanin_ask`, a scope or permission question, a dialog) can no longer reach that
+  worker. It closes with `worker ended: ...` and is asked again as a new question, and you get a note for it. The
+  new question repeats the old text and options, but takes only `cancel` and `redirect` (recommended).
+
+`redirect` starts a fresh run with your text: `fanin answer t1 --text "use the second option"`. The old option
+numbers no longer count, so `fanin answer t1 1` is refused and nothing happens; to pick `cancel` by its number, name
+the new question: `fanin answer t1 --question ID 1`. For a scope question, redirect alone does not widen
+`allowed_paths`: first run the `fanin task scope t1 --add ...` command the new question shows, then redirect.
 
 ### State budgets
 
@@ -1323,7 +1341,7 @@ the command exits 2. Setup: [API](api.md#mcp).
 ```
 
 - `fanin_questions`: the open questions with their options.
-- `fanin_answer` (`task`, `answer` and/or `text`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options, and with several open questions `question_id` is required (the refusal lists each question).
+- `fanin_answer` (`task`, `answer` and/or `text`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options, and with several open questions, or for a number on a question asked again after a timeout, `question_id` is required (the refusal names each question).
 - `fanin_go` (`task`, `confirm`): same as `fanin go`: it refuses without `confirm: true`, which the agent passes after you agreed, and then only asks. It answers the pending confirmation and that you must approve it with `fanin confirm <id>` or Approve in the web UI; no MCP tool approves.
 - `fanin_cancel` (`task`, optional `replacement`, `reason`, `confirm`): same as `fanin task cancel`; asks like `fanin_go`.
 - `fanin_supersede` (`task`, `by`, optional `reason`): same as `fanin task supersede`.
@@ -1365,7 +1383,8 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_ask` (`question`, 2 to 4 `options` with `label` and optional `description`, `recommended` counted from 1,
   `class` (`secret`, `delete`, `release`, `deploy` or `irreversible`), optional `allow_text`): asks you a decision. It shows up like any other question (`fanin answer <task> 2`, or
   free text when allowed) and your answer goes back to the worker as the tool result; nothing is typed into the
-  pane. If the run ends first, the question closes with `worker ended: ...`.
+  pane. If the run ends first, the question closes with `worker ended: ...`; after a timeout it is
+  [asked again](#a-timeout-while-a-task-waits-for-you).
 - `fanin_decide` (same `question` and `options`, `chosen` counted from 1, a one-line `why`, `routine: true` and optional
   `important`): a worker never stops for a question it can answer with its own recommendation. It records the decision
   and works on; it never waits. A choice that leaves the task's scope, contradicts its spec, needs costly rework,

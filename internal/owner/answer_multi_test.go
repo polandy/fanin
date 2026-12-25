@@ -156,3 +156,19 @@ func TestWD40AnswerToAReplacedQuestion(t *testing.T) {
 		}
 	})
 }
+
+// An unreadable question list refuses the answer as the store's error, never as a verdict (see SCENARIOS WD-40).
+func TestWD40UnreadableQuestionsRefuseTheAnswer(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	q, err := e.st.Question(ctx, e.askedAgain(t, model.QuestionTool))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.refuseReplaced(ctx, q); err == nil || errors.Is(err, ErrStaleAnswer) {
+		t.Errorf("refuseReplaced = %v, want the store's error", err)
+	}
+}

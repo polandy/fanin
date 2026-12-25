@@ -62,7 +62,7 @@ These scenarios cover how a hung loop is detected and killed.
   run, or an open question names no open task. It also fails with `timer <kind> fired without progress` when a
   fired timer leaves no event other than `reconciled`, no task state change, no lease start and no question. The
   exceptions are explicit: a stall or worker-timeout timer that only re-arms logs `stall spared` or
-  `worker timeout spared`; a timer whose handler failed again logs
+  `worker timeout spared`; a timer whose handler failed again logs, for that very timer,
   `sched: timer failed, tried again later` (WD-41); a timer of an ended run or lifted hold only disarms; an await timer; a ci hold timer
   that starts a base read; a gate timer while a read or the task's own merge is in flight. The loop arms its wake
   at the absolute due time, so a pass, retry or hold falls due even when the clock moves while the loop arms it.
@@ -467,8 +467,14 @@ These scenarios cover how a hung loop is detected and killed.
   are disarmed and no fresh run starts before the answer. The question stays answerable: a question of the ended
   worker (`fanin_ask`, scope, permission, dialog) is asked again as a `stuck` question with the same text and its
   options named in it, `redirect` recommended, whose text starts a fresh run; any other question stays as it is.
+- And: the owner gets a note for the new question, whose text carries the answer command with its ID. An answer to it
+  without a question ID and without text (`fanin answer <task> 1`) is refused with 409 `stale`, naming the new
+  question and its options, and records nothing: the number may have been read from the old question, and here `1`
+  cancels. A replaced scope question names its paths in the `fanin task scope <task> --add ...` command to run before
+  the redirect, and no longer lists `Widen allowed_paths`.
 - Source: owner task fanin-1731 (a timeout tried `needs_owner` to `paused`, and its project stood still for 37
-  minutes). Test: `internal/sched/timer_failed_test.go` (`TestTimeoutWhileOwnerAsked`). Mark: NEW.
+  minutes). Test: `internal/sched/timer_failed_test.go` (`TestTimeoutWhileOwnerAsked`),
+  `internal/sched/timeout_asked_test.go`, `internal/owner/answer_multi_test.go` (`TestWD40...`). Mark: NEW.
 
 **WD-41**
 - Given: a due timer of a task whose handler fails for another reason than the store.

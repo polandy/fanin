@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -166,8 +168,14 @@ func (s *Timers) spared(ctx context.Context, p config.Project, task model.Task, 
 	return "", time.Time{}, nil
 }
 
-// askedAgain is the question a timed-out run leaves behind: the old text, its options and the run's end.
-const askedAgain = "%s (options: %s) Its run %s ended before you answered (%s): redirect with your answer to start a fresh run with it."
+const (
+	// askedAgain is the question a timed-out run leaves behind: the old text, its options, the run's end, the command
+	// that widens the scope if it asked for that, and the answer command.
+	askedAgain = "%s (options: %s) Its run %s ended before you answered (%s). This question replaces the old one, whose option " +
+		"numbers no longer count.%s Start a fresh run with your answer: fanin answer %s --question %s --text \"<answer>\""
+	// widenFirst leads the command that adds the paths of a replaced scope question.
+	widenFirst = " To widen allowed_paths, first run: fanin task scope %s"
+)
 
 // ownerHas reports whether task waits in a state no timeout may move it from, such as needs_owner.
 func ownerHas(task model.Task) bool { return task.State.CanTransition(model.TaskPaused) != nil }
@@ -180,8 +188,9 @@ func (s *Timers) endAsked(ctx context.Context, p config.Project, task model.Task
 		return err
 	}
 	ended := false
+	var asked []model.OwnerQuestion
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		ended = false
+		ended, asked = false, nil
 		cur, err := tx.Task(ctx, task.ID)
 		if err != nil || !ownerHas(cur) {
 			return err
@@ -194,8 +203,12 @@ func (s *Timers) endAsked(ctx context.Context, p config.Project, task model.Task
 			return err
 		}
 		for _, q := range open {
-			if err := askAgain(ctx, tx, run, q, detail); err != nil {
+			next, ok, err := askAgain(ctx, tx, run, q, detail)
+			if err != nil {
 				return err
+			}
+			if ok {
+				asked = append(asked, next)
 			}
 		}
 		ended = true
@@ -204,34 +217,53 @@ func (s *Timers) endAsked(ctx context.Context, p config.Project, task model.Task
 	if err != nil {
 		return fmt.Errorf("sched: end run %s of task %s while the owner is asked: %w", run.ID, task.ID, err)
 	}
-	if ended {
-		s.logFor(p.Name, task.ID, run.ID).WarnContext(ctx, "sched: worker timed out while the owner is asked; its pane stays open",
-			"agent", run.Worker.Agent, "reason", detail)
-		s.host.unwatch(run.ID)
+	if !ended {
+		return nil
+	}
+	log := s.logFor(p.Name, task.ID, run.ID)
+	log.WarnContext(ctx, "sched: worker timed out while the owner is asked; its pane stays open",
+		"agent", run.Worker.Agent, "reason", detail)
+	s.host.unwatch(run.ID)
+	for _, q := range asked {
+		note := notify.Note{Project: p.Name, TaskID: task.ID, Text: q.Question, Priority: notify.PriorityHigh,
+			Key: notify.TaskKey(task.ID), State: notify.QuestionState(q.ID)}
+		s.host.goCounted(ctx, log, func(ctx context.Context) { s.host.note(ctx, log, run, note) })
 	}
 	return nil
 }
 
-// askAgain asks q again as a stuck question when only the ended run could have taken its answer.
-func askAgain(ctx context.Context, tx *store.Tx, run model.Run, q model.OwnerQuestion, detail string) error {
+// askAgain asks q again as a stuck question when only the ended run could have taken its answer; ok is false when q
+// stays as it is.
+func askAgain(ctx context.Context, tx *store.Tx, run model.Run, q model.OwnerQuestion, detail string) (
+	next model.OwnerQuestion, ok bool, err error) {
 	switch {
 	case q.Kind.AnswerInResult(): // the run's end closed it (SCENARIOS AW-27)
 	case q.Kind == model.QuestionDialog, q.Kind == model.QuestionTranscript:
 		if err := tx.AnswerQuestion(ctx, q.ID, fmt.Sprintf("%srun %s is %s", store.RunEndedAnswer, run.ID,
 			model.RunTimedOut), model.AnsweredByFanin); err != nil {
-			return err
+			return next, false, err
 		}
 	default:
-		return nil
+		return next, false, nil
 	}
-	opts := make([]string, len(q.Options))
-	for i, o := range q.Options {
-		opts[i] = o.Label
+	var opts []string
+	for _, o := range q.Options {
+		if q.Kind != model.QuestionScope || o.Label != model.ScopeWiden { // no answer widens any more; the command does
+			opts = append(opts, o.Label)
+		}
 	}
-	next := owner.RunawayOptions()
-	_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionStuck,
-		Cause: q.Cause, AllowText: true, Options: next,
-		Recommended: slices.IndexFunc(next, func(o model.Option) bool { return o.Label == owner.StuckRedirect }),
-		Question:    fmt.Sprintf(askedAgain, q.Question, strings.Join(opts, ", "), run.ID, detail)})
-	return err
+	widen := ""
+	if len(q.WidenPaths) > 0 {
+		widen = fmt.Sprintf(widenFirst, run.TaskID)
+		for _, path := range q.WidenPaths {
+			widen += " --add '" + path + "'"
+		}
+		widen += "."
+	}
+	next = model.OwnerQuestion{ID: rand.Text(), TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionStuck,
+		Cause: q.Cause, AllowText: true, Options: owner.RunawayOptions()}
+	next.Recommended = slices.IndexFunc(next.Options, func(o model.Option) bool { return o.Label == owner.StuckRedirect })
+	next.Question = fmt.Sprintf(askedAgain, q.Question, strings.Join(opts, ", "), run.ID, detail, widen, run.TaskID, next.ID)
+	_, err = tx.AskQuestion(ctx, next)
+	return next, err == nil, err
 }

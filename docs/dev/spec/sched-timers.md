@@ -38,7 +38,11 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   - a question only the ended worker could take (`tool`, `scope`, `permission`, `dialog`, `transcript`) closes with
     `worker ended: ...` (AW-27) and is asked again in the same transaction as a `stuck` question with the same text,
     its options in the text and the same stop cause. Its options are `cancel` and `redirect`, recommended: the text of
-    a redirect starts a fresh run with the owner's answer. The owner gets no second note.
+    a redirect starts a fresh run with the owner's answer. The old option numbers no longer count, so a number without a question ID is refused
+    ([owner](owner.md), `ErrStaleAnswer`). The owner gets a note for the new question (`notified` or `notify_failed`);
+    its text ends with the answer command and the question's ID;
+  - a replaced `scope` question can no longer widen by an answer. Its text names its paths in the command
+    `fanin task scope <task> --add ...`, to run before the redirect, and leaves `Widen allowed_paths` out.
 - **When the timeout spares a run**: it logs `worker timeout spared` and looks again one timeout later. It spares
   a run when:
   - the worker is working;
@@ -206,8 +210,9 @@ step fills the free slots. `putOff` (`internal/sched/timer_fire.go`) writes, in 
   later`).
 
 The failure ends when that timer id is no longer armed: the handler succeeded (it disarms the timer or arms a new one
-with a new id), or something else disarmed it. A later failure is a new one: a new event and a wait of 30 s. `fanin why` adds
-the timer, its error and the next try to the sentence of whatever holds the task, while the timer is armed.
+with a new id), or something else disarmed it. A later failure is a new one: a new event and a wait of 30 s.
+`fanin why` adds the timer, its error and the next try to the sentence of whatever holds the task, while the timer is
+armed.
 
 Still held as a project (FP-12) for `RetryAfter`:
 
