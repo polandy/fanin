@@ -566,6 +566,24 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 			freed(t, r, func() { r.move("h0", to) })
 		})
 	}
+	for _, to := range []model.TaskState{model.TaskNeedsOwner, model.TaskPaused} {
+		t.Run("WD-38_a_serial_holder_without_a_PR_parking_as_"+string(to)+"_asks_nothing_at_once", func(t *testing.T) {
+			r := newBudgetRig(t)
+			r.h.cfg.Projects[0].Serial = true
+			r.restart()
+			r.h.addTask(ownerTask("h0"))
+			r.do(func(ctx context.Context, tx *store.Tx) error {
+				return tx.CreateRun(ctx, model.Run{ID: RunID("h0", 1), TaskID: "h0", Number: 1, Branch: heldBranch,
+					Token: "t", Worker: model.Worker{Agent: AgentName("h0", 1)}})
+			})
+			r.move("h0", model.TaskRunning)
+			r.queuedAfter("c1", "", model.WaitActivePR)
+			freed(t, r, func() {
+				r.h.sql(`UPDATE runs SET state = 'succeeded' WHERE task_id = 'h0'`)
+				r.move("h0", to)
+			})
+		})
+	}
 	t.Run("WD-38_a_holder_parking_on_its_reserved_numbers_asks_nothing_at_once", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.cfg.Projects[0].ReserveNumbers = true
