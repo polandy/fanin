@@ -81,6 +81,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `self_deploy.project` | project name | none | fanind's own project; a merge of it triggers `command` ([daemon](daemon.md#self-deploy-trigger-internalselfdeploy-scenarios-dp-8-to-dp-12)); an unknown project is refused (`project-known`) |
 | `self_deploy.command` | string, required with `project` | none | run through `sh -c` in the state directory with `FANIN_STATE_DIR`; must detach the deploy |
 | `self_deploy.retry_after` | duration > 0 | `20m` | the wait after a failed deploy before the next trigger |
+| `self_deploy.min_interval` | duration >= 0 | `0` (off) | the least time between the last deploy and the next trigger (DP-26); a negative value is refused |
 | `oidc.issuer` | https URL | none | the OIDC provider; http only for a loopback host; the block enables web sign-in, see [api](api.md#web-sign-in-scenarios-ui-r06); restart-only |
 | `oidc.client_id` | string | required with `oidc` | the client registered at the provider |
 | `oidc.client_secret_file` | path | required with `oidc` | file holding the client secret; read at start, trimmed, never logged; empty is refused |
@@ -298,6 +299,7 @@ Settings, in a project file or under `defaults`:
 | `gate.rate_limit_resets` | integer ≥ 1 | `3` | guessed forge rate-limit resets in a row the gate waits out (task stays gating, reads again at the reset plus 5 s; a reset the forge named is not counted, GH-103, but such limits end the gate the same way after 6 h without a good read); a limit past them ends the gate `gate unreachable` with the count and asks once (GH-94) |
 | `gate.required_checks` | list of names | none | checks a PR head must post; a missing one is pending, then RED `unposted` (GH-22) |
 | `gate.review_parallel` | bool | `true` | GitHub: the review of a head starts with its gate turn, in parallel with CI; green needs both on the same head; `false` reviews only after green CI (GH-44 to GH-48) |
+| `gate.guard_check` | `{mode, model, timeout}` | mode `off`, model `opus`, timeout `15m` | `mode` is `off`, `shadow` or `on`; nothing reads the key yet. A project key only: under `defaults` it is a load error, as is `shadow` or `on` without `gate.owner_paths_file` and without `quality.guard_paths` (`config.ErrGuardCheck`). The schema holds no `default` for it: the values of a missing key live in `internal/config/guard_check.go`, so a schema change cannot turn the check on. `config effective` prints a set block with every key filled and omits an unset one (QL-49, QL-50) |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 

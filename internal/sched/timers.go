@@ -72,7 +72,7 @@ type timerHost interface {
 	quotaPlanned(project string) bool
 	quotaStop(ctx context.Context, p config.Project, w *watch, ev runtime.RunEvent) error
 	quotaUntil() (time.Time, bool)
-	quotaWall(id model.RunID) time.Duration
+	wallCredit(ctx context.Context, run model.Run) (time.Duration, error)
 	raiseFixBlocks(ctx context.Context, p config.Project, v model.Liveness) error
 	recordQueueWaits(ctx context.Context, p config.Project, in model.LivenessInput,
 		v model.Liveness) error

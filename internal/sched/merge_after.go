@@ -89,7 +89,7 @@ func (s *MergeQueue) hookResultPath(j mergeJob) string {
 }
 
 // mergeDone ends the merged run and task with detail, closes the pane and cleans up after the merge (SCENARIOS
-// MG-7); neither step can undo the record.
+// MG-7); neither step can undo the record. Then it reads the PRs that wait for the go again (SCENARIOS CF-7).
 func (s *MergeQueue) mergeDone(ctx context.Context, j mergeJob, detail string) error {
 	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := toSucceeded(ctx, tx, j.run.ID, detail); err != nil {
@@ -131,7 +131,7 @@ func (s *MergeQueue) mergeDone(ctx context.Context, j mergeJob, detail string) e
 			}
 		})
 	})
-	return nil
+	return s.host.readWaiting(ctx, j.p)
 }
 
 // hookFailedDetail is the owner detail of a merge whose hook failed with why; stopped is what hold holds.

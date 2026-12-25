@@ -3498,7 +3498,8 @@ paths:
     post:
       summary: Reserve the next number of a numbered series for the run's task
       description: >-
-        The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a
+        The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already
+        holds above the base is answered again. A project without reserve_numbers or a
         series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
       operationId: post_runs_id_reserve
       x-fanin-auth: run
@@ -3520,6 +3521,7 @@ paths:
               required: [series]
               properties:
                 series: {type: string}
+                further: {type: boolean}
       responses:
         '200':
           description: ok
@@ -4383,6 +4385,21 @@ components:
           description: 'Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).'
           items:
             $ref: '#/components/schemas/PendingTask'
+        wait:
+          $ref: '#/components/schemas/DeployWait'
+    DeployWait:
+      type: object
+      description: >-
+        DeployWait is a deploy_waiting event: the reason (merge, interval, ...), its detail and when it was recorded.
+      required: [reason, at]
+      properties:
+        reason:
+          type: string
+        detail:
+          type: string
+        at:
+          type: string
+          format: date-time
     DeployMain:
       type: object
       description: >-

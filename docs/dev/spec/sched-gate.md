@@ -233,6 +233,17 @@ turn (OC-15, [sched-merge](sched-merge.md)). Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go, unless fanind's own
 pure catch-ups lie between ([MG-43](sched-merge.md#the-gated-question-and-its-go-mg-15-mg-16-mg-34)).
 
+While a PR waits for the go, its base may move so that the two conflict (CF-7, `ready_conflict.go`). The head read below
+brings the mergeable state. `CONFLICTING` is read once more off the loop with the checks of CF-5 and CF-6
+(`rereadConflict`). A confirmed conflict replaces the ready verdict by a pending one with reason `conflict` and the attr
+`base_conflict`, and closes the `gated` question, in one transaction, and a gate turn starts from that read, so the
+conflict takes the red path above with its budget. The same transaction stores the loop state without the ready, asked
+and go heads and with a fresh gate state, so a restart right after it reads the gate and the nudge follows. Until that
+turn's verdict `Tx.LeftForConflict` refuses a go with the reason; a go recorded just before the conflict verdict and not
+yet applied ends with `go_ended` (`goOvertaken`). These two and `fanin why` read the attr `base_conflict`, not the
+reason, which series, reserve and clash reds share. The new head needs a new go (MG-34). A PR that is only behind its
+base is left alone: a catch-up would move the head under the owner, and the merge catches up anyway.
+
 A step that hit a forge rate limit starts again by itself at the reset plus `gate.RateLimitMargin` (GH-106). The task
 and run are read anew to pick the timer:
 
@@ -266,7 +277,12 @@ was reported by a head move). Two triggers read it: a forge `push` webhook for t
 see [intake](intake.md#webhooks)) and each reconcile pass (`ReconcileEvery`) as the fallback. A task with a head
 read or a gate read in flight is read by the next pass.
 
-- head = `gated_head`: nothing.
+- head = `gated_head`: nothing, unless the PR waits for the owner's go (a ready verdict for that head, no merge, hold or
+  gate step in flight). Then its mergeable state counts (CF-7): `CONFLICTING` goes the way described above, `UNKNOWN` is
+  logged and the next read decides. After each merge fanind did in a project (`mergeDone`) the PRs that wait for the go
+  there are read at once (`readWaiting`); there is no loop of its own, and the GitHub client's PR view cache serves the
+  second read within `pr_view_ttl`, so there the CF-6 check of the branch is what confirms the conflict. Only PR tasks
+  are read: an analysis PR has no head read.
 - head ≠ `gated_head`, task `running`: as if `done_pr` had come. The run moves to `reported` (detail `PR head
   moved`) with its stall and timeout timers disarmed, then the head check, hygiene and scope run as for `done_pr`
   and the gate starts on that head.
@@ -355,12 +371,25 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   after the hold ended counts as below. A usage limit of the model is handled first (GH-68). A rate limit on a queued
   task's fresh review (OC-64) starts the hold too. A queued task whose fresh review waits for the hold stays held:
   no worker starts until the hold ends and the review has run, also when that review ran and failed in the hold.
+- A review, a verify or the catch-up before them that fails on a forge network failure (`forge.Transient`, never a
+  rate limit; GH-112) counts no attempt, posts no result and sets no hold: the task stays gating behind a
+  `gate_retry`, 60 s, doubling, capped at `gate.NetworkBackoffMax` (`ForgeOutageRetry`). The three share one outage
+  per task and head, held in memory (a restart starts it again). It counts failures in a row, so it ends when a review
+  or a verify returns without error or fails for another cause, when a catch-up succeeds and no review or verify runs
+  behind it, on a green gate read, on a new head, when the task ends, or when `gate.network_outage` is spent. A
+  catch-up that succeeds before a run that then fails on the network keeps it. A spent outage asks the owner one question
+  `forge unreachable since <HH:MM UTC>: <error>`, without a broken gate hold (GH-113). A verify that fails on a rate
+  limit waits for the reset like a gate step (GH-106).
+- After a run finished, its comments are read again after 10, 30 and 60 s (`github.MergeRetryDelays`) while the
+  forge is unreachable, so a finished review is not paid for twice; when all reads fail, the wait above applies and
+  a new review runs later. The opencode review reads once.
 - Before the run starts, a `gate_retry` due after 60 s is armed, so a run cut short by a restart starts again.
 - A posted verdict arms a `gate_retry` due at once: the gate reads the PR again and sees the new status.
 - A failed run posts nothing, logs `sched: fanin review failed, the next gate tick runs it again` with the error and
   arms a `gate_retry` due after 60 s; that read starts the review again. The task stays gating, nobody is nudged.
 - Failed runs are counted per head (`ReviewAttempts`, 3): no comment, an unreadable verdict, a timeout or any other
-  error. The third failure on one head logs `sched: fanin review failed on every attempt, the owner gets the task`,
+  error; a forge network failure is not counted (above). The third failure on one head logs
+  `sched: fanin review failed on every attempt, the owner gets the task`,
   arms no retry and stops the project as a broken gate (see Broken gate) with the cause
   `fanin review of head <sha> failed 3 of 3 times; review it by hand or post fanin/review on the head: <error>`.
   A new head, a posted verdict, the hand-over or a cancel starts the count again.
@@ -382,7 +411,8 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
 A gate that cannot reach a verdict stops its project instead of freeing the slot for the next task. Two causes
 count: the review run failed on every attempt on one head (`ReviewAttempts`), and a required check nobody posts
 while a run of the head was active (RED `unposted`, see [`gate.md`](gate.md); one that never started with nothing
-running is RED `never_started` or `behind`, scoped to its PR, GH-59), for a PR or an analysis task. In one transaction the scheduler:
+running is RED `never_started` or `behind`, scoped to its PR, GH-59), for a PR or an analysis task. A forge outage
+during a review or verify is neither (GH-113). In one transaction the scheduler:
 
 - sets a `stop` hold on the project with reason `broken gate #<n>: <cause>`, or reuses the project's active
   `stop` hold, so a second broken gate sets no second hold;

@@ -71,13 +71,13 @@ func (s *Scheduler) drainHolds(ctx context.Context, p config.Project, run model.
 }
 
 // armDrainStart watches for the next drain while fanind does not drain (also after a cancel, SCENARIOS DP-13) and
-// returns the channel that a cancel closes.
+// returns the channel that a verify hold or a cancel closes.
 func (s *Scheduler) armDrainStart() <-chan struct{} {
-	resumed := s.d.Drain.Resumed()
+	changed := s.d.Drain.Changed()
 	if !s.d.Drain.On() {
 		s.drainStart = s.d.Drain.Started()
 	}
-	return resumed
+	return changed
 }
 
 // startDrain records the drain_started event once; a failed write is logged, the drain goes on.
@@ -86,6 +86,9 @@ func (s *Scheduler) startDrain(ctx context.Context) {
 		return
 	}
 	s.drainStart = nil
+	if s.drains.since.IsZero() {
+		s.drains.since = s.d.Clock.Now()
+	}
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDrainStarted, Detail: DrainStartedDetail})
 		return err
