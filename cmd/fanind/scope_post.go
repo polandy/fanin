@@ -117,10 +117,10 @@ func (f *forges) scopeFacts(ctx context.Context, p config.Project, task model.Ta
 	return facts, nil
 }
 
-// outsideScope is what the review of PR pr of task id gets on files outside a scope that is only a hint, read from the
+// outsideScope is what the review of head of PR pr of task id gets on files outside a scope that is only a hint, read from the
 // forge; a task with a fence gets nothing and an unreadable file list is an error (SCENARIOS SC-62).
 func (f *forges) outsideScope(ctx context.Context, st *store.Store, p config.Project, id model.TaskID, files scope.Files,
-	repo string, pr int) (review.OutsideScope, error) {
+	repo string, pr int, head string) (review.OutsideScope, error) {
 	if p.ScopeMode != config.ScopeAdvise {
 		return review.OutsideScope{}, nil
 	}
@@ -137,6 +137,9 @@ func (f *forges) outsideScope(ctx context.Context, st *store.Store, p config.Pro
 	}
 	facts, err := f.scopeFacts(ctx, p, task)
 	if err != nil {
+		return review.OutsideScope{}, fmt.Errorf("fanind: scope of %s for the review of PR #%d: %w", id, pr, err)
+	}
+	if facts, err = f.renumberFacts(ctx, p, pr, head, task, facts); err != nil {
 		return review.OutsideScope{}, fmt.Errorf("fanind: scope of %s for the review of PR #%d: %w", id, pr, err)
 	}
 	area, err := scope.AreaOf(ctx, files, repo, pr, facts)

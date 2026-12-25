@@ -270,7 +270,8 @@ only them. A question on a held file stays open on a mode change. The points bel
 - Mode change: the first step after a start or a reload closes the open scope questions of tasks whose list became a hint
   (`owner.SupersedeScopeTx`, answer `model.ScopeHinted` by fanin). A question on a held file or with an owner-only class stays open. A
   change back to `enforce` counts from the next push and the next head; it takes back no posted status (SC-60).
-- Review: the prompt lists the files outside and the task text (`review.OutsideScope`, [review](review.md)) (SC-62).
+- Review: the prompt lists the files outside and the task text (`review.OutsideScope`, [review](review.md)) (SC-62). It takes a
+  renumbered series file as in scope exactly as `fanin/scope` does ([below](#renumbered-series-files-scenarios-ch-106-to-ch-109)).
 - Hygiene: `hygiene.Tidy` names files that look checked in by accident ([PR hygiene](#pr-hygiene-scenarios-ph-1-to-ph-20)) (SC-63).
 - The floor: owner paths, `quality.guard_paths`, the guard check, the review and CI read the real diff and do not know the
   mode (SC-64).

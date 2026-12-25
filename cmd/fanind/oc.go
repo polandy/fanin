@@ -56,7 +56,15 @@ func (o ocReviews) Review(ctx context.Context, p config.Project, pr sched.OCPR) 
 		return fmt.Errorf("%w: project %s is on a %s forge; fanin reviews GitHub projects only, review its PR #%d "+
 			"by hand", forge.ErrInvalidRequest, p.Name, kind, pr.Number)
 	}
-	area, err := o.forges.outsideScope(ctx, o.st, p, pr.TaskID, client, pr.Repo, pr.Number)
+	var head string
+	if p.ScopeMode == config.ScopeAdvise {
+		cur, err := f.PR(ctx, pr.Repo, pr.Number)
+		if err != nil {
+			return fmt.Errorf("fanind: head of PR #%d of project %s for its files outside the scope: %w", pr.Number, p.Name, err)
+		}
+		head = cur.HeadSHA
+	}
+	area, err := o.forges.outsideScope(ctx, o.st, p, pr.TaskID, client, pr.Repo, pr.Number, head)
 	if err != nil {
 		return err
 	}

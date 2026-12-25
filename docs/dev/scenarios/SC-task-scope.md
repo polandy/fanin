@@ -570,8 +570,9 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Given: SC-57's project and a review of a PR with files outside `allowed_paths`; a file moved into the area counts by its
   old name.
 - Then: the prompt lists their names as quoted data, read by fanind from the forge, with the task text and no reason from the
-  worker; a file is a blocker only when it clearly has nothing to do with the task, else at most a note. An unreadable file
-  list is an error and no review runs. Under `enforce` the prompt is unchanged.
+  worker; a file is a blocker only when it clearly has nothing to do with the task, else at most a note. A renumbered series
+  file that `fanin/scope` takes as in scope (CH-106) is not listed. An unreadable file list or head is an error and no
+  review runs. Under `enforce` the prompt is unchanged.
 - Source: owner task fanin-1744. Test: `internal/review/outside_test.go`, `internal/review/outside_prompt_test.go`,
   `internal/scope/area_test.go`, `cmd/fanind/scope_outside_test.go`, `cmd/fanind/scope_hint_wiring_test.go`. Mark: NEW.
 

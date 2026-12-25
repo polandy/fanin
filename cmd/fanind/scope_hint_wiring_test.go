@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -36,9 +37,10 @@ type hintForge struct {
 	files    []string
 	patches  []forge.FilePatch
 	statuses []forge.Status
+	prErr    error
 }
 
-func (f *hintForge) PR(context.Context, string, int) (forge.PR, error) { return hintPR(), nil }
+func (f *hintForge) PR(context.Context, string, int) (forge.PR, error) { return hintPR(), f.prErr }
 
 func (f *hintForge) Files(context.Context, string, int) ([]string, error) { return f.files, nil }
 
@@ -219,9 +221,26 @@ func TestDaemonScopeHint(t *testing.T) {
 			sched.OCPR{Repo: ghRepo, Number: ghPRNumber, TaskID: s.task.ID})
 		s.promptSkipsRenumbered(t, err)
 	})
+	t.Run("SC-62_an_unreadable_head_stops_the_opencode_review", func(t *testing.T) {
+		s := newHintSeam(t, outsideFile)
+		s.client.prErr = forge.ErrNotFound
+		err := ocReviews{st: s.st, forges: s.forges, runner: s.runner}.Review(t.Context(), s.p,
+			sched.OCPR{Repo: ghRepo, Number: ghPRNumber, TaskID: s.task.ID})
+		if got := s.runner.text(); !errors.Is(err, forge.ErrNotFound) || got != "" {
+			t.Errorf("Review = %v after the commands %q; want the read error before any command", err, got)
+		}
+	})
+	t.Run("SC-62_a_series_that_cannot_be_read_is_an_error", func(t *testing.T) {
+		s := newHintSeam(t, outsideFile)
+		s.renumbered()
+		s.p.ClashSeries = []string{"no-group"}
+		if got, err := s.forges.outsideScope(t.Context(), s.st, s.p, s.task.ID, s.client, ghRepo, ghPRNumber, hexHead); err == nil {
+			t.Errorf("outsideScope = %+v, nil; want an error", got)
+		}
+	})
 	t.Run("SC-62_a_review_without_a_store_is_an_error", func(t *testing.T) {
 		s := newHintSeam(t, outsideFile)
-		if got, err := s.forges.outsideScope(t.Context(), nil, s.p, s.task.ID, s.client, ghRepo, ghPRNumber); err == nil {
+		if got, err := s.forges.outsideScope(t.Context(), nil, s.p, s.task.ID, s.client, ghRepo, ghPRNumber, hexHead); err == nil {
 			t.Errorf("outsideScope = %+v, nil; want an error", got)
 		}
 	})

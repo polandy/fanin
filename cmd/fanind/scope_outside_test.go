@@ -44,7 +44,7 @@ func TestReviewGetsTheFilesOutside(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		return f.outsideScope(t.Context(), st, p, "t1", l, ghRepo, ghPRNumber)
+		return f.outsideScope(t.Context(), st, p, "t1", l, ghRepo, ghPRNumber, hexHead)
 	}
 	want := review.OutsideScope{Files: []string{outsideFile}, Task: text}
 	for _, tc := range []struct {
