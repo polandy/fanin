@@ -24,9 +24,9 @@ const (
 )
 
 var (
-	tfLog       = []string{"git", "-C", testTree, "log", "--reverse", "--first-parent", "--diff-merges=off", "--name-only", "--format=\x1e%H", "origin/main..HEAD"}
-	tfBranchArg = []string{"git", "-C", testTree, "rev-parse", "--abbrev-ref", "HEAD"}
-	tfPushedArg = []string{"git", "-C", testTree, "rev-parse", "--verify", "--quiet", "origin/" + tfBranch}
+	tfLog       = []string{gitProgram, "-C", testTree, "log", "--reverse", "--first-parent", "--diff-merges=off", "--name-only", "--format=\x1e%H", "origin/main.." + headRef}
+	tfBranchArg = []string{gitProgram, "-C", testTree, "rev-parse", "--abbrev-ref", headRef}
+	tfPushedArg = []string{gitProgram, "-C", testTree, "rev-parse", "--verify", "--quiet", "origin/" + tfBranch}
 )
 
 func tfCommits(commits ...[]string) testutil.Reply {
@@ -40,7 +40,7 @@ func tfCommits(commits ...[]string) testutil.Reply {
 func tfService(t *testing.T, r runtime.Runner, runs *fakeRuns, buf *bytes.Buffer, steps ...config.VerifyStep) *Service {
 	t.Helper()
 	p := project(projAlpha, config.HostLocal, steps...)
-	p.Base = "main"
+	p.Base = baseMain
 	s := newService(t, r, clock.NewManual(time.Time{}), runs, p)
 	s.d.Log, s.d.TestFirst = slog.New(slog.NewTextHandler(buf, nil)), review.TestFirst
 	return s

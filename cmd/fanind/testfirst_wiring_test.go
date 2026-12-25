@@ -18,6 +18,8 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
+const stepTestName = "test"
+
 // brokenOrderGit answers the history of a branch whose one commit changes source and tests together, not pushed.
 type brokenOrderGit struct{}
 
@@ -42,7 +44,7 @@ func TestNewVerifierChecksTheTestFirstOrderVF63(t *testing.T) {
 	clk := clock.NewManual(t0)
 	st := storetest.Open(t, clk)
 	cfg := config.Config{Projects: []config.Project{{Name: project, Path: "/srv/src/alpha", WorktreeDir: thTrees,
-		Base: baseBranch, Host: config.HostLocal, Verify: []config.VerifyStep{{Name: "test", Run: "make test"}}}}}
+		Base: baseBranch, Host: config.HostLocal, Verify: []config.VerifyStep{{Name: stepTestName, Run: "make test"}}}}}
 	if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: project, Title: "x", Prompt: "p", Shape: model.ShapePR}); err != nil {
 			return err
