@@ -57,6 +57,8 @@ type RunFiles interface {
 	RunDir(run model.RunID) string
 	// RemoveRunDir deletes the run directory at path with its files; one gone already is nil (SCENARIOS SW-6).
 	RemoveRunDir(path string) error
+	// RemoveRemoteRunDir deletes the run directory of run on p's worker host; one gone already is nil (SCENARIOS RH-26).
+	RemoveRemoteRunDir(ctx context.Context, p config.Project, run model.RunID) error
 	Live() ([]model.RunID, error)
 	Closed(id model.RunID) error
 }

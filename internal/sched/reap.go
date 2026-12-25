@@ -62,7 +62,8 @@ func (s *Scheduler) endRun(ctx context.Context, id model.RunID, task model.TaskS
 	})
 }
 
-// reapWorker ends the run id when its task has ended and closes its worker unless the resource reaper owns the pane.
+// reapWorker ends the run id when its task has ended and closes its worker unless the resource reaper owns the pane
+// or its host is not up; the pass after it is up closes it (SCENARIOS RH-27).
 func (s *Scheduler) reapWorker(ctx context.Context, id model.RunID, owned bool) error {
 	run, err := s.d.Store.Run(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
@@ -93,6 +94,9 @@ func (s *Scheduler) reapWorker(ctx context.Context, id model.RunID, owned bool) 
 	}
 	if run.Worker.Pane == "" {
 		return s.d.Files.Closed(id)
+	}
+	if _, down := s.d.hostDown(run.Worker.Host); down {
+		return nil
 	}
 	s.closePane(ctx, p, run)
 	return nil

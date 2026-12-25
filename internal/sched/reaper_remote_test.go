@@ -99,7 +99,7 @@ func newReapRig(t *testing.T) *reapRig {
 	})
 	r.s = &Scheduler{d: Deps{Store: r.st, Clock: clk, Log: slog.New(slog.DiscardHandler), Files: r.files, Runtime: r.rt,
 		Worktrees: trees, Hosts: r.health},
-		projects: []config.Project{{Name: projAlpha, Path: thisClone, Host: hostNext, Hosts: []string{hostNext, hostFar}}}}
+		projects: []config.Project{{Name: projAlpha, Path: thisClone, Loop: config.LoopFanin, Host: hostNext, Hosts: []string{hostNext, hostFar}}}}
 	return r
 }
 
@@ -332,6 +332,44 @@ func TestRH26RefusesAPathOutsideTheRuns(t *testing.T) {
 			r.register(model.ResourceRunDir, r.files.RunDir(run), "a1", run)
 			refused(t, r, r.files.RunDir(run))
 		})
+	}
+}
+
+// TestRH26TheRemovalItselfRefuses covers SCENARIOS RH-26 for a caller that names no run or a host without an entry.
+func TestRH26TheRemovalItselfRefuses(t *testing.T) {
+	host := &reapHost{}
+	f := Files{Remotes: map[string]RemoteHost{hostFar: {FS: host, Workdir: testWorkdir}}}
+	if err := f.RemoveRemoteRunDir(t.Context(), config.Project{Name: projAlpha, Host: hostFar}, ""); !errors.Is(err, ErrRunDirPath) {
+		t.Errorf("RH-26: empty run id = %v, want ErrRunDirPath", err)
+	}
+	if err := f.RemoveRemoteRunDir(t.Context(), config.Project{Name: projAlpha, Host: hostLost}, "r1"); !errors.Is(err, ErrNoRemoteHost) {
+		t.Errorf("RH-26: unknown host = %v, want ErrNoRemoteHost", err)
+	}
+	if got := host.took(); len(got) != 0 {
+		t.Errorf("RH-26: ran %q, want nothing", got)
+	}
+}
+
+// TestRH26ARunWithoutAStoredHost covers SCENARIOS RH-26: a run written before runs.host was kept from its creation goes
+// with the task's host.
+func TestRH26ARunWithoutAStoredHost(t *testing.T) {
+	for host, want := range map[string]string{hostFar: hostFar, "": config.HostLocal} {
+		rt := reapTask{task: model.Task{ID: "a1", Host: host}, runs: map[model.RunID]model.Run{"r1": {ID: "r1"}}}
+		got, err := resourceHost(config.Project{Host: hostNext}, model.Resource{Kind: model.ResourceRunDir, RunID: "r1"}, rt)
+		if err != nil || got != want {
+			t.Errorf("RH-26: host of a run of a task on %q = %q, %v; want %q", host, got, err, want)
+		}
+	}
+}
+
+// TestRH27TheTempDirectoryWaitsForTheHost covers SCENARIOS RH-27: a run's temp directory on a down host stays tracked.
+func TestRH27TheTempDirectoryWaitsForTheHost(t *testing.T) {
+	r := newReapRig(t)
+	r.s.temp.open = map[tempDir]bool{{host: hostFar, run: RunID("a1", 1)}: true}
+	r.health.states = map[string]model.HostState{hostFar: model.HostUnreachable}
+	r.s.removeEndedTemp(t.Context())
+	if r.s.temp.busy || len(r.s.temp.open) != 1 {
+		t.Errorf("busy %t, tracked %v; want nothing started and the directory still tracked", r.s.temp.busy, r.s.temp.open)
 	}
 }
 

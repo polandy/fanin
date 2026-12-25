@@ -103,6 +103,8 @@ type Scheduler struct {
 	wipUnknown map[string]bool
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
+	// reapWas is the last error a resource had before its host went down, so an outage repeats no report (RH-27).
+	reapWas map[int64]string
 	// Timers owns the stall, liveness and fix-wait state (spec: docs/dev/spec/sched.md, Components).
 	Timers
 	// Reconciler owns the reconcile pass, the restart and the lease state (spec: docs/dev/spec/sched.md, Components).

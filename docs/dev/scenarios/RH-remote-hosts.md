@@ -52,7 +52,7 @@ and `git` on PATH in the integration tests.
   credential or `remote.origin.url` appears in any argv or file sent to the host.
 - One task runs there from its start to the merged PR: the base is fed, the worktree prepared on the host, `fanin_push`
   delivered by `fanind`, the worktree removed after the merge.
-- Source: —. Test: `cmd/fanind` `TestRH9RemoteTaskFromStartToMergedPR` (integration), `TestRH9RemoteHostsAreWiredWithAWarning`. Mark: CHANGES (new).
+- Source: —. Test: `cmd/fanind` `TestRH9RemoteTaskFromStartToMergedPR` (integration), `TestRH9RemoteHostsAreWired`. Mark: CHANGES (new).
 
 **RH-10**
 - A spawn step (the feed, the worktree, the run files) that fails with `ErrHostUnreachable` ends the run failed and
@@ -152,13 +152,17 @@ and `git` on PATH in the integration tests.
 **RH-26**
 - A due remote worktree, branch, run directory and terminal are removed over the host runner and hc, and the
   mirror's `refs/fanin/remote/<branch>` goes with the merge cleanup.
-- Source: —. Test: —. Mark: CHANGES (new).
+- A dirty or unpushed worktree stays. A run directory that is no direct child of `<workdir>/runs/`, or an empty run ID,
+  is refused before any command; a removal that fails half way keeps its row and is done again.
+- Source: [spec](../spec/remote-hosts.md#reaper-rh-26-rh-27). Test: `internal/sched/reaper_remote_test.go`, `internal/cleanup` `TestCleanupMirrorRef`,
+  `cmd/fanind` `TestRH26TheMergeCleanupDeletesTheMirrorRef`. Mark: CHANGES (new).
 
 **RH-27**
 - While a host is not `up` the reaper removes nothing there, marks nothing gone, clean, dirty or pushed, writes no
   `resource_kept`, sets `last_error` `unreachable`, spends no `ReapPerPass` try, and removes the resource at the
   first pass after the host is `up`.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: [spec](../spec/remote-hosts.md#reaper-rh-26-rh-27). Test: `internal/sched/reaper_remote_test.go`, `cmd/fanind`
+  `TestRH27TheMergeCleanupWaitsForTheHost`. Mark: CHANGES (new).
 
 **RH-28**
 - The probe sets a host `unreachable` on ssh failure or an unreadable answer, else `version_mismatch` on a protocol

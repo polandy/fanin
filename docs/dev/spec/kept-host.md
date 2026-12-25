@@ -10,7 +10,8 @@ there when the list has one host, and on the host the spread chooses when it has
 ## The kept host
 
 - `tasks.host` is the host's name, `local` included; empty means only "not chosen yet". `runs.host` says where one run
-  ran and is empty for a local run, as before.
+  ran, from the run's creation on, and is empty for a local run. It outlives `tasks.host`, so the reaper finds the run's
+  directory and terminal with it.
 - The transaction that creates a run writes it (`Tx.PlaceTask`) when it is empty. Every later run keeps it: a
   handover, a fix round, a resume. A changed `host` of the project moves only tasks without a kept host.
 - **A running task never moves.** While an open `worktree` row of the task exists, a write of another host fails with
@@ -42,7 +43,7 @@ Three groups read the project's own host:
   their worktrees, the verify run and its worktree (VF-61), picker, plan and triage checkouts, the pre-go check, scope and clash reads and the wip branches. They
   stay in the mirror of the project's host, so a review worktree is removed from the repository it was made in.
 - What is about the project: config validation, doctor, tunnels at start, capacity.
-- What is about a run that exists: it reads `runs.host`.
+- What is about a run that exists: it reads `runs.host`, its run directory and terminal included.
 
 ## A path names no host
 
