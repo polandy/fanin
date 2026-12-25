@@ -99,11 +99,12 @@ group of the file it was split from, else of the code it serves; a removed file 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `attrs.go` | Reason and cause attributes of nudges and red gate verdicts | `attrs_test.go` |
-| `budget_hold.go` | Says when a state budget stands still: a drain, a verify, a slot wait | `state_budget_hold_test.go` |
+| `budget_hold.go` | Says when a state budget stands still (a drain, a verify, a slot wait) and records the verify hold | `state_budget_hold_test.go` |
 | `deploy_drain.go` | Reads the deploy drain and ends it at its deadline | `deploy_drain_test.go` |
 | `deps.go` | The scheduler's collaborators and the package errors | - |
 | `deps_check.go` | Checks required dependencies and fills optional ones with no-ops | `deps_check_test.go` |
 | `drain.go` | Refuses new background work while fanind drains | `drain_test.go` |
+| `drain_wall.go` | The quota and drain time a run's `worker_max_wall` leaves out | `wall_test.go` |
 | `events.go` | Reads new store events after each project's cursor and applies them | `events_test.go` |
 | `host.go` | The loop state accessors the components reach the scheduler through | `merge_queue_test.go` |
 | `live_runs.go` | Cancels a task's live runs so it never has two | - |
@@ -212,6 +213,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `head_carry.go` | Keeps a fresh run at work on a head it did not push and tracks the steps of a head's turn | `head_carry_test.go` |
 | `head_gate.go` | Tracks PR heads and gates again when a push moves one | `head_gate_test.go` |
 | `head_gating.go` | Sends a head pushed on a carried gate through hygiene and scope before any gate or merge | `head_gating_test.go` |
+| `forge_outage.go` | Waits out a forge network failure of a review, verify or catch-up without counting an attempt | `forge_outage_test.go` |
 | `hygiene.go` | Repairs title and behind-base state of a reported PR head | `hygiene_test.go` |
 | `hygiene_outage.go` | Keeps a task gating when PR hygiene meets a forge network failure | - |
 | `outage.go` | Holds merges on a forge CI outage and polls its status | `outage_test.go` |

@@ -106,7 +106,8 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		Name: ToolReserve,
 		Description: "Reserve the next number of a numbered series (a migration, an ADR) for this task. Use it " +
 			"whenever you add a file of a series the prompt lists, never derive the number from your checkout: " +
-			"fanind hands each task its own number, so parallel PRs never take the same one. Call it once per file.",
+			"fanind hands each task its own number, so parallel PRs never take the same one. Calling again returns the " +
+			"same number; further: true gives another one, for a second file of the series.",
 	}, "Reserve a series number", false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in Reserve) (*mcp.CallToolResult, any, error) {
 		res, err := c.Reserve(ctx, in)
 		if err != nil {
