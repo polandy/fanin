@@ -73,14 +73,26 @@ type RunPaths struct {
 
 // deniedClaude are the permission rules that keep a Claude worker from approving its own work, force-pushing,
 // pushing to the base branch or touching release files (SCENARIOS GD-3, GD-6).
-var deniedClaude = []string{
+var deniedClaude = append([]string{
 	"Bash(fanin answer *)", "Bash(fanin task *)", "Bash(gh pr merge *)", "Bash(gh api *statuses*)",
 	"mcp__" + ownermcp.ServerName + "__" + ownermcp.ToolAnswer,
 	"Bash(git push *--force)", "Bash(git push *--force *)", "Bash(git push *-f)", "Bash(git push *-f *)",
 	"Bash(git push * main)", "Bash(git push * master)", "Bash(git push *:main)", "Bash(git push *:master)",
-	"Edit(**/CHANGELOG*)", "Edit(**/.release-please-manifest.json)", "Edit(**/package-lock.json)",
-	"Edit(**/pnpm-lock.yaml)", "Edit(**/yarn.lock)", "Edit(**/Cargo.lock)", "Edit(**/flake.lock)",
-	"Edit(**/poetry.lock)", "Edit(**/uv.lock)", "Edit(**/Gemfile.lock)",
+}, editRules(ReleaseFiles)...)
+
+// ReleaseFiles are the release files and lockfiles no worker edits, moves or removes (SCENARIOS GD-3, PM-13).
+var ReleaseFiles = []string{
+	"**/CHANGELOG*", "**/.release-please-manifest.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock",
+	"**/Cargo.lock", "**/flake.lock", "**/poetry.lock", "**/uv.lock", "**/Gemfile.lock",
+}
+
+// editRules are the Edit deny rules of globs.
+func editRules(globs []string) []string {
+	out := make([]string, len(globs))
+	for i, g := range globs {
+		out[i] = "Edit(" + g + ")"
+	}
+	return out
 }
 
 // deniedOpencode are the same commands as opencode bash patterns, plus the owner MCP server's tools.
