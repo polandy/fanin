@@ -25,6 +25,9 @@ func (s *Scheduler) heldMerges() map[model.TaskID]mergeJob { return s.held }
 // busyTurns is the live map of each task's worker turn.
 func (s *Scheduler) busyTurns() map[model.TaskID]turnState { return s.busy }
 
+// gatedText is the fingerprint of the PR text the last gate step of task id read (SCENARIOS GH-111).
+func (s *Scheduler) gatedText(id model.TaskID) string { return s.heads.text[id] }
+
 // descReviews is the live map of each task's seen description fingerprint (SCENARIOS OC-30).
 func (s *Scheduler) descReviews() map[model.TaskID]string { return s.descReview }
 

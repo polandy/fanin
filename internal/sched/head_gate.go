@@ -25,17 +25,25 @@ const HeadDetail = "PR head moved"
 // that is starting.
 type headState struct {
 	gated, moving, sentBack, newer map[model.TaskID]string
-	polls, again, owed             map[model.TaskID]bool
-	steps                          map[model.TaskID]int
-	begun                          map[model.RunID]string
+	// text is the fingerprint of the PR title and body the last gate step read (SCENARIOS GH-111).
+	text               map[model.TaskID]string
+	polls, again, owed map[model.TaskID]bool
+	steps              map[model.TaskID]int
+	begun              map[model.RunID]string
 	// forge is the hold on forge calls after a rate limit, by forge account name (GH-95).
 	forge map[string]rateHold
 }
 
 func newHeadState() headState {
-	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{},
+	return headState{gated: map[model.TaskID]string{}, text: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{},
 		again: map[model.TaskID]bool{}, owed: map[model.TaskID]bool{}, sentBack: map[model.TaskID]string{},
 		newer: map[model.TaskID]string{}, steps: map[model.TaskID]int{}, begun: map[model.RunID]string{}}
+}
+
+// forget drops the gated head and PR text of an ended task.
+func (h headState) forget(id model.TaskID) {
+	delete(h.gated, id)
+	delete(h.text, id)
 }
 
 // headAt is the detail of a gate_started event: the PR and the head the turn starts on.
