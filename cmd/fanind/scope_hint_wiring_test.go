@@ -34,12 +34,17 @@ const (
 type hintForge struct {
 	forge.Forge
 	files    []string
+	patches  []forge.FilePatch
 	statuses []forge.Status
 }
 
 func (f *hintForge) PR(context.Context, string, int) (forge.PR, error) { return hintPR(), nil }
 
 func (f *hintForge) Files(context.Context, string, int) ([]string, error) { return f.files, nil }
+
+func (f *hintForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
+	return f.patches, nil
+}
 
 func (f *hintForge) File(context.Context, string, string, string) ([]byte, error) {
 	return nil, forge.ErrNotFound
@@ -133,7 +138,7 @@ func newHintSeam(t *testing.T, files ...string) hintSeam {
 		t.Fatal(err)
 	}
 	s.task = model.Task{ID: reviewRun.TaskID, Project: projectBeta, Title: "x", Prompt: hintText, Shape: model.ShapePR,
-		AllowedPaths: []string{"internal/"}}
+		AllowedPaths: []string{"internal/", adrOld}}
 	if err := s.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, s.task); err != nil {
 			return err
@@ -146,6 +151,23 @@ func newHintSeam(t *testing.T, files ...string) hintSeam {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// renumbered makes the PR of s also move the task's ADR to the number the task holds (SCENARIOS CH-106).
+func (s *hintSeam) renumbered() {
+	s.p.ReserveNumbers, s.p.ClashSeries = true, []string{adrSeries}
+	s.client.files = append(s.client.files, adrNew)
+	s.client.patches = []forge.FilePatch{{Path: adrNew, From: adrOld}}
+	s.forges.reservations = fakeReservations{task: s.task.ID, numbers: map[string][]int{adrSeries: {28}}}
+}
+
+// promptSkipsRenumbered checks that the prompt names the file outside but not the renumbered ADR.
+func (s hintSeam) promptSkipsRenumbered(t *testing.T, err error) {
+	t.Helper()
+	s.promptNames(t, err)
+	if got := s.runner.text(); strings.Contains(got, `"`+adrNew+`"`) {
+		t.Errorf("prompt names the renumbered %s as outside (Review err %v):\n%s", adrNew, err, got)
+	}
 }
 
 // promptNames checks that the reviewer's prompt names the file outside and the task text.
@@ -181,6 +203,21 @@ func TestDaemonScopeHint(t *testing.T) {
 		err := ocReviews{st: s.st, forges: s.forges, runner: s.runner}.Review(t.Context(), s.p,
 			sched.OCPR{Repo: ghRepo, Number: ghPRNumber, TaskID: s.task.ID})
 		s.promptNames(t, err)
+	})
+	t.Run("SC-62_the_claude_review_prompt_skips_a_renumbered_series_file", func(t *testing.T) {
+		s := newHintSeam(t, outsideFile)
+		s.renumbered()
+		rv := newReviews(s.forges, s.runner, &endedClock{Clock: s.clk}, slog.New(slog.DiscardHandler), s.st, nil)
+		_, err := rv.Review(t.Context(), s.p, reviewRun, ghPRNumber, hexHead, "")
+		s.promptSkipsRenumbered(t, err)
+	})
+	t.Run("SC-62_the_opencode_review_prompt_skips_a_renumbered_series_file", func(t *testing.T) {
+		s := newHintSeam(t, outsideFile)
+		s.renumbered()
+		s.p.ReviewModel = ocModel
+		err := ocReviews{st: s.st, forges: s.forges, runner: s.runner}.Review(t.Context(), s.p,
+			sched.OCPR{Repo: ghRepo, Number: ghPRNumber, TaskID: s.task.ID})
+		s.promptSkipsRenumbered(t, err)
 	})
 	t.Run("SC-62_a_review_without_a_store_is_an_error", func(t *testing.T) {
 		s := newHintSeam(t, outsideFile)
