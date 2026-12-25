@@ -103,6 +103,9 @@ func (s *GateControl) review(ctx context.Context, p config.Project, run model.Ru
 	if deferred, err := s.host.quotaDefersAgent(ctx, p, run.TaskID); err != nil || deferred {
 		return err
 	}
+	if held, err := s.host.rateHeld(ctx, p, run, gate.TimerRetry); err != nil || held {
+		return err
+	}
 	// A re-gate armed up front starts the review again after a restart; one that fires mid-run starts nothing.
 	if err := s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval)); err != nil {
 		return err
@@ -203,6 +206,13 @@ func (s *GateControl) reviewFailed(ctx context.Context, p config.Project, run mo
 		log.InfoContext(ctx, ReviewWaits, "pr", pr, "head", head, "err", cause)
 		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, s.d.Clock.Now().Add(gate.WatchInterval),
 			reviewResult{})
+	}
+	if held, err := s.reviewRateLimited(ctx, p, run, pr, cause); err != nil || held {
+		if err != nil {
+			return err
+		}
+		log.InfoContext(ctx, "sched: review met a forge rate limit, it runs again after the hold", "pr", pr, "head", head)
+		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, time.Time{}, reviewResult{})
 	}
 	if notice, ok := quota.NoticeOf(cause); ok {
 		until, err := s.host.quotaLimited(ctx, p.Name, run.TaskID, run.ID, notice)
