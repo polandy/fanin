@@ -81,6 +81,10 @@ type Deps struct {
 	Stop <-chan struct{}
 	// InFlight counts the tiers whose steps run and may refuse one; nil counts none (SCENARIOS RP-53).
 	InFlight InFlight
+	// Reservations reads the series numbers a task holds (store.Store); nil takes no renumbered file as in scope.
+	Reservations interface {
+		Reservations(ctx context.Context, id model.TaskID) (map[string][]int, error)
+	}
 }
 
 // InFlight counts a run's verify tier until end; its error refuses the tier before a step ran (internal/drain).
@@ -254,6 +258,9 @@ func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project,
 		Read: s.readFile(ctx, r, p, tree), List: s.listDir(ctx, r, p, tree)}
 	if p.Quality != nil {
 		facts.Guard = p.Quality.GuardPaths
+	}
+	if facts, patches, err = s.renumberFacts(ctx, r, p, task, tree, facts, out, patches); err != nil {
+		return faninmcp.VerifyResult{}, err
 	}
 	out, _, err = scope.Resolve(facts, out, patches)
 	if err != nil {
