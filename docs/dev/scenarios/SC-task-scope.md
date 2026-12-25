@@ -510,3 +510,12 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/forge.md#changed-files-of-a-github-pull-request-scenarios-sc-55)).
 - Source: owner task fanin-1305. Test: `internal/forge/github/files_test.go`,
   `internal/forge/github/files_internal_test.go`. Mark: NEW.
+
+**SC-56**
+- Given: a worker waits in `fanin_ask` on a scope question and fanind answers it `Widen allowed_paths` itself.
+- Then: the call returns that option as fanind's pick with the widened paths, not marked as an owner answer. A
+  widening that fails keeps the question open and the call waiting; a question closed because its run ended, it was
+  superseded, its task was replaced or canceled still reads as closed
+  ([spec](../spec/worker-contract.md#ask)).
+- Source: owner task fanin-1115 (a worker dropped the change its widening was for). Test:
+  `internal/ask/selfwiden_test.go`, `pkg/faninmcp/ask_test.go`. Mark: NEW.
