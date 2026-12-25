@@ -222,7 +222,9 @@ reads, and the gate reads at once after it (the mark is loop state: after a rest
 A merge whose re-gate or restart check hits a limit stays pending: the gate reads and defers, and the merge follows
 its green, the go still standing. A merge resumed after a restart whose PR could not be read runs again on the
 `gate_retry` instead of a gate read (GH-107): the PR may be merged already, which no gate read turns green, and the
-post-merge hook still runs once. While that merge is owed the task keeps the phase `merging`, so a restart during the
+post-merge hook still runs once. That retry only records a PR the forge already shows merged: an open one goes back
+through the normal gate turn, so the gate, the merge rule and the release rule of that moment decide, and a standing go
+still merges on a green for its head. While that merge is owed the task keeps the phase `merging`, so a restart during the
 wait runs it again.
 
 The owed merge lives only as long as its go: whatever ends the go, carries it to another head or gates a head it was not

@@ -20,6 +20,8 @@ type mergeJob struct {
 	regate bool
 	// resume is what a restart left of the merge (SCENARIOS SP-18).
 	resume resumeKind
+	// owed marks a resumed merge deferred by a rate limit: it only records a merged PR, an open one is gated anew.
+	owed bool
 	// lease covers the merge in the store (SCENARIOS WD-9).
 	lease store.Lease
 	// goHead is the head the owner's go was given for; the re-gate merges only that head (SCENARIOS MG-12).

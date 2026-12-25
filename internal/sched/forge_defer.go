@@ -115,7 +115,7 @@ func (s *MergeQueue) oweResume(j mergeJob, end mergeEnd) {
 	if !end.resume {
 		return
 	}
-	j.lease = store.Lease{}
+	j.lease, j.owed = store.Lease{}, true
 	s.resumeOwed[j.run.TaskID] = j
 }
 
