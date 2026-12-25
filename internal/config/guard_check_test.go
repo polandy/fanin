@@ -64,11 +64,11 @@ func TestGuardCheckQL48(t *testing.T) {
 				t.Errorf("Mode = %q, want %q", got, mode)
 			}
 		}
-		cfg, err := loadAlpha(t, guardBlock("{mode: shadow, model: sonnet, timeout: 5m}"))
+		cfg, err := loadAlpha(t, guardBlock("{mode: shadow, model: "+modelSonnet+", timeout: 5m}"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := GuardCheck{Mode: GuardModeShadow, Model: "sonnet", Timeout: Duration(5 * time.Minute)}
+		want := GuardCheck{Mode: GuardModeShadow, Model: modelSonnet, Timeout: Duration(5 * time.Minute)}
 		if d := cmp.Diff(want, mustProject(t, cfg, "alpha").Gate.GuardCheck); d != "" {
 			t.Errorf("GuardCheck (-want +got):\n%s", d)
 		}
