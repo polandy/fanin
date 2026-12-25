@@ -121,11 +121,7 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	}
 	for line := range strings.Lines(diff) {
 		text := strings.TrimRight(line, "\r\n")
-		if mode, ok := headerMode(text); ok && cur != nil && !inHunks {
-			cur.Added = cur.Added || strings.HasPrefix(text, newFileMode)
-			cur.Deleted = cur.Deleted || strings.HasPrefix(text, deletedMode)
-			cur.ModeUnknown = false
-			cur.Irregular = cur.Irregular || !strings.HasPrefix(mode, regularMode)
+		if cur != nil && !inHunks && cur.readMode(text) {
 			continue
 		}
 		switch {
@@ -168,6 +164,19 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		}
 	}
 	return out, nil
+}
+
+// readMode takes the file mode of a header line into p; it is false for a line without one.
+func (p *FilePatch) readMode(text string) bool {
+	mode, ok := headerMode(text)
+	if !ok {
+		return false
+	}
+	p.Added = p.Added || strings.HasPrefix(text, newFileMode)
+	p.Deleted = p.Deleted || strings.HasPrefix(text, deletedMode)
+	p.ModeUnknown = false
+	p.Irregular = p.Irregular || !strings.HasPrefix(mode, regularMode)
+	return true
 }
 
 // readFrom unquotes the old path of a renamed file, which git quotes when it holds bytes outside plain ASCII.
