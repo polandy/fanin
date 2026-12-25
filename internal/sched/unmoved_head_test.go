@@ -94,7 +94,7 @@ func (r *mergeRig) sendOff(agent string, ev runtime.RunEvent) {
 	r.rt.mu.Lock()
 	feed := r.rt.feed(agent)
 	r.rt.mu.Unlock()
-	go func() { feed <- ev }()
+	r.feedEvent(feed, ev)
 	r.untilOff(func() bool { return r.s.applied.Load() > n && r.s.background.Load() == 1 })
 	r.onLoop(func(context.Context) {})
 }

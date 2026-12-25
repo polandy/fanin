@@ -354,10 +354,13 @@ func (h *harness) start() {
 				h.onWait()
 			}
 			h.waits.Add(1)
-			h.withdrawPoke() // before the handoff: a wake the driver posts after taking this wait is the next one's
+			p := h.withdrawPoke() // before the handoff: a wake the driver posts after taking this wait is the next one's
 			select {
 			case h.waiting <- struct{}{}:
 			case <-ctx.Done():
+			}
+			if p != nil {
+				close(p.handed)
 			}
 			if h.handed != nil {
 				h.handed(h.waits.Load())
@@ -480,9 +483,11 @@ func (h *harness) step() (parked bool) {
 				h.woken()
 			}
 		}
-		var spin chan struct{}
+		var spin, handed chan struct{}
 		if p == nil {
 			spin = closedCh // background work or a post is on its way: look again once it is gone
+		} else {
+			handed = p.handed
 		}
 		select {
 		case <-h.waiting:
@@ -506,6 +511,8 @@ func (h *harness) step() (parked bool) {
 			return false
 		case <-spin:
 			goruntime.Gosched()
+		case <-handed:
+			p = nil // withdrawn at a wait another reader took: post a fresh wake
 		}
 	}
 }
@@ -513,11 +520,13 @@ func (h *harness) step() (parked bool) {
 // closedCh is a closed channel: a select case on it is always ready.
 var closedCh = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
 
-// pokeWake is one wake settle posted: woke says the loop took it, parked that the step it woke parked.
+// pokeWake is one wake settle posted: woke says the loop took it, parked that the step it woke parked; handed closes
+// once the loop handed over the wait it was withdrawn at.
 type pokeWake struct {
 	expire       chan struct{}
 	res          chan bool
 	settled      chan struct{}
+	handed       chan struct{}
 	woke, parked bool
 }
 
@@ -533,7 +542,8 @@ func (h *harness) wake() *pokeWake {
 		len(h.hostChanged) != 0 {
 		return nil
 	}
-	p := &pokeWake{expire: make(chan struct{}), res: make(chan bool, 1), settled: make(chan struct{})}
+	p := &pokeWake{expire: make(chan struct{}), res: make(chan bool, 1), settled: make(chan struct{}),
+		handed: make(chan struct{})}
 	h.poke = p
 	poke := h.pokeLoop
 	go func() { p.res <- poke(p.expire) }()
@@ -541,17 +551,18 @@ func (h *harness) wake() *pokeWake {
 }
 
 // withdrawPoke ends the pending wake and records whether the loop took it; the loop calls it at each wait before the handoff.
-func (h *harness) withdrawPoke() {
+func (h *harness) withdrawPoke() *pokeWake {
 	h.pokeMu.Lock()
 	p := h.poke
 	h.poke = nil
 	h.pokeMu.Unlock()
 	if p == nil {
-		return
+		return nil
 	}
 	close(p.expire)
 	p.woke, p.parked = <-p.res, h.parks.Load()
 	close(p.settled)
+	return p
 }
 
 // postOff posts fn to the loop from a fresh goroutine, counted in posting until the loop took it or ctx ended.
