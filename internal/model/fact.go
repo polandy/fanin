@@ -3,6 +3,7 @@ package model
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 // EventReviewRequested records a fresh review fanind asked for on an unchanged head; attrs head and reason
@@ -88,4 +89,43 @@ func FactsNamedBy(l []Blocker) []string {
 func namesFact(b Blocker, name string) bool {
 	text := strings.ToLower(b.Summary + " " + b.Evidence)
 	return slices.ContainsFunc(factWords[name], func(w string) bool { return strings.Contains(text, w) })
+}
+
+// FoundBy names who found the defect a task fixes; empty when unknown (SCENARIOS SF-100).
+type FoundBy string
+
+// The finders of a defect (SCENARIOS SF-100 to SF-107).
+const (
+	// FoundByCIMain is a red on the base branch after a merge: the fix task of a ci hold.
+	FoundByCIMain FoundBy = "ci_main"
+	// FoundByGateOther is a red outside the diff of another PR.
+	FoundByGateOther FoundBy = "gate_other"
+	// FoundByReviewFollowUp is a follow-up blocker of a review.
+	FoundByReviewFollowUp FoundBy = "review_follow_up"
+	// FoundByAcceptance is a milestone acceptance or another acceptance check.
+	FoundByAcceptance FoundBy = "acceptance"
+	// FoundByOwner is the owner.
+	FoundByOwner FoundBy = "owner"
+	// FoundByProduction is a defect seen in production.
+	FoundByProduction FoundBy = "production"
+)
+
+// AllFoundBy lists every non-empty FoundBy.
+var AllFoundBy = []FoundBy{FoundByCIMain, FoundByGateOther, FoundByReviewFollowUp, FoundByAcceptance, FoundByOwner,
+	FoundByProduction}
+
+// ParseFoundBy reads a found_by value; empty is no finder, another unknown one is ErrUnknownValue naming the six.
+func ParseFoundBy(s string) (FoundBy, error) {
+	if s == "" {
+		return "", nil
+	}
+	return parse("found_by", s, AllFoundBy)
+}
+
+// EscapeRow is one task with a finder, by its creation, as the stats read it (SCENARIOS SF-104).
+type EscapeRow struct {
+	TaskID  TaskID
+	Project string
+	FoundBy FoundBy
+	At      time.Time
 }

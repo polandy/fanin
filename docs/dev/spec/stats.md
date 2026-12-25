@@ -278,6 +278,8 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` | count | `question_asked` events with the `arbiter` attr (a question raised from an arbiter ruling, OC-36), the owner's answers to them, and those that matched the recommended option (OC-42, OC-43) |
 | `arbiter_agreement` | ratio | `arbiter_agreed` over `arbiter_answered`; no value without an answer; read-only, nothing switches `arbiter` from it |
 | `red_causes` | count | red `gate_verdict` events in the window, read from the event log at query time with their cause key (`red_cause` attr, or derived for an older verdict; [prompt](prompt.md#lessons), RC-6); `infra` included; lower is better, no target |
+| `escaped_defects` | count | tasks with a non-empty `found_by` by creation, not by finish ([Escaped defects](#escaped-defects-sf-100-to-sf-107)); lower is better, no target |
+| `escapes_per_100_merges` | count | `escaped_defects` times 100 over the merges of the window; no value without a merge; lower is better, no target |
 
 The project set filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
 `by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens and the split measures),
@@ -285,7 +287,7 @@ The project set filters every metric but slot utilisation and peak workers, whic
 occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
 that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
 `answer_off_recommendation`, see [owner](owner.md); red causes: the count per cause key such as `lint`, `coverage` or
-`infra`, RC-6). The arbiter measures break down by project only; the Stats view's
+`infra`, RC-6) or `found_by` (escaped defects: the count per finder, SF-104). The arbiter measures break down by project only; the Stats view's
 Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|model|size|kind|cause] [--range R]
 [--project P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
@@ -306,6 +308,35 @@ need (the previous window of the range or the 30 days of `health`, whichever sta
 window from that read. It also carries `cost`, the answer of `GET /api/v1/stats/cost` (cut from the same read, before
 the project set narrows it), and `data_from`. The single routes stay for the drill-downs, the phone's Today section and
 the CLI.
+
+### Escaped defects (SF-100 to SF-107)
+
+A defect that got past the gate is a task that says who found it. `found_by` is a column of `tasks` (default empty)
+and a field of the task read and of `POST /api/v1/tasks`, one of:
+
+| Value | Found by | Set by |
+| --- | --- | --- |
+| `ci_main` | red on the base branch after a merge | fanind, on the fix task it creates for a ci hold (SF-102) |
+| `gate_other` | red outside the diff of another PR | fanind, on the fix task of a test named red outside the diff: the suspect fix of `verify_red_outside_diff` and the fix of a flaky triage (SF-107) |
+| `review_follow_up` | a review blocker of class follow-up | fanind, on the follow-up task it queues (SF-103) |
+| `acceptance` | an acceptance check | the owner, `--found-by` |
+| `owner` | the owner | the owner, `--found-by` |
+| `production` | production | the owner, `--found-by` |
+
+`fanin task add --found-by <value>` and `found_by` of `POST /api/v1/tasks` set it; it needs no `--fix-for` (the
+origin may be unknown) and `--fix-for` without it stays allowed. Intake refuses another value naming the six (SF-101).
+A ci hold that reuses an open lane task, or a shared red of several branches (one fix for many PRs, not one PR's
+escape), sets no value; fanind never guesses a value from a title.
+
+`escaped_defects` counts the tasks with a value created in the window (by `created_at`, read from `tasks` at query
+time, so a later finish does not move it); `escapes_per_100_merges` divides it by the merges of the window (the
+`merged` measure) times 100 and has no value without a merge, never 0. It has no drill-down: drill `escaped_defects`.
+An unreadable `tasks` table fails the read (500), never a zero (SF-106).
+
+Old rows are not back-filled: migration 0129 records under `stats_state.found_by_from` the creation of the newest task
+before the column, and tasks up to it count nowhere. Summary, series and breakdown carry it as `covered_from` when the
+window starts before it, so a window that reaches back past it reads as partly covered; a store that started with the
+column has none.
 
 ### Split by worker model and size class (SF-62)
 

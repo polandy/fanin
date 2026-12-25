@@ -105,6 +105,7 @@ cmd_task_add.go runTaskAdd: --branch string
 cmd_task_add.go runTaskAdd: --check bool
 cmd_task_add.go runTaskAdd: --fix-for string
 cmd_task_add.go runTaskAdd: --force bool
+cmd_task_add.go runTaskAdd: --found-by string
 cmd_task_add.go runTaskAdd: --label value
 cmd_task_add.go runTaskAdd: --lane string
 cmd_task_add.go runTaskAdd: --milestone string

@@ -324,7 +324,8 @@ func queueFlakyFix(ctx context.Context, tx *store.Tx, p config.Project, run mode
 		return "", err
 	}
 	if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: SuspectFixTitle + key,
-		Prompt: text, Priority: model.PriorityHigh, FixLane: true, OwnerTask: true}); err != nil {
+		Prompt: text, Priority: model.PriorityHigh, FixLane: true, OwnerTask: true,
+		FoundBy: model.FoundByGateOther}); err != nil {
 		return "", err
 	}
 	return id, tx.SetFixCause(ctx, id, cause)

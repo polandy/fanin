@@ -20,6 +20,15 @@ func (q statsQuery) dataFrom(d model.Data) *time.Time {
 	return &t
 }
 
+// coveredFrom is when tasks started to carry found_by when the window starts before it, else nil (SCENARIOS SF-104).
+func (q statsQuery) coveredFrom(d model.Data) *time.Time {
+	if d.EscapesFrom.IsZero() || !q.window.From.Before(d.EscapesFrom) {
+		return nil
+	}
+	t := d.EscapesFrom
+	return &t
+}
+
 // projectList is the project set as the answers carry it: never nil.
 func (q statsQuery) projectList() []string {
 	if q.projects == nil {

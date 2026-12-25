@@ -203,6 +203,7 @@ fanin task cancel t1 --replacement t7                               # tasks that
 fanin task cancel t1 --reason "obsolete" --confirm                  # ask and approve at once ($FANIN_CONFIRM_TOKEN)
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
 fanin task add --accept-warnings --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
+fanin task add --accept-warnings --project alpha --task "fix the login" --found-by production # who found the defect
 fanin task resume t1 --note "the stub is the cause" # also hand the next run a note (once, in its prompt)
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
@@ -434,6 +435,12 @@ and answer 410.
 - `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--fix-for <task|pr|hold>`, `--after <id>` and `--allow <path>` (both repeatable). An
   unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
   usage error (exit 2) and queues nothing.
+- `task add --found-by <who>` records who found the defect the task fixes: `ci_main` (red on the base after a merge),
+  `gate_other` (red outside the diff of another PR), `review_follow_up`, `acceptance`, `owner` or `production`. It needs
+  no `--fix-for`; another value is a usage error naming the six. fanind sets it itself on the fix task of a ci hold
+  (`ci_main`), on the fix of a test red outside the diff (`gate_other`) and on a review follow-up
+  (`review_follow_up`). The task read shows it, and the stats count those tasks as `escaped_defects` and
+  `escapes_per_100_merges`.
 - A task should be complete when it is created, so `task add`, `task import`, the web form and the MCP tools refuse
   a task text with findings and name each with its fix: no `--allow`, a short text, no line naming tests or docs, no
   `Recommended model:` line, an `--after` task that is done or canceled, an allowed path whose parent directory does
