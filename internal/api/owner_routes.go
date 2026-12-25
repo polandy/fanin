@@ -355,7 +355,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
 		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrInvalidLane), errors.Is(err, owner.ErrInvalidPlacement), errors.Is(err, owner.ErrInvalidBatch), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask), errors.Is(err, owner.ErrBadReleasePR), errors.Is(err, model.ErrUnknownValue),
-		errors.Is(err, scope.ErrInvalid), errors.Is(err, owner.ErrNoGlobs), errors.Is(err, owner.ErrEmptyNote):
+		errors.Is(err, scope.ErrInvalid), errors.Is(err, owner.ErrInvalidSetting), errors.Is(err, owner.ErrNoGlobs), errors.Is(err, owner.ErrEmptyNote):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())

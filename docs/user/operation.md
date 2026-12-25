@@ -539,6 +539,25 @@ and answer 410.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 
+## Autonomy policy and limits
+
+```sh
+fanin autonomy                          # the global value and each project's (also: fanin autonomy show)
+fanin autonomy set --policy ask         # for every project without its own setting
+fanin autonomy set --project quill --merges-per-run 5
+fanin autonomy clear --project quill    # quill follows the global value again
+```
+
+The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per-task` (4), `--resumes-per-task` (2),
+`--new-tasks-per-run` (10) and `--merges-per-run` (30), each at least 1. A project takes its own value, else the
+global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
+The settings live in fanin's database, not in a config file.
+
+**Not enforced yet:** fanin stores and shows them, but what it answers by itself still follows `auto_answer` of the
+project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
+answers no question of the affected project until you set the value again. Widening a worker's scope
+(`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
+
 ## A task that waits for another project
 
 ```sh
