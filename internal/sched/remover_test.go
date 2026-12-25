@@ -149,6 +149,7 @@ func (r *mergeRig) withMergeCleanup() *forgeFake {
 func (r *mergeRig) alphaPath() string { return alphaProject(r.t, r.cfg).Path }
 
 func TestMergeReleasesThroughReaper(t *testing.T) {
+	parallel(t)
 	t.Run("SW-13_a_merge_removes_the_worktree_and_branch_through_the_reaper_path", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		f := r.withMergeCleanup()
@@ -191,6 +192,7 @@ func TestMergeReleasesThroughReaper(t *testing.T) {
 }
 
 func TestReaperLeftoverAndTrigger(t *testing.T) {
+	parallel(t)
 	t.Run("SW-15_a_review_worktree_left_before_a_restart_goes_in_the_first_pass", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

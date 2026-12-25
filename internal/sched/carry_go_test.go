@@ -43,6 +43,7 @@ func movedRig(t *testing.T, b *mergeOnlyBranches) *mergeRig {
 }
 
 func TestGoAcrossMovedHead(t *testing.T) {
+	parallel(t)
 	t.Run("MG-33_a_base_merge_fanind_did_not_make_is_gated_again_and_asks_for_a_go_again", func(t *testing.T) {
 		b := &mergeOnlyBranches{only: true}
 		r := movedRig(t, b)

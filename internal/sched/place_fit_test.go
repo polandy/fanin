@@ -61,6 +61,7 @@ func kinds(at Placement) []string {
 
 // TestLD15OnlyAHostWithEveryNeededLabelTakesTheTask covers SCENARIOS LD-15: no priority and no fix lane passes the filter.
 func TestLD15OnlyAHostWithEveryNeededLabelTakesTheTask(t *testing.T) {
+	parallel(t)
 	for name, change := range map[string]func(*model.Task){
 		"LD-15_an_ordinary_task": func(*model.Task) {},
 		"LD-15_a_high_task":      func(k *model.Task) { k.Priority = model.PriorityHigh },
@@ -161,6 +162,7 @@ func TestLD17ProjectWhoseTasksWaitForHostsIsNotStalled(t *testing.T) {
 
 // TestLD16OnlyAHostThatPassedTheCheckTakesATask covers SCENARIOS LD-16.
 func TestLD16OnlyAHostThatPassedTheCheckTakesATask(t *testing.T) {
+	parallel(t)
 	checked := func(p *config.Project) { p.HostCheck = fitCheck }
 	t.Run("LD-16_failed_and_unknown_are_not_allowed_until_one_passes", func(t *testing.T) {
 		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp(), checked)
@@ -210,6 +212,7 @@ func TestLD16OnlyAHostThatPassedTheCheckTakesATask(t *testing.T) {
 // TestLD12TheLoadChoosesAmongTheAllowedHosts covers SCENARIOS LD-12 and LD-17: the keeper is asked for the allowed hosts
 // only, its choice is taken with its reasons, and without one the live workers decide.
 func TestLD12TheLoadChoosesAmongTheAllowedHosts(t *testing.T) {
+	parallel(t)
 	full := PlaceReason{Kind: PlaceFull, Text: "host far is full (6 of 6 workers)"}
 	setup := func(t *testing.T, w *fakeWatch) *harness {
 		h := spreadHarness(t, []string{hostFar, hostNext, config.HostLocal}, bothUp(), needsDocker)
@@ -320,6 +323,7 @@ func TestLD14AHostThatCannotBeStoredGetsNoWorktree(t *testing.T) {
 // TestLD17TheShortReasonOfAKeptTaskNamesOnlyRealReasons covers SCENARIOS LD-17: the hosts a kept task may not move to
 // are no reason.
 func TestLD17TheShortReasonOfAKeptTaskNamesOnlyRealReasons(t *testing.T) {
+	parallel(t)
 	checks := &checkTable{of: map[string]HostCheck{hostFar: {State: HostCheckFailed, Detail: errCheckLine},
 		hostNext: {State: HostCheckPassed}}}
 	for _, c := range []struct {

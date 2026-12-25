@@ -56,6 +56,7 @@ func (r *mergeRig) untilWidenedOrReplaced() {
 
 // see SCENARIOS SC-29
 func TestScopeWidenOverQueuedHolder(t *testing.T) {
+	parallel(t)
 	t.Run("SC-29_a_running_task_widens_onto_files_a_never_started_task_holds_and_the_holder_waits_for_it", func(t *testing.T) {
 		r, run := holderRig(t, false)
 		r.askScope(run, plainFiles)
@@ -145,6 +146,7 @@ func (r *mergeRig) checkHolderKept(files []string) {
 
 // see SCENARIOS CH-93
 func TestSerialOptimisticWiden(t *testing.T) {
+	parallel(t)
 	t.Run("CH-93_a_push_refused_on_another_holders_paths_asks_the_owner_and_replaces_nothing", func(t *testing.T) {
 		r, run := replaceRig(t, optimisticWidenConfig(), plainFiles, nil)
 		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
@@ -290,6 +292,7 @@ func reportOn(kind model.ResultKind, pr int, branch string) model.Result {
 
 // see SCENARIOS SC-50, SC-51, SC-53
 func TestScopeHolderResultNamesItsBranch(t *testing.T) {
+	parallel(t)
 	const other = "feat/other"
 	own := headViews{prNumber: headBranch}
 	for _, c := range []holderCase{
@@ -328,6 +331,7 @@ func TestScopeHolderResultNamesItsBranch(t *testing.T) {
 
 // see SCENARIOS SC-54
 func TestScopeHolderReportStateSC54(t *testing.T) {
+	parallel(t)
 	const other = "feat/other"
 	event := func(typ model.EventType, attrs model.Attrs) func(*mergeRig, model.Run) {
 		return func(r *mergeRig, run model.Run) {
@@ -433,6 +437,7 @@ func (r *mergeRig) checkWeighed(rule scope.Refusal) {
 
 // see SCENARIOS SC-51
 func TestSameHoldersUnreadableSC51(t *testing.T) {
+	parallel(t)
 	t.Run("SC-51_a_second_read_of_the_holders_that_fails_is_an_error", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		s := loopSched(t, closedStore(t, h.clk), h.clk)

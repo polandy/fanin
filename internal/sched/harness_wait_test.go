@@ -26,6 +26,7 @@ func (h *harness) holdBackground() (release func()) {
 
 // see SCENARIOS WD-8
 func TestHarnessWaitsOnASignal(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_a_wait_for_background_work_looks_again_only_when_some_of_it_ended", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			h := bareHarness(t)
@@ -144,6 +145,7 @@ func (h *harness) checkQueries(fn func(context.Context)) int64 {
 
 // see SCENARIOS WD-8
 func TestProgressCheckReadsAChangedStore(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_the_check_reads_the_rows_again_after_a_write_and_keeps_them_without_one", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

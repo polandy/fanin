@@ -35,6 +35,7 @@ func (r *mergeRig) holdOnFix() {
 }
 
 func TestHealingMerge(t *testing.T) {
+	parallel(t)
 	t.Run("MG-18_a_green_PR_merges_under_the_hold_once_the_fix_task_found_no_code_defect", func(t *testing.T) {
 		r := healRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}})
 		r.goMerge("a1")
@@ -83,6 +84,7 @@ func TestHealingMerge(t *testing.T) {
 }
 
 func TestCIFixPromptSaysHowToLand(t *testing.T) {
+	parallel(t)
 	t.Run("MG-18_the_fix_task_prompt_asks_for_a_commit_of_its_own_when_no_code_fixes_the_red", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}

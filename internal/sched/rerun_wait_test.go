@@ -28,6 +28,7 @@ func rerunRig(t *testing.T) (*mergeRig, model.Run) {
 
 // see SCENARIOS GH-91
 func TestRerunAfterFixRound(t *testing.T) {
+	parallel(t)
 	t.Run("GH-91_the_old_red_run_of_an_edited_description_is_awaited_without_a_question", func(t *testing.T) {
 		r, run := rerunRig(t)
 		r.report(run, donePR)

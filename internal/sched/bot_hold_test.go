@@ -252,6 +252,7 @@ func wantCalls(t *testing.T, f *fakeBots, want ...string) {
 
 // see SCENARIOS MG-38
 func TestBotHold(t *testing.T) {
+	parallel(t)
 	t.Run("MG-38_a_bot_PR_does_not_merge_during_a_ci_hold_and_merges_after_the_lift", func(t *testing.T) {
 		f := newFakeBots(bot(botPR, auto(forge.MethodRebase)), bot(botOther, nil))
 		r := botRig(t, f)
@@ -401,6 +402,7 @@ func TestBotHold(t *testing.T) {
 
 // see SCENARIOS MG-38
 func TestBotHoldFailures(t *testing.T) {
+	parallel(t)
 	t.Run("MG-38_a_refused_restore_is_owed_tried_again_and_told_to_the_owner_once", func(t *testing.T) {
 		f := newFakeBots(bot(botPR, auto(forge.MethodSquash)))
 		r := botRig(t, f)

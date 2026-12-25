@@ -143,6 +143,7 @@ func (r *mergeRig) checkLeftOpen(rule scope.Refusal) {
 
 // see SCENARIOS SC-37
 func TestScopeCompanionSC37(t *testing.T) {
+	parallel(t)
 	const rule = "scope_companions internal/scope/** -> api/**"
 	t.Run("SC-37_a_scope_question_on_a_held_companion_is_answered_by_fanind", func(t *testing.T) {
 		r, run := companionRig(t, companionConfig(), nil)
@@ -214,6 +215,7 @@ func TestScopeCompanionSC37(t *testing.T) {
 
 // see SCENARIOS SC-37
 func TestScopeCoveredDuringReadSC37(t *testing.T) {
+	parallel(t)
 	for name, fail := range map[string]error{
 		"SC-37_files_the_owner_added_while_the_base_is_read_nudge_the_worker":        nil,
 		"SC-37_files_the_owner_added_nudge_the_worker_also_when_the_base_read_fails": errBase,
@@ -249,6 +251,7 @@ func TestScopeCoveredDuringReadSC37(t *testing.T) {
 
 // see SCENARIOS SC-38
 func TestScopeCompanionReadsSC38(t *testing.T) {
+	parallel(t)
 	withList := func(cfg config.Config) config.Config {
 		cfg.Projects[0].Gate.OwnerPathsFile = ownerList
 		return cfg
@@ -372,6 +375,7 @@ func TestCompanionStoreErrorsSC37(t *testing.T) {
 
 // see SCENARIOS SC-37
 func TestWidenGoneSC37(t *testing.T) {
+	parallel(t)
 	run := model.Run{ID: RunID("a1", 1), TaskID: "a1", Number: 1, State: model.RunWorking}
 	question := func(id string) model.OwnerQuestion {
 		return model.OwnerQuestion{ID: id, TaskID: "a1", RunID: run.ID, Project: projAlpha, Kind: model.QuestionScope,

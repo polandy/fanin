@@ -81,6 +81,7 @@ func (r *mergeRig) reservedOf(id model.TaskID) []int {
 }
 
 func TestReserveWaitParks(t *testing.T) {
+	parallel(t)
 	t.Run("CH-71_a_blocked_report_above_lower_open_holders_parks_after_them_without_a_question", func(t *testing.T) {
 		r, _, runs := reserveRig(t)
 		r.report(runs[2], verifyRed("12"))
@@ -130,6 +131,7 @@ func TestReserveWaitParks(t *testing.T) {
 }
 
 func TestReserveWaitResumesInSeriesOrder(t *testing.T) {
+	parallel(t)
 	t.Run("CH-73_merges_0105_then_0106_resume_each_holder_in_turn_and_no_question_is_asked", func(t *testing.T) {
 		r, fc, runs := reserveRig(t)
 		r.report(runs[2], verifyRed("12"))
@@ -167,6 +169,7 @@ func TestReserveWaitResumesInSeriesOrder(t *testing.T) {
 }
 
 func TestReserveWaitCanceledHolder(t *testing.T) {
+	parallel(t)
 	t.Run("CH-74_a_canceled_0105_holder_releases_its_number_and_the_holders_above_renumber_down", func(t *testing.T) {
 		r, _, runs := reserveRig(t)
 		r.report(runs[2], verifyRed("12"))
@@ -206,6 +209,7 @@ func TestReserveWaitCanceledHolder(t *testing.T) {
 }
 
 func TestReserveWaitEdges(t *testing.T) {
+	parallel(t)
 	t.Run("CH-71_a_needs_secret_block_is_never_parked", func(t *testing.T) {
 		r, _, runs := reserveRig(t)
 		r.report(runs[2], model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsSecret, Text: "token"})
@@ -289,6 +293,7 @@ func TestReserveWaitEdges(t *testing.T) {
 }
 
 func TestReserveWaitContinuationRechecks(t *testing.T) {
+	parallel(t)
 	t.Run("CH-74_a_release_after_fill's_check_still_holds_the_continuation_until_the_scan", func(t *testing.T) {
 		r, _, runs := reserveRig(t)
 		r.report(runs[1], verifyRed("12"))

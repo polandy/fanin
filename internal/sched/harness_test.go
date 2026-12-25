@@ -259,8 +259,8 @@ type harness struct {
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
 var parallelTests sync.Map
 
-// parallel runs t in parallel once, however many harnesses it builds. A heavy top-level test calls it so it
-// overlaps the others instead of holding the sequential phase of the package.
+// parallel runs t in parallel once, however many harnesses it builds. A top-level test whose subtests build harnesses
+// calls it first, so it overlaps the others instead of holding the sequential phase of the package.
 func parallel(t *testing.T) {
 	if _, again := parallelTests.LoadOrStore(t, true); !again {
 		t.Parallel()

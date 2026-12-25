@@ -45,6 +45,7 @@ func (r *mergeRig) effortEvents(id model.TaskID) []string {
 
 // see SCENARIOS AW-58
 func TestEffortStep(t *testing.T) {
+	parallel(t)
 	t.Run("AW-58_the_first_red_raises_the_effort_once_before_the_fix_nudge", func(t *testing.T) {
 		r := prRig(t, effortConfig(), buildRedPR("h1"))
 		r.start()

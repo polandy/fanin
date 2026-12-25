@@ -167,6 +167,7 @@ func (h *harness) told(agent string, parts ...string) func() bool {
 }
 
 func TestClashNumber(t *testing.T) {
+	parallel(t)
 	t.Run("CH-32 CH-35 the_later_PR_yields_and_its_live_worker_is_told_the_next_free_number", func(t *testing.T) {
 		fc := newFakeClashes(adrBase)
 		r, first, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
@@ -231,6 +232,7 @@ func TestClashNumber(t *testing.T) {
 }
 
 func TestClashFinishedRun(t *testing.T) {
+	parallel(t)
 	t.Run("CH-36_a_finished_run_gets_the_note_in_the_next_runs_prompt", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _, _ := lateRig(t, fc, false, [2]string{adrEarly, adrLater})
@@ -245,6 +247,7 @@ func TestClashFinishedRun(t *testing.T) {
 }
 
 func TestClashNotDelivered(t *testing.T) {
+	parallel(t)
 	t.Run("CH-35_a_note_for_a_run_that_is_neither_live_nor_reported_is_logged_and_not_delivered", func(t *testing.T) {
 		r, runs := clashRig(t, newFakeClashes())
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -265,6 +268,7 @@ func TestClashNotDelivered(t *testing.T) {
 }
 
 func TestClashMergeBackstop(t *testing.T) {
+	parallel(t)
 	t.Run("CH-37_a_merge_that_would_clash_goes_red_and_merges_nothing", func(t *testing.T) {
 		fc := newFakeClashes()
 		fc.lateReads = true
@@ -324,6 +328,7 @@ func (f *fakeClashes) addBase(files ...string) {
 }
 
 func TestClashGaplessWait(t *testing.T) {
+	parallel(t)
 	t.Run("CH-45_the_later_PR_of_a_gapless_series_parks_without_a_question_and_resumes_after_the_earlier_merge",
 		func(t *testing.T) {
 			fc := newFakeClashes(migBase)
@@ -356,6 +361,7 @@ func TestClashGaplessWait(t *testing.T) {
 }
 
 func TestClashWaitEnds(t *testing.T) {
+	parallel(t)
 	park := func(t *testing.T, fc *fakeClashes) (*mergeRig, []model.Run) {
 		t.Helper()
 		r, runs := clashRig(t, fc)
@@ -439,6 +445,7 @@ func TestClashResumeOf(t *testing.T) {
 }
 
 func TestClashScanUnreadable(t *testing.T) {
+	parallel(t)
 	t.Run("CH-31_an_unreadable_listing_is_logged_and_tells_nobody", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, runs := clashRig(t, fc)
@@ -454,6 +461,7 @@ func TestClashScanUnreadable(t *testing.T) {
 }
 
 func TestClashResumeUnreadable(t *testing.T) {
+	parallel(t)
 	t.Run("CH-45_an_unreadable_listing_is_logged_and_resumes_nothing", func(t *testing.T) {
 		fc := newFakeClashes(migBase)
 		r, runs := clashRig(t, fc)
@@ -469,6 +477,7 @@ func TestClashResumeUnreadable(t *testing.T) {
 }
 
 func TestClashResumeTell(t *testing.T) {
+	parallel(t)
 	t.Run("CH-45_a_task_that_does_not_wait_gets_no_resume_event", func(t *testing.T) {
 		r, _ := clashRig(t, newFakeClashes())
 		var err error
@@ -499,6 +508,7 @@ func TestClashResumeTell(t *testing.T) {
 }
 
 func TestClashResumeOrder(t *testing.T) {
+	parallel(t)
 	t.Run("CH-45_waiting_tasks_resume_in_PR_open_order", func(t *testing.T) {
 		fc := newFakeClashes(migBase)
 		r, _ := clashRig(t, fc)
@@ -538,6 +548,7 @@ func TestClashResumeOrder(t *testing.T) {
 }
 
 func TestClashResumeBaseUnreadable(t *testing.T) {
+	parallel(t)
 	t.Run("CH-45_an_unreadable_base_listing_keeps_the_task_parked", func(t *testing.T) {
 		fc := newFakeClashes(migBase)
 		r, runs := clashRig(t, fc)
@@ -557,6 +568,7 @@ func TestClashResumeBaseUnreadable(t *testing.T) {
 }
 
 func TestClashWaitWriteFails(t *testing.T) {
+	parallel(t)
 	t.Run("CH-45_a_failed_write_of_the_end_of_the_wait_is_an_error", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.clashes = newFakeClashes()
@@ -580,6 +592,7 @@ func TestClashWaitWriteFails(t *testing.T) {
 }
 
 func TestClashParkWriteFails(t *testing.T) {
+	parallel(t)
 	t.Run("CH-45_a_failed_write_of_the_park_event_is_an_error", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.clashes = newFakeClashes()
@@ -622,6 +635,7 @@ func (h *harness) seedPR(id model.TaskID, state model.TaskState, prio model.Prio
 }
 
 func TestClashKeeperRanking(t *testing.T) {
+	parallel(t)
 	type seed struct {
 		state model.TaskState
 		prio  model.Priority
@@ -660,6 +674,7 @@ func TestClashKeeperRanking(t *testing.T) {
 }
 
 func TestClashParkTwice(t *testing.T) {
+	parallel(t)
 	t.Run("CH-45_a_task_already_parked_appends_no_second_park_event", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.clashes = newFakeClashes()

@@ -228,6 +228,7 @@ func factsHarness(t *testing.T) (*harness, *fakeBranchWork) {
 }
 
 func TestHandoverFacts(t *testing.T) {
+	parallel(t)
 	for _, tc := range handoverTriggers {
 		t.Run("AW-35_AW-36_"+tc.name+"_handover_saves_the_work_and_lists_the_branch_facts", func(t *testing.T) {
 			h, bw := factsHarness(t)
@@ -362,6 +363,7 @@ func TestHandoverFacts(t *testing.T) {
 }
 
 func TestCompaction(t *testing.T) {
+	parallel(t)
 	t.Run("AW-37_a_full_context_compacts_the_claude_session_instead_of_a_fresh_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -423,6 +425,7 @@ func TestCompaction(t *testing.T) {
 }
 
 func TestBillableBudget(t *testing.T) {
+	parallel(t)
 	t.Run("AW-38_cached_input_alone_does_not_spend_the_token_budget", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -437,6 +440,7 @@ func TestBillableBudget(t *testing.T) {
 
 // see SCENARIOS SP-43
 func TestHandoverLaunchRead(t *testing.T) {
+	parallel(t)
 	t.Run("SP-43_an_unreadable_runs_read_delays_the_launch_and_fails_nothing", func(t *testing.T) {
 		parallel(t)
 		h := newHarness(t, wallConfig())

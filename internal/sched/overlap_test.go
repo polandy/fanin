@@ -128,6 +128,7 @@ func scoped(task model.Task, paths ...string) model.Task {
 }
 
 func TestOverlapRanking(t *testing.T) {
+	parallel(t)
 	t.Run("CH-25_an_overlapping_task_starts_after_a_disjoint_one", func(t *testing.T) {
 		h := overlapSetup(t, &fakeChanges{files: []string{changedFile}})
 		h.addTogether(scoped(ownerTask("b1"), "internal/sched/"), scoped(ownerTask("b2"), "docs/"))
@@ -185,6 +186,7 @@ func applyPosted(t *testing.T, s *Scheduler) {
 }
 
 func TestOverlapOffLoop(t *testing.T) {
+	parallel(t)
 	p := config.Project{Name: projAlpha}
 	open := []model.OpenPR{{Task: "a1", PR: 7, Class: model.ClassActive}}
 	ready := []model.Task{scoped(ownerTask("b1"), "internal/sched/")}

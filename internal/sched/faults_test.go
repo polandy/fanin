@@ -112,6 +112,7 @@ func (h *harness) logged(line string) func() bool {
 const stepFailed = "step failed"
 
 func TestStoreFaults(t *testing.T) {
+	parallel(t)
 	t.Run("WD-3_unwritable_timeout_never_ends_the_run_and_is_retried", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1

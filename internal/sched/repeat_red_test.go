@@ -31,6 +31,7 @@ func (r *mergeRig) repeatRun() (run1, run2 model.Run) {
 
 // see SCENARIOS GH-32
 func TestPRRepeatRed(t *testing.T) {
+	parallel(t)
 	t.Run("GH-32_the_same_head_with_the_same_red_check_twice_opens_a_ci_hold_and_starts_no_third_run", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), buildRedPR("h1"))
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}

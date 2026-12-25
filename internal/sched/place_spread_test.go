@@ -79,6 +79,7 @@ func bothUp() map[string]model.HostState {
 // TestLD12TwoTasksOfOneProjectRunOnTwoHosts covers SCENARIOS LD-12: the new tasks of a project with several hosts
 // are spread over them, and each run lives on the host its task got.
 func TestLD12TwoTasksOfOneProjectRunOnTwoHosts(t *testing.T) {
+	parallel(t)
 	t.Run("LD-12_two_tasks_start_on_two_hosts_and_the_third_on_the_first_again", func(t *testing.T) {
 		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
 		h.start()
@@ -154,6 +155,7 @@ func TestLD12TwoTasksOfOneProjectRunOnTwoHosts(t *testing.T) {
 
 // TestLD12OneHostDownNeverStopsTheProject covers SCENARIOS LD-12.
 func TestLD12OneHostDownNeverStopsTheProject(t *testing.T) {
+	parallel(t)
 	for name, states := range map[string]map[string]model.HostState{
 		"is_down":    {hostFar: model.HostUnreachable, hostNext: model.HostUp},
 		"not_probed": {hostNext: model.HostUp},
@@ -176,6 +178,7 @@ func TestLD12OneHostDownNeverStopsTheProject(t *testing.T) {
 
 // TestLD17NoHostUpHoldsTheProject covers SCENARIOS LD-17: only when none of its hosts is up does a project wait.
 func TestLD17NoHostUpHoldsTheProject(t *testing.T) {
+	parallel(t)
 	t.Run("LD-17_the_task_waits_with_a_reason_per_host_and_starts_once_one_is_up", func(t *testing.T) {
 		h := spreadHarness(t, []string{hostFar, hostNext},
 			map[string]model.HostState{hostFar: model.HostUnreachable, hostNext: model.HostTunnelDown})
@@ -323,6 +326,7 @@ func TestLD13TheSpreadWeighsTheWorkersByTheCores(t *testing.T) {
 
 // TestLD13TheAnswerNamesEveryHost covers SCENARIOS LD-13: what the spread answers and why it left a host out.
 func TestLD13TheAnswerNamesEveryHost(t *testing.T) {
+	parallel(t)
 	free := model.Task{ID: "n1", Project: projAlpha, Title: "new"}
 	t.Run("LD-13_a_host_with_more_workers_is_not_the_best", func(t *testing.T) {
 		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
@@ -507,6 +511,7 @@ func TestLD13AQuotaFallbackToOpencodeStaysOnTheControlHost(t *testing.T) {
 
 // TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp covers SCENARIOS LD-12 and LD-17.
 func TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name   string
 		states map[string]model.HostState

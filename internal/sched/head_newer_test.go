@@ -71,6 +71,7 @@ func (r *mergeRig) pushDuring(hold *stepHold, head forge.PR) {
 
 // see SCENARIOS GH-104
 func TestNewerHeadDuringStep(t *testing.T) {
+	parallel(t)
 	// setup holds the scope step of head2, whose files are inside the scope; files are those of any other head.
 	setup := func(t *testing.T, remote string, files []string) (*mergeRig, *fakeScopes, *stepHold) {
 		hold := newStepHold()

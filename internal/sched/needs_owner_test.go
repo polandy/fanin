@@ -56,6 +56,7 @@ func answer(t *testing.T, svc *owner.Service, id model.TaskID, q model.OwnerQues
 }
 
 func TestNeedsOwnerAsks(t *testing.T) {
+	parallel(t)
 	cases := []struct {
 		name string
 		run  func(r *mergeRig) model.Run
@@ -133,6 +134,7 @@ func TestNeedsOwnerAsks(t *testing.T) {
 }
 
 func TestNeedsOwnerAnswers(t *testing.T) {
+	parallel(t)
 	t.Run("OA-17_retry_gate_gates_the_PR_again_and_merges", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), forge.PR{}, greenPR())
 		r.f.errs = []error{forge.ErrAuth}
@@ -193,6 +195,7 @@ func TestNeedsOwnerAnswers(t *testing.T) {
 }
 
 func TestNeedsOwnerStale(t *testing.T) {
+	parallel(t)
 	t.Run("OA-18_a_task_that_ended_done_closes_its_question_with_an_event", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -216,6 +219,7 @@ func TestNeedsOwnerStale(t *testing.T) {
 }
 
 func TestNeedsOwnerFaults(t *testing.T) {
+	parallel(t)
 	t.Run("OA-16_an_unwritable_question_leaves_the_task_running_and_is_retried", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()

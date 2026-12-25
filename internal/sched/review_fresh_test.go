@@ -74,6 +74,7 @@ func (r *mergeRig) requested(id model.TaskID) []string {
 
 // see SCENARIOS OC-63
 func TestFreshReviewOnFactFlip(t *testing.T) {
+	parallel(t)
 	t.Run("OC-63_a_failed_fact_that_passes_on_the_same_head_reviews_again_without_a_nudge", func(t *testing.T) {
 		r, rv := freshRig(t, 2, factBroken, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
 		rv.setFactsNow("h1", factOK)
@@ -147,6 +148,7 @@ func TestFreshReviewOnFactFlip(t *testing.T) {
 
 // see SCENARIOS OC-67
 func TestFreshReviewStillNotReady(t *testing.T) {
+	parallel(t)
 	t.Run("OC-67_a_fresh_review_that_is_still_not_ready_pauses_once_with_its_findings", func(t *testing.T) {
 		r, rv := freshRig(t, 0, factBroken, []model.Blocker{openBlocker("B1", model.BlockerMustFix)},
 			[]model.Blocker{openBlocker("N1", model.BlockerMustFix)})
@@ -173,6 +175,7 @@ func TestFreshReviewStillNotReady(t *testing.T) {
 
 // see SCENARIOS OC-64
 func TestFreshReviewOnResume(t *testing.T) {
+	parallel(t)
 	t.Run("OC-64_a_resume_on_an_unchanged_head_reviews_it_again_before_a_worker_starts", func(t *testing.T) {
 		r, rv := freshRig(t, 0, nil)
 		r.start()
@@ -250,6 +253,7 @@ func TestFreshReviewOnResume(t *testing.T) {
 
 // see SCENARIOS OC-65
 func TestFreshReviewAfterRestart(t *testing.T) {
+	parallel(t)
 	t.Run("OC-65_a_paused_task_whose_failed_fact_now_passes_is_reviewed_again_after_a_restart", func(t *testing.T) {
 		r, rv := freshRig(t, 0, factBroken, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
 		rv.setFactsNow("h1", factBroken)
@@ -312,6 +316,7 @@ func TestFreshReviewAfterRestart(t *testing.T) {
 
 // see SCENARIOS OC-66
 func TestNudgeEvidenceOfCurrentHead(t *testing.T) {
+	parallel(t)
 	old := model.Blocker{ID: "B1", Class: model.BlockerMustFix, Summary: "no test", Evidence: "old.go:9 on h1",
 		Acceptance: "a test", Status: model.BlockerOpen}
 	t.Run("OC-66_a_blocker_whose_evidence_is_of_an_older_head_is_listed_without_it", func(t *testing.T) {

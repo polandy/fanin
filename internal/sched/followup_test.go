@@ -40,6 +40,7 @@ func (h *harness) addFollowUp() model.TaskID {
 // TestFollowUpTask covers SCENARIOS OC-45 and OC-46: a review follow-up runs on its own prompt, and a nothing
 // that names another subject is flagged.
 func TestFollowUpTask(t *testing.T) {
+	parallel(t)
 	t.Run("OC-45_a_follow_up_runs_its_own_prompt_without_a_todo_pick", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.pk.res = pick.Result{Task: pickedTodo}

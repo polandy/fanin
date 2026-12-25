@@ -106,6 +106,7 @@ func startedOn(heads ...string) []string {
 
 // see SCENARIOS GH-100
 func TestReportWithUnpushedCommits(t *testing.T) {
+	parallel(t)
 	t.Run("GH-100_the_unpushed_commits_are_pushed_before_the_head_is_read_and_the_gate_reads_the_pushed_head", func(t *testing.T) {
 		r, bw := unpushedRig(t, reviewRedPR())
 		bw.tip = headSecond
@@ -290,6 +291,7 @@ func TestReportWithUnpushedCommits(t *testing.T) {
 
 // see SCENARIOS GH-100
 func TestRefusedPushOfAReport(t *testing.T) {
+	parallel(t)
 	refused := refusedPush(pushRefused)
 	gatedOnceOnTheNewHead := func(t *testing.T, r *mergeRig) {
 		t.Helper()

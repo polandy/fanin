@@ -146,6 +146,20 @@ go test ./internal/sched -run 'TestCrashOrder$/RP-12_seed_N$/crash_at_K$' -sched
 as `seed/mode/index` with a reason, under the same rule as `knownFailing`. `TestCrashMerge` crashes one merge at
 each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only; fanind never sets it (SQ-16).
 
+## Scheduler test harness: waits and speed
+
+The harness of `internal/sched` (`harness_test.go`) never spins (SCENARIOS WD-8). A driver that waits for the
+scheduler's background work blocks until the loop waits again or the background count drops: the scheduler calls
+`backgroundEnded`, a hook only tests set, after each drop. A call that a fake holds changes neither, so a test waits
+for that call on the fake's own channel (`await`). A test of the package fails when one of its files yields in a loop.
+
+The progress check runs at every loop wait. It keeps the rows it read until the store's `WriteCount` moves, and judges
+them anew each time; a test that writes past the store calls `touched`, as `exec` does. `exec` runs its raw statements
+on one connection per harness.
+
+A top-level test whose subtests build harnesses starts with `parallel(t)`. Without it only its own subtests overlap,
+and the package runs such tests one after the other with cores idle.
+
 ## Behaviour (later tasks)
 
 - **Mirror** (QL-4, QL-11): the push hook and the gate run `mirror`; a red or unreadable run denies the push or

@@ -26,6 +26,7 @@ func diagnosisRig(t *testing.T, upgrade string) *mergeRig {
 }
 
 func TestDiagnosisRun(t *testing.T) {
+	parallel(t)
 	t.Run("AW-39_the_third_red_starts_one_diagnosis_run_on_the_upgrade_model", func(t *testing.T) {
 		r := diagnosisRig(t, modelOpus)
 		run := r.startPR("a1", "")

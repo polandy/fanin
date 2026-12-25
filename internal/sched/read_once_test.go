@@ -39,6 +39,7 @@ func livenessQueries(t *testing.T, n int) int64 {
 
 // see SCENARIOS SQ-36
 func TestLivenessReadsProjectOnce(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-36_a_liveness_read_runs_the_same_queries_whatever_the_task_count", func(t *testing.T) {
 		few, many := livenessQueries(t, 2), livenessQueries(t, 12)
 		if few != many {
@@ -167,6 +168,7 @@ func (r *readRig) tick(ctx context.Context) {
 
 // see SCENARIOS SQ-52
 func TestStepReadsTasksOnce(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct{ projects, tasks int }{{2, 10}, {6, 10}, {2, 500}} {
 		t.Run(fmt.Sprintf("SQ-52_a_step_reads_%d_projects_of_%d_tasks_once", tc.projects, tc.tasks), func(t *testing.T) {
 			r := newReadRig(t, tc.projects, tc.tasks)
@@ -228,6 +230,7 @@ func TestStepReadsTasksOnce(t *testing.T) {
 
 // see SCENARIOS SQ-52
 func TestStepReadsAreFresh(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-52_a_task_created_between_two_phases_is_in_the_next_view", func(t *testing.T) {
 		r := newReadRig(t, 2, 10)
 		r.onLoop(func(ctx context.Context) {
@@ -296,6 +299,7 @@ func TestStepReadsAreFresh(t *testing.T) {
 
 // see SCENARIOS SQ-52
 func TestUnreadableStepReadKeepsNothing(t *testing.T) {
+	parallel(t)
 	for name, part := range map[string]string{"task_rows": readTasks, "run_rows": readRuns, "ended_slots": readEnded, "start_now": readStarts} {
 		t.Run("SQ-52_unreadable_"+name+"_fail_the_step_and_the_retry_reads_again", func(t *testing.T) {
 			r := newReadRig(t, 1, 10)
