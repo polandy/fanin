@@ -557,6 +557,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   non-test Go file imports it at that commit or at the PR head, so the order is `test first`. Imported by no test, or
   by production code (also only in a later commit), it stays source. When the import graph cannot be read (a failing git
   query, no `go.mod` above the package) the strict path verdict stands and fanind logs it.
+  `scripts/check-test-first.sh` follows the same rule (cases in `scripts/test-checks.sh`).
 - Source: owner task fanin-1231 (a commit of tests and a test helper package counted as source and the task asked the
   owner). Test: `internal/review/testhelper_test.go`, `internal/review/testhelper_integration_test.go`. Mark: CHANGES
   (new).
