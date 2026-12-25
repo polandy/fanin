@@ -34,8 +34,9 @@ relayed as the worker's own question (PM-9). Every other prompt:
    word>`, the word redacted with `forge.Redact`, never the full command) and denies the prompt. In the same
    transaction the task goes from `needs_owner` back to `running`, as after an owner answer, unless another question
    of the task is still open. An owner answer before the deadline wins; once the deadline's timer has fired the
-   question is closed, so a later answer is refused. The deadline never allows. The reason names the rule, says nobody is asked further and names the form to use instead: for a Bash
-   `rm`, `mv`, `rmdir` or `unlink` the move forms below; for a Bash command that writes a file (a `>`, `tee`,
+   question is closed, so a later answer is refused. The deadline never allows. The reason names the rule, says
+   nobody is asked further and names the form to use instead: for a Bash `rm`, `mv`, `rmdir` or `unlink` the move
+   forms below; for a Bash command that writes a file (a `>`, `tee`,
    `touch`, `truncate`, `cp`, `install`, `dd`, `sed -i`, `perl -i`) the Write or Edit tool; otherwise "go on without
    it and note it in the PR". A Write or Edit prompt that reaches fanind is outside what Claude allows, so it gets
    the last one.
