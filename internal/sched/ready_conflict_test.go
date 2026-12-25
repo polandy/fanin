@@ -53,7 +53,7 @@ func waitingRig(t *testing.T, edit func(*mergeRig), others ...model.TaskID) (*me
 func (r *mergeRig) mergesOther(id model.TaskID) {
 	r.t.Helper()
 	other := headed(greenPR(), "other1")
-	other.Number, other.HeadBranch = mergesPR, "feat/other"
+	other.Number, other.HeadBranch = mergesPR, pushOther
 	r.f.answerFor(other)
 	r.report(r.run(RunID(id, 1)), model.Result{Kind: model.ResultDonePR, PR: mergesPR})
 	r.until(r.taskIn(id, model.TaskDone))
