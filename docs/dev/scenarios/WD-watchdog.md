@@ -287,11 +287,13 @@ These scenarios cover how a hung loop is detected and killed.
   owed and the next timer pass arms it. A queued task whose first open `after` task is live (queued, running,
   gating, post_merge, needs_owner, paused) waits as planned and has no budget: a chain of 3 behind a running task
   asks nothing past the budget, a chain whose head is stuck asks exactly once, for the head, and a waiter behind a
-  canceled, failed, backlog or unknown task is the head, its budget counted from that task's state change. A
+  canceled, failed, backlog or unknown task is the head, its budget counted from that task's state change. Which wait
+  is live, and what the question names, is WD-38. A
   `queued_blocked` question is asked once per queued stay: a new wait kind neither re-asks an acknowledged one nor
   closes an open one; `task_released`, `task_edited` or a new state start a new stay (fanin-1008).
 - Source: owner task fanin-657. Test: `internal/sched/state_budget_test.go`,
-  `internal/sched/state_budget_chain_test.go`, `internal/config/config_test.go`.
+  `internal/sched/state_budget_chain_test.go`,
+  `internal/config/config_test.go`.
   Mark: NEW.
 
 **WD-29**
@@ -410,3 +412,25 @@ These scenarios cover how a hung loop is detected and killed.
   that runs out appends no `budget_exceeded` and asks nothing: its timer is armed again for one more budget. Once the
   agent has stopped or its status cannot be read, both come as WD-28 and WD-30 say.
 - Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`. Mark: NEW.
+
+**WD-38**
+- Given: the state budgets of WD-28 and a queued task whose recorded wait is `predecessor`, `active_pr` or
+  `parked_ceiling`.
+- Then: the `queued_blocked` budget runs only when nothing the task waits on moves. An `after` task stands for the end
+  of its `superseded_by` chain: a failed one with a running replacement asks nothing, and `task_superseded` arms the
+  waiter again, also one of another project. An `active_pr` wait has no budget while one PR that blocks this waiter
+  (its lane, overlapping paths, the slots or the PR limit) is live: not parked, and queued, running or gating, also
+  beside a paused one. Without a live blocker the clock runs; the question names the first stuck blocker, never a PR
+  the waiter does not wait on. Without any blocker, the clock counts from when
+  another task of the project last ended, merged or parked, or a hold was set, in every `serial_parallel` mode and
+  under the active limit, also when the parked holder has no PR; a started task (one with a run) that is queued again
+  or put back to backlog counts too, one that never ran does not; once every `after` task is done, from when the last of those ended. So a waiter silent for
+  over a day is not asked about at the moment its blocker leaves or parks, and is asked a full budget later if it
+  still waits. A holder's state change, `hold_set` and `hold_lifted` arm the waiter again.
+  `parked_ceiling` always runs the clock. The question ends the text with `It waits on <id>, which is <state>.`
+  (`unknown` for a task the store does not know). A chain where nothing moves asks exactly once, for its head. A
+  reopened store keeps the deadline. A cycle of `superseded_by` links, or an unreadable chain, is an error of the
+  pass and asks nothing; the arm is owed to the next pass, and a cycle keeps no other budget or timer from firing.
+- Source: owner task fanin-1186 (a waiter was asked about after 24h although its failed predecessor had been
+  replaced by a running task). Test: `internal/sched/state_budget_chain_test.go`,
+  `internal/sched/state_budget_test.go`. Mark: NEW.
