@@ -419,10 +419,9 @@ func TestScopeHintFloor(t *testing.T) {
 		r.noMerge()
 	})
 	t.Run("SC-64_a_loosened_guard_path_is_held", func(t *testing.T) {
-		const lintFile = ".golangci.yml"
-		r, sc := hintRig(t, hintConfig(), []string{lintFile})
-		r.f.patches = []forge.FilePatch{{Path: lintFile, Patch: "@@ -1 +0,0 @@\n-    - errcheck\n"}}
-		r.gates.(*fakeGates).guard = []string{lintFile}
+		r, sc := hintRig(t, hintConfig(), []string{sharedBaseline})
+		r.f.patches = []forge.FilePatch{looseBaseline}
+		r.gates.(*fakeGates).guard = []string{sharedBaseline}
 		r.start()
 		r.report(r.startScoped("a1", widenBase), donePR)
 		r.until(func() bool { return len(r.gatedQuestions()) == 1 })

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
@@ -30,6 +32,23 @@ func TestAskScopeHint(t *testing.T) {
 		}
 		if qs, err := e.st.TaskQuestions(ctx, taskID); err != nil || len(qs) != 0 {
 			t.Errorf("questions = %+v, %v; want none", qs, err)
+		}
+	})
+	t.Run("SC-65_a_question_on_a_protected_file_is_asked_with_that_file_alone", func(t *testing.T) {
+		e := hinted(t)
+		id, ch := e.askAsync(t, scopeQuestion(widenFile, "Makefile"))
+		q, err := e.st.Question(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := cmp.Diff([]string{"Makefile"}, q.WidenPaths); d != "" || q.Kind != model.QuestionScope {
+			t.Errorf("question of kind %s, widen_paths (-want +got):\n%s", q.Kind, d)
+		}
+		if _, err := e.owner.Answer(ctx, taskID, "1", owner.Ref{QuestionID: id}); err != nil {
+			t.Fatal(err)
+		}
+		if r := <-ch; r.err != nil || !r.a.Owner {
+			t.Errorf("Ask = %+v, %v; want the owner's answer", r.a, r.err)
 		}
 	})
 	t.Run("SC-59_an_owner_only_question_is_still_asked_without_the_paths", func(t *testing.T) {

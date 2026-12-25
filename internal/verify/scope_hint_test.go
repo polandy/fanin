@@ -66,6 +66,16 @@ func TestVerifyScopeHint(t *testing.T) {
 			t.Errorf("Run = %+v, want an error", got)
 		}
 	})
+	t.Run("SC-65_a_protected_file_outside_still_fails_and_only_it_is_named", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: hintDiff + "Makefile\x00"})
+		r.Expect(scopePatch("docs/y.md", "Makefile"), testutil.Reply{})
+		got, err := hinted(t, r, scopedRuns("internal/a/"), lint).Run(t.Context(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail || got.Step != StepScope ||
+			!strings.Contains(got.Log, "Makefile") || strings.Contains(got.Log, "docs/y.md") {
+			t.Errorf("Run = %+v, %v, want fail at step %s on the Makefile alone", got, err, StepScope)
+		}
+	})
 	t.Run("SC-61_a_learn_task_still_fails", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		outside(r)
