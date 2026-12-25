@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"maps"
 	goruntime "runtime"
 	"slices"
 	"strconv"
@@ -55,6 +54,9 @@ type hostLoads struct {
 	asked *askedStart
 	// pending are the would-hold events the loop has not written yet, oldest first.
 	pending []model.Event
+	// idleD are the reads of the idle watch and idle its state by host; only the loop moves it.
+	idleD idleDeps
+	idle  map[string]*idleEntry
 }
 
 // hostEntry is one host.
@@ -337,11 +339,16 @@ func (k *hostLoads) Metrics() []metrics.HostLoad {
 	cfg, now := k.d.Config.Current(), k.d.Clock.Now()
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	idle := k.idlePlaces()
 	out := make([]metrics.HostLoad, 0, len(k.hosts))
-	for _, host := range slices.Sorted(maps.Keys(k.hosts)) {
-		e := k.hosts[host]
-		m := metrics.HostLoad{Host: host, WouldHold: e.wouldHold,
-			Full: k.judged(cfg, host, e).Judge(now).State == model.HostLoadFull}
+	for _, host := range k.metricHosts() {
+		m := metrics.HostLoad{Host: host, IdlePlaces: idle[host]}
+		e, ok := k.hosts[host]
+		if !ok {
+			out = append(out, m)
+			continue
+		}
+		m.WouldHold, m.Full = e.wouldHold, k.judged(cfg, host, e).Judge(now).State == model.HostLoadFull
 		if e.last != nil && !e.noLoad && now.Sub(e.lastAt) <= hostload.StaleAfter {
 			m.MemoryAvailable = e.last.MemoryAvailable
 			if e.last.Load1 != nil && e.last.Cores != nil && *e.last.Cores > 0 {

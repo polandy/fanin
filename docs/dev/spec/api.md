@@ -258,6 +258,23 @@ it admits, or asks for another host, leaves the list. A host with state `room` l
   never divides by a `capacity` of 0.
 - A host the fleet does not list is not shown, even when a project names it.
 
+### Host idle
+
+`host.idle` (`wire.HostIdle`) is set while the host has had free places for 15 minutes with queued work waiting that
+may run there ([placement](placement.md#the-idle-watch), LD-22), in every mode of `placement.load`; it is absent
+otherwise. `api.Config.HostIdle` asks the keeper for each host by name, beside `HostLoads`, because the load block is
+absent while `placement.load` is `off` and the idle block is not. A client prints `sentence` and judges nothing.
+
+| Field | Meaning |
+|---|---|
+| `since` | when the free places and the waiting work began |
+| `free` | `max_workers` less the runs on the host that hold a slot |
+| `waiting` | the queued tasks of the `loop: fanin` projects that list the host and may run there |
+| `kind` | the wait kind of the cause that holds the most of them back; `ready` when nothing holds them |
+| `task` | the root task of that wait; absent without one |
+| `project` | the project of the root when it is another one, else that of the cause's first waiting task |
+| `sentence` | the state in one sentence, e.g. `Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running.` |
+
 ## Task read
 
 `GET /api/v1/tasks/{id}` answers `wire.TaskDetail` for one task in any state, so a link to a done task keeps working
