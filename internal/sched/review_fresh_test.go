@@ -111,6 +111,24 @@ func TestFreshReviewOnFactFlip(t *testing.T) {
 		}
 	})
 
+	t.Run("OC-63_the_facts_of_one_review_are_rechecked_once", func(t *testing.T) {
+		r, rv := freshRig(t, 0, factBroken, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+		rv.setFactsNow("h1", factBroken)
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		rv.setFactsNow("h1", factOK)
+		r.onLoop(func(ctx context.Context) {
+			handled, err := r.s.freshReviewTurn(ctx, r.alpha(), run, prNumber, "h1", PausedDetail)
+			if err != nil || handled {
+				t.Errorf("OC-63: freshReviewTurn = %v, %v, want the nudge to go on", handled, err)
+			}
+		})
+		if got := rv.factReads(); got != 1 {
+			t.Errorf("OC-63: fact reads = %d, want the one recheck of this review", got)
+		}
+	})
+
 	t.Run("OC-63_an_unreadable_fact_is_no_verdict_and_nudges", func(t *testing.T) {
 		r, rv := freshRig(t, 0, factBroken, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
 		rv.setFactsErr(errReview)
