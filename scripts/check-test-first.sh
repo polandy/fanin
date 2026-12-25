@@ -5,6 +5,9 @@
 # Exempt: release branches, chore(deps) commits, and a `Test-First: none (<reason>)` trailer.
 set -uo pipefail
 
+# git grep pathspecs are relative to the current directory.
+cd "$(git rev-parse --show-toplevel)" || exit 2
+
 base=${TEST_FIRST_BASE:-origin/main}
 branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
 [ "$branch" = HEAD ] && branch=${GITHUB_HEAD_REF:-HEAD}
