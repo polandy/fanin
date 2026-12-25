@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/runtmp"
+	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/storetest"
 )
 
@@ -152,6 +154,35 @@ func (f fileForge) File(_ context.Context, repo, ref, path string) ([]byte, erro
 		return nil, forge.ErrNotFound
 	}
 	return []byte(body), nil
+}
+
+// see SCENARIOS PM-13
+func TestReleaseFilesAreGuarded(t *testing.T) {
+	guarded, err := guardedGlobs(t.Context(), permProject(t), owners("", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	pl := allowrule.Places{Cwd: root + "/wt", Worktree: root + "/wt", Scratch: root + "/run", Guarded: guarded}
+	for _, d := range []string{pl.Worktree + "/sub", pl.Scratch} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !allowrule.Moves(t.Context(), "Bash", "rm sub/notes.md", pl, allowrule.LocalResolve) {
+		t.Fatal("rm sub/notes.md refused; the rig allows no plain rm")
+	}
+	for _, g := range sched.ReleaseFiles {
+		name := strings.ReplaceAll(strings.TrimPrefix(g, "**/"), "*", ".md")
+		for _, cmd := range []string{"rm " + name, "rm -f sub/" + name, "rm -rf sub/" + name,
+			"mv " + pl.Scratch + "/x " + name, "mv -f sub/" + name + " " + pl.Scratch + "/x"} {
+			t.Run("PM-13_"+cmd, func(t *testing.T) {
+				if allowrule.Moves(t.Context(), "Bash", cmd, pl, allowrule.LocalResolve) {
+					t.Errorf("%q allowed, want it refused for %s", cmd, g)
+				}
+			})
+		}
+	}
 }
 
 // see SCENARIOS PM-13
