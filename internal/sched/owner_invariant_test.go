@@ -122,6 +122,8 @@ func TestNeedsOwnerAlwaysAsked(t *testing.T) {
 		r.quiet() // a loop turn before the pass sees a1 unasked on purpose
 		r.advance(ReconcileEvery)
 		r.askedAgain(old)
+		r.quiet()
+		r.onLoop(func(context.Context) {}) // a fully checked turn after the pass
 		if r.unchecked.Load() {
 			t.Fatal("progress check still off after the pass, want it on from the pass's turn")
 		}
