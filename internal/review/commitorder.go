@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -219,14 +218,16 @@ func (r *Reviewer) orderCommits(ctx context.Context, req Request, base, head str
 type BrokenOrder struct {
 	Commit string
 	Files  []string
+	// Note says why the commit's Test-First trailer does not exempt it, empty without a trailer.
+	Note string
 }
 
 // FileList is the files of the commit on one line, cut like the prompt's list.
 func (b BrokenOrder) FileList() string { return fileList(b.Files) }
 
-// PushOrder computes the test-first order of req.Head above base in req.Dir as a review of that head would, less the
-// exemptions of withoutExempt, before any PR exists (SCENARIOS GD-13); nil is an order that is not broken or a change of skipPaths only, which gets no
-// review.
+// PushOrder computes the test-first order of req.Head above base in req.Dir before any PR exists (SCENARIOS GD-13) as
+// a review of that head would, but exempts single commits only: those withoutProved proves a pure move (GD-16). nil is
+// an order that is not broken or a change of skipPaths only, which gets no review.
 func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base string, skipPaths []string) (*BrokenOrder,
 	error) {
 	if err := validateSkip(req.Project, skipPaths); err != nil {
@@ -234,13 +235,6 @@ func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base str
 	}
 	r := &Reviewer{runner: runner}
 	commits, err := r.orderCommits(ctx, req, base, req.Head)
-	if err != nil {
-		return nil, err
-	}
-	if verdict, _ := orderVerdict(commits); verdict != orderBroken {
-		return nil, nil
-	}
-	commits, err = r.withoutExempt(ctx, req, base, commits)
 	if err != nil {
 		return nil, err
 	}
@@ -256,59 +250,15 @@ func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base str
 			return nil, nil
 		}
 	}
-	c := commits[firstOf(commits, kindSource)]
-	return &BrokenOrder{Commit: short(c.sha), Files: c.files}, nil
-}
-
-// Exemptions of the push order (SCENARIOS GD-16), as in docs/dev/guidelines.md.
-const (
-	exemptDeps = "chore(deps)"
-	exemptCI   = "ci"
-	fieldSep   = "\x1f"
-)
-
-// testFirstNone matches the waiver line of a commit message, as scripts/check-test-first.sh does.
-var testFirstNone = regexp.MustCompile(`(?m)^Test-First: none \([^)]+\)[ \t\r]*$`)
-
-// withoutExempt drops the commits the guidelines exempt from test-first: dependency bumps and CI commits without Go
-// files; nil is the result for a branch with a `Test-First: none (<reason>)` line in a message, exempt as a whole.
-func (r *Reviewer) withoutExempt(ctx context.Context, req Request, base string, commits []commit) ([]commit, error) {
-	out, err := r.gitOut(ctx, req.Dir, "log", "--reverse", "--first-parent", "--no-merges",
-		"--format="+commitMark+"%H"+fieldSep+"%s"+fieldSep+"%b",
-		remote+"/"+base+".."+req.Head)
+	kept, note, err := r.withoutProved(ctx, req.Dir, base, req.Head, commits)
 	if err != nil {
-		return nil, fmt.Errorf("review: the commit messages of %s for the push order: %w", short(req.Head), err)
+		return nil, err
 	}
-	subjects := map[string]string{}
-	for _, chunk := range strings.Split(out, commitMark) {
-		f := strings.SplitN(chunk, fieldSep, 3)
-		if len(f) < 3 {
-			continue
-		}
-		if testFirstNone.MatchString(f[2]) {
-			return nil, nil
-		}
-		subjects[strings.TrimSpace(f[0])] = f[1]
+	if verdict, _ := orderVerdict(kept); verdict != orderBroken {
+		return nil, nil
 	}
-	var kept []commit
-	for _, c := range commits {
-		s := subjects[c.sha]
-		if strings.HasPrefix(s, exemptDeps) || (isCISubject(s) && !hasGo(c.files)) {
-			continue
-		}
-		kept = append(kept, c)
-	}
-	return kept, nil
-}
-
-// isCISubject reports whether a commit subject has the type ci.
-func isCISubject(s string) bool {
-	return s == exemptCI || strings.HasPrefix(s, exemptCI+":") || strings.HasPrefix(s, exemptCI+"(")
-}
-
-// hasGo reports whether one of files is a Go file.
-func hasGo(files []string) bool {
-	return slices.ContainsFunc(files, func(f string) bool { return strings.HasSuffix(f, ".go") })
+	c := kept[firstOf(kept, kindSource)]
+	return &BrokenOrder{Commit: short(c.sha), Files: c.files, Note: note}, nil
 }
 
 // fileList joins files, at most maxCommitFiles of them, and counts the rest.

@@ -121,9 +121,12 @@
 - Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
 
 **GD-16**
-- Given: as GD-13, but the branch holds a commit with a `Test-First: none (<reason>)` trailer, or its only source
-  changes are `chore(deps)` commits or `ci` commits without Go files.
-- Then: the push is not denied for the order. A `Test-First: none` trailer without a reason, a `ci` commit that changes
-  Go files, or other source without a test before it is still denied, and the denial names the trailer and the
-  exemptions as the way out.
-- Source: owner task fanin-1610. Test: `internal/review/pushorder_test.go`, `internal/guard/guard_test.go`. Mark: CHANGES (new).
+- Given: as GD-13, but the first commit that changes source carries the line `Test-First: none (pure move)` in column 0
+  of its own message, and the proof of OC-74 holds for the diff of that commit against its parent.
+- Then: that commit alone is left out of the order, and the order is judged again on the rest. The push is denied, with
+  the reason the trailer does not count, for any other reason (`pure refactor`, `config only`), a trailer in another
+  commit, a proof that fails, a file that does not parse and a diff that lacks a source file of the commit; also for an
+  unproved source commit beside a proved one, and for `chore(deps)` and `ci` commits, which have no exemption. Messages,
+  a diff or a file that cannot be read deny the push with the cause (fail closed).
+- Source: owner task fanin-1610. Test: `internal/review/pushorder_exempt_test.go`,
+  `internal/review/pushorder_integration_test.go`, `internal/guard/guard_test.go`. Mark: CHANGES (new).

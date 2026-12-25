@@ -223,7 +223,7 @@ limit, and answers once
   which keep their own checks) computes the test-first order of the worktree's commits above `origin/<base>` with
   the review's own function (`review.TestFirst`, SCENARIOS VF-63, [review](review.md)), also for a project without
   steps and on a remote host. fanind wires it as `verify.Deps.TestFirst`, which is optional: nil leaves the check out,
-  and the push paths' verifier has none, so they hold up exactly what GD-13 to GD-15 say. The check states no order
+  and the push paths' verifier has none, so they hold up exactly what GD-13 to GD-16 say. The check states no order
   where the review states none: a project that is not on a GitHub forge, and a change of `review_skip_paths` only
   (GD-14). A broken order is `fail` at step `test-first`, `detail` the fact's reason, `log` that reason and the
   advice to reorder the commits (the failing test is its own commit before the source change), and no step runs.

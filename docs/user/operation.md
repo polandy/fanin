@@ -1532,10 +1532,11 @@ that cannot be read is an error. The push hook's own check below is unchanged.
 In a project on a GitHub forge the hook also checks the test-first order of the whole branch before a `git push` of
 the task branch. It denies the push when the first commit that changes source has no test-only commit before it, also
 when that commit was pushed earlier; the denial names the commit and its files. The worker puts the failing tests in a
-commit of their own before it and pushes the rewritten branch with `git push --force-with-lease origin <branch>`. A
-pure refactor that no test can precede puts a line `Test-First: none (<reason>)` in a commit message and is let
-through as a whole; `chore(deps)` commits and `ci` commits that change no Go file are left out of the order. The denial
-names these ways out. An
+commit of their own before it and pushes the rewritten branch with `git push --force-with-lease origin <branch>`. The
+only exemption is a commit that is a pure move (whole Go declarations moved unchanged within one package): it carries the
+line `Test-First: none (pure move)` in its own message, and fanind proves it from the diff of that commit. The other
+commits of the branch still need their test first, `chore(deps)` and `ci` commits too, and the denial says why a
+`Test-First` line does not count. An
 order that cannot be computed (an unreadable history, an invalid `review_skip_paths` pattern, a forge missing from
 `forges.yaml`) denies the push too and names the cause: fix that and push again. Docs-only and tests-only branches,
 changes of `review_skip_paths` only, and pushes of other branches, tags or deletions are not held up. `fanin_push`

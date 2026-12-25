@@ -13,8 +13,8 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-// checkOrder denies a push of the task branch whose test-first order is broken after the exemptions, and one whose
-// order cannot be computed (SCENARIOS GD-13 to GD-16).
+// checkOrder denies a push of the task branch whose test-first order is broken without its proved pure moves, and one
+// whose order cannot be computed (SCENARIOS GD-13 to GD-16).
 func (s *Service) checkOrder(ctx context.Context, p config.Project, task model.Task, run model.RunID, tree string,
 	pushes []gitCall, log *slog.Logger) (faninmcp.HookAnswer, bool) {
 	refuse := func(err error) (faninmcp.HookAnswer, bool) {
@@ -47,12 +47,16 @@ func (s *Service) checkOrder(ctx context.Context, p config.Project, task model.T
 		}
 		if broken != nil {
 			log.WarnContext(ctx, "guard: push denied, test-first order broken", "commit", broken.Commit)
+			note := ""
+			if broken.Note != "" {
+				note = "\nIts Test-First trailer does not count: " + broken.Note
+			}
 			return denyAnswer(fmt.Sprintf("fanin: push denied, the test-first order is broken: commit %s changes source "+
-				"before any test-only commit; its files: %s\nFix: put the failing tests in a commit of their own before it. "+
-				"A pure refactor that no test can precede says so with a trailer line `Test-First: none (<reason>)` in "+
-				"a commit message; dependency bumps (`chore(deps)`) and `ci` commits without Go files are exempt. "+
-				"A rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the "+
-				"rewrite:\n%s", broken.Commit, broken.FileList(), leaseCommand(own))), true
+				"before any test-only commit; its files: %s%s\nFix: put the failing tests in a commit of their own before it; "+
+				"only a commit that is a pure move needs none, with the line `Test-First: none (pure move)` in its own "+
+				"message, which fanind proves from its diff; "+
+				"a rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the "+
+				"rewrite:\n%s", broken.Commit, broken.FileList(), note, leaseCommand(own))), true
 		}
 	}
 	return faninmcp.HookAnswer{}, false

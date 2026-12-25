@@ -40,19 +40,25 @@ counts, so a push that only adds commits to a broken, already pushed history is 
   commit (at most 30), and the fix:
 
       fanin: push denied, the test-first order is broken: commit <sha> changes source before any test-only commit; its files: <files>
-      Fix: put the failing tests in a commit of their own before it; a rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the rewrite:
+      Fix: put the failing tests in a commit of their own before it; only a commit that is a pure move needs none, with the line `Test-First: none (pure move)` in its own message, which fanind proves from its diff; a rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the rewrite:
       git push --force-with-lease origin <branch>
 
-- Exempt, as in `docs/dev/guidelines.md` and `scripts/check-test-first.sh` (GD-16): a commit with a
-  `Test-First: none (<reason>)` line in any message of the branch (the reason has no `)`, as in the script) exempts the whole branch (the reason is required); `chore(deps)` commits and
-  `ci` commits that change no Go file are left out of the order. A push stays denied when other source still has no
-  test before it. The denial names these ways out. An owner waiver is still no exemption here.
+- Exempt (GD-16): only a commit that is a proved pure move. When the order is broken, the first commit that changes
+  source is left out if its own message holds the line `Test-First: none (pure move)` in column 0 and the review's proof
+  (`provePureMove`, the closed list in [review](review.md), OC-74, OC-75) holds for the diff of that commit against its
+  parent (`git diff <sha>^ <sha>`). Then the order is judged again on the rest, so each commit is proved on its own and
+  no trailer exempts another commit or the branch. The review proves the whole PR diff instead, so the two can differ:
+  a proved move before the tests and their source passes here, and the review still states that order as `broken`.
+  - Refused: any other reason, a proof that fails, a file that does not parse, and a diff that lacks a source file of the
+    commit. The denial then adds `Its Test-First trailer does not count: <why>` below the files.
+  - `chore(deps)` and `ci` commits have no exemption here, although `scripts/check-test-first.sh` passes them, and
+    neither has an owner waiver.
 - No order needed: docs only, tests only, a merge from the base, and a branch without commits above its base (it
   changes nothing) pass. So does a branch whose changed files (`git diff --name-only -z origin/<base>...<head>`) all
   match `review_skip_paths`, since such a PR gets no review (OC-17).
-- An order that cannot be computed (unreadable branch, head, commits or changed files, a `review_skip_paths` pattern
-  that is no pattern, a forge that is not configured) denies the push with the cause (fail closed). An unreadable
-  import graph keeps the strict order, as in the review.
+- An order that cannot be computed (unreadable branch, head, commits, messages, changed files or files of a pure move,
+  a `review_skip_paths` pattern that is no pattern, a forge that is not configured) denies the push with the cause
+  (fail closed). An unreadable import graph keeps the strict order, as in the review.
 - Limits: the hook runs before the command, so a commit or rewrite chained with the push in one command is not seen,
   and `fanin_push` does not run this check; the review states the order for those heads. An owner waiver of the order
   is free text that only the review reads, so it does not lift this check.

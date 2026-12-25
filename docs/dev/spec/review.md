@@ -287,7 +287,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
   merge base. A trailer fanind cannot prove stays `broken` with `the trailer of <sha> says pure move, but <what
   failed>`. A docs-only PR needs no trailer: it is `not applicable`. `scripts/check-test-first.sh` accepts the same
   line, in column 0, without proving it, names a refused reason (or says a line is not of the form `Test-First: none
-  (<reason>)`) and still checks the order; the push guard (GD-13) does not read the trailer. An unreadable or empty history is
+  (<reason>)`) and still checks the order; the push guard proves each commit with a trailer
+  on its own ([guard](guard.md), GD-16). An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
   `model.FactTestFirst`, pass unless `broken`, so also for `exempt`), and `Reviewer.Facts` recomputes it on the PR's current head without a
   run (OC-63). The push guard checks the same order at a worker's push and refuses a broken one ([guard](guard.md),

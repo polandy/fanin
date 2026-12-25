@@ -30,18 +30,14 @@ type trailer struct {
 // exemption reads the Test-First trailers of the PR's own commits and proves the first accepted reason from the diff
 // against the merge base: the verdict and the note for the reason, orderBroken without a note when no commit has one.
 func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdict, note string, err error) {
-	out, err := r.gitOut(ctx, dir, "log", "--reverse", "--first-parent", "--no-merges", "--format="+commitMark+"%H%n%B",
-		remote+"/"+base+".."+head)
+	trailers, err := r.trailers(ctx, dir, base, head)
 	if err != nil {
-		return "", "", fmt.Errorf("review: the commit messages of %s for the Test-First trailer: %w", short(head), err)
+		return "", "", err
 	}
-	trailers := parseTrailers(out)
 	if len(trailers) == 0 {
 		return orderBroken, "", nil
 	}
-	i := slices.IndexFunc(trailers, func(t trailer) bool {
-		return t.formed && t.reason == reasonPureMove
-	})
+	i := slices.IndexFunc(trailers, trailer.pureMove)
 	if i < 0 {
 		return orderBroken, refused(trailers[0]), nil
 	}
@@ -53,20 +49,114 @@ func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdi
 	if err != nil {
 		return "", "", fmt.Errorf("review: the merge base of %s and %s/%s: %w", short(head), remote, base, err)
 	}
-	diff, err := r.gitOut(ctx, dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
-		"--unified=0", mb, head)
+	files, err := r.changes(ctx, dir, mb, head)
 	if err != nil {
-		return "", "", fmt.Errorf("review: the diff of %s against its merge base %s: %w", short(head), short(mb), err)
+		return "", "", err
 	}
-	failed, err := r.provePureMove(ctx, dir, mb, head, parseDiff(diff))
+	failed, err := r.provePureMove(ctx, dir, mb, head, files)
 	if err != nil {
 		return "", "", err
 	}
 	if failed != "" {
-		return orderBroken, fmt.Sprintf("the trailer of %s says %s, but %s", short(t.sha), t.reason, failed), nil
+		return orderBroken, unproved(t, failed), nil
 	}
 	return orderExempt, fmt.Sprintf("exempt by the %s %s (%s) trailer of %s, proved from the diff against the merge "+
 		"base %s", trailerKey, trailerNone, t.reason, short(t.sha), short(mb)), nil
+}
+
+// trailers reads the Test-First trailers of the first-parent non-merge commits of head above the base, oldest first.
+func (r *Reviewer) trailers(ctx context.Context, dir, base, head string) ([]trailer, error) {
+	out, err := r.gitOut(ctx, dir, "log", "--reverse", "--first-parent", "--no-merges", "--format="+commitMark+"%H%n%B",
+		remote+"/"+base+".."+head)
+	if err != nil {
+		return nil, fmt.Errorf("review: the commit messages of %s for the Test-First trailer: %w", short(head), err)
+	}
+	return parseTrailers(out), nil
+}
+
+// changes reads the diff between two revisions for provePureMove.
+func (r *Reviewer) changes(ctx context.Context, dir, from, to string) ([]fileChange, error) {
+	diff, err := r.gitOut(ctx, dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
+		"--unified=0", from, to)
+	if err != nil {
+		return nil, fmt.Errorf("review: the diff of %s against %s for the pure move: %w", short(to), short(from), err)
+	}
+	return parseDiff(diff), nil
+}
+
+// withoutProved drops from a broken order each first source commit that carries a pure move trailer of its own and
+// that provePureMove proves from the commit's diff against its parent (SCENARIOS GD-16). It stops at the first commit
+// it cannot drop; the note says why that commit's trailer does not count, empty without one.
+func (r *Reviewer) withoutProved(ctx context.Context, dir, base, head string, commits []commit) (kept []commit,
+	note string, err error) {
+	trailers, err := r.trailers(ctx, dir, base, head)
+	if err != nil {
+		return nil, "", err
+	}
+	kept = slices.Clone(commits)
+	for {
+		if verdict, _ := orderVerdict(kept); verdict != orderBroken {
+			return kept, "", nil
+		}
+		i := firstOf(kept, kindSource)
+		note, proved, err := r.proveCommit(ctx, dir, kept[i], trailers)
+		if err != nil {
+			return nil, "", err
+		}
+		if !proved {
+			return kept, note, nil
+		}
+		kept = slices.Delete(kept, i, i+1)
+	}
+}
+
+// proveCommit reports whether c is a proved pure move by its own trailer, and why its trailer does not count.
+func (r *Reviewer) proveCommit(ctx context.Context, dir string, c commit, trailers []trailer) (note string, proved bool,
+	err error) {
+	own := slices.DeleteFunc(slices.Clone(trailers), func(t trailer) bool { return t.sha != c.sha })
+	if len(own) == 0 {
+		return "", false, nil
+	}
+	i := slices.IndexFunc(own, trailer.pureMove)
+	if i < 0 {
+		return refused(own[0]), false, nil
+	}
+	parent := c.sha + "^"
+	files, err := r.changes(ctx, dir, parent, c.sha)
+	if err != nil {
+		return "", false, err
+	}
+	failed, err := r.provePureMove(ctx, dir, parent, c.sha, files)
+	if err != nil {
+		return "", false, err
+	}
+	if failed == "" {
+		failed = missingSource(c, files)
+	}
+	if failed != "" {
+		return unproved(own[i], failed), false, nil
+	}
+	return "", true, nil
+}
+
+// missingSource names a source file of c the diff does not hold: a diff that misses one proves nothing about it.
+func missingSource(c commit, files []fileChange) string {
+	for _, f := range c.files {
+		if kindOf(f) == kindSource && !slices.ContainsFunc(files, func(d fileChange) bool {
+			return slices.Contains(d.paths(), f)
+		}) {
+			return "its diff does not hold " + f
+		}
+	}
+	return ""
+}
+
+// pureMove reports whether the trailer gives the one accepted reason.
+func (t trailer) pureMove() bool { return t.formed && t.reason == reasonPureMove }
+
+// unproved says why a pure move trailer is not proved.
+func unproved(t trailer, failed string) string {
+	return fmt.Sprintf("the trailer of %s says %s, but %s", short(t.sha), t.reason, failed)
 }
 
 // refused says why a trailer is not accepted.
