@@ -684,7 +684,7 @@ func TestStuckCIFixNothing(t *testing.T) {
 	t.Run("MG-17_fanin_never_auto_answers_it", func(t *testing.T) {
 		e := newEnv(t)
 		_, q := e.ciNothing(t)
-		if err := e.svc.AutoAnswer(context.Background(), q); !errors.Is(err, ErrAutoRefused) {
+		if err := e.svc.AutoAnswer(context.Background(), q, BuiltinAutonomy().Limits); !errors.Is(err, ErrAutoRefused) {
 			t.Errorf("AutoAnswer = %v, want ErrAutoRefused", err)
 		}
 	})

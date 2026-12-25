@@ -1,0 +1,233 @@
+package review
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// reasonPureMove is the one reason a Test-First trailer may give, which fanind proves from the PR diff (OC-74).
+const reasonPureMove = "pure move"
+
+const (
+	trailerKey  = "Test-First:"
+	trailerNone = "none"
+	devNull     = "/dev/null"
+)
+
+// metaHeaders mark a file change that is no change of lines.
+var metaHeaders = []string{"old mode ", "new mode ", "copy from ", "copy to ", "Binary files ", "GIT binary patch"}
+
+// trailer is the Test-First line of a commit message.
+type trailer struct {
+	sha, reason string
+	// formed is false when the line is no `none (<reason>)`; reason then holds all of it.
+	formed bool
+}
+
+// exemption reads the Test-First trailers of the PR's own commits and proves the first accepted reason from the diff
+// against the merge base: the verdict and the note for the reason, orderBroken without a note when no commit has one.
+func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdict, note string, err error) {
+	out, err := r.gitOut(ctx, dir, "log", "--reverse", "--first-parent", "--no-merges", "--format="+commitMark+"%H%n%B",
+		remote+"/"+base+".."+head)
+	if err != nil {
+		return "", "", fmt.Errorf("review: the commit messages of %s for the Test-First trailer: %w", short(head), err)
+	}
+	trailers := parseTrailers(out)
+	if len(trailers) == 0 {
+		return orderBroken, "", nil
+	}
+	i := slices.IndexFunc(trailers, func(t trailer) bool {
+		return t.formed && t.reason == reasonPureMove
+	})
+	if i < 0 {
+		return orderBroken, refused(trailers[0]), nil
+	}
+	t := trailers[i]
+	mb, err := r.gitOut(ctx, dir, "merge-base", remote+"/"+base, head)
+	if mb = strings.TrimSpace(mb); err == nil && mb == "" {
+		err = fmt.Errorf("%w: git merge-base answered no commit", ErrUnreadable)
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("review: the merge base of %s and %s/%s: %w", short(head), remote, base, err)
+	}
+	diff, err := r.gitOut(ctx, dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
+		"--unified=0", mb, head)
+	if err != nil {
+		return "", "", fmt.Errorf("review: the diff of %s against its merge base %s: %w", short(head), short(mb), err)
+	}
+	failed, err := r.provePureMove(ctx, dir, mb, head, parseDiff(diff))
+	if err != nil {
+		return "", "", err
+	}
+	if failed != "" {
+		return orderBroken, fmt.Sprintf("the trailer of %s says %s, but %s", short(t.sha), t.reason, failed), nil
+	}
+	return orderExempt, fmt.Sprintf("exempt by the %s %s (%s) trailer of %s, proved from the diff against the merge "+
+		"base %s", trailerKey, trailerNone, t.reason, short(t.sha), short(mb)), nil
+}
+
+// refused says why a trailer is not accepted.
+func refused(t trailer) string {
+	if !t.formed {
+		return fmt.Sprintf("the trailer %q is not accepted; write %s %s (%s), or commit the failing test first",
+			trailerKey+" "+t.reason, trailerKey, trailerNone, reasonPureMove)
+	}
+	return fmt.Sprintf("reason %q is not accepted; use %s, or commit the failing test first", t.reason, reasonPureMove)
+}
+
+// parseTrailers reads `git log --format=%x1e%H%n%B` output: every Test-First line, oldest commit first.
+func parseTrailers(out string) []trailer {
+	var ts []trailer
+	for _, chunk := range strings.Split(out, commitMark) {
+		sha, body, _ := strings.Cut(chunk, "\n")
+		for _, l := range strings.Split(body, "\n") {
+			if rest, ok := strings.CutPrefix(strings.TrimRight(l, " \t\r"), trailerKey); ok {
+				reason, formed := trailerReason(rest)
+				ts = append(ts, trailer{sha: strings.TrimSpace(sha), reason: reason, formed: formed})
+			}
+		}
+	}
+	return ts
+}
+
+// trailerReason is the text in the parentheses of `none (<reason>)` and true, or the whole text and false.
+func trailerReason(rest string) (string, bool) {
+	rest = strings.TrimSpace(rest)
+	inner, ok := strings.CutPrefix(rest, trailerNone+" (")
+	if !ok || !strings.HasSuffix(inner, ")") {
+		return rest, false
+	}
+	return strings.TrimSpace(strings.TrimSuffix(inner, ")")), true
+}
+
+// diffLine is a changed line and its number in its side of the diff.
+type diffLine struct {
+	num  int
+	text string
+}
+
+// fileChange is one file of a -U0 diff.
+type fileChange struct {
+	oldPath, newPath string
+	// meta is a change git shows as no line: a mode, a copy or a binary file; quoted is a path git quotes.
+	meta, quoted   bool
+	removed, added []diffLine
+}
+
+// paths are the file's old and new path; a path git quotes is left out.
+func (f fileChange) paths() []string {
+	return slices.Compact(slices.DeleteFunc([]string{f.oldPath, f.newPath}, func(p string) bool { return p == "" }))
+}
+
+// kind is test when a path is test code, else source when one is or git quotes it.
+func (f fileChange) kind() fileKind {
+	ps := f.paths()
+	kinds := make([]fileKind, len(ps))
+	for i, p := range ps {
+		kinds[i] = kindOf(p)
+	}
+	switch {
+	case slices.Contains(kinds, kindTest):
+		return kindTest
+	case len(ps) == 0, slices.Contains(kinds, kindSource):
+		return kindSource
+	}
+	return kindOther
+}
+
+// parseDiff reads `git diff --find-renames --unified=0` output.
+func parseDiff(diff string) []fileChange {
+	var files []fileChange
+	var oldN, newN int
+	inHunk := false
+	for _, l := range strings.Split(diff, "\n") {
+		if strings.HasPrefix(l, diffStart) {
+			rest := strings.TrimPrefix(l, diffStart)
+			p := headerPath(rest)
+			files = append(files, fileChange{oldPath: p, newPath: p, quoted: strings.Contains(rest, `"`)})
+			inHunk = false
+			continue
+		}
+		if len(files) == 0 {
+			continue
+		}
+		f := &files[len(files)-1]
+		switch {
+		case strings.HasPrefix(l, hunkStart):
+			inHunk = true
+			oldN, newN = hunkStarts(l)
+		case inHunk && strings.HasPrefix(l, "-"):
+			f.removed = append(f.removed, diffLine{oldN, l[1:]})
+			oldN++
+		case inHunk && strings.HasPrefix(l, "+"):
+			f.added = append(f.added, diffLine{newN, l[1:]})
+			newN++
+		case inHunk:
+		case strings.HasPrefix(l, "--- "):
+			f.oldPath = sidePath(strings.TrimPrefix(l, "--- "), "a/")
+			f.quoted = f.quoted || strings.HasPrefix(l, `--- "`)
+		case strings.HasPrefix(l, "+++ "):
+			f.newPath = sidePath(strings.TrimPrefix(l, "+++ "), "b/")
+			f.quoted = f.quoted || strings.HasPrefix(l, `+++ "`)
+		case strings.HasPrefix(l, "new file mode "):
+			f.oldPath = ""
+		case strings.HasPrefix(l, "deleted file mode "):
+			f.newPath = ""
+		case strings.HasPrefix(l, "rename from "), strings.HasPrefix(l, "rename to "):
+			name, p, _ := strings.Cut(strings.TrimPrefix(l, "rename "), " ")
+			f.quoted = f.quoted || strings.HasPrefix(p, `"`)
+			if name == "from" {
+				f.oldPath = p
+			} else {
+				f.newPath = p
+			}
+		case slices.ContainsFunc(metaHeaders, func(h string) bool { return strings.HasPrefix(l, h) }):
+			f.meta = true
+		}
+	}
+	return files
+}
+
+// headerPath is the path of `a/<p> b/<p>`, empty when the two differ or git quotes them.
+func headerPath(s string) string {
+	if len(s)%2 == 0 || !strings.HasPrefix(s, "a/") {
+		return ""
+	}
+	a, b := s[:len(s)/2], s[len(s)/2+1:]
+	if !strings.HasPrefix(b, "b/") || a[2:] != b[2:] {
+		return ""
+	}
+	return a[2:]
+}
+
+// sidePath is the path of a ---/+++ line; /dev/null keeps the header's path.
+func sidePath(s, prefix string) string {
+	s = strings.TrimSuffix(s, "\t") // git closes a path with a space with a tab
+	if s == devNull {
+		return ""
+	}
+	p, ok := strings.CutPrefix(s, prefix)
+	if !ok {
+		return ""
+	}
+	return p
+}
+
+// hunkStarts reads the first old and new line numbers of `@@ -a[,b] +c[,d] @@`.
+func hunkStarts(l string) (oldStart, newStart int) {
+	fs := strings.Fields(l)
+	if len(fs) < 3 {
+		return 0, 0
+	}
+	num := func(s string) int {
+		n, err := strconv.Atoi(strings.SplitN(s[1:], ",", 2)[0])
+		if err != nil {
+			return 0 // no line 0, so a malformed number drops no line
+		}
+		return n
+	}
+	return num(fs[1]), num(fs[2])
+}
