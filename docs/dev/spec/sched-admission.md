@@ -229,7 +229,16 @@ alone does not repeat the pick. `--fix-for <task|pr|hold>` records a suspect tes
 A task that neither its host, a hold nor a branch wait keeps back is then [placed](placement.md#the-seam): without a host
 in the answer (a needed label, the `host_check`, the health or the mirror, [allowed hosts](placement.md#the-allowed-hosts)) it
 waits as `host` or `host_full` and the next ready task is tried in the same pass. The answer is asked again when the run is
-written. The load of the host chooses among the allowed ones but holds no start yet: with `placement.load: observe` it is [recorded](placement.md#the-modes).
+written. The load of the host chooses among the allowed ones; with `placement.load: observe` what it would hold is
+[recorded](placement.md#the-modes), and with `enforce` a host that is full or without a reading
+[holds](placement.md#the-hold) the start in the same skip: wait kind `host_full`, no picker call, no run row, no stuck
+budget and no stalled-loop question. A start whose picker runs is charged on its host until its run is written.
+
+While the load can hold a start (`LoadWatch.Holds`), `dispatch` does not fill each project in turn but gives one start at
+a time to the project whose offer comes first (`dispatch_offer.go`): the fix lane, then rank `top`, then rank
+`normal`, each by longest waiting ([order of the waiters](placement.md#order-of-the-waiters)). The project's fill then
+tries its offered task first and keeps its pick order otherwise (`fillTurn`). A project that starts nothing in its turn
+is left out for the rest of the pass. With `off` and `observe` dispatch is unchanged.
 
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)
 

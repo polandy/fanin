@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -15,19 +16,38 @@ import (
 // dispatch fills the free slots of every project a failed step does not hold, then checks its waits-for invariants
 // (SCENARIOS FP-12, FX-5, FX-6).
 func (s *Admission) dispatch(ctx context.Context) error {
-	_, limited := s.host.quotaUntil()
-	for _, p := range s.host.projectList() {
-		if s.host.errHeld(p.Name) || limited {
-			continue
-		}
-		if err := s.fillChecked(ctx, p); err != nil {
-			if ctx.Err() != nil {
-				return err
+	if _, limited := s.host.quotaUntil(); !limited {
+		var err error
+		if s.d.loadHolds() {
+			err = s.dispatchByOffer(ctx, s.host.projectList())
+		} else {
+			for _, p := range s.host.projectList() {
+				if _, err = s.fillOne(ctx, p); err != nil {
+					break
+				}
 			}
-			s.host.holdProject(ctx, p.Name, s.logFor(p.Name, "", ""), err)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return s.host.checkLiveness(ctx)
+}
+
+// fillOne fills p unless a failed step holds it; a failure holds p and is an error only when ctx ended. It reports
+// whether fill started a ready task.
+func (s *Admission) fillOne(ctx context.Context, p config.Project) (bool, error) {
+	if s.host.errHeld(p.Name) {
+		return false, nil
+	}
+	before := s.turn.started
+	if err := s.fillChecked(ctx, p); err != nil {
+		if ctx.Err() != nil {
+			return false, err
+		}
+		s.host.holdProject(ctx, p.Name, s.logFor(p.Name, "", ""), err)
+	}
+	return s.turn.started > before, nil
 }
 
 // fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot; a project whose
@@ -62,6 +82,9 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		return err
 	}
 	for !s.host.paused(p.Name) && s.gaps.scans[p.Name] == 0 {
+		if s.turn.limit > 0 && s.turn.started >= s.turn.limit {
+			return nil
+		}
 		load, err := s.load(ctx, p)
 		if err != nil {
 			return err
@@ -81,8 +104,12 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		if task.FixLane {
 			note = laneStartNote
 		}
-		if _, err := s.startPicked(ctx, p, task, slot, load.taken, note); err != nil {
+		started, err := s.startPicked(ctx, p, task, slot, load.taken, note)
+		if err != nil {
 			return err
+		}
+		if started {
+			s.turn.started++
 		}
 	}
 	return s.host.fillPausedLane(ctx, p)
@@ -153,6 +180,10 @@ func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task,
 	}
 	overlap := s.host.overlapping(ctx, p, ready, open, fixes)
 	sortPickOrder(ready, overlap)
+	if i := slices.IndexFunc(ready, func(t model.Task) bool { return t.ID == s.turn.first }); i > 0 {
+		first := ready[i]
+		ready = slices.Insert(slices.Delete(ready, i, i+1), 0, first)
+	}
 	var ceiling model.TaskID
 	for _, t := range ready {
 		if backoff[t.ID] {
@@ -214,6 +245,10 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	if err != nil || !ok {
 		return false, err
 	}
+	class, err := s.placeClass(ctx, task)
+	if err != nil {
+		return false, err
+	}
 	l, actx, err := s.host.takeLease(ctx, p, task.ID, model.LeasePick, "", func(ctx context.Context) error {
 		s.picked(ctx, p, task.ID, slot, pick.Result{}, ErrLeaseExpired)
 		return nil
@@ -225,7 +260,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		s.host.endLease(ctx, l)
 		return false, err
 	}
-	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host}
+	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host, class: class}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")

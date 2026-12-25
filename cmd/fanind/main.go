@@ -211,6 +211,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w; fix the notify keys in fanin.yaml of %s", err, *cfgPath)
 	}
+	d.loads.d.Notify = notifier
 	if err := startNtfy(ctx, notifier, st, log, d); err != nil {
 		return err
 	}

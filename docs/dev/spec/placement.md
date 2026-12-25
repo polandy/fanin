@@ -3,7 +3,7 @@
 Status: built are the config side (hosts, labels, needs), the load reading with its transport
 ([ADR-0034](../adr/0034-own-load-probe.md)), the judge ([the rule](#the-rule)), and [the keeper](#the-keeper), which
 records what the rule would do. A new task starts on the [allowed host](#the-allowed-hosts) with the lowest charged load
-([the choice](#the-choice)); no start is held by load yet. A task then keeps its host
+([the choice](#the-choice)); with `placement.load: enforce` it [waits](#the-hold) while that host is full. A task then keeps its host
 ([kept host](kept-host.md), [concept](../concepts/load-placement.md)). Scenarios:
 [`LD`](../scenarios/LD-load-placement.md).
 
@@ -164,8 +164,9 @@ When several projects wait for one host's free slot, `hostload.Offers` gives the
 2. The fix lane goes first, then projects with rank `top`, then rank `normal`.
 3. Within each of these the offered task that has waited longest goes first, then the project name decides.
 
-Rank is the project key `rank`, default `normal` ([config](config.md)). The scheduler does not ask for this order yet,
-so the key changes no start.
+Rank is the project key `rank`, default `normal` ([config](config.md)). The scheduler serves the projects in this order
+while the load can hold a start, that is with `enforce` ([the hold](#the-hold)); with `off` and `observe` the key changes
+no start.
 
 Rank reserves nothing: when no top project has an offer, a normal project gets the slot. A `low` task of a top project
 starts before a `high` task of a normal one.
@@ -243,7 +244,7 @@ Among the allowed hosts of a new task:
 A ready task no host takes has the wait kind `host` when a host that is not `up` is among the reasons, else
 `host_full`. Both are planned waits: `fanind` asks the hosts again by itself, so a project whose ready tasks all wait
 like this raises no stalled loop. The scheduler publishes the wait with its queue; `fanin why` and the waiting line take
-it from there (`internal/sched/place_why.go`). The code of `fanin why` is `timer` for both, as the contract's set of codes is
+it from there (`internal/sched/place_why.go`). The code of `fanin why` is `timer` for both, a wait on the load included, as the contract's set of codes is
 closed ([api](api.md#waiting-reasons-scenarios-ui-r15)); the sentence and the wait kind tell them apart:
 
 - `task t12 waits: host A lacks docker, host B is unreachable.`
@@ -253,8 +254,43 @@ closed ([api](api.md#waiting-reasons-scenarios-ui-r15)); the sentence and the wa
 The short reason of the queue row joins the reason of each host. For a started task it names its own host only: the
 hosts it may not move to are no reason.
 
-A host that is full is named with its measure, value and limit (`host A is full (load 1.4 per core, limit 1.0)`). While
-no start is held by load, this shows only in the reasons of the hosts not chosen.
+A host that is full is named with its measure, value and limit (`host A is full (load 1.4 per core, limit 1.0)`). With
+`observe` this shows only in the reasons of the hosts not chosen; with `enforce` it is [the hold](#the-hold) of a task.
+When the task waits for one host only and that host is full, a second sentence says what starts it:
+`It starts when host A has room.`, or for a task of a normal project that tasks of top-ranked projects are held before
+it, `2 tasks of top-ranked projects start before it.` A host without a usable reading is named by it:
+`host A has given no load reading for 2 min` (whole minutes from one minute on, else seconds), or the field the reading
+lacks with the age of the reading.
+
+## The hold
+
+With `placement.load: enforce` an answer whose host the judge does not admit names no host
+([the seam](#the-seam)). The two kinds of an answer without a host share one skip: no allowed host (labels,
+`host_check`, not `up`, the kept host) in every mode, and an allowed host that is full or without a reading in `enforce`
+only. In both the task stays queued, no picker call, run row or stuck budget is spent, the task behind it starts in the
+same pass, and the wait is [planned](#the-wait): `host_full`, or `host` while a host that is not `up` is a cause. A
+project whose ready tasks all wait like this raises no stalled-loop question (WD-13).
+
+- **Classes.** The fix lane, a `high` task and start now are asked with their [class](#classes): they pass a soft-full
+  or `unknown` host, one per host and settling time, and never a hard limit; start now passes `max_workers` too
+  (CH-63). A handover's fresh run is not asked: it replaces a worker on its host and is booked, taking the pass when it
+  needs one. A nudge to a live worker starts nothing and is never held.
+- **The pick is charged.** A start whose picker runs counts on its host like a booked start, with the pass its class
+  would use, from the answer before its pick until its run is written (`Deps.Loads.Watch` gets the classes of the other
+  starts in their pick on that host). So the host's last room goes to one pick.
+- **Order.** While the load can hold (`LoadWatch.Holds`), dispatch gives one start at a time to the project whose offer
+  comes first by [the order of the waiters](#order-of-the-waiters) (`internal/sched/dispatch_offer.go`). Each project
+  offers its ready fix-lane task, else the first of its own pick order, and its fill tries that task first; the rest of
+  its pick order is unchanged. A project that starts nothing in its turn is not asked again in that pass, so a normal
+  project takes the slot no top-ranked task can use (none ready, `max_parallel`, an active PR, a quota wait). The
+  project of an offer that cannot be read is held as a failed step.
+- **Errors.** A keeper that cannot answer fails the step without a host: no start, the error is logged, and the project is
+  tried again after its retry time.
+- **The note.** When a host has been without room for 30 min (`FullNoteAfter`) while it holds at least one task (a task
+  held within the settling time), the owner gets one note naming the host, the measure and the waiting tasks; load from
+  outside fanin does not clear by waiting. A note that cannot be sent is tried again on the keeper's next tick; one that
+  was sent is not sent again until the host had room in between. Its notify key is `host_full:<host>` with the time the
+  host became full as its state. `observe` sends no note.
 
 ## The seam
 
@@ -284,8 +320,9 @@ knows no reading, limit or mode itself.
 Without a `Placer`, as `fanind` runs it, the scheduler uses its own: [the allowed hosts](#the-allowed-hosts) and
 [the choice](#the-choice). For a project with one host the answer is the kept host, else the project's, whatever its load.
 
-`Deps.Loads` (`sched.LoadWatch`) sees each answer that names a host, whichever `Placer` gave it,
-sets `WouldHold` and the reason of that host, and is told of each start. It also makes [the choice](#the-choice). `fanind` wires the keeper there. The log line of
+`Deps.Loads` (`sched.LoadWatch`) sees each answer that names a host, whichever `Placer` gave it, with the classes of
+the other starts on that host that wait for their picker; it sets `WouldHold` and the reason of that host, or with
+`Holds` (`enforce`) takes the host out of the answer, and is told of each start. It also makes [the choice](#the-choice). `fanind` wires the keeper there. The log line of
 a start on one of several hosts names why the others were not chosen, never the load of the chosen one.
 
 ## The keeper
@@ -302,6 +339,10 @@ state, the newest reading, `os` and `arch`, the live workers and the unsettled s
 - When the live workers cannot be counted after a reading, the error is logged, the reading still counts and no
   change of state is recorded until the next reading.
 - A handover's fresh run is charged to its host and uses the pass when it needs one; it is never a would-hold.
+- In `enforce` a start it does not admit names no host, records the task as held on the host (with its project) and
+  writes no would-hold. The reason of a held task of a normal project outside the fix lane counts the tasks of
+  top-ranked projects the host holds (`PlaceReason.Ahead`). It keeps the time each host was last seen without room for
+  [the note](#the-hold), which its loop sends (`cmd/fanind/hostload_note.go`).
 
 ## The modes
 
@@ -311,7 +352,7 @@ state, the newest reading, `os` and `arch`, the live workers and the unsettled s
 |---|---|
 | `off` (default) | a start reads no load, the live workers choose the host, and no `host_load` event is written; the readings, `os` and `arch` are still kept and exported as metrics |
 | `observe` | the load chooses the host; every start proceeds; what the rule would do is recorded |
-| `enforce` | as `observe` until the hold is built; `config validate` and the log at start say so |
+| `enforce` | as `observe`, and a start the judge does not admit [waits](#the-hold); the waiting projects take a host's slots in [order](#order-of-the-waiters). No mode warns at `config validate` |
 
 In `observe`:
 
@@ -323,7 +364,7 @@ In `observe`:
   start that uses the priority pass is no would-hold. The event is written beside the start, not in its step; when that
   fails it is tried again on the next tick, and lost only with a restart.
 - When the store cannot be read for the live workers the error is logged with `task_id` and `project`, and the start
-  proceeds without a judgement.
+  proceeds without a judgement. In `enforce` the answer names no host instead, so the step fails closed.
 
 ## Not in this concept
 

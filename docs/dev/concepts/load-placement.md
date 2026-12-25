@@ -262,37 +262,25 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 - Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-2**
-- Given: `enforce`, host A reads load 1.2 per core, a ready ordinary task of a project on host A.
-- Then: no picker and no run starts; the task's wait kind is `host_full` and `fanin why` names host A, the measure,
-  the value and the limit. After two readings at 0.6 the task starts on the next pass.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-3**
 - Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-4**
-- The arithmetic has [moved](../scenarios/LD-load-placement.md).
-- Still to test: 10 ready tasks in three projects on an idle 16-core host: 7 start in the first pass and 3 wait with
-  `host_full`; 3 min later, with an idle reading, the rest start. The first to start is the fix-lane task, then the
-  tasks of the top-ranked project, then the others by longest waiting, whatever the order of the project files.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-5**
-- The parsing and the judge's part have [moved](../scenarios/LD-load-placement.md).
-- Still to test: no ordinary task starts on an `unknown` host, and `fanin why` names the missing reading and its age.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-6**
-- The arithmetic has [moved](../scenarios/LD-load-placement.md).
-- Still to test: a fix-lane task, a `high` task and an ordinary task, all ready, on a soft-full host A: the fix-lane
-  task starts, the `high` task starts once the settling time has passed, the ordinary task waits. With host A at
-  `max_workers` or below the disk limit, none of the three starts.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-7**
-- Given: host A full and a gating task there whose PR turns red.
-- Then: the fix nudge reaches its live worker; a handover's fresh run starts on host A. Neither waits on the load.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-8**
-- Given: host A full for 30 min on the manual clock with two tasks waiting.
-- Then: one owner note names host A, the measure and the two tasks; no `stalled` question is raised (WD-13); a
-  second note follows only after the host had room in between.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-9**
 - Has [moved](../scenarios/LD-load-placement.md).
@@ -326,13 +314,10 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   one reason per host, no stuck budget is spent and no run row is written.
 
 **LD-18**
-- The order has [moved](../scenarios/LD-load-placement.md).
-- Still to test: the tasks start in that order on host A's free slots.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-19**
-- The order has [moved](../scenarios/LD-load-placement.md).
-- Still to test: with both top projects at their `max_parallel`, Q's task takes the free slot at once and `fanin why`
-  on a waiting top task names `slots_busy`, not the host.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-20** (step 2)
 - Given: a running fanind; `hosts.yaml` gains host C with all its keys, and a project's `hosts` gains `c`; then

@@ -3,8 +3,9 @@
 The load reading of a worker host ([`spec/placement.md`](../spec/placement.md), [ADR-0034](../adr/0034-own-load-probe.md)).
 The judge is a pure function: LD-3, LD-4, LD-6, LD-18 and LD-19 state its answers. The scheduler asks a placement for
 the host of every start (LD-1), which chooses among the allowed hosts by their charged load, else by their live workers
-(LD-12, LD-13, LD-15 to LD-17); `fanind` records what the judge says of the chosen host (LD-9). The hold on load
-stays in the [concept](../concepts/load-placement.md) until it is built. What the owner sees of the keeper's answer
+(LD-12, LD-13, LD-15 to LD-17); `fanind` records what the judge says of the chosen host (LD-9). With `enforce` a start
+waits while its host is full (LD-2, LD-4 to LD-8), and the waiting projects take a host's slots in the order of LD-18
+and LD-19. What the owner sees of the keeper's answer
 (`fanin status`, the Hosts view, the queue chip, the project rank) is in ST-11, ST-12 and UI-38 to UI-41.
 
 **LD-1**
@@ -20,6 +21,19 @@ stays in the [concept](../concepts/load-placement.md) until it is built. What th
   proceeds.
 - Source: —. Test: `internal/sched` `TestLD1OffAnswersTheProjectsHost`, `TestPlacementIsAskedBeforeAndAfterThePick`, `TestATaskWithoutAHostLetsTheNextOneStart`, `TestPlacementClass`, `TestPlacementErrors`, `TestTheRunStartsOnTheAnswersHost`; `internal/config` `TestLD1PlacementLoadKey`; `cmd/fanind` `TestLD1OffWatchesNothing`. Mark: CHANGES (new).
 
+**LD-2**
+- Given: `enforce`, host A reads load 1.2 per core, a ready ordinary task of a project on host A.
+- Then: no picker and no run starts and the task stays queued; its wait kind is `host_full` (`queue_waiting` carries it,
+  SF-31), and `fanin why` names host A, the measure, the value and the limit: `task t12 waits: host A is full (load 1.2
+  per core, limit 1.0). It starts when host A has room.` A task of a normal project behind top-ranked ones is told
+  `2 tasks of top-ranked projects start before it.` instead. No stalled-loop question is raised (WD-13). After two
+  readings at 0.6 the task starts on the next pass. No mode of `placement.load` warns at `config validate`.
+- A keeper that cannot answer, also one that cannot count the live workers, names no host: the step fails, the error is
+  logged, and a later pass starts the task. A wait the store refuses to record fails the step and starts nothing.
+- Source: concept load-placement. Test: `internal/sched` `TestLD2EnforceHoldsAStartWhileTheHostIsFull`,
+  `TestLD2TheWaitSaysWhy`, `TestLD2AFailingWatchStartsNothing`, `TestLD2AnUnrecordableWaitStartsNothing`; `cmd/fanind` `TestLD2EnforceNamesNoHost`, `TestLD2AnUnreadableStoreHoldsTheStart`;
+  `internal/api` `TestWhyOf`; `internal/config` `TestLD2NoPlacementModeWarns`. Mark: CHANGES (new).
+
 **LD-3**
 - Given: host A is full at load 1.2 per core, then reads 0.9, 0.6, 0.9, 0.6, 0.6.
 - Then: it stays full until the last (fifth) of these readings; exactly one change to full and one to room, each with one
@@ -33,7 +47,11 @@ stays in the [concept](../concepts/load-placement.md) until it is built. What th
 - Then: 7 are allowed and the 8th is refused at a charged load of 1.0; 3 min later, with an idle reading, the rest are
   allowed. A host with 8 GiB available takes one ordinary start; one with less, or with 2 cores, only a priority start.
   Among several hosts with room the lowest charged load wins, within 0.1 the fewest live workers, then the list order.
-- Source: —. Test: `internal/hostload` `TestLD4AnIdleHostTakesSevenStartsThenWaits`, `TestLD4TheChargeCountsMemory`, `TestLD4AReadingIsJudgedWithTheChargeOfItsStarts`, `TestLD4TheTieBreakAmongHostsWithRoom`. Mark: CHANGES (new).
+- With `enforce`, 10 ready tasks in three projects on that host: 7 start in the first pass and 3 wait with `host_full`;
+  3 min later, with an idle reading, the rest start. The first to start is the fix-lane task, then the tasks of the
+  top-ranked project, then the others by longest waiting, whatever the order of the project files. A start that waits
+  for its picker is charged like a booked one, so the last room goes to one pick.
+- Source: —. Test: `internal/hostload` `TestLD4AnIdleHostTakesSevenStartsThenWaits`, `TestLD4TheChargeCountsMemory`, `TestLD4AReadingIsJudgedWithTheChargeOfItsStarts`, `TestLD4TheTieBreakAmongHostsWithRoom`; `internal/sched` `TestLD4AnIdleHostServesTheWaitersInOrder`, `TestLD4AStartInItsPickIsCharged`; `cmd/fanind` `TestLD4ThePickIsCharged`. Mark: CHANGES (new).
 
 **LD-5**
 - A probe answer without `memory_available`, or whose `load` is not the JSON reading, gives a reading that reports the
@@ -42,24 +60,43 @@ stays in the [concept](../concepts/load-placement.md) until it is built. What th
 - A host without a reading, with one older than 90 s, with 0 cores, without a judged field or with a `swap_out` counter
   that went backwards is `unknown` with a reason, never `room`: an ordinary start is held, a priority start passes once
   per settling time, but not past `max_workers`.
-- Source: —. Test: `internal/hostload` `TestLD5ReadingWithoutMemoryAvailable`, `TestLD5ALoadThatIsNotTheReadingGivesNoFields`, `TestLD5AReadingSurvivesTheWire`, `TestLD5AHostWithoutAFullReadingIsUnknown`, `TestLD5AStaleOrMissingReadingIsUnknown`, `TestLD5AnUnreadMeasureKeepsItsHysteresis`, `TestLD5TheTightestDiskDecides`; `internal/hosthealth` `TestLD5AnOlderHostStaysUpAndIsNeverAskedForDisks`, `TestLD5AnUpgradedHostIsAskedForDisksOnTheNextProbe`, `TestLD5AFailedProbeForgetsTheLastAnswer`, `TestLD5AnUnreadableLoadIsLoggedAndChangesNoState`, `TestLD5NoLoadOfAHostThatIsNotProbed`; `cmd/fanind` `TestLD5EveryListedHostIsAskedForItsProjectsDisks`; `pkg/faninmcp` `TestLD5RH43RaisedTheProtocolOnly`. Mark: CHANGES (new).
+- With `enforce` no ordinary task starts on an `unknown` host, and `fanin why` names the reading: `host A has given no
+  load reading for 2 min`, or the missing field with the age of the reading.
+- Source: —. Test: `internal/sched` `TestLD5AnUnknownHostHoldsAnOrdinaryStart`; `cmd/fanind` `TestLD5TheWaitNamesTheReadingAndItsAge`; `internal/hostload` `TestLD5ReadingWithoutMemoryAvailable`, `TestLD5ALoadThatIsNotTheReadingGivesNoFields`, `TestLD5AReadingSurvivesTheWire`, `TestLD5AHostWithoutAFullReadingIsUnknown`, `TestLD5AStaleOrMissingReadingIsUnknown`, `TestLD5AnUnreadMeasureKeepsItsHysteresis`, `TestLD5TheTightestDiskDecides`; `internal/hosthealth` `TestLD5AnOlderHostStaysUpAndIsNeverAskedForDisks`, `TestLD5AnUpgradedHostIsAskedForDisksOnTheNextProbe`, `TestLD5AFailedProbeForgetsTheLastAnswer`, `TestLD5AnUnreadableLoadIsLoggedAndChangesNoState`, `TestLD5NoLoadOfAHostThatIsNotProbed`; `cmd/fanind` `TestLD5EveryListedHostIsAskedForItsProjectsDisks`; `pkg/faninmcp` `TestLD5RH43RaisedTheProtocolOnly`. Mark: CHANGES (new).
 
 **LD-6**
 - Given: host A soft-full by its load.
 - Then: a priority start passes once per settling time (3 min), an ordinary start never. At `max_workers`, below the
   disk limit, below 5 % memory or at critical pressure neither starts; start now passes `max_workers` only.
   A hard limit that one disk path, the memory or the macOS pressure reaches holds also when another of them is missing.
-- Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6AMissingInputHidesNoHardLimit`, `TestLD6TheVerdictNamesTheMeasuresInOrder`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`. Mark: CHANGES (new).
+- With `enforce`, a fix-lane task, a `high` task and an ordinary task, all ready in three projects, on a soft-full host
+  A: the fix-lane task starts, the `high` task starts once the settling time has passed, the ordinary task waits. With
+  host A at `max_workers` or below the disk limit, none of the three starts.
+- Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6AMissingInputHidesNoHardLimit`, `TestLD6TheVerdictNamesTheMeasuresInOrder`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`; `internal/sched` `TestLD6PassesOfAFullHost`. Mark: CHANGES (new).
+
+**LD-7**
+- Given: `enforce`, host A full, a live task there.
+- Then: a handover's fresh run starts on host A, past every limit of the host: it replaces a worker and is not asked
+  for its host. A nudge to a live worker (a fix round, a stall) starts nothing and is never held.
+- Source: concept load-placement. Test: `internal/sched` `TestLD7AHandoverIsNotHeld`. Mark: CHANGES (new).
+
+**LD-8**
+- Given: `enforce`, host A full for 30 min on the manual clock with two tasks waiting.
+- Then: one owner note names host A, the measure and the two tasks; a note that cannot be sent is tried again on the
+  next tick and never sent twice; a second note follows only after the host had room in between. `observe` and a
+  full host that holds no task send none.
+- Source: concept load-placement. Test: `cmd/fanind` `TestLD8OneNoteForAHostThatStaysFull`, `TestLD8NoNoteWithoutAHold`.
+  Mark: CHANGES (new).
 
 **LD-9**
 - Given: `observe` or `enforce`, host A over a soft limit.
-- Then: the task starts; one `host_load` event with the detail `would_hold` and `fanin_host_would_hold_total` record that
-  it would have been held, however often it was asked for before. `enforce` holds nothing yet and says so.
+- Then: in `observe` the task starts; one `host_load` event with the detail `would_hold` and `fanin_host_would_hold_total`
+  record that it would have been held, however often it was asked for before. `enforce` holds it (LD-2).
 - A host that sends no load is `unknown` with the reason `no load reading`; one that stops answering becomes `unknown`
   after 90 s. An event that cannot be written is tried again after the next reading. When the live workers cannot be
   read the start proceeds and the error names the host. `max_workers` and `local_max_workers` are at least 1, default to
   the sum of `max_parallel` of the host's projects and are live. `local` is read in process.
-- Source: —. Test: `cmd/fanind` `TestLD9ObserveRecordsTheWouldHold`, `TestLD9RoomAndUnknown`, `TestLD9AFailedEventIsTriedAgain`, `TestLD9ProbeWithoutALoad`, `TestLD9ASilentHostGoesStale`, `TestLD9KeeperWithoutAnAnswer`, `TestLD9StartsAreCharged`, `TestLD9PriorityPassIsNoWouldHold`, `TestLD9WorkersCountByTheHostOfTheRun`, `TestLD9LocalIsReadInProcess`, `TestLD9AnUnusedHostWritesNoEvent`, `TestLD9TheMonitorFeedsTheKeeper`; `internal/config` `TestLD9EnforceWarnsThatItOnlyObserves`, `TestLD9MaxWorkersOfAHost`, `TestLD9PlacementKeysAreLive`, `TestLD9MaxWorkersIsAtLeastOne`; `internal/hosthealth` `TestLD9EveryProbeTellsItsLoad`; `internal/metrics` `TestLD9HostMetrics`; `internal/model` `TestLD9HostLoadAttrs`; `internal/sched` `TestLD9TheLoadKeeperWatchesTheChosenHost`, `TestLD9TheLoadKeeperWatchesTheSpread`. Mark: CHANGES (new).
+- Source: —. Test: `cmd/fanind` `TestLD9ObserveRecordsTheWouldHold`, `TestLD9RoomAndUnknown`, `TestLD9AFailedEventIsTriedAgain`, `TestLD9ProbeWithoutALoad`, `TestLD9ASilentHostGoesStale`, `TestLD9KeeperWithoutAnAnswer`, `TestLD9StartsAreCharged`, `TestLD9PriorityPassIsNoWouldHold`, `TestLD9WorkersCountByTheHostOfTheRun`, `TestLD9LocalIsReadInProcess`, `TestLD9AnUnusedHostWritesNoEvent`, `TestLD9TheMonitorFeedsTheKeeper`; `internal/config` `TestLD9MaxWorkersOfAHost`, `TestLD9PlacementKeysAreLive`, `TestLD9MaxWorkersIsAtLeastOne`; `internal/hosthealth` `TestLD9EveryProbeTellsItsLoad`; `internal/metrics` `TestLD9HostMetrics`; `internal/model` `TestLD9HostLoadAttrs`; `internal/sched` `TestLD9TheLoadKeeperWatchesTheChosenHost`, `TestLD9TheLoadKeeperWatchesTheSpread`. Mark: CHANGES (new).
 
 **LD-10**
 - Given: `fanind` restarts while host A is full and two runs there are 1 min old.
@@ -191,14 +228,18 @@ The order in which projects that wait for one host are served ([`spec/placement.
 - Then: the order is P, Q, R; with the fix-lane task R's fix, P, Q. A project without `rank` is `normal`. Any other
   value than `top` or `normal` fails the config load, naming the project's file, the value and the allowed ones. A
   changed `rank` is live on reload.
-- Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`; `internal/config` `TestLD18ProjectRank`,
+- With `enforce` the tasks start in that order on host A's free slots, and a waiting task of a normal project is told how
+  many tasks of top-ranked projects start before it.
+- Source: —. Test: `internal/sched` `TestLD4AnIdleHostServesTheWaitersInOrder`, `TestLD2TheWaitSaysWhy`; `cmd/fanind` `TestLD18TheWaitCountsTheTopTasksAhead`; `internal/hostload` `TestLD18LD19OrderOfOffers`; `internal/config` `TestLD18ProjectRank`,
   `TestLD18RankIsLive`. Mark: CHANGES (new).
 
 **LD-19**
 - Given: two projects P1 and P2 of rank `top` and a project Q of rank `normal`; P1 picks a `high` task waiting 1 min
   before a `normal` one waiting 9 min, P2 has a task waiting 5 min; then neither top project has an offer.
 - Then: P2's task goes first, then P1's `high` task, then Q's; without a top offer Q's task goes first.
-- Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`. Mark: CHANGES (new).
+- With `enforce` and the top project at its `max_parallel`, Q's task takes the free slot at once and a waiting top task
+  waits with `slots_busy`, not for the host.
+- Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`; `internal/sched` `TestLD19ANormalProjectTakesTheSlotNoTopTaskCanUse`. Mark: CHANGES (new).
 
 **LD-21**
 - Given: a project with two hosts in its list, one of which has a `host_paths` entry with its own clone and worktree
