@@ -85,7 +85,9 @@ func (t *Tx) AddConfirmation(ctx context.Context, c model.Confirmation) (model.C
 	c.ID, c.RequestedAt, c.ExpiresAt, c.Status = model.ConfirmationPrefix+strconv.FormatInt(n, 10), t.now, expires, model.ConfirmPending
 	c.Created, c.RemindedAt, c.DismissedAt = true, time.Time{}, time.Time{}
 	if _, err := t.AppendEvent(ctx, model.Event{Type: model.EventConfirmationRequested, Project: task.Project,
-		TaskID: c.Task, Detail: fmt.Sprintf("%s %s: %s, until %s", c.ID, c.Action, c.Task, expires.UTC().Format("15:04:05"))}); err != nil {
+		TaskID: c.Task, Detail: fmt.Sprintf("%s %s: %s, until %s", c.ID, c.Action, c.Task, expires.UTC().Format("15:04:05")),
+		Attrs: model.Attrs{model.AttrOrigin: string(c.RequestedBy),
+			model.AttrApprovesNow: strconv.FormatBool(c.ApprovesNow)}}); err != nil {
 		return model.Confirmation{}, err
 	}
 	return c, nil

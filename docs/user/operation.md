@@ -336,6 +336,11 @@ and answer 410.
   `task add` refuses `@verified` where it can never be met and names the plain `ID` to write instead: a project
   without `post_merge_hook`, a task that ends without a merge (an analysis, a plan) or an archived task.
   `task add` also refuses a wait that ends in an archived canceled task without a replacement: it is never met.
+- `--after ID@started` only orders two tasks: the new one may start as soon as `ID` has started, without waiting for its
+  merge. Use it for "do these in this order", and plain `ID` when the task needs the other one's result. While `ID` is
+  queued, in the backlog or paused before its first run, the status shows `after ID (waits for its start)`. Once `ID`
+  has started, fanind drops the wait and logs `task_released`, so `task list` no longer shows it, and it does not come back when
+  `ID` is queued again. On an `ID` that has already started the wait is met at once and not stored.
 - `--after` takes a task of any project, see [A task that waits for another project](#a-task-that-waits-for-another-project).
 - A task's priority is `high`, `normal` (the default; `high` for a task added with `--pr`) or `low`. When a slot is
   free, fanind starts the ready tasks of the project by priority, then tasks that continue an open PR (`--pr`), then
@@ -487,7 +492,8 @@ and answer 410.
   checks. `fanin answer <id> 1` (approve) queues them as `<id>-<key>`, `2` (drop) ends the plan, and any other text
   is feedback for a revised plan. A plan the planner cannot produce fails the task and notifies you.
 - `task import` reads one `model|task` per line; `#` lines and blank lines are skipped but counted. Each task waits
-  for the one before it. Importing a changed file again adds only the new lines. Every line is checked first: one
+  for the one before it, or for what its own last segments name: `opus|write the page|after=alpha-batch-3@started`
+  (repeatable, same entries as `--after`). Importing a changed file again adds only the new lines. Every line is checked first: one
   refused line queues none, and the error names each. `--check` and `--accept-warnings` work as on `task add`.
 - `go` records the go as an `owner_go` event; a task outside its gates is refused.
 - Lanes (`serial_parallel: lanes`): `task add --lane <name>` puts the task in that lane of the project; without it
@@ -512,7 +518,8 @@ fanin task add --project quill --after fanin-12 --task "use the new route"
 ```
 
 This queues a task of quill that starts when `fanin-12` of project fanin is merged. There is no project prefix: a task
-ID names its project. `--after fanin-12@verified` also waits for fanin's post-merge check. While it waits, the status
+ID names its project. `--after fanin-12@verified` also waits for fanin's post-merge check,
+and `--after fanin-12@started` waits only until fanin has started that task. While it waits, the status
 shows, for example, `waits for fanin-12 in fanin: in the queue`.
 
 A task text that names the ID of another project's open task after "needs", "after", "requires", "depends on",
