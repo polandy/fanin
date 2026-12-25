@@ -232,7 +232,7 @@ func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project,
 	if len(task.AllowedPaths) == 0 {
 		return pass, nil
 	}
-	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, gitDiff, "--name-only", "--no-renames", "-z",
+	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, gitDiff, gitNameOnly, "--no-renames", "-z",
 		remote + "/" + p.Base + "...HEAD"}, Dir: tree, Timeout: scopeDiffTimeout})
 	if err != nil {
 		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: list the changed paths against %s/%s: %w; "+
