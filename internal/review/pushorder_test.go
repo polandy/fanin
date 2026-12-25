@@ -22,8 +22,8 @@ const (
 var (
 	firstSHA  = strings.Repeat("1", 16)
 	filesArgv = []string{gitBin, "-C", repoDir, gitDiff, nameOnly, "-z", "origin/main..." + headSHA}
-	msgsArgv  = []string{gitBin, "-C", repoDir, "log", "--reverse", flagFirstParent, "--no-merges",
-		"--format=\x1e%H\x1f%s\x1f%(trailers:key=Test-First,valueonly,unfold)", "origin/main.." + headSHA}
+	msgsArgv  = append(slices.Clone(logArgv[:6]), "--no-merges",
+		"--format=\x1e%H\x1f%s\x1f%(trailers:key=Test-First,valueonly,unfold)", "origin/main.."+headSHA)
 )
 
 // msgsOf answers the message log of the commits 1.. with their subjects and trailers.
