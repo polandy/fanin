@@ -228,9 +228,13 @@ func (s *MergeQueue) advanceTurns(ctx context.Context) error {
 	return nil
 }
 
-// advanceLine gives the turn of one project's line to its next waiting merge when it is free or given up.
+// advanceLine gives the turn of one project's line to its next waiting merge when it is free or given up. A merge that
+// has the turn but failed to begin is started again (SCENARIOS MG-46).
 func (s *MergeQueue) advanceLine(ctx context.Context, line model.MergeLine) error {
 	holder, taken := line.Holder()
+	if j, unbegun := s.host.heldMerges()[holder.TaskID]; taken && unbegun {
+		return s.startMerge(ctx, j.p, holder.TaskID, true)
+	}
 	var next *mergeJob
 	for _, t := range line {
 		if j, waits := s.host.heldMerges()[t.TaskID]; waits && !t.HasTurn() {
@@ -264,8 +268,9 @@ func (s *MergeQueue) giveUpTurn(ctx context.Context, holder model.MergeTurn, lin
 		return nil, err
 	}
 	var free *mergeJob
+	var stopped []model.TaskID
 	if moves {
-		if free, err = s.pastHold(ctx, holder, line); err != nil {
+		if free, stopped, err = s.pastHold(ctx, holder, line); err != nil {
 			return nil, err
 		}
 	}
@@ -276,6 +281,14 @@ func (s *MergeQueue) giveUpTurn(ctx context.Context, holder model.MergeTurn, lin
 		why = "nothing moves its merge on"
 	case free != nil:
 		next, why = free, "a hold stops it"
+		end = func(tx *store.Tx, ctx context.Context, id model.TaskID) error {
+			for _, t := range append(stopped, id) {
+				if err := tx.ParkMergeTurn(ctx, t); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 	case !s.d.Clock.Now().Before(until):
 		end, why = (*store.Tx).RequeueMergeTurn, "its turn took over "+MergeTurnLimit.String()
 	default:
@@ -309,9 +322,10 @@ func (s *MergeQueue) turnMoves(ctx context.Context, id model.TaskID) (bool, erro
 	return slices.ContainsFunc(timers, func(t store.Timer) bool { return t.TaskID == id && gateTimer(t.Kind) }), nil
 }
 
-// pastHold is the first waiting merge no hold stops while a hold stops holder; nil when the holder is free or every
-// waiting merge is stopped too (SCENARIOS MG-46).
-func (s *MergeQueue) pastHold(ctx context.Context, holder model.MergeTurn, line model.MergeLine) (*mergeJob, error) {
+// pastHold is the first waiting merge no hold stops while a hold stops holder, and the stopped ones before it; nil when
+// the holder is free or every waiting merge is stopped too (SCENARIOS MG-46).
+func (s *MergeQueue) pastHold(ctx context.Context, holder model.MergeTurn, line model.MergeLine) (free *mergeJob,
+	before []model.TaskID, err error) {
 	stopped := func(id model.TaskID) (bool, error) {
 		task, err := s.d.Store.Task(ctx, id)
 		if err != nil {
@@ -324,7 +338,7 @@ func (s *MergeQueue) pastHold(ctx context.Context, holder model.MergeTurn, line 
 		return held, nil
 	}
 	if held, err := stopped(holder.TaskID); err != nil || !held {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, t := range line[1:] {
 		j, waits := s.host.heldMerges()[t.TaskID]
@@ -332,12 +346,13 @@ func (s *MergeQueue) pastHold(ctx context.Context, holder model.MergeTurn, line 
 			continue
 		}
 		if held, err := stopped(t.TaskID); err != nil {
-			return nil, err
+			return nil, nil, err
 		} else if !held {
-			return &j, nil
+			return &j, before, nil
 		}
+		before = append(before, t.TaskID)
 	}
-	return nil, nil
+	return nil, nil, nil
 }
 
 // parkTurn takes the turn from task id, whose merge a hold paused; it keeps its position for the lift (SCENARIOS MG-46).

@@ -150,7 +150,11 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 	if mine, err := s.takeTurn(ctx, j); err != nil || !mine {
 		return err
 	}
-	return s.beginMerge(ctx, j)
+	if err := s.beginMerge(ctx, j); err != nil {
+		s.host.heldMerges()[id] = j // advanceTurns starts it again
+		return err
+	}
+	return nil
 }
 
 // beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease

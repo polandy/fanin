@@ -159,7 +159,7 @@ the PRs in line only its branch is updated with the base; the others keep their 
     covers a PR whose go ended on its new head, which asks again, and a red one that waits for a slot. It is parked: it keeps
     its position and enters again with its next green.
   - a hold stops it but not a waiting PR, for example a release hold for that PR. It is parked and the first PR no hold
-    stops takes the turn. A hold that stops every PR keeps the turn, as passing it on would only discard the catch-up.
+    stops takes the turn; the stopped ones before it are parked in the same step. A hold that stops every PR keeps the turn, as passing it on would only discard the catch-up.
   - it has had the turn for `MergeTurnLimit` (1 h). It is parked at the end of the line. The limit is a constant and
     counts from when it took the turn; a PR alone in line has none.
 - **Holds.** A merge a hold pauses is parked too. On the lift the held merges enter again in the order of their
@@ -168,7 +168,8 @@ the PRs in line only its branch is updated with the base; the others keep their 
   same place in line throws the result of the earlier catch-up away and appends `green_discarded`
   (`fanin_green_discarded_total`, expected 0). It happens when the turn passed on or the base moved without fanind. The
   first catch-up of a PR in line is needed and not counted, nor is the one before the go's question. A failed write of this record is logged and stops nothing.
-- An unreadable merge line starts no merge; the step fails and is retried.
+- An unreadable merge line starts no merge; the step fails and is retried. A merge that took the turn but failed to
+  begin (an unreadable store, a lease not written) keeps the turn and stays held; the next loop step starts it again.
 
 ### Pre-go check (GT-8)
 

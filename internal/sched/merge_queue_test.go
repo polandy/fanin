@@ -971,7 +971,7 @@ func TestMergeTurnGiveUp(t *testing.T) {
 		if next, err := giveUp(t, q, host, line); next != nil || err == nil {
 			t.Errorf("giveUpTurn = %v, %v; want an error", next, err)
 		}
-		if next, err := q.pastHold(t.Context(), line[0], line); next != nil || err == nil {
+		if next, _, err := q.pastHold(t.Context(), line[0], line); next != nil || err == nil {
 			t.Errorf("pastHold = %v, %v; want an error", next, err)
 		}
 	})

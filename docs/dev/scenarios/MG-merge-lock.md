@@ -592,10 +592,11 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then:
   - A red catch-up, a conflict with the base or a closed PR takes it out of the line and the next PR gets the turn. Once
     green again it enters at the end.
-  - A hold that stops it but not a waiting PR passes the turn on at once; it keeps its position. A hold that stops every
+  - A hold that stops it but not a waiting PR passes the turn on at once, past every PR it stops; each keeps its position. A hold that stops every
     PR keeps the turn, and the lift starts the held merges in line order.
   - A PR whose go ended on the new head and that waits for the owner again, or that nothing moves any more, passes the turn on and keeps its position.
-  - A lease, hold or line that cannot be read, or a failed write, keeps the turn.
+  - A lease, hold or line that cannot be read, or a failed write, keeps the turn. A merge that took the turn but failed to begin
+    starts again on the next loop step, without a restart or a lifted hold, also when no other PR waits.
 - Source: owner task fanin-997. Test: `internal/sched/merge_queue_test.go`, `internal/store/merge_turn_test.go`.
   Mark: NEW.
 
@@ -609,7 +610,7 @@ These scenarios cover how merges are serialised and what happens after one.
 **MG-48**
 - Given: a stored merge line.
 - Then: the `turn` of the `gate` object follows it: `next` for the PR with the turn, also while its catch-up CI runs,
-  `queued` with `position` and `ahead` for the waiting ones by position, `none` for a parked one. An unreadable line
+  `queued` with `position` and `ahead` for the waiting ones by position, `none` for a parked one, also when it is green. An unreadable line
   fails the snapshot.
 - Source: owner task fanin-997. Test: `internal/api/gate_view_test.go`. Mark: NEW.
 

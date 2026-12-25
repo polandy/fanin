@@ -118,7 +118,7 @@ func setTurns(entries []*gateEntry, leases []wire.Lease, turns []model.MergeTurn
 	for project, es := range byProject {
 		line := storedLine(es, model.MergeLineOf(turns, project))
 		l, ok := merging[project]
-		lineUp(append(line, greenRest(es, line)...), l.TaskID, ok)
+		lineUp(append(line, greenRest(es, line, turns)...), l.TaskID, ok)
 	}
 }
 
@@ -141,11 +141,13 @@ func storedLine(entries []*gateEntry, line model.MergeLine) []*gateEntry {
 	return out
 }
 
-// greenRest is the entries with nothing else to wait on that are not in line, by the start of their phase.
-func greenRest(entries, line []*gateEntry) []*gateEntry {
+// greenRest is the entries with nothing else to wait on that are not in line, by the start of their phase; a task
+// parked in turns has no place.
+func greenRest(entries, line []*gateEntry, turns []model.MergeTurn) []*gateEntry {
 	var out []*gateEntry
 	for _, e := range entries {
-		if !slices.Contains(line, e) && gate.PhaseOf(e.facts) == model.GatePhaseMerging {
+		parked := slices.ContainsFunc(turns, func(t model.MergeTurn) bool { return t.Parked && string(t.TaskID) == e.task.ID })
+		if !parked && !slices.Contains(line, e) && gate.PhaseOf(e.facts) == model.GatePhaseMerging {
 			e.facts.TurnSince = e.facts.ReadSince
 			out = append(out, e)
 		}
