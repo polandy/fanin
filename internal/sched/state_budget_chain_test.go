@@ -342,7 +342,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-38_a_parked_ceiling_wait_still_asks", func(t *testing.T) {
+	t.Run("WD-38_a_parked_ceiling_wait_is_noted_and_names_the_ceiling", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask("r0"))
 		r.sync()
@@ -350,6 +350,9 @@ func TestStateBudgetWaitChain(t *testing.T) {
 		r.queuedAfter("c1", "r0", model.WaitParkedCeiling)
 		r.at(24 * time.Hour)
 		r.wantAsked("c1")
+		if got, want := r.notes()[0].Text, "It waits for the parked PR ceiling to free up."; !strings.Contains(got, want) {
+			t.Errorf("note = %q, want it to contain %q", got, want)
+		}
 	})
 
 	t.Run("WD-38_a_reopened_store_keeps_the_deadline", func(t *testing.T) {
