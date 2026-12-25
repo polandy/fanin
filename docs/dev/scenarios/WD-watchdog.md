@@ -65,9 +65,9 @@ These scenarios cover how a hung loop is detected and killed.
   at the absolute due time, so a pass, retry or hold falls due even when the clock moves while the loop arms it.
   The harness's `until` fails with the test's name and the loop's state at its latest wait after a bounded number
   of steps, or at once when the loop parks on a wake armed after work that was already due. Its `settle` never
-  waits for a step nobody owes: when no counted background work, harness post or reap request is on its way, it
-  posts a wake, which the loop withdraws right after it hands its next wait over, so the wake steps only a parked
-  loop whose latest wait the driver already took. `until` (and `onLoopUntil`, `quiet`) fails with the same message
+  waits for a step nobody owes: when no counted background work, harness post, reap request or runtime event a
+  test fed (counted until the loop applied it) is on its way, it posts a wake, which the loop withdraws right after
+  it hands its next wait over, so the wake steps only a parked loop whose latest wait the driver already took. `until` (and `onLoopUntil`, `quiet`) fails with the same message
   once 100 steps in a row that it had to wake wrote nothing and started nothing: the loop parked with nothing due.
   Its `quiet` fails the
   same way at once while a failed step holds the loop or a project past the test clock's now: no step reads the
