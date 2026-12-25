@@ -161,18 +161,16 @@ func (d *Deployer) Tick(ctx context.Context) error {
 	if len(holds) > 0 {
 		return d.wait(ctx, h, since, holds[0].Wait, strings.Join(deploy.Texts(holds), "; "))
 	}
-	if !retry {
-		if detail, held := d.intervalHold(h, now); held {
-			return d.wait(ctx, h, since, model.WaitInterval, detail)
-		}
+	if detail, held := d.intervalHold(h, retry, now); held {
+		return d.wait(ctx, h, since, model.WaitInterval, detail)
 	}
 	return d.trigger(ctx, h, since, retry, now)
 }
 
-// intervalHold says whether min_interval since the last deploy still holds the trigger, and why.
-func (d *Deployer) intervalHold(h history, now time.Time) (detail string, held bool) {
+// intervalHold says whether min_interval since the last deploy still holds the trigger, and why; a retry never waits.
+func (d *Deployer) intervalHold(h history, retry bool, now time.Time) (detail string, held bool) {
 	at := h.deployed.At.Add(d.d.MinInterval)
-	if h.deployed.Seq == 0 || !now.Before(at) {
+	if retry || h.deployed.Seq == 0 || !now.Before(at) {
 		return "", false
 	}
 	return "the last deploy was at " + h.deployed.At.Format(time.RFC3339) + "; next not before " +
