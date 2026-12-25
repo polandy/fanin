@@ -74,7 +74,8 @@ space; a path that is not its own clean form (any `.` or `..` segment, also one 
 itself; a path at or below a `.git` segment; and in the worktree a path that a guarded glob meets (`pathglob.Intersects`); for the
 recursive `rm` forms and `mv`, which may name a directory, also anything below it, so `rm -r scripts` is refused
 for `scripts/check-*` and every such form for a glob like `**/c.txt`, while a plain `rm` is checked by its own path. Guarded are
-`pathglob.WorkflowDirs`, `CIGuardPaths`, `ProtectedPaths`, `VerifyScripts`, `quality.guard_paths`, the
+`pathglob.WorkflowDirs`, `CIGuardPaths`, `ProtectedPaths`, `VerifyScripts`, `sched.ReleaseFiles` (the release
+files and lockfiles whose edits the worker settings deny, GD-3, from the same list), `quality.guard_paths`, the
 `gate.owner_paths_file` list and the list itself, read from the base branch through the project's forge as the gate
 reads it (not the worker's worktree, which the worker can edit, nor fanind's checkout, which a remote project need
 not have); a list that cannot be read, is missing on the base branch or does not parse refuses every form.

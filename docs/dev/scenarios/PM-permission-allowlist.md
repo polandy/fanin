@@ -67,7 +67,7 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Source: owner. Test: `internal/allowrule/move_test.go`, `internal/permission/deadline_test.go`, `pkg/faninmcp/hook_test.go`. Mark: CHANGES (new).
 
 **PM-13**
-- Given: such a command with a shell operator, newline, redirection, substitution, variable, glob, brace, `~`, quote, backslash, a tab or doubled space, a `.`, `..`, `//` or trailing `/` segment, the worktree or temp root itself, a path at or below `.git`, a path a guard or owner glob meets, or any other option or argument count; or any form while the owner-path list cannot be read from the base branch.
+- Given: such a command with a shell operator, newline, redirection, substitution, variable, glob, brace, `~`, quote, backslash, a tab or doubled space, a `.`, `..`, `//` or trailing `/` segment, the worktree or temp root itself, a path at or below `.git`, a path a guard or owner glob meets (also a release file or lockfile that GD-3 keeps from edits, from the same list), or any other option or argument count; or any form while the owner-path list cannot be read from the base branch.
 - Then: the form does not allow it, so it goes the way of PM-10. A fuzz test holds that no allowed command contains a shell metacharacter.
 - Source: owner. Test: `internal/allowrule/move_test.go`, `cmd/fanind/permission_test.go`. Mark: CHANGES (new).
 

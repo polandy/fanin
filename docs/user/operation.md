@@ -877,7 +877,8 @@ A Claude worker's routine prompts (a tool, a command pattern, a path) are answer
 and records a `permission_approved` event with the exact call. A prompt for claude's question tool `AskUserQuestion` gets no verdict and no permission question: its dialog reaches you as the worker's own question. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad, and one
 literal `rm [-f] <path>...`, `rm -r[f] <path>...` or `mv [-n|-f] <path> <path>` whose paths all lie inside the
 task's worktree or the run's temp directory, after resolving symlinks on the worker's host; `.git`, the roots
-themselves, guarded and owner paths, quotes, globs, variables and any other option are never approved this way. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
+themselves, guarded and owner paths, release files and lockfiles (`CHANGELOG*`, the release-please manifest,
+`package-lock.json` and the other lockfiles the worker settings keep from edits), quotes, globs, variables and any other option are never approved this way. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
 automatically: it becomes an owner question of kind `permission` that shows the exact command or path, and the worker
 waits. Answer `Allow` to approve it once; any other answer denies it and tells the worker. Allow nothing you have not read.
 Without your answer within 2 minutes of the question, fanin closes it as `denied by rule` and denies the prompt,

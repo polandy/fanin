@@ -108,10 +108,12 @@ func baseFileOf(f *forges) baseFile {
 	}
 }
 
-// guardedGlobs are the paths no move form touches: the built-in guard lists, quality.guard_paths and the owner-path
-// list with the list itself, read from the base branch; a list that cannot be read or parsed is an error.
+// guardedGlobs are the paths no move form touches: the built-in guard lists, the release files, quality.guard_paths
+// and the owner-path list with the list itself, read from the base branch; a list that cannot be read or parsed is an
+// error.
 func guardedGlobs(ctx context.Context, p config.Project, read baseFile) ([]string, error) {
-	out := slices.Concat(pathglob.WorkflowDirs, pathglob.CIGuardPaths, pathglob.ProtectedPaths, pathglob.VerifyScripts)
+	out := slices.Concat(pathglob.WorkflowDirs, pathglob.CIGuardPaths, pathglob.ProtectedPaths, pathglob.VerifyScripts,
+		sched.ReleaseFiles)
 	if p.Quality != nil {
 		out = append(out, p.Quality.GuardPaths...)
 	}
