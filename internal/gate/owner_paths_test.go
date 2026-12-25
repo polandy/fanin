@@ -263,6 +263,8 @@ var wall = []string{
 	"internal/sched/merge_queue.go", "internal/forge/github/cache.go", "internal/store/loopfacts.go",
 	"internal/store/restartfacts.go", "internal/store/loop.go", "internal/sched/repairs.go",
 	"internal/sched/merge_held.go", "internal/sched/phase.go", "internal/sched/restart_phase.go",
+	"internal/sched/ready_conflict.go", "internal/sched/ci.go", "internal/sched/reader_forward.go",
+	"internal/sched/shape_pr_read.go",
 }
 
 // TestQL53ShippedListCoversTheWall: see SCENARIOS QL-53. Every file of the wall exists and the shipped list matches it, every file below
