@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -246,7 +245,7 @@ func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project,
 	if p.Quality != nil {
 		facts.Guard = p.Quality.GuardPaths
 	}
-	if facts, err = s.renumberFacts(ctx, r, p, task, tree, facts, out, patches); err != nil {
+	if facts, patches, err = s.renumberFacts(ctx, r, p, task, tree, facts, out, patches); err != nil {
 		return faninmcp.VerifyResult{}, err
 	}
 	out, _, err = scope.Resolve(facts, out, patches)
@@ -280,27 +279,6 @@ func (s *Service) diffPatches(ctx context.Context, r runtime.Runner, p config.Pr
 		return nil, fmt.Errorf("verify: project %q: %w", p.Name, err)
 	}
 	return patches, nil
-}
-
-// renumberFacts adds the series and the task's numbers where p reserves numbers, and git's renames (CH-95).
-func (s *Service) renumberFacts(ctx context.Context, r runtime.Runner, p config.Project, task model.Task, tree string,
-	facts scope.Facts, out []string, patches []forge.FilePatch) (scope.Facts, error) {
-	if !p.ReserveNumbers || s.d.Reservations == nil {
-		return facts, nil
-	}
-	series, err := clash.ParseSeries(p.ClashSeries)
-	if err != nil || !scope.InSeries(series, out) {
-		return facts, err
-	}
-	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "diff", "-M", "--name-status", "-z", "--diff-filter=R",
-		remote + "/" + p.Base + "...HEAD"}, Dir: tree, Timeout: scopeDiffTimeout})
-	if err != nil {
-		return scope.Facts{}, fmt.Errorf("verify: project %q: list the renamed paths: %w; fetch the base and retry", p.Name, err)
-	}
-	scope.MarkRenames(patches, string(res.Stdout))
-	facts.Series = series
-	facts.Reserved = func() (map[string][]int, error) { return s.d.Reservations.Reservations(ctx, task.ID) }
-	return facts, nil
 }
 
 // step runs one step, under the host lease when it is heavy, and settles its pass. The step runs until it ends,

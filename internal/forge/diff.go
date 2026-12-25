@@ -19,6 +19,8 @@ type FilePatch struct {
 	Added bool
 	// From is the old path of a file git detected as renamed, "" for any other file.
 	From string
+	// Deleted is set for a file the diff removes.
+	Deleted bool
 }
 
 // Patches is what a forge offers to read the diff of a pull request per file.
@@ -72,6 +74,7 @@ const (
 	renameToPre = "rename to "
 	renameFrom  = "rename from "
 	newFileMode = "new file mode "
+	deletedMode = "deleted file mode "
 	bSide       = " b/"
 	indexPre    = "index "
 	// regularMode starts the git mode of every regular file, executable or not.
@@ -106,6 +109,7 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	flush := func() {
 		if cur != nil {
 			cur.Patch = body.String()
+			cur.Deleted = cur.Deleted || deleted
 			out = append(out, *cur)
 		}
 		body.Reset()
@@ -115,6 +119,7 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		text := strings.TrimRight(line, "\r\n")
 		if mode, ok := headerMode(text); ok && cur != nil && !inHunks {
 			cur.Added = cur.Added || strings.HasPrefix(text, newFileMode)
+			cur.Deleted = cur.Deleted || strings.HasPrefix(text, deletedMode)
 			cur.ModeUnknown = false
 			cur.Irregular = cur.Irregular || !strings.HasPrefix(mode, regularMode)
 			continue

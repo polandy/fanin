@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/clash"
@@ -29,10 +27,12 @@ const (
 	RuleRenumbered  Rule = "renumbered series file"
 )
 
-// RenumberedRule is RuleRenumbered naming the series and the reserved number the file moved to (SCENARIOS CH-95).
-func RenumberedRule(series, number string) Rule {
-	return Rule(fmt.Sprintf("%s, series %s, reserved number %s", RuleRenumbered, series, number))
-}
+// The git --name-status letters MarkChanges reads.
+const (
+	renameStatus  = "R"
+	deletedStatus = "D"
+	addedStatus   = "A"
+)
 
 // DescriptionImplied leads the list of files that only follow from the task's own scope.
 const DescriptionImplied = "implied by the task: "
@@ -92,6 +92,8 @@ type Facts struct {
 	Series []clash.Series
 	// Reserved returns the numbers the task holds by series pattern; nil holds none. An error fails closed (CH-98).
 	Reserved func() (map[string][]int, error)
+	// OnBase reports whether a path is a file of the base; nil counts a path the diff does not name as present.
+	OnBase func(path string) (bool, error)
 }
 
 // Implied is one file outside allowed_paths that Resolve took as in scope.
@@ -243,129 +245,6 @@ func extendsRegistry(p string, patches []forge.FilePatch) bool {
 		}
 	}
 	return false
-}
-
-// Renumbered maps each path of outside that renumbers a series file to its rule: the patch renames an allowed file
-// of a series (git's rename detection) or adds the allowed path with only its number changed, to a number of the
-// same series the task holds; never from or to a protected or guard path. Reserved is read once, only for a candidate; its error is returned (SCENARIOS CH-95..CH-98).
-func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[string]Rule, error) {
-	held := onceReserved(f.Reserved)
-	out := map[string]Rule{}
-	protected := slices.Concat(f.Guard, WorkflowDirs, CIGuardPaths, ProtectedPaths)
-	for _, p := range outside {
-		i := slices.IndexFunc(patches, func(pt forge.FilePatch) bool { return pt.Path == p })
-		if i < 0 || (!patches[i].Added && patches[i].From == "") || len(Inside(protected, []string{p})) > 0 {
-			continue
-		}
-		rule, err := renumberRule(f, protected, patches[i], held)
-		if err != nil {
-			return nil, fmt.Errorf("scope: read the numbers the task reserved for %s: %w; the scope cannot tell a "+
-				"reserved number from a taken one", p, err)
-		}
-		if rule != "" {
-			out[p] = rule
-		}
-	}
-	return out, nil
-}
-
-// renumberRule returns the rule of pt when it renumbers an allowed file of a series to a number held returns.
-func renumberRule(f Facts, protected []string, pt forge.FilePatch, held func() (map[string][]int, error)) (Rule,
-	error) {
-	for _, sr := range f.Series {
-		num, ok := sr.Number(pt.Path)
-		if !ok || !renumbersAllowed(f.Allowed, protected, sr, pt) {
-			continue
-		}
-		nums, err := held()
-		if err != nil {
-			return "", err
-		}
-		if n, err := strconv.Atoi(num); err == nil && slices.Contains(nums[sr.Pattern()], n) {
-			return RenumberedRule(sr.Pattern(), num), nil
-		}
-	}
-	return "", nil
-}
-
-// onceReserved returns read memoised; a nil read holds none.
-func onceReserved(read func() (map[string][]int, error)) func() (map[string][]int, error) {
-	var held map[string][]int
-	var err error
-	done := false
-	return func() (map[string][]int, error) {
-		if !done && read != nil {
-			held, err = read()
-		}
-		done = true
-		return held, err
-	}
-}
-
-// DropRenumbered returns outside without the paths Renumbered takes as in scope (SCENARIOS CH-95).
-func DropRenumbered(f Facts, outside []string, patches []forge.FilePatch) ([]string, error) {
-	renumbered, err := Renumbered(f, outside, patches)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(slices.Clone(outside), func(p string) bool { return renumbered[p] != "" }), nil
-}
-
-// MarkRenames sets From on the patches that the NUL-separated output of `git diff --name-status -z
-// --diff-filter=R` names as rename targets.
-func MarkRenames(patches []forge.FilePatch, nameStatus string) {
-	fields := strings.Split(strings.TrimSuffix(nameStatus, "\x00"), "\x00")
-	for i := 0; i+2 < len(fields); i += 3 {
-		for j := range patches {
-			if patches[j].Path == fields[i+2] {
-				patches[j].From = fields[i+1]
-			}
-		}
-	}
-}
-
-// InSeries reports whether a path of paths is a file of one of series.
-func InSeries(series []clash.Series, paths []string) bool {
-	return slices.ContainsFunc(paths, func(p string) bool {
-		return slices.ContainsFunc(series, func(sr clash.Series) bool { _, ok := sr.Number(p); return ok })
-	})
-}
-
-// renumbersAllowed reports whether pt comes from an allowed file of sr that is no protected path: its rename
-// source, or for an added file the same path with the number of an allowed series path in place of its own. Source
-// and target share the directory before the number and the extension, and the target has no directory after it.
-func renumbersAllowed(allowed, protected []string, sr clash.Series, pt forge.FilePatch) bool {
-	from := pt.From
-	if from == "" {
-		i := slices.IndexFunc(allowed, func(a string) bool {
-			old, ok := sr.Number(a)
-			return ok && len(Inside([]string{a}, []string{withNumber(sr, pt.Path, old)})) > 0
-		})
-		if i < 0 {
-			return false
-		}
-		old, _ := sr.Number(allowed[i])
-		from = withNumber(sr, pt.Path, old)
-	}
-	if _, ok := sr.Number(from); !ok || len(Inside(allowed, []string{from})) == 0 ||
-		len(Inside(protected, []string{from})) > 0 {
-		return false
-	}
-	dir, rest := splitNumber(sr, pt.Path)
-	fromDir, _ := splitNumber(sr, from)
-	return dir == fromDir && !strings.Contains(rest, "/") && path.Ext(pt.Path) == path.Ext(from)
-}
-
-// splitNumber returns the text of p, a file of sr, before its number and after it.
-func splitNumber(sr clash.Series, p string) (before, after string) {
-	m := regexp.MustCompile(sr.Pattern()).FindStringSubmatchIndex(p)
-	return p[:m[2]], p[m[3]:]
-}
-
-// withNumber returns p, a file of sr, with its number replaced by num.
-func withNumber(sr clash.Series, p, num string) string {
-	before, after := splitNumber(sr, p)
-	return before + num + after
 }
 
 // ListDir returns the names of the files in dir, for Facts.List; a missing dir is fs.ErrNotExist.

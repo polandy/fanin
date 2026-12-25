@@ -244,29 +244,32 @@ scenario pages are read from the project's checkout; a page that cannot be read 
 
 ### Renumbered series files (SCENARIOS CH-95 to CH-98)
 
-In a project with `reserve_numbers: true`, a worker whose series number main took meanwhile calls `fanin_reserve`
-again and renames its file (an ADR moves from `0027-` to `0028-`). `scope.Resolve` (`scope.Renumbered`) takes the
-new path as in scope, rule `renumbered series file, series <pattern>, reserved number <n>`, when all hold:
+In a project with `reserve_numbers: true`, a task whose `allowed_paths` name a series file by a number it cannot
+take (main took it, `fanin_reserve` gave the next) adds or renames the file to the reserved number (an ADR moves from
+`0027-` to `0028-`). `scope.Resolve` (`scope.Renumbered`) takes the new path as in scope, rule `renumbered series
+file, series <pattern>, reserved number <n>`, under a strict rule:
 
-- the file belongs to one of the project's series (`clash_series`, or the defaults), and its number in that series is
-  one the task holds (`store.Reservations`);
-- its patch is a git rename (git's default similarity, 50%) whose old path is an allowed file of the same series, or
-  the patch adds the file and an allowed path of that series names it with only the number changed: a file new on
-  the branch and then renumbered shows as added, not renamed;
-- the new path keeps the old one's text before the number (its directory) and its extension, and has no directory
-  after the number: a rename never leaves the series directory;
-- neither path is a protected path (as above) or a `quality.guard_paths` file.
+- **A. Only the number differs.** Old and new path are equal character by character except for the digits of the
+  number: same directory, same slug, same complete extension. The new path is either a git rename target (git's
+  default similarity) whose source is the old path, or an added file whose path with the old number is an allowed
+  path of the same series (a file new on the branch and then renumbered shows as added, not renamed).
+- **B. The old file is gone.** At the head the old path is no file: it is the rename source or deleted in the diff,
+  or it is absent from the base and not in the diff. One old file gives at most one renumbered file; two targets of
+  one old file both stay outside.
+- **C. No protected path.** Neither path is `scope.Protected` (guard paths, workflow and CI directories, verify
+  scripts, lint and scope config, secret-like files).
+- **D. No shared path.** A target in `scope_shared_paths` is judged by the shared-path rule only.
+- The number is one the task holds in that series (`store.Reservations`).
 
-Any other change to such a file is judged as before: a modified file, a rename to a number the task does not hold, a
-rename from or into a path outside the series, into another directory or with another extension, from or to a guard
-path, a file of another name. The reservations are read once and only for a
-candidate; an unreadable answer is an error, never a verdict (CH-98). Without `reserve_numbers` the rule is off. The
-four readers agree: `fanin/scope` (`forges.renumberFacts` reads `store.PRReservations`, numbers of a PR of another
-task count as none), `fanin_verify` and the push guard (`verify.Deps.Reservations`; they list the renames with
-`git diff -M --name-status --diff-filter=R` because their patch diff runs with `--no-renames`), and the widening path
-(`prFilesOutside` drops the file with `scope.DropRenumbered`, judged with the same guard paths, so no widening event
-or question names it). The
-scheduler records the file in its one implied-files decision by fanind, which names the series and the number.
+Any other change to such a file is judged as before. The reservations and the base are read only for a candidate;
+an unreadable answer is an error, never a verdict (CH-98). Without `reserve_numbers` the rule is off. The readers
+agree: `fanin/scope` (`forges.renumberFacts`: `store.PRReservations`, numbers of a PR of another task count as none;
+the base through the scope facts' `Read`), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their
+patch diff runs with `--no-renames`, so they list the changes with `git diff -M --name-status` and look the old path
+up on the base with `git ls-tree`), and the widening path after a red `fanin/scope`, which drops exactly the files
+the posted verdict took as renumbered (`scope.RenumberedPaths`), so no widening event or question names them. The
+blocked-report path has no verdict and keeps every file outside. The scheduler records the file in its one
+implied-files decision by fanind, which names the series and the number.
 
 ### Shared paths (SCENARIOS SC-34 to SC-36)
 

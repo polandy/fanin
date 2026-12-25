@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -33,8 +35,8 @@ func (f *forges) PostScope(ctx context.Context, p config.Project, pr int, head s
 	return scope.PostFor(ctx, client, repo, pr, head, facts)
 }
 
-// renumberFacts adds to facts the series of p and the numbers task holds where p reserves numbers; a PR of another
-// task holds none for task (SCENARIOS CH-95, CH-98).
+// renumberFacts adds to facts, where p reserves numbers, its series, the numbers task holds (a PR of another task
+// holds none for it) and the base's files as facts.Read finds them (SCENARIOS CH-95, CH-98).
 func (f *forges) renumberFacts(ctx context.Context, p config.Project, pr int, task model.Task, facts scope.Facts) (
 	scope.Facts, error) {
 	if !p.ReserveNumbers || f.reservations == nil {
@@ -45,6 +47,16 @@ func (f *forges) renumberFacts(ctx context.Context, p config.Project, pr int, ta
 		return scope.Facts{}, fmt.Errorf("scope: project %s clash_series: %w", p.Name, err)
 	}
 	facts.Series = series
+	read := facts.Read
+	facts.OnBase = func(path string) (bool, error) {
+		if _, err := read(path); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return false, nil
+			}
+			return false, fmt.Errorf("look up %s on the base of %s: %w", path, p.Name, err)
+		}
+		return true, nil
+	}
 	facts.Reserved = func() (map[string][]int, error) {
 		holder, numbers, err := f.reservations.PRReservations(ctx, p.Name, pr)
 		if err != nil {
