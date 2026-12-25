@@ -350,3 +350,11 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   `shadow` or `on` without `gate.owner_paths_file` and without `quality.guard_paths` fail the load with the file and
   the key. The schema has no `default` for the block or its keys, so a schema change cannot turn the check on.
 - Source: task fanin-1474. Test: `internal/config/guard_check_test.go`. Mark: CHANGES (new).
+
+**QL-51**
+- Given: a green PR without a go that renames a file, in a project with `gate.owner_paths_file` or `quality.guard_paths`.
+- Then: the old path counts as changed. Out of a listed path it is RED with cause `owner` and names the old path; an
+  old path matching `quality.guard_paths` is RED with `guarded file <old path>: moved away`. A rename whose two paths
+  are unguarded stays green. A failed diff read, a forge that cannot read diffs, and a `rename to` line without
+  `rename from` are errors, never a pass.
+- Source: task fanin-1472. Test: `internal/gate/moved_test.go`, `internal/forge/diff_test.go`. Mark: CHANGES (new).
