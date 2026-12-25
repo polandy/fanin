@@ -233,7 +233,7 @@ the card is as above. `hostload.js` maps it, the views only print:
   (the host is not reachable or its health `state` is not `up`). A `state` the view does not know is *No reading*.
 - The keeper's `sentence`, then Load, Memory (bytes and percent), Disk and Workers, each next to its limit; a number the
   reading lacks is not shown.
-- "Holds 4 tasks since 14:02" with each task linked to its route; with `mode` observe (every mode, until the hold is built) "Would hold 4 tasks since 14:02". The time
+- "Holds 4 tasks since 14:02" with each task linked to its route; with `mode` observe "Would hold 4 tasks since 14:02". The time
   is the browser's local time.
 - The age of the reading ("Reading 12 s old"), or "No reading yet".
 - The Queue view shows the chip "host A full" on a task whose id is in a host's `held_tasks`, in enforce mode only; in
