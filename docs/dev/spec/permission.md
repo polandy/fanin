@@ -70,8 +70,9 @@ option words, `mv -t`) or path count; any character outside `A-Za-z0-9._/+@,=%:-
 redirection, substitution, variable, glob, brace, `~`, quote or backslash), a leading `-`, `=`, `%` or `:` in a path, a doubled
 space; a path that is not its own clean form (any `.` or `..` segment, also one that stays inside, `//`, a trailing
 `/`, because the kernel resolves `..` after a symlink and `rm -r link/` follows it); the worktree or temp root
-itself; a path at or below a `.git` segment; and in the worktree a path that a guarded glob meets, the path itself
-or anything below it (`pathglob.Intersects`), so `rm -r scripts` is refused for `scripts/check-*`. Guarded are
+itself; a path at or below a `.git` segment; and in the worktree a path that a guarded glob meets (`pathglob.Intersects`); for the
+recursive `rm` forms and `mv`, which may name a directory, also anything below it, so `rm -r scripts` is refused
+for `scripts/check-*` and every such form for a glob like `**/c.txt`, while a plain `rm` is checked by its own path. Guarded are
 `pathglob.WorkflowDirs`, `CIGuardPaths`, `ProtectedPaths`, `VerifyScripts`, `quality.guard_paths`, the
 `gate.owner_paths_file` list and the list itself, read from the base branch through the project's forge as the gate
 reads it (not the worker's worktree, which the worker can edit, nor fanind's checkout, which a remote project need

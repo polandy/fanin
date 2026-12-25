@@ -63,6 +63,7 @@ func Moves(ctx context.Context, tool, input string, pl Places, resolve Resolve) 
 	if !ok {
 		return false
 	}
+	tree := mv || strings.HasPrefix(input, cmdRm+" -r")
 	ask := []string{pl.Worktree, pl.Scratch}
 	paths := make([]string, len(args))
 	for i, a := range args {
@@ -83,11 +84,11 @@ func Moves(ctx context.Context, tool, input string, pl Places, resolve Resolve) 
 	wt, scratch := real[0], real[1]
 	for i, p := range paths {
 		parent := real[2+i]
-		if parent == "" || !placed(filepath.Join(parent, filepath.Base(p)), wt, scratch, pl.Guarded) {
+		if parent == "" || !placed(filepath.Join(parent, filepath.Base(p)), wt, scratch, pl.Guarded, tree) {
 			return false
 		}
 	}
-	if target := real[len(real)-1]; mv && target != "" && !placed(target, wt, scratch, pl.Guarded) {
+	if target := real[len(real)-1]; mv && target != "" && !placed(target, wt, scratch, pl.Guarded, tree) {
 		return false
 	}
 	return true
@@ -128,15 +129,16 @@ func absPath(word, cwd string) (string, bool) {
 	return filepath.Join(cwd, word), true
 }
 
-// placed reports whether p lies strictly inside wt or scratch, not at or below .git and, in wt, clear of guarded.
-func placed(p, wt, scratch string, guarded []string) bool {
+// placed reports whether p lies strictly inside wt or scratch, not at or below .git and, in wt, clear of guarded,
+// with everything below p when tree.
+func placed(p, wt, scratch string, guarded []string, tree bool) bool {
 	for _, root := range []string{wt, scratch} {
 		rel, ok := below(root, p)
 		if !ok || slices.Contains(strings.Split(rel, "/"), gitDir) {
 			continue
 		}
 		if root == wt && slices.ContainsFunc(guarded, func(g string) bool {
-			return pathglob.Intersects(g, rel) || pathglob.Intersects(g, rel+"/**")
+			return pathglob.Intersects(g, rel) || tree && pathglob.Intersects(g, rel+"/**")
 		}) {
 			return false
 		}
