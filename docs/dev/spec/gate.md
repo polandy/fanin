@@ -581,7 +581,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-49)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -591,7 +591,7 @@ change to the guard code and to its list are reviewed together.
 After every other check is green and no go is bound to the head, `gate.Read` lists the PR's files once and reads
 the list from the base branch (`forge.FileReader`), never from the PR head, so a PR cannot drop its own entry.
 A renamed file counts under its old path too, here and for `quality.guard_paths`, where an old path that matches
-is RED with `guarded file <old path>: moved away` whatever the diff does (QL-48). The old paths come from the
+is RED with `guarded file <old path>: moved away` whatever the diff does (QL-49). The old paths come from the
 `rename from` lines of the diff (`forge.Patches`), unquoted where git quotes them; a diff that cannot be read, or a
 rename without its old path, is an error wrapping `ErrUnreadable`.
 The list file always counts as listed: editing it needs the go too. A match is RED with cause `owner` (event
@@ -603,6 +603,15 @@ sees everything the go releases and a go is not carried over a finding it did no
 Fail closed: a list missing on the base, an entry `allowed_paths` would refuse (absolute, `..`, a malformed glob)
 or a forge without `FileReader` is the same RED with the cause as its first reason. A file list or list read that
 fails (network, auth) is an error wrapping `ErrUnreadable`, retried like any unreadable gate, never a pass.
+
+The list may have a second, checkable part: the line `[checkable]` (`gate.CheckableSection`), alone and at most
+once, starts it. The entries before it are for the owner only; a file that matches only entries after it may be
+released by the second check (`gate.OwnerList`: `OwnerOnly` and `CheckableOf`). A file both parts match is
+owner-only, as is a file neither matches and the list file itself. A second section line, or any other line in square
+brackets without a slash, is an invalid line, so a typo never becomes a glob. The gate and the companion rules hold
+every entry of both parts: a PR on a checkable path is still RED with cause `owner`. An older fanind reads
+`[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
+entry, so a rollback stays safe.
 
 fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that

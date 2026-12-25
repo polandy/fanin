@@ -61,6 +61,16 @@ func (f *fakeGateHost) quotaDefersAgent(context.Context, config.Project, model.T
 	return false, nil
 }
 
+func (f *fakeGateHost) rateHeld(context.Context, config.Project, model.Run, string) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeGateHost) startRateHold(context.Context, config.Project, model.Run, time.Time) error {
+	return nil
+}
+
+func (f *fakeGateHost) rateHoldEnd(config.Project) time.Time { return time.Time{} }
+
 func (f *fakeGateHost) reviewResultPath(model.Run, string) string { return "" }
 
 func (f *fakeGateHost) takeLeaseAt(_ context.Context, _ config.Project, _ model.TaskID, _ model.LeaseKind, _, _ string,

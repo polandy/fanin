@@ -136,8 +136,8 @@ func TestSplitDiffModeUnknown(t *testing.T) {
 	}
 }
 
-// TestQL48SplitDiffRenamedFrom: the old path git quotes is read unquoted (SCENARIOS QL-48).
-func TestQL48SplitDiffRenamedFrom(t *testing.T) {
+// TestQL49SplitDiffRenamedFrom: the old path git quotes is read unquoted (SCENARIOS QL-49).
+func TestQL49SplitDiffRenamedFrom(t *testing.T) {
 	const diff = "diff --git a/x b/y\nsimilarity index 100%\nrename from \"g/\\303\\244.go\"\nrename to y\n"
 	got, err := forge.SplitDiff(diff)
 	if err != nil {
@@ -148,15 +148,15 @@ func TestQL48SplitDiffRenamedFrom(t *testing.T) {
 	}
 }
 
-// TestQL48RenameWithoutOldPathUnreadable: see SCENARIOS QL-48.
-func TestQL48RenameWithoutOldPathUnreadable(t *testing.T) {
+// TestQL49RenameWithoutOldPathUnreadable: see SCENARIOS QL-49.
+func TestQL49RenameWithoutOldPathUnreadable(t *testing.T) {
 	const head = "diff --git a/x b/y\nsimilarity index 100%\n"
 	for name, in := range map[string]string{
 		"a_rename_without_its_old_path":       head + "rename to y\n",
 		"a_rename_with_a_broken_quoted_path":  head + "rename from \"x\nrename to y\n",
 		"a_later_rename_without_its_old_path": head + "rename from x\nrename to y\n" + head + "rename to y\n",
 	} {
-		t.Run("QL-48_"+name, func(t *testing.T) {
+		t.Run("QL-49_"+name, func(t *testing.T) {
 			if got, err := forge.SplitDiff(in); !errors.Is(err, forge.ErrUnreadable) {
 				t.Fatalf("SplitDiff = %v, %v; want ErrUnreadable", got, err)
 			}
