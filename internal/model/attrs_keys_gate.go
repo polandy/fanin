@@ -12,6 +12,8 @@ const (
 	AttrCause = "cause"
 	// AttrRepeat marks the gate_verdict that decided a repeated red check; its value is AttrTrue.
 	AttrRepeat = "repeat"
+	// AttrBaseConflict marks a gate_verdict whose PR conflicts with its base (SCENARIOS CF-7); its value is AttrTrue.
+	AttrBaseConflict = "base_conflict"
 	// AttrReviewer is the review context that passed a gate_verdict.
 	AttrReviewer = "reviewer"
 	// AttrDescription is the fingerprint of the PR title and body a red CI gate_verdict was read with (SCENARIOS GH-111).
