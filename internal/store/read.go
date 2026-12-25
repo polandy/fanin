@@ -57,7 +57,7 @@ func scanTask(sc scanner) (model.Task, error) {
 	if t.Priority, err = model.ParsePriority(priority); err != nil {
 		return model.Task{}, corrupt("task", id, err)
 	}
-	if t.After, t.AfterVerified, err = decodeAfter(after); err != nil {
+	if t.After, t.AfterVerified, t.AfterStarted, err = decodeAfterLevels(after); err != nil {
 		return model.Task{}, corrupt("task", id, err)
 	}
 	if len(t.After) == 0 {

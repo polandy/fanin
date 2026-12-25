@@ -246,6 +246,27 @@ func TestPostTasksAfterLevelCH64(t *testing.T) {
 	}
 }
 
+// see SCENARIOS CH-99
+func TestTasksAfterStartedCH99(t *testing.T) {
+	in := &fakeIntake{}
+	_, c := startTaskAPI(t, in)
+	ctx := context.Background()
+	if _, err := c.AddTask(ctx, wire.TaskRequest{Project: projAlpha, Task: "x", After: []string{"t0", "t1@started"}}); err != nil {
+		t.Fatalf("AddTask: %v", err)
+	}
+	if len(in.got) != 1 || !slices.Equal(in.got[0].After, []model.TaskID{"t0", "t1"}) ||
+		!slices.Equal(in.got[0].AfterStarted, []model.TaskID{"t1"}) {
+		t.Errorf("CH-99: intake saw %+v; want after [t0 t1] with t1 at the started level", in.got)
+	}
+	_, err := c.AddTask(ctx, wire.TaskRequest{Project: projAlpha, Task: "x", After: []string{"A@begun"}})
+	if err == nil || !strings.Contains(err.Error(), "use started, merged or verified") || len(in.got) != 1 {
+		t.Errorf("CH-99: AddTask(A@begun) = %v, %d requests; want a refusal with the three levels", err, len(in.got))
+	}
+	if _, err := c.EditTask(ctx, "alpha-1", wire.EditTaskRequest{After: &[]string{"t1@started"}}); err != nil {
+		t.Errorf("CH-99: EditTask with the started level = %v; want it accepted", err)
+	}
+}
+
 func TestPostTasksDryRunAndAcceptIN27(t *testing.T) {
 	ctx := context.Background()
 	t.Run("IN-27_dry_run_answers_the_check_and_queues_nothing", func(t *testing.T) {
