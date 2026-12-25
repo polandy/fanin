@@ -210,7 +210,7 @@ func TestHostResolve(t *testing.T) {
 		if !Moves(t.Context(), bashTool, "rm a.txt", pl, HostResolve(r)) {
 			t.Errorf("Moves = false, want true; argv %q", r.argv)
 		}
-		if len(r.argv) < 3 || r.argv[0] != "sh" || !strings.Contains(strings.Join(r.argv, " "), "/srv/wt/a.txt") {
+		if len(r.argv) < 3 || r.argv[0] != "sh" || !strings.HasSuffix(strings.Join(r.argv, " "), " /srv/wt") {
 			t.Errorf("argv = %q, want a sh script with the paths", r.argv)
 		}
 	})

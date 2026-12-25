@@ -7,9 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/allowrule"
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -30,10 +36,36 @@ const (
 	inputCap = 4000
 	// toolAskUserQuestion is claude's question tool, whose dialog is relayed as its own owner question.
 	toolAskUserQuestion = "AskUserQuestion"
+	// toolBash is claude's shell tool.
+	toolBash = "Bash"
 )
 
 // DeniedReason is what a denied worker is told.
 const DeniedReason = "fanin: the owner denied this permission; go on without it or ask with fanin_ask"
+
+// PromptTimeout is how long a prompt no rule decides waits for the owner before it is denied by rule (PM-10).
+const PromptTimeout = 2 * time.Minute
+
+// TimeoutAnswer starts fanin's answer to a permission question past its deadline.
+const TimeoutAnswer = "denied by rule"
+
+// timeoutReason is what a worker denied by the deadline is told; %s is the form to use instead.
+var timeoutReason = "fanin: denied by rule: no rule allows this call and no owner answered within " +
+	PromptTimeout.String() + "; nobody is asked further; instead, %s."
+
+// The forms a denied worker is pointed to, by tool and command.
+const (
+	formMove = "use a single literal `rm [-f] <path>...`, `rm -r[f] <path>...` or `mv [-n|-f] <path> <path>` with " +
+		"every path inside your worktree or scratch directory and nothing before or after it"
+	formFiles = "write or change the file with the Write or Edit tool"
+	formNone  = "go on without it and note it in the PR"
+)
+
+// fileWriters are the Bash commands whose prompt is pointed to the Write or Edit tool.
+var fileWriters = []string{"tee", "touch", "truncate", "cp", "install", "dd"}
+
+// inPlaceEditors write files when given -i.
+var inPlaceEditors = []string{"sed", "perl"}
 
 // Runs checks a run's token (internal/report).
 type Runs interface {
@@ -53,6 +85,10 @@ type Deps struct {
 	Runs      Runs
 	Questions Questions
 	Store     *store.Store
+	Clock     clock.Clock
+	// Places names the directories of a run's move and delete forms and how to resolve paths on its host; nil
+	// allows no form.
+	Places func(ctx context.Context, run model.Run, task model.Task, cwd string) (allowrule.Places, allowrule.Resolve, error)
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 }
@@ -66,8 +102,8 @@ type Service struct {
 
 // New returns the service; a missing collaborator is ErrDeps.
 func New(d Deps) (*Service, error) {
-	if d.Allow == nil || d.Runs == nil || d.Questions == nil || d.Store == nil {
-		return nil, fmt.Errorf("%w: set Allow, Runs, Questions and Store on permission.Deps", ErrDeps)
+	if d.Allow == nil || d.Runs == nil || d.Questions == nil || d.Store == nil || d.Clock == nil {
+		return nil, fmt.Errorf("%w: set Allow, Runs, Questions, Store and Clock on permission.Deps", ErrDeps)
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
@@ -75,11 +111,12 @@ func New(d Deps) (*Service, error) {
 	return &Service{d: d}, nil
 }
 
-// Decide answers one permission prompt of a run. A call its project's allowlist covers is approved and recorded; any
-// other becomes one owner question and Decide waits for the answer. A question closed without an owner answer
-// returns no verdict, which leaves the prompt to the worker's dialog. So does the question tool, at once and unasked.
+// Decide answers one permission prompt of a run. A call its project's allowlist or a fixed form covers is approved
+// and recorded; any other becomes one owner question and Decide waits for the answer until PromptTimeout after the
+// question was asked, then denies it by rule. A question closed otherwise without an owner answer returns no verdict,
+// which leaves the prompt to the worker's dialog. So does the question tool, at once and unasked.
 func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h faninmcp.Hook) (faninmcp.HookAnswer, error) {
-	_, task, err := s.d.Runs.Current(ctx, id, token)
+	run, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
 		return faninmcp.HookAnswer{}, err
 	}
@@ -93,7 +130,7 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		return faninmcp.HookAnswer{}, nil
 	}
 	call := describe(h.Tool, h.Input)
-	if s.allowed(task.Project, h, log) {
+	if s.allowed(task.Project, h, log) || s.moves(ctx, run, task, h, log) {
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPermissionApproved, Project: task.Project,
 				TaskID: task.ID, RunID: id, Detail: model.CapField(call)})
@@ -125,21 +162,145 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 	if err != nil {
 		return faninmcp.HookAnswer{}, err
 	}
-	log.InfoContext(ctx, "permission: waiting for the owner", "question_id", qid, "tool", h.Tool)
-	if s.asked != nil {
-		s.asked(qid)
+	stored, err := s.d.Store.Question(ctx, qid)
+	if err != nil {
+		return faninmcp.HookAnswer{}, fmt.Errorf("permission: read question %q of run %q: %w", qid, id, err)
 	}
-	done, err := s.d.Questions.WaitAnswer(ctx, qid)
+	log.InfoContext(ctx, "permission: waiting for the owner", "question_id", qid, "tool", h.Tool)
+	done, err := s.wait(ctx, qid, stored.AskedAt.Add(PromptTimeout), commandKind(h))
 	if err != nil {
 		return faninmcp.HookAnswer{}, err
 	}
 	switch {
+	case done.AnsweredBy == model.AnsweredByFanin && strings.HasPrefix(done.Answer, TimeoutAnswer):
+		log.InfoContext(ctx, "permission: denied by rule after the deadline", "question_id", qid, "tool", h.Tool)
+		return faninmcp.HookAnswer{Deny: true, Reason: fmt.Sprintf(timeoutReason, formFor(h))}, nil
 	case done.AnsweredBy != model.AnsweredByOwner:
 		return faninmcp.HookAnswer{}, nil
 	case done.Answer == LabelAllow:
 		return faninmcp.HookAnswer{Allow: true}, nil
 	}
 	return faninmcp.HookAnswer{Deny: true, Reason: DeniedReason}, nil
+}
+
+// waited is the end of a WaitAnswer call.
+type waited struct {
+	q   model.OwnerQuestion
+	err error
+}
+
+// wait waits for question id to close; at deadline it closes the question as denied by rule, unless the owner
+// answered first.
+func (s *Service) wait(ctx context.Context, id string, deadline time.Time, kind string) (model.OwnerQuestion, error) {
+	timer := s.d.Clock.At(deadline)
+	if s.asked != nil {
+		s.asked(id)
+	}
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	got := make(chan waited, 1)
+	safego.Go(wctx, s.d.Log, func(ctx context.Context) {
+		q, err := s.d.Questions.WaitAnswer(ctx, id)
+		got <- waited{q, err}
+	})
+	select {
+	case w := <-got:
+		return w.q, w.err
+	case <-timer:
+		if err := s.expire(ctx, id, kind); err != nil {
+			return model.OwnerQuestion{}, err
+		}
+	}
+	w := <-got
+	return w.q, w.err
+}
+
+// expire closes the open question id as denied by rule; one already closed stays as it is.
+func (s *Service) expire(ctx context.Context, id, kind string) error {
+	answer := TimeoutAnswer
+	if kind != "" {
+		answer += ": " + kind
+	}
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.AnswerQuestion(ctx, id, answer, model.AnsweredByFanin)
+	})
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("permission: deny question %q by rule after its deadline: %w", id, err)
+	}
+	return nil
+}
+
+// Resume denies the open permission questions past their deadline at start-up and arms the deadline of the others,
+// all from their stored asked-at time (PM-11).
+func (s *Service) Resume(ctx context.Context) error {
+	open, err := s.d.Store.OpenQuestions(ctx)
+	if err != nil {
+		return fmt.Errorf("permission: read the open questions at start-up: %w", err)
+	}
+	now := s.d.Clock.Now()
+	for _, q := range open {
+		if q.Kind != model.QuestionPermission {
+			continue
+		}
+		deadline := q.AskedAt.Add(PromptTimeout)
+		if !now.Before(deadline) {
+			if err := s.expire(ctx, q.ID, ""); err != nil {
+				return err
+			}
+			continue
+		}
+		timer, id := s.d.Clock.At(deadline), q.ID
+		safego.Go(ctx, s.d.Log, func(ctx context.Context) {
+			select {
+			case <-ctx.Done():
+			case <-timer:
+				if err := s.expire(ctx, id, ""); err != nil {
+					s.d.Log.ErrorContext(ctx, "permission: deny by rule after a restart", "question_id", id, "error", err)
+				}
+			}
+		})
+	}
+	return nil
+}
+
+// moves reports whether a move or delete form inside the run's directories approves the call; directories that
+// cannot be named approve nothing.
+func (s *Service) moves(ctx context.Context, run model.Run, task model.Task, h faninmcp.Hook, log *slog.Logger) bool {
+	if s.d.Places == nil || h.Tool != toolBash || !allowrule.IsMove(h.Input) {
+		return false
+	}
+	pl, resolve, err := s.d.Places(ctx, run, task, h.Cwd)
+	if err != nil {
+		log.WarnContext(ctx, "permission: the run's directories are unknown; no move form applies", "error", err)
+		return false
+	}
+	return allowrule.Moves(ctx, h.Tool, h.Input, pl, resolve)
+}
+
+// commandKind is the tool and, for Bash, the command's first word, redacted: what a denial by rule records.
+func commandKind(h faninmcp.Hook) string {
+	word, _, _ := strings.Cut(strings.TrimSpace(h.Input), " ")
+	if h.Tool != toolBash || word == "" {
+		return h.Tool
+	}
+	return model.CapField(forge.Redact(h.Tool + " " + word))
+}
+
+// formFor is the form a worker denied by rule is pointed to, by tool and command.
+func formFor(h faninmcp.Hook) string {
+	if h.Tool != toolBash {
+		return formNone
+	}
+	words := strings.Fields(h.Input)
+	switch {
+	case allowrule.IsMove(h.Input) || len(words) > 0 && (words[0] == "rmdir" || words[0] == "unlink"):
+		return formMove
+	case strings.Contains(h.Input, ">"), len(words) > 0 && slices.Contains(fileWriters, words[0]),
+		len(words) > 1 && slices.Contains(inPlaceEditors, words[0]) && slices.ContainsFunc(words[1:],
+			func(w string) bool { return strings.HasPrefix(w, "-i") }):
+		return formFiles
+	}
+	return formNone
 }
 
 // allowed reports whether the fixed scratch forms or an entry of the project's allowlist approve the call; an unknown project or an entry
