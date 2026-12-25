@@ -17,10 +17,12 @@ import (
 const (
 	gitDiff     = "diff"
 	gitNameOnly = "--name-only"
+	gitHead     = "HEAD"
 )
 
 // renumberFacts adds to facts, where p reserves numbers and a series file is outside, the series, the numbers task
-// holds and the base's files, and returns patches with git's renames and the other changed paths (SCENARIOS CH-95).
+// holds and the files of the HEAD tree, and returns patches with git's renames and the other changed paths
+// (SCENARIOS CH-95, CH-97).
 func (s *Service) renumberFacts(ctx context.Context, r runtime.Runner, p config.Project, task model.Task, tree string,
 	facts scope.Facts, out []string, patches []forge.FilePatch) (scope.Facts, []forge.FilePatch, error) {
 	if !p.ReserveNumbers || s.d.Reservations == nil {
@@ -42,11 +44,12 @@ func (s *Service) renumberFacts(ctx context.Context, r runtime.Runner, p config.
 	}
 	facts.Series = series
 	facts.Reserved = func() (map[string][]int, error) { return s.d.Reservations.Reservations(ctx, task.ID) }
-	facts.OnBase = func(path string) (bool, error) {
-		res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "ls-tree", "-z", gitNameOnly, base, "--", path},
+	facts.AtHead = func(path string) (bool, error) {
+		res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "ls-tree", "-z", gitNameOnly, gitHead, "--", path},
 			Dir: tree, Timeout: scopeDiffTimeout})
 		if err != nil {
-			return false, fmt.Errorf("verify: project %q: look up %s on %s: %w", p.Name, path, base, err)
+			return false, fmt.Errorf("verify: project %q: look up %s in the tree of %s: %w; commit the branch and "+
+				"try again", p.Name, path, gitHead, err)
 		}
 		return strings.TrimSpace(string(res.Stdout)) != "", nil
 	}

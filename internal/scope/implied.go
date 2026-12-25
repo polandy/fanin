@@ -92,8 +92,9 @@ type Facts struct {
 	Series []clash.Series
 	// Reserved returns the numbers the task holds by series pattern; nil holds none. An error fails closed (CH-98).
 	Reserved func() (map[string][]int, error)
-	// OnBase reports whether a path is a file of the base; nil counts a path the diff does not name as present.
-	OnBase func(path string) (bool, error)
+	// AtHead reports whether a path is a file in the tree of the judged head; nil leaves only the diff's rename
+	// sources and deletions gone. An unreadable head is an error, never gone (CH-97, CH-98).
+	AtHead func(path string) (bool, error)
 }
 
 // Implied is one file outside allowed_paths that Resolve took as in scope.

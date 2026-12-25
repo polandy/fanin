@@ -253,20 +253,22 @@ file, series <pattern>, reserved number <n>`, under a strict rule:
   number: same directory, same slug, same complete extension. The new path is either a git rename target (git's
   default similarity) whose source is the old path, or an added file whose path with the old number is an allowed
   path of the same series (a file new on the branch and then renumbered shows as added, not renamed).
-- **B. The old file is gone.** At the head the old path is no file: it is the rename source or deleted in the diff,
-  or it is absent from origin's base ref and not in the diff. One old file gives at most one renumbered file; two targets of
-  one old file both stay outside.
+- **B. The old file is gone.** The old path is absent from the tree of the judged head commit itself, looked up with
+  `git ls-tree <head> -- <path>`; neither the base ref nor the checkout's working files are read, so a file main
+  deleted after the branch point or a stale base ref never makes a file still in the head tree gone. A head that
+  cannot be read is an error, never gone. One old file gives at most one renumbered file; two targets of one old file both stay outside.
 - **C. No protected path.** Neither path is `scope.Protected` (guard paths, workflow and CI directories, verify
   scripts, lint and scope config, secret-like files).
 - **D. No shared path.** A target in `scope_shared_paths` is judged by the shared-path rule only.
 - The number is one the task holds in that series (`store.Reservations`).
 
-Any other change to such a file is judged as before. The reservations and the base are read only for a candidate;
+Any other change to such a file is judged as before. The reservations and the head tree are read only for a candidate;
 an unreadable answer is an error, never a verdict (CH-98). Without `reserve_numbers` the rule is off. The readers
 agree: `fanin/scope` (`forges.renumberFacts`: `store.PRReservations`, numbers of a PR of another task count as none;
-the base is `refs/remotes/origin/<base>` read with `git ls-tree`, never the project checkout, which may lag), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their
-patch diff runs with `--no-renames`, so they list the changes with `git diff -M --name-status` and look the old path
-up on the base with `git ls-tree`), and the widening path after a red `fanin/scope`, which drops exactly the files
+the head tree is the PR head SHA in the project checkout or, for a remote project, the mirror, fetched from origin when
+missing there), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their patch diff runs with
+`--no-renames`, so they list the changes with `git diff -M --name-status` and look the old path up in the `HEAD` tree
+with `git ls-tree`), and the widening path after a red `fanin/scope`, which drops exactly the files
 the posted verdict took as renumbered (`scope.RenumberedPaths`), so no widening event or question names them. The
 blocked-report path has no verdict and keeps every file outside. The scheduler records the file in its one
 implied-files decision by fanind, which names the series and the number.

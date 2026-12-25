@@ -836,9 +836,10 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-97**
 - Given: a renumber to a held number that breaks the strict rule. A, only the number differs: another slug, another
   directory or extension (`0027_x.up.sql` to `0028_x.down.sql`, `internal/store/migrations/0027_x.sql` to
-  `cmd/fanind/migrations/0028_x/main_test.go`), another series or none. B, the old file is gone: it stays on the base
-  or at the head (looked up on origin's base ref, not the checkout), or one old file gives two targets. C, no protected path: a guard, workflow or secret-like old or
-  new path. D, no shared path: a target in `scope_shared_paths` that the diff loosens.
+  `cmd/fanind/migrations/0028_x/main_test.go`), another series or none. B, the old file is gone: it is still in the tree
+  of the judged head (looked up in that commit's tree, never on the base ref or in the checkout's files, so a file
+  main deleted after the branch point or a stale base ref lacks is still there), or one old file gives two targets.
+  C, no protected path: a guard, workflow or secret-like old or new path. D, no shared path: a target in `scope_shared_paths` that the diff loosens.
 - Then: the path stays outside the scope at the gate and in `fanin_verify`; the widening path follows the posted
   verdict, so it widens as today or asks the owner (`RefusedProtected`, `RefusedShared`).
 - Source: owner decision 2026-12-25 (guard review of PR #966). Test: `internal/scope/renumber_test.go`,
@@ -846,7 +847,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   Mark: CHANGES (new).
 
 **CH-98**
-- Given: a renumber candidate as in CH-95 and a reservation or base read that fails, or changes git cannot list.
+- Given: a renumber candidate as in CH-95 and a reservation or head-tree read that fails (a head commit that
+  cannot be fetched counts), or changes git cannot list.
 - Then: `fanin/scope` and `fanin_verify` return an error, never a verdict; no status is posted. A diff with no
   candidate reads neither.
 - Source: owner decision 2026-12-25. Test: `internal/scope/renumber_test.go`, `internal/verify/verify_test.go`,

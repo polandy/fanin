@@ -17,10 +17,9 @@ func RenumberedRule(series, number string) Rule {
 }
 
 // Renumbered maps each path of outside that renumbers a series file to its rule. Strict: the target equals its
-// source except for the digits of the number; the source is an allowed file that is gone at the head (the patch's
-// rename source, deleted in the diff, or absent from the base and not added); one source gives at most one target;
-// neither path is protected (scope.Protected) and the target is no shared path; the number is one the task holds in
-// that series. Reserved and OnBase are read only for a candidate; their errors are returned (SCENARIOS CH-95..CH-98).
+// source except for the digits of the number; the source is an allowed file absent from the tree of the judged head
+// (AtHead); one source gives at most one target; neither path is protected (scope.Protected) and the target is no
+// shared path; the number is one the task holds in that series. Reserved and AtHead are read only for a candidate; their errors are returned (SCENARIOS CH-95..CH-98).
 func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[string]Rule, error) {
 	held := onceReserved(f.Reserved)
 	targets := map[string][]string{}
@@ -105,20 +104,16 @@ func sourceOf(allowed []string, sr clash.Series, pt forge.FilePatch) (string, bo
 	return "", false
 }
 
-// goneAtHead reports whether from is no file at the head: a rename source or deleted in the diff, or absent from
-// the base and not in the diff. Without OnBase a file the diff does not name counts as present.
+// goneAtHead reports whether from is absent from the tree of the judged head (AtHead). Without AtHead only a rename
+// source or a deletion of the diff is gone.
 func goneAtHead(f Facts, patches []forge.FilePatch, from string) (bool, error) {
-	if slices.ContainsFunc(patches, func(pt forge.FilePatch) bool { return pt.From == from }) {
-		return true, nil
+	if f.AtHead != nil {
+		present, err := f.AtHead(from)
+		return !present && err == nil, err
 	}
-	if i := slices.IndexFunc(patches, func(pt forge.FilePatch) bool { return pt.Path == from }); i >= 0 {
-		return patches[i].Deleted, nil
-	}
-	if f.OnBase == nil {
-		return false, nil
-	}
-	onBase, err := f.OnBase(from)
-	return !onBase, err
+	return slices.ContainsFunc(patches, func(pt forge.FilePatch) bool {
+		return pt.From == from || pt.Path == from && pt.Deleted
+	}), nil
 }
 
 // onceReserved returns read memoised; a nil read holds none.
