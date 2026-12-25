@@ -51,7 +51,8 @@ type idleEntry struct {
 	recSince time.Time
 }
 
-// idleDepsOf are the idle watch's reads in fanind: the scheduler's queues, the filters of a start and the host health.
+// idleDepsOf are the idle watch's reads in fanind: the scheduler's queues, the filters of a start, the host health and
+// the drains.
 func idleDepsOf(queues func() []model.ProjectQueue, loads *hostLoads, checks *hostChecks,
 	health func(string) (model.HostHealth, bool), drains *drain.State) idleDeps {
 	return idleDeps{

@@ -419,9 +419,8 @@ published queues, the live runs and the host health, and keeps the state in memo
 - **Shown** in the snapshot as `hosts[].idle` ([api](api.md#host-idle)), in `fanin status` (one line per idle host, under
   the host lines) and as `fanin_host_idle_places{host}` ([observability](observability.md#metrics)).
 - **Fail closed**: when the published queues, the live runs, the drains or a worktree's host cannot be read, or a
-  project that lists the host has no
-  published queue yet, the tick moves nothing for that host, logs the error with the host, and the state of the last good
-  tick stays. A host never becomes idle or busy on an unreadable answer.
+  project that lists the host has no published queue yet, the tick moves nothing for that host, logs the error with
+  the host, and the state of the last good tick stays. A host never becomes idle or busy on an unreadable answer.
 
 ## Not in this concept
 

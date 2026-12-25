@@ -93,8 +93,8 @@ as `5 of them wait: project paused.`; `nothing holds them, yet none starts` mean
 which `fanind` also logs as a warning. A host that is not up, full or unknown by load (with `observe` or `enforce`), or
 at `max_workers` gets no such line. The load counts every live run, so with `observe` or `enforce` runs that gate or
 wait can make a host read full, and then it gets no line either. Nor does any host while a drain or a deploy drain holds
-every start, or one that no `loop: fanin` project lists any more. The line only reports: `fanind` starts, asks and changes nothing because of it. The
-same state is in the `host_idle` events and the metric `fanin_host_idle_places`.
+every start, or one that no `loop: fanin` project lists any more. The line only reports: `fanind` starts, asks and
+changes nothing because of it. The same state is in the `host_idle` events and the metric `fanin_host_idle_places`.
 
 A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
 `lane ui: a12 running; 2 queued, a14 waits on a12: lane ui busy` or `lane backend: free; 1 queued`: the tasks that
