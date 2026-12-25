@@ -23,15 +23,15 @@ import (
 const (
 	hostW1    = "w1"
 	build     = "1.4.0"
-	answerUp  = `{"version":"1.4.0","protocol":5,"tunnel":"ok"}`
+	answerUp  = `{"version":"1.4.0","protocol":6,"tunnel":"ok"}`
 	answerOld = `{"version":"1.3.0","protocol":2,"tunnel":"down","error":"refused"}`
-	answerCut = `{"version":"1.4.0","protocol":5,"tunnel":"down","error":"refused"}`
+	answerCut = `{"version":"1.4.0","protocol":6,"tunnel":"down","error":"refused"}`
 )
 
 // The served range the tests inject.
 const (
 	minProtocol = 3
-	maxProtocol = 5
+	maxProtocol = 6
 )
 
 var (
@@ -170,7 +170,7 @@ func TestRH28ProbeStates(t *testing.T) {
 		{"ssh_failed_is_unreachable", "", &runtime.ExitError{Code: 255}, fakeTunnel{}, model.HostUnreachable, "ssh access"},
 		{"no_json_is_unreachable", "motd", nil, fakeTunnel{}, model.HostUnreachable, "unreadable"},
 		{"no_version_is_unreachable", `{"tunnel":"ok"}`, nil, fakeTunnel{}, model.HostUnreachable, "unreadable"},
-		{"an_unknown_tunnel_word_is_unreachable", `{"version":"1.4.0","protocol":5,"tunnel":"maybe"}`, nil, fakeTunnel{}, model.HostUnreachable, "maybe"},
+		{"an_unknown_tunnel_word_is_unreachable", `{"version":"1.4.0","protocol":6,"tunnel":"maybe"}`, nil, fakeTunnel{}, model.HostUnreachable, "maybe"},
 		{"a_protocol_out_of_range_wins_over_the_tunnel", answerOld, nil, fakeTunnel{}, model.HostVersionMismatch, "protocol 2"},
 		{"no_answer_through_the_tunnel_is_tunnel_down", answerCut, nil, fakeTunnel{}, model.HostTunnelDown, "refused"},
 		{"an_ended_tunnel_process_is_tunnel_down", answerUp, nil, fakeTunnel{hosttunnel.ErrTunnelEnded}, model.HostTunnelDown, "no running tunnel"},
@@ -304,7 +304,7 @@ func TestRH41ProbeProtocol(t *testing.T) {
 		note   string
 		cause  []string
 	}{
-		{"same_build_at_the_newest_number", answer(build, `"protocol":5,`, TunnelOK), fakeTunnel{}, model.HostUp, "", nil},
+		{"same_build_at_the_newest_number", answer(build, `"protocol":6,`, TunnelOK), fakeTunnel{}, model.HostUp, "", nil},
 		{"other_build_at_the_oldest_number", answer("1.3.0", `"protocol":3,`, TunnelOK), fakeTunnel{}, model.HostUp,
 			"other build 1.3.0", nil},
 		{"a_plain_dev_build_is_judged_by_its_number", answer(devVersion, `"protocol":4,`, TunnelOK), fakeTunnel{},
@@ -314,18 +314,18 @@ func TestRH41ProbeProtocol(t *testing.T) {
 		{"a_negative_number", answer(build, `"protocol":-1,`, TunnelOK), fakeTunnel{}, model.HostVersionMismatch, "",
 			[]string{"no protocol number", w1.FaninPath}},
 		{"below_the_range", answer(build, `"protocol":2,`, TunnelOK), fakeTunnel{}, model.HostVersionMismatch, "",
-			[]string{"protocol 2", "3 to 5", w1.FaninPath}},
-		{"above_the_range", answer(build, `"protocol":6,`, TunnelOK), fakeTunnel{}, model.HostVersionMismatch, "",
-			[]string{"protocol 6", "3 to 5", w1.FaninPath}},
+			[]string{"protocol 2", "3 to 6", w1.FaninPath}},
+		{"above_the_range", answer(build, `"protocol":7,`, TunnelOK), fakeTunnel{}, model.HostVersionMismatch, "",
+			[]string{"protocol 7", "3 to 6", w1.FaninPath}},
 		{"a_number_that_is_a_string", answer(build, `"protocol":"x",`, TunnelOK), fakeTunnel{}, model.HostUnreachable, "",
 			[]string{"unreadable"}},
-		{"no_version", `{"protocol":5,"tunnel":"ok"}`, fakeTunnel{}, model.HostUnreachable, "", []string{"unreadable"}},
-		{"in_range_with_the_tunnel_down", answer("1.3.0", `"protocol":5,`, TunnelDown), fakeTunnel{}, model.HostTunnelDown,
+		{"no_version", `{"protocol":6,"tunnel":"ok"}`, fakeTunnel{}, model.HostUnreachable, "", []string{"unreadable"}},
+		{"in_range_with_the_tunnel_down", answer("1.3.0", `"protocol":6,`, TunnelDown), fakeTunnel{}, model.HostTunnelDown,
 			"", []string{"tunnel_port"}},
-		{"in_range_with_an_ended_tunnel", answer("1.3.0", `"protocol":5,`, TunnelOK), fakeTunnel{hosttunnel.ErrTunnelEnded},
+		{"in_range_with_an_ended_tunnel", answer("1.3.0", `"protocol":6,`, TunnelOK), fakeTunnel{hosttunnel.ErrTunnelEnded},
 			model.HostTunnelDown, "", []string{"no running tunnel"}},
-		{"out_of_range_with_the_tunnel_down", answer(build, `"protocol":6,`, TunnelDown), fakeTunnel{},
-			model.HostVersionMismatch, "", []string{"protocol 6"}},
+		{"out_of_range_with_the_tunnel_down", answer(build, `"protocol":7,`, TunnelDown), fakeTunnel{},
+			model.HostVersionMismatch, "", []string{"protocol 7"}},
 	}
 	for _, c := range cases {
 		t.Run("RH-41_"+c.name, func(t *testing.T) {
