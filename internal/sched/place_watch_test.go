@@ -34,11 +34,11 @@ type fakeWatch struct {
 
 type chooseAsk struct {
 	Hosts   []string
-	Picking map[string]int
+	Picking map[string][]hostload.Class
 	Class   hostload.Class
 }
 
-func (f *fakeWatch) Choose(_ context.Context, hosts []string, picking map[string]int, class hostload.Class) (LoadChoice, error) {
+func (f *fakeWatch) Choose(_ context.Context, hosts []string, picking map[string][]hostload.Class, class hostload.Class) (LoadChoice, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, chooseAsk{Hosts: slices.Clone(hosts), Picking: picking, Class: class})

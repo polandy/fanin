@@ -245,13 +245,15 @@ func TestLD12TheLoadChoosesAmongTheAllowedHosts(t *testing.T) {
 			return LoadChoice{Host: hostNext, Others: map[string]PlaceReason{hostFar: full}}, nil
 		}}
 		h := setup(t, w)
-		h.onLoop(func(context.Context) { h.s.picking["zz"] = reservation{project: projAlpha, slot: 3, host: hostFar} })
+		h.onLoop(func(context.Context) {
+			h.s.picking["zz"] = reservation{project: projAlpha, slot: 3, host: hostFar, class: hostload.ClassOrdinary}
+		})
 		at, err := h.placeOf(free)
 		h.onLoop(func(context.Context) { delete(h.s.picking, "zz") })
 		if err != nil || at.Host != hostNext || !cmp.Equal(at.Candidates[0].Reason, full) {
 			t.Errorf("placement = %+v, %v; want %s and far full", at, err, hostNext)
 		}
-		want := chooseAsk{Hosts: []string{hostFar, hostNext}, Picking: map[string]int{hostFar: 1}, Class: hostload.ClassOrdinary}
+		want := chooseAsk{Hosts: []string{hostFar, hostNext}, Picking: map[string][]hostload.Class{hostFar: {hostload.ClassOrdinary}}, Class: hostload.ClassOrdinary}
 		if diff := cmp.Diff(want, w.asked[len(w.asked)-1]); diff != "" {
 			t.Errorf("question to the keeper (-want +got):\n%s", diff)
 		}

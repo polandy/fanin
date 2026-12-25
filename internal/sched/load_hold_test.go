@@ -23,6 +23,8 @@ const (
 	holdDisk = "/srv/work"
 	// holdTopProject is the project of rank top.
 	holdTopProject = "top"
+	// holdNeed is a label no host of the hold tests has.
+	holdNeed = "gpu"
 )
 
 // judgeWatch is a LoadWatch with placement.load enforce on the real judge: one host, its readings given by the test.
@@ -81,7 +83,7 @@ func (j *judgeWatch) Watch(_ context.Context, _ model.Task, _ config.Project, cl
 	return at, nil
 }
 
-func (j *judgeWatch) Choose(context.Context, []string, map[string]int, hostload.Class) (LoadChoice, error) {
+func (j *judgeWatch) Choose(context.Context, []string, map[string][]hostload.Class, hostload.Class) (LoadChoice, error) {
 	return LoadChoice{}, nil
 }
 
@@ -437,6 +439,25 @@ func TestLD18AnOfferIsATaskTheFillCanStart(t *testing.T) {
 	h.until(func() bool { return len(j.booked()) == 2 })
 	h.quiet()
 	if diff := gocmp.Diff([]model.RunID{RunID("f1", 1), RunID("p1", 1)}, j.booked()); diff != "" {
+		t.Errorf("starts (-want +got):\n%s", diff)
+	}
+}
+
+func TestLD18AFixTaskWithoutAHostIsNoOffer(t *testing.T) {
+	h, j := holdHarness(t, map[string]model.ProjectRank{holdTopProject: model.RankTop})
+	h.cfg.Projects[0].FixLaneSlots = 1
+	h.cfg.Projects[0].NeedsRules = []config.NeedsRule{{Label: holdNeed, Needs: []string{holdNeed}}}
+	j.set(func(l *hostload.Load) { l.MaxWorkers = 1 })
+	j.read(0, 500)
+	fix := ownerTask("f1")
+	fix.FixLane, fix.Labels = true, []string{holdNeed}
+	h.addTask(fix)
+	h.addTask(ownerTask("a1"))
+	h.addTask(inProject(ownerTask("p1"), holdTopProject))
+	h.start()
+	h.until(func() bool { return len(j.booked()) == 1 })
+	h.quiet()
+	if diff := gocmp.Diff([]model.RunID{RunID("p1", 1)}, j.booked()); diff != "" {
 		t.Errorf("starts (-want +got):\n%s", diff)
 	}
 }

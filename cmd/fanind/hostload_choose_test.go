@@ -39,7 +39,7 @@ func (r *loadRig) both(a, b float64) {
 	}
 }
 
-func (r *loadRig) choose(picking map[string]int) sched.LoadChoice {
+func (r *loadRig) choose(picking map[string][]hostload.Class) sched.LoadChoice {
 	r.t.Helper()
 	c, err := r.k.Choose(r.t.Context(), []string{loadHost, otherHost}, picking, hostload.ClassOrdinary)
 	if err != nil {
@@ -84,7 +84,7 @@ func TestLD13ChooseByLoad(t *testing.T) {
 	t.Run("LD-13_a_start_in_its_pick_is_charged", func(t *testing.T) {
 		r := twoHosts(t, config.PlacementObserve)
 		r.both(0.3, 0.3)
-		if got := r.choose(map[string]int{loadHost: 1}); got.Host != otherHost {
+		if got := r.choose(map[string][]hostload.Class{loadHost: {hostload.ClassOrdinary}}); got.Host != otherHost {
 			t.Errorf("choice = %+v, want %s: a pick runs for %s", got, otherHost, loadHost)
 		}
 	})
@@ -176,5 +176,20 @@ func TestLD6TheChoiceTakesAHostThatAdmitsTheClass(t *testing.T) {
 				t.Errorf("host = %q, want %q", got.Host, c.want)
 			}
 		})
+	}
+}
+
+// see SCENARIOS LD-6: a priority start that waits for its picker holds the pass of its host, so the next one is chosen
+// elsewhere.
+func TestLD6AWaitingPickHoldsItsPass(t *testing.T) {
+	r := twoHosts(t, config.PlacementEnforce)
+	r.both(1.1, 1.6)
+	picking := map[string][]hostload.Class{loadHost: {hostload.ClassPriority}}
+	got, err := r.k.Choose(t.Context(), []string{loadHost, otherHost}, picking, hostload.ClassPriority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Host != otherHost {
+		t.Errorf("host = %q, want %q", got.Host, otherHost)
 	}
 }
