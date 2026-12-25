@@ -1019,6 +1019,12 @@ minor, such as style, naming, developer docs or commit order. The review comment
 a blocking finding needs a fix round anyway. This holds even when the project's own `/pr-review` skill or `CLAUDE.md` is
 stricter. What the gate checks itself (CI, a review of the current head, the guard check, your go) does not change.
 
+The review follows the instructions of the base branch, not those of the PR. While it runs, `CLAUDE.md`,
+`CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, `opencode.json`, `opencode.jsonc` and `.opencode/`, in any
+directory, are as at the PR's merge base; the review judges the PR's change to them as a diff. A changed review skill or
+rule therefore counts from the next PR on. The PR that first adds the review skill has none to be reviewed with: merge
+the skill by hand first. A file these only point to, such as an `@import` or a hook's script, is still read from the PR.
+
 ## Stuck reviews and the arbiter
 
 When a PR's review makes no progress for two rounds, hits the round cap, or the worker disputes a blocker with a line
