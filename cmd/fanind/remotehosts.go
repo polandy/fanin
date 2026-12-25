@@ -35,9 +35,6 @@ const (
 // skillStage is the prefix of the temp directory a remote run's skills are built in.
 const skillStage = "fanin-skills-"
 
-// remoteWarning is logged at start per worker host until remote reaping is built.
-const remoteWarning = "fanind: remote worker host in use: the run directories of finished runs stay on it"
-
 // errHostGit is a git push in a remote worktree that is not the plain branch push fanind makes.
 var errHostGit = errors.New("fanind: git push not supported in a remote worktree")
 
@@ -72,12 +69,11 @@ func remoteHosts(cfg config.Config, base runtime.Runner) map[string]sched.Remote
 	return out
 }
 
-// wiredHosts names the hosts of remotes and logs what fanind does not do on them yet.
-func wiredHosts(remotes map[string]sched.RemoteHost, log *slog.Logger) map[string]bool {
+// wiredHosts names the hosts of remotes.
+func wiredHosts(remotes map[string]sched.RemoteHost) map[string]bool {
 	out := map[string]bool{}
 	for name := range remotes {
 		out[name] = true
-		log.Warn(remoteWarning, "host", name)
 	}
 	return out
 }
@@ -278,7 +274,11 @@ var _ sched.Cleaner = hostCleaner{}
 
 // Cleanup cleans up after merged PR pr of task (SCENARIOS MG-7); p is on the task's host.
 func (c hostCleaner) Cleanup(ctx context.Context, p config.Project, task model.TaskID, pr int) error {
-	return cleanup.New(c.git.On(p), c.forge, c.rm).Cleanup(ctx, p, task, pr)
+	cl := cleanup.New(c.git.On(p), c.forge, c.rm)
+	if isRemote(p) {
+		cl.Mirror = &cleanup.Mirror{Runner: c.git.On(p.OnHost(config.HostLocal)), Dir: c.git.delivery.Mirror(p), Prefix: sched.RemoteRefPrefix}
+	}
+	return cl.Cleanup(ctx, p, task, pr)
 }
 
 // hostTrees are the run worktrees where the project runs; a review worktree is always on the control host.
