@@ -124,7 +124,7 @@ func TestWD40AnswerToAReplacedQuestion(t *testing.T) {
 			if !errors.Is(err, ErrStaleAnswer) {
 				t.Fatalf("Answer = %v, want ErrStaleAnswer", err)
 			}
-			for _, want := range []string{"--question " + id, "--text", StuckCancel, StuckRedirect} {
+			for _, want := range []string{"--question " + id, "--text TEXT", StuckCancel, StuckRedirect} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not say %q", err, want)
 				}

@@ -31,7 +31,7 @@ func timedOutAsked(t *testing.T, ask ask) (*harness, *owner.Service, model.Owner
 func askScope(h *harness, svc *owner.Service, run model.Run) {
 	h.t.Helper()
 	if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{Cause: model.StopScope, TaskID: "a1", RunID: run.ID,
-		Kind: model.QuestionScope, Question: askedText, WidenPaths: []string{"Makefile", "docs/dev/**"},
+		Kind: model.QuestionScope, Question: askedText, WidenPaths: []string{guardedMakefile, "docs/dev/**"},
 		Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {
 		h.t.Fatal(err)
 	}
@@ -40,8 +40,9 @@ func askScope(h *harness, svc *owner.Service, run model.Run) {
 // see SCENARIOS WD-40
 func TestTimeoutReplacesTheQuestion(t *testing.T) {
 	parallel(t)
-	for name, ask := range map[string]ask{"tool": askTool, "dialog": askDialog, "scope": askScope} {
-		t.Run("WD-40_a_number_read_from_the_old_"+name+"_question_runs_nothing", func(t *testing.T) {
+	for name, ask := range map[model.QuestionKind]ask{model.QuestionTool: askTool, model.QuestionDialog: askDialog,
+		model.QuestionScope: askScope} {
+		t.Run("WD-40_a_number_read_from_the_old_"+string(name)+"_question_runs_nothing", func(t *testing.T) {
 			h, svc, q := timedOutAsked(t, ask)
 			for _, raw := range []string{"1", "2"} {
 				_, err := svc.Answer(t.Context(), "a1", raw, owner.Ref{})
@@ -99,14 +100,14 @@ func TestTimeoutReplacesTheQuestion(t *testing.T) {
 		if strings.Contains(q.Question, model.ScopeWiden) {
 			t.Errorf("question = %q, still offers %q, which no answer runs", q.Question, model.ScopeWiden)
 		}
-		if err := svc.WidenScope(t.Context(), "a1", []string{"Makefile", "docs/dev/**"}, ""); err != nil {
+		if err := svc.WidenScope(t.Context(), "a1", []string{guardedMakefile, "docs/dev/**"}, ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.AnswerText(t.Context(), "a1", "", "widened, go on", owner.Ref{QuestionID: q.ID}); err != nil {
 			t.Fatal(err)
 		}
 		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
-		if got := h.task("a1").AllowedPaths; !slices.Contains(got, "Makefile") || !slices.Contains(got, "docs/dev/**") {
+		if got := h.task("a1").AllowedPaths; !slices.Contains(got, guardedMakefile) || !slices.Contains(got, "docs/dev/**") {
 			t.Errorf("allowed_paths of the fresh run = %q, want both paths added", got)
 		}
 	})
