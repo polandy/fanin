@@ -22,6 +22,9 @@ const timerFailed = model.EventType("timer_failed")
 // askedText is the question the owner has not answered.
 const askedText = "release when?"
 
+// askedOptions are the options of the question.
+var askedOptions = []string{"today", "tomorrow"}
+
 // errProbe is the failure of a busy probe: an error of one task's handler, never of the store.
 var errProbe = errors.New("probe exploded")
 
@@ -153,7 +156,7 @@ func TestTimerFailure(t *testing.T) {
 			h, fb, _ := failingTimer(t)
 			fb.set("a1", tc.fail)
 			h.unchecked.Store(true)
-			h.fault("timers", tc.op)
+			h.fault(tableTimers, tc.op)
 			h.clk.Advance(stallAfter)
 			h.until(h.logged(stepFailed))
 			h.addTask(ownerTask("a2"))
@@ -169,7 +172,7 @@ func TestTimerFailure(t *testing.T) {
 				t.Errorf("%s events = %q, want none for a store fault", timerFailed, got)
 			}
 			fb.set("a1", false)
-			h.clearFault("timers", tc.op)
+			h.clearFault(tableTimers, tc.op)
 			h.clk.Advance(RetryAfter)
 			h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 		})
@@ -209,7 +212,7 @@ type ask func(h *harness, svc *owner.Service, run model.Run)
 func askTool(h *harness, svc *owner.Service, run model.Run) {
 	h.t.Helper()
 	if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID,
-		Kind: model.QuestionTool, Question: askedText, Options: []model.Option{{Label: "today"}, {Label: "tomorrow"}}}); err != nil {
+		Kind: model.QuestionTool, Question: askedText, Options: []model.Option{{Label: askedOptions[0]}, {Label: askedOptions[1]}}}); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -217,7 +220,7 @@ func askTool(h *harness, svc *owner.Service, run model.Run) {
 func askDialog(h *harness, svc *owner.Service, run model.Run) {
 	h.t.Helper()
 	if _, err := svc.AskDialog(h.t.Context(), owner.Dialog{TaskID: "a1", RunID: run.ID, Text: askedText,
-		Options: []string{"today", "tomorrow"}}); err != nil {
+		Options: askedOptions}); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -310,7 +313,7 @@ func TestTimeoutWhileOwnerAsked(t *testing.T) {
 		h.advance(workerTimeout)
 		h.until(h.runIn(run.ID, model.RunTimedOut))
 		q := h.stuckQuestion("a1")
-		if !strings.Contains(q.Question, "today, tomorrow") {
+		if !strings.Contains(q.Question, strings.Join(askedOptions, ", ")) {
 			t.Errorf("question = %q, want the options it had", q.Question)
 		}
 		if diff := cmp.Diff([]string{owner.StuckCancel, owner.StuckRedirect}, labels(q)); diff != "" {
@@ -329,7 +332,7 @@ func TestTimerFailureUnrecorded(t *testing.T) {
 	h.start()
 	h.startOwner("a1")
 	tm := store.Timer{ID: "tm1", Project: projAlpha, TaskID: "a1", Kind: TimerStall, DueAt: h.clk.Now()}
-	for name, match := range map[string]string{"events": "FROM events e WHERE", "timers": "FROM timers"} {
+	for name, match := range map[string]string{"events": "FROM events e WHERE", "timers": "FROM " + tableTimers} {
 		t.Run("WD-41_unreadable_"+name+"_are_an_error_that_keeps_the_cause", func(t *testing.T) {
 			err := h.failedOn(q, match, 0, func(ctx context.Context) error { return h.s.putOff(ctx, tm, errProbe) })
 			if !errors.Is(err, errProbe) || !errors.Is(err, errStoreFault) {
@@ -360,7 +363,7 @@ func TestTimeoutWhileOwnerAskedFaults(t *testing.T) {
 			t.Errorf("open questions = %+v, want the one it had", qs)
 		}
 	}
-	for name, match := range map[string]string{"timers": "FROM timers", "task": "FROM tasks", "questions": "FROM owner_questions"} {
+	for name, match := range map[string]string{"timers": "FROM " + tableTimers, "task": "FROM tasks", "questions": "FROM " + tableQuestions} {
 		t.Run("WD-40_unreadable_"+name+"_end_nothing", func(t *testing.T) {
 			h, q, run := asked(t, askTool)
 			task := h.task("a1")
@@ -374,12 +377,17 @@ func TestTimeoutWhileOwnerAskedFaults(t *testing.T) {
 		})
 	}
 	for _, tc := range []struct {
-		table, op string
-		ask       ask
-	}{{"runs", "UPDATE", askTool}, {tableQuestions, sqlInsert, askTool}, {tableQuestions, "UPDATE", askDialog}} {
-		t.Run("WD-40_unwritable_"+tc.table+"_"+tc.op+"_ends_nothing", func(t *testing.T) {
+		name  string
+		fault func(h *harness)
+		ask   ask
+	}{
+		{"run_state", func(h *harness) { h.fault("runs", sqlUpdate) }, askTool},
+		{"new_question", func(h *harness) { h.fault(tableQuestions, sqlInsert) }, askTool},
+		{"closed_question", func(h *harness) { h.fault(tableQuestions, sqlUpdate) }, askDialog},
+	} {
+		t.Run("WD-40_unwritable_"+tc.name+"_ends_nothing", func(t *testing.T) {
 			h, _, run := asked(t, tc.ask)
-			h.fault(tc.table, tc.op)
+			tc.fault(h)
 			task := h.task("a1")
 			var err error
 			h.onLoop(func(ctx context.Context) { err = h.s.endAsked(ctx, h.alpha(), task, run, timeoutReason) })
