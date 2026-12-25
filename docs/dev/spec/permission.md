@@ -81,7 +81,9 @@ is refused for `scripts/check-*`, `rm -r sub` for `**/CHANGELOG*` only while `su
 directory holding a nested `.git` is refused. A listing that fails, holds a line that is no entry, or has more than
 `allowrule.MaxTreeEntries` (10000) entries refuses. A plain `rm` is checked by its own path. Guarded are
 `pathglob.WorkflowDirs`, `CIGuardPaths`, `ProtectedPaths`, `VerifyScripts`, `sched.ReleaseFiles` (the release
-files and lockfiles whose edits the worker settings deny, GD-3, from the same list), `quality.guard_paths`, the
+files and lockfiles whose edits the worker settings deny, GD-3, from the same list, each also as `<glob>/**`, since
+a settings pattern that matches a directory denies the files below it, so `rm CHANGELOG.d/x.md` is refused),
+`quality.guard_paths`, the
 `gate.owner_paths_file` list and the list itself, read from the base branch through the project's forge as the gate
 reads it (not the worker's worktree, which the worker can edit, nor fanind's checkout, which a remote project need
 not have); a list that cannot be read, is missing on the base branch or does not parse refuses every form.

@@ -114,6 +114,9 @@ func baseFileOf(f *forges) baseFile {
 func guardedGlobs(ctx context.Context, p config.Project, read baseFile) ([]string, error) {
 	out := slices.Concat(pathglob.WorkflowDirs, pathglob.CIGuardPaths, pathglob.ProtectedPaths, pathglob.VerifyScripts,
 		sched.ReleaseFiles)
+	for _, g := range sched.ReleaseFiles {
+		out = append(out, g+"/**") // a settings pattern that matches a directory denies the files below it too
+	}
 	if p.Quality != nil {
 		out = append(out, p.Quality.GuardPaths...)
 	}
