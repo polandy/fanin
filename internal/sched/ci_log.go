@@ -219,10 +219,7 @@ func (s *Scheduler) withRedLog(ctx context.Context, j mergeJob, end mergeEnd) me
 // finalReads is what a gate turn that ended in a final answer still reads off the loop: the PR's changed files when
 // the answer needs them, and the failed logs of a PR task's red.
 func (s *Scheduler) finalReads(ctx context.Context, p config.Project, run model.Run, task model.Task, target gate.Target,
-	tap *ciTap, step gate.Step, turnErr error) (files []string, filesErr error) {
-	if turnErr != nil || !step.Final || step.Err != nil {
-		return nil, nil
-	}
+	tap *ciTap, step gate.Step) (files []string, filesErr error) {
 	if needsFiles(p, task, step.Result.Verdict) {
 		files, filesErr = tap.Files(ctx, target.Repo, target.Number)
 	}
@@ -281,6 +278,18 @@ func (s *Scheduler) withCIDigest(ctx context.Context, p config.Project, run mode
 		return next(ctx)
 	})
 	return nil
+}
+
+// logReady reports whether the digest of PR pr is there for last's continuation; when it is not, one read off the loop
+// is on its way.
+func (s *Scheduler) logReady(ctx context.Context, p config.Project, last model.Run, pr int) bool {
+	if s.logRead(last.TaskID, pr) == nil {
+		return true
+	}
+	if !s.logs.awaited(last.TaskID) {
+		s.readAhead(ctx, p, last, pr, func(context.Context) error { return nil })
+	}
+	return false
 }
 
 // readAhead reads the digest of PR pr off the loop, then runs next on it.

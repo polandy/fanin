@@ -65,10 +65,7 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 		ho.Open = append(ho.Open, note)
 	}
 	if pr := reportedPROf(task, last); pr != 0 && resumedOwnFailure(evs) {
-		if s.logRead(task.ID, pr) != nil {
-			if !s.logs.awaited(task.ID) {
-				s.readAhead(ctx, p, last, pr, func(context.Context) error { return nil })
-			}
+		if !s.logReady(ctx, p, last, pr) {
 			return continued{held: true}, nil
 		}
 		ho.Failures = s.ciDigest(ctx, p, last, pr).Render(digest.MaxBytes)

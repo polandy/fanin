@@ -131,7 +131,7 @@ func TestFailedLogOffTheLoop(t *testing.T) {
 // see SCENARIOS GH-114
 func TestFailedLogReadOnce(t *testing.T) {
 	parallel(t)
-	for name, err := range map[string]error{"read": nil, "failed_read": errLogGone} {
+	for name, err := range map[string]error{"good_read": nil, "failed_read": errLogGone} {
 		t.Run("GH-114_one_"+name+"_per_verdict_up_to_the_owner_question", func(t *testing.T) {
 			r := failuresBase(t, modelOpus, "")
 			fl := &fakeFailLog{log: usageLog, err: err}
