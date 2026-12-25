@@ -100,18 +100,9 @@ func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[strin
 		}
 		for i, o := range open[p.Name] {
 			t := tasks[o.Task]
-			if !model.OwnerWaitState(t.State) || t.State == model.TaskGating &&
-				(undriven[t.ID] || mergeHeld(f.holds, p.Name, t.ID, o.PR)) {
+			w, ok := ownerWaitOf(f, t, o, undriven)
+			if !ok {
 				continue
-			}
-			w := model.OwnerWait{State: t.State, LastState: f.states[t.ID], Verdict: f.verdicts[t.ID]}
-			if t.State != model.TaskGating {
-				w.Unpark = model.UnparkOf(false, undriven[t.ID], f.suspects[t.ID])
-			}
-			if i := slices.IndexFunc(f.questions, func(q model.OwnerQuestion) bool {
-				return q.TaskID == t.ID && q.Kind == model.QuestionGated
-			}); i >= 0 {
-				w.GoAsked, w.GoHead = true, f.questions[i].Head
 			}
 			awaits, err := model.AwaitsOwner(w)
 			if err != nil {
@@ -120,6 +111,25 @@ func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[strin
 			open[p.Name][i].Unpark, open[p.Name][i].AwaitsOwner = w.Unpark, awaits
 		}
 	}
+}
+
+// ownerWaitOf is what model.AwaitsOwner reads of holder t with open PR o; false for a task that cannot wait on the
+// owner, such as a gating one behind a merge hold or without a driver (SCENARIOS CH-106).
+func ownerWaitOf(f snapFacts, t model.Task, o model.OpenPR, undriven map[model.TaskID]bool) (model.OwnerWait, bool) {
+	if !model.OwnerWaitState(t.State) || t.State == model.TaskGating &&
+		(undriven[t.ID] || mergeHeld(f.holds, t.Project, t.ID, o.PR)) {
+		return model.OwnerWait{}, false
+	}
+	w := model.OwnerWait{State: t.State, LastState: f.states[t.ID], Verdict: f.verdicts[t.ID]}
+	if t.State != model.TaskGating {
+		w.Unpark = model.UnparkOf(false, undriven[t.ID], f.suspects[t.ID])
+	}
+	if i := slices.IndexFunc(f.questions, func(q model.OwnerQuestion) bool {
+		return q.TaskID == t.ID && q.Kind == model.QuestionGated
+	}); i >= 0 {
+		w.GoAsked, w.GoHead = true, f.questions[i].Head
+	}
+	return w, true
 }
 
 // classify gives each open PR the class of its task (SCENARIOS CH-8).

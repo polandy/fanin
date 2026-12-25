@@ -35,16 +35,9 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		}
 		o.Paths, o.Lane, o.FixLane, o.Queued = t.AllowedPaths, t.Lane, t.FixLane, t.State == model.TaskQueued
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
-		if o.Class = model.ClassOf(t.State, held, s.host.undrivenFlagged(t.ID)); o.Class == model.ClassParked {
-			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
-				return nil, err
-			}
-		}
-		if o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t, o.Class, o.Unpark); err != nil {
+		o.Class = model.ClassOf(t.State, held, s.host.undrivenFlagged(t.ID))
+		if err = s.parkOpen(ctx, p, t, hold, held, &o); err != nil {
 			return nil, err
-		}
-		if o.AwaitsOwner && o.PR != 0 {
-			o.Files, o.FilesRead = s.host.reservedFiles(ctx, p, o.PR)
 		}
 		if err := s.host.reserveParked(ctx, p, t, &o); err != nil {
 			return nil, err
@@ -52,6 +45,22 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		open = append(open, o)
 	}
 	return open, nil
+}
+
+// parkOpen sets the reason and the unpark trigger of a parked holder o of task t, then whether o waits on the owner
+// and, for one with a PR, the files it reserves (SCENARIOS CH-38, CH-108).
+func (s *Admission) parkOpen(ctx context.Context, p config.Project, t model.Task, hold model.Hold, held bool,
+	o *model.OpenPR) (err error) {
+	if o.Class == model.ClassParked {
+		if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
+			return err
+		}
+	}
+	if o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t, o.Class, o.Unpark); err != nil || !o.AwaitsOwner || o.PR == 0 {
+		return err
+	}
+	o.Files, o.FilesRead = s.host.reservedFiles(ctx, p, o.PR)
+	return nil
 }
 
 // awaitsOwner reads what model.AwaitsOwner needs about holder t of class of a serial_parallel project; a gating

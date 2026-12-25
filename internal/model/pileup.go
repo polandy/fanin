@@ -285,11 +285,9 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 		return Admission{Admit: true}
 	}
 	prs = withoutStackPartners(t.ID, prs)
-	if limits.Parallel() && !slices.ContainsFunc(prs, t.continues) {
-		if a, refused := ownerReservations(t, prs, limits); refused {
-			return a
-		}
-		prs = slices.DeleteFunc(slices.Clone(prs), func(o OpenPR) bool { return o.AwaitsOwner })
+	prs, refusal, refused := besideOwnerWaits(t, prs, limits)
+	if refused {
+		return refusal
 	}
 	if limits.Serial && len(limits.Lanes) > 0 {
 		return admitInLanes(t, prs, limits)
@@ -325,6 +323,18 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 		return Admission{Ceiling: true, Parked: parked, Waiting: waiting}
 	}
 	return Admission{Admit: true}
+}
+
+// besideOwnerWaits returns prs without the holders that wait on the owner for a new task t of a serial_parallel
+// project, or the refusal of ownerReservations; any other t keeps prs (SCENARIOS CH-107).
+func besideOwnerWaits(t Task, prs []OpenPR, limits Limits) ([]OpenPR, Admission, bool) {
+	if !limits.Parallel() || slices.ContainsFunc(prs, t.continues) {
+		return prs, Admission{}, false
+	}
+	if a, refused := ownerReservations(t, prs, limits); refused {
+		return prs, a, true
+	}
+	return slices.DeleteFunc(slices.Clone(prs), func(o OpenPR) bool { return o.AwaitsOwner }), Admission{}, false
 }
 
 // ownerReservations refuses t at the cap of owner-waiting holders or behind the first such holder whose reservation
