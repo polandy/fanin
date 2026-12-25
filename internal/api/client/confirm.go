@@ -13,7 +13,9 @@ import (
 // nothing until the confirm token approves it (SCENARIOS OA-68).
 func (c *Client) RequestGo(ctx context.Context, task string) (wire.Confirmation, error) {
 	var out wire.Confirmation
-	err := call("POST /api/v1/tasks/{id}/go", &out, func() (*http.Response, error) { return c.gen.PostTasksIdGo(ctx, task) })
+	err := call("POST /api/v1/tasks/{id}/go", &out, func() (*http.Response, error) {
+		return c.gen.PostTasksIdGoWithBody(ctx, task, contentJSON, http.NoBody)
+	})
 	return out, err
 }
 

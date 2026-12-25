@@ -1253,6 +1253,12 @@ paths:
           description: Task, hold or run ID.
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoRequest'
       responses:
         '202':
           description: accepted, waiting for the approval
@@ -1260,6 +1266,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Confirmation'
+        '400':
+          $ref: '#/components/responses/Error400'
         '404':
           $ref: '#/components/responses/Error404'
         '409':
@@ -3745,6 +3753,11 @@ components:
         cascade:
           type: boolean
           description: The cancel also cancels the tasks that wait on the task.
+        created:
+          type: boolean
+          description: >-
+            Set on the answer of go and cancel only; false when an identical pending request was returned
+            (SCENARIOS UT-3).
     ConfirmSessionRequest:
       type: object
       description: >-
@@ -4340,6 +4353,12 @@ components:
           type: string
         cascade:
           type: boolean
+        origin:
+          type: string
+          description: Where the request came from, web, cli, mcp or api; missing means api. It grants nothing.
+        approves_now:
+          type: boolean
+          description: The asker approves in the same step. It grants nothing.
     Deploy:
       type: object
       description: >-
@@ -4638,6 +4657,17 @@ components:
         at:
           type: string
           format: date-time
+    GoRequest:
+      type: object
+      description: >-
+        GoRequest is the optional body of POST /api/v1/tasks/{id}/go (SCENARIOS UT-3). Unknown keys are ignored.
+      properties:
+        origin:
+          type: string
+          description: Where the request came from, web, cli, mcp or api; missing means api. It grants nothing.
+        approves_now:
+          type: boolean
+          description: The asker approves in the same step. It grants nothing.
     Health:
       type: object
       description: >-
