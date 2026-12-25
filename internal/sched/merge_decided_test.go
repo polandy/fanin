@@ -24,7 +24,7 @@ func autoRig(t *testing.T) (*mergeRig, *lineBase) {
 	r, b, runs := lineRig(t, 2, 1, func(p *config.Project) {
 		p.Merge.Policy, p.Merge.AutoPaths = config.MergePolicyGo, []string{docsGlob}
 	})
-	b.holds("h43")
+	b.holds(head43)
 	r.changes("docs/a.md")
 	r.green(runs...)
 	r.wantUpdates(b, "#42@h42")
@@ -145,7 +145,7 @@ func TestWaitingMergeDecidedAnew(t *testing.T) {
 		r, b, runs := lineRig(t, 2, 0, func(p *config.Project) { p.Merge.Policy = config.MergePolicyGo })
 		r.green(runs...)
 		b.grow()
-		b.holds("h43")
+		b.holds(head43)
 		r.goMerge("a1")
 		r.goMerge("a2")
 		r.quiet()
@@ -212,7 +212,7 @@ func (r *mergeRig) approved() model.MergeApproval {
 func TestWaitingMergeApprovalKept(t *testing.T) {
 	r, b := autoRig(t)
 	before := r.approved()
-	if before.Head != "h43" || before.Go || before.Config == "" {
+	if before.Head != head43 || before.Go || before.Config == "" {
 		t.Errorf("approval = %+v, want h43 without a go and with its config", before)
 	}
 	r.pushed(b)
@@ -221,7 +221,7 @@ func TestWaitingMergeApprovalKept(t *testing.T) {
 		t.Errorf("approval after the read of a new head (-want +got):\n%s", diff)
 	}
 	r.onLoop(func(context.Context) {
-		if got := r.s.readyHead["a2"]; got != "h43" {
+		if got := r.s.readyHead["a2"]; got != head43 {
 			t.Errorf("ready head = %q, want h43: merge.auto_paths does not allow the new one", got)
 		}
 	})
@@ -233,8 +233,8 @@ func TestWaitingMergeApprovalKept(t *testing.T) {
 func TestWaitingAnalysisGo(t *testing.T) {
 	rig := func(t *testing.T) (*mergeRig, *lineBase) {
 		r, b, runs := ownedLineRig(t, 1, 1, func(r *mergeRig) { r.withOwner() })
-		b.holds("h43")
-		r.f.answerFor(linePR(43, "h43", forge.CheckSuccess))
+		b.holds(head43)
+		r.f.answerFor(linePR(43, head43, forge.CheckSuccess))
 		run := r.startAnalysis("a2")
 		r.green(runs...)
 		r.report(run, model.Result{Kind: model.ResultDonePR, PR: 43})
@@ -242,7 +242,7 @@ func TestWaitingAnalysisGo(t *testing.T) {
 		r.goMerge("a2")
 		r.settled()
 		r.wantUpdates(b, "#42@h42")
-		if got := r.approved(); got.Head != "h43" || !got.Go {
+		if got := r.approved(); got.Head != head43 || !got.Go {
 			t.Errorf("approval = %+v, want a go for h43", got)
 		}
 		return r, b
@@ -287,7 +287,7 @@ func TestWaitingAnalysisGo(t *testing.T) {
 	})
 	t.Run("MG-50_a_head_pushed_after_a_pending_read_at_the_turn_asks_again", func(t *testing.T) {
 		r, b := rig(t)
-		r.f.answerFor(linePR(43, "h43", forge.CheckPending))
+		r.f.answerFor(linePR(43, head43, forge.CheckPending))
 		r.ci("a1", 42, forge.CheckFailure)
 		r.noBackground()
 		push(r, b, forge.CheckPending)

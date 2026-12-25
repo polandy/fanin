@@ -521,6 +521,7 @@ func (r *mergeRig) discarded() int {
 
 const (
 	merged44 = "merge #44"
+	head43   = "h43"
 	lineHold = "hold of the line test"
 )
 
@@ -550,7 +551,7 @@ func TestMergeLineOrder(t *testing.T) {
 	t.Run("MG-45_an_up_to_date_PR_does_not_overtake_the_catch-up_of_the_first", func(t *testing.T) {
 		r, b, runs := lineRig(t, 2, 1)
 		b.mu.Lock()
-		b.has["h43"] = 1
+		b.has[head43] = 1
 		b.mu.Unlock()
 		r.green(runs...)
 		r.wantUpdates(b, "#42@h42")
@@ -713,7 +714,7 @@ func TestMergeTurnFreed(t *testing.T) {
 func TestMergeTurnCarriedGo(t *testing.T) {
 	t.Run("MG-45_a_go_carried_over_the_catch-up_keeps_the_turn", func(t *testing.T) {
 		r, b, runs := lineRig(t, 2, 0, func(p *config.Project) { p.Merge.Policy = config.MergePolicyGo })
-		r.branches.(*pureBranches).parents = map[string]string{"h42+": "h42", "h43+": "h43"}
+		r.branches.(*pureBranches).parents = map[string]string{"h42+": "h42", "h43+": head43}
 		r.green(runs...)
 		b.grow()
 		r.goMerge("a1")

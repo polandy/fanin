@@ -156,28 +156,19 @@ func (s *MergeQueue) takeTurn(ctx context.Context, j mergeJob) (bool, error) {
 	}
 	mine := turnFree(turns, j.p.Name, id)
 	before, had := s.host.heldMerges()[id]
-	var approved model.MergeApproval
+	var approved *model.MergeApproval
 	if j.decided && !had {
-		if approved, err = s.approval(ctx, j); err != nil {
+		a, err := s.approval(ctx, j)
+		if err != nil {
 			return false, err
 		}
+		approved = &a
 	}
 	if !mine {
 		s.host.heldMerges()[id] = j
 	}
 	err = s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.EnterMergeLine(ctx, j.p.Name, id); err != nil {
-			return err
-		}
-		if j.decided && !had {
-			if err := tx.ApproveMergeTurn(ctx, id, approved); err != nil {
-				return err
-			}
-		}
-		if !mine {
-			return nil
-		}
-		return tx.TakeMergeTurn(ctx, id)
+		return enterLine(ctx, tx, j, approved, mine)
 	})
 	if err != nil {
 		delete(s.host.heldMerges(), id)
@@ -190,6 +181,24 @@ func (s *MergeQueue) takeTurn(ctx context.Context, j mergeJob) (bool, error) {
 		s.logFor(j.p.Name, id, j.run.ID).InfoContext(ctx, "sched: merge waits for its turn", "pr", j.ref())
 	}
 	return mine, nil
+}
+
+// enterLine puts the task of j into its merge line, with what it was approved with when approved is set and with the turn
+// when turn is.
+func enterLine(ctx context.Context, tx *store.Tx, j mergeJob, approved *model.MergeApproval, turn bool) error {
+	id := j.run.TaskID
+	if err := tx.EnterMergeLine(ctx, j.p.Name, id); err != nil {
+		return err
+	}
+	if approved != nil {
+		if err := tx.ApproveMergeTurn(ctx, id, *approved); err != nil {
+			return err
+		}
+	}
+	if !turn {
+		return nil
+	}
+	return tx.TakeMergeTurn(ctx, id)
 }
 
 // turnFree reports whether task id of project may take the merge turn: it has it, or nobody has it and no task waits
