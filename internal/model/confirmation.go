@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -52,6 +53,20 @@ const (
 // Valid says whether o is one of ConfirmOrigins.
 func (o ConfirmOrigin) Valid() bool { return slices.Contains(ConfirmOrigins, o) }
 
+// ConfirmAsk is what a go or cancel request says about its asker; it grants nothing (SCENARIOS UT-3).
+type ConfirmAsk struct {
+	Origin      ConfirmOrigin
+	ApprovesNow bool
+}
+
+// The attrs of the confirmation_requested event.
+const (
+	// AttrOrigin is the ConfirmOrigin the request came from.
+	AttrOrigin = "origin"
+	// AttrApprovesNow is "true" when the asker approves in the same step, else "false".
+	AttrApprovesNow = "approves_now"
+)
+
 // ConfirmationPrefix starts the id of every confirmation.
 const ConfirmationPrefix = "cf-"
 
@@ -88,3 +103,8 @@ var ConfirmOrigins = []ConfirmOrigin{ConfirmOriginWeb, ConfirmOriginCLI, Confirm
 
 // ConfirmStatuses lists every ConfirmStatus.
 var ConfirmStatuses = []ConfirmStatus{ConfirmPending, ConfirmApproved, ConfirmDenied, ConfirmExpired}
+
+func init() {
+	attrSchema[EventConfirmationRequested] = map[string]attrSpec{AttrOrigin: valueSet(ConfirmOrigins),
+		AttrApprovesNow: {values: []string{AttrTrue, strconv.FormatBool(false)}}}
+}
