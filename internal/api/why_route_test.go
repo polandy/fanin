@@ -20,6 +20,13 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// noTypedEvents is a store whose reads of one event type fail.
+type noTypedEvents struct{ *store.Store }
+
+func (noTypedEvents) TaskEventsOfType(context.Context, model.TaskID, model.EventType) ([]model.Event, error) {
+	return nil, errStore
+}
+
 // whyEnv serves the routes over a fresh store whose logs land in the returned sink.
 func whyEnv(t *testing.T) (*env, *syncBuf) {
 	t.Helper()
@@ -141,7 +148,7 @@ func TestWhyRoute(t *testing.T) {
 			_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: "w1", Kind: whyTimerKind, DueAt: t0.Add(time.Hour)})
 			return err
 		})
-		_, err := serveSource(t, failingReads{Store: e.st, failAt: "verdicts"}).Why(ctx, "w1")
+		_, err := serveSource(t, noTypedEvents{e.st}).Why(ctx, "w1")
 		var apiErr *client.Error
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusInternalServerError {
 			t.Errorf("err = %v, want a 500", err)

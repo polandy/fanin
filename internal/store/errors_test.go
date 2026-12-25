@@ -42,7 +42,7 @@ func TestIsFault(t *testing.T) {
 		{"lost_connection", sql.ErrConnDone, true},
 		{"missing_row", ErrNotFound, false},
 		{"other_error", errors.New("probe exploded"), false},
-		{"none", nil, false},
+		{"no_error", nil, false},
 	} {
 		t.Run("WD-41_"+tc.name, func(t *testing.T) {
 			err := tc.err

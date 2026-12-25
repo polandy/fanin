@@ -19,6 +19,9 @@ import (
 // timerFailed is the event of a timer whose handler failed.
 const timerFailed = model.EventType("timer_failed")
 
+// askedText is the question the owner has not answered.
+const askedText = "release when?"
+
 // errProbe is the failure of a busy probe: an error of one task's handler, never of the store.
 var errProbe = errors.New("probe exploded")
 
@@ -143,8 +146,8 @@ func TestTimerFailure(t *testing.T) {
 		op   string
 		fail bool
 	}{
-		{"an_unwritable_handler", "DELETE", false},
-		{"an_unrecordable_failure", "INSERT", true},
+		{"an_unwritable_handler", sqlDelete, false},
+		{"an_unrecordable_failure", sqlInsert, true},
 	} {
 		t.Run("WD-41_"+tc.name+"_still_holds_the_project", func(t *testing.T) {
 			h, fb, _ := failingTimer(t)
@@ -206,14 +209,14 @@ type ask func(h *harness, svc *owner.Service, run model.Run)
 func askTool(h *harness, svc *owner.Service, run model.Run) {
 	h.t.Helper()
 	if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID,
-		Kind: model.QuestionTool, Question: "release when?", Options: []model.Option{{Label: "today"}, {Label: "tomorrow"}}}); err != nil {
+		Kind: model.QuestionTool, Question: askedText, Options: []model.Option{{Label: "today"}, {Label: "tomorrow"}}}); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
 func askDialog(h *harness, svc *owner.Service, run model.Run) {
 	h.t.Helper()
-	if _, err := svc.AskDialog(h.t.Context(), owner.Dialog{TaskID: "a1", RunID: run.ID, Text: "release when?",
+	if _, err := svc.AskDialog(h.t.Context(), owner.Dialog{TaskID: "a1", RunID: run.ID, Text: askedText,
 		Options: []string{"today", "tomorrow"}}); err != nil {
 		h.t.Fatal(err)
 	}
@@ -275,7 +278,7 @@ func TestTimeoutWhileOwnerAsked(t *testing.T) {
 				t.Errorf("%d failed steps, events %q; want no forbidden transition tried", n, h.events("a1", timerFailed))
 			}
 			qs := h.openQuestions()
-			if len(qs) != 1 || !strings.Contains(qs[0].Question, "release when?") {
+			if len(qs) != 1 || !strings.Contains(qs[0].Question, askedText) {
 				t.Fatalf("open questions = %+v, want the one the task waits on", qs)
 			}
 			n := 0
@@ -326,7 +329,7 @@ func TestTimerFailureUnrecorded(t *testing.T) {
 	h.start()
 	h.startOwner("a1")
 	tm := store.Timer{ID: "tm1", Project: projAlpha, TaskID: "a1", Kind: TimerStall, DueAt: h.clk.Now()}
-	for name, match := range map[string]string{"events": "FROM events e WHERE e.task_id", "timers": "FROM timers"} {
+	for name, match := range map[string]string{"events": "FROM events e WHERE", "timers": "FROM timers"} {
 		t.Run("WD-41_unreadable_"+name+"_are_an_error_that_keeps_the_cause", func(t *testing.T) {
 			err := h.failedOn(q, match, 0, func(ctx context.Context) error { return h.s.putOff(ctx, tm, errProbe) })
 			if !errors.Is(err, errProbe) || !errors.Is(err, errStoreFault) {
@@ -373,7 +376,7 @@ func TestTimeoutWhileOwnerAskedFaults(t *testing.T) {
 	for _, tc := range []struct {
 		table, op string
 		ask       ask
-	}{{"runs", "UPDATE", askTool}, {"owner_questions", "INSERT", askTool}, {"owner_questions", "UPDATE", askDialog}} {
+	}{{"runs", "UPDATE", askTool}, {tableQuestions, sqlInsert, askTool}, {tableQuestions, "UPDATE", askDialog}} {
 		t.Run("WD-40_unwritable_"+tc.table+"_"+tc.op+"_ends_nothing", func(t *testing.T) {
 			h, _, run := asked(t, tc.ask)
 			h.fault(tc.table, tc.op)
