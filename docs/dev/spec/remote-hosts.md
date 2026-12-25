@@ -1,8 +1,8 @@
 # Remote worker hosts spec
 
 Status: `loop: fanin` runs on remote hosts; remote reaping and the rest of [Not yet](#not-yet) are not built.
-Its scenarios are RH-1 to RH-46 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel`, `internal/hosthealth` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+Its scenarios are RH-1 to RH-48 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel`, `internal/hosthealth` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`, RH-47 and RH-48 in `internal/sched`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -143,8 +143,8 @@ first absolute path in the argv) and runs the command on the host of the task th
 clone gets its host from the caller, and a remote project's path without either is an error
 ([kept host](kept-host.md#a-path-names-no-host)). The commands that need `origin` go through the mirror, as the host has none:
 
-- `push … origin <src>:refs/heads/<branch>` fetches `<src>` from the worktree into the mirror, pushes it to `origin`
-  without force and feeds the branch back (`BranchDelivery.PushTree`). Any other push is an error.
+- `push … origin <src>:refs/heads/<branch>` fetches `<src>` from the worktree into the mirror, brings its
+  [Git LFS objects](#git-lfs-objects-rh-47-rh-48) along, pushes it to `origin` without force and feeds the branch back (`BranchDelivery.PushTree`). Any other push is an error.
 - `fetch origin [<branch>…]` feeds the base and the named branches, or the worktree's own one when none is named.
 - `ls-remote` and `remote prune` run on the mirror.
 - The diff of a scope holder's branch must move no ref, so it uses no feed: `hostGit.OriginOf` names the mirror and
@@ -298,7 +298,7 @@ built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
    sshexec's `ConnectTimeout`). The mirror ref is `refs/fanin/remote/<branch>`, keyed by branch, not
    `refs/fanin/<run>/<branch>`: a task's later runs keep its branch, and the `+` lets the fetched ref follow the
    worktree. `<worktree>` is the task's registered worktree
-   (`sched.WorktreeOf`), `<address>` the host's in hosts.yaml. git reads the worktree over ssh; no command runs on
+   (`sched.WorktreeOf`), `<address>` the host's in hosts.yaml. git reads the worktree over ssh; no command of this step runs on
    the host runner and nothing (no credential, token or key) is written to the host. A local run's branch is already
    in the project checkout: its `refs/heads/<branch>` is pushed from `<path>`. The pushed head is
    `git rev-parse --verify <ref>^{commit}`; a host that is not an ssh host in hosts.yaml, a task without a worktree,
@@ -307,7 +307,8 @@ built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
    the fetch of step 5: `faninmcp.ErrPushRefused` (403 `forbidden`). A branch the forge does not have yet is not
    protected there; the forge still refuses a push its rules forbid. An unreadable answer is an error and nothing is
    pushed (RH-24).
-7. `git -C <mirror> push -q origin refs/fanin/remote/<branch>:refs/heads/<branch>` with no `+` and no
+7. Brings the branch's new [Git LFS objects](#git-lfs-objects-rh-47-rh-48) to `origin`, then
+   `git -C <mirror> push -q origin refs/fanin/remote/<branch>:refs/heads/<branch>` with no `+` and no
    `--force`, with the control host's git credential: the forge refuses a non-fast-forward, and `fanind` answers
    `sched.ErrPushRejected` telling the worker it must not rewrite its branch; it pushes once, never retries or
    forces, and opens no PR. Either way `refs/remotes/origin/<branch>` and the base are then fed back to the host
@@ -321,6 +322,31 @@ built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
 
 A run's later fix pushes call `fanin_push` again; step 8 then reuses the PR. A fetch, push or forge call that
 fails is an error answer naming the step, never a reported PR.
+
+### Git LFS objects (RH-47, RH-48)
+
+A fetch from the worktree carries only the pointer files of Git LFS, and the forge refuses a push whose objects it does
+not have. So before the mirror pushes a remote branch, in `fanin_push` and in `BranchDelivery.PushTree`, `fanind` moves
+the objects of its new commits (`internal/sched/deliver_lfs.go`):
+
+1. `git rev-list --objects --filter=blob:limit=1024 --filter=object:type=blob refs/fanin/remote/<branch> --not
+   --remotes=origin` in the mirror lists the small files of the commits `origin` lacks, and one `git cat-file --batch`
+   reads them when there are any. A pointer is a file that starts with the version line of git-lfs and names a sha256.
+   Without a pointer the step ends here: a push without LFS is recognised by reading the mirror alone, needs no git-lfs
+   and asks the host nothing.
+2. `git lfs version` must succeed on the control host, else `sched.ErrNoLFS`.
+3. Each object is read from the clone's own store on the host, `<git common dir>/lfs/objects`, by `cat` through the host
+   runner. Its sha256 is compared with its name and it is written to the mirror's `lfs/objects`, where it stays; an
+   object already there with the right content is not read again. An `lfs.storage` set on the host is not read.
+4. An object missing on the host is skipped when `origin`'s history already has the pointer (`git log
+   --find-object=<blob> --remotes=origin`), so a revert to an older file can still be pushed. Any other missing object,
+   and one whose content does not match its name, is `sched.ErrLFSObject`.
+5. With all objects in the mirror, one `git lfs push --object-id origin <oid>...` uploads them with the control host's
+   credential. A failure is `sched.ErrLFSUpload`.
+
+Any failure stops the push before the ref moves; the error names the object or the tool and what to do next. Objects
+uploaded before a ref push that is then refused do no harm: the next push finds them at `origin`. The host gets no
+credential, environment or stdin. A local run's push leaves its objects to git-lfs's own hook in the checkout.
 
 ### PR text of an open PR (RH-43 to RH-46)
 
