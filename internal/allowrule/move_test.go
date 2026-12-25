@@ -190,6 +190,30 @@ func TestMovesPlaces(t *testing.T) {
 	})
 }
 
+// TestMovesAnyDepthGlob covers PM-13: a guarded glob of any depth refuses its own files and every tree form, not a
+// plain rm of another file.
+func TestMovesAnyDepthGlob(t *testing.T) {
+	tr := newTree(t)
+	pl := tr.places()
+	pl.Guarded = []string{"**/c.txt"}
+	tests := []struct {
+		name, cmd string
+		want      bool
+	}{
+		{"PM-13_any_depth_other_file", "rm a.txt", true},
+		{"PM-13_any_depth_matching_file", "rm sub/c.txt", false},
+		{"PM-13_any_depth_rm_r", "rm -r sub", false},
+		{"PM-13_any_depth_mv", "mv a.txt b.txt", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Moves(t.Context(), bashTool, tc.cmd, pl, LocalResolve); got != tc.want {
+				t.Errorf("Moves(%q) = %v, want %v", tc.cmd, got, tc.want)
+			}
+		})
+	}
+}
+
 // hostRunner answers HostResolve's script with out or err and records the call.
 type hostRunner struct {
 	out  string
