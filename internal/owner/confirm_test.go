@@ -3,13 +3,22 @@ package owner
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
+
+var errDiskGone = errors.New("disk gone")
+
+// apiAsk is the ask of a caller without an origin.
+var apiAsk = model.ConfirmAsk{Origin: model.ConfirmOriginAPI}
 
 // gating moves task t1 to gating, where a go releases it.
 func (e *env) gating(t *testing.T) {
@@ -24,7 +33,7 @@ func (e *env) gating(t *testing.T) {
 // requestGo asks for the confirmation of a go on t1.
 func (e *env) requestGo(t *testing.T) model.Confirmation {
 	t.Helper()
-	c, err := e.svc.RequestGo(context.Background(), taskID)
+	c, err := e.svc.RequestGo(context.Background(), taskID, apiAsk)
 	if err != nil {
 		t.Fatalf("RequestGo: %v", err)
 	}
@@ -53,10 +62,10 @@ func TestConfirmRequest(t *testing.T) {
 	})
 	t.Run("OA-68_a_request_the_go_would_refuse_stores_nothing", func(t *testing.T) {
 		e := newEnv(t)
-		if _, err := e.svc.RequestGo(ctx, taskID); !errors.Is(err, ErrNotReady) {
+		if _, err := e.svc.RequestGo(ctx, taskID, apiAsk); !errors.Is(err, ErrNotReady) {
 			t.Errorf("RequestGo on a running task = %v, want ErrNotReady", err)
 		}
-		if _, err := e.svc.RequestGo(ctx, unknown); !errors.Is(err, store.ErrNotFound) {
+		if _, err := e.svc.RequestGo(ctx, unknown, apiAsk); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("RequestGo on an unknown task = %v, want ErrNotFound", err)
 		}
 		if got, err := e.svc.Confirmations(ctx, model.ConfirmPending); err != nil || len(got) != 0 {
@@ -65,11 +74,11 @@ func TestConfirmRequest(t *testing.T) {
 	})
 	t.Run("OA-68_a_cancel_the_cancel_would_refuse_stores_nothing", func(t *testing.T) {
 		e := newEnv(t)
-		if _, err := e.svc.RequestCancel(ctx, taskID, "missing", "why", false); !errors.Is(err, store.ErrNotFound) &&
+		if _, err := e.svc.RequestCancel(ctx, taskID, "missing", "why", false, apiAsk); !errors.Is(err, store.ErrNotFound) &&
 			!errors.Is(err, ErrBadReplacement) {
 			t.Errorf("RequestCancel with an unknown replacement = %v, want ErrBadReplacement", err)
 		}
-		if _, err := e.svc.RequestCancel(ctx, taskID, "other", "why", true); !errors.Is(err, ErrBadReplacement) {
+		if _, err := e.svc.RequestCancel(ctx, taskID, "other", "why", true, apiAsk); !errors.Is(err, ErrBadReplacement) {
 			t.Errorf("RequestCancel with a replacement and a cascade = %v, want ErrBadReplacement", err)
 		}
 		if got, err := e.svc.Confirmations(ctx, model.ConfirmPending); err != nil || len(got) != 0 {
@@ -100,7 +109,7 @@ func TestConfirmApprove(t *testing.T) {
 	})
 	t.Run("OA-68_approve_runs_the_cancel_with_its_reason", func(t *testing.T) {
 		e := newEnv(t)
-		c, err := e.svc.RequestCancel(ctx, taskID, "", "stale idea", false)
+		c, err := e.svc.RequestCancel(ctx, taskID, "", "stale idea", false, apiAsk)
 		if err != nil {
 			t.Fatalf("RequestCancel: %v", err)
 		}
@@ -173,7 +182,7 @@ func TestConfirmApprove(t *testing.T) {
 	})
 	t.Run("OA-71_a_cancel_of_a_task_that_ended_is_refused", func(t *testing.T) {
 		e := newEnv(t)
-		c, err := e.svc.RequestCancel(ctx, taskID, "", "", false)
+		c, err := e.svc.RequestCancel(ctx, taskID, "", "", false, apiAsk)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -225,6 +234,74 @@ func TestConfirmDeny(t *testing.T) {
 		e.clk.Advance(model.ConfirmationTTL)
 		if err := e.svc.Deny(ctx, c.ID); !errors.Is(err, ErrConfirmExpired) {
 			t.Errorf("Deny after the expiry = %v, want ErrConfirmExpired", err)
+		}
+	})
+}
+
+// see SCENARIOS UT-3
+func TestConfirmAsk(t *testing.T) {
+	ctx := context.Background()
+	t.Run("UT-3 the confirmation_requested event carries origin and approves_now", func(t *testing.T) {
+		e := newEnv(t)
+		e.gating(t)
+		goAsk := model.ConfirmAsk{Origin: model.ConfirmOriginWeb, ApprovesNow: true}
+		for range 2 {
+			if _, err := e.svc.RequestGo(ctx, taskID, goAsk); err != nil {
+				t.Fatalf("RequestGo: %v", err)
+			}
+		}
+		if _, err := e.svc.RequestCancel(ctx, taskID, "", "", false, model.ConfirmAsk{Origin: model.ConfirmOriginMCP}); err != nil {
+			t.Fatalf("RequestCancel: %v", err)
+		}
+		evs, err := e.st.EventsAfter(ctx, 0, 200)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []model.Attrs
+		for _, ev := range evs {
+			if ev.Type == model.EventConfirmationRequested {
+				got = append(got, ev.Attrs)
+			}
+		}
+		want := []model.Attrs{
+			{model.AttrOrigin: "web", model.AttrApprovesNow: "true"},
+			{model.AttrOrigin: "mcp", model.AttrApprovesNow: "false"},
+		}
+		if d := cmp.Diff(want, got); d != "" {
+			t.Errorf("attrs (-want +got):\n%s", d)
+		}
+	})
+	t.Run("UT-3 a store that cannot be written answers an error and stores nothing", func(t *testing.T) {
+		clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
+		var failing atomic.Bool
+		st := storetest.OpenFile(t, storetest.Path(t), clk, func(int, string) error {
+			if failing.Load() {
+				return errDiskGone
+			}
+			return nil
+		})
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "ship it", Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, taskID, model.TaskRunning, ""); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, taskID, model.TaskGating, "")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		svc := New(st, &fakeDeliverer{}, nil)
+		failing.Store(true)
+		if _, err := svc.RequestGo(ctx, taskID, apiAsk); !errors.Is(err, errDiskGone) {
+			t.Errorf("RequestGo = %v, want errDiskGone", err)
+		}
+		if _, err := svc.RequestCancel(ctx, taskID, "", "", false, apiAsk); !errors.Is(err, errDiskGone) {
+			t.Errorf("RequestCancel = %v, want errDiskGone", err)
+		}
+		failing.Store(false)
+		if got, err := svc.Confirmations(ctx, model.ConfirmPending); err != nil || len(got) != 0 {
+			t.Errorf("pending = %+v %v, want none", got, err)
 		}
 	})
 }
