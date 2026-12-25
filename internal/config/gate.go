@@ -51,6 +51,8 @@ type Gate struct {
 	// OwnerPathsFile is the repo file, read from the base branch, listing the paths whose change needs the owner's go
 	// (QL-16).
 	OwnerPathsFile string `yaml:"owner_paths_file,omitempty"`
+	// GuardCheck is the guard check's mode, model and timeout; nothing reads it yet.
+	GuardCheck GuardCheck `yaml:"guard_check,omitempty"`
 	// NetworkOutage bounds how long the gate waits out a forge network outage before it asks the owner (GH-57).
 	NetworkOutage Duration `yaml:"network_outage"`
 	// RateLimitResets is how many forge rate-limit resets in a row the gate waits out before it asks the owner (GH-94).

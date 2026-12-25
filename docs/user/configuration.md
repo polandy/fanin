@@ -934,10 +934,35 @@ Settings, in a project file or under `defaults`:
 | `gate.required_checks` | list of check names | none | checks every PR head must post, GitHub and Gitea alike; one that never starts keeps the gate pending, then RED `unposted` naming it, instead of waiting for ever |
 | `gate.review_parallel` | bool | `true` | GitHub: fanin's review of a new head starts at once, in parallel with CI, instead of after green CI; the PR is green only when CI and the review are green on the same head. Review blockers reach the worker while CI still runs; `false` keeps the old order |
 | `gate.owner_paths_file` | repo-relative path | none | a file in the project's repo listing the paths whose change needs your go: one glob per line (`allowed_paths` syntax), `#` comments, and an optional `[checkable]` part (see below). The gate reads it from the base branch; a green PR that changes a listed path or the file itself turns RED with cause `owner`, names the matched paths and waits in ready for go until `fanin go`. A file missing on the base or with an invalid line holds every PR the same way until fixed. fanin's own repo ships `.fanin/owner-paths` |
+| `gate.guard_check` | block | off | the guard check of this project, see [below](#guard-check). A project key only |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 
 A project value overrides `defaults` in `fanin.yaml`, which overrides the built-in default.
+
+### Guard check
+
+`gate.guard_check` says whether fanin runs a guard check on a project's PRs. Nothing reads the key yet: setting it
+changes no gate, review or merge today.
+
+```yaml
+gate:
+  owner_paths_file: .fanin/owner-paths
+  guard_check:
+    mode: shadow    # off (default), shadow or on
+    model: opus     # default
+    timeout: 15m    # default
+```
+
+| `mode` | meaning |
+|---|---|
+| `off` | no check runs; also what a project without the block has |
+| `shadow` | the check runs beside the gate and its answer is only recorded |
+| `on` | the check's answer counts for the gate |
+
+`shadow` and `on` need `gate.owner_paths_file` or `quality.guard_paths`, else there is nothing to check and the config
+does not load. The block is not allowed under `defaults` in `fanin.yaml`: set it in each project file. To stop the
+check, write `mode: off` and reload.
 
 ## triggers.yaml
 
