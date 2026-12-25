@@ -92,8 +92,8 @@ type Facts struct {
 	Series []clash.Series
 	// Reserved returns the numbers the task holds by series pattern; nil holds none. An error fails closed (CH-105).
 	Reserved func() (map[string][]int, error)
-	// AtHead reports whether a path is a file in the tree of the judged head; nil leaves only the diff's rename
-	// sources and deletions gone. An unreadable head is an error, never gone (CH-104, CH-105).
+	// AtHead reports whether a path is a file in the tree of the judged head, on top of the diff's rename sources and
+	// deletions; nil leaves the diff alone to decide. An unreadable head is an error, never gone (CH-104, CH-105).
 	AtHead func(path string) (bool, error)
 }
 

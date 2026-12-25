@@ -238,8 +238,8 @@ the fallback for projects without it and for a PR of no open task.
 - The gate (`gate.Target.Reserved`, filled by `forges.For` from `store.PRReservations`) reads the files the PR adds
   and is RED `reserve` for each file of a series whose number the PR's task did not reserve: "call fanin_reserve
   ... and rename the file". The scheduler sends the fix nudge, as for `series`.
-- The renamed file stays in the task's scope: a rename (or, for a file new on the branch, an add) of an allowed series
-  file to a number the task holds, where only the number changes and the old file is gone, is implied by the task,
+- The renamed file stays in the task's scope: a rename (or a delete and an add) of a series file that `allowed_paths`
+  names in full to a number the task holds, where only the number in the file name changes, is implied by the task,
   with no widening ([gate](gate.md#renumbered-series-files-scenarios-ch-102-to-ch-105), CH-102 to CH-105).
 
 ### Reserved number wait (CH-71 to CH-76)

@@ -249,20 +249,23 @@ take (main took it, `fanin_reserve` gave the next) adds or renames the file to t
 `0027-` to `0028-`). `scope.Resolve` (`scope.Renumbered`) takes the new path as in scope, rule `renumbered series
 file, series <pattern>, reserved number <n>`, under a strict rule:
 
-- **A. Only the number differs.** Old and new path are equal character by character except for the digits of the
-  number: same directory, same slug, same complete extension. The new path is either a git rename target (git's
-  default similarity) whose source is the old path, or an added file whose path with the old number is an allowed
-  path of the same series (a file new on the branch and then renumbered shows as added, not renamed).
-- **B. The old file is gone.** The old path is absent from the tree of the judged head commit itself, looked up with
-  `git ls-tree <head> -- <path>`; neither the base ref nor the checkout's working files are read, so a file main
-  deleted after the branch point or a stale base ref never makes a file still in the head tree gone. A head that
-  cannot be read is an error, never gone. One old file gives at most one renumbered file; two targets of one old file both stay outside.
+- **A. Only the number differs.** The old path is an entry of the task's `allowed_paths` written out in full; a glob or a
+  directory entry that merely covers it does not count. The new path has the same directory, the same prefix, the same
+  suffix (slug and complete extension) and the same zero padding. The number counts only in the file name, never in a
+  directory name, and only as a whole run of digits: letters in the number, or a series pattern that takes a part of
+  it, are out. The new path is a git rename target (git's default similarity) whose source is the old path, or an
+  added file.
+- **B. The old file is gone.** The diff against the merge base deletes the old path or names it as the rename source, so
+  the file existed in the merge base; a file that never existed there proves nothing, and a planned number that was never
+  created stays outside. The old path must also be absent from the tree of the judged head commit (`git ls-tree
+  <head> -- <path>`; a head that cannot be read is an error, never gone). One old file gives exactly one new file, and
+  exactly one removed file fits it; with several, all stay outside.
 - **C. No protected path.** Neither path is `scope.Protected` (guard paths, workflow and CI directories, verify
   scripts, lint and scope config, secret-like files).
 - **D. No shared path.** A target in `scope_shared_paths` is judged by the shared-path rule only.
 - The number is one the task holds in that series (`store.Reservations`).
 
-Any other change to such a file is judged as before. The reservations and the head tree are read only for a candidate;
+Anything else, and anything unclear, is outside the scope and judged as before. The reservations and the head tree are read only for a candidate;
 an unreadable answer is an error, never a verdict (CH-105). Without `reserve_numbers` the rule is off. The readers
 agree: `fanin/scope` (`forges.renumberFacts`: `store.PRReservations`, numbers of a PR of another task count as none;
 the head tree is the PR head SHA in the project checkout or, for a remote project, the mirror, fetched from origin when

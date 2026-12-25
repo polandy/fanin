@@ -865,7 +865,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-102**
 - Given: a project with `reserve_numbers: true`, a task whose `allowed_paths` name `docs/dev/adr/0027-x.md` and which
   holds 0028 of `adr/(\d{4})-`, and a PR that renames the file (git rename) to `docs/dev/adr/0028-x.md`, or adds
-  `docs/dev/adr/0028-x.md` while `0027-x.md` is not at the head (new on the branch, or deleted in the diff).
+  `docs/dev/adr/0028-x.md` and deletes `0027-x.md`.
 - Then: `fanin/scope`, `fanin_verify` and the push guard take the new path as in scope, rule `renumbered series file`
   naming the series and the number; the widening path after a red `fanin/scope` asks for no widening of it. A
   blocked report, which has no `fanin/scope` verdict, keeps it outside like any other file.
@@ -881,12 +881,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
 
 **CH-104**
-- Given: a renumber to a held number that breaks the strict rule. A, only the number differs: another slug, another
-  directory or extension (`0027_x.up.sql` to `0028_x.down.sql`, `internal/store/migrations/0027_x.sql` to
-  `cmd/fanind/migrations/0028_x/main_test.go`), another series or none. B, the old file is gone: it is still in the tree
-  of the judged head (looked up in that commit's tree, never on the base ref or in the checkout's files, so a file
-  main deleted after the branch point or a stale base ref lacks is still there), or one old file gives two targets.
-  C, no protected path: a guard, workflow or secret-like old or new path. D, no shared path: a target in `scope_shared_paths` that the diff loosens.
+- Given: a renumber to a held number that breaks the strict rule. A, only the number in the file name differs from the
+  task's own allowed path: another slug, another directory or extension (`0027_x.up.sql` to `0028_x.down.sql`), another
+  series or none, a number in a directory name (`migrations/0027_x/up.sql`), an old file allowed by a glob only, a
+  number that is not digits only, is cut by the series pattern or loses its zeros. B, the old file is gone: the diff
+  neither deletes it nor names it as the rename source (it never existed in the merge base, main deleted it after the
+  branch point, or a stale base ref lacks it), it is still in the tree of the judged head, one old file gives two targets
+  (one already in scope counts), or two removed files fit one target. C, no protected path: a guard, workflow or
+  secret-like old or new path. D, no shared path: a target in `scope_shared_paths` that the diff loosens.
 - Then: the path stays outside the scope at the gate and in `fanin_verify`; the widening path follows the posted
   verdict, so it widens as today or asks the owner (`RefusedProtected`, `RefusedShared`).
 - Source: owner decision 2026-12-25 (guard review of PR #966). Test: `internal/scope/renumber_test.go`,
