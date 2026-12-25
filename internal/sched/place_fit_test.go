@@ -176,6 +176,7 @@ func TestLD16OnlyAHostThatPassedTheCheckTakesATask(t *testing.T) {
 		if len(h.runs("a1")) != 0 {
 			t.Fatal("a1 has a run on a host that did not pass")
 		}
+		h.noBackground() // the loop parks, so that only HostChanged wakes it
 		c.set(hostNext, HostCheck{State: HostCheckPassed})
 		h.hostChanged <- struct{}{}
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
