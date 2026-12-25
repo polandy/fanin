@@ -23,7 +23,7 @@ push.
 - The gate lists only the new path of a renamed file on the forge; the guard is the stricter side and also counts the
   old path.
 
-## Test-first order before a push (GD-13 to GD-15)
+## Test-first order before a push (GD-13 to GD-16)
 
 Before the merge check and the verify tier, a push of the task branch gets the test-first order of its commits
 `origin/<base>..<pushed head>`. `review.PushOrder` computes it with the code of the review's fact
@@ -43,6 +43,10 @@ counts, so a push that only adds commits to a broken, already pushed history is 
       Fix: put the failing tests in a commit of their own before it; a rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the rewrite:
       git push --force-with-lease origin <branch>
 
+- Exempt, as in `docs/dev/guidelines.md` and `scripts/check-test-first.sh` (GD-16): a commit with a
+  `Test-First: none (<reason>)` trailer exempts the whole branch (the reason is required); `chore(deps)` commits and
+  `ci` commits that change no Go file are left out of the order. A push stays denied when other source still has no
+  test before it. The denial names these ways out. An owner waiver is still no exemption here.
 - No order needed: docs only, tests only, a merge from the base, and a branch without commits above its base (it
   changes nothing) pass. So does a branch whose changed files (`git diff --name-only -z origin/<base>...<head>`) all
   match `review_skip_paths`, since such a PR gets no review (OC-17).

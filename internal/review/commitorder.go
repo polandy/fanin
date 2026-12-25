@@ -192,6 +192,16 @@ func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base str
 	if verdict, _ := orderVerdict(commits); verdict != orderBroken {
 		return nil, nil
 	}
+	commits, err = r.withoutExempt(ctx, req, base, commits)
+	if err != nil {
+		return nil, err
+	}
+	if commits == nil {
+		return nil, nil
+	}
+	if verdict, _ := orderVerdict(commits); verdict != orderBroken {
+		return nil, nil
+	}
 	if len(skipPaths) > 0 {
 		out, err := r.gitOut(ctx, req.Dir, "diff", "--name-only", "-z", remote+"/"+base+"..."+req.Head)
 		if err != nil {
@@ -203,6 +213,57 @@ func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base str
 	}
 	c := commits[firstOf(commits, kindSource)]
 	return &BrokenOrder{Commit: short(c.sha), Files: c.files}, nil
+}
+
+// Exemptions of the push order (SCENARIOS GD-16), as in docs/dev/guidelines.md.
+const (
+	exemptDeps      = "chore(deps)"
+	exemptCI        = "ci"
+	fieldSep        = "\x1f"
+	trailerNone     = "none ("
+	trailerNoneStop = ")"
+)
+
+// withoutExempt drops the commits the guidelines exempt from test-first: dependency bumps and CI commits without Go
+// files. nil is a branch with a `Test-First: none (<reason>)` trailer, which is exempt as a whole.
+func (r *Reviewer) withoutExempt(ctx context.Context, req Request, base string, commits []commit) ([]commit, error) {
+	out, err := r.gitOut(ctx, req.Dir, "log", "--reverse", "--first-parent", "--no-merges",
+		"--format="+commitMark+"%H"+fieldSep+"%s"+fieldSep+"%(trailers:key=Test-First,valueonly,unfold)",
+		remote+"/"+base+".."+req.Head)
+	if err != nil {
+		return nil, fmt.Errorf("review: the commit messages of %s for the push order: %w", short(req.Head), err)
+	}
+	subjects := map[string]string{}
+	for _, chunk := range strings.Split(out, commitMark) {
+		f := strings.SplitN(chunk, fieldSep, 3)
+		if len(f) < 3 {
+			continue
+		}
+		if t := strings.TrimSpace(f[2]); strings.HasPrefix(t, trailerNone) && strings.HasSuffix(t, trailerNoneStop) &&
+			len(t) > len(trailerNone)+len(trailerNoneStop) {
+			return nil, nil
+		}
+		subjects[strings.TrimSpace(f[0])] = f[1]
+	}
+	var kept []commit
+	for _, c := range commits {
+		s := subjects[c.sha]
+		if strings.HasPrefix(s, exemptDeps) || (isCISubject(s) && !hasGo(c.files)) {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept, nil
+}
+
+// isCISubject reports whether a commit subject has the type ci.
+func isCISubject(s string) bool {
+	return s == exemptCI || strings.HasPrefix(s, exemptCI+":") || strings.HasPrefix(s, exemptCI+"(")
+}
+
+// hasGo reports whether one of files is a Go file.
+func hasGo(files []string) bool {
+	return slices.ContainsFunc(files, func(f string) bool { return strings.HasSuffix(f, ".go") })
 }
 
 // fileList joins files, at most maxCommitFiles of them, and counts the rest.

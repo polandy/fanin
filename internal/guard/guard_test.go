@@ -867,6 +867,7 @@ func newOrderRig(t *testing.T, commits ...orderCommit) orderRig {
 	r.configure(nil)
 	r.git.out[keyVerifyHead], r.git.out[keyVerifyOwn] = orderHead+"\n", orderHead+"\n"
 	r.git.out[r.logKey()] = orderLog(commits...)
+	r.git.out[r.msgsKey()] = ""
 	for _, c := range commits {
 		r.git.out[r.packagesKey(c.sha)] = "package x\n"
 		r.git.out[r.showKey(c.sha)] = "diff --git a/x.go b/x.go\n@@ -1 +1 @@\n-a := 1\n+a := 2\n"
@@ -884,6 +885,11 @@ func (r orderRig) configure(skip []string) {
 func (r orderRig) logKey() string {
 	return "-C " + r.tree + " log --reverse --first-parent --diff-merges=off --name-only --format=\x1e%H origin/main.." +
 		orderHead
+}
+
+func (r orderRig) msgsKey() string {
+	return "-C " + r.tree + " log --reverse --first-parent --no-merges " +
+		"--format=\x1e%H\x1f%s\x1f%(trailers:key=Test-First,valueonly,unfold) origin/main.." + orderHead
 }
 
 func (r orderRig) filesKey() string {
@@ -950,7 +956,7 @@ func TestPushOrderBroken(t *testing.T) {
 			func(t *testing.T) {
 				r := newOrderRig(t, tt.commits...)
 				r.wantRefused(t, r.command(t, tt.cmd), sourceSHA[:12], orderSource, "test-first order is broken",
-					"put the failing tests in a commit of their own before it", "--force-with-lease origin feat/x")
+					"put the failing tests in a commit of their own before it", "Test-First: none (<reason>)", "--force-with-lease origin feat/x")
 			})
 	}
 	t.Run("GD-13_a_long_file_list_is_cut", func(t *testing.T) {
@@ -992,6 +998,11 @@ func TestPushOrderNotNeeded(t *testing.T) {
 		r.configure([]string{lowRiskPaths})
 		r.git.out[r.filesKey()] = orderBadge + "\x00" + orderSource + "\x00"
 		r.wantRefused(t, r.command(t, pushOwn), sourceSHA[:12])
+	})
+	t.Run("GD-16_a_test_first_trailer_lets_the_push_through", func(t *testing.T) {
+		r := newOrderRig(t, broken)
+		r.git.out[r.msgsKey()] = "\x1e" + sourceSHA + "\x1frefactor: x\x1fnone (pure refactor)\n"
+		r.wantPassed(t, r.command(t, pushOwn), true)
 	})
 	t.Run("GD-14_a_project_whose_review_reports_no_order_is_not_checked", func(t *testing.T) {
 		r := newOrderRig(t, broken)

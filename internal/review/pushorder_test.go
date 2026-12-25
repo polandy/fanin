@@ -44,8 +44,10 @@ func TestPushOrderGD13(t *testing.T) {
 		skip  []string
 		files *testutil.Reply
 		msgs  testutil.Reply
-		want  *review.BrokenOrder
-		fails bool
+		// queries replaces the default history queries before the message log.
+		queries func(*testutil.RecordingRunner)
+		want    *review.BrokenOrder
+		fails   bool
 	}{
 		{name: "GD-13_source_first_is_broken", log: logOf([]string{srcFile}, []string{testFile}), want: broken},
 		{name: "GD-13_test_first_is_not_broken", log: logOf([]string{testFile}, []string{srcFile})},
@@ -59,10 +61,17 @@ func TestPushOrderGD13(t *testing.T) {
 			msgs: msgsOf([2]string{"refactor: x", "none (pure refactor)"})},
 		{name: "GD-16_a_trailer_without_reason_is_broken", log: logOf([]string{srcFile}),
 			msgs: msgsOf([2]string{"refactor: x", "none"}), want: broken},
-		{name: "GD-16_source_after_an_exempt_bump_is_broken", log: logOf([]string{srcFile}, []string{"internal/y/y.go"}),
+		{name: "GD-16_source_after_an_exempt_bump_is_broken", log: logOf([]string{"go.mod"}, []string{"internal/y/y.go"}),
 			msgs: msgsOf([2]string{"chore(deps): bump", ""}, [2]string{"feat: y", ""}),
-			want: &review.BrokenOrder{Commit: strings.Repeat("2", 12), Files: []string{"internal/y/y.go"}}},
-		{name: "GD-16_unreadable_messages_are_an_error", log: logOf([]string{srcFile}), msgs: gitFailure, fails: true},
+			want: &review.BrokenOrder{Commit: strings.Repeat("2", 12), Files: []string{"internal/y/y.go"}},
+			queries: func(rr *testutil.RecordingRunner) {
+				rr.Expect(packagesArgv(strings.Repeat("2", 16), "internal/y/"), pkgX)
+			}},
+		{name: "GD-16_unreadable_messages_are_an_error", log: logOf([]string{srcFile}), msgs: gitFailure, fails: true,
+			queries: func(rr *testutil.RecordingRunner) {
+				rr.Expect(packagesArgv(firstSHA, "internal/x/"), pkgX)
+				rr.Expect(showArgv(firstSHA, srcFile), testutil.Reply{})
+			}},
 		{name: "GD-14_low_risk_files_only_are_not_broken", log: logOf([]string{srcFile}), skip: []string{lowRiskDocs},
 			files: &testutil.Reply{Stdout: "assets/a.svg\x00assets/b.svg\x00"}},
 		{name: "GD-14_another_file_is_broken", log: logOf([]string{srcFile}), skip: []string{lowRiskDocs},
@@ -75,7 +84,10 @@ func TestPushOrderGD13(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rr := testutil.NewRecordingRunner(t)
 			rr.Expect(logArgv, tt.log)
-			if tt.want != nil || tt.files != nil || tt.msgs.Stdout != "" {
+			if tt.queries != nil {
+				tt.queries(rr)
+				rr.Expect(msgsArgv, tt.msgs)
+			} else if tt.want != nil || tt.files != nil || tt.msgs.Stdout != "" {
 				if strings.Contains(tt.log.Stdout, srcFile) {
 					rr.Expect(packagesArgv(firstSHA, "internal/x/"), pkgX)
 				}
@@ -83,7 +95,7 @@ func TestPushOrderGD13(t *testing.T) {
 					rr.Expect(showArgv(firstSHA, f[2]), testutil.Reply{})
 				}
 			}
-			if tt.msgs.Stdout != "" || tt.msgs.ExitCode != 0 || tt.want != nil || tt.files != nil {
+			if tt.queries == nil && (tt.msgs.Stdout != "" || tt.want != nil || tt.files != nil) {
 				rr.Expect(msgsArgv, tt.msgs)
 			}
 			if tt.files != nil {

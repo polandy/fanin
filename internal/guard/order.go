@@ -48,8 +48,10 @@ func (s *Service) checkOrder(ctx context.Context, p config.Project, task model.T
 		if broken != nil {
 			log.WarnContext(ctx, "guard: push denied, test-first order broken", "commit", broken.Commit)
 			return denyAnswer(fmt.Sprintf("fanin: push denied, the test-first order is broken: commit %s changes source "+
-				"before any test-only commit; its files: %s\nFix: put the failing tests in a commit of their own before it; "+
-				"a rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the "+
+				"before any test-only commit; its files: %s\nFix: put the failing tests in a commit of their own before it. "+
+				"A pure refactor that no test can precede says so with a trailer line `Test-First: none (<reason>)` in "+
+				"a commit message; dependency bumps (`chore(deps)`) and `ci` commits without Go files are exempt. "+
+				"A rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the "+
 				"rewrite:\n%s", broken.Commit, broken.FileList(), leaseCommand(own))), true
 		}
 	}

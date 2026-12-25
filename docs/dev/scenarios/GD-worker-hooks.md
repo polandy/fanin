@@ -119,3 +119,11 @@
   cannot be read, a `review_skip_paths` pattern is invalid or the project's forge is not configured.
 - Then: the push is denied with the cause (fail closed), never let through.
 - Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
+
+**GD-16**
+- Given: as GD-13, but the branch holds a commit with a `Test-First: none (<reason>)` trailer, or its only source
+  changes are `chore(deps)` commits or `ci` commits without Go files.
+- Then: the push is not denied for the order. A `Test-First: none` trailer without a reason, a `ci` commit that changes
+  Go files, or other source without a test before it is still denied, and the denial names the trailer and the
+  exemptions as the way out.
+- Source: owner task fanin-1610. Test: `internal/review/pushorder_test.go`, `internal/guard/guard_test.go`. Mark: CHANGES (new).
