@@ -103,20 +103,22 @@ value, the limit, the unit and whether the limit is hard or soft; a disk verdict
 
 ### Hysteresis
 
-- One reading over the upper limit makes a measure full at once: a hard limit always does (disk, memory below 5 %, macOS
-  pressure `critical`). The load needs four readings in a row at or over 1.0 (`hostload.LoadFullAfter`, about 90 s),
-  the swap rate two. A measure has room again only after two readings in a row (60 s) under the lower limit.
+- One reading over the upper limit makes a measure full at once: disk, memory (soft and hard) and macOS pressure. The
+  load needs four readings in a row at or over 1.0 (`hostload.LoadFullAfter`, about 90 s), the swap rate two. A measure
+  has room again only after two readings in a row (60 s) under the lower limit. A value between the limits changes
+  nothing, so a host whose first reading is there has room.
 - The charge of the starts is not held back by this: `Load.Admit` still refuses a start whose charge brings the newest
   reading to 1.0 per core, on a host whose state is `room`, and the choice among hosts compares the charged load of the
-  newest reading. Only the host's state waits for the lasting load. A value between the limits changes nothing, so a host whose first
-  reading is there has room.
+  newest reading. Only the host's state waits for the lasting load. Such a hold names the newest reading without a
+  time; the host's state, and so the 30-minute note and the held tasks of the Hosts view, stay with `room`.
 - The state is kept per host and measure in a value (`hostload.State`) that `Load.Observe` returns and the caller
   stores. It is not persisted: after a restart every host is `unknown` until its first reading.
 - "In a row" ends at a reading without the field and at a gap of more than 90 s. A reading not newer than the last one is
   ignored. Neither a gap nor a missing field clears a full measure.
 - A full load verdict carries how long the load has been at or over 1.0: from the first reading of the row to the newest
-  one (`Verdict.For`), in minutes with one decimal: `Full: load 1.3 per core for 2 min, limit 1.0`; four readings
-  are 1.5 min. A host still full between the limits shows no time. The `host_load` event's `value` is the newest
+  one (`Verdict.For`), in the one time format of the views (whole minutes, two units at most, days from 48 h,
+  [design concept](../design-concept.md)): `Full: load 1.3 per core for 2 min, limit 1.0`; four readings, 90 s, are
+  2 min. A host still full between the limits shows no time. The `host_load` event's `value` is the newest
   reading; its detail names the time as well.
 - The swap-out rate is the growth of the counter over the time since it was last read. The first counter gives no rate
   and holds nothing.

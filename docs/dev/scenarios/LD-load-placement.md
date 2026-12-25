@@ -266,13 +266,15 @@ How long the load must last, and which runs are workers ([`spec/placement.md`](.
 **LD-22**
 - Given: host A with room reads 1.2, 1.2, 1.2 and 0.9 per core; then 1.2 four times; then 0.9, 0.7, 0.9, 0.7, 0.6.
 - Then: the first three readings over 1.0 and the one under keep its room; the fourth of four in a row makes it full,
-  with one `host_load` event whose `value` is the newest reading. The verdict names how long: `load 1.3 per core for
-  2 min, limit 1.0` (four readings are 1.5 min). It has room again after two readings in a row at or under 0.7, as
-  before. A gap of more than 90 s or a reading without `load1` inside the row starts the row again; neither clears a
-  full host. Disk, memory below 5 % and macOS pressure `critical` still fill a host with one reading.
+  with one `host_load` event whose `value` is the newest reading. The verdict names how long: `load 1.3 per core for 2
+  min, limit 1.0` (four readings, 90 s, are 2 min; the time follows the one time format of the views). It has room again
+  after two readings in a row at or under 0.7, as before. A gap of more than 90 s or a reading without `load1` inside
+  the row starts the row again; neither clears a full host. Disk, memory below 5 % and macOS pressure `critical` still
+  fill a host with one reading.
 - Source: —. Test: `internal/hostload` `TestLD22TheLoadFillsAHostOnlyWhenItLasts`,
-  `TestLD22TheVerdictNamesHowLongTheLoadLasted`, `TestLD22ARowEndsAtAGapOrAMissingLoad`,
-  `TestLD22AHardLimitNeedsOneReading`; `cmd/fanind` `TestLD22OneEventWhenTheLoadLasts`. Mark: CHANGES (new).
+  `TestLD22TheVerdictNamesHowLongTheLoadLasted`, `TestLD22TheTimeFollowsTheOneTimeFormat`,
+  `TestLD22ARowEndsAtAGapOrAMissingLoad`, `TestLD22AHardLimitNeedsOneReading`; `cmd/fanind`
+  `TestLD22OneEventWhenTheLoadLasts`. Mark: CHANGES (new).
 
 **LD-23**
 - Given: host A has room after three readings of 1.2 per core; an ordinary start asks for it.

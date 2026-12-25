@@ -3,11 +3,18 @@ package hostload
 import (
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 )
 
-const mib = 1 << 20
+const (
+	mib            = 1 << 20
+	minutesPerHour = 60
+	hoursPerDay    = 24
+	// daysFromHours is the span from which a time is told in days.
+	daysFromHours = 48
+)
 
 // pressureNames are the pressure levels in words.
 var pressureNames = map[float64]Pressure{PressureLevelNormal: PressureNormal, PressureLevelWarn: PressureWarn,
@@ -68,5 +75,27 @@ func (v Verdict) Lasted() string {
 	if v.For <= 0 {
 		return ""
 	}
-	return " for " + short(v.For.Minutes()) + " min"
+	return " for " + span(v.For)
+}
+
+// span is d in the one time format of the views: whole minutes from 1 min, two units at most, days from 48 h.
+func span(d time.Duration) string {
+	m := max(int((d+time.Minute/2)/time.Minute), 1)
+	h := m / minutesPerHour
+	switch {
+	case h == 0:
+		return fmt.Sprintf("%d min", m)
+	case h < daysFromHours:
+		return pair(h, "h", m%minutesPerHour, "min")
+	default:
+		return pair(h/hoursPerDay, "d", h%hoursPerDay, "h")
+	}
+}
+
+// pair is "1 h 30 min", or "1 h" when the second unit is zero.
+func pair(a int, unitA string, b int, unitB string) string {
+	if b == 0 {
+		return fmt.Sprintf("%d %s", a, unitA)
+	}
+	return fmt.Sprintf("%d %s %d %s", a, unitA, b, unitB)
 }

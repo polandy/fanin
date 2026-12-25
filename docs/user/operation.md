@@ -58,17 +58,25 @@ normal one shows no rank.
 
 ### When a host is full
 
-With `placement.load: enforce` a task about to start (a new one, or one that continues an earlier run) waits while its host is full or has sent no usable load reading. `fanin why
-<task>` says which: `task t12 waits: host A is full (load 3.1 per core for 2 min, limit 1.0). It starts when host A has room.`, or
-`host A has given no load reading for 2 min.` The task stays queued: no picker runs, no run is written, and no stalled
+With `placement.load: enforce` a task about to start (a new one, or one that continues an earlier run) waits while its
+host is full or has sent no usable load reading. `fanin why <task>` says which: `task t12 waits: host A is full (load
+3.1 per core for 2 min, limit 1.0). It starts when host A has room.`, or `host A has given no load reading for 2 min.`
+The task stays queued: no picker runs, no run is written, and no stalled
 question is raised; it starts by itself once the host has room again.
 
 A host is full when one measure is over its limit: the live workers at `max_workers`, a disk below 10 GiB or 5 % free,
 less than 4 GiB or 10 % memory available (macOS also at pressure `warn`), a load of 1.0 per core in four readings in a
 row (about 90 s; one test run that fills every core for a moment does not), or swap being written at over 1 MiB/s twice
-in a row. The live workers are the runs that work: a run whose task is gating, paused or waits for you does not count. It has room again only after two readings in a row (60 s) under the lower limits. Each
-start of the last 3 min counts as 2 cores and 4 GiB on top of the reading, so an idle 16-core host takes 7 starts at once
-and then waits a little.
+in a row. The live workers are the runs that work: a run whose task is gating, paused, waits for you or is after its
+merge does not count. It has room again only after two readings in a row (60 s) under the lower limits. Each start of
+the last 3 min counts as 2 cores and 4 GiB on top of the reading, so an idle 16-core host takes 7 starts at once and
+then waits a little.
+
+A start also waits on a host that still has room when the newest reading plus that charge (2 cores for each start of the
+last 3 min and 2 for this one) reaches 1.0 per core: one high reading does not make the host full, but it holds the next
+ordinary start. `fanin status` and the Hosts view then still show the host with room, while `fanin why <task>` names the
+newest reading without a time, for example `host A is full (load 1.2 per core, limit 1.0)`. The start goes ahead at the
+next reading whose charge stays under 1.0.
 
 - The fix lane, `high` tasks and your start now still start on a host that is full by its load or memory, one per host
   every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
