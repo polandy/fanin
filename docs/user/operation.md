@@ -845,7 +845,8 @@ list, and the web view shows how long the pause has lasted and when it resumes.
 ([configuration](configuration.md)). It queues one normal PR task for a worker. The worker runs the
 `create-verify-skill` that fanind provisions into its worktree, writes `.claude/skills/verify-<app>/`, proves
 it with one real end-to-end run and attaches the evidence summary to the PR body. The task's `allowed_paths` are
-`.claude/skills/verify-*/**`, and its prompt forbids touching app code, so a PR that strays fails `fanin/scope`.
+`.claude/skills/verify-*/**`, and its prompt forbids touching app code, so a PR that strays fails `fanin/scope`
+(with `scope_mode: advise` the review judges it instead).
 `--app` defaults to the `verify_run.skill` name without `verify-`; when given, `verify-<app>` must equal
 `verify_run.skill`.
 
