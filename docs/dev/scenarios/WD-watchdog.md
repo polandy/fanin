@@ -66,7 +66,7 @@ These scenarios cover how a hung loop is detected and killed.
   The harness's `until` fails with the test's name and the loop's state at its latest wait after a bounded number
   of steps, or at once when the loop parks on a wake armed after work that was already due. Its `settle` never
   waits for a step nobody owes: when no counted background work, harness post, reap request or runtime event a test
-  fed (counted until the loop applied it) is on its way, it posts a wake. The loop withdraws that wake at its next
+  fed (counted until the loop applied it) is on its way, it posts a wake. While one is, it blocks until one ends or the loop waits again (each posts a harness signal); it never yields in a loop. The loop withdraws that wake at its next
   wait, before it hands the wait over, so a wake the driver posts after it took a wait outlives that handoff and
   steps only a parked loop; between that withdraw and the handoff `settle` posts none. When another reader took the wait its wake was withdrawn at (the loop signals each
   withdrawn wake once it handed that wait over), `settle` posts a fresh wake. Every runtime event a test feeds goes through `feedEvent`; an uncounted one drives the in-flight count below

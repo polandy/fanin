@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	goruntime "runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -98,16 +97,19 @@ func TestLoopWake(t *testing.T) {
 		h.postOff(t.Context(), func(context.Context) {})
 		h.settle()
 		<-held
-		h.posting.Add(-1)
+		woke := make(chan *pokeWake, 1)
+		h.woken = func() {
+			h.pokeMu.Lock()
+			defer h.pokeMu.Unlock()
+			select {
+			case woke <- h.poke:
+			default:
+			}
+		}
+		h.posted()
 		settled := make(chan struct{})
 		go func() { defer close(settled); h.settle() }()
-		var p *pokeWake
-		for p == nil {
-			h.pokeMu.Lock()
-			p = h.poke
-			h.pokeMu.Unlock()
-			goruntime.Gosched()
-		}
+		p := <-woke
 		close(release)
 		<-p.settled
 		if !p.woke {

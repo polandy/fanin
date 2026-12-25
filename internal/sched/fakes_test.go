@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	goruntime "runtime"
 	"sync"
 	"sync/atomic"
 
@@ -43,6 +42,8 @@ type fakeRuntime struct {
 	inFlight atomic.Int64
 	applied  atomic.Pointer[atomic.Int64]
 	ended    map[string]bool
+	// nudge, set by the harness, fires at each loop wait and at each event that leaves flight.
+	nudge *broadcast
 	// startSig gets one token per Start call, so a test can wait for a spawn the loop does not wake for.
 	startSig chan struct{}
 }
@@ -217,10 +218,18 @@ func (f *fakeRuntime) landed(ctx context.Context, before int64) {
 	if a == nil {
 		return
 	}
-	for a.Load() <= before && ctx.Err() == nil {
-		goruntime.Gosched()
+	for {
+		at := f.nudge.wait() // before the look: the loop counts an applied event before its next wait
+		if a.Load() > before || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-at:
+		case <-ctx.Done():
+		}
 	}
 	f.inFlight.Add(-1)
+	f.nudge.post()
 }
 
 func (f *fakeRuntime) feed(agent string) chan runtime.RunEvent {

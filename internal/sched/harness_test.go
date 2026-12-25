@@ -223,6 +223,8 @@ type harness struct {
 	db   *sql.DB
 	// ended is posted each time the scheduler's background count drops.
 	ended signal
+	// nudge fires whenever something that keeps settle from posting a wake may have ended.
+	nudge broadcast
 	// past ends the calls late holds once it is closed: noBackground, movedOn and stop close it through moveOn.
 	past     chan struct{}
 	pastOnce sync.Once
@@ -366,6 +368,7 @@ func (h *harness) start() {
 				h.onWait()
 			}
 			h.waits.Add(1)
+			h.nudge.post()
 			p := h.handOff() // before the handoff: a wake the driver posts after taking this wait is the next one's
 			select {
 			case h.waiting <- struct{}{}:
@@ -374,6 +377,7 @@ func (h *harness) start() {
 			h.pokeMu.Lock()
 			h.handing = false
 			h.pokeMu.Unlock()
+			h.nudge.post()
 			if p != nil {
 				close(p.handed)
 			}
@@ -384,7 +388,8 @@ func (h *harness) start() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	s.backgroundEnded = h.ended.post
+	s.backgroundEnded = func() { h.ended.post(); h.nudge.post() }
+	h.rt.nudge = &h.nudge
 	h.s, h.lastChanged = s, h.st.Changed()
 	h.rt.applied.Store(&s.applied)
 	h.pokeLoop = func(expire <-chan struct{}) bool {
@@ -429,6 +434,32 @@ func (h *harness) endLoop() error {
 			return err
 		}
 	}
+}
+
+// broadcast wakes every goroutine that took its channel from wait before the next post.
+type broadcast struct {
+	mu sync.Mutex
+	ch chan struct{}
+}
+
+// wait returns the channel the next post closes.
+func (b *broadcast) wait() <-chan struct{} {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ch == nil {
+		b.ch = make(chan struct{})
+	}
+	return b.ch
+}
+
+// post closes the channel wait handed out and starts a fresh one.
+func (b *broadcast) post() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ch != nil {
+		close(b.ch)
+	}
+	b.ch = make(chan struct{})
 }
 
 // signal wakes the one goroutine that waits on it; a post nobody waits for yet is kept.
@@ -502,14 +533,16 @@ func (h *harness) step() (parked bool) {
 	h.faults.unwindOnCrash()
 	var p *pokeWake
 	for {
+		gone := h.nudge.wait() // before wake looks, so an end after its look still fires
 		if p == nil {
 			if p = h.wake(); p != nil && h.woken != nil {
 				h.woken()
 			}
 		}
-		var spin, handed chan struct{}
+		var spin <-chan struct{}
+		var handed chan struct{}
 		if p == nil {
-			spin = closedCh // background work or a post is on its way: look again once it is gone
+			spin = gone // background work or a post is on its way: look again once some of it is gone
 		} else {
 			handed = p.handed
 		}
@@ -534,15 +567,11 @@ func (h *harness) step() (parked bool) {
 			h.faults.retryHeld(h)
 			return false
 		case <-spin:
-			goruntime.Gosched()
 		case <-handed:
 			p = nil // withdrawn at a wait another reader took: post a fresh wake
 		}
 	}
 }
-
-// closedCh is a closed channel: a select case on it is always ready.
-var closedCh = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
 
 // pokeWake is one wake settle posted: woke says the loop took it, parked that the step it woke parked; handed closes
 // once the loop handed over the wait it was withdrawn at.
@@ -605,10 +634,16 @@ func (h *harness) postOff(ctx context.Context, fn func(context.Context)) <-chan 
 	s, ok := h.s, make(chan bool, 1)
 	h.posting.Add(1)
 	go func() {
-		defer h.posting.Add(-1)
+		defer h.posted()
 		ok <- s.post(ctx, fn)
 	}()
 	return ok
+}
+
+// posted counts one of the harness's own posts as taken.
+func (h *harness) posted() {
+	h.posting.Add(-1)
+	h.nudge.post()
 }
 
 // armedClock is a loop clock that reports the deadline of the wake armed last.
