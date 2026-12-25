@@ -803,6 +803,9 @@ type Deploy struct {
 	// Pending Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).
 	Pending []PendingTask `json:"pending"`
 	Running string        `json:"running"`
+
+	// Wait DeployWait is a deploy_waiting event: the reason (merge, interval, ...), its detail and when it was recorded.
+	Wait *DeployWait `json:"wait,omitempty"`
 }
 
 // DeployDrain DeployDrain is a drain of `fanin deploy drain --for`: from Since to Until fanind starts no worker and answers or resumes nothing by itself.
@@ -831,6 +834,13 @@ type DeployMain struct {
 
 // DeployMainCi defines model for DeployMain.Ci.
 type DeployMainCi string
+
+// DeployWait DeployWait is a deploy_waiting event: the reason (merge, interval, ...), its detail and when it was recorded.
+type DeployWait struct {
+	At     time.Time `json:"at"`
+	Detail *string   `json:"detail,omitempty"`
+	Reason string    `json:"reason"`
+}
 
 // Drain Drain is fanind's drain state.
 type Drain struct {
