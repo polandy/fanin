@@ -3,6 +3,7 @@
 commands:
   answer
   archive
+  autonomy
   backup
   config
   confirm
@@ -40,6 +41,8 @@ cmd_answer.go answerFlags: --note string
 cmd_answer.go answerFlags: --question string
 cmd_answer.go answerFlags: --revision int64
 cmd_answer.go answerFlags: --text string
+cmd_autonomy.go parseAutonomy: --policy string
+cmd_autonomy.go parseAutonomy: --project string
 cmd_backup.go runBackup: --dir string
 cmd_backup.go runBackup: --keep int
 cmd_config.go decl: --json literal

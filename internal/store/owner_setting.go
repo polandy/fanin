@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 // OwnerScopeGlobal is the scope of a setting for every project; any other scope is a project name.
-const OwnerScopeGlobal = "global"
+const OwnerScopeGlobal = model.OwnerScopeGlobal
 
 // OwnerSetting is a setting the owner changed without editing a file. The meaning of Value belongs to the package
 // that owns Key.
