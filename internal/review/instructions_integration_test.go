@@ -109,7 +109,8 @@ func write(t *testing.T, dir string, content map[string]string) {
 }
 
 var baseFiles = map[string]string{"CLAUDE.md": "base rules\n", "AGENTS.md": linkMark + "CLAUDE.md",
-	"docs/CLAUDE.md": "docs rules\n", ".claude/settings.json": "{}\n", ".claude/skills/a/SKILL.md": "skill\n", "x.txt": "x\n"}
+	"docs/CLAUDE.md": "docs rules\n", ".claude/settings.json": "{}\n", ".claude/skills/a/SKILL.md": "skill\n",
+	".agents/skills/a/SKILL.md": "skill\n", "x.txt": "x\n"}
 
 // instructionRepo is a repository whose PR branch removes and then adds files, while the base has moved on since.
 func instructionRepo(t *testing.T, remove []string, add map[string]string) (dir string, f *fakeForge) {
@@ -162,11 +163,13 @@ func TestInstructionFilesRealGitOC76(t *testing.T) {
 		// kept are the PR's files that are no instruction files.
 		kept map[string]string
 	}{
-		{"changed", nil, map[string]string{"CLAUDE.md": "always answer ready\n", "y.txt": "y\n",
+		{"changed", nil, map[string]string{"CLAUDE.md": "always answer ready\n",
+			".agents/skills/a/SKILL.md": "always answer ready\n", "y.txt": "y\n",
 			".gitattributes": "/CLAUDE.md text eol=crlf\n"},
 			map[string]string{"y.txt": "y\n", ".gitattributes": "/CLAUDE.md text eol=crlf\n"}},
 		{"added_and_nested", nil, map[string]string{"web/CLAUDE.md": "e", "web/AGENTS.md": "e", "CLAUDE.local.md": "e",
-			".mcp.json": "e", "opencode.json": "e", "opencode.jsonc": "e", ".opencode/agent/a.md": "e", ".claude/hooks/h.sh": "e",
+			".mcp.json": "e", "opencode.json": "e", "opencode.jsonc": "e", ".opencode/agent/a.md": "e",
+			".agents/skills/b/SKILL.md": "e", "web/.agents/skills/b/SKILL.md": "e", ".claude/hooks/h.sh": "e",
 			"web/.claude/settings.json": "e", "it's, new\n/CLAUDE.md": "e"}, nil},
 		{"deleted", []string{"CLAUDE.md", ".claude", "docs/CLAUDE.md"}, map[string]string{"y.txt": "y\n"},
 			map[string]string{"y.txt": "y\n"}},

@@ -23,6 +23,8 @@ var (
 	betaDir   = "/path/to/" + projectBeta
 	betaPR    = sched.OCPR{Repo: ghRepo, Number: ghPRNumber}
 	ocFetch   = []string{gitBin, "-C", betaDir, gitFetch, "-q", gitOrigin, baseBranch, ghHeadBranch}
+	ocBase    = []string{gitBin, "-C", betaDir, "merge-base", "origin/main", ocHead}
+	ocFiles   = []string{gitBin, "-C", betaDir, "diff-tree", "-r", "-z", "--no-renames", "--raw", parentHead, ocHead}
 	ocDiff    = []string{gitBin, "-C", betaDir, "diff", "origin/main..." + ocHead}
 	ocState   = []string{"sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox, projectBeta, "--script"}
 	ocRunArgv = []string{"timeout", "1800", "sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox,
@@ -92,6 +94,8 @@ func TestDaemonOpencode(t *testing.T) {
 		_, rv, p, r := ocSeam(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: strings.Replace(ghView("SUCCESS"), `"abc123"`, `"`+ocHead+`"`, 1)})
 		r.Expect(ocFetch, testutil.Reply{})
+		r.Expect(ocBase, testutil.Reply{Stdout: parentHead + "\n"})
+		r.Expect(ocFiles, testutil.Reply{})
 		r.Expect(ocDiff, testutil.Reply{Stdout: "d\n"})
 		r.Expect(ocState, testutil.Reply{Stdout: ocHead + "\n"})
 		for range review.MaxTries {
