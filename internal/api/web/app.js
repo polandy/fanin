@@ -52,6 +52,9 @@ const STALE_MS = 60 * 1000;
 const FRESH_TICK_MS = 1000;
 // DRAIN_NOTICE is api.DrainNotice, the line fanin drain prints too.
 const DRAIN_NOTICE = 'Draining: no new runs. Gates and merges continue.';
+// HOLD_NOTICE is api.HoldNotice: the drain waits for the verify runs in flight before it stops other work.
+const HOLD_NOTICE = 'Holding new verify runs; other work goes on.';
+const STAGE_VERIFY_HOLD = 'verify_hold';
 const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -402,7 +405,8 @@ function paintFresh() {
   setFrozen(stale ? 'State of ' + since + ': reconnecting. Actions wait for fresh data.' : '');
   const draining = Boolean(snap && snap.drain && snap.drain.draining);
   const drain = document.getElementById('drainnote');
-  drain.textContent = draining ? DRAIN_NOTICE : '';
+  const holding = draining && snap.drain.stage === STAGE_VERIFY_HOLD;
+  drain.textContent = holding ? HOLD_NOTICE : draining ? DRAIN_NOTICE : '';
   drain.hidden = !draining;
   if (!snap && loadFailures > 0) paintEmpty();
 }

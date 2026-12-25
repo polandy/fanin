@@ -360,7 +360,7 @@ paths:
   /api/v1/drain:
     post:
       summary: Drain fanind without stopping it
-      description: No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
+      description: No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts. With a verify run in flight only new verify runs are refused, until the last one ended (stage verify_hold).
       operationId: post_drain
       x-fanin-auth: owner
       security:
@@ -4520,6 +4520,9 @@ components:
       properties:
         draining:
           type: boolean
+        stage:
+          type: string
+          description: 'Stage is verify_hold while the drain only holds new verify runs, draining in the full drain; absent otherwise.'
         verifying:
           type: array
           items:
