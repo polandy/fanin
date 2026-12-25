@@ -382,7 +382,7 @@ func TestOrderExemptRenameOC75(t *testing.T) {
 	t.Run("OC-74_a_rename_to_another_package_or_name_with_the_same_build_is_a_pure_move", func(t *testing.T) {
 		diff := moveDiff(movedA, yAfter) + pureRename(wFile, "internal/y/w.go") +
 			pureRename("internal/x/v_linux.go", "internal/x/u_linux.go") +
-			pureRename("internal/x/t_windows_amd64.go", "internal/y/t_windows_amd64.go")
+			pureRename("internal/x/t_windows_amd64.go", "internal/y/t_windows_amd64.go") + pureRename(faninJSON, "deploy/quill.json")
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile),
 			trailerOf("Test-First: none (pure move)"),
 			diffReads(diff, blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, yFile, lines(yAfter)))...)

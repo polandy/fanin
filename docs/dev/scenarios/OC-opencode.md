@@ -619,7 +619,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-74**
 - Given: a PR whose test-first order is broken and one of whose non-merge commits carries the line
   `Test-First: none (pure move)` or `Test-First: none (config only)` in its message: a function moved to another file
-  with its tests unchanged or only renamed, a file split in two, a blank import moved into an import group, or a
+  with its tests unchanged or only renamed, a file split in two, a blank import moved into an import group, a file renamed to another directory or name with the same
+  build, or a
   change of config files only (also one with a space in its path).
 - Then: fanind proves the reason from the diff against the merge base and the order is `exempt`: the test-first fact
   passes, its reason names the trailer's reason and the commit, and the prompt says it is a fact and not to report the
@@ -632,7 +633,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-75**
 - Given: a PR with a broken order and a Test-First trailer fanind cannot prove: a pure move that adds, drops or changes
   one line or renames an identifier, edits a test file, changes a file's mode, renames a source or test file to
-  another kind or extension (or back), adds a blank or dot import, or imports another path under the same name; a
+  another kind or extension or out of the Go build (`testdata/`, a `_` or `.` name, a `_GOOS`/`_GOARCH` suffix) or
+  back, adds a blank or dot import, or imports another path under the same name (also `math/rand/v2` or
+  `gopkg.in/yaml.v3`); a
   config-only PR with a test file, a `*.schema.json`, a file below a `workflows/` directory or a non-config file; the
   reason `pure refactor`, an empty or upper-case reason, a line without `none (...)`; or the trailer only in the PR
   body.

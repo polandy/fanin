@@ -7,8 +7,53 @@ import (
 	"go/parser"
 	"go/token"
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 )
+
+// goOS and goArch are the file name suffixes go/build matches against the target.
+var (
+	goOS = []string{"aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js", "linux",
+		"nacl", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows", "zos"}
+	goArch = []string{"386", "amd64", "amd64p32", "arm", "armbe", "arm64", "arm64be", "loong64", "mips", "mipsle",
+		"mips64", "mips64le", "mips64p32", "mips64p32le", "ppc", "ppc64", "ppc64le", "riscv", "riscv64", "s390",
+		"s390x", "sparc", "sparc64", "wasm"}
+	majorElem   = regexp.MustCompile(`^v[0-9]+$`)
+	gopkgSuffix = regexp.MustCompile(`\.v[0-9]+$`)
+)
+
+const ignoredBuild = "ignored"
+
+// buildKey is what decides whether the toolchain builds a path: an ignored segment (`_x`, `.x`, `testdata`), and for
+// a Go file its GOOS and GOARCH name suffixes.
+func buildKey(p string) string {
+	for _, s := range strings.Split(p, "/") {
+		if strings.HasPrefix(s, "_") || strings.HasPrefix(s, ".") || s == "testdata" {
+			return ignoredBuild
+		}
+	}
+	if path.Ext(p) != goExt {
+		return ""
+	}
+	parts := strings.Split(strings.TrimSuffix(strings.TrimSuffix(path.Base(p), goExt), "_test"), "_")
+	var tags []string
+	for i := len(parts) - 1; i > 0 && (slices.Contains(goOS, parts[i]) || slices.Contains(goArch, parts[i])); i-- {
+		tags = append(tags, parts[i])
+	}
+	return strings.Join(tags, "_")
+}
+
+// importName is the package name an import path gives by convention: its last element without a `/vN` element, a
+// `.vN` suffix or a `go-` prefix.
+func importName(p string) string {
+	elems := strings.Split(p, "/")
+	name := elems[len(elems)-1]
+	if len(elems) > 1 && majorElem.MatchString(name) {
+		name = elems[len(elems)-2]
+	}
+	return strings.TrimPrefix(gopkgSuffix.ReplaceAllString(name, ""), "go-")
+}
 
 // importFailure names an added import path that takes the name of a removed one, neither moved elsewhere.
 func importFailure(removed, added []goImport) string {
@@ -99,7 +144,7 @@ func goHeaderOf(file, src string) goHeader {
 	for _, spec := range f.Imports {
 		n := fset.Position(spec.Pos()).Line
 		p := strings.Trim(spec.Path.Value, "`\"")
-		name := path.Base(p)
+		name := importName(p)
 		if spec.Name != nil {
 			name = spec.Name.Name
 		}

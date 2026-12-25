@@ -313,7 +313,7 @@ func changeFailure(files []fileChange) string {
 		ps := f.paths()
 		switch {
 		case renamedAcross(f):
-			return f.oldPath + " is renamed to " + f.newPath + ", another kind or extension"
+			return f.oldPath + " is renamed to " + f.newPath + ", which changes its kind, extension or build"
 		case f.kind() == kindTest && (f.meta || len(f.removed)+len(f.added) > 0 || f.oldPath == f.newPath):
 			return "test file " + strings.Join(ps, " -> ") + " changes"
 		case f.kind() == kindSource && len(ps) == 0:
@@ -325,13 +325,14 @@ func changeFailure(files []fileChange) string {
 	return ""
 }
 
-// renamedAcross is a rename of source or test code to another kind or extension.
+// renamedAcross is a rename of source or test code to another kind, extension or build set.
 func renamedAcross(f fileChange) bool {
 	if f.oldPath == "" || f.newPath == "" || f.oldPath == f.newPath {
 		return false
 	}
 	from, to := kindOf(f.oldPath), kindOf(f.newPath)
-	return (from != kindOther || to != kindOther) && (from != to || path.Ext(f.oldPath) != path.Ext(f.newPath))
+	return (from != kindOther || to != kindOther) && (from != to || path.Ext(f.oldPath) != path.Ext(f.newPath) ||
+		buildKey(f.oldPath) != buildKey(f.newPath))
 }
 
 // lineFailure names the first file, in diff order, with a removed line not added or an added line not removed.
