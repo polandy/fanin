@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -36,6 +37,38 @@ func (t *Tx) ReserveNumber(ctx context.Context, project, series string, id model
 		return 0, fmt.Errorf("store: reserve number %d of %s series %s for task %q: %w", n, project, series, id, err)
 	}
 	return n, nil
+}
+
+// Claim is the answer to a task that asks for a number of a series.
+type Claim struct {
+	Number int
+	// Held is a number the task had before the call.
+	Held bool
+	// Numbers are all the task holds in the series, ascending.
+	Numbers []int
+}
+
+// ClaimNumber answers the lowest number above above that task id already holds in project's series; with none, or
+// with further, it reserves one like ReserveNumber (SCENARIOS CH-102 to CH-105).
+func (t *Tx) ClaimNumber(ctx context.Context, project, series string, id model.TaskID, above int, further bool) (Claim, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT number FROM number_reservations
+		WHERE project = ? AND series = ? AND task_id = ? ORDER BY number`, project, series, string(id))
+	held, err := scanNumbers(rows, err)
+	if err != nil {
+		return Claim{}, fmt.Errorf("store: read the numbers task %q holds of %s series %s: %w", id, project, series, err)
+	}
+	if !further {
+		if i := slices.IndexFunc(held, func(n int) bool { return n > above }); i >= 0 {
+			return Claim{Number: held[i], Held: true, Numbers: held}, nil
+		}
+	}
+	n, err := t.ReserveNumber(ctx, project, series, id, above)
+	if err != nil {
+		return Claim{}, err
+	}
+	held = append(held, n)
+	slices.Sort(held)
+	return Claim{Number: n, Numbers: held}, nil
 }
 
 // releaseNumbers drops every number task id holds; a task that ends done or canceled gives its numbers back.

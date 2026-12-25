@@ -69,7 +69,7 @@ func (s *Scheduler) drop(ctx context.Context, p config.Project, id model.TaskID,
 	delete(s.scopeOwed, id)
 	delete(s.mergeErr, id)
 	delete(s.reviewed, id)
-	delete(s.reviewFails, id)
+	s.forgetAgentFails(id)
 	delete(s.verified, id)
 	delete(s.verifyFails, id)
 	delete(s.verifyOut, id)
