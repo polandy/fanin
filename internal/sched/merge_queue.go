@@ -104,6 +104,9 @@ type mergeHost interface {
 	logFor(project string, task model.TaskID, run model.RunID) *slog.Logger
 	checkedHead(ctx context.Context, run model.Run) (string, error)
 	gatedHead(id model.TaskID) string
+	gateOutran(ctx context.Context, p config.Project, run model.Run, pr int, head string) error
+	reviewedHead(id model.TaskID) string
+	reviewOutran(id model.TaskID, reviewed string, res gate.Result) bool
 	heldMerges() map[model.TaskID]mergeJob
 	setClosing(id model.RunID, on bool)
 }

@@ -110,7 +110,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   PH-4 and once every check of the head is green. A red or pending head starts no review; a head fanin already
   reviewed is never reviewed again, even while its status does not show yet.
 - A gate read that began before the review of its head ended cannot see the posted status: its "no review" answer
-  is dropped, the gate reads again and nobody is nudged.
+  is dropped, the gate reads again and nobody is nudged. This covers a gate turn and a merge's re-gate (OC-41).
 - The worker prompts ask for no review of the worker's own (SP-7), so a head never gets two.
 - Source: the journal (a worker review and fanin's review of the same head; reviews of heads that changed
   anyway). Test: `internal/sched/review_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
@@ -327,6 +327,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   nudges the worker for nothing; the go stands, so a ready review merges without another go and a not ready one
   nudges its blockers. A review that is there and not ready still nudges as before. The worker is never sent back
   for a missing review, so no re-report on an unchanged head is kept as a late result.
+- A go while fanin's review of the head runs: when the review ends during the go's re-gate, a "no review" answer is
+  dropped as in OC-15 and the go stands for the next gate read. A ready review merges, a not ready one nudges its
+  blockers once, and a go given for a head the PR has left ends and merges nothing (MG-43).
 - Source: task `fix(sched): an owner go on a green head without fanin/review starts the fanin review`.
   Test: `internal/sched/go_review_test.go`. Mark: CHANGES.
 

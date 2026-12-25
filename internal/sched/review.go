@@ -74,6 +74,9 @@ func (s *GateControl) reviewable(id model.TaskID, res gate.Result) bool {
 		s.reviewed[id] != res.Head
 }
 
+// reviewedHead is the head fanin reviewed last on task id, "" for none.
+func (s *GateControl) reviewedHead(id model.TaskID) string { return s.reviewed[id] }
+
 // reviewOutran reports whether res misses the review of its head only because fanin's review ended after the gate read
 // began; reviewed is the task's reviewed head at that read's start (SCENARIOS OC-15).
 func (s *GateControl) reviewOutran(id model.TaskID, reviewed string, res gate.Result) bool {
