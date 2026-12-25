@@ -89,8 +89,9 @@ func ciRunOf(c forge.Check) (model.CIRun, bool) {
 	return r, true
 }
 
-// recordCI stores what a gate read saw; a failed write is logged and never changes the verdict (SCENARIOS CI-5).
+// recordCI notes the PR text and stores the CI runs a gate read saw; a failed write is logged and never changes the verdict (SCENARIOS CI-5).
 func (s *Scheduler) recordCI(ctx context.Context, p config.Project, run model.Run, tap *ciTap) {
+	s.noteText(run.TaskID, tap)
 	obs, ok := tap.observation(p.Name, run.TaskID)
 	if !ok {
 		return

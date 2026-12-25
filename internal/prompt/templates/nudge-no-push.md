@@ -1,0 +1,3 @@
+You reported `done_pr`, but your PR has not moved: {{HINT}}
+
+A push is missing. Look at `git status` and `git log origin/<branch>..HEAD` for work you did not commit or push. Fix everything named above on the same branch, commit it and push it to the PR branch; do not open a new PR. When a red check is already fixed on `{{BASE}}`, merge `origin/{{BASE}}` in and push that. When only the PR title or body has to change, edit it with `gh pr edit`, or call the MCP tool `fanin_push` with your branch and the whole new body (and the title); that needs no push. When you cannot fix it, call `fanin_report` with `blocked` and say why. End with your status line: fanin gates the new head by itself. A second report on this head goes to the owner.

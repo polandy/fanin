@@ -1,17 +1,20 @@
 package sched
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const (
@@ -252,5 +255,82 @@ func TestUnmovedHeadStillGated(t *testing.T) {
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskPaused))
 		r.neverAnswered()
+	})
+}
+
+// see SCENARIOS GH-111
+func TestOpenReview(t *testing.T) {
+	const never = int64(1) << 40
+	accepted := openBlocker("M1", model.BlockerMustFix)
+	accepted.Status = model.BlockerAccepted
+	for name, tc := range map[string]struct {
+		sent  int64
+		text  string
+		setup func(*mergeRig, *fakeReviewer)
+		want  bool
+	}{
+		"the_open_finding_the_worker_was_sent_back_with": {sent: never, want: true},
+		"not_a_review_newer_than_the_send_back":          {sent: 1},
+		"not_a_finding_the_worker_disputes":              {sent: never, text: "M1: disputed: the rule does not apply"},
+		"not_a_blocker_the_owner_accepted": {sent: never, setup: func(r *mergeRig, _ *fakeReviewer) {
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				task, err := tx.Task(ctx, "a1")
+				if err != nil {
+					return err
+				}
+				_, err = tx.SaveBlockers(ctx, task, prNumber, []model.Blocker{accepted}, nil, model.BlockerProgress{Rounds: 1})
+				return err
+			})
+		}},
+		"not_a_review_whose_failed_fact_passes_now": {sent: never, setup: func(_ *mergeRig, rv *fakeReviewer) {
+			rv.setFactsNow("h1", factOK)
+		}},
+	} {
+		t.Run("GH-111_"+name, func(t *testing.T) {
+			r, rv := freshRig(t, 0, factBroken, []model.Blocker{openBlocker("M1", model.BlockerMustFix)})
+			rv.setFactsNow("h1", factBroken)
+			r.arbiter = &fakeArbiter{}
+			r.start()
+			run := r.startPR("a1", "")
+			r.redRound(run, 1)
+			if tc.setup != nil {
+				tc.setup(r, rv)
+			}
+			run.Result = &model.Result{Kind: model.ResultDonePR, PR: prNumber, Text: tc.text}
+			r.onLoop(func(ctx context.Context) {
+				got, err := r.s.openReview(ctx, r.alpha(), run, prNumber, "h1", tc.sent)
+				if err != nil || got != tc.want {
+					t.Errorf("openReview = %v, %v, want %v", got, err, tc.want)
+				}
+			})
+		})
+	}
+}
+
+func TestUnmovedReportUnreadableStore(t *testing.T) {
+	t.Run("GH-109_an_unreadable_store_is_an_error_never_a_verdict", func(t *testing.T) {
+		clk := clock.NewManual(epoch)
+		s := loopSched(t, closedStore(t, clk), clk)
+		s.heads.gated["a1"] = "h1"
+		p, run := mergeConfig().Projects[0], model.Run{ID: RunID("a1", 1), TaskID: "a1", State: model.RunReported, Result: &donePR}
+		pr := buildRedPR("h1")
+		if handled, err := s.unmovedReport(t.Context(), p, run, prNumber, pr); err == nil || handled {
+			t.Errorf("unmovedReport = %v, %v, want an error", handled, err)
+		}
+		if _, err := s.openChecks(t.Context(), p, run, pr); err == nil {
+			t.Error("openChecks = nil error, want one")
+		}
+		if _, err := s.redElsewhere(t.Context(), p, run, model.GateVerdict{Head: "h1"}); err == nil {
+			t.Error("redElsewhere = nil error, want one")
+		}
+		if _, err := s.openReview(t.Context(), p, run, prNumber, "h1", 1); err == nil {
+			t.Error("openReview = nil error, want one")
+		}
+		if err := s.answerUnmoved(t.Context(), p, run, prNumber, "h1", openRed{checks: []string{checkBuild}}); err == nil {
+			t.Error("answerUnmoved = nil error, want one")
+		}
+		if err := s.askUnmoved(t.Context(), p, run, prNumber, "h1", openRed{review: true}); err == nil {
+			t.Error("askUnmoved = nil error, want one")
+		}
 	})
 }

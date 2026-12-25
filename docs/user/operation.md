@@ -572,7 +572,11 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   [Verify run](configuration.md#verify-run)) is fanin's config error, not the skill's: it is not retried, the task
   goes to `needs_owner` with the refused call and the project gets a stop hold until you lift it. A red verdict sends the worker a
   fix, review, verify or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
-  the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
+  the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A worker that reports its PR again without a push,
+  while a check is still red or the review still not ready on that head, is told once what is open and that a push is
+  missing. If it reports the same head a second time, the task goes to `needs_owner` with the open checks or findings and
+  the worker's last output: `resume` starts a fresh run, `retry gate` reads the same head once more. An edited PR title or
+  body counts as a change and is gated. A project merges on GREEN without
   your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for
   the head and, for a diff that needs one, a passed verify on that head. Four things still wait for `fanin go <task>`: a release PR (a
   head branch `release-please--branches--*` or `merge.release_branches`, not its title), a PR that loosens a `quality.guard_paths` file (RED,

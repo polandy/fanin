@@ -35,8 +35,12 @@ func recordNudge(ctx context.Context, tx *store.Tx, p config.Project, run model.
 	if err := o.record(ctx, tx, p, run); err != nil {
 		return err
 	}
+	attrs := model.Attrs{model.AttrKind: string(kind)}
+	if o.head != "" {
+		attrs[model.AttrHead] = o.head
+	}
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
-		RunID: run.ID, Detail: string(name), Attrs: model.Attrs{model.AttrKind: string(kind)}})
+		RunID: run.ID, Detail: string(name), Attrs: attrs})
 	return err
 }
 
