@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/sched"
@@ -35,6 +37,8 @@ type idleRig struct {
 	queues      map[string][]model.QueueEntry
 	unpublished map[string]bool
 	queueErr    error
+	drains      *drain.State
+	drainErr    error
 	health      map[string]model.HostState
 	logs        *bytes.Buffer
 	runs        int
@@ -58,7 +62,7 @@ func idleConfig(load config.PlacementLoad) config.Config {
 func newIdleRig(t *testing.T, load config.PlacementLoad) *idleRig {
 	t.Helper()
 	r := &idleRig{loadRig: newLoadRig(t, load), queues: map[string][]model.QueueEntry{}, unpublished: map[string]bool{},
-		health: map[string]model.HostState{}}
+		health: map[string]model.HostState{}, drains: drain.New()}
 	r.live.Set(idleConfig(load))
 	r.restartIdle()
 	return r
@@ -74,12 +78,19 @@ func (r *idleRig) restartIdle() {
 		r.t.Fatal(err)
 	}
 	r.k = k
-	errs := idleDepsOf(r.board, k, nil, r.healthOf)
+	errs := idleDepsOf(r.board, k, nil, r.healthOf, r.drains)
 	errs.Queues = func() ([]model.ProjectQueue, error) {
 		if r.queueErr != nil {
 			return nil, r.queueErr
 		}
 		return r.board(), nil
+	}
+	held := errs.Held
+	errs.Held = func(ctx context.Context) (bool, error) {
+		if r.drainErr != nil {
+			return false, r.drainErr
+		}
+		return held(ctx)
 	}
 	k.watchIdle(errs)
 }
@@ -245,7 +256,7 @@ func TestLD22HostIdleAfterFifteenMinutes(t *testing.T) {
 	if _, ok := r.k.Idle(config.HostLocal); ok {
 		t.Error("this host is idle without waiting work")
 	}
-	if watchedIdle(nil, nil, nil, nil) != nil || watchedIdle(r.k, nil, nil, nil) == nil {
+	if watchedIdle(nil, nil, nil, nil, nil) != nil || watchedIdle(r.k, nil, nil, nil, nil) == nil {
 		t.Error("watchedIdle does not follow the keeper")
 	}
 }
@@ -353,7 +364,7 @@ func TestLD26OnlyAllowedWorkCounts(t *testing.T) {
 		cfg.Projects[1].HostCheck = "make toolchain"
 		r.live.Set(cfg)
 		checks := &hostChecks{d: hostCheckDeps{Health: r.healthOf}, results: map[hostCheckKey]hostCheckResult{}}
-		r.k.watchIdle(idleDepsOf(r.board, r.k, checks, r.healthOf))
+		r.k.watchIdle(idleDepsOf(r.board, r.k, checks, r.healthOf, r.drains))
 		r.queue(idleTwo, nil, "t-1")
 		r.queue(loadLocal, nil, "n-1")
 		r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
@@ -470,4 +481,121 @@ func TestLD29FailClosed(t *testing.T) {
 			t.Error("idle without queues")
 		}
 	})
+}
+
+// see SCENARIOS LD-27: a host that no loop: fanin project lists after a reload ends its stretch on the next tick: it
+// leaves the snapshot and the metric at once, and its busy event is written once, on the first tick that can.
+func TestLD27AHostLeavesTheWatch(t *testing.T) {
+	r := newIdleRig(t, config.PlacementOff)
+	r.queue(idleTwo, nil, "t-1")
+	r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
+	cfg := r.live.Current()
+	cfg.Projects = slices.DeleteFunc(slices.Clone(cfg.Projects), func(p config.Project) bool { return p.Host == loadHost })
+	r.live.Set(cfg)
+	r.failWrites = true
+	r.tick()
+	if _, ok := r.k.Idle(loadHost); ok || r.idlePlaces(loadHost) > 0 {
+		t.Error("a host no project lists any more is still idle")
+	}
+	r.wantIdles(loadHost + " idle ready  4/1")
+	r.failWrites = false
+	r.tick()
+	r.tick()
+	r.wantIdles(loadHost+" idle ready  4/1", loadHost+" busy ready  0/0")
+	if n := r.idlePlaces(loadHost); n > 0 {
+		t.Errorf("fanin_host_idle_places = %d after the host left the watch, want none", n)
+	}
+}
+
+// see SCENARIOS LD-24: while a drain or a deploy drain holds every start, no host is idle and a stretch ends; an
+// unreadable drain keeps the last state.
+func TestLD24ADrainHoldsTheStarts(t *testing.T) {
+	cases := []struct {
+		name string
+		set  func(*idleRig)
+	}{
+		{"drain", func(r *idleRig) { r.drains.Start() }},
+		{"deploy drain", func(r *idleRig) {
+			err := r.st.Transition(r.t.Context(), func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.StartDeployDrain(ctx, time.Hour)
+				return err
+			})
+			if err != nil {
+				r.t.Fatal(err)
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := newIdleRig(t, config.PlacementOff)
+			r.queue(idleTwo, nil, "t-1")
+			r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
+			c.set(r)
+			r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
+			r.wantIdles(loadHost+" idle ready  4/1", loadHost+" busy ready  4/1")
+			if _, ok := r.k.Idle(loadHost); ok {
+				t.Error("a host is idle while a drain holds every start")
+			}
+		})
+	}
+	t.Run("unreadable drain", func(t *testing.T) {
+		r := newIdleRig(t, config.PlacementOff)
+		r.queue(idleTwo, nil, "t-1")
+		r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
+		r.drainErr = errQueue
+		r.tick()
+		if _, ok := r.k.Idle(loadHost); !ok || !strings.Contains(r.logs.String(), "read the drains") {
+			t.Errorf("an unreadable drain moved the state; logs %s", r.logs)
+		}
+		r.wantIdles(loadHost + " idle ready  4/1")
+	})
+}
+
+// see SCENARIOS LD-26: a task that continues a branch whose open worktree is on another host of its project is that
+// host's work, not this one's.
+func TestLD26AWorktreeKeepsTheBranch(t *testing.T) {
+	r := newIdleRig(t, config.PlacementOff)
+	cfg := r.live.Current()
+	cfg.Projects = slices.Clone(cfg.Projects)
+	cfg.Projects[1].Host, cfg.Projects[1].Hosts = "", []string{loadHost, config.HostLocal}
+	r.live.Set(cfg)
+	old := model.Task{ID: "t-0", Project: idleTwo, Title: "old", Shape: model.ShapePR, State: model.TaskDone}
+	err := r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, old); err != nil {
+			return err
+		}
+		if err := tx.PlaceTask(ctx, old.ID, config.HostLocal); err != nil {
+			return err
+		}
+		return tx.SetTaskBranch(ctx, old.ID, "feat/x")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.RegisterResource(t.Context(), model.Resource{Kind: model.ResourceWorktree, Locator: "/srv/trees/t-0",
+		Project: idleTwo, TaskID: old.ID}); err != nil {
+		t.Fatal(err)
+	}
+	r.add(idleTwo, model.Task{ID: "t-1", Branch: "feat/x"}, nil)
+	r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
+	r.wantIdles(config.HostLocal + " idle ready  2/1")
+}
+
+// see SCENARIOS LD-27: a new stretch after a busy event that could not be written is recorded with its own since.
+func TestLD27ANewStretchAfterAnUnwrittenBusy(t *testing.T) {
+	r := newIdleRig(t, config.PlacementOff)
+	r.queue(idleTwo, nil, "t-1")
+	r.ticksFor(hostload.IdleAfter + hostload.ProbeInterval)
+	r.queue(idleTwo, nil)
+	r.failWrites = true
+	r.tick()
+	r.queue(idleTwo, nil, "t-1")
+	r.tick()
+	start := r.clk.Now()
+	r.ticksFor(hostload.IdleAfter)
+	r.failWrites = false
+	r.tick()
+	if s := r.sinces(); len(s) != 2 || s[1] != since(start) {
+		t.Errorf("since = %q, want a second event since %s", s, since(start))
+	}
 }

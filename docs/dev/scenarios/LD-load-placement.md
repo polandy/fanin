@@ -291,11 +291,13 @@ It is recorded in every mode of `placement.load` and starts, asks and changes no
 
 **LD-24**
 - Given: host A with waiting work that is `full` by load, has no reading, is not up, or has `max_workers` runs that
-  hold a slot; then A with room by load, and A full by load with `placement.load: off`.
+  hold a slot; then A with room by load, and A full by load with `placement.load: off`. Separately: A idle, then a
+  drain or a deploy drain that holds every start; and a drain that cannot be read.
 - Then: the first four have no free places and never get a `host_idle`; A with room does, and with `off` the load is
-  not read, so the full host is idle too.
-- Source: —. Test: `internal/hostload` `TestLD24NoFreePlacesNoIdle`; `cmd/fanind` `TestLD24NoPlaceNoIdle`. Mark: CHANGES
-  (new).
+  not read, so the full host is idle too. A drain ends the stretch with one `busy` event and A stays not idle while it
+  holds; an unreadable drain logs the error and keeps the last state.
+- Source: —. Test: `internal/hostload` `TestLD24NoFreePlacesNoIdle`; `cmd/fanind` `TestLD24NoPlaceNoIdle`,
+  `TestLD24ADrainHoldsTheStarts`. Mark: CHANGES (new).
 
 **LD-25**
 - Given: on host A one working run, one of a gating task and one of a task that waits for the owner; two working runs
@@ -307,19 +309,25 @@ It is recorded in every mode of `placement.load` and starts, asks and changes no
 
 **LD-26**
 - Given: host A with free places and one queued task that may not run there: of a project that does not list A, with
-  a label A lacks, kept on another host, or of a project whose host_check has not passed on A; a backlog task.
-- Then: A is not idle. `sched.Deps.Unfit` refuses a host for a task kept elsewhere, an `opencode` worker on a remote
-  host, a missing label and a host_check that has not passed, and allows the rest.
-- Source: —. Test: `internal/sched` `TestLD26UnfitFiltersAHost`; `cmd/fanind` `TestLD26OnlyAllowedWorkCounts`. Mark:
-  CHANGES (new).
+  a label A lacks, kept on another host, continuing a branch whose open worktree is on another host of its project, or
+  of a project whose host_check has not passed on A; a backlog task.
+- Then: A is not idle; the task whose worktree is on this host is this host's work. `sched.Deps.Unfit` refuses a host
+  for a task kept elsewhere, an `opencode` worker on a remote host, a missing label and a host_check that has not
+  passed, and allows the rest.
+- Source: —. Test: `internal/sched` `TestLD26UnfitFiltersAHost`; `cmd/fanind` `TestLD26OnlyAllowedWorkCounts`,
+  `TestLD26AWorktreeKeepsTheBranch`. Mark: CHANGES (new).
 
 **LD-27**
 - Given: host A idle behind t-1; then its first task waits for t-5; two ticks that change nothing; then runs that fill
-  its last place.
+  its last place. Separately: A idle, then a reload after which no `loop: fanin` project lists A, with the first
+  write failing; and A idle, its `busy` event unwritable until a new stretch has lasted 15 minutes.
 - Then: one more `idle` event naming t-5, no event for the two ticks, and one `busy` event with the numbers of its tick
   and the kind and task last recorded; all three carry the same `since`, the positive signal for the ticks between.
-  The snapshot and the metric show A as not idle.
-- Source: —. Test: `cmd/fanind` `TestLD27OneEventPerChange`. Mark: CHANGES (new).
+  The snapshot and the metric show A as not idle. A host no project lists any more leaves the snapshot and the metric
+  on the next tick and gets one `busy` event (`0/0`) on the first tick that can write it; then the watch forgets it.
+  The new stretch gets its own `idle` event with its own `since`.
+- Source: —. Test: `cmd/fanind` `TestLD27OneEventPerChange`, `TestLD27AHostLeavesTheWatch`,
+  `TestLD27ANewStretchAfterAnUnwrittenBusy`. Mark: CHANGES (new).
 
 **LD-28**
 - Given: host A with free places and one queued task without a published wait.
