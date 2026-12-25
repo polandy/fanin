@@ -433,8 +433,8 @@ func TestST11StatusLoadLines(t *testing.T) {
 		Workers: *num(0, 6), HeldTasks: []string{}}
 	newer := wire.HostLoad{State: "overheated", Mode: "enforce", Workers: *num(1, 6), HeldTasks: []string{}}
 	hosts := []wire.Host{
-		{Name: "A", Load: &full}, {Name: "host B", Load: &observe}, {Name: "host C", Load: &one},
-		{Name: "D", Load: &room}, {Name: "host E", Load: &nothing}, {Name: "host F", Load: &newer},
+		{Name: "A", Load: &full}, {Name: "B", Load: &observe}, {Name: "C", Load: &one},
+		{Name: "D", Load: &room}, {Name: "E", Load: &nothing}, {Name: "F", Load: &newer},
 		{Name: "G"},
 	}
 	sp := fieldSpacer
