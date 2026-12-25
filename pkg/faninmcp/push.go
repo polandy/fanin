@@ -34,6 +34,8 @@ type PushAnswer struct {
 	Opened bool   `json:"opened"`
 	// Updated is set when the push set the given text on a PR that was already open (SCENARIOS RH-43).
 	Updated bool `json:"updated"`
+	// Note tells the worker what else it should know, such as the files that need the owner's go (SCENARIOS GD-16).
+	Note string `json:"note,omitempty"`
 }
 
 // Text renders the answer for the worker.
@@ -45,8 +47,12 @@ func (a PushAnswer) Text() string {
 	case a.Updated:
 		how = "set the text of the open"
 	}
-	return fmt.Sprintf("fanind pushed %s and %s PR #%d: %s; report done_pr with pr %d once, later pushes need no report",
+	text := fmt.Sprintf("fanind pushed %s and %s PR #%d: %s; report done_pr with pr %d once, later pushes need no report",
 		a.Pushed, how, a.PR, a.URL, a.PR)
+	if a.Note != "" {
+		text += "\n" + a.Note
+	}
+	return text
 }
 
 // Push sends the run's branch to fanind, which pushes it and opens or reuses its PR; an answer without a PR is

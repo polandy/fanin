@@ -202,6 +202,18 @@ func TestQL56DefiniteLoosening(t *testing.T) {
 	}
 }
 
+// fixedReasons are the reasons the fixed protected paths add for an ambiguous change of file, before and after those
+// of the owner-path list (SCENARIOS QL-57, QL-58).
+func fixedReasons(file string) (before, after []string) {
+	switch file {
+	case workflow, ".gitea/workflows/ci.yml", ".forgejo/workflows/ci.yml", "secrets/a":
+		before = []string{protected + file, gate.ProtectedNeedGo}
+	case agentConfig, "scripts/check-x.sh", verifyScript, "scripts/ci.sh":
+		after = []string{"guarded file " + file + ": ambiguous change: foo: bar", gate.GuardNeedsGo}
+	}
+	return before, after
+}
+
 // see SCENARIOS QL-56
 func TestQL56ProtectedKinds(t *testing.T) {
 	const name = "QL-56 a workflow, .claude or secret file in the checkable part is owner-only/"
@@ -211,22 +223,24 @@ func TestQL56ProtectedKinds(t *testing.T) {
 	for _, file := range files {
 		t.Run(name+"owner_list/"+file, func(t *testing.T) {
 			f := clearForge(openPR(), "x/\n[checkable]\n**\n", change{file, ambiguous})
-			wantOwnerOnly(t, f, clearTarget(""), ownerReason+file, gate.OwnerPathsNeedGo)
+			before, after := fixedReasons(file)
+			wantOwnerOnly(t, f, clearTarget(""), slices.Concat(before, []string{ownerReason + file, gate.OwnerPathsNeedGo}, after)...)
 		})
 		t.Run(name+"guard_paths/"+file, func(t *testing.T) {
 			tg := clearTarget("", "**")
 			tg.OwnerPathsFile = ""
+			before, _ := fixedReasons(file)
 			wantOwnerOnly(t, clearForge(openPR(), "", change{file, ambiguous}), tg,
-				"guarded file "+file+": ambiguous change: foo: bar", gate.GuardNeedsGo)
+				append(before, "guarded file "+file+": ambiguous change: foo: bar", gate.GuardNeedsGo)...)
 		})
 	}
 	t.Run(name+"tightened_beside_a_checkable_file", func(t *testing.T) {
-		f := clearForge(openPR(), splitList, change{checkGo, plainEdit}, change{workflow, tightening})
-		wantOwnerOnly(t, f, clearTarget("", workflow), ownerReason+checkGo, gate.OwnerPathsNeedGo)
+		f := clearForge(openPR(), splitList, change{checkGo, plainEdit}, change{verifyScript, tightening})
+		wantOwnerOnly(t, f, clearTarget("", verifyScript), ownerReason+checkGo, gate.OwnerPathsNeedGo)
 	})
 	t.Run(name+"a_tightened_one_alone_stays_green", func(t *testing.T) {
-		f := clearForge(openPR(), splitList, change{workflow, tightening})
-		if got := readClear(t, f, clearTarget("", workflow)); !got.Verdict.IsGreen() || !slices.Equal(f.refs, []string{base}) {
+		f := clearForge(openPR(), splitList, change{verifyScript, tightening})
+		if got := readClear(t, f, clearTarget("", verifyScript)); !got.Verdict.IsGreen() || !slices.Equal(f.refs, []string{base}) {
 			t.Fatalf("Read = %+v, list read at %v; want green after one read at %s", got, f.refs, base)
 		}
 	})

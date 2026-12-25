@@ -44,9 +44,10 @@ type PushStore interface {
 	Transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error
 }
 
-// PushGuard runs the push guard's tier on the run's worktree tree; an error refuses the push (RH-22).
+// PushGuard runs the push guard's tier on the run's worktree tree; an error refuses the push (RH-22) and
+// note is told to the worker with the answer (GD-16).
 type PushGuard interface {
-	Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) error
+	Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) (note string, err error)
 }
 
 // PushRequest is one checked delivery: Branch is the run's registered branch, Title and Body the PR text a first
@@ -131,7 +132,8 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.PushAnswer{}, err
 	}
 	log := p.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", proj.Name)
-	if err := p.check(ctx, proj, task, run, token); err != nil {
+	note, err := p.check(ctx, proj, task, run, token)
+	if err != nil {
 		log.WarnContext(ctx, "sched: push refused by the guard", "branch", run.Branch, "err", err)
 		return faninmcp.PushAnswer{}, err
 	}
@@ -149,47 +151,49 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 			run.Branch, res.PR, res.URL)
 	}
 	log.InfoContext(ctx, "sched: push delivered", "branch", run.Branch, "pr", res.PR, "opened", res.Opened)
+	res.Note = note
 	return res, nil
 }
 
 // check runs the Guard on the run's worktree, which must have the run's branch checked out at one commit before and
 // after it; every failure is faninmcp.ErrPushRefused.
-func (p *Pusher) check(ctx context.Context, proj config.Project, task model.Task, run model.Run, token string) error {
+func (p *Pusher) check(ctx context.Context, proj config.Project, task model.Task, run model.Run,
+	token string) (note string, err error) {
 	tree, ok, err := p.d.Worktree(ctx, proj, task, run.Hint)
 	if err != nil {
-		return fmt.Errorf("%w: branch %q: cannot resolve the run's worktree: %w; report blocked env_broken",
+		return "", fmt.Errorf("%w: branch %q: cannot resolve the run's worktree: %w; report blocked env_broken",
 			faninmcp.ErrPushRefused, run.Branch, err)
 	}
 	if !ok || tree == "" {
-		return fmt.Errorf("%w: branch %q: the run has no worktree to check; report blocked env_broken",
+		return "", fmt.Errorf("%w: branch %q: the run has no worktree to check; report blocked env_broken",
 			faninmcp.ErrPushRefused, run.Branch)
 	}
 	heads := p.d.Heads
 	if isRemote(proj) {
 		if heads, err = p.d.HostHeads(proj.Host); err != nil {
-			return fmt.Errorf("%w: branch %q: cannot read host %q: %w; report blocked env_broken",
+			return "", fmt.Errorf("%w: branch %q: cannot read host %q: %w; report blocked env_broken",
 				faninmcp.ErrPushRefused, run.Branch, proj.Host, err)
 		}
 	}
 	before, err := checkedOut(ctx, heads, tree, run.Branch)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if err := p.d.Guard.Check(ctx, proj, run.ID, token, tree); err != nil {
+	if note, err = p.d.Guard.Check(ctx, proj, run.ID, token, tree); err != nil {
 		if errors.Is(err, faninmcp.ErrPushRefused) {
-			return err
+			return "", err
 		}
-		return fmt.Errorf("%w: branch %q: %w", faninmcp.ErrPushRefused, run.Branch, err)
+		return "", fmt.Errorf("%w: branch %q: %w", faninmcp.ErrPushRefused, run.Branch, err)
 	}
 	after, err := checkedOut(ctx, heads, tree, run.Branch)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if after != before {
-		return fmt.Errorf("%w: branch %q moved from %s to %s while the checks ran; call fanin_push again",
+		return "", fmt.Errorf("%w: branch %q moved from %s to %s while the checks ran; call fanin_push again",
 			faninmcp.ErrPushRefused, run.Branch, before, after)
 	}
-	return nil
+	return note, nil
 }
 
 // checkedOut is the head commit of tree, which must have branch checked out: the tier checks the tree, the delivery

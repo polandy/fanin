@@ -99,6 +99,10 @@ func (w *orderWorld) PR(_ context.Context, _ string, number int) (forge.PR, erro
 
 func (w *orderWorld) Files(context.Context, string, int) ([]string, error) { return nil, nil }
 
+func (w *orderWorld) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
+	return nil, nil
+}
+
 func (w *orderWorld) Merge(_ context.Context, _ config.Project, number int, head string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()

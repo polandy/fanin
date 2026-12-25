@@ -141,9 +141,9 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		case text == "+++ "+devNull:
 			deleted = true
 		case strings.HasPrefix(text, newFilePre):
-			cur.Path = strings.TrimPrefix(text, newFilePre)
+			cur.Path = headerPath(text, newFilePre)
 		case strings.HasPrefix(text, oldFilePre) && deleted:
-			cur.Path = strings.TrimPrefix(text, oldFilePre)
+			cur.Path = headerPath(text, oldFilePre)
 		}
 	}
 	flush()
@@ -159,6 +159,11 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		}
 	}
 	return out, nil
+}
+
+// headerPath is the path of a file header line; git ends a path that holds a space with a tab.
+func headerPath(text, pre string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(text, pre), "\t")
 }
 
 // readFrom unquotes the old path of a renamed file, which git quotes when it holds bytes outside plain ASCII.

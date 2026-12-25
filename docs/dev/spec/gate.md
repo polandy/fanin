@@ -453,7 +453,8 @@ changes nothing. The cap of `scope.MaxPaths` entries is not per round.
   a literal path; a question left with no path is refused as invalid (SC-31). The waiting `fanin_ask` call returns
   this answer as fanind's pick with the widened paths, not as a close (SC-56, [worker contract](worker-contract.md#ask)).
   `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
-  `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, a glob or directory
+  `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, with the gate's
+  [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-60-sc-57) among them (SC-57), a glob or directory
   counting when it may cover one (`scope.Overlaps`). An exact feature map file (`scope.FeatureMapGlob`, `.claude/skills/verify-<project>/features/*.md`), which a project's review rules require to be kept up to date, is a doc file and not protected, on a refused push and on a scope question alike; every other file under `.claude/` stays protected (SC-33). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
   never answered. A scope question fanind raised itself after a refusal (`sched.ScopeAskText`,
@@ -581,6 +582,40 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
+## Fixed protected paths (SCENARIOS QL-57 to QL-60, SC-57)
+
+Every project has these, whether or not it sets `quality.guard_paths` or `gate.owner_paths_file` and whether or not the
+task has `allowed_paths`. The list is code (`internal/pathglob`), so no config, PR or task removes an entry; a project
+setting only adds to it. The gate and the widening rule (`scope.Protected`) read the same two lists:
+
+| List | Files | Holds a green PR for the owner's go |
+|---|---|---|
+| `pathglob.OwnerGoPaths` | `.github/workflows/`, `.gitea/workflows/`, `.forgejo/workflows/`, `secrets/` | on every change: edited, added, deleted or renamed |
+| `pathglob.LoosenCheckPaths` | `.claude/`, `Makefile`, `.golangci*`, `scripts/verify*`, `scripts/ci*`, `scripts/check-*` | when the loosening check of [quality](quality.md) (QL-6) finds a loosening, or the file is moved away |
+
+The project's owner-path list file itself is held on every change too ([owner paths](#owner-paths-scenarios-ql-16-ql-48-ql-51-ql-55-ql-56)).
+
+- After every other check is green and no go is bound to the head, `gate.Read` reads the file list and the diff of every
+  PR. A renamed file counts under both names, and so does a file only the diff names.
+- A file of the first list is RED with cause `owner`, reasons `changes protected files: <files>` and
+  `gate.ProtectedNeedGo`. A file of the second list gives the reasons of `quality.guard_paths`. One RED joins them with
+  the project's own findings, protected files first, then owner paths, then loosenings. The go covers that exact head.
+- A feature map (`scope.IsFeatureMap`) counts as docs and is not on the second list; `quality.guard_paths` may still
+  name it.
+- Fail closed: a file list or diff that cannot be read, a forge without diffs and a guarded file the diff does not show
+  are errors wrapping `ErrUnreadable`. A guarded file without hunks, one that is or was a symlink or submodule, and one
+  renamed onto a guarded path (the diff hides the content it brings) are ambiguous changes, so they need the go.
+- The second guard check keeps its rules ([below](#what-the-second-guard-check-may-clear-scenarios-ql-55-ql-56)): a file
+  of the first list is the owner's alone; of the second list, only an ambiguous change of `Makefile` or `.golangci*` is
+  checkable.
+- The worker hears it at its push ([guard](guard.md#files-that-need-the-owners-go-gd-16)).
+
+A dependency update by the project's bot (Dependabot, Renovate) that raises pinned versions in a workflow file gets no
+new stop. It is recognised by having no task: the gate reads only the PRs of tasks, and a bot's PR merges by the forge's
+auto-merge under the project's branch protection, as before. A task that takes such a PR over is a task like any other,
+so its workflow change needs the go; the gate never exempts a PR by its author or branch name, which a worker's later
+push would inherit.
+
 ## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
@@ -622,14 +657,15 @@ deny pushes, and the config code and schema that switch any of these.
 `Target.GuardCleared` is the head the second guard check ([guard-check](guard-check.md)) cleared, empty for none.
 Nothing sets it yet, so nothing passes that did not pass before; fanin's own list already names the paths of that
 code. For a green PR without a go the gate evaluates both guard settings, `gate.owner_paths_file` and
-`quality.guard_paths`, joins their reasons, owner paths first, and decides in this order:
+`quality.guard_paths`, together with the [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-60-sc-57),
+joins their reasons and decides in this order. "Guarded by either setting" includes the fixed paths:
 
 1. The owner's alone, never `Result.Checkable`: a file of the first part of the list or the list itself; a list that is
    missing, invalid or that the forge cannot read; a file guarded by either setting that the PR moves away; and a file
    guarded by either setting that is in a workflow directory (`pathglob.WorkflowDirs`), under a `.claude/` directory at
    any depth, a `scripts/check-*`, `scripts/verify*` or `scripts/ci*` file (`pathglob.CIGuardPaths`,
    `pathglob.VerifyScripts`) or secret-like (`scope.SecretLike`), whatever the project's list says.
-2. The owner's alone too: a definite loosening of a `quality.guard_paths` file, which is every `loosen.Kind` but
+2. The owner's alone too: a definite loosening of a file on `quality.guard_paths` or `pathglob.LoosenCheckPaths`, which is every `loosen.Kind` but
    `Ambiguous`, and an ambiguous one whose diff the forge did not give. An ambiguous change with a diff is checkable.
 3. What remains is `Checkable`. When `GuardCleared` equals the PR's head and neither is empty, the result is the green
    one, unchanged. Otherwise it is RED with cause `owner`, and `Result.GuardFiles` names the files that hold the PR.

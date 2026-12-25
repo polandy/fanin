@@ -119,3 +119,12 @@
   cannot be read, a `review_skip_paths` pattern is invalid or the project's forge is not configured.
 - Then: the push is denied with the cause (fail closed), never let through.
 - Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
+
+**GD-16**
+- Given: a worker pushes (`git push` or `fanin_push`) a branch whose diff holds files the gate holds for the owner in
+  every project (QL-60); its task may have no `allowed_paths` and its project no `verify` steps.
+- Then: the push goes through, and the worker is told which files need the owner's go and to put them into a PR of their
+  own. Without such a file nothing is said. A diff that cannot be read is said, never left out.
+- Source: owner task fanin-1745. Test: `internal/verify/hint_test.go`, `internal/guard/guard_test.go`,
+  `internal/sched/deliver_test.go`, `pkg/faninmcp/hook_test.go`, `pkg/faninmcp/push_test.go`, `cmd/fanind/push_test.go`.
+  Mark: CHANGES (new).

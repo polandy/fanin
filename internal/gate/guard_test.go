@@ -99,7 +99,7 @@ func TestQL6GatePasses(t *testing.T) {
 		{"tightening", guarded, onePatch(guardFile, "-max: 12\n+max: 10\n"), []string{guardFile}, true},
 		{"unguarded_file", guarded, onePatch(mainGo, "-a\n+b\n"), []string{mainGo}, true},
 		{"owner_go", func(t gate.Target) gate.Target { t = guarded(t); t.GuardGo = true; return t }, loose, []string{guardFile}, false},
-		{"no_guard_paths", func(t gate.Target) gate.Target { return t }, loose, []string{guardFile}, false},
+		{"no_guard_paths", func(t gate.Target) gate.Target { return t }, loose, []string{guardFile}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,7 +147,7 @@ func TestQL6GateUnreadable(t *testing.T) {
 	t.Run("forge_cannot_read_patches", func(t *testing.T) {
 		ff := answer(openPR())
 		ff.files = []string{guardFile}
-		if _, err := gate.Read(context.Background(), ff, guarded(githubTarget())); !errors.Is(err, gate.ErrUnreadable) {
+		if _, err := gate.Read(context.Background(), noDiffs{ff}, guarded(githubTarget())); !errors.Is(err, gate.ErrUnreadable) {
 			t.Fatalf("err = %v, want ErrUnreadable", err)
 		}
 	})
@@ -257,6 +257,7 @@ func TestQL6GateSuppressions(t *testing.T) {
 	dir := newListForge(bigList, "")
 	delete(dir.at, headSHA)
 	dir.files = append(dir.files, "quality")
+	dir.patches = append(dir.patches, onePatch("quality", "+# x\n")...)
 	checkable("a_list_whose_directory_became_a_file_is_ambiguous", dir,
 		"guarded file "+listFile+": ambiguous change: quality above the suppression list is now a file or symlink")
 	hidden := newListForge(bigList, lessList)

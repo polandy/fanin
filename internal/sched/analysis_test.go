@@ -77,6 +77,8 @@ type fakeForge struct {
 	filesErr error
 	// filesFail is how many Files reads fail with filesErr before one succeeds; 0 fails every read.
 	filesFail int
+	// filesOK is how many Files reads succeed before filesErr fails them.
+	filesOK   int
 	filesRead int
 	patches   []forge.FilePatch
 	reads     int
@@ -200,7 +202,7 @@ func (f *fakeForge) Files(context.Context, string, int) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.filesRead++
-	if f.filesErr != nil && (f.filesFail == 0 || f.filesRead <= f.filesFail) {
+	if f.filesErr != nil && f.filesRead > f.filesOK && (f.filesFail == 0 || f.filesRead <= f.filesOK+f.filesFail) {
 		return nil, f.filesErr
 	}
 	return f.files, nil
@@ -481,7 +483,8 @@ func TestAnalysisPR(t *testing.T) {
 	for _, tc := range ready {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, testConfig())
-			h.gates = &fakeGates{forge: &fakeForge{prs: []forge.PR{greenPR()}, files: tc.files, filesErr: tc.err}}
+			h.gates = &fakeGates{forge: &fakeForge{prs: []forge.PR{greenPR()}, files: tc.files, filesErr: tc.err,
+				filesOK: 2}} // the token scope check and the gate itself read them first
 			h.start()
 			run := h.startAnalysis("a1")
 			h.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber})

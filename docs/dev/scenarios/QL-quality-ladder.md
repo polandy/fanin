@@ -405,3 +405,37 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   `scripts/verify*`, `scripts/ci*` or secret-like file, even one that only tightens beside a file that holds the PR.
   An unreadable diff is an error although the head is cleared.
 - Source: task fanin-1478. Test: `internal/gate/guard_clear_test.go`. Mark: CHANGES (new).
+
+**QL-57**
+- Given: a green PR of any task without a go, in a project without `quality.guard_paths` and `gate.owner_paths_file`,
+  that edits, adds, deletes or renames (old and new name) a file under `.github/workflows/`, `.gitea/workflows/`,
+  `.forgejo/workflows/` or `secrets/`, whatever the change does.
+- Then: the gate is RED with cause `owner`, reasons `changes protected files: <files>` and `changes a workflow or secret
+  file; it needs the owner's go for this PR`; the task waits as ready for go and the go merges it. A cleared head does not
+  release it, and a go for an older head does not pass a newer one.
+- Source: owner task fanin-1745 (decision of 2026-12-25). Test: `internal/gate/protected_test.go`,
+  `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
+
+**QL-58**
+- Given: the same project and a PR that touches `Makefile`, `.golangci*`, `scripts/verify*`, `scripts/ci*`,
+  `scripts/check-*` or `.claude/`.
+- Then: the loosening check of QL-6 judges it, on top of the project's own `guard_paths`: a loosening is RED with cause
+  `owner`, a tightening or neutral change stays green, and a file moved away is RED under its old name. A file renamed
+  onto such a path, a symlink in its place, a changed `#!` line, a `//` line of a script and any changed text line of a
+  Markdown file are ambiguous, so RED. A feature map counts as docs unless `guard_paths` names it.
+- Source: owner task fanin-1745. Test: `internal/gate/protected_test.go`, `internal/loosen/loosen_test.go`,
+  `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
+
+**QL-59**
+- Given: the same PR, and its file list or diff cannot be read, the forge cannot read diffs, or the diff does not show a
+  protected file the file list names.
+- Then: an error, never a pass. A protected file without hunks is RED. A path with a space is read without the tab git
+  adds.
+- Source: owner task fanin-1745. Test: `internal/gate/protected_test.go`, `internal/forge/diff_test.go`.
+  Mark: CHANGES (new).
+
+**QL-60**
+- Given: the diff of a branch.
+- Then: `gate.ProtectedNeedingGo` names each file the gate would hold for the owner in every project, once: a workflow or
+  secret file, the owner-path list file, a loosened file of QL-58 and one moved away by its old name.
+- Source: owner task fanin-1745. Test: `internal/gate/protected_test.go`. Mark: CHANGES (new).

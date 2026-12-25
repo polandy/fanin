@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -24,11 +25,26 @@ var WorkflowDirs = []string{".github/workflows/", ".gitea/workflows/", ".forgejo
 // quality.guard_paths.
 var CIGuardPaths = []string{"scripts/check-*"}
 
-// ProtectedPaths are the forge, agent, build, secret and lint config paths fanind never adds to a scope on its own.
-var ProtectedPaths = []string{".github/", ".gitea/", ".forgejo/", ".claude/", "Makefile", "secrets/", ".golangci*"}
-
 // VerifyScripts are the verify and CI mirror scripts no automatic widening takes.
 var VerifyScripts = []string{"scripts/verify*", "scripts/ci*", "scripts/check-*"}
+
+var (
+	secretDirs = []string{"secrets/"}
+	// toolConfig is the agent, build and lint config.
+	toolConfig = []string{".claude/", "Makefile", ".golangci*"}
+)
+
+// The fixed protected paths of every project, which no config removes: the gate holds a PR on them and no automatic
+// widening takes them (SCENARIOS QL-57, QL-58, SC-57).
+var (
+	// OwnerGoPaths are the files whose every change needs the owner's go.
+	OwnerGoPaths = slices.Concat(WorkflowDirs, secretDirs)
+	// LoosenCheckPaths are the files whose loosening needs it.
+	LoosenCheckPaths = slices.Concat(toolConfig, VerifyScripts)
+)
+
+// ProtectedPaths are the forge, agent, build, secret and lint config paths fanind never adds to a scope on its own.
+var ProtectedPaths = slices.Concat([]string{".github/", ".gitea/", ".forgejo/"}, toolConfig, secretDirs)
 
 // ErrInvalid is an allowed_paths entry that breaks a rule of Validate.
 var ErrInvalid = errors.New("scope: invalid allowed_paths")

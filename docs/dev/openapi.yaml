@@ -3478,6 +3478,7 @@ paths:
                   url: {type: string}
                   opened: {type: boolean}
                   updated: {type: boolean}
+                  note: {type: string}
         '400':
           $ref: '#/components/responses/Error400'
         '401':

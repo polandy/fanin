@@ -370,7 +370,6 @@ func TestOwnerPathsNeedGo(t *testing.T) {
 // see SCENARIOS QL-57, QL-58
 func TestProtectedPathsNeedGo(t *testing.T) {
 	parallel(t)
-	const workflow = ".github/workflows/ci.yml"
 	// The task has no allowed_paths and the project neither guard_paths nor an owner-path list.
 	rig := func(t *testing.T, file, patch string) *mergeRig {
 		r := prRig(t, mergeConfig())
@@ -382,7 +381,7 @@ func TestProtectedPathsNeedGo(t *testing.T) {
 		r.report(r.startPR("a1", ""), donePR)
 		return r
 	}
-	for _, file := range []string{workflow, guardedMakefile} {
+	for _, file := range []string{workflowFile, guardedMakefile} {
 		t.Run("QL-57_a_pr_without_any_project_setting_waits_for_the_go_"+file, func(t *testing.T) {
 			r := rig(t, file, looseningPatch)
 			r.until(func() bool { return len(r.gatedQuestions()) == 1 })
@@ -403,8 +402,8 @@ func TestProtectedPathsNeedGo(t *testing.T) {
 	t.Run("QL-57_a_go_for_an_older_head_does_not_pass_a_newer_one", func(t *testing.T) {
 		g := newGoRig(t)
 		g.gates = &fakeGates{forge: g.f}
-		g.f.files = []string{workflow}
-		g.f.patches = []forge.FilePatch{{Path: workflow, Patch: looseningPatch}}
+		g.f.files = []string{workflowFile}
+		g.f.patches = []forge.FilePatch{{Path: workflowFile, Patch: looseningPatch}}
 		g.bw.errs[goM1] = fmt.Errorf("%w: a worker commit", ErrNotPure)
 		g.asked()
 		g.base.moves(goH0)

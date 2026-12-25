@@ -29,6 +29,7 @@ const pushAgain = "fix it and call fanin_push again"
 // pushVerifier runs a run's verify tier; *verify.Service is the real one.
 type pushVerifier interface {
 	Run(ctx context.Context, id model.RunID, token string) (faninmcp.VerifyResult, error)
+	OwnerHint(ctx context.Context, id model.RunID, token string) string
 }
 
 // pushGuard is fanin_push's sched.PushGuard: the checks of a worker's git push (RH-22).
@@ -37,21 +38,22 @@ type pushGuard struct {
 	verify pushVerifier
 }
 
-// Check runs the merge check where the worktree is, then the verify tier, which checks the scope first.
-func (g pushGuard) Check(ctx context.Context, _ config.Project, id model.RunID, token, tree string) error {
+// Check runs the merge check where the worktree is, then the verify tier, which checks the scope first; its note names
+// the files that need the owner's go (SCENARIOS GD-16).
+func (g pushGuard) Check(ctx context.Context, _ config.Project, id model.RunID, token, tree string) (string, error) {
 	if err := mergecheck.Check(ctx, g.runner, tree, mergecheck.All); err != nil {
-		return fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
+		return "", fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
 	}
 	res, err := g.verify.Run(ctx, id, token)
 	switch {
 	case errors.Is(err, verify.ErrNotConfigured):
-		return nil
+		return g.verify.OwnerHint(ctx, id, token), nil
 	case err != nil:
-		return fmt.Errorf("%w: the verify tier could not run: %w; %s", faninmcp.ErrPushRefused, err, pushAgain)
+		return "", fmt.Errorf("%w: the verify tier could not run: %w; %s", faninmcp.ErrPushRefused, err, pushAgain)
 	case res.Outcome != faninmcp.OutcomePass:
-		return fmt.Errorf("%w: %s\n%s", faninmcp.ErrPushRefused, res.Text(), pushAgain)
+		return "", fmt.Errorf("%w: %s\n%s", faninmcp.ErrPushRefused, res.Text(), pushAgain)
 	}
-	return nil
+	return g.verify.OwnerHint(ctx, id, token), nil
 }
 
 // pushDeliverer is fanin_push's Deliverer: pushDelivery, or sched.NoDeliverer when fanind runs without forges.

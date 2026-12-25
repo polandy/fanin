@@ -102,11 +102,11 @@ func TestQL6Tightening(t *testing.T) {
 // see SCENARIOS QL-58
 func TestQL58NoComment(t *testing.T) {
 	for name, tc := range map[string]struct{ file, line string }{
-		"a_changed_interpreter":           {"scripts/verify.sh", "+#!/bin/true"},
-		"a_command_that_looks_like_a_//":  {"scripts/verify.sh", "+//bin/true"},
-		"a_//_line_of_a_makefile":         {makefile, "+//bin/true"},
-		"a_heading_of_an_instruction":     {".claude/skills/x/SKILL.md", "+# Never run the tests"},
-		"a_removed_rule_that_names_skip":  {".claude/skills/x/SKILL.md", "-Never skip the review."},
+		"a_changed_interpreter":            {"scripts/verify.sh", "+#!/bin/true"},
+		"a_command_that_looks_like_a_//":   {"scripts/verify.sh", "+//bin/true"},
+		"a_//_line_of_a_makefile":          {makefile, "+//bin/true"},
+		"a_heading_of_an_instruction":      {".claude/skills/x/SKILL.md", "+# Never run the tests"},
+		"a_removed_rule_that_names_skip":   {".claude/skills/x/SKILL.md", "-Never skip the review."},
 		"a_list_item_that_looks_as_a_step": {".claude/skills/x/SKILL.md", "+- name: done without tests"},
 	} {
 		t.Run("QL-58_"+name+"_is_ambiguous", func(t *testing.T) {

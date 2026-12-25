@@ -1,6 +1,6 @@
 # Push guard
 
-The PreToolUse guard hook (`internal/guard`, SCENARIOS GD-1 to GD-15) answers a Bash command before it runs; the rules
+The PreToolUse guard hook (`internal/guard`, SCENARIOS GD-1 to GD-16) answers a Bash command before it runs; the rules
 that reach the verify tier live in `internal/verify`. See [worker-contract](worker-contract.md) for the hook wiring.
 
 ## Scope check before a push (GD-10)
@@ -52,3 +52,18 @@ counts, so a push that only adds commits to a broken, already pushed history is 
 - Limits: the hook runs before the command, so a commit or rewrite chained with the push in one command is not seen,
   and `fanin_push` does not run this check; the review states the order for those heads. An owner waiver of the order
   is free text that only the review reads, so it does not lift this check.
+
+## Files that need the owner's go (GD-16)
+
+A push that passes every check above goes through and may carry a note: the files of the branch the gate will hold for
+the owner in every project ([fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-57-to-ql-60-sc-57) and the
+owner-path list file), with the advice to put them into a PR of their own so the rest merges without waiting.
+
+- `verify.Service.OwnerHint` reads `git diff -M origin/<base>...HEAD` in the run's worktree and asks
+  `gate.ProtectedNeedingGo`, the gate's own rule. It also runs for a task without `allowed_paths` and a project without
+  `verify` steps. Files only `quality.guard_paths` or the owner-path list names are not in the note.
+- `git push`: the guard answers with `HookAnswer.Context`, which the hook prints as `additionalContext` of `PreToolUse`
+  without a permission decision. `fanin_push`: `PushAnswer.note`, which the tool prints below the PR.
+- The note never denies a push; the gate is what holds the merge. A diff that cannot be read is said in the note
+  (`cannot tell whether this push needs the owner's go`), never left out.
+- A head the guard already passed is not noted again. A worker host with a `fanin` below protocol 6 shows no note.

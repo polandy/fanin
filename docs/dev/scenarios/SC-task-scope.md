@@ -519,3 +519,9 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/worker-contract.md#ask)).
 - Source: owner task fanin-1115 (a worker dropped the change its widening was for). Test:
   `internal/ask/selfwiden_test.go`, `pkg/faninmcp/ask_test.go`. Mark: NEW.
+
+**SC-57**
+- Given: a file on the gate's fixed protected paths (QL-57, QL-58).
+- Then: no automatic widening takes it, on a refused push and on a worker's scope question alike, in every project. The
+  gate and the widening rule read one list, so an entry added there counts for both.
+- Source: owner task fanin-1745. Test: `internal/scope/widen_test.go`. Mark: CHANGES (new).

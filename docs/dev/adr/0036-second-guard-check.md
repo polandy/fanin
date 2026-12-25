@@ -42,6 +42,9 @@ Owner additions of 2026-12-25:
 - A not-clear verdict goes back to the worker once; a second one is the owner's item.
 - Before mode `on`, a fixture set of loosening diffs, prompt injection included, must all be caught.
 - The normal review reads its instructions from the base (fanin-1702).
+- Some files are guarded in every project, whatever its config says
+  ([fixed protected paths](../spec/gate.md#fixed-protected-paths-scenarios-ql-57-to-ql-60-sc-57)): workflows and `secrets/`
+  on every change, build, lint, verify and agent files on a loosening. The check clears them only by the rules above.
 
 ## Consequences
 

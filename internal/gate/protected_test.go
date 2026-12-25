@@ -172,7 +172,7 @@ func TestQL59Unreadable(t *testing.T) {
 		}
 	})
 	t.Run("QL-59 a forge that cannot read diffs is an error", func(t *testing.T) {
-		if _, err := gate.Read(context.Background(), struct{ gate.Reader }{answer(openPR())}, githubTarget()); !errors.Is(err, gate.ErrUnreadable) {
+		if _, err := gate.Read(context.Background(), noDiffs{answer(openPR())}, githubTarget()); !errors.Is(err, gate.ErrUnreadable) {
 			t.Errorf("err = %v, want ErrUnreadable", err)
 		}
 	})

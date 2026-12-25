@@ -193,7 +193,8 @@ type Target struct {
 	Now time.Time
 	// AdvisoryDone says the advisory wait is used up, so pending checks outside Required hold nothing.
 	AdvisoryDone bool
-	// GuardPaths are the quality.guard_paths globs; a green PR whose diff loosens one of them is RED (QL-6).
+	// GuardPaths are the quality.guard_paths globs; a green PR whose diff loosens one of them, or one of the fixed
+	// pathglob.LoosenCheckPaths, is RED (QL-6, QL-58).
 	GuardPaths []string
 	// Mirror, when set, judges a Gitea PR by the project's CI mirror run on its head instead of the forge's
 	// checks (SCENARIOS GT-11).
@@ -235,7 +236,7 @@ func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 	if err == nil && timingCheck(t, res) {
 		res, err = timingGuard(ctx, r, t, res)
 	}
-	if err != nil || !res.Verdict.IsGreen() || (len(t.GuardPaths) == 0 && t.OwnerPathsFile == "") || t.GuardGo {
+	if err != nil || !res.Verdict.IsGreen() || t.GuardGo {
 		return res, err
 	}
 	return ownerFindings(ctx, r, t, res)
