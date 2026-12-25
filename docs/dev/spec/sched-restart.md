@@ -49,16 +49,36 @@ nothing of the following, because every piece of it is a store row or a terminal
 - **Events committed while fanind was down** are applied once when it comes back (RP-7): a result row stored meanwhile
   gates once and merges once.
 
-### Drain (RP-16 to RP-20, RP-41 to RP-43)
+### Drain (RP-16 to RP-20, RP-41 to RP-43, RP-53 to RP-57)
 
 `Deps.Drain` is the drain switch fanind's API and scheduler share (`internal/drain`); nil never drains.
 `drain.Start` (`POST /api/v1/drain`, `fanin drain`) drains without stopping; `drain.Stop` (fanind's stop signal)
 drains and then ends `Run`.
 
+A drain that is not a stop has two stages (`drain.Stage`), so that work a restart cuts goes on while long verify runs
+end:
+
+- **Verify hold** (`verify_hold`): `Start` enters it while a verify run is in flight. `BeginVerify` answers
+  `drain.ErrDraining`, so no new `fanin_verify`, push or push guard tier starts. `On()` stays false: the scheduler
+  refuses nothing, and leases, reviews, fanind's own verify runs, picks, PR hygiene, spawns and gate rounds go on
+  (RP-53). Without a verify run in flight `Start` is the full drain at once (RP-55).
+- **Full drain** (`draining`): when the last verify run ends, the same lock turns the hold into the full drain, so no
+  verify run slips in between; the rest of this section is about it (RP-54). The hold has no limit of its own: each
+  verify step ends by its `verify_timeout`, and a deploy script that gives up cancels the drain.
+- `Stop` goes to the full drain at once, also from the hold. `Cancel` ends either stage (RP-57).
+- `Draining()` is true in either stage and `Status()` gives the stage with the runs it waits for; self-deploy and the
+  API read these. The scheduler and the routes that start work read `On()`.
+- `verify.Service` counts each tier through `verify.Deps.InFlight`, from before its first step until the last step's
+  process ended, also when the caller hung up. The verify route and the push guard are both counted there; the push
+  route counts the push itself too (RP-56).
+- fanind logs `drain: holding new verify runs` with the count, then `drain: verify runs ended, draining`.
+
+The full drain:
+
 - `drain.Cancel` (`POST /api/v1/drain/cancel`, `fanin drain --cancel`; DP-13) ends a drain that `Start` began and
   answers `drain.ErrStopping` after a `Stop`. The loop reads `Started()` afresh while not draining and wakes on
   `Resumed()`, so held work starts at once and a later drain records `drain_started` again.
-- On the first of either the loop records one `drain_started` daemon event (no project, no task).
+- On the first full drain of either the loop records one `drain_started` daemon event (no project, no task).
 - In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease but a gate read's and a merge's
   (`model.LeaseKind.GoesOnInDrain`) and PR hygiene every reported head with `drain.ErrDraining`, counted and logged
   as `sched: draining, background work not started`, so no PR hygiene, review, verify, pre-go check, pick, plan or

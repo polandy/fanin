@@ -137,7 +137,7 @@ func (d *Deployer) Tick(ctx context.Context) error {
 	if !retry && h.merged.Seq <= s.Seq {
 		return nil
 	}
-	if !retry && d.d.Drain.On() {
+	if !retry && d.d.Drain.Draining() {
 		return nil
 	}
 	since := max(s.Seq, h.failed.Seq, h.deployed.Seq)
@@ -164,7 +164,7 @@ func (d *Deployer) Tick(ctx context.Context) error {
 // past DrainLimit or ended without a restart while fanind is behind. ended is true once the deploy is over.
 func (d *Deployer) watch(ctx context.Context, h history, now time.Time) (ended bool, err error) {
 	age := now.Sub(h.started.At)
-	if d.d.Drain.On() {
+	if d.d.Drain.Draining() {
 		p, err := d.phases(ctx, now)
 		if err != nil {
 			return false, err
