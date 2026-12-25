@@ -209,7 +209,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `outage.go` | Holds merges on a forge CI outage and polls its status | `outage_test.go` |
 | `quality.go` | Records review verdicts and red CI runs in the quality record | - |
 | `rate_hold.go` | Holds a forge account's calls after a rate limit | `rate_hold_test.go` |
-| `rate_limit.go` | Defers a gate step that failed on a forge rate limit | `rate_limit_test.go` |
+| `forge_defer.go` | Defers a step that failed on a forge rate limit and starts it again | `forge_defer_test.go`, `rate_limit_test.go` |
 | `reader_forward.go` | Forwards optional forge calls, failing closed when one is missing | `reader_forward_test.go` |
 | `token_scope.go` | Warns when the forge token lacks the workflow scope | `token_scope_test.go` |
 

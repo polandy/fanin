@@ -238,6 +238,8 @@ type fakeGates struct {
 	forge *fakeForge
 	kind  forge.Kind
 	err   error
+	// once fails the next call only.
+	once error
 	// required are the gate's required check names.
 	required []string
 	// guard are the gate's quality.guard_paths.
@@ -252,6 +254,10 @@ type fakeGates struct {
 
 func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
 	offLoop("Gates.For")
+	if err := f.once; err != nil {
+		f.once = nil
+		return nil, gate.Target{}, err
+	}
 	if f.err != nil {
 		return nil, gate.Target{}, f.err
 	}

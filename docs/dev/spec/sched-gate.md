@@ -207,6 +207,31 @@ turn (OC-15, [sched-merge](sched-merge.md)). Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go, unless fanind's own
 pure catch-ups lie between ([MG-43](sched-merge.md#the-gated-question-and-its-go-mg-15-mg-16-mg-34)).
 
+A step that hit a forge rate limit starts again by itself at the reset plus `gate.RateLimitMargin` (GH-106). The task
+and run are read anew to pick the timer:
+
+- task `gating`: `gate_retry`, the gate reads again;
+- task `running`, its run reported `done_pr` or `blocked`: `head_retry`;
+- task `running`, run not reported: no timer, only the event, since the next report reads the forge anyway;
+- any other state: nothing is deferred and the owner is asked.
+
+On `head_retry` a `done_pr` run has its head read again. If the owner answered its scope question with leave as is,
+the PR is gated with `fanin/scope` red instead, and the scope is not weighed again (SC-6). A `blocked` run is weighed against the scope again only when
+the task's newest `forge_rate_limited` event is newer than its newest `result_reported`; otherwise the timer is
+dropped. A widened scope that could not be posted on a `gating` task is posted on the `gate_retry` before the gate
+reads, and the gate reads at once after it (the mark is loop state: after a restart the gate reads the old status).
+
+A merge whose re-gate or restart check hits a limit is over (GH-107): the task goes back to `gating` without a merge,
+neither in memory nor in the store, and the normal gate turn after the reset decides anew. So the gate, the merge rule,
+the release rule, the holds and the config of that moment apply, after a restart during the wait too, and nothing merges
+without a new verdict of the current head. A go given for a head still merges on a green for that head. A merge a restart
+had cut off keeps no go without a head.
+
+The forge may have merged such a cut-off merge already. The unconfirmed merge is noted on a `forge_rate_limited` event
+(attr `cut_merge`: `own` or `outside`, attr `pr`). The note starts nothing. When the gate turn reads that PR as closed and
+the forge shows it merged, it ends through the merge path, so the post-merge hook runs once
+([merge](sched-merge.md)); without the note a merge outside fanind runs no hook, as before.
+
 ## PR head trigger (GH-39 to GH-43)
 
 The gate also starts on a new PR head without a worker report. fanind reads the head of a PR task that is

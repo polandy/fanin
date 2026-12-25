@@ -74,6 +74,7 @@ type mergeEnd struct {
 	// red is a red re-gate: the worker gets a nudge.
 	red     *gate.Result
 	pending bool   // re-reads the gate; the merge follows its green
+	limited bool   // with pending: a rate limit cut a read, so the merge is over and the gate decides anew (GH-107)
 	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
 	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
 	made    string // the merge commit of fanind's branch update, "" when unknown (MG-43)

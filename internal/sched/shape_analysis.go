@@ -295,6 +295,8 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		return s.gateBroken(ctx, p, run, pr, strings.Join(step.Result.Reasons, "; "))
 	case step.Result.Cause == gate.CauseOutage:
 		return s.forgeOutage(ctx, p, run, pr, step.Result)
+	case step.Result.Cause == gate.CauseClosed:
+		return s.closedAnalysis(ctx, p, run, pr, ref+" "+step.Result.String())
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, model.StopOther, ref+" "+step.Result.String())
 	}
@@ -361,7 +363,7 @@ func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Time
 	if !ok {
 		return s.ungated(ctx, p, task, runs)
 	}
-	return s.gateTurn(ctx, p, run, pr)
+	return s.gateOwed(ctx, p, run, pr)
 }
 
 // gatedPR is the latest run and the PR of a task whose runs reported a done_pr: the task's own PR, which each gate
