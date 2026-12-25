@@ -209,9 +209,10 @@ The prompt keeps what fanind read itself apart from what the worker says:
   - `pure move`: no test file changes except by a rename without content change; no rename of a source or test file
     changes its kind (source, test, other, by the path rules above), its extension or whether the toolchain builds it
     (a path segment starting with `_` or `.` or named `testdata`, and in a `.go` file the `_GOOS`/`_GOARCH` name
-    suffixes, before `_test`): `x.go` to `x.go.txt`, `x_test.go`, `testdata/x.go`, `_x.go`, `x_plan9.go` or
-    `x.go.bak`, `x_test.go` to `x_test.go.txt`, `testdata/x_test.go` or `_x_test.go`, and back, fail with `<old> is
-    renamed to <new>, which changes its kind, extension or build`, while a move to another directory or name with the
+    suffixes, read like `go/build` before the first `.` and before `_test`): `x.go` to `x.go.txt`, `x_test.go`,
+    `testdata/x.go`, `_x.go`, `x_plan9.go`, `x_plan9.old.go` or `x.go.bak`, `x_test.go` to `x_test.go.txt`,
+    `testdata/x_test.go`, `_x_test.go` or `x_plan9.v2_test.go`, and back, fail with `<old> is renamed to <new>, which
+    changes its kind, extension or build`, while a move to another directory or name with the
     same build (`x/w.go` to `y/w.go`, `v_linux.go` to `u_linux.go`) holds; no source file changes its mode, is
     binary or has a path git quotes; and the multiset of removed source lines equals the multiset of added ones, each
     line trimmed of outer white space, blank lines dropped, and in a `.go` file the package clause and the import

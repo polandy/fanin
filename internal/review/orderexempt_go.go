@@ -26,7 +26,7 @@ var (
 const ignoredBuild = "ignored"
 
 // buildKey is what decides whether the toolchain builds a path: an ignored segment (`_x`, `.x`, `testdata`), and for
-// a Go file its GOOS and GOARCH name suffixes.
+// a Go file its GOOS and GOARCH name suffixes before the first dot.
 func buildKey(p string) string {
 	for _, s := range strings.Split(p, "/") {
 		if strings.HasPrefix(s, "_") || strings.HasPrefix(s, ".") || s == "testdata" {
@@ -36,7 +36,8 @@ func buildKey(p string) string {
 	if path.Ext(p) != goExt {
 		return ""
 	}
-	parts := strings.Split(strings.TrimSuffix(strings.TrimSuffix(path.Base(p), goExt), "_test"), "_")
+	stem, _, _ := strings.Cut(path.Base(p), ".") // go/build reads the suffix before the first dot
+	parts := strings.Split(strings.TrimSuffix(stem, "_test"), "_")
 	var tags []string
 	for i := len(parts) - 1; i > 0 && (slices.Contains(goOS, parts[i]) || slices.Contains(goArch, parts[i])); i-- {
 		tags = append(tags, parts[i])
