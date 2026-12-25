@@ -839,7 +839,7 @@ type Drain struct {
 
 // EditTaskRequest EditTaskRequest is the body of PATCH /api/v1/tasks/{id}: the fields to change; an absent one keeps its value (SCENARIOS IN-7).
 type EditTaskRequest struct {
-	// After Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
+	// After Tasks to wait for, each `<id>` or `<id>@merged` (done), `<id>@verified` (done and its post-merge hook passed) or `<id>@started` (has left the queue once); another level is a 400 (SCENARIOS CH-64, CH-95).
 	After    *[]string `json:"after,omitempty"`
 	Model    *string   `json:"model,omitempty"`
 	Priority *string   `json:"priority,omitempty"`
@@ -2676,7 +2676,7 @@ type TaskRequest struct {
 	// AcceptWarnings Queue the task despite its thin-task findings; intake.strict still refuses (SCENARIOS IN-26).
 	AcceptWarnings *bool `json:"accept_warnings,omitempty"`
 
-	// After Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
+	// After Tasks to wait for, each `<id>` or `<id>@merged` (done), `<id>@verified` (done and its post-merge hook passed) or `<id>@started` (has left the queue once); another level is a 400 (SCENARIOS CH-64, CH-95).
 	After *[]string `json:"after,omitempty"`
 
 	// AllowedPaths AllowedPaths is the task's file scope for the fanin/scope status (SCENARIOS SC-1).

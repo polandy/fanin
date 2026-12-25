@@ -24,7 +24,8 @@ func checkEnd(ctx context.Context, tx *store.Tx, dep model.TaskID) error {
 		"Drop %s from after.", dep, end.ID, dep)
 }
 
-// checkReach refuses a wait on target at level when the level can never be met (SCENARIOS XP-7). An archived
+// checkReach refuses a wait on target at level when the level can never be met (SCENARIOS XP-7); only verified asks
+// for more than an end, started for less. An archived
 // target is a tombstone, which keeps neither its shape nor its check result.
 func checkReach(cfg config.Config, target model.Task, archived bool, level model.AfterLevel) error {
 	if level != model.AfterVerified {
@@ -47,9 +48,5 @@ func checkReach(cfg config.Config, target model.Task, archived bool, level model
 
 // levelOf is the level r waits for dep at.
 func (r TaskRequest) levelOf(dep model.TaskID) model.AfterLevel {
-	task := model.Task{AfterVerified: r.AfterVerified}
-	if task.NeedsVerified(dep) {
-		return model.AfterVerified
-	}
-	return model.AfterMerged
+	return model.Task{AfterVerified: r.AfterVerified, AfterStarted: r.AfterStarted}.LevelOf(dep)
 }

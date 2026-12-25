@@ -5959,7 +5959,7 @@ components:
         priority:
           type: string
         after:
-          description: Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
+          description: Tasks to wait for, each `<id>` or `<id>@merged` (done), `<id>@verified` (done and its post-merge hook passed) or `<id>@started` (has left the queue once); another level is a 400 (SCENARIOS CH-64, CH-95).
           type: array
           items:
             type: string
@@ -5994,7 +5994,7 @@ components:
         worker:
           type: string
         after:
-          description: Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
+          description: Tasks to wait for, each `<id>` or `<id>@merged` (done), `<id>@verified` (done and its post-merge hook passed) or `<id>@started` (has left the queue once); another level is a 400 (SCENARIOS CH-64, CH-95).
           type: array
           items:
             type: string

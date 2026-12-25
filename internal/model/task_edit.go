@@ -28,11 +28,14 @@ type TaskText struct {
 	After    []TaskID
 	// AfterVerified is the part of After at the verified level (SCENARIOS CH-64).
 	AfterVerified []TaskID
+	// AfterStarted is the part of After at the started level (SCENARIOS CH-95).
+	AfterStarted []TaskID
 }
 
 // Text returns the editable part of t.
 func (t Task) Text() TaskText {
-	return TaskText{Title: t.Title, Prompt: t.Prompt, Model: t.OwnerModel, Priority: t.Priority, After: t.After, AfterVerified: t.AfterVerified}
+	return TaskText{Title: t.Title, Prompt: t.Prompt, Model: t.OwnerModel, Priority: t.Priority, After: t.After,
+		AfterVerified: t.AfterVerified, AfterStarted: t.AfterStarted}
 }
 
 // Changed lists the fields in which next differs from t, in the order of the EditField constants.
@@ -44,7 +47,8 @@ func (t TaskText) Changed(next TaskText) []string {
 	}{
 		{EditFieldText, t.Prompt != next.Prompt}, {EditFieldTitle, t.Title != next.Title},
 		{EditFieldModel, t.Model != next.Model}, {EditFieldPriority, t.Priority != next.Priority},
-		{EditFieldAfter, !slices.Equal(t.After, next.After) || !slices.Equal(t.AfterVerified, next.AfterVerified)},
+		{EditFieldAfter, !slices.Equal(t.After, next.After) || !slices.Equal(t.AfterVerified, next.AfterVerified) ||
+			!slices.Equal(t.AfterStarted, next.AfterStarted)},
 	} {
 		if c.diff {
 			out = append(out, c.field)
