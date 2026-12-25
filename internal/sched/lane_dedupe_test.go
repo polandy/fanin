@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
@@ -260,7 +261,7 @@ func TestFixLaneStoreFailures(t *testing.T) {
 		h.quiet()
 		h.sql(`DROP TABLE fix_causes`)
 		p := h.cfg.Projects[0]
-		if _, err := h.s.setCIHold(t.Context(), p, []string{"ci"}, forge.BranchHead{SHA: headFirst}, ""); err == nil {
+		if _, err := h.s.setCIHold(t.Context(), p, []string{"ci"}, forge.BranchHead{SHA: headFirst}, "", digest.Digest{}); err == nil {
 			t.Error("setCIHold = nil error, want the unreadable lane cause reported")
 		}
 		if err := h.s.settleDuplicates(t.Context(), p, "f1", false); err == nil {
