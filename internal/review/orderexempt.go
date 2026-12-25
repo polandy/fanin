@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,13 @@ const (
 
 // configExts are the extensions a config-only PR may change as source.
 var configExts = []string{".yml", ".yaml", ".toml", ".ini", ".json"}
+
+// guardNames and guardDirs are the quality guards of a repository (SCENARIOS OC-75).
+var (
+	guardNames = []string{".golangci.yml", ".golangci.yaml"}
+	guardDirs  = []string{"quality", ".fanin"}
+	numbered   = regexp.MustCompile(`^[0-9]+[_-]`)
+)
 
 // metaHeaders mark a file change that is no change of lines.
 var metaHeaders = []string{"old mode ", "new mode ", "copy from ", "copy to ", "Binary files ", "GIT binary patch"}
@@ -99,7 +107,7 @@ func parseTrailers(out string) []trailer {
 	for _, chunk := range strings.Split(out, commitMark) {
 		sha, body, _ := strings.Cut(chunk, "\n")
 		for _, l := range strings.Split(body, "\n") {
-			if rest, ok := strings.CutPrefix(strings.TrimSpace(l), trailerKey); ok {
+			if rest, ok := strings.CutPrefix(strings.TrimRight(l, " \t\r"), trailerKey); ok {
 				reason, formed := trailerReason(rest)
 				ts = append(ts, trailer{sha: strings.TrimSpace(sha), reason: reason, formed: formed})
 			}
@@ -239,6 +247,9 @@ func hunkStarts(l string) (oldStart, newStart int) {
 // configFailure says why the files are no config-only change, empty when they are.
 func configFailure(files []fileChange) string {
 	for _, f := range files {
+		if i := slices.IndexFunc(f.paths(), guardFile); i >= 0 {
+			return f.paths()[i] + " is a guard file"
+		}
 		switch f.kind() {
 		case kindTest:
 			return "test file " + strings.Join(f.paths(), " -> ") + " changes"
@@ -269,60 +280,71 @@ func notConfig(paths []string) string {
 	return ""
 }
 
-// moveFailure says why the files are no pure move, empty when they are: no test file changes but by a rename, and
-// the removed source lines equal the added ones as a multiset.
+// moveFailure says why the files are no pure move, empty when they are: no test file changes but by a rename, a
+// source file outside Go is only renamed, and a Go file changes whole top-level declarations that move unchanged
+// within their package and build, besides its package clause and imports.
 func (r *Reviewer) moveFailure(ctx context.Context, dir, base, head string, files []fileChange) (string, error) {
 	if why := changeFailure(files); why != "" {
 		return why, nil
 	}
-	count := map[string]int{}
-	kept := make([][2][]string, len(files))
-	var removedImps, addedImps []goImport
-	for i, f := range files {
+	p := newMoveProof()
+	for _, f := range files {
 		if f.kind() != kindSource {
 			continue
 		}
-		removed, imps, err := r.movedLines(ctx, dir, base, f.oldPath, f.removed)
-		if err != nil {
-			return "", err
+		for _, s := range []struct {
+			rev, file string
+			lines     []diffLine
+			added     bool
+		}{{base, f.oldPath, f.removed, false}, {head, f.newPath, f.added, true}} {
+			if len(s.lines) == 0 {
+				continue
+			}
+			src, err := r.gitOut(ctx, dir, "cat-file", "blob", s.rev+":"+s.file)
+			if err != nil {
+				return "", fmt.Errorf("review: %s at %s for the pure move: %w", s.file, short(s.rev), err)
+			}
+			if why := p.side(s.file, src, s.lines, s.added); why != "" {
+				return why, nil
+			}
 		}
-		removedImps = append(removedImps, imps...)
-		added, imps, err := r.movedLines(ctx, dir, head, f.newPath, f.added)
-		if err != nil {
-			return "", err
-		}
-		addedImps = append(addedImps, imps...)
-		for _, l := range removed {
-			count[l]--
-		}
-		for _, l := range added {
-			count[l]++
-		}
-		kept[i] = [2][]string{removed, added}
 	}
-	if why := lineFailure(files, kept, count); why != "" {
-		return why, nil
-	}
-	return importFailure(removedImps, addedImps), nil
+	return p.failure(), nil
 }
 
-// changeFailure names a change no pure move makes: a test file changed but by a rename, a quoted path, a mode or a
-// binary source file.
+// changeFailure names a change no pure move makes: a rename across kinds or of a guarded file, a test file changed
+// but by a rename, a quoted path, a mode, a binary source file or changed lines of a source file outside Go.
 func changeFailure(files []fileChange) string {
 	for _, f := range files {
 		ps := f.paths()
 		switch {
 		case renamedAcross(f):
 			return f.oldPath + " is renamed to " + f.newPath + ", which changes its kind, extension or build"
+		case f.oldPath != f.newPath && f.oldPath != "" && f.newPath != "" && (guarded(f.oldPath) || guarded(f.newPath)):
+			return f.oldPath + " is renamed to " + f.newPath + ", which renames a workflow, a guard or a numbered file"
 		case f.kind() == kindTest && (f.meta || len(f.removed)+len(f.added) > 0 || f.oldPath == f.newPath):
 			return "test file " + strings.Join(ps, " -> ") + " changes"
 		case f.kind() == kindSource && len(ps) == 0:
 			return "a file with a quoted path changes"
 		case f.kind() == kindSource && f.meta:
 			return ps[len(ps)-1] + " changes its mode or is binary"
+		case f.kind() == kindSource && len(f.removed)+len(f.added) > 0 && path.Ext(ps[len(ps)-1]) != goExt:
+			return ps[len(ps)-1] + " changes lines, and outside Go a pure move is a rename without a content change"
 		}
 	}
 	return ""
+}
+
+// guarded is a path whose name is behaviour: below a workflow directory, a guard file or a numbered file.
+func guarded(p string) bool {
+	segs := strings.Split(p, "/")
+	return slices.Contains(segs[:len(segs)-1], workflowDir) || guardFile(p) || numbered.MatchString(path.Base(p))
+}
+
+// guardFile is a quality guard of the repository, which config only does not cover.
+func guardFile(p string) bool {
+	first, _, _ := strings.Cut(p, "/")
+	return slices.Contains(guardNames, path.Base(p)) || slices.Contains(guardDirs, first)
 }
 
 // renamedAcross is a rename of source or test code to another kind, extension or build set.
@@ -333,21 +355,4 @@ func renamedAcross(f fileChange) bool {
 	from, to := kindOf(f.oldPath), kindOf(f.newPath)
 	return (from != kindOther || to != kindOther) && (from != to || path.Ext(f.oldPath) != path.Ext(f.newPath) ||
 		buildKey(f.oldPath) != buildKey(f.newPath))
-}
-
-// lineFailure names the first file, in diff order, with a removed line not added or an added line not removed.
-func lineFailure(files []fileChange, kept [][2][]string, count map[string]int) string {
-	for i, f := range files {
-		for _, l := range kept[i][0] {
-			if count[l] < 0 {
-				return fmt.Sprintf("%s removes a line that was not added: %q", f.oldPath, l)
-			}
-		}
-		for _, l := range kept[i][1] {
-			if count[l] > 0 {
-				return fmt.Sprintf("%s adds a line that was not removed: %q", f.newPath, l)
-			}
-		}
-	}
-	return ""
 }

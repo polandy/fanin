@@ -1,7 +1,6 @@
 package review
 
 import (
-	"context"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -56,104 +55,205 @@ func importName(p string) string {
 	return strings.TrimPrefix(gopkgSuffix.ReplaceAllString(name, ""), "go-")
 }
 
-// importFailure names an added import path that takes the name of a removed one, neither moved elsewhere.
-func importFailure(removed, added []goImport) string {
-	paths := func(is []goImport) map[string]bool {
-		m := map[string]bool{}
-		for _, i := range is {
-			m[i.path] = true
-		}
-		return m
+// moveProof gathers the Go declarations and imports a pure move removes and adds.
+type moveProof struct {
+	decls  map[string]int
+	uses   []declUse
+	blanks map[string]int
+	blank  []blankUse
+	names  map[string]string
+}
+
+// declUse is a top-level declaration a side of the diff removes or adds whole.
+type declUse struct {
+	file, first, key string
+	added            bool
+}
+
+// blankUse is a blank import on a changed line.
+type blankUse struct{ dir, path, key string }
+
+// unit is the line range of the package clause, an import declaration or another top-level declaration.
+type unit struct {
+	// start is the declaration's first line after its doc.
+	from, start, to int
+	decl            ast.Decl
+}
+
+func newMoveProof() *moveProof {
+	return &moveProof{decls: map[string]int{}, blanks: map[string]int{}, names: map[string]string{}}
+}
+
+// side reads one side of a changed Go file: why it is no pure move, empty when its changed lines are whole
+// declarations, import declarations or the package clause.
+func (p *moveProof) side(file, src string, lines []diffLine, added bool) string {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, src, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return file + " does not parse"
 	}
-	removedPaths, addedPaths := paths(removed), paths(added)
-	for _, a := range added {
-		if removedPaths[a.path] {
+	lineOf := func(pos token.Pos) int { return fset.Position(pos).Line }
+	text := strings.Split(src, "\n")
+	changed := map[int]bool{}
+	for _, l := range lines {
+		if strings.TrimSpace(l.text) != "" {
+			changed[l.num] = true
+		}
+	}
+	group := path.Dir(file) + "\x00" + buildKey(file) + "\x00" + constraint(f)
+	if why := p.imports(file, group, f, func(pos token.Pos) bool { return changed[lineOf(pos)] }, added); why != "" {
+		return why
+	}
+	units := fileUnits(fset, f)
+	for _, l := range lines {
+		if !changed[l.num] {
 			continue
 		}
-		for _, r := range removed {
-			if r.name == a.name && !addedPaths[r.path] {
-				return fmt.Sprintf("%s imports %q in place of %q", a.file, a.path, r.path)
-			}
+		switch owners := slices.IndexFunc(units, func(u unit) bool { return u.from <= l.num && l.num <= u.to }); {
+		case owners < 0:
+			return fmt.Sprintf("%s changes a line outside any declaration: %q", file, strings.TrimSpace(l.text))
+		case slices.ContainsFunc(units[owners+1:], func(u unit) bool { return u.from <= l.num && l.num <= u.to }):
+			return fmt.Sprintf("%s line %d holds more than one declaration", file, l.num)
+		}
+	}
+	for _, u := range units {
+		if why := p.declSide(file, group, u, text, changed, added); why != "" {
+			return why
 		}
 	}
 	return ""
 }
 
-// movedLines are the lines trimmed, without blank lines and, in a Go file read at rev, without the package clause and
-// the import declarations but for blank and dot imports; and the named imports on the dropped lines.
-func (r *Reviewer) movedLines(ctx context.Context, dir, rev, file string, lines []diffLine) ([]string, []goImport,
-	error) {
-	if len(lines) == 0 {
-		return nil, nil, nil
+// declSide counts a declaration the side changes, which it must change whole.
+func (p *moveProof) declSide(file, group string, u unit, text []string, changed map[int]bool, added bool) string {
+	if u.decl == nil || !slices.ContainsFunc(lineRange(u), func(n int) bool { return changed[n] }) {
+		return ""
 	}
-	var h goHeader
-	if path.Ext(file) == goExt {
-		src, err := r.gitOut(ctx, dir, "cat-file", "blob", rev+":"+file)
-		if err != nil {
-			return nil, nil, fmt.Errorf("review: %s at %s for the pure move: %w", file, short(rev), err)
+	body := make([]string, 0, u.to-u.from+1)
+	for _, n := range lineRange(u) {
+		l := strings.TrimRight(lineAt(text, n), " \t\r")
+		if strings.TrimSpace(l) != "" && !changed[n] {
+			return fmt.Sprintf("%s changes part of %q", file, strings.TrimSpace(lineAt(text, u.start)))
 		}
-		h = goHeaderOf(file, src)
+		body = append(body, l)
 	}
-	var out []string
-	var imps []goImport
-	for _, l := range lines {
-		t := strings.TrimSpace(l.text)
-		switch canon, ok := h.kept[l.num]; {
-		case ok:
-			out = append(out, canon)
-		case h.dropped[l.num]:
-			imps = append(imps, h.imports[l.num]...)
-		case t != "":
-			out = append(out, t)
-		}
+	if fd, ok := u.decl.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "init" {
+		return file + " moves func init, whose run order is behaviour"
 	}
-	return out, imps, nil
+	key := group + "\x00" + strings.Join(body, "\n")
+	p.uses = append(p.uses, declUse{file: file, first: strings.TrimSpace(lineAt(text, u.start)), key: key, added: added})
+	if added {
+		p.decls[key]++
+	} else {
+		p.decls[key]--
+	}
+	return ""
 }
 
-// goImport is a named import of a Go file: its alias or the last element of its path.
-type goImport struct {
-	file, name, path string
-}
-
-// goHeader is what the package clause and the import declarations make of the lines of a Go source.
-type goHeader struct {
-	dropped map[int]bool
-	// kept are the lines of blank and dot imports, each written as a one-line import.
-	kept    map[int]string
-	imports map[int][]goImport
-}
-
-// goHeaderOf reads the header lines of a Go source; none when it does not parse.
-func goHeaderOf(file, src string) goHeader {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "", src, parser.ImportsOnly)
-	if err != nil {
-		return goHeader{}
-	}
-	h := goHeader{dropped: map[int]bool{}, kept: map[int]string{}, imports: map[int][]goImport{}}
-	mark := func(from, to token.Pos) {
-		for n := fset.Position(from).Line; n <= fset.Position(to).Line; n++ {
-			h.dropped[n] = true
-		}
-	}
-	mark(f.Package, f.Name.End())
-	for _, d := range f.Decls {
-		if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.IMPORT {
-			mark(g.Pos(), g.End())
-		}
-	}
+// imports records a side's imports: a dot import fails, a blank one on a changed line counts per package and build,
+// and every named one must keep its path across the files the PR changes.
+func (p *moveProof) imports(file, group string, f *ast.File, changed func(token.Pos) bool, added bool) string {
 	for _, spec := range f.Imports {
-		n := fset.Position(spec.Pos()).Line
-		p := strings.Trim(spec.Path.Value, "`\"")
-		name := importName(p)
+		ip := strings.Trim(spec.Path.Value, "`\"")
+		name := importName(ip)
 		if spec.Name != nil {
 			name = spec.Name.Name
 		}
-		if name == "_" || name == "." {
-			h.kept[n] = strings.TrimPrefix(h.kept[n]+"; ", "; ") + "import " + name + " " + spec.Path.Value
-			continue
+		switch {
+		case name == ".":
+			return file + " has a dot import"
+		case name == "_" && changed(spec.Pos()):
+			key := group + "\x00" + ip
+			p.blank = append(p.blank, blankUse{dir: path.Dir(file), path: ip, key: key})
+			if added {
+				p.blanks[key]++
+			} else {
+				p.blanks[key]--
+			}
+		case name == "_":
+		case p.names[name] == "":
+			p.names[name] = ip
+		case p.names[name] != ip:
+			return fmt.Sprintf("%s imports %q in place of %q", file, ip, p.names[name])
 		}
-		h.imports[n] = append(h.imports[n], goImport{file: file, name: name, path: p})
 	}
-	return h
+	return ""
 }
+
+// failure names the first declaration or blank import that one side has more often than the other.
+func (p *moveProof) failure() string {
+	for _, u := range p.uses {
+		switch c := p.decls[u.key]; {
+		case c < 0 && !u.added:
+			return fmt.Sprintf("%s removes %q, which is not added unchanged in the same package and build", u.file,
+				u.first)
+		case c > 0 && u.added:
+			return fmt.Sprintf("%s adds %q, which was not removed unchanged in the same package and build", u.file,
+				u.first)
+		}
+	}
+	for _, b := range p.blank {
+		if p.blanks[b.key] != 0 {
+			return fmt.Sprintf("%s adds or removes the blank import %q", b.dir, b.path)
+		}
+	}
+	return ""
+}
+
+// fileUnits are the package clause with its doc, and every top-level declaration with its doc.
+func fileUnits(fset *token.FileSet, f *ast.File) []unit {
+	lineOf := func(pos token.Pos) int { return fset.Position(pos).Line }
+	pkg := unit{from: lineOf(f.Package), to: lineOf(f.Name.End())}
+	if f.Doc != nil {
+		pkg.from = lineOf(f.Doc.Pos())
+	}
+	units := []unit{pkg}
+	for _, d := range f.Decls {
+		u := unit{from: lineOf(d.Pos()), start: lineOf(d.Pos()), to: lineOf(d.End()), decl: d}
+		if doc := declDoc(d); doc != nil {
+			u.from = lineOf(doc.Pos())
+		}
+		if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.IMPORT {
+			u.decl = nil
+		}
+		units = append(units, u)
+	}
+	return units
+}
+
+func declDoc(d ast.Decl) *ast.CommentGroup {
+	switch d := d.(type) {
+	case *ast.FuncDecl:
+		return d.Doc
+	case *ast.GenDecl:
+		return d.Doc
+	}
+	return nil
+}
+
+// constraint is the file's //go:build and // +build lines.
+func constraint(f *ast.File) string {
+	var cs []string
+	for _, g := range f.Comments {
+		if g.End() >= f.Package {
+			break
+		}
+		for _, c := range g.List {
+			if strings.HasPrefix(c.Text, "//go:build") || strings.HasPrefix(c.Text, "// +build") {
+				cs = append(cs, c.Text)
+			}
+		}
+	}
+	return strings.Join(cs, "\n")
+}
+
+func lineRange(u unit) []int {
+	ns := make([]int, 0, u.to-u.from+1)
+	for n := u.from; n <= u.to; n++ {
+		ns = append(ns, n)
+	}
+	return ns
+}
+
+// lineAt is line n of a source the parser read, so n lies within it.
+func lineAt(text []string, n int) string { return text[n-1] }

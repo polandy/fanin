@@ -619,9 +619,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-74**
 - Given: a PR whose test-first order is broken and one of whose non-merge commits carries the line
   `Test-First: none (pure move)` or `Test-First: none (config only)` in its message: a function moved to another file
-  with its tests unchanged or only renamed, a file split in two, a blank import moved into an import group, a file renamed to another directory or name with the same
-  build, or a
-  change of config files only (also one with a space in its path).
+  whole, with its tests unchanged or only renamed, a file split in two, a declaration reordered in its file, a blank
+  import moved into an import group, a file renamed to another directory or name with the same build, or a change
+  of config files only (also one with a space in its path).
 - Then: fanind proves the reason from the diff against the merge base and the order is `exempt`: the test-first fact
   passes, its reason names the trailer's reason and the commit, and the prompt says it is a fact and not to report the
   order. When several commits carry the line, the oldest accepted one is proved. `scripts/check-test-first.sh`
@@ -632,15 +632,19 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-75**
 - Given: a PR with a broken order and a Test-First trailer fanind cannot prove: a pure move that adds, drops or changes
-  one line or renames an identifier, edits a test file, changes a file's mode, renames a source or test file to
+  one line or renames an identifier, moves a statement inside a function, a `//go:build` line, a declaration to
+  another package or build or `func init`, changes a line of a non-Go source file (a script line moved above a check, a
+  re-indented YAML line), puts code on the line of an import, swaps import aliases in a file or import paths between
+  files, renames a workflow out of its directory, a guard file or a numbered migration, edits a test file, changes a
+  file's mode, renames a source or test file to
   another kind or extension or out of the Go build (`testdata/`, a `_` or `.` name, a `_GOOS`/`_GOARCH` suffix) or
   back, adds a blank or dot import, or imports another path under the same name (also `math/rand/v2` or
   `gopkg.in/yaml.v3`); a
-  config-only PR with a test file, a `*.schema.json`, a file below a `workflows/` directory or a non-config file; the
-  reason `pure refactor`, an empty or upper-case reason, a line without `none (...)`; or the trailer only in the PR
-  body.
+  config-only PR with a test file, a guard file (`.golangci.yml`, `quality/`, `.fanin/`), a `*.schema.json`, a file
+  below a `workflows/` directory or a non-config file; the reason `pure refactor`, an empty or upper-case reason, a
+  line without `none (...)`, an indented line; or the trailer only in the PR body.
 - Then: the order stays `broken`; the reason says what failed and names the file (`the trailer of <sha> says pure move,
-  but internal/x/y.go adds a line that was not removed`), or for any other reason `reason "<text>" is not accepted; use
+  but internal/x/y.go adds "func C() {}", which was not removed unchanged in the same package and build`), or for any other reason `reason "<text>" is not accepted; use
   pure move or config only, or commit the failing test first`. A git read that fails (the messages, the merge base, the
   diff, a file) is an error and posts nothing. The script refuses every other reason.
 - Source: owner task fanin-1482. Test: `internal/review/orderexempt_test.go`, `scripts/test-checks.sh`. Mark: CHANGES
