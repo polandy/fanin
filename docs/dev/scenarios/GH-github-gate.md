@@ -701,6 +701,34 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner task fanin-919 (honeycomb PR #814, 2026-12-13). Test: `internal/forge/github/failed_jobs_test.go`,
   `internal/digest/errors_test.go`, `internal/sched/breaker_cause_text_test.go`. Mark: NEW.
 
+**GH-114**
+- Given: a red PR whose failed CI log is large or slow, so a read of it runs into `runtime.ForgeTimeout`.
+- Then: no failed log, of a PR or of a base commit, is read on the scheduler loop: other tasks gate, spawn and answer
+  meanwhile. The gate turn and the re-gate under the merge lock read it in their background job; a second `done_pr` on
+  a red head (GH-110) and a resumed run (GH-53) whose digest a restart lost read it in the background first, and the
+  queued task waits for it without a worker. The log is read once per gate verdict: every step of the red path, the fix
+  nudge and the handover use that digest, and a failed read is not tried again within the verdict. The base log a
+  repeated red (GH-32) or the main check of the failing tests (GH-58) needs is read once per verdict too. A log that
+  cannot be read still gives the digest that says so (GH-9, GH-76). While the loop waits for the read, the state budget
+  of that task stands still and the task has a driver (WD-28, WD-30). A triage or a main check that ends after a newer
+  verdict took over the log judges nothing: the gate is read again. The loop guard (WD-26) fails a test that reads a
+  failed log on the loop.
+- Source: owner task fanin-1607 (honeycomb-689, 2026-12-23: 246 s in one step). Test: `internal/sched/ci_log_test.go`,
+  `internal/sched/loopguard_test.go`. Mark: NEW.
+
+**GH-115**
+- Given: a red PR whose failed-log read (GH-114) outlasts the gate lease, so every new gate turn starts another read.
+- Then: the reads hold the task's state budget for one gate lease at most, counted from the first hold since the task's
+  newest progress and not from each turn. After that the budget counts on, although a read is in flight, and ends in
+  one `budget_exceeded` (WD-28).
+- Source: guard check of PR #1006 (fanin-1607). Test: `internal/sched/ci_log_test.go`. Mark: NEW.
+
+**GH-116**
+- Given: a failed-log read the loop waits for outside a gate turn (GH-114), and the read panics.
+- Then: the wait ends with the read: the task no longer counts as driven and its budget is no longer held, so the
+  watchdog reports it (WD-30).
+- Source: guard check of PR #1006 (fanin-1607). Test: `internal/sched/ci_log_test.go`. Mark: NEW.
+
 **GH-77**
 - Given: a PR task whose CI stays red on the same head after a fix round (GH-32).
 - Then: the owner question names the red step and its first error line (`red step: <job / step>: <line>`). A

@@ -13,12 +13,16 @@ import (
 type FilePatch struct {
 	Path  string
 	Patch string
-	// From is the old path of a renamed file.
-	From string
 	// Irregular is set when the file is or was no regular file, such as a symlink or a submodule.
 	Irregular bool
 	// ModeUnknown is set when the diff shows no file mode, as for a pure rename: the file may be a symlink.
 	ModeUnknown bool
+	// Added is set for a file the diff creates.
+	Added bool
+	// From is the old path of a file git detected as renamed, "" for any other file.
+	From string
+	// Deleted is set for a file the diff removes.
+	Deleted bool
 }
 
 // Patches is what a forge offers to read the diff of a pull request per file.
@@ -71,6 +75,8 @@ const (
 	devNull     = "/dev/null"
 	renameToPre = "rename to "
 	renameOfPre = "rename from "
+	newFileMode = "new file mode "
+	deletedMode = "deleted file mode "
 	bSide       = " b/"
 	indexPre    = "index "
 	// regularMode starts the git mode of every regular file, executable or not.
@@ -107,6 +113,7 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		if cur != nil {
 			broken = errors.Join(broken, cur.readFrom(renamed))
 			cur.Patch = body.String()
+			cur.Deleted = cur.Deleted || deleted
 			out = append(out, *cur)
 		}
 		body.Reset()
@@ -114,9 +121,7 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	}
 	for line := range strings.Lines(diff) {
 		text := strings.TrimRight(line, "\r\n")
-		if mode, ok := headerMode(text); ok && cur != nil && !inHunks {
-			cur.ModeUnknown = false
-			cur.Irregular = cur.Irregular || !strings.HasPrefix(mode, regularMode)
+		if cur != nil && !inHunks && cur.readMode(text) {
 			continue
 		}
 		switch {
@@ -164,6 +169,19 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 // headerPath is the path of a file header line; git ends a path that holds a space with a tab.
 func headerPath(text, pre string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(text, pre), "\t")
+}
+
+// readMode takes the file mode of a header line into p; it is false for a line without one.
+func (p *FilePatch) readMode(text string) bool {
+	mode, ok := headerMode(text)
+	if !ok {
+		return false
+	}
+	p.Added = p.Added || strings.HasPrefix(text, newFileMode)
+	p.Deleted = p.Deleted || strings.HasPrefix(text, deletedMode)
+	p.ModeUnknown = false
+	p.Irregular = p.Irregular || !strings.HasPrefix(mode, regularMode)
+	return true
 }
 
 // readFrom unquotes the old path of a renamed file, which git quotes when it holds bytes outside plain ASCII.
