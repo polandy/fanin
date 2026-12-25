@@ -419,7 +419,7 @@ These scenarios cover how a hung loop is detected and killed.
   beside a paused one. Without a live blocker the clock runs; the question names the first stuck blocker, never a PR
   the waiter does not wait on. Without any blocker, the clock counts from when
   another task of the project last ended, merged or parked, or a hold was set, in every `serial_parallel` mode and
-  under the active limit; once every `after` task is done, from when the last of those ended. So a waiter silent for
+  under the active limit, also when the parked holder has no PR; once every `after` task is done, from when the last of those ended. So a waiter silent for
   over a day is not asked about at the moment its blocker leaves or parks, and is asked a full budget later if it
   still waits. A holder's state change, `hold_set` and `hold_lifted` arm the waiter again.
   `parked_ceiling` always runs the clock. The question ends the text with `It waits on <id>, which is <state>.`

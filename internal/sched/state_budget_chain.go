@@ -76,11 +76,12 @@ func (s *Scheduler) activeHolder(ctx context.Context, p config.Project, t model.
 	return stuck, nil
 }
 
-// releasingStates are the states of a task that merged or ended, and so blocks no waiter any more.
-var releasingStates = []model.TaskState{model.TaskPostMerge, model.TaskFailed, model.TaskDone, model.TaskCanceled}
+// releasingStates are the states of a task that merged, ended or parked; a parked one may hold no PR any more.
+var releasingStates = []model.TaskState{model.TaskPostMerge, model.TaskFailed, model.TaskDone, model.TaskCanceled,
+	model.TaskPaused, model.TaskNeedsOwner}
 
-// holderLeft is the end of an active_pr wait nothing blocks: since is when another task last ended or merged, a parked
-// holder of held last changed its state, or an active hold was set.
+// holderLeft is the end of an active_pr wait nothing blocks: since is when another task last ended, merged or parked,
+// or an active hold was set.
 func (s *Scheduler) holderLeft(ctx context.Context, p config.Project, t model.Task,
 	held []model.OpenPR) (waitEnd, error) {
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
