@@ -712,7 +712,7 @@ func (f fakeReservations) Reservations(context.Context, model.TaskID) (map[strin
 }
 
 // reserveService is scopedService of a project with reserve_numbers whose tasks hold res.
-func reserveService(t *testing.T, r runtime.Runner, res Reservations, series ...string) *Service {
+func reserveService(t *testing.T, r runtime.Runner, res fakeReservations, series ...string) *Service {
 	t.Helper()
 	p := project(projAlpha, config.HostLocal, lint)
 	p.Base, p.ReserveNumbers, p.ClashSeries = "main", true, series

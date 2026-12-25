@@ -309,6 +309,19 @@ func DropRenumbered(f Facts, outside []string, patches []forge.FilePatch) ([]str
 	return slices.DeleteFunc(slices.Clone(outside), func(p string) bool { return renumbered[p] != "" }), nil
 }
 
+// MarkRenames sets From on the patches that the NUL-separated output of `git diff --name-status -z
+// --diff-filter=R` names as rename targets.
+func MarkRenames(patches []forge.FilePatch, nameStatus string) {
+	fields := strings.Split(strings.TrimSuffix(nameStatus, "\x00"), "\x00")
+	for i := 0; i+2 < len(fields); i += 3 {
+		for j := range patches {
+			if patches[j].Path == fields[i+2] {
+				patches[j].From = fields[i+1]
+			}
+		}
+	}
+}
+
 // InSeries reports whether a path of paths is a file of one of series.
 func InSeries(series []clash.Series, paths []string) bool {
 	return slices.ContainsFunc(paths, func(p string) bool {
