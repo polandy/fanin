@@ -671,6 +671,7 @@
       "go_ended",
       "green_discarded",
       "autonomy_set",
+      "auto_answer_rejected",
       "owner_note",
       "verify_hold_started"
     ],
@@ -796,6 +797,7 @@
       "go_ended",
       "green_discarded",
       "autonomy_set",
+      "auto_answer_rejected",
       "owner_note",
       "verify_hold_started"
     ]
