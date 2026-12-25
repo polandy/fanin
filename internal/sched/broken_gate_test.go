@@ -52,6 +52,7 @@ func (r *mergeRig) holdsSet() int {
 
 // see SCENARIOS GH-20
 func TestBrokenGate(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name  string
 		cause string

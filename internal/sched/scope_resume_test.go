@@ -62,6 +62,7 @@ func (r *mergeRig) workingAgain(run model.Run) bool {
 
 // see SCENARIOS SC-19
 func TestScopeWidenResumesTheRun(t *testing.T) {
+	parallel(t)
 	orders := [][]string{
 		{scopeQ, toolQ, permQ}, {scopeQ, permQ, toolQ}, {toolQ, scopeQ, permQ},
 		{toolQ, permQ, scopeQ}, {permQ, scopeQ, toolQ}, {permQ, toolQ, scopeQ},
@@ -170,6 +171,7 @@ func (r *mergeRig) nudgesNamed(run model.Run, name prompt.Name) int {
 
 // see SCENARIOS SC-20
 func TestReportedRunLateResultSafetyNet(t *testing.T) {
+	parallel(t)
 	cases := []struct {
 		name     string
 		late     model.Result
@@ -278,6 +280,7 @@ func (r *mergeRig) reconciledLate() (late, other int) {
 
 // see SCENARIOS SC-40
 func TestGatingTaskLateResult(t *testing.T) {
+	parallel(t)
 	t.Run("SC-40_a_late_done_pr_of_a_gating_task_is_adopted_once", func(t *testing.T) {
 		r := prRig(t, guardConfig())
 		r.withOwner()
@@ -407,6 +410,7 @@ func lateStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 
 // see SCENARIOS SC-40
 func TestGatingTaskLateResultFaults(t *testing.T) {
+	parallel(t)
 	t.Run("SC-40_each_unreadable_or_unwritable_store_call_of_the_question_about_another_PR_fails_the_pass", func(t *testing.T) {
 		n := stepSweep(t, func(t *testing.T) (*mergeRig, func() model.Run) {
 			r := prRig(t, guardConfig())

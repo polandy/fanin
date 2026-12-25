@@ -10,6 +10,7 @@ import (
 )
 
 func TestBranchesHold(t *testing.T) {
+	parallel(t)
 	setup := func(t *testing.T, fixes *fakeCIFixes, scope model.HoldScope) (*mergeRig, model.Hold) {
 		t.Helper()
 		r := newMergeRig(t, mergeConfig())

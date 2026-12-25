@@ -72,6 +72,7 @@ func (r *mergeRig) progress(project string, pr int) model.BlockerProgress {
 
 // see SCENARIOS OC-26
 func TestBlockerProgressBudget(t *testing.T) {
+	parallel(t)
 	t.Run("OC-26_a_round_that_shrinks_the_open_must_fix_set_uses_no_budget", func(t *testing.T) {
 		r, _ := blockerRig(t,
 			[]model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix)},
@@ -92,6 +93,7 @@ func TestBlockerProgressBudget(t *testing.T) {
 
 // see SCENARIOS OC-27
 func TestBlockerEscalation(t *testing.T) {
+	parallel(t)
 	t.Run("OC-27_two_rounds_without_progress_hand_the_task_to_the_owner", func(t *testing.T) {
 		b := []model.Blocker{openBlocker("B1", model.BlockerMustFix)}
 		r, _ := blockerRig(t, b, b, b)
@@ -143,6 +145,7 @@ func (r *mergeRig) droppedLine(msg string, n int) bool {
 
 // see SCENARIOS OC-28
 func TestBlockerFollowUp(t *testing.T) {
+	parallel(t)
 	t.Run("OC-28_only_a_follow_up_with_an_impact_becomes_a_queued_task", func(t *testing.T) {
 		round := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("N1", model.BlockerFollowUp)}
 		var want []string
@@ -203,6 +206,7 @@ func TestBlockerFollowUp(t *testing.T) {
 
 // see SCENARIOS OC-29
 func TestBlockerOwnerDecision(t *testing.T) {
+	parallel(t)
 	t.Run("OC-29_an_owner_decision_parks_the_PR_with_one_question_with_options_and_keeps_the_run", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerOwnerDecision)})
 		r.start()
@@ -233,6 +237,7 @@ func TestBlockerOwnerDecision(t *testing.T) {
 
 // see SCENARIOS OC-27
 func TestBlockerRoundCap(t *testing.T) {
+	parallel(t)
 	t.Run("OC-27_the_sixth_review_round_with_a_blocker_open_hands_the_task_to_the_owner", func(t *testing.T) {
 		stored := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix),
 			openBlocker("B3", model.BlockerMustFix)}
@@ -262,6 +267,7 @@ func TestBlockerRoundCap(t *testing.T) {
 
 // see SCENARIOS OC-26
 func TestBlockerLedgerUnreadable(t *testing.T) {
+	parallel(t)
 	t.Run("OC-26_an_unreadable_ledger_is_an_error_not_a_verdict", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
 		r.start()
@@ -277,6 +283,7 @@ func TestBlockerLedgerUnreadable(t *testing.T) {
 
 // see SCENARIOS OC-28
 func TestBlockerLedgerWriteFails(t *testing.T) {
+	parallel(t)
 	t.Run("OC-28_a_ledger_that_cannot_be_saved_records_no_review_result", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerFollowUp)})
 		r.fault("blocker_ledgers", "INSERT")
@@ -295,6 +302,7 @@ func TestBlockerLedgerWriteFails(t *testing.T) {
 
 // see SCENARIOS OC-47
 func TestReviewChecklistNudge(t *testing.T) {
+	parallel(t)
 	t.Run("OC-47_the_fix_nudge_lists_every_open_blocker_of_every_round_as_one_checklist", func(t *testing.T) {
 		late := openBlocker("B3", model.BlockerMustFix)
 		late.InFixDiff = true

@@ -31,6 +31,7 @@ func (h *harness) expedite(id model.TaskID) {
 }
 
 func TestFixLaneSlots(t *testing.T) {
+	parallel(t)
 	t.Run("CH-19_a_third_lane_task_waits_and_starts_when_one_finishes", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.laneTask("f1")

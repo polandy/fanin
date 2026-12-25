@@ -33,6 +33,7 @@ func (h *harness) beat(run model.Run, detail string) {
 }
 
 func TestHookHeartbeat(t *testing.T) {
+	parallel(t)
 	t.Run("AW-21_hooked_run_ignores_the_quiet_pane", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

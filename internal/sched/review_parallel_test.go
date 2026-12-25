@@ -50,6 +50,7 @@ func (rv *fakeReviewer) lateReview(t *testing.T) {
 
 // see SCENARIOS GH-44
 func TestParallelReviewStart(t *testing.T) {
+	parallel(t)
 	t.Run("GH-44_the_review_starts_while_CI_runs_and_green_waits_for_both", func(t *testing.T) {
 		r, rv := reviewRig(t, parallelConfig(true), ciPending(noReviewPR(headFirst)), ciPending(greenAt(headFirst)))
 		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
@@ -80,6 +81,7 @@ func TestParallelReviewStart(t *testing.T) {
 
 // see SCENARIOS GH-45
 func TestParallelReviewCIRed(t *testing.T) {
+	parallel(t)
 	t.Run("GH-45_CI_red_while_the_review_runs_is_a_fix_nudge_and_the_review_result_is_dropped", func(t *testing.T) {
 		r, rv := reviewRig(t, parallelConfig(true), ciPending(noReviewPR(headFirst)))
 		rv.lateReview(t)
@@ -116,6 +118,7 @@ func TestParallelReviewCIRed(t *testing.T) {
 
 // see SCENARIOS GH-46
 func TestParallelReviewBlockers(t *testing.T) {
+	parallel(t)
 	t.Run("GH-46_review_blockers_while_CI_is_pending_are_a_review_nudge", func(t *testing.T) {
 		r, rv := reviewRig(t, parallelConfig(true), ciPending(noReviewPR(headFirst)),
 			ciPending(headed(reviewRedPR(), headFirst)))
@@ -155,6 +158,7 @@ func TestParallelReviewBlockers(t *testing.T) {
 
 // see SCENARIOS GH-47
 func TestParallelReviewNewHead(t *testing.T) {
+	parallel(t)
 	t.Run("GH-47_a_new_head_cancels_the_old_review_and_its_late_result_changes_nothing", func(t *testing.T) {
 		r, rv := reviewRig(t, parallelConfig(true), ciPending(noReviewPR(headFirst)), forge.PR{},
 			greenAt(headPushed))
@@ -191,6 +195,7 @@ func TestParallelReviewNewHead(t *testing.T) {
 
 // see SCENARIOS GH-48
 func TestSerialReview(t *testing.T) {
+	parallel(t)
 	t.Run("GH-48_review_parallel_false_reviews_only_after_green_CI", func(t *testing.T) {
 		r, rv := reviewRig(t, parallelConfig(false), ciPending(noReviewPR(headFirst)), greenAt(headFirst))
 		r.start()

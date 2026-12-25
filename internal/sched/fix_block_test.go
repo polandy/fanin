@@ -13,6 +13,7 @@ import (
 
 // see SCENARIOS WD-34
 func TestFixBlockedInDrain(t *testing.T) {
+	parallel(t)
 	t.Run("WD-34_DP-25_no_fix_lane_question_is_asked_while_a_drain_holds", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.withOwner()
@@ -47,6 +48,7 @@ func TestFixBlockedInDrain(t *testing.T) {
 
 // see SCENARIOS WD-27
 func TestFixBlocked(t *testing.T) {
+	parallel(t)
 	t.Run("WD-27_a_stop_hold_over_a_ready_lane_task_raises_one_question_once", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.withOwner()
@@ -138,6 +140,7 @@ func TestFixBlocked(t *testing.T) {
 
 // see SCENARIOS WD-29
 func TestFixBlockedNoSlotWaits(t *testing.T) {
+	parallel(t)
 	t.Run("WD-29_a_lane_task_without_a_slot_asks_once_and_starts_when_a_slot_frees", func(t *testing.T) {
 		cfg := laneConfig()
 		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
