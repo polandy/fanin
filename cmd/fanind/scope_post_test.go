@@ -196,34 +196,48 @@ func TestNewVerifierRenumberedCH95(t *testing.T) {
 
 // see SCENARIOS CH-97
 func TestRenumberFactsOnBaseCH97(t *testing.T) {
-	p := config.Project{Name: project, ReserveNumbers: true}
+	p := config.Project{Name: project, ReserveNumbers: true, Path: "/srv/src/alpha", Base: baseBranch,
+		Host: config.HostLocal}
 	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
-	f := &forges{reservations: fakeReservations{task: "t1", numbers: map[string][]int{adrSeries: {28}}}}
 	added := []forge.FilePatch{{Path: adrNew, Added: true}}
-	errDisk := errors.New("disk I/O error")
+	lsTree := []string{gitBin, "-C", p.Path, "ls-tree", "refs/remotes/origin/" + baseBranch, "--", adrOld}
 	for _, tc := range []struct {
-		name string
-		read error
-		rest []string
-		err  error
+		name    string
+		reply   testutil.Reply
+		rest    []string
+		wantErr bool
 	}{
-		{"CH-95_the_old_file_is_not_on_the_base", fs.ErrNotExist, nil, nil},
-		{"CH-97_B_the_old_file_stays_on_the_base", nil, []string{adrNew}, nil},
-		{"CH-98_an_unreadable_base_fails_closed", errDisk, nil, errDisk},
+		{"CH-95_the_old_file_is_not_on_the_base_ref", testutil.Reply{}, nil, false},
+		{"CH-97_B_the_old_file_is_on_the_base_ref_but_not_in_the_checkout",
+			testutil.Reply{Stdout: "100644 blob e69de29\t" + adrOld + "\n"}, []string{adrNew}, false},
+		{"CH-98_an_unreadable_base_ref_fails_closed", testutil.Reply{ExitCode: 128, Stderr: notARepo}, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			read := func(string) ([]byte, error) { return []byte("x"), tc.read }
-			facts, err := f.renumberFacts(t.Context(), p, 7, task, scope.Facts{Allowed: task.AllowedPaths, Read: read})
+			r := testutil.NewRecordingRunner(t)
+			t.Cleanup(r.Done)
+			r.Expect(lsTree, tc.reply)
+			f := &forges{runner: r, reservations: fakeReservations{task: "t1",
+				numbers: map[string][]int{adrSeries: {28}}}}
+			stale := func(string) ([]byte, error) { return nil, fs.ErrNotExist }
+			facts, err := f.renumberFacts(t.Context(), p, 7, task, scope.Facts{Allowed: task.AllowedPaths, Read: stale})
 			if err != nil {
 				t.Fatalf("renumberFacts = %v", err)
 			}
 			rest, _, err := scope.Resolve(facts, []string{adrNew}, added)
-			if !errors.Is(err, tc.err) {
-				t.Fatalf("Resolve = %v, want %v", err, tc.err)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Resolve = %v, want error %v", err, tc.wantErr)
 			}
-			if diff := cmp.Diff(tc.rest, rest); tc.err == nil && diff != "" {
+			if diff := cmp.Diff(tc.rest, rest); !tc.wantErr && diff != "" {
 				t.Fatalf("rest -want +got:\n%s", diff)
 			}
 		})
 	}
+	t.Run("CH-98_a_remote_project_without_a_mirror_is_an_error", func(t *testing.T) {
+		f := &forges{reservations: fakeReservations{task: "t1"}}
+		remote := p
+		remote.Host = "nuc"
+		if _, err := f.renumberFacts(t.Context(), remote, 7, task, scope.Facts{}); err == nil {
+			t.Fatal("renumberFacts found a base without a mirror")
+		}
+	})
 }
