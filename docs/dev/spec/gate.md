@@ -254,7 +254,7 @@ file, series <pattern>, reserved number <n>`, under a strict rule:
   default similarity) whose source is the old path, or an added file whose path with the old number is an allowed
   path of the same series (a file new on the branch and then renumbered shows as added, not renamed).
 - **B. The old file is gone.** At the head the old path is no file: it is the rename source or deleted in the diff,
-  or it is absent from the base and not in the diff. One old file gives at most one renumbered file; two targets of
+  or it is absent from origin's base ref and not in the diff. One old file gives at most one renumbered file; two targets of
   one old file both stay outside.
 - **C. No protected path.** Neither path is `scope.Protected` (guard paths, workflow and CI directories, verify
   scripts, lint and scope config, secret-like files).
@@ -264,7 +264,7 @@ file, series <pattern>, reserved number <n>`, under a strict rule:
 Any other change to such a file is judged as before. The reservations and the base are read only for a candidate;
 an unreadable answer is an error, never a verdict (CH-98). Without `reserve_numbers` the rule is off. The readers
 agree: `fanin/scope` (`forges.renumberFacts`: `store.PRReservations`, numbers of a PR of another task count as none;
-the base through the scope facts' `Read`), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their
+the base is `refs/remotes/origin/<base>` read with `git ls-tree`, never the project checkout, which may lag), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their
 patch diff runs with `--no-renames`, so they list the changes with `git diff -M --name-status` and look the old path
 up on the base with `git ls-tree`), and the widening path after a red `fanin/scope`, which drops exactly the files
 the posted verdict took as renumbered (`scope.RenumberedPaths`), so no widening event or question names them. The

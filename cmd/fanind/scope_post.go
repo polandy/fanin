@@ -36,7 +36,7 @@ func (f *forges) PostScope(ctx context.Context, p config.Project, pr int, head s
 }
 
 // renumberFacts adds to facts, where p reserves numbers, its series, the numbers task holds (a PR of another task
-// holds none for it) and the base's files as facts.Read finds them (SCENARIOS CH-95, CH-98).
+// holds none for it) and the files of origin's base ref, never of the checkout (SCENARIOS CH-95, CH-97, CH-98).
 func (f *forges) renumberFacts(ctx context.Context, p config.Project, pr int, task model.Task, facts scope.Facts) (
 	scope.Facts, error) {
 	if !p.ReserveNumbers || f.reservations == nil {
@@ -46,14 +46,18 @@ func (f *forges) renumberFacts(ctx context.Context, p config.Project, pr int, ta
 	if err != nil {
 		return scope.Facts{}, fmt.Errorf("scope: project %s clash_series: %w", p.Name, err)
 	}
+	dir, err := f.originDir(p)
+	if err != nil {
+		return scope.Facts{}, err
+	}
 	facts.Series = series
-	read := facts.Read
+	base := baseTree{runner: f.runner, dir: dir, ref: "refs/remotes/origin/" + p.Base}
 	facts.OnBase = func(path string) (bool, error) {
-		if _, err := read(path); err != nil {
+		if _, err := base.blobs(ctx, path); err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				return false, nil
 			}
-			return false, fmt.Errorf("look up %s on the base of %s: %w", path, p.Name, err)
+			return false, fmt.Errorf("look up %s on origin/%s of %s: %w", path, p.Base, p.Name, err)
 		}
 		return true, nil
 	}

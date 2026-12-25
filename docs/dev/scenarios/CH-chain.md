@@ -820,7 +820,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   holds 0028 of `adr/(\d{4})-`, and a PR that renames the file (git rename) to `docs/dev/adr/0028-x.md`, or adds
   `docs/dev/adr/0028-x.md` while `0027-x.md` is not at the head (new on the branch, or deleted in the diff).
 - Then: `fanin/scope`, `fanin_verify` and the push guard take the new path as in scope, rule `renumbered series file`
-  naming the series and the number; the widening path asks for no widening of it.
+  naming the series and the number; the widening path after a red `fanin/scope` asks for no widening of it. A
+  blocked report, which has no `fanin/scope` verdict, keeps it outside like any other file.
 - Source: owner decision 2026-12-25 (zero-touch lever T5). Test: `internal/scope/renumber_test.go`,
   `internal/forge/diff_test.go`, `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`,
   `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
@@ -836,7 +837,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a renumber to a held number that breaks the strict rule. A, only the number differs: another slug, another
   directory or extension (`0027_x.up.sql` to `0028_x.down.sql`, `internal/store/migrations/0027_x.sql` to
   `cmd/fanind/migrations/0028_x/main_test.go`), another series or none. B, the old file is gone: it stays on the base
-  or at the head, or one old file gives two targets. C, no protected path: a guard, workflow or secret-like old or
+  or at the head (looked up on origin's base ref, not the checkout), or one old file gives two targets. C, no protected path: a guard, workflow or secret-like old or
   new path. D, no shared path: a target in `scope_shared_paths` that the diff loosens.
 - Then: the path stays outside the scope at the gate and in `fanin_verify`; the widening path follows the posted
   verdict, so it widens as today or asks the owner (`RefusedProtected`, `RefusedShared`).
