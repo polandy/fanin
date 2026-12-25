@@ -17,6 +17,9 @@ const (
 	coreFile = "internal/core/core.go"
 	coreOld  = "internal/legacy/core.go"
 	goHead   = "h1"
+	laneCore = "core"
+	laneWeb  = "web"
+	webPaths = "web/**"
 )
 
 // coreHarness is a serial_parallel lanes project with lanes core (the default) and web, two slots and two parked PRs.
@@ -25,7 +28,7 @@ func coreHarness(t *testing.T) *harness {
 	cfg := serialTwoSlots()
 	p := &cfg.Projects[0]
 	p.SerialParallel = config.SerialParallelLanes
-	p.Lanes = []config.Lane{{Name: "web", Paths: []string{"web/**"}}, {Name: "core"}}
+	p.Lanes = []config.Lane{{Name: laneWeb, Paths: []string{webPaths}}, {Name: laneCore}}
 	h := newHarness(t, cfg)
 	h.prs = &fakeChanges{head: goHead, files: []string{coreFile, coreOld}}
 	return h
@@ -94,12 +97,12 @@ func TestOwnerWaitLanes(t *testing.T) {
 	parallel(t)
 	t.Run("CH-107_CH-108_a_pr_that_waits_for_the_go_frees_its_lane_and_holds_its_files", func(t *testing.T) {
 		h := coreHarness(t)
-		h.seedHolder(laneScoped("a1", "core", "internal/core/**", "internal/legacy/**"), model.TaskGating)
+		h.seedHolder(laneScoped("a1", laneCore, "internal/core/**", "internal/legacy/**"), model.TaskGating)
 		h.waitsForGo("a1")
 		h.start()
-		h.addTask(laneScoped("b1", "core", "docs/**"))
+		h.addTask(laneScoped("b1", laneCore, "docs/**"))
 		h.mustStart("b1")
-		h.addTask(laneScoped("c1", "core", "internal/legacy/**"))
+		h.addTask(laneScoped("c1", laneCore, "internal/legacy/**"))
 		h.until(func() bool { return strings.Contains(h.queueText("c1"), coreOld) })
 		if got, want := h.queueText("c1"), model.ReservedBy("a1", coreOld); got != want {
 			t.Errorf("c1 waiting = %q, want %q", got, want)
@@ -111,7 +114,7 @@ func TestOwnerWaitLanes(t *testing.T) {
 
 		h.restart()
 		h.merge("b1")
-		h.addTask(laneScoped("d1", "core", "cmd/**"))
+		h.addTask(laneScoped("d1", laneCore, "cmd/**"))
 		h.mustStart("d1")
 		if got := h.queueText("c1"); !strings.HasPrefix(got, "waits on a1: it waits for the owner and holds ") {
 			t.Errorf("c1 waiting after the restart = %q, want it behind a1's reservation", got)
@@ -128,7 +131,7 @@ func TestOwnerWaitPlaces(t *testing.T) {
 		cfg.Projects[0].SerialParallel = config.SerialParallelOptimistic
 		h := newHarness(t, cfg)
 		h.seedHolder(withPaths("a1", "internal/core/**"), model.TaskPaused)
-		h.addTask(withPaths("a2", "web/**"))
+		h.addTask(withPaths("a2", webPaths))
 		h.start()
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 		h.addTask(withPaths("a3", "docs/**"))
@@ -179,10 +182,10 @@ func TestOwnerWaitCap(t *testing.T) {
 	t.Run("CH-109_at_max_parked_prs_waiting_holders_no_task_starts_and_one_question_names_them", func(t *testing.T) {
 		h := coreHarness(t)
 		h.withOwner()
-		h.seedHolder(laneScoped("a1", "core", "internal/core/**"), model.TaskNeedsOwner)
-		h.seedHolder(laneScoped("a2", "web", "web/**"), model.TaskGating)
+		h.seedHolder(laneScoped("a1", laneCore, "internal/core/**"), model.TaskNeedsOwner)
+		h.seedHolder(laneScoped("a2", laneWeb, webPaths), model.TaskGating)
 		h.waitsForGo("a2")
-		h.addTask(laneScoped("b1", "core", "docs/**"))
+		h.addTask(laneScoped("b1", laneCore, "docs/**"))
 		h.start()
 		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
 		h.quiet()
@@ -213,7 +216,7 @@ func TestOwnerWaitGoInTakenLane(t *testing.T) {
 		p := &cfg.Projects[0]
 		p.MaxParallel, p.MaxActivePRs, p.MaxParkedPRs, p.Serial = 2, 2, 2, true
 		p.SerialParallel = config.SerialParallelLanes
-		p.Lanes = []config.Lane{{Name: "web", Paths: []string{"web/**"}}, {Name: "core"}}
+		p.Lanes = []config.Lane{{Name: laneWeb, Paths: []string{webPaths}}, {Name: laneCore}}
 		r := prRig(t, cfg)
 		r.withOwner()
 		r.f.files = []string{guardedMakefile}
@@ -222,7 +225,7 @@ func TestOwnerWaitGoInTakenLane(t *testing.T) {
 		r.start()
 		r.readyPR()
 		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
-		r.addTask(laneScoped("a2", "core", "docs/**"))
+		r.addTask(laneScoped("a2", laneCore, "docs/**"))
 		r.mustStart("a2")
 		if _, err := r.owner().Answer(r.t.Context(), "a1", "1", owner.Ref{}); err != nil {
 			t.Fatal(err)

@@ -11,6 +11,8 @@ const (
 	fileCore   = "internal/core/core.go"
 	fileShared = "quality/baseline.json"
 	laneCore   = "core"
+	// pathInternal is the allowed_paths entry that covers fileCore.
+	pathInternal = "internal/"
 )
 
 // see SCENARIOS CH-106: each kind of holder whose next step is the owner's, and the ones that are not.
@@ -80,7 +82,7 @@ func TestAdmitBesideOwnerWaits(t *testing.T) {
 	disjoint := Limits{Active: 1, Parked: 2, Serial: true, Disjoint: true, Slots: 2, Overlap: exceptShared}
 	waiting := func(id TaskID, files ...string) OpenPR {
 		return OpenPR{Task: id, PR: 7, Class: ClassActive, Lane: laneCore, AwaitsOwner: true, Files: files,
-			FilesRead: true, Paths: []string{"internal/"}}
+			FilesRead: true, Paths: []string{pathInternal}}
 	}
 	running := OpenPR{Task: "r", Class: ClassActive, Lane: laneCore, Paths: []string{"web/"}}
 	task := func(paths ...string) Task { return Task{ID: "b", Shape: ShapePR, Lane: laneCore, AllowedPaths: paths} }
@@ -107,14 +109,14 @@ func TestAdmitBesideOwnerWaits(t *testing.T) {
 			prs: []OpenPR{waiting("a", fileShared)}, lim: lanes, admit: true},
 		{name: "CH-108_without_a_readable_diff_the_allowed_paths_reserve",
 			task: task("internal/core/"), prs: []OpenPR{{Task: "a", PR: 7, Class: ClassParked, Unpark: UnparkOwner,
-				Lane: laneCore, AwaitsOwner: true, Paths: []string{"internal/"}}}, lim: lanes, wait: "a",
-			reserved: "internal/"},
+				Lane: laneCore, AwaitsOwner: true, Paths: []string{pathInternal}}}, lim: lanes, wait: "a",
+			reserved: pathInternal},
 		{name: "CH-108_a_holder_without_a_diff_or_allowed_paths_reserves_nothing", task: task("internal/core/"),
 			prs: []OpenPR{{Task: "a", Class: ClassParked, Unpark: UnparkOwner, Lane: laneCore, AwaitsOwner: true}},
 			lim: lanes, admit: true},
 		{name: "CH-107_optimistic_a_paused_holder_frees_its_place", task: task("docs/"),
 			prs: []OpenPR{{Task: "a", Class: ClassParked, Unpark: UnparkOwner, AwaitsOwner: true,
-				Paths: []string{"internal/"}}, running}, lim: optimistic, admit: true},
+				Paths: []string{pathInternal}}, running}, lim: optimistic, admit: true},
 		{name: "CH-107_optimistic_two_running_holders_still_fill_it", task: task("docs/"),
 			prs: []OpenPR{running, {Task: "s", Class: ClassActive}}, lim: optimistic, wait: "r"},
 		{name: "CH-107_disjoint_a_waiting_holder_frees_its_place", task: task("docs/"),
@@ -165,7 +167,7 @@ func TestBlockingOwnerWaits(t *testing.T) {
 		return out
 	}
 	t.Run("CH-108_the_reservation_is_blocked_by_its_holder", func(t *testing.T) {
-		task := Task{ID: "b", Shape: ShapePR, Lane: laneCore, AllowedPaths: []string{"internal/"}}
+		task := Task{ID: "b", Shape: ShapePR, Lane: laneCore, AllowedPaths: []string{pathInternal}}
 		if got := ids(Blocking(task, []OpenPR{a, r}, lanes)); !slices.Equal(got, []TaskID{"a"}) {
 			t.Errorf("Blocking = %v, want [a]", got)
 		}
@@ -184,7 +186,7 @@ func TestOwnerWaitReasons(t *testing.T) {
 		Overlap: exceptShared}
 	a := OpenPR{Task: "a", PR: 7, Class: ClassActive, Lane: laneCore, AwaitsOwner: true, Files: []string{fileCore},
 		FilesRead: true}
-	b := Task{ID: "b", Shape: ShapePR, State: TaskQueued, Lane: laneCore, AllowedPaths: []string{"internal/"}}
+	b := Task{ID: "b", Shape: ShapePR, State: TaskQueued, Lane: laneCore, AllowedPaths: []string{pathInternal}}
 	t.Run("CH-108_the_queue_view_names_the_holder_and_the_file", func(t *testing.T) {
 		const want = "waits on a: it waits for the owner and holds " + fileCore
 		v := Evaluate(LivenessInput{Ready: []Task{b}, Open: []OpenPR{a}, Limits: lanes})
