@@ -105,10 +105,7 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	var broken error
 	flush := func() {
 		if cur != nil {
-			if renamed {
-				from, err := oldPath(cur.From)
-				cur.From, broken = from, errors.Join(broken, err)
-			}
+			broken = errors.Join(broken, cur.readFrom(renamed))
 			cur.Patch = body.String()
 			out = append(out, *cur)
 		}
@@ -164,19 +161,23 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	return out, nil
 }
 
-// oldPath unquotes the name of a rename from line, which git quotes when it holds bytes outside plain ASCII.
-func oldPath(name string) (string, error) {
-	if !strings.HasPrefix(name, `"`) {
-		if name == "" {
-			return "", fmt.Errorf("%w: diff has %q without %q", ErrUnreadable, renameToPre, renameOfPre)
-		}
-		return name, nil
+// readFrom unquotes the old path of a renamed file, which git quotes when it holds bytes outside plain ASCII.
+func (p *FilePatch) readFrom(renamed bool) error {
+	if !renamed {
+		return nil
 	}
-	plain, err := strconv.Unquote(name)
+	if p.From == "" {
+		return fmt.Errorf("%w: diff has %q without %q", ErrUnreadable, renameToPre, renameOfPre)
+	}
+	if !strings.HasPrefix(p.From, `"`) {
+		return nil
+	}
+	plain, err := strconv.Unquote(p.From)
 	if err != nil {
-		return "", fmt.Errorf("%w: quoted %q path %s: %w", ErrUnreadable, renameOfPre, name, err)
+		return fmt.Errorf("%w: quoted %q path %s: %w", ErrUnreadable, renameOfPre, p.From, err)
 	}
-	return plain, nil
+	p.From = plain
+	return nil
 }
 
 func head(s string) string { return s[:min(len(s), 80)] }
