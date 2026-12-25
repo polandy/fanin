@@ -237,9 +237,59 @@ The prompt keeps what fanind read itself apart from what the worker says:
   `nolint`, `eslint`, `@ts-`, `prettier-`, `shellcheck`, `noqa`, `type:`, `!`, `fanin`, `exempt`, `istanbul`, `v8`,
   `c8` or `biome`. Test files count as before. fanind reads diffs only when the order is `broken` after the helper
   packages, commit by commit up to the first source file with a real change; a diff it cannot read is an error and
-  posts nothing. An unreadable or empty history is
+  posts nothing. **Test-First trailer** (OC-74, OC-75): a `broken` order becomes `exempt` (the fact passes) only when
+  fanind proves the line `Test-First: none (pure move)` in column 0 of the message of a first-parent non-merge commit
+  of the PR (`git log --reverse --first-parent --no-merges origin/<base>..<head>`, read only for a broken order). The
+  proof is part of `review.TestFirst`, so `fanin_verify`'s check before the push (VF-63) passes the same exempt order. An
+  indented line is no trailer, and the PR body does not count. `pure move` is the only reason, in lower case; when
+  several commits carry a trailer, the oldest `pure move` one is proved. Any other reason (`config only` too) stays
+  `broken` with `reason "<text>" is not accepted; use pure move, or commit the failing test first`, and a line not of
+  the form `none (<reason>)` with `the trailer "Test-First: ..." is not accepted`. The proof reads only git: the merge
+  base (`git merge-base`), the diff of the head against it (`git diff --find-renames --unified=0`) and the touched
+  `.go` files at both revisions (`git cat-file`); a failed read is an error and posts nothing. It is one closed list,
+  checked in full before it answers proved; anything else, and anything the parser cannot decide, is refused:
+  - Every changed source file is a `.go` file and no test: a test file that changes in any way, a renamed one too,
+    fails with `test file <file> changes`, any other source file with `<file> changes, and a pure move changes Go
+    files only` (`package.json`, `.github/actions/*/action.yml`, a migration). Files that are no source (docs) do
+    not count. A file git quotes fails (`a file with a path git quotes changes`), and so does a mode or binary
+    change.
+  - All changed `.go` files lie in one directory (`the move spans more than one directory: ...`) and declare the same
+    package at both revisions (`<file> declares package t, not x`). A rename goes to the same directory (`<old> is
+    renamed to <new>, another directory`) and keeps the build of its name: the `_GOOS`/`_GOARCH` suffix and the
+    `_`, `.` and `testdata` rules of `go/build` (`... which changes its build`); a rename to `_test.go` is a test.
+  - Every touched `.go` file, at the merge base and at the head, parses, an added one without changed lines and an
+    empty one included (`<file> does not parse`; `go/parser`, positions read physically with
+    `PositionFor(pos, false)`), and holds no directive (`//go:`, `//line`, `/*line`, `//export`, `+build`: `<file>
+    holds the directive "..."`), no cgo preamble (`<file> imports "C", whose preamble is code`) and no `func init`
+    (`<file> holds func init`). A renamed file holds no package var and no blank or dot import.
+  - Each changed line is a blank line between declarations, an import line, the package clause of a file that only
+    one side has, or a line of a whole func, method, type or const declaration with its doc comment. A changed
+    package clause of a kept file (`package main` to `package t`), a changed package var (added, removed, moved or
+    changed), a changed comment outside those declarations, a blank or dot import that is added, removed or moved,
+    and a line two units share each fail and name the file.
+  - A declaration that is changed at all is changed whole, blank lines included (`<file> changes part of "<first
+    line>"`), and the removed declarations equal the added ones byte for byte, per build suffix (`<file> removes
+    "<first line>", which is not added byte for byte in a file of the same build`, or `adds ...`). An identifier
+    rename, a changed signature, one extra line or a changed raw string fails.
+  - An import moves only with its code: a kept file that removes an import and adds another fails (`<file> replaces
+    the import "crypto/rand" by "example.com/m/weak"`); the declarations a package gains come out of one file (`<dir>
+    moves declarations out of more than one file: ...`); and every file that gains a declaration or an import holds
+    at the head only imports, alias and path, that this source file imported at the merge base (`<file> imports
+    "os", which no file its code moves from imports`).
+  - An import changes only when a declaration moves (`<file> changes imports while no declaration moves`), and never
+    when its name is a Go built-in (`<file> changes the import "m/error", whose name error is a Go built-in`; the name
+    is the alias, or the path's last element, also without a `/vN`, `.vN` or `go-` part).
+  - A file that receives a declaration holds every import, alias and path, that the declaration may use in its source:
+    each import whose name is the base of a selector the source file does not resolve (`<file> lacks the import
+    "m/rand" that "func A() int { return rand.N() }" uses`).
+
+  The prompt then says `exempt` is a fact and the order is not to be reported; the reason names the commit and the
+  merge base. A trailer fanind cannot prove stays `broken` with `the trailer of <sha> says pure move, but <what
+  failed>`. A docs-only PR needs no trailer: it is `not applicable`. `scripts/check-test-first.sh` accepts the same
+  line, in column 0, without proving it, names a refused reason (or says a line is not of the form `Test-First: none
+  (<reason>)`) and still checks the order; the push guard (GD-13) does not read the trailer. An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
-  `model.FactTestFirst`, pass unless `broken`), and `Reviewer.Facts` recomputes it on the PR's current head without a
+  `model.FactTestFirst`, pass unless `broken`, so also for `exempt`), and `Reviewer.Facts` recomputes it on the PR's current head without a
   run (OC-63). The push guard checks the same order at a worker's push and refuses a broken one ([guard](guard.md),
   GD-13).
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
