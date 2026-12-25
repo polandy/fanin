@@ -195,7 +195,7 @@ type gateHost interface {
 func newGateControl(d *Deps, host gateHost) GateControl {
 	return GateControl{d: d, host: host, headReads: map[model.TaskID]int{}, expected: map[model.TaskID]expectedHead{}, filesReads: map[model.TaskID]int{},
 		reviewed: map[model.TaskID]string{}, reviewFails: map[model.TaskID]reviewFails{},
-		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}, until: map[model.TaskID]time.Time{}},
+		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}, until: map[model.TaskID]time.Time{}, again: map[model.TaskID]bool{}},
 		reviewDrain: map[model.TaskID]string{}, ciReading: map[string]bool{},
 		ciUnread: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, covers: map[model.TaskID]goCover{}}
 }

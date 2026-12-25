@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 )
@@ -171,6 +172,32 @@ func TestFreshReviewRateHold(t *testing.T) {
 		r.advance(resetIn + gate.RateLimitMargin)
 		r.until(r.runIn(next, model.RunWorking))
 		if got := rv.reviewed(); len(got) != 2 {
+			t.Errorf("reviews after the hold = %v, want the fresh review before the worker", got)
+		}
+	})
+}
+
+// see SCENARIOS GH-108
+func TestFreshReviewFailsInHold(t *testing.T) {
+	t.Run("GH-108_a_fresh_review_that_fails_on_a_rate_limit_keeps_the_task_held_until_it_ran_again", func(t *testing.T) {
+		r, rv := freshRig(t, 3, nil)
+		rv.errs = []error{nil, fmt.Errorf("review: %w", limited(0))}
+		r.start()
+		run := r.startPR("a1", "")
+		r.pauseOnReview(run)
+		r.resumeTask("a1")
+		r.until(r.hasEvent("a1", model.EventForgeHoldStarted))
+		r.noBackground()
+		next := RunID("a1", 2)
+		if _, err := r.st.Run(t.Context(), next); err == nil {
+			t.Fatalf("run %s exists during the hold, want the task held for its fresh review", next)
+		}
+		if got := rv.reviewed(); len(got) != 2 {
+			t.Fatalf("reviews during the hold = %v, want the first and the failed fresh one", got)
+		}
+		r.advance(forge.RateLimitDefaultWait + gate.RateLimitMargin)
+		r.until(r.runIn(next, model.RunWorking))
+		if got := rv.reviewed(); len(got) != 3 {
 			t.Errorf("reviews after the hold = %v, want the fresh review before the worker", got)
 		}
 	})

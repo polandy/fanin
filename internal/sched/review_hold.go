@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -51,6 +52,20 @@ func (s *Scheduler) holdFresh(ctx context.Context, p config.Project, run model.R
 		return freshBegin{}, nil
 	}
 	delete(s.fresh.until, run.TaskID)
+	delete(s.fresh.again, run.TaskID)
 	s.fresh.hold[run.TaskID] = true
 	return freshBegin{held: true}, nil
+}
+
+// holdAbsorbed keeps a queued task whose fresh review failed in the forge hold from a worker until the hold ends and
+// the review has run again.
+func (s *GateControl) holdAbsorbed(ctx context.Context, p config.Project, id model.TaskID) error {
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", id, err)
+	}
+	if task.State == model.TaskQueued {
+		s.fresh.hold[id], s.fresh.until[id], s.fresh.again[id] = true, s.host.rateHoldEnd(p), true
+	}
+	return nil
 }

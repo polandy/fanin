@@ -328,7 +328,7 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   the hold is active, counts no attempt, posts no result and arms nothing but that `gate_retry` (GH-108); a failure
   after the hold ended counts as below. A usage limit of the model is handled first (GH-68). A rate limit on a queued
   task's fresh review (OC-64) starts the hold too. A queued task whose fresh review waits for the hold stays held:
-  no worker starts until the hold ends and the review has run.
+  no worker starts until the hold ends and the review has run, also when that review ran and failed in the hold.
 - Before the run starts, a `gate_retry` due after 60 s is armed, so a run cut short by a restart starts again.
 - A posted verdict arms a `gate_retry` due at once: the gate reads the PR again and sees the new status.
 - A failed run posts nothing, logs `sched: fanin review failed, the next gate tick runs it again` with the error and

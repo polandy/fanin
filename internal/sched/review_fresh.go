@@ -33,6 +33,8 @@ type freshState struct {
 	hold map[model.TaskID]bool
 	// until is when the forge hold that keeps a held task's review from starting lifts.
 	until map[model.TaskID]time.Time
+	// again marks a task whose fresh review the forge hold absorbed: its failure is no verdict, the review runs again.
+	again map[model.TaskID]bool
 }
 
 // FactChecker recomputes the facts a review states for the current head of PR pr (SCENARIOS OC-63); it returns that
@@ -266,7 +268,7 @@ func (s *Scheduler) beginFresh(ctx context.Context, p config.Project, task model
 	case hr.asked && hr.requested.RunID != run.ID:
 		return freshBegin{}, nil
 	case hr.asked && (!hr.ok || hr.requested.Seq > hr.result.Seq):
-		if failedSince(evs, hr.requested.Seq) {
+		if failedSince(evs, hr.requested.Seq) && !s.fresh.again[task.ID] {
 			delete(s.fresh.hold, task.ID)
 			return freshBegin{}, nil
 		}

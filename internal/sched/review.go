@@ -221,6 +221,9 @@ func (s *GateControl) reviewFailed(ctx context.Context, p config.Project, run mo
 			return err
 		}
 		log.InfoContext(ctx, ReviewRateHeld, "pr", pr, "head", head)
+		if err := s.holdAbsorbed(ctx, p, run.TaskID); err != nil {
+			return err
+		}
 		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, time.Time{}, reviewResult{})
 	}
 	typ, msg := model.EventReviewFailed, ReviewFailed
