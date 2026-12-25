@@ -18,7 +18,7 @@ type budgetPass struct {
 	started bool
 	// owed are the tasks whose budget could not be armed; the next timer pass arms them.
 	owed map[model.TaskID]bool
-	// heldAt is when a verify, a slot hold or a failed-log read last kept a task's budget still; the budget counts anew from it.
+	// heldAt is when a verify, a slot hold or a log read last kept a task's budget still; it counts anew from then.
 	heldAt map[model.TaskID]time.Time
 }
 

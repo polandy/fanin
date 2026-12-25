@@ -198,6 +198,14 @@ func (s *Scheduler) logRead(id model.TaskID, pr int) error {
 	return nil
 }
 
+// overtaken reads the gate again when a newer verdict renewed the record the late answer on CI red res needs.
+func (s *Scheduler) overtaken(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) (bool, error) {
+	if res.Cause != gate.CauseCI || s.logRead(run.TaskID, pr) == nil {
+		return false, nil
+	}
+	return true, s.gateAgain(ctx, p, run, pr)
+}
+
 // readRedLog starts the record of the new final verdict res and reads the failed log of a CI red, off the loop.
 func (s *Scheduler) readRedLog(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) {
 	s.logs.renew(run.TaskID, pr)

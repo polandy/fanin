@@ -569,6 +569,8 @@ posted to the loop. The digest is kept per task in `ciLogs` until the next final
   read (`withCIDigest`), and a resumed task stays queued until the read is back (`continuation`).
 - A red an earlier run already got on that head (GH-32) also needs the base: `readGateLogs` reads the base checks and,
   when the base is red on the same checks, its failed log, so `repeatRed` and `setCIHold` read nothing.
+- A gate read may end while a triage or a main check of the red before it still runs. When its verdict renewed the
+  record and no digest is there yet, the late answer is dropped and the gate is read again (`overtaken`).
 - The main check of the failing tests (`MainTests.TestsOnMain`) takes all tests of the digest in one call, and its
   answer is kept with the digest.
 

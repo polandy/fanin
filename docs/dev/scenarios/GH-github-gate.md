@@ -710,7 +710,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   nudge and the handover use that digest, and a failed read is not tried again within the verdict. The base log a
   repeated red (GH-32) or the main check of the failing tests (GH-58) needs is read once per verdict too. A log that
   cannot be read still gives the digest that says so (GH-9, GH-76). While the loop waits for the read, the state budget
-  of that task stands still and the task has a driver (WD-28, WD-30). The loop guard (WD-26) fails a test that reads a
+  of that task stands still and the task has a driver (WD-28, WD-30). A triage or a main check that ends after a newer
+  verdict took over the log judges nothing: the gate is read again. The loop guard (WD-26) fails a test that reads a
   failed log on the loop.
 - Source: owner task fanin-1607 (honeycomb-689, 2026-12-23: 246 s in one step). Test: `internal/sched/ci_log_test.go`,
   `internal/sched/loopguard_test.go`. Mark: NEW.

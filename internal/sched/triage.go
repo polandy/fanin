@@ -195,6 +195,9 @@ func (s *Scheduler) triaged(ctx context.Context, p config.Project, run model.Run
 			"run_state", cur.State, "task_state", task.State)
 		return nil
 	}
+	if again, err := s.overtaken(ctx, p, cur, pr, res); again || err != nil {
+		return err
+	}
 	class, diag := triageClass(tr, terr)
 	switch class {
 	case triage.ClassBrief, triage.ClassEnvironment:
