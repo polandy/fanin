@@ -89,6 +89,7 @@ func claudeOCRig(t *testing.T, oc *fakeOC, merge string) (*mergeRig, *fakeReview
 }
 
 func TestCommitted(t *testing.T) {
+	parallel(t)
 	t.Run("OC-1_a_committed_opencode_branch_is_pushed_reviewed_and_gated_as_its_PR", func(t *testing.T) {
 		oc := &fakeOC{}
 		r := ocRig(t, oc)
@@ -248,6 +249,7 @@ func TestCommitted(t *testing.T) {
 
 // see SCENARIOS OC-11
 func TestCommittedClaudeReview(t *testing.T) {
+	parallel(t)
 	t.Run("OC-11_review_kind_claude_delivers_and_the_Claude_review_gates_the_opencode_PR", func(t *testing.T) {
 		oc := &fakeOC{}
 		r, rv := claudeOCRig(t, oc, config.OCMergeAuto)
@@ -311,6 +313,7 @@ func TestCommittedClaudeReview(t *testing.T) {
 }
 
 func TestOpencodeSpec(t *testing.T) {
+	parallel(t)
 	t.Run("SP-9_an_opencode_spec_names_its_kind_and_base", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

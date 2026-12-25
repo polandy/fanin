@@ -96,6 +96,7 @@ func judged(t *testing.T, cfg config.Config, kind model.LearnKind, leaks, clean 
 }
 
 func TestCheckEvaluation(t *testing.T) {
+	parallel(t)
 	t.Run("QL-43_not_due_before_one_window", func(t *testing.T) {
 		h := newHarness(t, checkConfig(3))
 		h.start()

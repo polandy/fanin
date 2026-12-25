@@ -257,6 +257,7 @@ func budgetCases() []struct {
 
 // see SCENARIOS WD-28
 func TestStateBudget(t *testing.T) {
+	parallel(t)
 	for _, c := range budgetCases() {
 		t.Run("WD-28_"+c.name+"_exactly_one_alarm_at_the_budget_none_later", func(t *testing.T) {
 			r := newBudgetRig(t)
@@ -431,6 +432,7 @@ func TestStateBudget(t *testing.T) {
 
 // see SCENARIOS WD-28: the loop records the queue wait behind a live predecessor and arms no budget for it.
 func TestStateBudgetLoop(t *testing.T) {
+	parallel(t)
 	t.Run("WD-28_the_loop_asks_nothing_about_a_task_queued_behind_a_live_predecessor", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.State = testStateBudgets
@@ -469,6 +471,7 @@ func (c *closeFault) CloseBudget(ctx context.Context, id model.TaskID) error {
 
 // see SCENARIOS WD-28
 func TestStateBudgetFaults(t *testing.T) {
+	parallel(t)
 	setup := func(t *testing.T) (*budgetRig, *closeFault) {
 		r := newBudgetRig(t)
 		f := &closeFault{Questions: r.h.questions}
@@ -516,6 +519,7 @@ func TestStateBudgetFaults(t *testing.T) {
 
 // see SCENARIOS WD-28
 func TestStateBudgetWithoutOwner(t *testing.T) {
+	parallel(t)
 	t.Run("WD-28_without_an_owner_channel_the_alarm_is_a_note", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.questions = nil
@@ -649,6 +653,7 @@ func gatingBudgetRig(t *testing.T) *budgetRig {
 
 // see SCENARIOS WD-28
 func TestStateBudgetGatePending(t *testing.T) {
+	parallel(t)
 	t.Run("WD-28_a_gate_waiting_on_pending_checks_between_two_reads_raises_no_gate_read_question", func(t *testing.T) {
 		r := gatingBudgetRig(t)
 		// The gate turn disarmed its timer and reads again; the last read left a pending wait until +30m.
@@ -679,6 +684,7 @@ func TestStateBudgetGatePending(t *testing.T) {
 
 // see SCENARIOS WD-28: work after a refused stop is not time in reported; the budget counts from the move into it.
 func TestStateBudgetReportedCountsFromTheMove(t *testing.T) {
+	parallel(t)
 	t.Run("WD-28_refused_stop_then_report_does_not_exceed", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask(budgetTask))

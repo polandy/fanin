@@ -17,6 +17,7 @@ const (
 )
 
 func TestMergeMissingScope(t *testing.T) {
+	parallel(t)
 	t.Run("MG-27_a_merge_refused_for_a_missing_scope_recommends_merging_it_yourself_then_mark_done", func(t *testing.T) {
 		r := conflictRig(t, 1)
 		r.m.err = fmt.Errorf("%w: refusing to allow an OAuth App to create or update workflow without `workflow` scope",
@@ -44,6 +45,7 @@ func TestMergeMissingScope(t *testing.T) {
 }
 
 func TestGateStartMissingScope(t *testing.T) {
+	parallel(t)
 	scopeNotes := func(r *mergeRig) []string {
 		var out []string
 		for _, n := range r.nt.sent() {

@@ -71,6 +71,7 @@ func (r *mergeRig) loggedN(line string, n int) func() bool {
 }
 
 func TestCIHoldRecheck(t *testing.T) {
+	parallel(t)
 	t.Run("MG-8_red_then_green_on_the_timer_lifts_the_hold_and_cancels_the_queued_fix_task", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
@@ -318,6 +319,7 @@ func TestBaseVerdict(t *testing.T) {
 
 // Each read of the open tasks a ci hold's lift makes is failed here, so no run's coverage of it hangs on timing.
 func TestCIFixedNudgeUnreadableTasks(t *testing.T) {
+	parallel(t)
 	const openTasksQuery = "FROM tasks WHERE state NOT IN"
 	for _, tc := range []struct {
 		name string

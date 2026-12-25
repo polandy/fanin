@@ -33,6 +33,7 @@ func (h *harness) interventions(n int, kind string) {
 // TestLearnInterventions: a recurring owner workaround kind is one more cause source of the learn trigger
 // (SCENARIOS LR-10).
 func TestLearnInterventions(t *testing.T) {
+	parallel(t)
 	cause := model.RedCause(model.InterventionHoldAdd)
 	t.Run("LR-10_a_kind_at_the_threshold_queues_one_learn_task_and_a_second_pass_adds_none", func(t *testing.T) {
 		h := newHarness(t, learnConfig(testConfig()))

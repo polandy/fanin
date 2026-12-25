@@ -41,6 +41,7 @@ func (l *livePR) set(title string) {
 
 // see SCENARIOS OC-30
 func TestDescriptionBlocker(t *testing.T) {
+	parallel(t)
 	desc := openBlocker("D1", model.BlockerDescription)
 	t.Run("OC-30_the_nudge_asks_for_the_description_fix", func(t *testing.T) {
 		r, rv := blockerRig(t, []model.Blocker{desc})
@@ -98,6 +99,7 @@ func descRestartRound(t *testing.T, title string, round []model.Blocker) (*merge
 
 // see SCENARIOS OC-30
 func TestDescriptionBlockerRestart(t *testing.T) {
+	parallel(t)
 	t.Run("OC-30_a_changed_description_reviews_again_after_a_restart", func(t *testing.T) {
 		r, rv, run := descRestartRig(t, titleAfter)
 		r.report(run, donePR)
@@ -115,6 +117,7 @@ func TestDescriptionBlockerRestart(t *testing.T) {
 
 // see SCENARIOS OC-30
 func TestDescriptionRestartKeepsHint(t *testing.T) {
+	parallel(t)
 	t.Run("OC-30_the_description_hint_survives_a_restart", func(t *testing.T) {
 		r, _, run := descRestartRig(t, titleBefore)
 		r.report(run, donePR)
@@ -139,6 +142,7 @@ func TestDescriptionRestartKeepsHint(t *testing.T) {
 
 // see SCENARIOS OC-30
 func TestDescriptionSeenCleared(t *testing.T) {
+	parallel(t)
 	t.Run("OC-30_a_ready_review_clears_the_stored_description", func(t *testing.T) {
 		r, rv := blockerRig(t, []model.Blocker{openBlocker("D1", model.BlockerDescription)}, nil)
 		rv.desc = review.Fingerprint(forge.PR{Title: titleBefore})
@@ -187,6 +191,7 @@ func TestDescriptionChangedUnreadable(t *testing.T) {
 
 // see SCENARIOS OC-30
 func TestDescriptionEditAfterNotReady(t *testing.T) {
+	parallel(t)
 	mixed := []model.Blocker{openBlocker("M1", model.BlockerMustFix)}
 	for name, rounds := range map[string][][]model.Blocker{
 		"a_mixed_blocker": {mixed, mixed},

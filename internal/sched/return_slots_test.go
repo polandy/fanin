@@ -30,6 +30,7 @@ func returnSlotsRig(t *testing.T, returns int) (*mergeRig, model.Run) {
 
 // see SCENARIOS CH-54
 func TestReturnSlots(t *testing.T) {
+	parallel(t)
 	t.Run("CH-54_a_gate_return_uses_a_return_slot_and_new_work_does_not", func(t *testing.T) {
 		r, first := returnSlotsRig(t, 1)
 		r.addTask(ownerTask("a3"))

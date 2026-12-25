@@ -63,6 +63,7 @@ func (h *harness) freshRecorded() int {
 
 // see SCENARIOS SP-41
 func TestSpawnMissingBranch(t *testing.T) {
+	parallel(t)
 	t.Run("SP-41_without_a_pr_the_task_starts_on_a_fresh_branch_and_records_the_missing_one", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -148,6 +149,7 @@ func TestSpawnMissingBranch(t *testing.T) {
 
 // see SCENARIOS SP-41
 func TestSpawnUnansweredBranch(t *testing.T) {
+	parallel(t)
 	t.Run("SP-41_a_network_error_while_asking_origin_retries_on_the_same_branch", func(t *testing.T) {
 		h := newHarness(t, netConfig())
 		h.wt.errs = []error{lsRemoteFailed("ssh: Could not resolve hostname github.com: Temporary failure in name resolution")}

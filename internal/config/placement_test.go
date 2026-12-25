@@ -36,9 +36,9 @@ func TestLD1PlacementLoadKey(t *testing.T) {
 	})
 }
 
-// see SCENARIOS LD-9: enforce holds nothing until the hold is built, and says so.
-func TestLD9EnforceWarnsThatItOnlyObserves(t *testing.T) {
-	for load, want := range map[PlacementLoad]bool{PlacementObserve: false, PlacementEnforce: true} {
+// see SCENARIOS LD-2: enforce holds starts, so no mode of placement.load warns.
+func TestLD2NoPlacementModeWarns(t *testing.T) {
+	for load, want := range map[PlacementLoad]bool{PlacementObserve: false, PlacementEnforce: false} {
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + "placement: {load: " + string(load) + "}\n"}))
 		if got := strings.Contains(strings.Join(cfg.Warnings(), "\n"), "placement.load: enforce"); got != want {
 			t.Errorf("%s: warned = %v, want %v: %q", load, got, want, cfg.Warnings())

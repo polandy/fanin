@@ -25,6 +25,7 @@ func (h *harness) verifyPassed(run model.Run) {
 }
 
 func TestSilentStopDuringVerify(t *testing.T) {
+	parallel(t)
 	t.Run("AW-56_a_stop_while_verify_runs_is_not_judged", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.drainSw = drain.New()

@@ -23,7 +23,7 @@ func replaceRig(t *testing.T, cfg config.Config, owned []string, edit func(*mode
 		r.reopen()
 	}
 	r.withOwner()
-	r.bw = &fakeBranchWork{rt: r.rt, changed: append(slices.Clone(plainFiles), "CHANGELOG.md", ".github/workflows/ci.yml")}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, changed: append(slices.Clone(plainFiles), "CHANGELOG.md", ".github/workflows/ci.yml")}
 	r.branches = r.bw
 	r.start()
 	b := ownerTask("b1")
@@ -95,6 +95,7 @@ func (r *mergeRig) checkReplaced(files []string) model.Task {
 
 // see SCENARIOS SC-14
 func TestScopeReplace(t *testing.T) {
+	parallel(t)
 	t.Run("SC-14_a_scope_question_on_files_another_open_task_holds_queues_a_replacement_and_cancels_the_original", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.askScope(run, plainFiles)
@@ -124,6 +125,7 @@ func TestScopeReplace(t *testing.T) {
 
 // see SCENARIOS SC-15
 func TestScopeReplaceRefused(t *testing.T) {
+	parallel(t)
 	cases := []struct {
 		name  string
 		owned []string
@@ -203,6 +205,7 @@ func TestScopeReplaceableRuns(t *testing.T) {
 
 // see SCENARIOS SC-16
 func TestScopeReplaceFault(t *testing.T) {
+	parallel(t)
 	t.Run("SC-16_a_store_failure_leaves_no_replacement_no_cancel_and_no_answer", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.sql(`CREATE TRIGGER fault_cancel BEFORE UPDATE OF state ON tasks WHEN NEW.state = 'canceled' ` +

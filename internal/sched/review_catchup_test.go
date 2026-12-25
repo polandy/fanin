@@ -42,6 +42,7 @@ func (h *scriptHygiene) Tidy(context.Context, config.Project, model.Task, forge.
 
 // see SCENARIOS OC-21
 func TestFaninReviewCatchUp(t *testing.T) {
+	parallel(t)
 	// The first Tidy call is the one before the gate; the second is the catch-up before the review.
 	t.Run("OC-21_a_head_behind_the_base_is_merged_first_and_only_the_merged_head_is_reviewed", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headPushed))
