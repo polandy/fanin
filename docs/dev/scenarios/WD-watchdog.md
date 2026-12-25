@@ -32,19 +32,21 @@ These scenarios cover how a hung loop is detected and killed.
 **WD-5**
 - Given: a run that is still working `worker_max_wall` (90 min) after its start.
 - Then: it is handed over to a fresh run with `wall time spent: …`, or its task pauses after `max_runs_per_task`
-  runs. A dialog, a held lock, own background work or an unknown status still spares it.
+  runs. A dialog, a held lock, own background work or an unknown status still spares it. A run whose task waits for
+  the owner only ends (WD-40).
 - Source: none; the bash watchdog has no wall limit. Mark: CHANGES (C-BUDGET).
 
 **WD-6**
 - Given: a run that reported `done_pr #n` and was nudged back to working (a fix or review nudge) times out.
-- Then: the PR is gated again as if the run had just reported it; the task neither fails nor pauses.
+- Then: the PR is gated again as if the run had just reported it; the task neither fails nor pauses. A task that
+  waits for the owner is WD-40.
 - Source: incident 2026-11-29. Test: `internal/sched/wall_test.go`. Mark: CHANGES.
 
 **WD-7**
 - Given: a run without a result times out (`worker_timeout`).
 - Then: while the task has used fewer than `max_runs_per_task` runs, the run is handed over to a fresh one with
   `worker timeout: no heartbeat or result for <d>`. Only the last run's timeout fails the task, and then the
-  owner gets the stuck question (OA-13).
+  owner gets the stuck question (OA-13). A task that waits for the owner is WD-40.
 - Source: incident 2026-11-29. Test: `internal/sched/wall_test.go`. Mark: CHANGES (C-BUDGET).
 
 **WD-8**
@@ -60,8 +62,9 @@ These scenarios cover how a hung loop is detected and killed.
   run, or an open question names no open task. It also fails with `timer <kind> fired without progress` when a
   fired timer leaves no event other than `reconciled`, no task state change, no lease start and no question. The
   exceptions are explicit: a stall or worker-timeout timer that only re-arms logs `stall spared` or
-  `worker timeout spared`; a timer of an ended run or lifted hold only disarms; an await timer; a ci hold timer
-  that starts a base read; a gate timer while a read or the task's own merge is in flight. The loop arms its wake
+  `worker timeout spared`; a timer whose handler failed again logs, for that very timer,
+  `sched: timer failed, tried again later` (WD-41); a timer of an ended run or lifted hold only disarms; an await timer;
+  a ci hold timer that starts a base read; a gate timer while a read or the task's own merge is in flight. The loop arms its wake
   at the absolute due time, so a pass, retry or hold falls due even when the clock moves while the loop arms it.
   The harness's `until` fails with the test's name and the loop's state at its latest wait after a bounded number
   of steps, or at once when the loop parks on a wake armed after work that was already due. Its `settle` never
@@ -456,3 +459,31 @@ These scenarios cover how a hung loop is detected and killed.
   nothing. An unreadable event log ends no run.
 - Source: owner task fanin-1715 (a finished run was refused `fanin_push` for over half an hour and ended with `wall
   time spent`). Test: `internal/sched/wall_test.go` (`TestWallDrainCredit`, `TestVerifyHoldEvents`). Mark: NEW.
+
+**WD-40**
+- Given: a task in `needs_owner` with an open owner question, whose live run reaches `worker_timeout` or
+  `worker_max_wall` and is not spared (WD-2).
+- Then: the run ends `timed_out`, on its last run and with runs left alike; the task stays `needs_owner`, its timers
+  are disarmed and no fresh run starts before the answer. The question stays answerable: a question of the ended
+  worker (`fanin_ask`, scope, permission, dialog) is asked again as a `stuck` question with the same text and its
+  options named in it, `redirect` recommended, whose text starts a fresh run; any other question stays as it is.
+- And: the owner gets a note for the new question, whose text carries the answer command with its ID. An answer to it
+  without a question ID and without text (`fanin answer <task> 1`) is refused with 409 `stale`, naming the new
+  question and its options, and records nothing: the number may have been read from the old question, and here `1`
+  cancels. A replaced scope question names its paths in the `fanin task scope <task> --add ...` command to run before
+  the redirect, and no longer lists `Widen allowed_paths`.
+- Source: owner task fanin-1731 (a timeout tried `needs_owner` to `paused`, and its project stood still for 37
+  minutes). Test: `internal/sched/timer_failed_test.go` (`TestTimeoutWhileOwnerAsked`),
+  `internal/sched/timeout_asked_test.go`, `internal/owner/answer_multi_test.go` (`TestWD40...`). Mark: NEW.
+
+**WD-41**
+- Given: a due timer of a task whose handler fails for another reason than the store.
+- Then: the project is not held: the due timers of its other tasks fire and its queued tasks start in the same step.
+  The task gets one `timer_failed` event that names the timer (attrs `timer`, `timer_id`) and the error. The timer is
+  tried again after 30 s, then after twice the last wait each time, at most 30 min; repeated failures add no event, and
+  a restart keeps the wait and the one event. `fanin why` names the timer, the error and the next try beside
+  whatever holds the task. Once the handler succeeds, or the timer is disarmed, the failure is over; the next one
+  starts anew. A store that cannot be read or written, also while the failure is recorded, holds the project for 30 s
+  as before (FP-12), and so does a failing timer without a task.
+- Source: owner task fanin-1731. Test: `internal/sched/timer_failed_test.go` (`TestTimerFailure`),
+  `internal/api/why_route_test.go`, `internal/store/errors_test.go`. Mark: NEW.

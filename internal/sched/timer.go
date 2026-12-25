@@ -32,7 +32,7 @@ const TimeoutDetail = model.DetailTimeout
 // TimerFiredLog is logged at debug level for each due timer the loop handles; the harness checks that it made progress.
 const TimerFiredLog = "sched: timer fired"
 
-// fireTimers handles every due timer of a scheduled project.
+// fireTimers handles every due timer of a scheduled project; a failed one is put off, or holds its project (WD-41).
 func (s *Timers) fireTimers(ctx context.Context) error {
 	unpaid := s.host.payBudgets(ctx)
 	if unpaid != nil && !brokenChain(unpaid) {
@@ -52,8 +52,10 @@ func (s *Timers) fireTimers(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return err
 			}
-			s.host.holdProject(ctx, p.Name, s.logFor(p.Name, t.TaskID, ""),
-				fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err))
+			if err = s.putOff(ctx, t, err); err != nil {
+				s.host.holdProject(ctx, p.Name, s.logFor(p.Name, t.TaskID, ""),
+					fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err))
+			}
 		}
 	}
 	return unpaid

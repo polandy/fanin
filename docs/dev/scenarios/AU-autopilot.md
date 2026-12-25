@@ -21,6 +21,27 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
 - A routine row whose question recommends another option than the row's is refused.
 - Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
 
+**AU-7**
+- The counts of the per-task limits come from the task's events: a new owner service and scheduler over the same store
+  refuse the same way. An unreadable event read is an error: nothing is answered and the question is unchanged.
+- Source: —. Test: `internal/owner/limits_test.go`, `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
+
+**AU-8**
+- `answers_per_task` answers of a task, or a class's constant of answers of that class (`worker` per cause): the next
+  stop is refused, the question stays open and names the limit, `auto_refused` has `limit=answers_per_task` or
+  `limit=class`, and one high-priority note goes out.
+- Source: —. Test: `internal/owner/limits_test.go`. Mark: CHANGES (new).
+
+**AU-9**
+- `resumes_per_task` resumes of a task: a further `resume` is refused the same way with `limit=resumes_per_task` and
+  no run starts; a retry gate is not held by this limit.
+- Source: —. Test: `internal/owner/limits_test.go`. Mark: CHANGES (new).
+
+**AU-10**
+- The newest self-help that started a run had the stop's cause: a `resume` is refused with `limit=same_cause`; a stop
+  of another cause is answered.
+- Source: —. Test: `internal/owner/limits_test.go`. Mark: CHANGES (new).
+
 **AU-23**
 - A project's policy and limits are, key by key, its own row, else the global row, else the built-in value
   (`autopilot`, 4, 2, 10, 30); `GET /settings` gives them per project with `own`. `SetAutonomy` stores the named keys
