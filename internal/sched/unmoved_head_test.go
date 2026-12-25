@@ -149,6 +149,7 @@ func TestUnmovedHeadIsAnswered(t *testing.T) {
 		log := &heldFailLog{hold: newStepHold()}
 		r, run := redOnce(t, asksOwner, func(r *mergeRig) { r.failLog = log })
 		r.quiet()
+		r.onLoop(func(context.Context) { r.s.logs.keep(nil) }) // as after a restart, so the answer reads the log
 		log.armed.Store(true)
 		r.report(run, donePR)
 		r.await(log.hold.entered)
