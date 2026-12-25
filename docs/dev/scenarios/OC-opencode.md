@@ -618,10 +618,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-76**
 - Given: a PR that changes, adds, deletes, renames or replaces by a symlink an instruction or setting file: `CLAUDE.md`,
-  `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.mcp.json`, `opencode.json`, `opencode.jsonc` or `.opencode/`, in any
+  `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, `opencode.json`, `opencode.jsonc` or `.opencode/`, in any
   directory. The base branch may have moved on.
 - Then: when the reviewer starts, each is as at the merge base: an added one is absent, a deleted one is back, and no
-  symlink of the PR is followed. Every other file and `HEAD` are the PR head's; the PR's branch does not move.
+  symlink of the PR is followed. Every other file and `HEAD` are the PR head's, except a symlink or file
+  the PR put in place of a directory with a base instruction file; the PR's branch does not move.
 - Source: owner task of 2026-12-25 (a PR changed the instructions of its own review). Test:
   `internal/review/instructions_integration_test.go`. Mark: CHANGES (new).
 

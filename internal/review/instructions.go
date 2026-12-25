@@ -26,8 +26,8 @@ const (
 )
 
 // instructionNames are the files and directories that give an agent instructions or settings, in any directory.
-var instructionNames = []string{"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude", ".mcp.json", "opencode.json",
-	"opencode.jsonc", ".opencode"}
+var instructionNames = []string{"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude", ".agents", ".mcp.json",
+	"opencode.json", "opencode.jsonc", ".opencode"}
 
 // gitFunc runs git with extra environment in one checkout and returns its stdout.
 type gitFunc func(ctx context.Context, env []string, args ...string) (string, error)

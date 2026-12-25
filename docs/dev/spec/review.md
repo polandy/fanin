@@ -75,13 +75,15 @@ A PR must not change the instructions and settings of the review that judges it.
 instruction file the PR changes is put back to its state at `git merge-base origin/<base> <head>`
 (`internal/review/instructions.go`). First, incremental and delta reviews and both runtimes take this path.
 
-- **Names** (`instructionNames`): `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude`, `.mcp.json`, `opencode.json`,
-  `opencode.jsonc` and `.opencode`. A path counts when any of its parts has one of these names, so nested ones count too.
+- **Names** (`instructionNames`): `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude`, `.agents` (opencode loads skills from
+  it), `.mcp.json`, `opencode.json`, `opencode.jsonc` and `.opencode`. A path counts when any of its parts has one of
+  these names, so nested ones count too.
 - **Which files:** `git diff-tree -r --no-renames <merge base> <head>`. A file the PR added is removed, a changed or
   deleted one gets the base's version; a rename is a deletion and an addition. Without such a file nothing is done.
 - **How:** git builds two trees in an index of its own (`fanin-instructions-index` in the git directory): the head's
   without the changed instruction files, and that one with the base's. `git read-tree -m -u` moves the files over the
-  first to the second. git replaces a symlink and never writes through one, also when a parent directory is one. The
+  first to the second. git replaces a symlink and never writes through one. Where the PR put a symlink or a file in
+  place of a directory that holds a base instruction file, the directory with that file takes its place. The
   base's files are written without attributes, so the PR's `.gitattributes` does not convert them.
 - **What stays:** `HEAD` is the PR head, so `git show`, `git log` and `git diff <a>..<b>` see the PR. The index holds the
   placed files, so they are no local changes. The PR's branch is never touched. fanind's own evidence, such as the
@@ -95,6 +97,8 @@ instruction file the PR changes is put back to its state at `git merge-base orig
   and the clone goes back to the head before anything is posted. While the files are placed, the clone checks
   want the index to be exactly the placed tree and no file to differ from it, so an edit by the reviewer still is
   `review.ErrCloneState`. A clone that a cut-off review left in that state is taken over by the next review of the head.
+  One cut off in the middle of the placement or the restore is in neither state: the next review stops with
+  `review.ErrCloneState` until `git -C <clone> reset --hard` puts the clone back.
 - **Limit:** a file that an instruction file only points to is read from the head unless its own name is in the list: an
   `@import`, a script a hook runs, the target of a symlink. So is an unchanged instruction file that the PR's
   `.gitattributes` converts. The change is part of the diff the review judges.
