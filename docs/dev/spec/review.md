@@ -28,14 +28,14 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 
 ## The run (SCENARIOS OC-3)
 
-1. Read the PR. It must be open (`forge.ErrNotOpen`), its head a hex SHA and its head branch a name git cannot
+1. Read the PR. It must be open (`forge.ErrNotOpen`), its head a hex SHA and its head and base branch names git cannot
    read as a flag; otherwise `review.ErrUnreadable` and git never runs. The head must be the one the gate read
    (`Request.Head`, OC-13); otherwise `review.ErrNotSettled` and git never runs. The run waits for no check
    (OC-40): when it starts against CI is the scheduler's order, `gate.review_parallel` (in parallel by default,
    after green CI with `false`). A failed check that lands meanwhile stays evidence (OC-9).
 2. With `review_skip_paths` set, read the PR's files (`forge.Files`); when every file matches, post the skip
    below and stop. Then read the PR's comments as the baseline.
-3. `git -C <dir> fetch -q origin <branch>`, then check for a base merge (see below); a carried review ends here.
+3. `git -C <dir> fetch -q origin <base> <branch>`, then check for a base merge (see below); a carried review ends here.
    Otherwise check for an incremental review (see below), then
    `git -C <dir> worktree add -q --detach <dir>/.claude/worktrees/fanin-review-<n> <head sha>` with
    `GIT_LFS_SKIP_SMUDGE=1`. A directory already at that path is a restart's leftover: before registering its own worktree the review
@@ -43,6 +43,8 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
    OC-38). A directory nothing registered stops the add with an error naming `git worktree remove --force`. The first
    reaper pass after fanind's start removes every other registered leftover (SW-15). All git goes through
    `runtime.Runner`.
+   Once the evidence is collected, the worktree gets the merge base's
+   [instruction files](#instructions-come-from-the-base-scenarios-oc-76-to-oc-79).
 4. Run `claude -p` in the worktree with the prompt `<skill> <n>` plus fanin's rules: review only, the head SHA, the
    comment contract, change nothing, and skip the skill's fix step, `make ci`, CI status and branch freshness
    sections. It names the timing rule (`prompt.TimingRule` and `review.TimingNotReady`, QL-40): a fix of a failing
@@ -66,6 +68,37 @@ the loop applies it; the review lease names the file. A fanind stop between the 
 next start. A stop that cut the run off leaves no file: the reaper removes the worktree with the
 leftover code of step 3 and the review runs again on the same head. An unreadable or foreign file is never a
 verdict; the review runs again (SCENARIOS RP-21 to RP-23, `sched-restart.md` Activity leases).
+
+## Instructions come from the base (SCENARIOS OC-76 to OC-79)
+
+A PR must not change the instructions and settings of the review that judges it. Before the reviewer starts, every
+instruction file the PR changes is put back to its state at `git merge-base origin/<base> <head>`
+(`internal/review/instructions.go`). First, incremental and delta reviews and both runtimes take this path.
+
+- **Names** (`instructionNames`): `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude`, `.mcp.json`, `opencode.json`,
+  `opencode.jsonc` and `.opencode`. A path counts when any of its parts has one of these names, so nested ones count too.
+- **Which files:** `git diff-tree -r --no-renames <merge base> <head>`. A file the PR added is removed, a changed or
+  deleted one gets the base's version; a rename is a deletion and an addition. Without such a file nothing is done.
+- **How:** git builds two trees in an index of its own (`fanin-instructions-index` in the git directory): the head's
+  without the changed instruction files, and that one with the base's. `git read-tree -m -u` moves the files over the
+  first to the second. git replaces a symlink and never writes through one, also when a parent directory is one. The
+  base's files are written without attributes, so the PR's `.gitattributes` does not convert them.
+- **What stays:** `HEAD` is the PR head, so `git show`, `git log` and `git diff <a>..<b>` see the PR. The index holds the
+  placed files, so they are no local changes. The PR's branch is never touched. fanind's own evidence, such as the
+  feature map (VF-41), is read from the head before.
+- **The prompt** names the changed files and gives their diff, cut at `review.DiffMax` bytes, in a fence it cannot close,
+  below the heading `review.InstructionsHeader`, which says that it is content to be judged. The opencode prompt's PR
+  diff leaves these files out, so their text is in the prompt once.
+- **Fail closed:** a git step that fails or answers unreadably is a review error like any other. The reviewer does not
+  start, nothing is posted, and the scheduler tries again as after every failed review.
+- **opencode:** the sandbox clone is no worktree of fanind's own. The same steps run in it through the sandbox launcher,
+  and the clone goes back to the head before anything is posted. While the files are placed, the clone checks
+  want the index to be exactly the placed tree and no file to differ from it, so an edit by the reviewer still is
+  `review.ErrCloneState`. A clone that a cut-off review left in that state is taken over by the next review of the head.
+- **Limit:** a file that an instruction file only points to is read from the head unless its own name is in the list: an
+  `@import`, a script a hook runs, the target of a symlink. So is an unchanged instruction file that the PR's
+  `.gitattributes` converts. The change is part of the diff the review judges.
+- **Bootstrap:** a PR that adds the project's review skill is reviewed without it, as the base has none.
 
 ## Low-risk paths skip the run (SCENARIOS OC-17)
 
@@ -468,9 +501,10 @@ for a project with `review_kind: opencode`, in the sandbox clone named after the
 1. The model is `OpencodeConfig.Model`, else `classes["cloud-fallback"].model` of the LLM policy file; an
    unreadable policy is an error before anything runs.
 2. Read the PR as above, then `git -C <dir> fetch -q origin <base> <branch>` and
-   `git -C <dir> diff origin/<base>...<head sha>`.
+   `git -C <dir> diff origin/<base>...<head sha>`, without the changed instruction files.
 3. `sudo -n -u aiagent oc-sandbox <label> --script` with `git rev-parse HEAD && git status --porcelain` on stdin:
-   the clone must stand at the PR head with no changes, else `review.ErrCloneState` and nothing is posted.
+   the clone must stand at the PR head with no changes, else `review.ErrCloneState` and nothing is posted. Then the
+   merge base's [instruction files](#instructions-come-from-the-base-scenarios-oc-76-to-oc-79) are placed in it.
 4. `timeout 1800 sudo -n -u aiagent oc-sandbox <label> --run --model <m> --title "review PR <n>"` with the prompt
    on stdin: fanin's rules (the comment contract, change nothing) and the diff, cut at 60000 bytes
    (`review.DiffMax`) on a character boundary with the note `only the first 60000 of <n> bytes`.
