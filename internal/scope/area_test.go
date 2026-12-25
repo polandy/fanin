@@ -72,7 +72,7 @@ func TestPostForAdvisoryFloor(t *testing.T) {
 		}
 		return v, f.posted[0].Description
 	}
-	for _, file := range []string{".github/workflows/ci.yml", "Makefile", ".golangci.yml", "scripts/check-x.sh", "scripts/ci-x.sh",
+	for _, file := range []string{".github/workflows/ci.yml", "Makefile", ".golangci.yaml", "scripts/check-x.sh", "scripts/ci-x.sh",
 		"scripts/verify-x.sh", ".claude/settings.json", "secrets/x.yaml", "web/.env.prod"} {
 		t.Run("SC-65_"+file+"_stays_held", func(t *testing.T) {
 			v, desc := post(t, &patchForge{fakeForge: fakeForge{files: []string{readme, file}}}, facts)
