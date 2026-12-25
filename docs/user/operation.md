@@ -1193,6 +1193,11 @@ It is read only and has no deploy button. It shows:
   (draining with none of those in flight). Before a restart by hand, still check `fanin deploy ready`.
 - **Merged, not deployed**: each merged task that no deploy has built, with its merge commit and live runs.
 
+A merge that waits for the deploy can wait on `merge`, `post_merge`, `activity`, `spawn`, `build`, `retry` or
+`interval` (the `deploy_waiting` event's `reason`). `interval` means `self_deploy.min_interval` holds it: the event
+says when the last deploy was and when the next may start, and the merges that arrive meanwhile deploy together.
+`fanin status` shows the same as `deploy: waiting (interval): ...`.
+
 The main head and its CI are read again at most every 30 seconds. Without `self_deploy` in `fanin.yaml` the view
 only says that self-deploy is off.
 
