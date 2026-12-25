@@ -109,6 +109,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - fanin reviews each head once, and only when the review can change the outcome: after the PR hygiene of PH-1 to
   PH-4 and once every check of the head is green. A red or pending head starts no review; a head fanin already
   reviewed is never reviewed again, even while its status does not show yet.
+- A gate read that began before the review of its head ended cannot see the posted status: its "no review" answer
+  is dropped, the gate reads again and nobody is nudged.
 - The worker prompts ask for no review of the worker's own (SP-7), so a head never gets two.
 - Source: the journal (a worker review and fanin's review of the same head; reviews of heads that changed
   anyway). Test: `internal/sched/review_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
