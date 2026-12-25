@@ -288,15 +288,14 @@ func TestWhyRouteWaits(t *testing.T) {
 		whyTask(t, e, "w1", model.TaskQueued)
 		for _, c := range []struct {
 			kind model.WaitKind
-			code WhyCode
 			text string
 		}{
-			{model.WaitHostFull, WhyHostFull, "waits: host A is full (6 of 6 workers)."},
-			{model.WaitHost, WhyTimer, "waits: its worktree is on host A, which is unreachable. A started task never moves."},
+			{model.WaitHostFull, "waits: host A is full (6 of 6 workers)."},
+			{model.WaitHost, "waits: its worktree is on host A, which is unreachable. A started task never moves."},
 		} {
 			wait.Kind, wait.Text = c.kind, c.text
-			if got := why(t, e, "w1"); got.ReasonCode != string(c.code) || got.Sentence != "task w1 "+c.text {
-				t.Errorf("why = %+v, want %s: task w1 %s", got, c.code, c.text)
+			if got := why(t, e, "w1"); got.ReasonCode != string(WhyTimer) || got.Sentence != "task w1 "+c.text {
+				t.Errorf("why = %+v, want %s: task w1 %s", got, WhyTimer, c.text)
 			}
 		}
 	})

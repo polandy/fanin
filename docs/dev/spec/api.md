@@ -292,8 +292,8 @@ reads, so its detail is the same as before; a damaged archive is a 500 `internal
 `wire.Task.waiting` (omitted when nothing holds the task back) is `{kind, short, text, root?}` for a queued task.
 `kind` is `predecessor`, `owner_question`, `project_paused`, `active_pr`, `parked_ceiling`, `hold`, `fix_lane`, `duplicate` (CH-39) or
 `slots_busy`, checked in that order; also `model_quota`, `host` (no host takes the task and one is not `up`, RH-31) and `host_full` (no host takes it for
-other reasons, LD-17); the last two come from the scheduler's published queue. The set of why codes may grow (`x-extensible-enum` in the contract): a client shows the sentence for a
-code it does not know. `short` is the line of a row, `text` the full sentence, `root` the task a chain
+other reasons, LD-17); the last two come from the scheduler's published queue. `fanin why` answers
+both with the code `timer`: a new code would break the closed set of the contract. `short` is the line of a row, `text` the full sentence, `root` the task a chain
 member finally waits for (its `text` names the root's own reason). `wire.ProjectInfo.why_nothing` is one line when the
 project has ready tasks, none of them startable and no worker; it is empty otherwise. Both are derived in
 `model.WaitingOf` and `model.WhyNothingStarts` from the same rules the scheduler applies (`Admit`, `Evaluate`, the

@@ -85,19 +85,19 @@ func (e DeployMainCi) Valid() bool {
 
 // Defines values for FixLaneBlockedReason.
 const (
-	NoSlot          FixLaneBlockedReason = "no_slot"
-	StopHold        FixLaneBlockedReason = "stop_hold"
-	StoreUnreadable FixLaneBlockedReason = "store_unreadable"
+	FixLaneBlockedReasonNoSlot          FixLaneBlockedReason = "no_slot"
+	FixLaneBlockedReasonStopHold        FixLaneBlockedReason = "stop_hold"
+	FixLaneBlockedReasonStoreUnreadable FixLaneBlockedReason = "store_unreadable"
 )
 
 // Valid indicates whether the value is a known member of the FixLaneBlockedReason enum.
 func (e FixLaneBlockedReason) Valid() bool {
 	switch e {
-	case NoSlot:
+	case FixLaneBlockedReasonNoSlot:
 		return true
-	case StopHold:
+	case FixLaneBlockedReasonStopHold:
 		return true
-	case StoreUnreadable:
+	case FixLaneBlockedReasonStoreUnreadable:
 		return true
 	default:
 		return false
@@ -281,6 +281,60 @@ func (e GateTurnState) Valid() bool {
 	case GateTurnStateNone:
 		return true
 	case GateTurnStateQueued:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WhyReasonCode.
+const (
+	WhyReasonCodeAfterTasks    WhyReasonCode = "after_tasks"
+	WhyReasonCodeGate          WhyReasonCode = "gate"
+	WhyReasonCodeHold          WhyReasonCode = "hold"
+	WhyReasonCodeLease         WhyReasonCode = "lease"
+	WhyReasonCodeNoDriver      WhyReasonCode = "no_driver"
+	WhyReasonCodeNoSlot        WhyReasonCode = "no_slot"
+	WhyReasonCodeOwnerAction   WhyReasonCode = "owner_action"
+	WhyReasonCodeOwnerQuestion WhyReasonCode = "owner_question"
+	WhyReasonCodePrLimit       WhyReasonCode = "pr_limit"
+	WhyReasonCodeProjectPaused WhyReasonCode = "project_paused"
+	WhyReasonCodeReady         WhyReasonCode = "ready"
+	WhyReasonCodeTerminal      WhyReasonCode = "terminal"
+	WhyReasonCodeTimer         WhyReasonCode = "timer"
+	WhyReasonCodeWorkerRunning WhyReasonCode = "worker_running"
+)
+
+// Valid indicates whether the value is a known member of the WhyReasonCode enum.
+func (e WhyReasonCode) Valid() bool {
+	switch e {
+	case WhyReasonCodeAfterTasks:
+		return true
+	case WhyReasonCodeGate:
+		return true
+	case WhyReasonCodeHold:
+		return true
+	case WhyReasonCodeLease:
+		return true
+	case WhyReasonCodeNoDriver:
+		return true
+	case WhyReasonCodeNoSlot:
+		return true
+	case WhyReasonCodeOwnerAction:
+		return true
+	case WhyReasonCodeOwnerQuestion:
+		return true
+	case WhyReasonCodePrLimit:
+		return true
+	case WhyReasonCodeProjectPaused:
+		return true
+	case WhyReasonCodeReady:
+		return true
+	case WhyReasonCodeTerminal:
+		return true
+	case WhyReasonCodeTimer:
+		return true
+	case WhyReasonCodeWorkerRunning:
 		return true
 	default:
 		return false
@@ -2899,15 +2953,16 @@ type Why struct {
 	Gate *Gate `json:"gate,omitempty"`
 
 	// NextLook NextLook is when the armed gate timer of a gating task is due; absent when none is armed.
-	NextLook *time.Time `json:"next_look,omitempty"`
-
-	// ReasonCode The set may grow: show the sentence for a code you do not know.
-	ReasonCode string `json:"reason_code"`
-	Sentence   string `json:"sentence"`
+	NextLook   *time.Time    `json:"next_look,omitempty"`
+	ReasonCode WhyReasonCode `json:"reason_code"`
+	Sentence   string        `json:"sentence"`
 
 	// Since Since is when the reason began.
 	Since time.Time `json:"since"`
 }
+
+// WhyReasonCode defines model for Why.ReasonCode.
+type WhyReasonCode string
 
 // Worker Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.
 type Worker struct {
@@ -4600,7 +4655,7 @@ type ClientInterface interface {
 
 	// GetTasksIdWhy Name in one sentence what holds a task
 	//
-	// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, host_full, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+	// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
 	//
 	// Corresponds with GET /api/v1/tasks/{id}/why (the `GetTasksIdWhy` operationId).
 	GetTasksIdWhy(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6998,7 +7053,7 @@ func (c *Client) GetTasksIdVerify(ctx context.Context, id string, reqEditors ...
 
 // GetTasksIdWhy Name in one sentence what holds a task
 //
-// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, host_full, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
 //
 // Corresponds with GET /api/v1/tasks/{id}/why (the `GetTasksIdWhy` operationId).
 func (c *Client) GetTasksIdWhy(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -13358,7 +13413,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetTasksIdWhyWithResponse Name in one sentence what holds a task
 	//
-	// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, host_full, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+	// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -21676,7 +21731,7 @@ func (c *ClientWithResponses) GetTasksIdVerifyWithResponse(ctx context.Context, 
 
 // GetTasksIdWhyWithResponse Name in one sentence what holds a task
 //
-// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, host_full, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
 //
 // Returns a wrapper object for the known response body format(s).
 //

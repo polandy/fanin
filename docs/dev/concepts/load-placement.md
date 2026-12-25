@@ -235,7 +235,7 @@ host_check: "go version && golangci-lint version"
 One new wait reason, `host_full`, in the words "full" and "has room", always with the measure and its limit. A host
 that is not `up` keeps today's reason (wait kind `host`).
 
-- **`fanin why`** (code `host_full`):
+- **`fanin why`** (wait kind `host_full`; its code is `timer`, since a new one breaks the API contract):
   - `task t12 waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room.`
   - `task t12 waits: host A is full (2 GiB memory left, limit 4 GiB), host B is unreachable.`
   - `task t12 waits: its worktree is on host A, which is full (load 1.4 per core, limit 1.0). A started task never moves.`

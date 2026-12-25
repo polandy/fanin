@@ -635,8 +635,8 @@ paths:
       summary: Name in one sentence what holds a task
       description: >-
         The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold,
-        project_paused, after_tasks, pr_limit, no_slot, host_full, worker_running, lease, gate, timer, ready, and
-        no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+        project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which
+        is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
       operationId: get_tasks_id_why
       x-fanin-auth: read
       parameters:
@@ -6418,9 +6418,8 @@ components:
       properties:
         reason_code:
           type: string
-          x-extensible-enum: [terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot,
-            host_full, worker_running, lease, gate, timer, ready, no_driver]
-          description: 'The set may grow: show the sentence for a code you do not know.'
+          enum: [terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot,
+            worker_running, lease, gate, timer, ready, no_driver]
         sentence:
           type: string
         since:

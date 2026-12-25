@@ -242,7 +242,8 @@ Among the allowed hosts of a new task:
 A ready task no host takes has the wait kind `host` when a host that is not `up` is among the reasons, else
 `host_full`. Both are planned waits: `fanind` asks the hosts again by itself, so a project whose ready tasks all wait
 like this raises no stalled loop. The scheduler publishes the wait with its queue; `fanin why` and the waiting line take
-it from there (`internal/sched/place_why.go`), with the codes `timer` and `host_full`:
+it from there (`internal/sched/place_why.go`). The code of `fanin why` is `timer` for both, as the contract's set of codes is
+closed ([api](api.md#waiting-reasons-scenarios-ui-r15)); the sentence and the wait kind tell them apart:
 
 - `task t12 waits: host A lacks docker, host B is unreachable.`
 - `task t12 waits: its worktree is on host A, which is unreachable. A started task never moves.`

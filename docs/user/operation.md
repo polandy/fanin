@@ -111,17 +111,16 @@ new head it still names the old and the new one. The first reason that applies w
 6. `pr_limit`: it waits behind the project's open PR #n of task Y.
 7. `no_slot`: every worker slot is busy. For a red PR whose fix round waits, the running tasks that hold the slots
    are named.
-8. `host_full`: no host of the project takes the task now, with the reason of each host: a missing label, the
-   `host_check`, no mirror.
-9. `undriven`: fanind found nothing driving the task on two reconcile passes; the sentence names the repair you
+8. `undriven`: fanind found nothing driving the task on two reconcile passes; the sentence names the repair you
     confirm with `fanin task repair <task>` (see "Undriven tasks").
-10. `worker_running`: its worker runs; `lease`: fanind runs a lease (kind, since) for it, or still runs the verify of
+9. `worker_running`: its worker runs; `lease`: fanind runs a lease (kind, since) for it, or still runs the verify of
    the reported run, after which the gate starts.
-11. `gate`: it waits for CI, review, your go or a re-gate, on PR #n at head abc1234.
-12. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
-13. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
+10. `gate`: it waits for CI, review, your go or a re-gate, on PR #n at head abc1234.
+11. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
+12. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
 
-When a host is down the code is `timer` and the sentence names the hosts in the same way
+When no host of the project takes the task now, the code is `timer` too and the sentence names the reason of each host: it
+is down, lacks a label or the mirror, or did not pass the `host_check`
 ([a project on several hosts](configuration.md#a-project-on-several-hosts)):
 
 ```
