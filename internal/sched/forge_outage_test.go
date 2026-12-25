@@ -36,12 +36,19 @@ type failingStep struct {
 	fails func() int
 }
 
+// The names of the steps under test.
+const (
+	stepReview  = "review"
+	stepVerify  = "verify"
+	stepCatchUp = "catch_up"
+)
+
 // failingSteps are the three background steps that wait out a forge outage.
 var failingSteps = []struct {
 	name string
 	rig  func(t *testing.T, errs []error) failingStep
 }{
-	{"review", func(t *testing.T, errs []error) failingStep {
+	{stepReview, func(t *testing.T, errs []error) failingStep {
 		r, rv := reviewRig(t, agentOutageConfig(), noReviewPR(headFirst))
 		rv.errs = errs
 		rv.posts = make([]forge.PR, len(errs)+1)
@@ -52,7 +59,7 @@ var failingSteps = []struct {
 				return n
 			}}
 	}},
-	{"verify", func(t *testing.T, errs []error) failingStep {
+	{stepVerify, func(t *testing.T, errs []error) failingStep {
 		r, v, rv := verifyRigWith(t, agentOutageConfig(), noVerifyPR(headFirst))
 		v.errs = errs
 		v.posts = make([]forge.PR, len(errs)+1)
@@ -64,7 +71,7 @@ var failingSteps = []struct {
 				return n
 			}}
 	}},
-	{"catch_up", func(t *testing.T, errs []error) failingStep {
+	{stepCatchUp, func(t *testing.T, errs []error) failingStep {
 		r, _ := reviewRig(t, agentOutageConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		// The first Tidy call is the one before the gate.
 		hy := &fakeHygiene{errs: append([]error{nil}, errs...)}
@@ -92,8 +99,8 @@ func (r failingStep) nextOutageWait(n int) time.Duration {
 
 // see SCENARIOS GH-109
 func TestForgeOutageGH109(t *testing.T) {
-	names := map[string]string{"review": "GH-109_three_reviews_failing_on_a_network_error_count_nothing",
-		"verify": "GH-109_the_same_for_verify", "catch_up": "GH-109_the_same_for_the_catch_up"}
+	names := map[string]string{stepReview: "GH-109_three_reviews_failing_on_a_network_error_count_nothing",
+		stepVerify: "GH-109_the_same_for_verify", stepCatchUp: "GH-109_the_same_for_the_catch_up"}
 	for _, step := range failingSteps {
 		t.Run(names[step.name], func(t *testing.T) {
 			r := step.rig(t, []error{errOutage, errOutage, errOutage})
@@ -121,7 +128,7 @@ func TestForgeOutageGH109(t *testing.T) {
 	for _, step := range failingSteps[:2] {
 		t.Run("GH-109_one_outage_then_real_failures/"+step.name, func(t *testing.T) {
 			attempts := ReviewAttempts
-			if step.name == "verify" {
+			if step.name == stepVerify {
 				attempts = VerifyAttempts
 			}
 			errs := []error{errOutage}

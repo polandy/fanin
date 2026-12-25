@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"slices"
 	"testing"
@@ -59,7 +58,7 @@ func reviewWith(t *testing.T, f *flakyComments, opts ...review.Option) (*testuti
 	rr := testutil.NewRecordingRunner(t)
 	scriptOK(rr, testutil.Reply{Stdout: okJSON})
 	s := newSetup(rr, f.fakeForge)
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := slog.New(slog.DiscardHandler)
 	r := review.New(headless.New(runtime.Timed(rr, s.clock, logger)), rr, f, s.events, s.cfg, opts...)
 	_, err := r.Review(context.Background(), request())
 	return rr, err
@@ -84,7 +83,7 @@ func TestCommentsAfterGH109(t *testing.T) {
 				scriptOK(rr, testutil.Reply{Stdout: okJSON})
 				f := commentsForge(errs...)
 				s := newSetup(rr, f.fakeForge)
-				logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+				logger := slog.New(slog.DiscardHandler)
 				r := review.New(headless.New(runtime.Timed(rr, s.clock, logger)), rr, f, s.events, s.cfg)
 				_, err := r.Review(context.Background(), request())
 				if !errors.Is(err, forge.ErrNetwork) {
@@ -145,7 +144,7 @@ func TestCommentsAfterGH109(t *testing.T) {
 		scriptOK(rr, testutil.Reply{Stdout: okJSON})
 		f := commentsForge(nil, errForgeNet, errForgeNet)
 		s := newSetup(rr, f.fakeForge)
-		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+		logger := slog.New(slog.DiscardHandler)
 		r := review.New(headless.New(runtime.Timed(rr, s.clock, logger)), rr, f, s.events, s.cfg,
 			review.WithClock(cancelClock{Clock: s.clock, cancel: cancel}))
 		_, err := r.Review(ctx, request())
