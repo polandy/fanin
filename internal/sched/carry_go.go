@@ -33,6 +33,7 @@ type goCover struct {
 
 // forgetGo drops the go of task id and what its question asked about.
 func (s *Scheduler) forgetGo(id model.TaskID) {
+	delete(s.askedHead, id)
 	delete(s.goHead, id)
 	delete(s.covers, id)
 }

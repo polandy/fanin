@@ -75,7 +75,7 @@ each open task by it (see [sched](sched-phases.md#resume-by-task-phase-rp-49-to-
 | `merge_locked` | `gating` | a merge a hold paused (`held`) |
 | `gate_ready` | `gating` | green and ready: the pre-go check runs (phase `checking`, a `pre_go` lease), or the go stands on the ready head |
 | `gate_review` | `gating` | fanin's review runs (a `review` lease) |
-| `waiting_go` | `gating` | ready head, no go yet (`merge.policy: go`) |
+| `waiting_go` | `gating` | asked head, no go yet (`merge.policy: go`) |
 | `gate_wait_ci` | `gating` | a gate read in flight (phase `reading`), a stored gate wait, or a standing go the gate re-reads for |
 | `pr_open` | `gating` | a PR whose gate holds nothing yet: the first read, or a read a stop cut off |
 | `merge_hook` | `post_merge` | the post-merge hook runs (the `merge` lease is held) |

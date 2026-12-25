@@ -169,6 +169,23 @@ func TestMergeQueueOwnerGo(t *testing.T) {
 			t.Error("bindReady without a head kept the ready head, want it dropped")
 		}
 	})
+	t.Run("MG-50_an_asked_head_gets_ready_only_with_the_go", func(t *testing.T) {
+		st := openStore(t)
+		seedTask(t, st, model.Task{ID: "a1", Project: projAlpha, Title: "x", Shape: model.ShapePR})
+		q, _ := newUnitQueue(t, Deps{Store: st})
+		q.bindReady("a1", "h0")
+		q.bindAsked("a1", "h1")
+		if q.readyHead["a1"] != "" || q.askedHead["a1"] != "h1" || !q.hasVerdictHead("a1") {
+			t.Errorf("after bindAsked: ready %q, asked %q; want only h1 asked", q.readyHead["a1"], q.askedHead["a1"])
+		}
+		if err := q.ownerGo(t.Context(), p, "a1", ""); err != nil {
+			t.Fatal(err)
+		}
+		if q.readyHead["a1"] != "h1" || q.goHead["a1"] != "h1" || q.askedHead["a1"] != "" {
+			t.Errorf("after the go: ready %q, go %q, asked %q; want h1 ready on the go", q.readyHead["a1"],
+				q.goHead["a1"], q.askedHead["a1"])
+		}
+	})
 	t.Run("MG-12_a_go_binds_the_ready_head_and_closes_the_gated_question", func(t *testing.T) {
 		st := openStore(t)
 		seedTask(t, st, model.Task{ID: "a1", Project: projAlpha, Title: "x", Shape: model.ShapePR})

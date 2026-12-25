@@ -24,9 +24,11 @@ type MergeQueue struct {
 	host mergeHost
 	// goAgain is a standing go that the next green gate merges on.
 	goAgain map[model.TaskID]bool
-	// readyHead is the head of a task's last green verdict, the head its merge binds to (SCENARIOS MG-20); goHead
-	// the head the owner's go was given for: only that head merges on the go (SCENARIOS MG-12).
+	// readyHead is the green head the merge rule or a go allowed to merge, the head its merge binds to (SCENARIOS MG-20);
+	// askedHead the head the owner is asked about, no ready head before the go (MG-50); goHead the head the owner's go was
+	// given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
+	askedHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
 	// mergeErr: the last merge attempt errored.
 	mergeErr map[model.TaskID]bool
@@ -124,7 +126,7 @@ type mergeHost interface {
 
 func newMergeQueue(d *Deps, host mergeHost) MergeQueue {
 	return MergeQueue{d: d, host: host, goAgain: map[model.TaskID]bool{}, readyHead: map[model.TaskID]string{},
-		goHead: map[model.TaskID]string{}, mergeErr: map[model.TaskID]bool{}, policyRefused: map[model.TaskID]string{},
+		askedHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, mergeErr: map[model.TaskID]bool{}, policyRefused: map[model.TaskID]string{},
 		movedRounds: map[model.TaskID]int{}, syncs: map[model.TaskID]ownSync{},
 		made: map[model.TaskID][]string{}, caughtUp: map[model.TaskID]string{}}
 }
@@ -140,8 +142,10 @@ func (s *MergeQueue) goAgains() map[model.TaskID]bool { return s.goAgain }
 // mergeErrs is the live map of the tasks whose last merge attempt errored.
 func (s *MergeQueue) mergeErrs() map[model.TaskID]bool { return s.mergeErr }
 
-// readyHeads is the live map of the head of each task's last green verdict (SCENARIOS MG-20).
-func (s *MergeQueue) readyHeads() map[model.TaskID]string { return s.readyHead }
+// hasVerdictHead reports whether a green head of task id may merge or waits for the go (SCENARIOS MG-20).
+func (s *MergeQueue) hasVerdictHead(id model.TaskID) bool {
+	return s.readyHead[id] != "" || s.askedHead[id] != ""
+}
 
 // MergeTurnLimit is how long a PR keeps the merge turn without merging while another PR waits for it (SCENARIOS MG-47).
 const MergeTurnLimit = time.Hour

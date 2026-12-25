@@ -63,9 +63,10 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)), i
   merge's end decides the task, so a MERGED read of its own PR never takes the closed-PR RED path. A merge step
   that fails logs `task_id` and `run_id`. A MERGED read of a PR whose merge fanind did not make asks the owner.
 - `Deps.Merger.Merge` squash-merges the PR bound to a head (MG-6, MG-20), never to an empty one: the go's head,
-  else the head of a green re-gate, else the ready head. Every green verdict records its head as the ready head
-  (`task_loop.ready_head`), so a merge on its own, after a go or after a restart is bound to the head the gate
-  passed. A go promotes the ready head to the go's head. An analysis task's go merges it without a re-gate when it
+  else the head of a green re-gate, else the ready head. A green head the merge rule lets merge is the ready head
+  (`task_loop.ready_head`); one the owner is asked about is only the asked head (`task_loop.asked_head`) until a go makes it
+  the ready head (`allowAsked`, MG-50). So a merge on its own, after a go or after a restart is bound to the head the gate
+  passed. A go binds to the asked head, else the ready head. An analysis task's go merges it without a re-gate when it
   did not wait (MG-1), and covers no owner finding. With no head known (no ready head, e.g. loop state of an older version)
   the merge logs it and re-gates under the lock instead; only a head that re-gate reads green merges. A NOCI
   verdict (GT-8) records the head its gate read, so its go is for that head: it re-gates, and a Gitea re-gate that finds
@@ -154,8 +155,8 @@ the PRs in line only its branch is updated with the base; the others keep their 
   `merge.auto_paths`, owner findings, scope, CI, review), keeps its place, and then merges or waits for the owner's go. This
   covers a turn that passed on, the limit, a restart, a lifted hold and a retried merge. Any changed key of the project counts,
   also one a new fanind version adds: it costs a gate read, not a CI run or a review.
-  - The ready head is set only once the merge rule let the PR merge or its go question is put. A gate timer that fires while
-    the PR waits therefore approves nothing.
+  - The ready head is set only once the merge rule (`goRule`) or a go allowed the merge; the head of an open go question is
+    the asked head. A gate timer that fires while the PR waits therefore approves nothing.
   - A go given before any verdict, during the review for example, is for the head the gate read last. It covers no owner
     finding, as no question named one, and ends when another head turns green (`dropUngivenGo`).
 - **Leaving.** The row is deleted in the transaction that moves the task out of `gating` (trigger `merge_turns_leave`): a
@@ -260,7 +261,7 @@ head, the answer is refused with `owner.ErrHeadMoved` (which also wraps `ErrNotR
 the question stays open. The scheduler binds a go that names a head to that head (`goHead`) instead of the ready
 head, and drops it, starting no merge, when the task's gated head is already another one; the re-gate under the merge
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
-`owner_go` too. `fanin go` names no head and keeps binding to the ready head (MG-12).
+`owner_go` too. `fanin go` names no head and binds to the asked head, else the ready head (MG-12).
 
 #### The question is asked on a current head (MG-43, `go_current.go`)
 

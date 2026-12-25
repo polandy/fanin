@@ -17,3 +17,6 @@ CREATE TRIGGER merge_turns_leave AFTER UPDATE OF state ON tasks WHEN NEW.state <
 BEGIN
     DELETE FROM merge_turns WHERE task_id = NEW.id;
 END;
+
+-- The green head the owner is asked about; ready_head holds only a head that may merge (SCENARIOS MG-50).
+ALTER TABLE task_loop ADD COLUMN asked_head TEXT NOT NULL DEFAULT '';

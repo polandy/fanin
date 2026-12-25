@@ -265,7 +265,7 @@ func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run mo
 	}
 	v.Summary = res.String() + "; " + note
 	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error {
-		s.host.bindReady(run.TaskID, res.Head)
+		s.host.bindAsked(run.TaskID, res.Head)
 		return s.host.ready(ctx, p, run, v)
 	})
 }
@@ -316,7 +316,7 @@ func (s *GateControl) redPR(ctx context.Context, p config.Project, run model.Run
 		}
 		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseOwner:
-		s.host.bindReady(run.TaskID, res.Head)
+		s.host.bindAsked(run.TaskID, res.Head)
 		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseClash:
 		return s.host.clashRed(ctx, p, cur, pr, res)

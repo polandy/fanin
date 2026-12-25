@@ -631,6 +631,7 @@ These scenarios cover how merges are serialised and what happens after one.
   ends. The PR goes through one normal gate turn with the present config, keeps its place, and waits for the owner's go when
   the head or the config now needs one. This holds for a turn that passed on, the turn limit, a restart and a lifted hold.
   An unknown head or config counts as changed.
+- The head of an open go question is no ready head: only the go makes it one, also after a restart.
 - A go given before any verdict merges only the head the gate had read by then. A PR whose head and config are unchanged
   merges straight away, an analysis PR on its go too.
 - Source: guard checks of PR #968. Test: `internal/sched/merge_decided_test.go`, `internal/sched/go_review_test.go`, `internal/sched/merge_queue_test.go`,

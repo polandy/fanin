@@ -320,7 +320,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	v := greenVerdict(target, step.Result)
 	v.Summary = step.Result.String() + "; " + note
 	return s.askCurrent(ctx, p, run, pr, head, func(ctx context.Context) error {
-		s.bindReady(run.TaskID, head)
+		s.bindAsked(run.TaskID, head)
 		return s.ready(ctx, p, run, v)
 	})
 }
