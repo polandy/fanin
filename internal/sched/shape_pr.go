@@ -270,26 +270,6 @@ func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run mo
 	})
 }
 
-// dropUngivenGo ends the standing go of task id when the owner gave none for head nor any since the last verdict, or
-// the merge line has it approved for another head: a merge that started on its own is no go for a PR that now needs one (SCENARIOS MG-40).
-func (s *GateControl) dropUngivenGo(ctx context.Context, id model.TaskID, head string) error {
-	if !s.host.goAgains()[id] || s.host.standingGo(id, head) {
-		return nil
-	}
-	f, err := s.d.Store.DecisionFacts(ctx, id)
-	if err != nil {
-		return fmt.Errorf("sched: read the go of %s: %w", id, err)
-	}
-	other, err := s.host.approvedOther(ctx, id, head)
-	if err != nil {
-		return err
-	}
-	if other || f.GoSeq <= f.VerdictSeq {
-		delete(s.host.goAgains(), id)
-	}
-	return nil
-}
-
 // gatedRed applies a red final gate answer res of a PR task: it records the red verdict unless a slot or drain
 // wait holds the worker round.
 func (s *GateControl) gatedRed(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
