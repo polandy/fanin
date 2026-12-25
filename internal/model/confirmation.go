@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"errors"
+	"slices"
+	"time"
+)
 
 // ConfirmAction is the owner command a confirmation holds back.
 type ConfirmAction string
@@ -25,6 +29,29 @@ const (
 // ConfirmationTTL is how long a confirmation waits for its approval (SCENARIOS OA-70).
 const ConfirmationTTL = 15 * time.Minute
 
+// ConfirmationShown is how long an expired confirmation stays shown to the owner (SCENARIOS UT-2).
+const ConfirmationShown = 24 * time.Hour
+
+// ConfirmReminderLead is how long before its expiry a confirmation is due a reminder.
+const ConfirmReminderLead = 5 * time.Minute
+
+// ErrConfirmationNotExpired is a dismissal of a confirmation that has not expired.
+var ErrConfirmationNotExpired = errors.New("model: confirmation has not expired")
+
+// ConfirmOrigin is the surface a confirmation was asked from.
+type ConfirmOrigin string
+
+// The origins of a confirmation request (SCENARIOS UT-1).
+const (
+	ConfirmOriginWeb ConfirmOrigin = "web"
+	ConfirmOriginCLI ConfirmOrigin = "cli"
+	ConfirmOriginMCP ConfirmOrigin = "mcp"
+	ConfirmOriginAPI ConfirmOrigin = "api"
+)
+
+// Valid says whether o is one of ConfirmOrigins.
+func (o ConfirmOrigin) Valid() bool { return slices.Contains(ConfirmOrigins, o) }
+
 // ConfirmationPrefix starts the id of every confirmation.
 const ConfirmationPrefix = "cf-"
 
@@ -43,10 +70,21 @@ type Confirmation struct {
 	Cascade     bool
 	// ClosedReason says why a closed confirmation closed.
 	ClosedReason string
+	// RequestedBy is who asked first; ApprovesNow that they approve in the same step.
+	RequestedBy ConfirmOrigin
+	ApprovesNow bool
+	// RemindedAt and DismissedAt are zero until the reminder went out or the owner dismissed the expired row.
+	RemindedAt  time.Time
+	DismissedAt time.Time
+	// Created says the request stored this row; only AddConfirmation sets it, it is never stored.
+	Created bool
 }
 
 // ConfirmActions lists every ConfirmAction.
 var ConfirmActions = []ConfirmAction{ConfirmGo, ConfirmCancel}
+
+// ConfirmOrigins lists every ConfirmOrigin.
+var ConfirmOrigins = []ConfirmOrigin{ConfirmOriginWeb, ConfirmOriginCLI, ConfirmOriginMCP, ConfirmOriginAPI}
 
 // ConfirmStatuses lists every ConfirmStatus.
 var ConfirmStatuses = []ConfirmStatus{ConfirmPending, ConfirmApproved, ConfirmDenied, ConfirmExpired}
