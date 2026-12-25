@@ -236,7 +236,7 @@ the block and judges nothing.
 | Field | Meaning |
 |---|---|
 | `state` | `room`, `full` or `unknown`; `unknown` is never room. A client that does not know a value shows no reading |
-| `mode` | `observe` or `enforce`; in `observe` the held tasks are those it would hold and that start anyway |
+| `mode` | the effective mode: `observe` while no start is held, which is also the case for `enforce` (see `config.EnforceObserves`); `enforce` once the hold is built. The held tasks are those it would hold |
 | `measure` | what decided the state: `workers`, `disk`, `memory`, `load`, `swap` or `reading`; absent for `room` |
 | `sentence` | the state in words with its value and limit: `Has room`, `Full: load 3.1 per core, limit 1.0`, `No reading: <reason>` |
 | `load_per_core`, `memory_available_bytes`, `memory_available_percent`, `disk_free_bytes` | `{value, limit}` as the judge sees them, with the settling charge; one the reading lacks, or any while the reading is older than 90 s, is absent |
@@ -246,7 +246,7 @@ the block and judges nothing.
 | `held_tasks`, `held_since` | the ids the host holds, an empty list for none, and when the oldest was first held |
 
 The keeper lists a task as held while the judge holds it and it is asked again within one settling time (3 min); a task
-it admits leaves the list. `project_info[].rank` is `top` for a top-ranked project and absent for a normal one.
+it admits, or asks for another host, leaves the list. A host with state `room` lists none. `project_info[].rank` is `top` for a top-ranked project and absent for a normal one.
 
 - An unreachable host keeps `capacity`, `used` and `projects`: they come from the config and the store, not from
   the host. Only `workers` is empty.

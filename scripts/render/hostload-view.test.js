@@ -92,6 +92,9 @@ test('UI-41 the queue chip names the holding host; the project shows its rank', 
   await open(browser, snapWith([host(null)], { rank: 'top' }), '#projects', O.VIEWPORTS[2], async ({ page }) => {
     assert.strictEqual(await page.locator('.chip.rank').first().innerText(), 'top');
   });
+  await open(browser, snapWith([host(null)], { rank: 'top' }), '#projects', O.VIEWPORTS[1], async ({ page }) => {
+    assert.strictEqual(await page.locator('.mproj .chip.rank').first().innerText(), 'top');
+  });
   await open(browser, snapWith([host(null)]), '#projects', O.VIEWPORTS[2], async ({ page }) => {
     assert.strictEqual(await page.locator('.chip.rank').count(), 0);
   });

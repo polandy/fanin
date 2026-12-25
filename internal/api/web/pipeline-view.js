@@ -163,7 +163,7 @@ function pipeLaneHead(lane) {
   if (vf) chips.push(vf);
   chips.push(fmChip(lane.project));
   if (info.host) chips.push(el('span', { class: 'chip' }, info.host));
-  if (rankText(info)) chips.push(el('span', { class: 'chip rank', title: 'a top-ranked project takes a host\'s free slot first' }, rankText(info)));
+  if (rankText(info)) chips.push(el('span', { class: 'chip rank', title: 'a top-ranked project' }, rankText(info)));
   if (info.worker_kind) chips.push(el('span', { class: 'chip' }, info.worker_kind));
   for (const l of snap.locks.filter((x) => x.project === lane.project)) {
     chips.push(el('span', { class: 'chip lock' + (l.stale ? ' stale' : ''), title: 'merge lock held by ' + l.holder }, 'lock ' + l.holder));

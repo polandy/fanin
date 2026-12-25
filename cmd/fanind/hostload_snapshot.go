@@ -3,11 +3,13 @@ package main
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 )
@@ -25,6 +27,9 @@ const (
 	gibBytes        = 1 << 30
 )
 
+// effectiveMode is the mode a view reads: no start is held yet, so enforce reads like observe (config.EnforceObserves).
+const effectiveMode = string(config.PlacementObserve)
+
 // Snapshot is the keeper's view of host for the snapshot; false while placement.load is off. A host the keeper has not
 // seen is unknown, never an error.
 func (k *hostLoads) Snapshot(host string) (wire.HostLoad, bool) {
@@ -35,14 +40,14 @@ func (k *hostLoads) Snapshot(host string) (wire.HostLoad, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if _, seen := k.hosts[host]; !seen {
-		return wire.HostLoad{State: string(model.HostLoadUnknown), Mode: string(cfg.Placement.Load),
+		return wire.HostLoad{State: string(model.HostLoadUnknown), Mode: effectiveMode,
 			Measure: string(model.HostMeasureReading), Sentence: sentenceNoRead + reasonNoReading, HeldTasks: []string{}}, true
 	}
 	e := k.entry(host)
 	l := k.judged(cfg, host, e)
 	v := e.explain(l.Judge(now))
 	n := l.Numbers(now)
-	out := wire.HostLoad{State: string(v.State), Mode: string(cfg.Placement.Load), Measure: string(v.Measure),
+	out := wire.HostLoad{State: string(v.State), Mode: effectiveMode, Measure: string(v.Measure),
 		Sentence: sentenceOf(v), LoadPerCore: numberOf(n.Load), MemoryAvailableBytes: numberOf(n.MemoryBytes),
 		MemoryAvailablePct: numberOf(n.MemoryPercent), DiskFreeBytes: numberOf(n.DiskBytes),
 		Workers: wire.LoadNumber{Value: n.Workers.Value, Limit: n.Workers.Limit}, Settling: n.Settling,
@@ -51,10 +56,13 @@ func (k *hostLoads) Snapshot(host string) (wire.HostLoad, bool) {
 		out.Measure = ""
 	}
 	if n.Age != nil {
-		age := n.Age.Seconds()
+		age := math.Round(n.Age.Seconds())
 		out.ReadingAgeSeconds = &age
 	}
 	for _, id := range slices.Sorted(maps.Keys(e.held)) {
+		if v.State == model.HostLoadRoom {
+			break
+		}
 		h := e.held[id]
 		if now.Sub(h.seen) > hostload.SettleTime {
 			delete(e.held, id)

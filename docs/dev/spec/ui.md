@@ -233,12 +233,12 @@ the card is as above. `hostload.js` maps it, the views only print:
   (the host is not reachable or its health `state` is not `up`). A `state` the view does not know is *No reading*.
 - The keeper's `sentence`, then Load, Memory (bytes and percent), Disk and Workers, each next to its limit; a number the
   reading lacks is not shown.
-- "Holds 4 tasks since 14:02" with each task linked to its route; in observe mode "Would hold 4 tasks since 14:02". The time
+- "Holds 4 tasks since 14:02" with each task linked to its route; with `mode` observe (every mode, until the hold is built) "Would hold 4 tasks since 14:02". The time
   is the browser's local time.
 - The age of the reading ("Reading 12 s old"), or "No reading yet".
 - The Queue view shows the chip "host A full" on a task whose id is in a host's `held_tasks`, in enforce mode only; in
-  observe mode no task is held and none has a chip. The Projects header shows "top" for a top-ranked project and nothing for
-  a normal one.
+  observe mode no task is held and none has a chip. The Projects header and the phone and tablet project card show "top" for a top-ranked project and nothing for
+  a normal one. The queue chip is "host A full" or "host A no reading" and never appears for a host with room.
 - No element scrolls sideways at 360, 390 and 1194 px.
 
 ### Gate object (`tasks[].gate`)

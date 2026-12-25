@@ -235,6 +235,11 @@ func (k *hostLoads) Watch(ctx context.Context, task model.Task, p config.Project
 	defer k.mu.Unlock()
 	e := k.entry(at.Host)
 	e.workers = workers[at.Host]
+	for h, other := range k.hosts {
+		if h != at.Host {
+			delete(other.held, task.ID)
+		}
+	}
 	answer := k.judged(cfg, at.Host, e).Admit(class, k.d.Clock.Now())
 	v := e.explain(answer.Verdict)
 	k.asked = &askedStart{task: task.ID, host: at.Host, passes: answer.Passes}

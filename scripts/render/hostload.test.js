@@ -69,6 +69,7 @@ test('UI-41 the queue chip names the host that holds the task, in enforce mode o
   assert.strictEqual(L.queueChip([host(full)], 'other'), null);
   assert.strictEqual(L.queueChip([host({ ...full, mode: 'observe' })], 't2'), null);
   assert.strictEqual(L.queueChip([host({ ...full, state: 'unknown' })], 't2'), 'host A no reading');
+  assert.strictEqual(L.queueChip([host({ ...full, state: 'room' })], 't2'), null);
 });
 
 test('UI-41 the Projects view prints top and nothing for normal', () => {

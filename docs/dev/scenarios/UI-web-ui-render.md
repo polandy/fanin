@@ -1139,7 +1139,7 @@
 
 **UI-41**
 - Extends UI-38. In enforce mode a queued task a host holds (its id is in that host's `held_tasks`) shows the chip
-  "host A full" in the Queue view; a task no host holds, and every task in observe mode, shows none. A project with
-  `rank: top` has `rank: "top"` in `project_info` and the chip "top" in its Projects header; a normal project has neither.
+  "host A full" (or "no reading" for an unknown state, never for room) in the Queue view; a task no host holds, and every task in observe mode, shows none. A project with
+  `rank: top` has `rank: "top"` in `project_info` and the chip "top" in its Projects header and its phone and tablet card; a normal project has neither.
 - Source: owner task fanin-1669. Test: `cmd/fanind/projectinfo_test.go` `TestUI41ProjectInfoRank`;
   `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).

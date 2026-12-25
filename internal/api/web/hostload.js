@@ -62,6 +62,7 @@ export function queueChip(hosts, taskId) {
   for (const h of hosts || []) {
     const l = h.load;
     if (!l || l.mode !== MODE_ENFORCE || !(l.held_tasks || []).includes(taskId)) continue;
+    if (l.state === STATE_ROOM) return null;
     return 'host ' + h.name + ' ' + (l.state === STATE_FULL ? 'full' : CHIPS.none.text.toLowerCase());
   }
   return null;

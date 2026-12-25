@@ -927,4 +927,4 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 .host-nums dt { color: var(--muted); }
 .host-nums dd { margin: 0; overflow-wrap: anywhere; }
 .host-sentence, .host-held, .host-age { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
-.chip.rank { color: var(--s-merging); }
+.chip.rank { color: var(--muted); }

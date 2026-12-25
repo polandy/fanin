@@ -9,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/sched"
 )
 
 // see SCENARIOS UI-38: a full host gives its state, sentence, numbers with limits and the tasks it would hold.
@@ -71,7 +72,7 @@ func TestUI39SnapshotWithoutAReading(t *testing.T) {
 	r := newLoadRig(t, config.PlacementEnforce)
 	for _, host := range []string{loadHost, "unlisted"} {
 		got, ok := r.k.Snapshot(host)
-		if !ok || got.State != string(model.HostLoadUnknown) || got.Mode != string(config.PlacementEnforce) || got.Measure != string(model.HostMeasureReading) {
+		if !ok || got.State != string(model.HostLoadUnknown) || got.Mode != string(config.PlacementObserve) || got.Measure != string(model.HostMeasureReading) {
 			t.Errorf("%s: Snapshot = %+v %v, want unknown by its reading", host, got, ok)
 		}
 		if got.Sentence != "No reading: the host has given no reading yet" || got.ReadingAgeSeconds != nil || got.LoadPerCore != nil {
@@ -112,5 +113,41 @@ func TestUI38SentenceByMeasure(t *testing.T) {
 				t.Errorf("sentenceOf = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// see SCENARIOS UI-38: no start is held yet, so enforce reads like observe in the snapshot.
+func TestUI38EnforceReadsLikeObserve(t *testing.T) {
+	r := newLoadRig(t, config.PlacementEnforce)
+	r.reads(busy)
+	r.start("t1", hostload.ClassOrdinary)
+	got, ok := r.k.Snapshot(loadHost)
+	if !ok || got.Mode != string(config.PlacementObserve) {
+		t.Errorf("Snapshot = %+v, %v; want the mode observe while enforce holds nothing", got, ok)
+	}
+}
+
+// see SCENARIOS UI-38: a host with room lists no held task, and a task asked for another host leaves the first one's list.
+func TestUI38RoomHostHoldsNothingAndAMovedTaskLeaves(t *testing.T) {
+	r := newLoadRig(t, config.PlacementObserve)
+	r.reads(busy)
+	if _, err := r.place("t1", hostload.ClassOrdinary); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := r.live.Current().Project(loadLocal)
+	if _, err := r.k.Watch(t.Context(), model.Task{ID: "t1", Project: loadLocal}, p, hostload.ClassOrdinary,
+		sched.Placement{Host: config.HostLocal, Candidates: []sched.Candidate{{Host: config.HostLocal}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.k.Snapshot(loadHost); len(got.HeldTasks) != 0 {
+		t.Errorf("held = %v, want none after t1 was asked for another host", got.HeldTasks)
+	}
+	if _, err := r.place("t2", hostload.ClassOrdinary); err != nil {
+		t.Fatal(err)
+	}
+	r.reads(idle, idle, idle)
+	got, _ := r.k.Snapshot(loadHost)
+	if got.State != string(model.HostLoadRoom) || len(got.HeldTasks) != 0 || got.HeldSince != nil {
+		t.Errorf("state %s, held %v since %v; want room without held tasks", got.State, got.HeldTasks, got.HeldSince)
 	}
 }

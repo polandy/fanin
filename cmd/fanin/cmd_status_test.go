@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 	"github.com/polandy/fanin/internal/version"
 )
 
@@ -473,5 +474,36 @@ func TestST12StatusLineShowsTopRank(t *testing.T) {
 	}
 	if strings.Contains(normal, "top") || strings.Contains(normal, "normal") {
 		t.Errorf("line = %q, want no rank", normal)
+	}
+}
+
+// fleetOf answers fixed hosts.
+type fleetOf []wire.Host
+
+func (f fleetOf) Hosts(context.Context) ([]wire.Host, error) { return f, nil }
+
+// see SCENARIOS ST-11: the status command prints the load line of the snapshot it reads from a daemon.
+func TestST11StatusPrintsTheLoadLineFromTheDaemon(t *testing.T) {
+	clk := clock.NewManual(statusT0)
+	st := storetest.Open(t, clk)
+	reg := api.NewRegistry()
+	api.RegisterBuiltins(reg)
+	block := wire.HostLoad{State: string(model.HostLoadFull), Mode: loadObserve, Sentence: "Full: load 3.1 per core, limit 1.0",
+		Workers: wire.LoadNumber{Value: 6, Limit: 6}, HeldTasks: []string{"t1"}}
+	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
+		Projects: fixed([]string{projAlpha}), Fleet: fleetOf{{Name: "A"}},
+		HostLoads: func(host string) (wire.HostLoad, bool) { return block, host == "A" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	code, lines, errOut := statusRun(t, srv.URL)
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	want := "host A" + fieldSpacer + "full" + fieldSpacer + "workers 6 of 6" + fieldSpacer + "would hold 1 task"
+	if !slices.Contains(lines, want) {
+		t.Errorf("status lines = %q, want one equal to %q", lines, want)
 	}
 }
