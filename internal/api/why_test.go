@@ -134,6 +134,29 @@ func TestWhyOf(t *testing.T) {
 }
 
 // TestWhyOfMapsEveryWaitKind checks each queued-task wait kind lands on a reason code (SCENARIOS BR-12).
+// TestWhyOfSharedConflictReason: series, reserve and clash reds share the reason conflict (see SCENARIOS CF-7, EA-3).
+func TestWhyOfSharedConflictReason(t *testing.T) {
+	v := &model.GateVerdict{State: model.VerdictRed, Reason: model.ReasonConflict, PR: 7, Head: whyHead, At: whyT0,
+		Summary: "RED: the PR adds a series number the task did not reserve"}
+	for _, tc := range []struct {
+		name string
+		in   WhyInput
+		word string
+	}{
+		{"CF-7_a_gating_PR_red_for_a_series_number_does_not_conflict_with_its_base",
+			WhyInput{Task: whyOfTask(model.TaskGating), Verdict: v}, "re-gate"},
+		{"CF-7_a_worker_on_a_series_number_does_not_resolve_a_base_conflict", WhyInput{Task: whyOfTask(model.TaskRunning),
+			Runs: []model.Run{{ID: "r1", TaskID: "t1", State: model.RunWorking}}, Verdict: v}, "its worker drives it"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := WhyOf(tc.in).Sentence
+			if strings.Contains(got, "conflicts with its base") || !strings.Contains(got, tc.word) {
+				t.Errorf("sentence = %q, want %q and no conflict with the base", got, tc.word)
+			}
+		})
+	}
+}
+
 func TestWhyOfMapsEveryWaitKind(t *testing.T) {
 	for _, k := range model.AllWaitKinds {
 		t.Run("BR-12_"+string(k), func(t *testing.T) {

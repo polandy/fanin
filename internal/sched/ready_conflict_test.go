@@ -9,9 +9,11 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // mergesPR is the PR of the task that merges while a1's PR waits for the go.
@@ -241,4 +243,37 @@ func TestReadyPRConflicts(t *testing.T) {
 		}
 		r.noMerge()
 	})
+}
+
+// TestGoOvertaken: of the reds that share the reason conflict only a conflict with the base ends a go (see SCENARIOS
+// CF-7, EA-3).
+func TestGoOvertaken(t *testing.T) {
+	for _, tc := range []struct {
+		cause gate.Cause
+		want  bool
+	}{
+		{gate.CauseConflict, true}, {gate.CauseSeries, false}, {gate.CauseReserve, false}, {gate.CauseClash, false},
+	} {
+		t.Run("CF-7_a_red_for_"+string(tc.cause), func(t *testing.T) {
+			r, run := waitingRig(t, nil)
+			r.onLoop(func(ctx context.Context) {
+				if err := r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+					_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1"})
+					return err
+				}); err != nil {
+					t.Error(err)
+					return
+				}
+				res := gate.Result{Verdict: gate.Red, Cause: tc.cause, Head: greenPR().HeadSHA}
+				v := model.GateVerdict{PR: prNumber, Head: greenPR().HeadSHA}
+				if err := r.s.redVerdict(ctx, r.alpha(), run, v, res); err != nil {
+					t.Error(err)
+					return
+				}
+				if got, err := r.s.goOvertaken(ctx, "a1"); err != nil || got != tc.want {
+					t.Errorf("goOvertaken = %t, %v; want %t", got, err, tc.want)
+				}
+			})
+		})
+	}
 }
