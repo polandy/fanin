@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -104,6 +105,45 @@ func TestForgeDeferEveryGoEndDropsTheOwedMerge(t *testing.T) {
 			}
 			if r.s.merging(deferredTask) {
 				t.Error("the merge is still owed")
+			}
+		})
+	}
+}
+
+// see SCENARIOS GH-107
+func TestForgeDeferOwedMergeTakesTheReloadedPolicy(t *testing.T) {
+	for name, after := range map[string]forge.PR{"same_head": greenPR(), "moved_head": movedPR()} {
+		t.Run("GH-107_a_reload_to_policy_go_during_the_wait_merges_nothing/"+name, func(t *testing.T) {
+			r := policyRig(t, config.MergePolicyAuto, nil, forge.KindGitHub, codeFile)
+			gates := &fakeGates{forge: r.f}
+			r.gates = gates
+			m := &blockingMerger{log: r.log, f: r.f, after: after, in: make(chan struct{}, 1)}
+			r.merger = m
+			r.start()
+			r.readyPR()
+			r.await(m.in)
+			r.stop()
+			gates.err = limited(resetIn)
+			r.restartWith(func(*fakeRuntime) {})
+			r.until(r.hasEvent("a1", model.EventForgeRateLimited))
+			r.noBackground()
+			r.onLoop(func(context.Context) { gates.err = nil })
+			cfg := mergeConfig()
+			cfg.Projects[0].Merge.Policy = config.MergePolicyGo
+			if err := r.reconfigure(cfg); err != nil {
+				t.Fatal(err)
+			}
+			verdicts := len(r.events("a1", model.EventGateVerdict))
+			r.advance(resetIn + gate.RateLimitMargin)
+			r.until(func() bool {
+				return len(r.events("a1", model.EventGateVerdict)) > verdicts || r.task("a1").State == model.TaskDone
+			})
+			r.noBackground()
+			if diff := cmp.Diff([]string{merged42}, r.log.all()); diff != "" {
+				t.Errorf("merges (-want +got):\n%s", diff)
+			}
+			if got := r.task("a1").State; got == model.TaskDone {
+				t.Errorf("task state = %s, want it to wait for a go", got)
 			}
 		})
 	}
