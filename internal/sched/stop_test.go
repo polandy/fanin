@@ -35,7 +35,7 @@ func TestStopRunsNoStep(t *testing.T) {
 		h.start()
 		h.startOwner("a1")
 		h.quiet()
-		go h.s.post(context.Background(), func(context.Context) { h.cancel(); clk.stopped.Store(true) })
+		h.postOff(context.Background(), func(context.Context) { h.cancel(); clk.stopped.Store(true) })
 		h.untilOff(clk.stopped.Load)
 		if err := h.endLoop(); err != nil {
 			t.Fatalf("Run after the stop = %v, want nil", err)

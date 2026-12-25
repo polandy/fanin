@@ -201,7 +201,7 @@ type harness struct {
 	waiting      chan struct{}
 	done         chan error
 	// pokeMu guards poke, the wake settle posts while nothing counted is on its way to the loop; the loop withdraws it
-	// right after it hands its next wait over, so it wakes only a parked loop.
+	// at its next wait, before it hands that wait over, so it wakes only a parked loop.
 	pokeMu sync.Mutex
 	poke   *pokeWake
 	// pokeLoop posts a no-op to the loop until expire closes; it reports whether the loop took it.
@@ -313,7 +313,7 @@ func (h *harness) start() {
 	// Not t.Context: that ends before the cleanups, wherever the loop is; stop ends it between steps.
 	ctx, cancel := context.WithCancel(context.WithoutCancel(h.t.Context()))
 	h.cancel, h.waiting, h.done = cancel, make(chan struct{}), make(chan error, 1)
-	h.cancelOnLoop = func() { go h.s.post(ctx, func(context.Context) { cancel() }) }
+	h.cancelOnLoop = func() { h.postOff(ctx, func(context.Context) { cancel() }) }
 	if anyOpencode(h.cfg.Projects) && h.ocPush == nil && h.ocReview == nil {
 		fake := &fakeOC{}
 		h.ocPush, h.ocReview = fake, fake
@@ -352,6 +352,7 @@ func (h *harness) start() {
 				h.onWait()
 			}
 			h.waits.Add(1)
+			h.withdrawPoke() // before the handoff: a wake the driver posts after taking this wait is the next one's
 			select {
 			case h.waiting <- struct{}{}:
 			case <-ctx.Done():
@@ -359,7 +360,6 @@ func (h *harness) start() {
 			if h.handed != nil {
 				h.handed(h.waits.Load())
 			}
-			h.withdrawPoke()
 		}})
 	if err != nil {
 		h.t.Fatal(err)
@@ -532,7 +532,7 @@ func (h *harness) wake() *pokeWake {
 	return p
 }
 
-// withdrawPoke ends the pending wake and records whether the loop took it; the loop calls it after each handed wait.
+// withdrawPoke ends the pending wake and records whether the loop took it; the loop calls it at each wait before the handoff.
 func (h *harness) withdrawPoke() {
 	h.pokeMu.Lock()
 	p := h.poke

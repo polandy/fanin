@@ -205,7 +205,7 @@ func TestReconfigure(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		busy, gate := make(chan struct{}), make(chan struct{})
-		go h.s.post(t.Context(), func(context.Context) { close(busy); <-gate })
+		h.postOff(t.Context(), func(context.Context) { close(busy); <-gate })
 		<-busy
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
