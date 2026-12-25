@@ -614,19 +614,23 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-74**
 - Given: a PR whose test-first order is broken and one of whose non-merge commits carries the line
   `Test-First: none (pure move)` or `Test-First: none (config only)` in its message: a function moved to another file
-  with its tests unchanged or only renamed, a file split in two, or a change of config files only.
+  with its tests unchanged or only renamed, a file split in two, a blank import moved into an import group, or a
+  change of config files only (also one with a space in its path).
 - Then: fanind proves the reason from the diff against the merge base and the order is `exempt`: the test-first fact
   passes, its reason names the trailer's reason and the commit, and the prompt says it is a fact and not to report the
-  order. `scripts/check-test-first.sh` accepts exactly these two reasons; the proof is fanind's.
+  order. When several commits carry the line, the oldest accepted one is proved. `scripts/check-test-first.sh`
+  accepts exactly these two reasons; the proof is fanind's.
 - Source: owner task fanin-1482 (the owner allowed exactly these two exceptions on 2026-12-23; the review never read
   the trailer and the script passed any reason). Test: `internal/review/orderexempt_test.go`, `scripts/test-checks.sh`.
   Mark: CHANGES (new).
 
 **OC-75**
 - Given: a PR with a broken order and a Test-First trailer fanind cannot prove: a pure move that adds, drops or changes
-  one line or renames an identifier, edits a test file or changes a file's mode; a config-only PR with a test file, a
-  `*.schema.json`, a file below a `workflows/` directory or a non-config file; the reason `pure refactor`, an empty or
-  upper-case reason; or the trailer only in the PR body.
+  one line or renames an identifier, edits a test file, changes a file's mode, renames a source or test file to
+  another kind or extension (or back), adds a blank or dot import, or imports another path under the same name; a
+  config-only PR with a test file, a `*.schema.json`, a file below a `workflows/` directory or a non-config file; the
+  reason `pure refactor`, an empty or upper-case reason, a line without `none (...)`; or the trailer only in the PR
+  body.
 - Then: the order stays `broken`; the reason says what failed and names the file (`the trailer of <sha> says pure move,
   but internal/x/y.go adds a line that was not removed`), or for any other reason `reason "<text>" is not accepted; use
   pure move or config only, or commit the failing test first`. A git read that fails (the messages, the merge base, the

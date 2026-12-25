@@ -202,14 +202,22 @@ The prompt keeps what fanind read itself apart from what the worker says:
   posts nothing. **Test-First trailer** (OC-74, OC-75): a `broken` order becomes `exempt` (the fact passes) only when
   fanind proves the reason of a `Test-First: none (<reason>)` line in the message of a first-parent non-merge commit
   of the PR (`git log --reverse --first-parent --no-merges origin/<base>..<head>`, read only for a broken order; the
-  PR body does not count). Exactly two reasons are accepted, lower case; when several commits carry the line, the
+  PR body does not count; a line not of the form `none (<reason>)`, such as `Test-First: pure move`, is refused as
+  `the trailer "Test-First: ..." is not accepted`). Exactly two reasons are accepted, lower case; when several commits carry the line, the
   oldest with an accepted reason is proved. Both are proved over the diff of the head against the merge base
   (`git merge-base`, then `git diff --find-renames --unified=0`):
-  - `pure move`: no test file changes except by a rename without content change; no source file changes its mode, is
+  - `pure move`: no test file changes except by a rename without content change; no rename of a source or test file
+    changes its kind (source, test, other, by the path rules above) or its extension (`x.go` to `x.go.txt`,
+    `x_test.go`, `testdata/x.go` or `x.go.bak`, `x_test.go` to `x_test.go.txt`, and back, fail with `<old> is renamed
+    to <new>, another kind or extension`); no source file changes its mode, is
     binary or has a path git quotes; and the multiset of removed source lines equals the multiset of added ones, each
     line trimmed of outer white space, blank lines dropped, and in a `.go` file the package clause and the import
     declarations dropped (their lines found by parsing the file at the merge base and at the head with `go/parser`; a
-    file that does not parse drops none). An identifier rename, a changed signature or one extra line fails it.
+    file that does not parse drops none). A blank or dot import is not dropped: it counts as the line
+    `import _ "<path>"` (or `.`), so it must move like code. An added import path that takes the name (its alias, or
+    the last element of its path) of a removed one, neither of them removed or added elsewhere in the PR, fails with
+    `<file> imports "math/rand" in place of "crypto/rand"`. An identifier rename, a changed signature or one extra
+    line fails it.
   - `config only`: no test file changes, and every source file is `.yml`, `.yaml`, `.toml`, `.ini` or `.json`, lies
     below no directory named `workflows` (`.github/workflows/`, `.gitea/workflows/`, ...) and is no `*.schema.json`
     (a schema default is behaviour).
