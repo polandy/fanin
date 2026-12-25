@@ -45,6 +45,38 @@ type fakeWorktrees struct {
 	adoptErr error
 	// on lists what each call touched and the host of the project it was given.
 	on []string
+	// before, when set, runs at the start of each Remove, RemoveDetached and DeleteBranch with what it is about to remove.
+	before func(ctx context.Context, what string)
+}
+
+// begin runs before for what. A caller on the loop has failed the test in offLoop; its ctx is ended, so that nothing
+// holds the loop and hangs the test too.
+func (f *fakeWorktrees) begin(ctx context.Context, what string) {
+	f.mu.Lock()
+	before := f.before
+	f.mu.Unlock()
+	if before == nil {
+		return
+	}
+	if onLoopGoroutine() {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		cancel()
+	}
+	before(ctx, what)
+}
+
+// tries counts the calls that touched what on this host.
+func (f *fakeWorktrees) tries(what string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, o := range f.on {
+		if o == what+" on "+config.HostLocal {
+			n++
+		}
+	}
+	return n
 }
 
 // at records what a call for p touched; f.mu is held.
@@ -112,8 +144,9 @@ func (f *fakeWorktrees) reap(what string) error {
 	return nil
 }
 
-func (f *fakeWorktrees) Remove(_ context.Context, p config.Project, path string) error {
+func (f *fakeWorktrees) Remove(ctx context.Context, p config.Project, path string) error {
 	offLoop("Worktrees.Remove")
+	f.begin(ctx, path)
 	f.mu.Lock()
 	f.at(p, "remove "+path)
 	f.mu.Unlock()
@@ -129,13 +162,15 @@ func (f *fakeWorktrees) Remove(_ context.Context, p config.Project, path string)
 	return f.reap(path)
 }
 
-func (f *fakeWorktrees) RemoveDetached(_ context.Context, _ config.Project, path string) error {
+func (f *fakeWorktrees) RemoveDetached(ctx context.Context, _ config.Project, path string) error {
 	offLoop("Worktrees.RemoveDetached")
+	f.begin(ctx, path)
 	return f.reap(path)
 }
 
-func (f *fakeWorktrees) DeleteBranch(_ context.Context, p config.Project, branch string) error {
+func (f *fakeWorktrees) DeleteBranch(ctx context.Context, p config.Project, branch string) error {
 	offLoop("Worktrees.DeleteBranch")
+	f.begin(ctx, branch)
 	f.mu.Lock()
 	f.at(p, "delete "+branch)
 	f.mu.Unlock()
