@@ -245,11 +245,16 @@ func (d *Deps) projectHold(p config.Project) string {
 
 // pickHost is the host a task about to be picked for is counted on until its run is written; ok is false when no
 // host takes its start now. The answer does not bind: the spawn asks again.
-func (s *Admission) pickHost(ctx context.Context, p config.Project, task model.Task) (host string, ok bool, err error) {
+// class is how that start meets the limits of the host.
+func (s *Admission) pickHost(ctx context.Context, p config.Project, task model.Task) (host string, class hostload.Class,
+	ok bool, err error) {
+	if class, err = s.placeClass(ctx, task); err != nil {
+		return "", "", false, err
+	}
 	if len(p.HostNames()) < 2 {
 		at, err := s.d.startOn(ctx, p, task)
-		return hostName(at), err == nil, err
+		return hostName(at), class, err == nil, err
 	}
 	at, err := s.place(ctx, p, task)
-	return at.Host, err == nil && at.Host != "", err
+	return at.Host, class, err == nil && at.Host != "", err
 }

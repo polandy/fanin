@@ -37,6 +37,19 @@ func (s *Admission) dispatchByOffer(ctx context.Context, todo []config.Project) 
 	return nil
 }
 
+// done reports whether the fill used up its turn.
+func (t fillTurn) done() bool { return t.limit > 0 && t.started >= t.limit }
+
+// startCounted is startPicked for fill, counting a start in the turn.
+func (s *Admission) startCounted(ctx context.Context, p config.Project, task model.Task, slot int, taken []string,
+	note string) error {
+	started, err := s.startPicked(ctx, p, task, slot, taken, note)
+	if started {
+		s.turn.started++
+	}
+	return err
+}
+
 // offer is the task a project offers for a host's slot; empty for a project without a ready task.
 type offer struct {
 	project config.Project

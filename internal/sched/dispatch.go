@@ -82,7 +82,7 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		return err
 	}
 	for !s.host.paused(p.Name) && s.gaps.scans[p.Name] == 0 {
-		if s.turn.limit > 0 && s.turn.started >= s.turn.limit {
+		if s.turn.done() {
 			return nil
 		}
 		load, err := s.load(ctx, p)
@@ -104,12 +104,8 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		if task.FixLane {
 			note = laneStartNote
 		}
-		started, err := s.startPicked(ctx, p, task, slot, load.taken, note)
-		if err != nil {
+		if err := s.startCounted(ctx, p, task, slot, load.taken, note); err != nil {
 			return err
-		}
-		if started {
-			s.turn.started++
 		}
 	}
 	return s.host.fillPausedLane(ctx, p)
@@ -241,12 +237,8 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
-	host, ok, err := s.pickHost(ctx, p, task)
+	host, class, ok, err := s.pickHost(ctx, p, task)
 	if err != nil || !ok {
-		return false, err
-	}
-	class, err := s.placeClass(ctx, task)
-	if err != nil {
 		return false, err
 	}
 	l, actx, err := s.host.takeLease(ctx, p, task.ID, model.LeasePick, "", func(ctx context.Context) error {
