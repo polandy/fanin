@@ -227,8 +227,9 @@ alone does not repeat the pick. `--fix-for <task|pr|hold>` records a suspect tes
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
 A task that neither its host, a hold nor a branch wait keeps back is then [placed](placement.md#the-seam): without a host
-in the answer the next ready task is tried in the same pass. The answer is asked again when the run is written. The load of
-the host holds no start yet: with `placement.load: observe` it is [recorded](placement.md#the-modes).
+in the answer (a needed label, the `host_check`, the health or the mirror, [allowed hosts](placement.md#the-allowed-hosts)) it
+waits as `host` or `host_full` and the next ready task is tried in the same pass. The answer is asked again when the run is
+written. The load of the host chooses among the allowed ones but holds no start yet: with `placement.load: observe` it is [recorded](placement.md#the-modes).
 
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)
 
