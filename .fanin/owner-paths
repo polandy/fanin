@@ -120,6 +120,12 @@ internal/sched/repairs.go
 internal/sched/merge_held.go
 internal/sched/phase.go
 internal/sched/restart_phase.go
+internal/sched/ready_conflict.go
+
+# the readers that forward the owner-path list and the PR diff to the gate
+internal/sched/ci.go
+internal/sched/reader_forward.go
+internal/sched/shape_pr_read.go
 
 # the kept diffs the gate reads and the stored go state
 internal/forge/github/cache.go

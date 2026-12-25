@@ -624,23 +624,25 @@ an error wrapping `ErrUnreadable`. The list file itself and every glob entry are
 and names only the files still matched, so a PR on gate code that also tightens a shared file names only the gate
 code.
 
-fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths), the whole wall of code that can give,
-carry, skip or judge a go (SCENARIOS QL-53): scope checks and widening, the gate and its verdicts, quality guards,
-owner-only actions and their authorisation (all of `internal/owner/`), merge policy, hold handling, the hooks that
-deny pushes, the config code and schema that switch any of these, the list itself with the agent instructions
-(`.fanin/`, `.claude/`, `CLAUDE.md`), CI and checks (`.github/`, `Makefile`, `scripts/`, `quality/`, `.golangci.yml`),
-path matching and the review (`internal/pathglob/`, `internal/review/`), the forge code that reads a PR's diff, files,
-head, base, checks and required contexts, the scheduler files that answer, carry, park, replay, bind or accept a go (merge turn and queue,
-the go's re-gate and review, the held merges and repairs that re-arm a standing go, the phase it sets, the replay after a restart, the learn task's go event, the analysis PR's standing go), the
-kept GitHub diffs and compare answers the gate reads (`internal/forge/github/cache.go`), and the store code that keeps
-the go state (`internal/store/loop.go`, `internal/store/loopfacts.go`, `internal/store/restartfacts.go`). The scheduler files that only route or
-count the `owner_go` event or end a go (`events.go`, `reconciler.go`, `state_budget.go`, `ready_conflict.go`) stay
-outside: a change there can lose a go, never give one, since the listed files decide what a go does. The
-present groups come first; a new group is appended at the end of the file. An entry a wider entry covers is dropped.
-`internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its
-directories, must exist and be matched by the owner-only part, every entry must match a file of the repository (`.git` and `vendor/` aside; the entries of the second guard check's
-code that is not built yet are the one exception),
-and no entry may be covered by another. `internal/owner/` is one directory entry that holds every file below it, new and
+fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths), the whole wall of code that can give, carry,
+skip or judge a go (SCENARIOS QL-53): scope checks and widening, the gate and its verdicts, quality guards, owner-only
+actions and their authorisation (all of `internal/owner/`), merge policy, hold handling, the hooks that deny pushes, the
+config code and schema that switch any of these, the list itself with the agent instructions (`.fanin/`, `.claude/`,
+`CLAUDE.md`), CI and checks (`.github/`, `Makefile`, `scripts/`, `quality/`, `.golangci.yml`), path matching and the
+review (`internal/pathglob/`, `internal/review/`), the forge code that reads a PR's diff, files, head, base, checks and
+required contexts, the kept GitHub diffs and compare answers the gate reads (`internal/forge/github/cache.go`), the
+scheduler readers that forward the owner-path list and the PR diff to the gate (`ci.go`, `reader_forward.go`,
+`shape_pr_read.go`), the scheduler files that answer, carry, park, replay, bind, re-arm or accept a go (merge turn and
+queue, the go's re-gate and review, held merges, repairs and phases of a standing go, the refusal of an overtaken go,
+the replay after a restart, the learn task's go event, the analysis PR's standing go), and the store code that keeps the
+go state (`internal/store/loop.go`, `internal/store/loopfacts.go`, `internal/store/restartfacts.go`). The scheduler
+files that only route or count the `owner_go` event (`events.go`, `reconciler.go`, `state_budget.go`) stay outside: a
+change there can lose a go, never give one, since the listed files decide what a go does. The present groups come first;
+a new group is appended at the end of the file. An entry a wider entry covers is dropped.
+`internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its directories,
+must exist and be matched by the owner-only part, every entry must match a file of the repository (`.git` and `vendor/`
+aside; the entries of the second guard check's code that is not built yet are the one exception), and no entry may be
+covered by another. `internal/owner/` is one directory entry that holds every file below it, new and
 nested ones too, and no entry names a single file of it (owner decision, 2026-12-25).
 
 A second guard check may later clear a PR on the part of the list after a `[checkable]` line; the part before it, and
