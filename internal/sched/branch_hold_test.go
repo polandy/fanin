@@ -47,6 +47,20 @@ func TestBranchesHold(t *testing.T) {
 			}
 		}
 	})
+	t.Run("MG-8_a_tick_while_the_hold_is_being_re-read_starts_no_second_read", func(t *testing.T) {
+		fixes := &fakeCIFixes{started: make(chan struct{}, 1), release: make(chan struct{})}
+		r, _ := setup(t, fixes, model.HoldScopeBranches)
+		r.clk.Advance(CIHoldRecheck)
+		<-fixes.started
+		r.advance(CIHoldRecheck)
+		r.until(func() bool { return r.timers("f1")[TimerCIHold].Equal(r.clk.Now().Add(CIHoldRecheck)) })
+		r.quiet()
+		close(fixes.release)
+		r.until(r.loggedN(CIHoldStaysLog, 1))
+		if len(fixes.started) != 0 {
+			t.Error("the second tick started another read")
+		}
+	})
 	t.Run("FX-2_an_unreadable_fix_PR_keeps_a_branches_hold", func(t *testing.T) {
 		r, _ := setup(t, &fakeCIFixes{err: errors.New("forge down")}, model.HoldScopeBranches)
 		r.advance(CIHoldRecheck)
