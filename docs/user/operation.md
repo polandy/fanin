@@ -1481,6 +1481,12 @@ counts by its old and its new path); the worker reverts the path or reports `blo
 the paths in `widen_paths`. fanind widens exact plain files itself and nudges the worker to push again; otherwise you
 get the scope question or widen with `fanin task scope --add`, which takes effect without a restart.
 
+`fanin_verify` (not the push hook or `fanin_push`) also checks the test-first order of the branch before its first
+step, in a project on a GitHub forge: while no commit of the branch is pushed, a first source change with no earlier
+test-only commit fails at step `test-first` with the reason, so the worker reorders the commits before it pushes.
+Once a commit is pushed it only logs a warning, and a change of `review_skip_paths` only is not checked. A history
+that cannot be read is an error. The push hook's own check below is unchanged.
+
 In a project on a GitHub forge the hook also checks the test-first order of the whole branch before a `git push` of
 the task branch. It denies the push when the first commit that changes source has no test-only commit before it, also
 when that commit was pushed earlier; the denial names the commit and its files. The worker puts the failing tests in a
