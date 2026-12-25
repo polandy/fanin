@@ -234,13 +234,19 @@ func (h *harness) limitNotes() int {
 	return n
 }
 
-// atTheAnswerLimit stops a task fanin already answered four times on a transient cause.
+// atTheAnswerLimit stops a task fanin already answered up to the built-in limit on a transient cause.
 func (h *harness) atTheAnswerLimit(id model.TaskID) model.OwnerQuestion {
+	h.t.Helper()
+	return h.stoppedAfterAnswers(id, owner.BuiltinAutonomy().Limits.AnswersPerTask)
+}
+
+// stoppedAfterAnswers stops a task fanin already answered n times on a transient cause.
+func (h *harness) stoppedAfterAnswers(id model.TaskID, n int) model.OwnerQuestion {
 	h.t.Helper()
 	h.addTask(ownerTask(id))
 	h.until(h.runIn(RunID(id, 1), model.RunWorking))
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		for range owner.BuiltinAutonomy().Limits.AnswersPerTask {
+		for range n {
 			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventAutoAnswered, Project: projAlpha,
 				TaskID: id}); err != nil {
 				return err
@@ -320,6 +326,25 @@ func TestAutoRefusalOfACauseIsRecordedOnceAU7(t *testing.T) {
 		})
 		if got := h.events("a1", model.EventAutoRefused); len(got) != 1 {
 			t.Errorf("auto_refused = %q, want still one", got)
+		}
+	})
+}
+
+func TestAutoAnswerStoredLimitAU8(t *testing.T) {
+	parallel(t)
+	t.Run("AU-8_the_projects_stored_limit_holds_instead_of_the_built_in_one", func(t *testing.T) {
+		h := autoHarness(t, true)
+		one := 1
+		svc := h.questions.(*owner.Service)
+		if err := svc.SetAutonomy(t.Context(), projAlpha, owner.AutonomyChange{AnswersPerTask: &one}); err != nil {
+			t.Fatal(err)
+		}
+		h.stoppedAfterAnswers("a1", one)
+		h.advance(autoGrace)
+		h.until(func() bool { return len(h.events("a1", model.EventAutoRefused)) == 1 })
+		h.quiet()
+		if got := h.events("a1", model.EventAutoAnswered); len(got) != one || h.questionsOf("a1") != 1 {
+			t.Errorf("auto_answered = %q, open = %d; want no new answer and the question", got, h.questionsOf("a1"))
 		}
 	})
 }
