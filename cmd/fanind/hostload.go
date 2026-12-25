@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hostload"
@@ -347,4 +348,12 @@ func loadWatch(k *hostLoads) sched.LoadWatch {
 		return nil
 	}
 	return k
+}
+
+// hostLoadsOf is the keeper for the API, nil without one.
+func hostLoadsOf(k *hostLoads) func(string) (wire.HostLoad, bool) {
+	if k == nil {
+		return nil
+	}
+	return k.Snapshot
 }
