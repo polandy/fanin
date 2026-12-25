@@ -50,6 +50,9 @@ func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project,
 	if p.Quality != nil {
 		facts.Guard = p.Quality.GuardPaths
 	}
+	if facts, patches, err = s.renumberFacts(ctx, r, p, task, tree, facts, out, patches); err != nil {
+		return faninmcp.VerifyResult{}, err
+	}
 	out, _, err = scope.Resolve(facts, out, patches)
 	if err != nil {
 		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)

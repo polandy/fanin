@@ -278,6 +278,44 @@ only them. A question on a held file stays open on a mode change. The points bel
 Lanes (`config.Project.LaneFor`), `disjoint` admission and overlap ordering (`scope.PathsOverlap`) read `allowed_paths`
 itself, not the scope verdict, so they work the same in both modes.
 
+### Renumbered series files (SCENARIOS CH-106 to CH-109)
+
+In a project with `reserve_numbers: true`, a task whose `allowed_paths` name a series file by a number it cannot
+take (main took it, `fanin_reserve` gave the next) adds or renames the file to the reserved number (an ADR moves from
+`0027-` to `0028-`). `scope.Resolve` (`scope.Renumbered`) takes the new path as in scope, rule `renumbered series
+file, series <pattern>, reserved number <n>`, under a strict rule:
+
+- **A. Only the number differs.** The old path is an entry of the task's `allowed_paths` written out in full; a glob or a
+  directory entry does not count, not even for a file whose name equals the entry (`0027_[ab].sql`, `0027_*.sql`,
+  `0027_{a,b}.sql`). An entry is written out in full when no character of it is pattern syntax to the glob matcher
+  (`path.Match` and the brace expansion), asked of the matcher itself, not of a hand-kept list. The new path has the
+  same directory, the same prefix, the same suffix (slug and complete extension) and the same zero padding. The number
+  counts only in the file name, never in a directory name, and only as a whole run of digits: letters in the number, or
+  a series pattern that takes a part of it, are out. The new path is a git rename target (git's default similarity)
+  whose source is the old path, or an added file.
+- **B. The old file is gone.** The diff against the merge base deletes the old path or names it as the rename source, so
+  the file existed in the merge base; a file that never existed there proves nothing, and a planned number that was never
+  created stays outside. The old path must also be absent from the tree of the judged head commit (`git ls-tree
+  <head> -- <path>`; a head that cannot be read is an error, never gone; a reader without that lookup takes nothing).
+  A file renamed to another name is the source of that name only, never of an added file. One old file gives exactly
+  one new file, counted over all series (two `clash_series` patterns that read two numbers of one file name give two
+  targets), and exactly one removed file in exactly one series fits it; with several, all stay outside.
+- **C. No protected path.** Neither path is `scope.Protected` (guard paths, workflow and CI directories, verify
+  scripts, lint and scope config, secret-like files).
+- **D. No shared path.** A target in `scope_shared_paths` is judged by the shared-path rule only.
+- The number is one the task holds in that series (`store.Reservations`).
+
+Anything else, and anything unclear, is outside the scope and judged as before. The reservations and the head tree are read only for a candidate;
+an unreadable answer is an error, never a verdict (CH-109). Without `reserve_numbers` the rule is off. The readers
+agree: `fanin/scope` (`forges.renumberFacts`: `store.PRReservations`, numbers of a PR of another task count as none;
+the head tree is the PR head SHA in the project checkout or, for a remote project, the mirror, fetched from origin when
+missing there), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their patch diff runs with
+`--no-renames`, so they list the changes with `git diff -M --name-status` and look the old path up in the `HEAD` tree
+with `git ls-tree`), and the widening path after a red `fanin/scope`, which drops exactly the files
+the posted verdict took as renumbered (`scope.RenumberedPaths`), so no widening event or question names them. The
+blocked-report path has no verdict and keeps every file outside. The scheduler records the file in its one
+implied-files decision by fanind, which names the series and the number.
+
 ### Shared paths (SCENARIOS SC-34 to SC-36)
 
 Ratchet files that every task adding a scenario test edits (`scripts/scenario-open.txt`, `quality/baseline.json`)

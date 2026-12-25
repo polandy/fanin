@@ -54,3 +54,10 @@ func (s *Scheduler) widenFits(ctx context.Context, p config.Project, id model.Ta
 	_, err = scope.Merge(task.AllowedPaths, files, guard)
 	return err == nil, nil
 }
+
+// withoutRenumbered returns outside less the files the verdict of fanin/scope took as renumbered: the widening
+// reader judges them exactly as the gate did (SCENARIOS CH-106, CH-108).
+func withoutRenumbered(outside []string, v scope.Verdict) []string {
+	renumbered := scope.RenumberedPaths(v.Implied)
+	return slices.DeleteFunc(outside, func(o string) bool { return slices.Contains(renumbered, o) })
+}
