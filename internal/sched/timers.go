@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -61,6 +62,7 @@ type timerHost interface {
 	loadOf(ctx context.Context, p config.Project, v projectView) (load, error)
 	markRedPRs(ctx context.Context, open []model.OpenPR, v projectView) error
 	noteFixLane(ctx context.Context, p config.Project, in model.LivenessInput) error
+	note(ctx context.Context, log *slog.Logger, run model.Run, n notify.Note)
 	nudgeGone(ctx context.Context, p config.Project, run model.Run, cause error, text string) bool
 	nudgeLost(ctx context.Context, p config.Project, run model.Run, cause error)
 	openPRsOf(ctx context.Context, p config.Project, v projectView) ([]model.OpenPR, error)
