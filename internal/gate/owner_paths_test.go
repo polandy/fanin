@@ -261,7 +261,8 @@ var wall = []string{
 	"internal/sched/shape_analysis.go", "internal/sched/go_current.go", "internal/sched/go_review.go",
 	"internal/sched/own_sync.go", "internal/sched/moved_rounds.go", "internal/sched/gate_control.go",
 	"internal/sched/merge_queue.go", "internal/forge/github/cache.go", "internal/store/loopfacts.go",
-	"internal/store/restartfacts.go",
+	"internal/store/restartfacts.go", "internal/store/loop.go", "internal/sched/repairs.go",
+	"internal/sched/merge_held.go", "internal/sched/phase.go", "internal/sched/restart_phase.go",
 }
 
 // TestQL51ShippedListCoversTheWall: see SCENARIOS QL-51. Every file of the wall exists and the shipped list matches it, every file below
