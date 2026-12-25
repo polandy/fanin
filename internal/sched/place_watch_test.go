@@ -47,7 +47,10 @@ func (f *fakeWatch) Choose(_ context.Context, hosts []string, picking map[string
 	return f.choose(hosts)
 }
 
-func (f *fakeWatch) Watch(_ context.Context, _ model.Task, _ config.Project, _ hostload.Class, at Placement) (Placement, error) {
+func (f *fakeWatch) Holds() bool { return false }
+
+func (f *fakeWatch) Watch(_ context.Context, _ model.Task, _ config.Project, _ hostload.Class, at Placement,
+	_ []hostload.Class) (Placement, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, at.Host)

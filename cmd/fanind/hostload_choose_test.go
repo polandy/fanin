@@ -102,7 +102,7 @@ func TestLD17ChooseWithoutRoom(t *testing.T) {
 		}
 		p, _ := r.live.Current().Project(loadRemote)
 		at, err := r.k.Watch(t.Context(), model.Task{ID: "t1", Project: loadRemote}, p, hostload.ClassOrdinary,
-			sched.Placement{Host: got.Host, Candidates: []sched.Candidate{{Host: otherHost}}})
+			sched.Placement{Host: got.Host, Candidates: []sched.Candidate{{Host: otherHost}}}, nil)
 		if err != nil || at.Host != otherHost || !at.WouldHold {
 			t.Errorf("watched = %+v, %v; want the start on %s marked would-hold", at, err, otherHost)
 		}
