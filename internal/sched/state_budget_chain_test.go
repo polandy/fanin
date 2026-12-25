@@ -566,8 +566,14 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 			freed(t, r, func() { r.move("h0", to) })
 		})
 	}
-	for _, to := range []model.TaskState{model.TaskNeedsOwner, model.TaskPaused} {
-		t.Run("WD-38_a_serial_holder_without_a_PR_parking_as_"+string(to)+"_asks_nothing_at_once", func(t *testing.T) {
+	for name, moves := range map[string][]model.TaskState{
+		"paused":              {model.TaskPaused},
+		"needs_owner":         {model.TaskNeedsOwner},
+		"queued":              {model.TaskQueued},
+		"queued_then_backlog": {model.TaskQueued, model.TaskBacklog},
+		"paused_then_queued":  {model.TaskPaused, model.TaskQueued},
+	} {
+		t.Run("WD-38_a_serial_holder_without_a_PR_going_"+name+"_asks_nothing_at_once", func(t *testing.T) {
 			r := newBudgetRig(t)
 			r.h.cfg.Projects[0].Serial = true
 			r.restart()
@@ -578,12 +584,38 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 			})
 			r.move("h0", model.TaskRunning)
 			r.queuedAfter("c1", "", model.WaitActivePR)
+			if got := r.h.timers("c1")[TimerStateBudget]; !got.IsZero() {
+				t.Fatalf("state_budget of c1 due = %v behind the running h0, want none", got)
+			}
 			freed(t, r, func() {
 				r.h.sql(`UPDATE runs SET state = 'succeeded' WHERE task_id = 'h0'`)
-				r.move("h0", to)
+				for _, to := range moves {
+					r.move("h0", to)
+				}
 			})
 		})
 	}
+	t.Run("WD-38_a_task_that_never_ran_entering_queued_keeps_the_deadline", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		due := func() {
+			t.Helper()
+			if got, want := r.h.timers("c1")[TimerStateBudget], epoch.Add(24*time.Hour); !got.Equal(want) {
+				t.Fatalf("state_budget of c1 due = %v, want %v", got, want)
+			}
+		}
+		due()
+		r.at(10 * time.Hour)
+		r.h.addTask(ownerTask("n0"))
+		r.move("n0", model.TaskBacklog)
+		r.move("n0", model.TaskQueued)
+		r.sync()
+		due()
+		r.at(24 * time.Hour)
+		if got := r.budgetAsked(); !slices.Contains(got, "c1") {
+			t.Errorf("budget questions for %v, want one for c1", got)
+		}
+	})
 	t.Run("WD-38_a_holder_parking_on_its_reserved_numbers_asks_nothing_at_once", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.cfg.Projects[0].ReserveNumbers = true
