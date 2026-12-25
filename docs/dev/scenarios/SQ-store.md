@@ -385,3 +385,11 @@
   and no row fails. A newer schema and a damaged file stay a FAIL.
 - Source: owner hotfix (2026-12-24), `docs/dev/spec/store.md` (Migrations). Test: `internal/doctor/doctor_test.go`.
   Mark: NEW.
+
+**SQ-56**
+- Given: an owner setting (scope `global` or a project, key, value) set, replaced, read, dropped and listed, also after
+  the store is reopened.
+- Then: a newer value replaces the old one and carries the transaction time, the list is ordered by scope and key, and a
+  drop removes only its row; a missing row is "not found" on a read and no error on a drop. An empty scope, key or value
+  is `ErrInvalid` and stores nothing; a failed read is an error, never "not found".
+- Source: `docs/dev/spec/autopilot.md` (Owner settings). Test: `internal/store/owner_setting_test.go`. Mark: NEW.
