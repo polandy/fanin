@@ -21,6 +21,8 @@ const (
 	holdGiB   = uint64(1) << 30
 	// holdDisk is the one disk path a judgeWatch judges.
 	holdDisk = "/srv/work"
+	// holdTopProject is the project of rank top.
+	holdTopProject = "top"
 )
 
 // judgeWatch is a LoadWatch with placement.load enforce on the real judge: one host, its readings given by the test.
@@ -198,7 +200,7 @@ func TestLD2TheWaitSaysWhy(t *testing.T) {
 // see SCENARIOS LD-4: ten ready tasks of three projects on an idle 16-core host: seven start, by fix lane, rank and
 // longest waiting whatever the order of the project files, and three wait until the charge has settled.
 func TestLD4AnIdleHostServesTheWaitersInOrder(t *testing.T) {
-	h, j := holdHarness(t, map[string]model.ProjectRank{"q": model.RankNormal, "r": model.RankNormal, "top": model.RankTop})
+	h, j := holdHarness(t, map[string]model.ProjectRank{"q": model.RankNormal, "r": model.RankNormal, holdTopProject: model.RankTop})
 	add := func(task model.Task, project string) {
 		h.addTask(inProject(task, project))
 		h.clk.Advance(time.Second)
@@ -209,7 +211,7 @@ func TestLD4AnIdleHostServesTheWaitersInOrder(t *testing.T) {
 	add(ownerTask("r1"), "r")
 	add(ownerTask("r2"), "r")
 	for _, id := range []model.TaskID{"p1", "p2", "p3", "p4"} {
-		add(ownerTask(id), "top")
+		add(ownerTask(id), holdTopProject)
 	}
 	fix := ownerTask("rf")
 	fix.FixLane = true
@@ -357,11 +359,11 @@ func TestLD7AHandoverIsNotHeld(t *testing.T) {
 
 // see SCENARIOS LD-19: a normal project takes the slot that no top-ranked task can use.
 func TestLD19ANormalProjectTakesTheSlotNoTopTaskCanUse(t *testing.T) {
-	h, j := holdHarness(t, map[string]model.ProjectRank{"top": model.RankTop})
+	h, j := holdHarness(t, map[string]model.ProjectRank{holdTopProject: model.RankTop})
 	h.cfg.Projects[2].MaxParallel = 1
 	j.read(0, 500)
-	h.addTask(inProject(ownerTask("p1"), "top"))
-	h.addTask(inProject(ownerTask("p2"), "top"))
+	h.addTask(inProject(ownerTask("p1"), holdTopProject))
+	h.addTask(inProject(ownerTask("p2"), holdTopProject))
 	h.addTask(ownerTask("a1"))
 	h.start()
 	h.until(func() bool { return len(j.booked()) == 2 })
@@ -418,7 +420,7 @@ func TestLD2AnUnrecordableWaitStartsNothing(t *testing.T) {
 // see SCENARIOS LD-18: a project offers only a task its fill can start now, so a fix task behind a busy lane does not
 // lend the fix-lane turn to an ordinary task ahead of a top-ranked one.
 func TestLD18AnOfferIsATaskTheFillCanStart(t *testing.T) {
-	h, j := holdHarness(t, map[string]model.ProjectRank{"top": model.RankTop})
+	h, j := holdHarness(t, map[string]model.ProjectRank{holdTopProject: model.RankTop})
 	h.cfg.Projects[0].FixLaneSlots = 1
 	j.set(func(l *hostload.Load) { l.MaxWorkers = 1 })
 	j.read(0, 500)
@@ -427,7 +429,7 @@ func TestLD18AnOfferIsATaskTheFillCanStart(t *testing.T) {
 	h.until(func() bool { return len(j.booked()) == 1 })
 	h.laneTask("f2")
 	h.addTask(ownerTask("a1"))
-	h.addTask(inProject(ownerTask("p1"), "top"))
+	h.addTask(inProject(ownerTask("p1"), holdTopProject))
 	h.until(func() bool { return len(h.waitsOf("p1", model.WaitHostFull)) > 0 })
 	j.set(func(l *hostload.Load) { l.MaxWorkers = 2 })
 	h.clk.Advance(time.Minute)
