@@ -1154,15 +1154,15 @@
 - When the Hosts view shows it
 - Then its card shows `idle.sentence` as it is under the slots, in the attention tone, and the task ID in it links to
   that task's page, also for a task of another project. A host without `idle` shows neither.
-- Source: owner task fanin-1708. Test: `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`.
+- Source: owner task fanin-1708. Test: `internal/api/renderfixture/fixture_test.go` `TestUI42_FixtureHostIsIdle`; `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`.
   Mark: CHANGES (new).
 
 **UI-43**
 - Extends UI-42. A new snapshot after a `host_idle` event changes the sentence without a reload, and removes the line
   once `idle` is gone.
-- Source: owner task fanin-1708. Test: `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
+- Source: owner task fanin-1708. Test: `internal/api/renderfixture/fixture_test.go` `TestUI42_FixtureHostIsIdle`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
 
 **UI-44**
 - Extends UI-42. A sentence of 200 characters wraps inside the card at 360 px and nothing scrolls sideways, in the light
   and the dark scheme; the link has a 44 px high touch area.
-- Source: owner task fanin-1708. Test: `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
+- Source: owner task fanin-1708. Test: `internal/api/renderfixture/fixture_test.go` `TestUI42_FixtureHostIsIdle`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
