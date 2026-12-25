@@ -11,11 +11,16 @@ import (
 )
 
 type compareJSON struct {
-	AheadBy *int `json:"ahead_by"`
-	Files   []struct {
-		Filename string `json:"filename"`
-		Status   string `json:"status"`
-	} `json:"files"`
+	AheadBy   *int `json:"ahead_by"`
+	MergeBase *struct {
+		SHA string `json:"sha"`
+	} `json:"merge_base_commit"`
+	Files []compareFile `json:"files"`
+}
+
+type compareFile struct {
+	Filename string `json:"filename"`
+	Status   string `json:"status"`
 }
 
 // BaseAhead compares head...base: the base commits head lacks and the paths they add (SCENARIOS MG-29, MG-30).
