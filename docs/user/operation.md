@@ -83,6 +83,19 @@ What to do: load from outside fanin does not clear by waiting. Stop what else ru
 directories, build caches), give the project another host in its `hosts` list, or raise `max_workers` when the measure
 is the workers. To go back to starting regardless of the load, set `placement.load: observe` and `fanin reload`.
 
+In every `placement.load` mode, under the host lines, a host that has had free places for 15 minutes while queued work
+that may run there waits gets one more line, such as
+`Host far: 3 of 4 places free for 20 min while 5 tasks wait. 4 stand behind t-1, which is running.` It counts the
+free places (`max_workers` less the runs that hold a slot; a run that gates or waits for you holds none) and the waiting
+tasks, and names the one cause that holds the most of them back: the task at the end of their wait and what that task
+does, in the words of `fanin why`. Start there: `fanin why t-1`. Without a root task the line names the wait itself, such
+as `5 of them wait: project paused.`; `nothing holds them, yet none starts` means the scheduler leaves a ready task alone,
+which `fanind` also logs as a warning. A host that is not up, full or unknown by load (with `observe` or `enforce`), or
+at `max_workers` gets no such line. The load counts every live run, so with `observe` or `enforce` runs that gate or
+wait can make a host read full, and then it gets no line either. Nor does any host while a drain or a deploy drain holds
+every start, or one that no `loop: fanin` project lists any more. The line only reports: `fanind` starts, asks and
+changes nothing because of it. The same state is in the `host_idle` events and the metric `fanin_host_idle_places`.
+
 A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
 `lane ui: a12 running; 2 queued, a14 waits on a12: lane ui busy` or `lane backend: free; 1 queued`: the tasks that
 hold the lane (or `free`), how many of its tasks are queued and the first one's waiting line. Fix-lane tasks hold no
