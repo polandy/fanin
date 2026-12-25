@@ -31,15 +31,29 @@ func TestAutoAnswerMovedKey(t *testing.T) {
 			t.Errorf("warnings name an unset key: %q", w)
 		}
 	})
-	t.Run("AU-22_a_written_key_warns_with_one_sentence_per_project", func(t *testing.T) {
+	t.Run("AU-22_the_sentence_says_no_effect_only_for_a_taken_entry", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "auto_answer: nope\n"}))
-		want := []string{"the auto_answer entry of project alpha has no effect and can be deleted: " +
-			"the autonomy policy is kept in fanin ('fanin autonomy')"}
-		if d := cmp.Diff(want, cfg.MovedKeys()); d != "" {
-			t.Errorf("MovedKeys (-want +got):\n%s", d)
+		for taken, want := range map[bool]string{
+			true: "the auto_answer entry of project alpha has no effect and can be deleted: " +
+				"the autonomy policy is kept in fanin ('fanin autonomy')",
+			false: "the auto_answer entry of project alpha still counts and must be kept: until fanin has taken it over " +
+				"and the project has a policy of its own, an entry that is not true means ask ('fanin autonomy')",
+		} {
+			if d := cmp.Diff([]string{want}, cfg.MovedKeys(func(Project) bool { return taken })); d != "" {
+				t.Errorf("MovedKeys, taken %v (-want +got):\n%s", taken, d)
+			}
 		}
-		if w := strings.Join(cfg.Warnings(), "\n"); !strings.Contains(w, want[0]) {
-			t.Errorf("warnings = %q, want the sentence", w)
+		if w := strings.Join(cfg.Warnings(), "\n"); strings.Contains(w, "auto_answer") {
+			t.Errorf("warnings = %q, want the moved key left to its caller, who knows the take-over", w)
+		}
+	})
+	t.Run("AU-22_an_entry_under_defaults_is_kept_apart", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + "defaults: {auto_answer: false}\n"}))
+		if got := cfg.DefaultAutoAnswer; got == nil || got.Value != false {
+			t.Errorf("DefaultAutoAnswer = %+v, want false", got)
+		}
+		if cfg, _ := mustLoad(t, baseTree()); cfg.DefaultAutoAnswer != nil {
+			t.Errorf("DefaultAutoAnswer = %+v, want none", cfg.DefaultAutoAnswer)
 		}
 	})
 	t.Run("AU-22_a_change_of_the_key_is_no_change_at_a_reload", func(t *testing.T) {

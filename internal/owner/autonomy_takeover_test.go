@@ -148,6 +148,82 @@ func TestTakeOverAutoAnswer(t *testing.T) {
 	})
 }
 
+func TestTakeOverAutoAnswerUnderDefaults(t *testing.T) {
+	global := AutoAnswerEntry{store.OwnerScopeGlobal, false}
+	t.Run("AU-22_false_under_defaults_is_taken_over_as_the_global_ask", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.takeOver(t, AutoAnswerEntry{proj, true}, global); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := e.policy(t, store.OwnerScopeGlobal); got != PolicyAsk {
+			t.Errorf("global = %s, want ask", got)
+		}
+		if got, own := e.policy(t, proj); got != PolicyAutopilot || !own {
+			t.Errorf("%s = %s (own %v), want its written true", proj, got, own)
+		}
+		if got, _ := e.policy(t, "added"); got != PolicyAsk {
+			t.Errorf("an added project = %s, want ask", got)
+		}
+		want := []string{
+			proj + ": policy autopilot -> autopilot (taken over from auto_answer)",
+			"global: policy autopilot -> ask (taken over from auto_answer)",
+		}
+		if d := cmp.Diff(want, e.events(t, model.EventAutonomySet)); d != "" {
+			t.Errorf("events (-want +got):\n%s", d)
+		}
+	})
+	t.Run("AU-22_a_stored_global_policy_stays", func(t *testing.T) {
+		e := newEnv(t)
+		e.set(t, store.OwnerScopeGlobal, AutonomyChange{Policy: ptr(PolicyAutopilot)})
+		if err := e.takeOver(t, global); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := e.policy(t, store.OwnerScopeGlobal); got != PolicyAutopilot {
+			t.Errorf("global = %s, want the owner's autopilot", got)
+		}
+	})
+}
+
+func TestEntryHasNoEffect(t *testing.T) {
+	noEffect := func(t *testing.T, e *env, value any) bool {
+		t.Helper()
+		got, err := e.svc.EntryHasNoEffect(context.Background(), proj, value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	t.Run("AU-22_before_the_mark_every_entry_counts", func(t *testing.T) {
+		e := newEnv(t)
+		e.set(t, proj, AutonomyChange{Policy: ptr(PolicyAsk)})
+		if noEffect(t, e, true) || noEffect(t, e, false) {
+			t.Error("an entry has no effect before the take-over")
+		}
+	})
+	t.Run("AU-22_after_it_a_false_entry_without_a_row_counts", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.takeOver(t); err != nil {
+			t.Fatal(err)
+		}
+		if !noEffect(t, e, true) || noEffect(t, e, false) {
+			t.Error("want true to have no effect and false to count")
+		}
+		e.set(t, proj, AutonomyChange{Policy: ptr(PolicyAsk)})
+		if !noEffect(t, e, false) {
+			t.Error("a false entry beside a stored policy counts, want no effect")
+		}
+	})
+	t.Run("AU-22_an_unreadable_store_is_an_error", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.EntryHasNoEffect(context.Background(), proj, true); !errors.Is(err, ErrUnreadableSetting) {
+			t.Errorf("EntryHasNoEffect = %v, want ErrUnreadableSetting", err)
+		}
+	})
+}
+
 func TestPolicyInEffect(t *testing.T) {
 	ctx := context.Background()
 	in := func(t *testing.T, e *env, unclaimedAsk bool) Policy {
@@ -168,13 +244,17 @@ func TestPolicyInEffect(t *testing.T) {
 			t.Errorf("with its own row = %s, want autopilot", got)
 		}
 	})
-	t.Run("AU-22_after_the_take_over_the_entry_is_not_read", func(t *testing.T) {
+	t.Run("AU-22_after_the_take_over_a_project_it_did_not_see_still_asks", func(t *testing.T) {
 		e := newEnv(t)
-		if err := e.takeOver(t); err != nil {
+		if err := e.takeOver(t, AutoAnswerEntry{otherProj, false}); err != nil {
 			t.Fatal(err)
 		}
-		if got := in(t, e, true); got != PolicyAutopilot {
-			t.Errorf("policy = %s, want autopilot", got)
+		// proj is one added, or renamed from beta, after the take-over: it has no row of its own.
+		if got := in(t, e, true); got != PolicyAsk {
+			t.Errorf("an entry that is not true = %s, want ask", got)
+		}
+		if got := in(t, e, false); got != PolicyAutopilot {
+			t.Errorf("no entry = %s, want autopilot", got)
 		}
 	})
 	t.Run("AU-25_an_unreadable_setting_is_an_error", func(t *testing.T) {

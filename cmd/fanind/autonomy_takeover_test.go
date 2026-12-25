@@ -31,8 +31,8 @@ func autoAnswerConfig(t *testing.T, dir, alpha, beta string) string {
 	return dir
 }
 
-// storedPolicies reads the project policy rows the stopped daemon left.
-func storedPolicies(t *testing.T, dir string) map[string]string {
+// storedRows reads the policy rows, by scope, that the stopped daemon left.
+func storedRows(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	st := storetest.OpenFile(t, filepath.Join(dir, "fanin.db"), clock.NewManual(t0), nil)
 	defer func() {
@@ -46,7 +46,7 @@ func storedPolicies(t *testing.T, dir string) map[string]string {
 	}
 	out := map[string]string{}
 	for _, r := range rows {
-		if r.Scope != store.OwnerScopeGlobal {
+		if r.Key == "autonomy.policy" {
 			out[r.Scope] = r.Value
 		}
 	}
@@ -65,7 +65,7 @@ func TestDaemonTakesOverAutoAnswer(t *testing.T) {
 		dir := autoAnswerConfig(t, t.TempDir(), "false", "true")
 		d := start(t, dir)
 		stop(t, d)
-		got := storedPolicies(t, dir)
+		got := storedRows(t, dir)
 		if got[project] != string(owner.PolicyAsk) || got[projectBeta] != string(owner.PolicyAutopilot) {
 			t.Errorf("rows = %v", got)
 		}
@@ -77,12 +77,32 @@ func TestDaemonTakesOverAutoAnswer(t *testing.T) {
 		dir := autoAnswerConfig(t, t.TempDir(), "sometimes", "true")
 		d := start(t, dir)
 		stop(t, d)
-		if got := storedPolicies(t, dir); len(got) != 0 {
+		if got := storedRows(t, dir); len(got) != 0 {
 			t.Errorf("rows = %v, want none", got)
 		}
 		if !strings.Contains(d.logs.String(), "level=ERROR") ||
 			!strings.Contains(d.logs.String(), "project alpha: auto_answer sometimes") {
 			t.Errorf("the log lacks the error line:\n%s", d.logs.String())
+		}
+		if logs := d.logs.String(); !strings.Contains(logs, "of project alpha still counts and must be kept") ||
+			strings.Contains(logs, "has no effect and can be deleted") {
+			t.Errorf("a refused take-over lets an entry go:\n%s", logs)
+		}
+	})
+	t.Run("AU-22_false_under_defaults_is_the_global_ask", func(t *testing.T) {
+		dir := writeConfig(t, t.TempDir(), "127.0.0.1:0")
+		path := filepath.Join(dir, "fanin.yaml")
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, append(body, "defaults: {auto_answer: false}\n"...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d := start(t, dir)
+		stop(t, d)
+		if got := storedRows(t, dir)[store.OwnerScopeGlobal]; got != string(owner.PolicyAsk) {
+			t.Errorf("global policy = %q, want ask", got)
 		}
 	})
 	t.Run("AU-22_a_reload_says_it_and_takes_nothing", func(t *testing.T) {
@@ -103,8 +123,8 @@ func TestDaemonTakesOverAutoAnswer(t *testing.T) {
 		if ev := reloaded(t, c, 0); strings.Contains(ev.Detail, "auto_answer") {
 			t.Errorf("reload detail = %q, want the moved key left out", ev.Detail)
 		}
-		// The reload hooks ran before the event, so the warning is written by now.
-		if want := "the auto_answer entry of project " + projectBeta + " has no effect"; !strings.Contains(logs.String(), want) {
+		// The reload hooks ran before the event, so the warning is written by now. The entry came after the take-over.
+		if want := "the auto_answer entry of project " + projectBeta + " still counts"; !strings.Contains(logs.String(), want) {
 			t.Errorf("the log lacks %q:\n%s", want, logs.String())
 		}
 	})
