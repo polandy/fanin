@@ -150,6 +150,10 @@ func New(d Deps) (*Scheduler, error) {
 		s.d.Placer = spread{s: s}
 	}
 	s.d.fillOptional()
+	if w, ok := s.d.Placer.(watched); ok {
+		w.picks = s.picksOn
+		s.d.Placer = w
+	}
 	for _, p := range d.Config.Projects {
 		if p.Loop != config.LoopFanin {
 			continue

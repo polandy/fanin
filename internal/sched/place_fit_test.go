@@ -248,13 +248,15 @@ func TestLD12TheLoadChoosesAmongTheAllowedHosts(t *testing.T) {
 			return LoadChoice{Host: hostNext, Others: map[string]PlaceReason{hostFar: full}}, nil
 		}}
 		h := setup(t, w)
-		h.onLoop(func(context.Context) { h.s.picking["zz"] = reservation{project: projAlpha, slot: 3, host: hostFar} })
+		h.onLoop(func(context.Context) {
+			h.s.picking["zz"] = reservation{project: projAlpha, slot: 3, host: hostFar, class: hostload.ClassOrdinary}
+		})
 		at, err := h.placeOf(free)
 		h.onLoop(func(context.Context) { delete(h.s.picking, "zz") })
 		if err != nil || at.Host != hostNext || !cmp.Equal(at.Candidates[0].Reason, full) {
 			t.Errorf("placement = %+v, %v; want %s and far full", at, err, hostNext)
 		}
-		want := chooseAsk{Hosts: []string{hostFar, hostNext}, Picking: map[string]int{hostFar: 1}}
+		want := chooseAsk{Hosts: []string{hostFar, hostNext}, Picking: map[string][]hostload.Class{hostFar: {hostload.ClassOrdinary}}, Class: hostload.ClassOrdinary}
 		if diff := cmp.Diff(want, w.asked[len(w.asked)-1]); diff != "" {
 			t.Errorf("question to the keeper (-want +got):\n%s", diff)
 		}
@@ -385,5 +387,22 @@ func TestLD17HostWaitText(t *testing.T) {
 		if got := LoadReason("A", state); got.Kind != want || got.Verdict != state {
 			t.Errorf("LoadReason(%+v) = %+v, want %s", state, got, want)
 		}
+	}
+}
+
+// see SCENARIOS LD-6: the spread asks the keeper for the host of a start with that start's class, so a priority start
+// goes to a host that lets it pass.
+func TestLD6TheSpreadAsksWithTheClass(t *testing.T) {
+	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
+	w := &fakeWatch{}
+	h.loads = w
+	h.start()
+	if _, err := h.placeAs(ownerTask("a1"), hostload.ClassPriority); err != nil {
+		t.Fatal(err)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.asked) == 0 || w.asked[len(w.asked)-1].Class != hostload.ClassPriority {
+		t.Errorf("questions to the keeper = %+v, want the last with class %s", w.asked, hostload.ClassPriority)
 	}
 }

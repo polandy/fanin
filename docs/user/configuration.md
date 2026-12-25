@@ -327,13 +327,13 @@ total bytes of the filesystems of `workdir` and of the worktree dir of each proj
 the host it runs on itself. A host gets its disk numbers from its second probe on; one with an older `fanin` stays `up`
 and reports no load until `fanind`'s build is installed there.
 
-What `fanind` does with these numbers is `placement.load` in `fanin.yaml`. No start is held yet, in any mode:
+What `fanind` does with these numbers is `placement.load` in `fanin.yaml`:
 
 | Value | Effect |
 |---|---|
 | `off` (default) | the load plays no part in a start; of several hosts the one with the fewest live workers per core takes a new task |
 | `observe` | every start goes ahead, and of several hosts the one with the lowest load per core takes a new task; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
-| `enforce` | for now the same as `observe`, with a warning from `fanin config validate` |
+| `enforce` | as `observe`, and a new task waits while its host is full or has no usable reading; the fix lane, `high` tasks and start now pass a host full by its load or memory once per 3 min ([operation](operation.md#when-a-host-is-full)) |
 
 Start with `observe` and look at the events of a week before you rely on the limits.
 
@@ -799,7 +799,7 @@ Project-only keys (not allowed under `defaults`):
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
 | `host_check` | shell command | none | proves the toolchain, such as `go version && golangci-lint version`; tasks start only on hosts where it exits 0 ([labels and needs](#labels-and-needs)); `fanin doctor` runs it too; 60 s limit |
-| `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` is to go before `normal`; it reserves no slot. The key is checked and kept, but does not change the order of starts yet |
+| `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` goes before `normal` (after the fix lane) with `placement.load: enforce`; it reserves no slot, and with `off` or `observe` it changes no start |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once; a task waiting on the owner or in gating, post-merge or merging counts against none, and a CI fix task may run one past it. A red PR that goes back to its worker needs a free slot like any start |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
