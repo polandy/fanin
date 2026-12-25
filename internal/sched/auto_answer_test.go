@@ -229,6 +229,33 @@ func TestAutoAnswerUnreadableSettingAU25(t *testing.T) {
 	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
 }
 
+func TestAutoAnswerUnreadableSettingOfAHeldProjectAU25(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.retryableQuestion(ownerTask("a1"))
+	var at, kept time.Time
+	var err error
+	h.onLoop(func(ctx context.Context) {
+		err = h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
+				Value: "sometimes"})
+		})
+		if err != nil {
+			return
+		}
+		at = h.clk.Now().Add(time.Second)
+		h.s.errHold[projAlpha] = at
+		err = h.s.autoAnswerDue(ctx)
+		kept = h.s.errHold[projAlpha]
+	})
+	if err != nil || !kept.Equal(at) {
+		t.Errorf("autoAnswerDue = %v, retry at %s; want no error and the retry kept at %s", err, kept, at)
+	}
+	if logs := h.logs.String(); !strings.Contains(logs, "the autonomy policy does not read") {
+		t.Errorf("the log lacks the unreadable policy:\n%s", logs)
+	}
+}
+
 func TestAutoAnswerEntryNotTakenOverAU22(t *testing.T) {
 	parallel(t)
 	cfg := testConfig()
