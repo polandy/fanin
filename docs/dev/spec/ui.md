@@ -241,6 +241,20 @@ the card is as above. `hostload.js` maps it, the views only print:
   a normal one. The queue chip is "host A full" or "host A no reading" and never appears for a host with room.
 - No element scrolls sideways at 360, 390 and 1194 px.
 
+#### An idle host (UI-42 to UI-44)
+
+While `hosts[].idle` is set ([api](api.md#host-idle)), the card shows one line directly under the slots and their bar,
+above the load block, in every `placement.load` mode. `hostload.js` renders it:
+
+- The line is the daemon's `sentence` as it is, in the attention tone (`--warn`); the view builds no text of its own and
+  computes nothing from the other fields.
+- With `task` set, the first place the ID stands as a whole word in the sentence links to that task's route, also a task
+  of another project. The link has a 44 px high touch area that adds no height to the line. A sentence that does not
+  name the ID stays plain.
+- Without `idle` the card has no element and no space for it. The line takes its space inside the card and wraps there;
+  nothing scrolls sideways at 360, 412, 744, 768 and 1280 px.
+- A `host_idle` event is a snapshot refresh type like `host_load`, so the line changes without a reload.
+
 ### Gate object (`tasks[].gate`)
 
 Every task in `gating` carries `gate`, built by the daemon from the stored gate reading and the snapshot's own facts
