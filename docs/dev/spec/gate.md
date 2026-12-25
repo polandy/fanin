@@ -613,6 +613,10 @@ fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope c
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
 deny pushes, and the config code and schema that switch any of these.
 
+A second guard check may later clear a PR on the part of the list after a `[checkable]` line; the part before it, and
+a list without the line, stay the owner's alone. Not built: [guard-check](guard-check.md). The list already names the
+paths of that code.
+
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 
 Owner rule: a timing failure is never fixed by a longer timeout, a retry, a sleep, `waitForTimeout`, `test.slow()`, a
@@ -666,6 +670,7 @@ timer is due; every turn counts.
 | Forge rate limit (`forge.ErrRateLimited`) | `gate_retry` at the reset plus `gate.RateLimitMargin` (5 s); uses up no wait and no read error | `gate.rate_limit_resets` (default 3) guessed resets in a row; a reset the forge named is not counted (GH-103), such limits end after `gate.KnownRateLimitMax` (6 h) since the first without a good read | `gate unreachable` naming the count or the time, one question (GH-94) |
 | GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `never_started` `required check <name> never started on <sha>` after `required_wait`, RED `behind` when the head lacks base commits (GH-59); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
 | Forge network failure (refused, DNS, timeout, 5xx; `forge.ErrNetwork`) | `gate_retry`, 60 s, doubling, capped at 10 min (`gate.NetworkBackoffMax`); uses up no wait and no read error | `gate.network_outage` since the first failure in a row | `gate unreachable`, a retryable question with `retry gate` recommended (GH-57) |
+| Forge network failure in a review, a verify or the catch-up before them (GH-112) | `gate_retry`, the same backoff; no attempt counted | `gate.network_outage` since the first failure in a row | `forge unreachable since <HH:MM UTC>: <error>`, one question, no project hold (GH-113) |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |
 | Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> polls` |
