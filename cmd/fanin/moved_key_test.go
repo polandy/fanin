@@ -28,7 +28,7 @@ func takeOverIn(t *testing.T, dir string) {
 	t.Helper()
 	st := storetest.OpenFile(t, filepath.Join(dir, "fanin.db"), clock.NewManual(time.Unix(0, 0)), nil)
 	svc := owner.New(st, owner.NoDeliverer{}, slog.New(slog.DiscardHandler))
-	err := svc.TakeOverAutoAnswer(context.Background(), []owner.AutoAnswerEntry{{Project: "alpha", Value: false}})
+	err := svc.TakeOverAutoAnswer(context.Background(), []owner.AutoAnswerEntry{{Project: projAlpha, Value: false}})
 	if err := errors.Join(err, st.Close()); err != nil {
 		t.Fatal(err)
 	}
