@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -135,4 +136,92 @@ func TestGoReview(t *testing.T) {
 		}
 		r.noMerge()
 	})
+}
+
+// see SCENARIOS OC-41
+func TestGoDuringReview(t *testing.T) {
+	policies := []struct{ name, policy string }{{"default", ""}, {"go", config.MergePolicyGo}}
+	for _, tc := range policies {
+		t.Run("OC-41_a_review_that_ends_during_the_re-gate_of_a_go_merges_and_nudges_nobody_policy_"+tc.name, func(t *testing.T) {
+			r, rv := goDuringReview(t, tc.policy, "", "", greenAt(headFirst))
+			r.until(func() bool {
+				return r.task("a1").State == model.TaskDone || len(r.events("a1", model.EventWorkerNudged)) > 0
+			})
+			if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+				t.Errorf("nudges = %q, want none for a review posted while the gate was read", n)
+			}
+			if got := r.task("a1").State; got != model.TaskDone {
+				t.Errorf("task state = %s, want %s", got, model.TaskDone)
+			}
+			if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+				t.Errorf("reviewed heads (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff([]string{headFirst}, r.m.boundHeads()); diff != "" {
+				t.Errorf("bound heads (-want +got):\n%s", diff)
+			}
+			if logs := r.logs.String(); !strings.Contains(logs, ReviewOutran) {
+				t.Errorf("log lacks %q:\n%s", ReviewOutran, logs)
+			}
+		})
+	}
+
+	t.Run("OC-41_a_not_ready_review_that_ends_during_the_re-gate_nudges_its_blockers_once_and_merges_nothing", func(t *testing.T) {
+		r, _ := goDuringReview(t, config.MergePolicyGo, "", blockersText, headed(reviewRedPR(), headFirst))
+		r.until(r.hasEvent("a1", model.EventWorkerNudged))
+		if text := r.nudgedWith(r.run(RunID("a1", 1)), 1); !strings.Contains(text, "fix b1") {
+			t.Errorf("nudge = %q, want the blocker b1", text)
+		}
+		r.noMerge()
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 1 {
+			t.Errorf("nudges = %q, want one", n)
+		}
+	})
+
+	t.Run("OC-41_a_go_for_a_head_the_PR_left_during_the_re-gate_merges_nothing_and_ends", func(t *testing.T) {
+		r, _ := goDuringReview(t, config.MergePolicyGo, headFirst, "", greenAt(headPushed))
+		r.until(func() bool {
+			return len(r.events("a1", model.EventGoEnded)) > 0 && len(r.events("a1", model.EventGateVerdict)) > 0 ||
+				len(r.events("a1", model.EventWorkerNudged)) > 0
+		})
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+		r.noMerge()
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task state = %s, want %s", got, model.TaskGating)
+		}
+	})
+}
+
+// goDuringReview gives the go for a1, bound to goHead unless it is empty, while fanin's review of its head runs, ends
+// the review with post while the merge reads the gate and then releases that read.
+func goDuringReview(t *testing.T, policy, goHead, text string, post forge.PR) (*mergeRig, *fakeReviewer) {
+	t.Helper()
+	cfg := mergeConfig()
+	cfg.Projects[0].Merge.Policy = policy
+	r, rv := reviewRig(t, cfg, noReviewPR(headFirst), post)
+	if text != "" {
+		r.reviewText = &fakeReviewText{text: text}
+		rv.verdict = model.ReviewNotReady
+		rv.blockers = [][]model.Blocker{{openBlocker("b1", model.BlockerMustFix)}}
+	}
+	rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
+	r.start()
+	r.report(r.startPR("a1", ""), donePR)
+	r.await(rv.held)
+	read, release := r.f.holdRead(func(pr forge.PR) bool { return !hasReview(pr) })
+	if goHead == "" {
+		r.goMerge("a1")
+	} else {
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.ownerGo(ctx, r.alpha(), "a1", goHead); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	r.await(read)
+	close(rv.hold)
+	r.until(r.hasEvent("a1", model.EventReviewPosted))
+	release()
+	return r, rv
 }
