@@ -602,6 +602,10 @@ func TestDP30MinInterval(t *testing.T) {
 	if got := cfg.SelfDeploy.MinInterval.Std(); got != 0 {
 		t.Errorf("MinInterval = %v, want 0", got)
 	}
+	cfg, _ = mustLoad(t, with(map[string]string{fileFanin: faninYAML + selfDeployYAML + "  min_interval: 0\n"}))
+	if got := cfg.SelfDeploy.MinInterval.Std(); got != 0 {
+		t.Errorf("unquoted MinInterval = %v, want 0", got)
+	}
 	_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + selfDeployYAML + "  min_interval: -1m\n"})))
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "/self_deploy/min_interval") {
 		t.Errorf("Load = %v, want ErrInvalid naming /self_deploy/min_interval", err)

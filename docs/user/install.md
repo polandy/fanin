@@ -294,11 +294,12 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    `deploy-self.sh record` adds the merged task (from the hook's `FANIN_TASK_ID`), a recorded deploy clears the list,
    and the snapshot's `deploy.pending` shows it. An unreadable record is an error, never ready.
 3. `fanin status` and `fanin overview` show `deploy: BEHIND head: running <a>, merged <b>` while the daemon runs an
-   older commit, and `deploy: running <a> is the merged head` once it caught up. The snapshot's `deploy` object
-   carries the same.
+   older commit, and `deploy: running <a> is the merged head` once it caught up. While the deploy waits (for example
+   on `self_deploy.min_interval`) a second line `deploy: waiting (<reason>): <detail>` follows. The snapshot's
+   `deploy` object carries the same, the wait in `deploy.wait`.
 
 With `self_deploy` set, fanind runs the command once a merge of that project has landed and no merge or post-merge
-step of it is in flight, within 30 s. The command runs through `sh -c` in the state directory with
+step of it is in flight, within 30 s; with `min_interval` set it waits until that long after the last deploy. The command runs through `sh -c` in the state directory with
 `FANIN_STATE_DIR` set, and must detach the deploy, because the restart stops everything in fanind's cgroup. A
 oneshot unit that runs `deploy-self.sh deploy` as fanind's user (with the environment above) is one way:
 
@@ -307,10 +308,12 @@ self_deploy:
   project: fanin                       # the project of fanin's own repo
   command: systemctl start --no-block fanin-self-deploy.service
   retry_after: 20m                     # optional; wait after a failed deploy before the next try
+  min_interval: 2h                     # optional; merges deploy together at most this often (default 0, off)
 ```
 
 The fanin project's events show each step: `deploy_waiting` names what the deploy waits on (`merge`,
-`post_merge`, `activity`, `spawn`, `build` or `retry`), `deploy_started` and `deployed` carry the wait in seconds,
+`post_merge`, `activity`, `spawn`, `build`, `retry` or `interval`, the last when `min_interval` holds the deploy
+back), `deploy_started` and `deployed` carry the wait in seconds,
 and `deploy_failed` says `command` (the command failed) or `not_restarted` (the build or a check failed, or the
 restart stayed blocked for an hour). A failed deploy is tried again after `retry_after`. A fanind without its
 commit stamped (not built by `make build`) logs `self-deploy is off` and triggers nothing.

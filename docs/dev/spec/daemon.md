@@ -67,7 +67,10 @@ log alone, so a trigger lost to a crash or a restart fires on the next start (DP
 - A merge owed a deploy, no retry, with a `deployed` event newer than `self_deploy.min_interval` (default 0, off)
   records `deploy_waiting` `reason=interval` (`the last deploy was at <time>; next not before <time>`) once and
   triggers nothing until then; the time is the `deployed` event's, so a restart keeps the wait (DP-26 to DP-29). A
-  retry, a manual deploy and `fanin drain` ignore it; a log without a `deployed` event delays nothing.
+  retry, a manual deploy and `fanin drain` ignore it; a log without a `deployed` event delays nothing. The snapshot's
+  `deploy.wait` (`reason`, `detail`, `at`) is the newest `deploy_waiting` event newer than every `deploy_started` and
+  `deployed` event, absent otherwise; `fanin status` and `fanin overview` print it as `deploy: waiting (<reason>):
+  <detail>` under the deploy line (DP-32, DP-33).
 - Otherwise it records `deploy_started` (`reason`: the last wait class, `retry` or `none`; `waited_s` since the
   first merge it covers; `merges`; `from`, the running commit) and runs `self_deploy.command` through `sh -c` in the
   state directory with `FANIN_STATE_DIR` set. The command must detach (the deploy restarts fanind and its cgroup);

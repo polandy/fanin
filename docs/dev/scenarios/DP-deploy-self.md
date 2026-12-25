@@ -98,7 +98,7 @@ The self-deploy record, the drift it shows and the deploy drain.
 - `self_deploy` is optional and restart-only: `project` must name a configured project, `command` is required,
   `retry_after` (default `20m`) must be above zero; an unknown key is an error. fanind refuses to start the
   trigger without a known running commit.
-- Source: —. Test: `internal/config/selfdeploy_test.go`, `internal/selfdeploy/selfdeploy_test.go`. Mark: CHANGES (new).
+- Source: —. Test: `internal/config/config_test.go`, `internal/selfdeploy/selfdeploy_test.go`. Mark: CHANGES (new).
 
 **DP-13**
 - `POST /api/v1/drain/cancel` (owner) ends a drain that `POST /api/v1/drain` started: the scheduler lease and spawn
@@ -226,3 +226,13 @@ The self-deploy record, the drift it shows and the deploy drain.
 - Failure paths: an event log that cannot be read is a tick error and triggers nothing; a deployer with a negative
   `min_interval` is `ErrConfig`.
 - Source: owner task fanin-1707. Test: `internal/selfdeploy/selfdeploy_test.go`. Mark: NEW.
+
+**DP-32**
+- The snapshot's `deploy.wait` carries the newest `deploy_waiting` event (`reason`, `detail`, `at`) while no
+  `deploy_started` or `deployed` event follows it, and is absent otherwise. A wait read that fails fails the snapshot.
+- Source: owner task fanin-1707. Test: `internal/api/deploy_main_test.go`. Mark: NEW.
+
+**DP-33**
+- `fanin status` and `fanin overview` print `deploy: waiting (<reason>): <detail>` under the deploy line while
+  `deploy.wait` is set, so an interval wait shows its times.
+- Source: owner task fanin-1707. Test: `cmd/fanin/cmd_deploy_test.go`. Mark: NEW.

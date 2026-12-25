@@ -156,8 +156,9 @@ must be above zero and below the unit's `TimeoutStopSec=45min`, else `fanind` do
 
 `self_deploy` makes fanind run `command` after a merge of `project` reaches its base, once no merge or post-merge
 step of it is in flight; see [Self-deploy](install.md#self-deploy-after-a-merge-to-fanins-own-repo). The project must
-be configured (`project-known`), the command set, `retry_after` a positive duration and `min_interval` zero or more. With `min_interval`, merges that arrive less than that after the last deploy wait (`deploy_waiting` `interval`) and deploy together; a retry after a failed deploy is not delayed. Unset, nothing is
-triggered.
+be configured (`project-known`), the command set, `retry_after` a positive duration and `min_interval` zero or more.
+With `min_interval`, merges that arrive less than that after the last deploy wait (`deploy_waiting` `interval`) and
+deploy together; a retry after a failed deploy is not delayed. Unset, nothing is triggered.
 
 PR titles and bodies, comments, review texts and status descriptions that `fanind` posts to a forge never carry
 local detail: absolute paths (`<path>`), `~/` paths (`<home>`), `file://` URLs (`<file-url>`) and private IPv4
