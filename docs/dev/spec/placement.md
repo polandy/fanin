@@ -209,7 +209,8 @@ A host is left out for a new task, each with its reason in the answer (`internal
 | `host_check_failed`, `host_check_unknown` | the project has a `host_check` that did not [pass](#the-host-check) there |
 
 - Labels and `host_check` also hold for the one host of a project and for a [kept host](kept-host.md); without `needs`
-  and `host_check` such a start is as before. A kept host the project no longer lists runs no `host_check` and needs none.
+  and `host_check` such a start is as before. A kept host the project no longer lists still needs the labels; only the
+  `host_check` is not run and not asked for there.
 - The filters are the same with `placement.load` `off`, `observe` and `enforce`.
 - A task with a kept host is answered with that host or with none and never moves; the other hosts carry the reason
   `kept_elsewhere`.
@@ -248,6 +249,9 @@ closed ([api](api.md#waiting-reasons-scenarios-ui-r15)); the sentence and the wa
 - `task t12 waits: host A lacks docker, host B is unreachable.`
 - `task t12 waits: its worktree is on host A, which is unreachable. A started task never moves.`
 - `task t12 waits: it needs docker, only host B has it, and host B is unreachable.`
+
+The short reason of the queue row joins the reason of each host. For a started task it names its own host only: the
+hosts it may not move to are no reason.
 
 A host that is full is named with its measure, value and limit (`host A is full (load 1.4 per core, limit 1.0)`). While
 no start is held by load, this shows only in the reasons of the hosts not chosen.

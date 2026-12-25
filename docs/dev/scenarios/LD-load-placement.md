@@ -122,14 +122,16 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   is an error text of its own, never "present". Without the mirror of the project's first host no host takes a
   task, the control host included. A project without tasks is held by the same rule.
 - The wait is of kind `host` when a host that is not up is a cause, else `host_full`, and `fanin why` says per host what
-  it lacks, or that the worktree of a started task is there. It raises no stalled loop.
+  it lacks, or that the worktree of a started task is there. The short reason of a started task names its own host only.
+  It raises no stalled loop.
 - With `observe` and every host up but full the task starts on the one with the lowest charged load and the would-hold
   is recorded. A host without a reading comes after those with one. With `off` or no reading at all the live workers
   decide. A count that cannot be read is an error and no host.
 - Source: concept load-placement. Test: `internal/sched` `TestLD17NoHostUpHoldsTheProject`,
   `TestLD17NoHostAllowedKeepsTheTaskQueued`, `TestLD17TheFirstHostsMirrorIsNeededForEveryHost`,
   `TestLD17ATaskNoHostTakesSpendsNoPicker`, `TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp`,
-  `TestLD17HostWaitText`, `TestLD17ProjectWhoseTasksWaitForHostsIsNotStalled`; `cmd/fanind` `TestHostMirror`,
+  `TestLD17HostWaitText`, `TestLD17TheShortReasonOfAKeptTaskNamesOnlyRealReasons`,
+  `TestLD17ProjectWhoseTasksWaitForHostsIsNotStalled`; `cmd/fanind` `TestHostMirror`,
   `TestLD17ChooseWithoutRoom`; `internal/hostload` `TestLD17VerdictWords`, `TestLD17LeastLoaded`; `internal/model`
   `TestLD17HostSkip`; `internal/api` `TestWhyRouteWaits`. Mark: CHANGES (new).
 
@@ -162,8 +164,8 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   `hosts: [a]`.
 - A task whose label needs `docker` starts only on the host that states it, also as a `high` or a fix-lane task; with
   that host down it waits, spends no run row, and the task behind it starts in the same pass. An `os:` or `arch:` need is
-  judged by the reading; a host without one is not allowed yet, and its first reading wakes the scheduler. The one host
-  of a project is judged too.
+  judged by the reading; a worker host without one is not allowed yet, and its first reading wakes the scheduler. The
+  platform of the control host is known from the start of `fanind`. The one host of a project is judged too.
 - Source: —. Test: `internal/config` `TestLD15HostsList`, `TestLD15Needs`, `TestLD15ReloadClasses`; `internal/sched`
   `TestLD15OnlyAHostWithEveryNeededLabelTakesTheTask`, `TestLD15ATaskNoHostSuitsIsSkipped`; `cmd/fanind`
   `TestLD15TheFirstPlatformWakesTheScheduler`. Mark: CHANGES (new).
@@ -178,7 +180,8 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   the command changed, and runs one that did not pass again after 5 min. A new result wakes the scheduler.
 - Source: —. Test: `internal/doctor` `TestLD16HostToolchain`, `TestLD16HostLabel`; `internal/sched`
   `TestLD16OnlyAHostThatPassedTheCheckTakesATask`; `cmd/fanind` `TestLD16TheCheckRunsWhenTheHostComesUp`,
-  `TestLD16AFailedOrUnknownCheck`, `TestLD16TheLoopChecksEachHost`. Mark: CHANGES (new).
+  `TestLD16AFailedOrUnknownCheck`, `TestLD16TheLoopChecksEachHost`,
+  `TestLD16TheDaemonWiresTheHostChecks`. Mark: CHANGES (new).
 
 The order in which projects that wait for one host are served ([`spec/placement.md`](../spec/placement.md#order-of-the-waiters)).
 

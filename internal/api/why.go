@@ -276,8 +276,8 @@ func waitingWhy(in WhyInput) (Why, bool) {
 		return Why{}, false
 	}
 	if w.Kind == model.WaitHost || w.Kind == model.WaitHostFull {
-		// The text may end with a second sentence.
-		return newWhy(code, t.UpdatedAt, "task %s %s", t.ID, strings.TrimSuffix(w.Text, ".")), true
+		// The text may hold two sentences.
+		return newWhy(code, t.UpdatedAt, "task %s %s", t.ID, w.Text), true
 	}
 	body := sentenceBody(w.Text)
 	if code == WhyAfterTasks && len(in.AfterOpen) > 0 {

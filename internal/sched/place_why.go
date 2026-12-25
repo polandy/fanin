@@ -59,11 +59,11 @@ func (d *Deps) downPlacement(p config.Project, kept string) Placement {
 	return at
 }
 
-// hostWaitText is the wait of a task that at names no host for, for fanin why; kept is the host the task must stay on.
+// hostWaitText is the wait of a task that at names no host for, as a sentence without its period; kept is the host the task must stay on.
 func hostWaitText(at Placement, kept string) string {
 	if kept != "" {
 		i := slices.IndexFunc(at.Candidates, func(c Candidate) bool { return c.Host == kept })
-		return fmt.Sprintf("waits: its worktree is on host %s, which %s. A started task never moves.", kept,
+		return fmt.Sprintf("waits: its worktree is on host %s, which %s. A started task never moves", kept,
 			strings.TrimPrefix(clause(at.Candidates[i]), "host "+kept+" "))
 	}
 	if text, ok := onlyHostText(at); ok {
@@ -73,7 +73,7 @@ func hostWaitText(at Placement, kept string) string {
 	for i, c := range at.Candidates {
 		out[i] = clause(c)
 	}
-	return "waits: " + strings.Join(out, ", ") + "."
+	return "waits: " + strings.Join(out, ", ")
 }
 
 // onlyHostText is hostWaitText when every host but one lacks a label.
@@ -90,7 +90,7 @@ func onlyHostText(at Placement) (string, bool) {
 		return "", false
 	}
 	slices.Sort(needs)
-	return fmt.Sprintf("waits: it needs %s, only host %s has it, and %s.", strings.Join(slices.Compact(needs), " and "),
+	return fmt.Sprintf("waits: it needs %s, only host %s has it, and %s", strings.Join(slices.Compact(needs), " and "),
 		has[0].Host, clause(has[0])), true
 }
 

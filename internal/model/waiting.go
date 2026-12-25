@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // WaitKind names why a queued task does not start (SCENARIOS UI-R15).
@@ -296,5 +297,6 @@ func WhyNothingStarts(ready []Waiting, worker bool) string {
 	if len(ready) == 1 {
 		noun = "task waits"
 	}
-	return fmt.Sprintf("%d ready %s, none starts: %s", len(ready), noun, ready[0].Text)
+	return fmt.Sprintf("%d ready %s, none starts: %s", len(ready), noun,
+		strings.TrimPrefix(ready[0].Text, "waits: "))
 }

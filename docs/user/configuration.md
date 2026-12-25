@@ -331,8 +331,8 @@ What `fanind` does with these numbers is `placement.load` in `fanin.yaml`. No st
 
 | Value | Effect |
 |---|---|
-| `off` (default) | the load plays no part in a start |
-| `observe` | every start goes ahead; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
+| `off` (default) | the load plays no part in a start; of several hosts the one with the fewest live workers per core takes a new task |
+| `observe` | every start goes ahead, and of several hosts the one with the lowest load per core takes a new task; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
 | `enforce` | for now the same as `observe`, with a warning from `fanin config validate` |
 
 Start with `observe` and look at the events of a week before you rely on the limits.

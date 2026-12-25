@@ -207,11 +207,11 @@ func leastLoaded(hosts []string, live map[string]int, cores func(host string) (i
 }
 
 // placeWhy names why the hosts of at do not take the start, one reason per host, for the owner. The chosen host is left
-// out: its reason is what its load would hold it for.
+// out: its reason is what its load would hold it for. So are the hosts a kept task may not move to.
 func placeWhy(at Placement) string {
 	var out []string
 	for _, c := range at.Candidates {
-		if c.Reason.Kind != "" && c.Host != at.Host {
+		if c.Reason.Kind != "" && c.Reason.Kind != PlaceKept && c.Host != at.Host {
 			out = append(out, cmp.Or(c.Reason.Text, fmt.Sprintf("host %s %s", c.Host, c.Reason.Kind)))
 		}
 	}
