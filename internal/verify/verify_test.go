@@ -814,6 +814,40 @@ func TestVerifyScopeRenumberedCH104(t *testing.T) {
 	})
 }
 
+// globGit answers the scope diffs of a branch that renamed the file old to target; every other command passes empty,
+// so the head tree lacks old.
+type globGit struct{ old, target string }
+
+func (g globGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	switch {
+	case slices.Equal(cmd.Argv, scopeDiff):
+		return runtime.Result{Stdout: []byte(g.old + "\x00" + g.target + "\x00")}, nil
+	case slices.Equal(cmd.Argv, renameDiff):
+		return runtime.Result{Stdout: []byte("R100\x00" + g.old + "\x00" + g.target + "\x00")}, nil
+	}
+	return runtime.Result{}, nil
+}
+
+// see SCENARIOS CH-104
+func TestVerifyScopeRenumberedGlobCH104(t *testing.T) {
+	const series = `migrations/(\d{4})_`
+	for _, tc := range []struct{ name, old, target string }{
+		{"CH-104_A_a_bracket_glob_entry_is_no_literal_source", "migrations/0027_[ab].sql", "migrations/0028_[ab].sql"},
+		{"CH-104_A_a_star_glob_entry_is_no_literal_source", "migrations/0027_*.sql", "migrations/0028_*.sql"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := project(projAlpha, config.HostLocal, lint)
+			p.Base, p.ReserveNumbers = "main", true
+			s := newService(t, globGit{tc.old, tc.target}, clock.NewManual(time.Time{}), scopedRuns(tc.old), p)
+			s.d.Reservations = fakeReservations{held: map[string][]int{series: {28}}}
+			got, err := s.Run(context.Background(), "r1", testToken)
+			if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Log, tc.target) {
+				t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, tc.target)
+			}
+		})
+	}
+}
+
 // see SCENARIOS CH-103
 func TestVerifyScopeRenumberedCH103(t *testing.T) {
 	r := renumberRunner(t, testutil.Reply{Stdout: "R096\x00" + adrOld + "\x00" + adrNew + "\x00"})

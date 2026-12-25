@@ -883,8 +883,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-104**
 - Given: a renumber to a held number that breaks the strict rule. A, only the number in the file name differs from the
   task's own allowed path: another slug, another directory or extension (`0027_x.up.sql` to `0028_x.down.sql`), another
-  series or none, a number in a directory name (`migrations/0027_x/up.sql`), an old file allowed by a glob only, a
-  number that is not digits only, is cut by the series pattern or loses its zeros. B, the old file is gone: the diff
+  series or none, a number in a directory name (`migrations/0027_x/up.sql`), an old file allowed by a glob only
+  or named literally like a glob entry (`0027_[ab].sql`, `0027_*.sql`), a number that is not digits only, is cut by the series pattern or loses its zeros. B, the old file is gone: the diff
   neither deletes it nor names it as the rename source (it never existed in the merge base, main deleted it after the
   branch point, or a stale base ref lacks it), it is still in the tree of the judged head, one old file gives two targets
   (one already in scope counts), or two removed files fit one target. C, no protected path: a guard, workflow or

@@ -289,3 +289,31 @@ func TestRenumberFactsAtHeadCH104(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS CH-104
+func TestRenumberFactsGlobCH104(t *testing.T) {
+	const series = `migrations/(\d{4})_`
+	for _, tc := range []struct{ name, old, target string }{
+		{"CH-104_A_a_bracket_glob_entry_is_no_literal_source", "migrations/0027_[ab].sql", "migrations/0028_[ab].sql"},
+		{"CH-104_A_a_star_glob_entry_is_no_literal_source", "migrations/0027_*.sql", "migrations/0028_*.sql"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &forges{runner: renumberGit{}, reservations: fakeReservations{task: "t1",
+				numbers: map[string][]int{series: {28}}}}
+			p := config.Project{Name: project, ReserveNumbers: true, Path: alphaPath, Base: baseBranch,
+				Host: config.HostLocal}
+			task := model.Task{ID: "t1", AllowedPaths: []string{tc.old}}
+			facts, err := f.renumberFacts(t.Context(), p, 7, headSHA, task, scope.Facts{Allowed: task.AllowedPaths})
+			if err != nil {
+				t.Fatalf("renumberFacts = %v", err)
+			}
+			rest, _, err := scope.Resolve(facts, []string{tc.target}, []forge.FilePatch{{Path: tc.target, From: tc.old}})
+			if err != nil {
+				t.Fatalf("Resolve = %v", err)
+			}
+			if diff := cmp.Diff([]string{tc.target}, rest); diff != "" {
+				t.Fatalf("rest -want +got:\n%s", diff)
+			}
+		})
+	}
+}
