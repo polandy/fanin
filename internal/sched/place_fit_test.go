@@ -390,6 +390,38 @@ func TestLD17HostWaitText(t *testing.T) {
 	}
 }
 
+// see SCENARIOS LD-26: Unfit refuses a host for a task kept elsewhere, an opencode worker on a remote host, a missing
+// label and a host_check that has not passed; it allows the rest.
+func TestLD26UnfitFiltersAHost(t *testing.T) {
+	const remote = "far"
+	cfg := config.Config{Hosts: map[string]config.Host{remote: {Name: remote, Labels: []string{needDocker}}}}
+	checked := config.Project{Name: "p", HostCheck: fitCheck, Hosts: []string{remote}}
+	d := &Deps{Config: cfg, HostCheck: func(config.Project, string) HostCheck { return HostCheck{} }}
+	docker := config.Project{Name: "p", NeedsRules: []config.NeedsRule{{Label: labelDocker, Needs: []string{"gpu"}}}}
+	cases := []struct {
+		name string
+		p    config.Project
+		task model.Task
+		host string
+		want PlaceReasonKind
+	}{
+		{"allowed", config.Project{Name: "p"}, model.Task{}, remote, ""},
+		{"kept here", config.Project{Name: "p"}, model.Task{Host: remote}, remote, ""},
+		{"kept elsewhere", config.Project{Name: "p"}, model.Task{Host: config.HostLocal}, remote, PlaceKept},
+		{"opencode remote", config.Project{Name: "p", WorkerKind: kindOC}, model.Task{}, remote, PlaceWorkerKind},
+		{"opencode local", config.Project{Name: "p"}, model.Task{WorkerKind: kindOC}, config.HostLocal, ""},
+		{"label missing", docker, model.Task{Labels: []string{labelDocker}}, remote, PlaceLabel},
+		{"no host_check", checked, model.Task{}, remote, PlaceCheckUnknown},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := d.Unfit(c.p, c.task, c.host); got.Kind != c.want {
+				t.Errorf("Unfit = %+v, want kind %q", got, c.want)
+			}
+		})
+	}
+}
+
 // see SCENARIOS LD-6: the spread asks the keeper for the host of a start with that start's class, so a priority start
 // goes to a host that lets it pass.
 func TestLD6TheSpreadAsksWithTheClass(t *testing.T) {

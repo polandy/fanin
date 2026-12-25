@@ -280,7 +280,7 @@ var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, Outag
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
 		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad ||
-		t == EventVerifyHoldStarted || t == EventAutonomySet
+		t == EventVerifyHoldStarted || t == EventAutonomySet || t == EventHostIdle
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
