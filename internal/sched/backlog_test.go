@@ -20,6 +20,7 @@ func backlogTask(id model.TaskID) model.Task {
 }
 
 func TestBacklogIsNeverPicked(t *testing.T) {
+	parallel(t)
 	t.Run("CH-13_a_backlog_task_is_not_dispatched_while_a_later_queued_task_of_its_project_is", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.addTask(backlogTask("a1"))
@@ -73,6 +74,7 @@ func (h *harness) undrivenBacklog(id model.TaskID) {
 
 // see SCENARIOS WD-30
 func TestBacklogHasADriver(t *testing.T) {
+	parallel(t)
 	t.Run("WD-30_a_backlog_task_is_never_flagged_undriven_nor_counted", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.addTask(backlogTask("b1"))

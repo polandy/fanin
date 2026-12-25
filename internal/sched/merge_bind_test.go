@@ -35,6 +35,7 @@ func (r *mergeRig) dropReadyHead(id model.TaskID) {
 }
 
 func TestMergeBinding(t *testing.T) {
+	parallel(t)
 	t.Run("MG-20_a_merge_without_go_head_or_re-gate_is_bound_to_the_verdict_head", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()
@@ -173,6 +174,7 @@ func unchecked(t *testing.T, lockWait bool, res model.Result) *mergeRig {
 
 // see SCENARIOS MG-40, GT-8
 func TestRegateWithoutChecks(t *testing.T) {
+	parallel(t)
 	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
 	for _, c := range []struct {
 		name string

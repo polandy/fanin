@@ -18,6 +18,7 @@ func limited(after time.Duration) error {
 }
 
 func TestRateLimitDefersTheGate(t *testing.T) {
+	parallel(t)
 	t.Run("GH-35_a_rate_limited_head_read_waits_for_the_reset_without_a_question_or_a_counted_read", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		errs := make([]error, gate.MaxReadErrors+1)

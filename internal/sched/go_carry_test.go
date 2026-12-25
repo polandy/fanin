@@ -73,16 +73,6 @@ type movingBase struct {
 // heldRead is a compare that closes in when it starts and answers once out is closed or its ctx ends.
 type heldRead struct{ in, out chan struct{} }
 
-// started reports whether the held compare is in flight.
-func (h heldRead) started() bool {
-	select {
-	case <-h.in:
-		return true
-	default:
-		return false
-	}
-}
-
 // hold makes the next compare of head wait.
 func (b *movingBase) hold(head string) heldRead {
 	h := heldRead{in: make(chan struct{}), out: make(chan struct{})}
@@ -232,6 +222,7 @@ func (g *goRig) asksAgainFor(head, why string) {
 
 // see SCENARIOS MG-43
 func TestGoEndsOnAnythingButAPureCatchUp(t *testing.T) {
+	parallel(t)
 	notPure := func(why string) error { return fmt.Errorf("%w: %s", ErrNotPure, why) }
 	for _, tc := range []struct {
 		name string
@@ -335,6 +326,7 @@ func TestGoEndsOnAnythingButAPureCatchUp(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestGoCoversOnlyWhatItWasAskedFor(t *testing.T) {
+	parallel(t)
 	const list = ".fanin/owner-paths"
 	// listed has the gate read the owner-path list, whose content is body.
 	listed := func(g *goRig, body string) {
@@ -423,6 +415,7 @@ func TestUncoveredFindings(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestGoCarriedAcrossPureCatchUps(t *testing.T) {
+	parallel(t)
 	merged := func(t *testing.T, g *goRig, head string, carried ...string) {
 		t.Helper()
 		g.step(g.taskIn("a1", model.TaskDone))
@@ -463,6 +456,7 @@ func TestGoCarriedAcrossPureCatchUps(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestGoAskedOnACurrentHead(t *testing.T) {
+	parallel(t)
 	question := func(t *testing.T, g *goRig, head string, updates ...string) {
 		t.Helper()
 		if n := len(g.events("a1", model.EventQuestionAsked)); n != 1 {
@@ -572,6 +566,7 @@ func TestGoAskedOnACurrentHead(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestAnalysisGoAskedOnACurrentHead(t *testing.T) {
+	parallel(t)
 	t.Run("MG-43_an_analysis_PR_behind_the_base_is_ready_only_on_the_caught-up_head", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.f.prs = []forge.PR{headed(greenPR(), goH0)}
@@ -626,6 +621,7 @@ func TestGoCrosses(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestGoOfAGivenUpMergeIsNotCarried(t *testing.T) {
+	parallel(t)
 	t.Run("MG-43_a_go_whose_merge_was_given_up_is_not_carried", func(t *testing.T) {
 		g := newGoRig(t).asked()
 		p, run := config.Project{}, g.run(RunID("a1", 1))
@@ -646,6 +642,7 @@ func TestGoOfAGivenUpMergeIsNotCarried(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestTidyMergeIsRemembered(t *testing.T) {
+	parallel(t)
 	t.Run("MG-43_the_catch-up_before_a_review_is_known_as_fanind's_own_merge", func(t *testing.T) {
 		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headPushed))
 		var made []string
@@ -668,6 +665,7 @@ func TestTidyMergeIsRemembered(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestGoSettledOnlyByTheLatestStep(t *testing.T) {
+	parallel(t)
 	t.Run("MG-43_an_answer_a_later_step_overtook_takes_no_step", func(t *testing.T) {
 		g := newGoRig(t).asked()
 		run := g.run(RunID("a1", 1))
@@ -717,12 +715,13 @@ func TestGoSettledOnlyByTheLatestStep(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestGoCheckOvertakenOrCutOff(t *testing.T) {
+	parallel(t)
 	t.Run("MG-43_a_restart_during_the_check_before_a_later_question_still_asks", func(t *testing.T) {
 		g := newGoRig(t).asked()
 		check := g.base.hold("w1")
 		g.f.answer(headed(greenPR(), "w1"))
 		g.advance(ReconcileEvery)
-		g.untilOff(check.started)
+		g.await(check.in)
 		g.stop()
 		g.reopen()
 		g.withOwner()
@@ -746,7 +745,7 @@ func TestGoCheckOvertakenOrCutOff(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		g.untilOff(check.started)
+		g.await(check.in)
 		g.onLoop(func(ctx context.Context) {
 			g.s.d.BaseSync = nil
 			if err := g.s.gateTurn(ctx, g.alpha(), run, prNumber); err != nil {
@@ -795,6 +794,7 @@ func TestGoCheckOvertakenOrCutOff(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestGoStaysWhenItsEventIsNotStored(t *testing.T) {
+	parallel(t)
 	t.Run("MG-43_a_go_whose_event_the_store_refuses_is_neither_moved_nor_dropped", func(t *testing.T) {
 		g := newGoRig(t).asked()
 		run := g.run(RunID("a1", 1))

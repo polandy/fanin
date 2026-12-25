@@ -11,6 +11,7 @@ import (
 
 // see SCENARIOS GH-75
 func TestRedGateNudgeToGoneTerminal(t *testing.T) {
+	parallel(t)
 	const fixLead = "The gate of your PR is red"
 	t.Run("GH-75_a_gone_terminal_starts_a_fresh_run_with_the_fix_prompt_and_asks_nothing", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())

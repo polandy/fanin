@@ -30,6 +30,7 @@ func (h *harness) recoverRuntime() {
 }
 
 func TestUnknownStatusIsObservedAgain(t *testing.T) {
+	parallel(t)
 	t.Run("WD-11_recovers_before_the_limit_and_asks_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

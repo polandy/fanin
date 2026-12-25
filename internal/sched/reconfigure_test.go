@@ -47,6 +47,7 @@ func gammaProject(host string) config.Project {
 }
 
 func TestReconfigure(t *testing.T) {
+	parallel(t)
 	t.Run("CR-5_removing_a_project_with_a_live_task_is_refused", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

@@ -11,6 +11,7 @@ import (
 )
 
 func TestHeadRetryTimerOfAReportedRun(t *testing.T) {
+	parallel(t)
 	t.Run("GH-28_the_retry_timer_of_a_reported_run_is_not_a_stale_timer", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.f.errs = []error{forge.ErrNetwork}

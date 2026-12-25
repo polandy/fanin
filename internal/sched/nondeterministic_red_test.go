@@ -46,6 +46,7 @@ func (r *mergeRig) seedGreenHead(task model.TaskID, head string) {
 
 // see SCENARIOS TR-11
 func TestNondeterministicRed(t *testing.T) {
+	parallel(t)
 	passes := func() *fakeMainTests { return &fakeMainTests{res: MainTest{Head: "abc1234", Passed: true}} }
 	srcPaths := []string{"internal/**", "cmd/**"}
 	ciOnly := []string{"scripts/ci.sh", "docs/dev/plan.md"}

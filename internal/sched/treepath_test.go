@@ -8,6 +8,7 @@ import (
 )
 
 func TestTaskKeepsItsWorktreePath(t *testing.T) {
+	parallel(t)
 	t.Run("SP-12_a_worktree_dir_change_between_runs_leaves_the_saved_work_at_the_old_path", func(t *testing.T) {
 		h, bw, _ := wallStopHarness(t, commitParse)
 		bw.saved = wipHash
@@ -58,6 +59,7 @@ func (h *harness) treeOf(hint string) string {
 }
 
 func TestWorktreeOfTakesTheRegisteredPath(t *testing.T) {
+	parallel(t)
 	t.Run("SP-12_guard_and_verify_resolve_the_registered_path_after_a_worktree_dir_change", func(t *testing.T) {
 		h, _, _ := wallStopHarness(t, commitParse)
 		h.start()
