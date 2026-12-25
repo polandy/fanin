@@ -1060,8 +1060,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 
 | ID | Requirement | Slice |
 |---|---|---|
-| UT-1 | `confirmations` stores `requested_by`, `approves_now`, `reminded_at` and `dismissed_at`; an identical request while one is pending returns that row unchanged and says that it created none | N2a |
-| UT-2 | The shown set: pending rows, and for 24 h after expiry each expired row that is not dismissed and has no newer row of the same action and task | N2a |
 | UT-3 | Go and cancel accept `origin` and `approves_now`; an unknown origin is 400 and stores nothing; a missing one is `api`; the answer carries `created` | N2b |
 | UT-4 | The snapshot serves the shown set with `requested_at`, `requested_by` and `status`; only a pending row gives the task the attention `confirm` | N2c |
 | UT-5 | Dismiss hides an expired row; a pending or answered row is 409, an unknown id 404; the queue and confirm tokens are 401 | N2c |
