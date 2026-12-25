@@ -84,6 +84,10 @@ func openEpisode(ctx context.Context, tx *store.Tx, id model.TaskID) (model.Even
 	if err != nil {
 		return model.Event{}, task, model.Run{}, err
 	}
+	if task.State == model.TaskBacklog {
+		return model.Event{}, task, model.Run{}, fmt.Errorf("%w: task %q is parked in the backlog; queue it with fanin task promote %s",
+			ErrHasDriver, id, id)
+	}
 	u, err := tx.LastTaskEvent(ctx, id, model.EventUndriven)
 	if errors.Is(err, store.ErrNotFound) {
 		return u, task, model.Run{}, fmt.Errorf("%w: task %q is not flagged undriven; fanin why %s names its driver",

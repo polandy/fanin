@@ -56,6 +56,8 @@ func driverOf(in driverInput) model.DriverKind {
 		return model.DriverDependency
 	case in.state == model.TaskQueued:
 		return model.DriverQueue
+	case in.state == model.TaskBacklog:
+		return model.DriverBacklog
 	}
 	return ""
 }
