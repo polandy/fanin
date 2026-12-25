@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"strings"
 	"testing"
@@ -27,6 +28,8 @@ const (
 	adrSeries = `adr/(\d{4})-`
 	adrOld    = "docs/dev/adr/0027-x.md"
 	adrNew    = "docs/dev/adr/0028-x.md"
+	ghDiff    = "diff"
+	stepTest  = "test"
 )
 
 // see SCENARIOS CH-95
@@ -117,7 +120,7 @@ func TestPostScopeRenumberedCH95(t *testing.T) {
 			r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 			r.Expect([]string{"gh", ghAPI, "repos/" + ghRepo + "/compare/main...abc123"}, testutil.Reply{
 				Stdout: `{"merge_base_commit":{"sha":"base1"},"files":[{"filename":"` + adrNew + `","status":"renamed"}]}`})
-			r.Expect([]string{"gh", "pr", "diff", "7", ghRepoFlag, ghRepo}, testutil.Reply{Stdout: renameDiff})
+			r.Expect([]string{"gh", "pr", ghDiff, "7", ghRepoFlag, ghRepo}, testutil.Reply{Stdout: renameDiff})
 			desc := scope.DescriptionInside + "; " + scope.DescriptionImplied + adrNew
 			if tc.state == forge.StatusFailure {
 				desc = scope.DescriptionOutside + adrNew
@@ -162,7 +165,7 @@ func TestNewVerifierRenumberedCH95(t *testing.T) {
 	st := storetest.Open(t, clk)
 	cfg := config.Config{Projects: []config.Project{{Name: project, Path: "/srv/src/alpha", WorktreeDir: thTrees,
 		Base: baseBranch, Host: config.HostLocal, ReserveNumbers: true,
-		Verify: []config.VerifyStep{{Name: "test", Run: "make test"}}}}}
+		Verify: []config.VerifyStep{{Name: stepTest, Run: "make " + stepTest}}}}}
 	if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: project, Title: "x", Prompt: "p",
 			Shape: model.ShapePR, AllowedPaths: []string{adrOld}}); err != nil {
@@ -188,5 +191,39 @@ func TestNewVerifierRenumberedCH95(t *testing.T) {
 	}
 	if res, err := v.Run(t.Context(), run, token); err != nil || res.Outcome != faninmcp.OutcomePass {
 		t.Fatalf("Run = %+v, %v; want a pass for %s renamed to the held number", res, err, adrNew)
+	}
+}
+
+// see SCENARIOS CH-97
+func TestRenumberFactsOnBaseCH97(t *testing.T) {
+	p := config.Project{Name: project, ReserveNumbers: true}
+	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
+	f := &forges{reservations: fakeReservations{task: "t1", numbers: map[string][]int{adrSeries: {28}}}}
+	added := []forge.FilePatch{{Path: adrNew, Added: true}}
+	errDisk := errors.New("disk I/O error")
+	for _, tc := range []struct {
+		name string
+		read error
+		rest []string
+		err  error
+	}{
+		{"CH-95_the_old_file_is_not_on_the_base", fs.ErrNotExist, nil, nil},
+		{"CH-97_B_the_old_file_stays_on_the_base", nil, []string{adrNew}, nil},
+		{"CH-98_an_unreadable_base_fails_closed", errDisk, nil, errDisk},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			read := func(string) ([]byte, error) { return []byte("x"), tc.read }
+			facts, err := f.renumberFacts(t.Context(), p, 7, task, scope.Facts{Allowed: task.AllowedPaths, Read: read})
+			if err != nil {
+				t.Fatalf("renumberFacts = %v", err)
+			}
+			rest, _, err := scope.Resolve(facts, []string{adrNew}, added)
+			if !errors.Is(err, tc.err) {
+				t.Fatalf("Resolve = %v, want %v", err, tc.err)
+			}
+			if diff := cmp.Diff(tc.rest, rest); tc.err == nil && diff != "" {
+				t.Fatalf("rest -want +got:\n%s", diff)
+			}
+		})
 	}
 }

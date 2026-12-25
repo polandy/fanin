@@ -1,19 +1,16 @@
 package sched
 
 import (
-	"context"
-	"errors"
 	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
-	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
-	"github.com/polandy/fanin/internal/store"
 )
 
 const sharedBaseline = "quality/baseline.json"
@@ -106,12 +103,35 @@ func reserveConfig() config.Config {
 	return cfg
 }
 
+// gateImplied is what fanin/scope takes as implied for files outside allowed under f: the verdict the widening
+// reader follows.
+func gateImplied(t *testing.T, f scope.Facts, files []string, patches []forge.FilePatch) []scope.Implied {
+	t.Helper()
+	series, err := clash.ParseSeries(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Series = series
+	f.Reserved = func() (map[string][]int, error) { return map[string][]int{adrPattern: {28}}, nil }
+	_, im, err := scope.Resolve(f, scope.Outside(f.Allowed, files), patches)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return im
+}
+
 // see SCENARIOS CH-95
 func TestScopeRenumberedCH95(t *testing.T) {
-	t.Run("CH-95_a_file_renamed_to_the_reserved_number_is_never_widened_into", func(t *testing.T) {
+	t.Run("CH-95_a_file_the_gate_takes_as_renumbered_is_never_widened_into", func(t *testing.T) {
 		files := append(slices.Clone(plainFiles), adrNew)
+		base := append(slices.Clone(widenBase), adrOld)
+		patches := []forge.FilePatch{{Path: adrNew, From: adrOld}}
 		r, sc := widenRig(t, reserveConfig(), files)
-		r.f.patches = []forge.FilePatch{{Path: adrNew, From: adrOld}}
+		r.f.patches = patches
+		sc.implied = gateImplied(t, scope.Facts{Allowed: base}, files, patches)
+		if len(sc.implied) != 1 {
+			t.Fatalf("gate implied %v, want %s", sc.implied, adrNew)
+		}
 		sc.stateFor = func(allowed []string) forge.StatusState {
 			if len(scope.Outside(allowed, plainFiles)) == 0 {
 				return forge.StatusSuccess
@@ -119,85 +139,72 @@ func TestScopeRenumberedCH95(t *testing.T) {
 			return forge.StatusFailure
 		}
 		r.start()
-		base := append(slices.Clone(widenBase), adrOld)
-		run := r.startScoped("a1", base)
-		r.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.ReserveNumber(ctx, projAlpha, adrPattern, "a1", 27)
-			return err
-		})
-		r.report(run, donePR)
-		r.until(r.taskIn("a1", model.TaskDone))
-		r.drained()
-		want := append(slices.Clone(base), plainFiles...)
-		if d := cmp.Diff(want, r.task("a1").AllowedPaths); d != "" {
-			t.Errorf("allowed_paths (-want +got):\n%s", d)
-		}
-	})
-}
-
-// see SCENARIOS CH-96
-func TestScopeRenumberedCH96(t *testing.T) {
-	t.Run("CH-96_a_file_renamed_to_an_unreserved_number_is_widened_as_today", func(t *testing.T) {
-		files := []string{adrNew}
-		r, _ := widenRig(t, reserveConfig(), files)
-		r.f.patches = []forge.FilePatch{{Path: adrNew, From: adrOld}}
-		r.start()
-		base := append(slices.Clone(widenBase), adrOld)
 		run := r.startScoped("a1", base)
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
 		r.drained()
-		if d := cmp.Diff(append(slices.Clone(base), adrNew), r.task("a1").AllowedPaths); d != "" {
+		if d := cmp.Diff(append(slices.Clone(base), plainFiles...), r.task("a1").AllowedPaths); d != "" {
 			t.Errorf("allowed_paths (-want +got):\n%s", d)
 		}
 	})
-}
-
-// see SCENARIOS CH-98
-func TestPRScopeFactsCH98(t *testing.T) {
-	r, _ := widenRig(t, reserveConfig(), nil)
-	p := reserveConfig().Projects[0]
-	p.ClashSeries = []string{"no-group"}
-	if _, err := r.s.prScopeFacts(t.Context(), p, model.Task{ID: "a1"}); err == nil {
-		t.Fatal("prScopeFacts accepted a series without a capture group")
-	}
-	p.ClashSeries = nil
-	f, err := r.s.prScopeFacts(t.Context(), p, model.Task{ID: "a1"})
-	if err != nil || len(f.Series) == 0 {
-		t.Fatalf("prScopeFacts = %+v, %v, want the default series", f, err)
-	}
-	errClosed := errors.New("store closed")
-	r.f.files, r.f.patches = []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: adrOld}}
-	f.Allowed = []string{adrOld}
-	f.Reserved = func() (map[string][]int, error) { return nil, errClosed }
-	if _, err := prFilesOutside(t.Context(), r.f, gate.Target{Repo: repoAlpha, Number: prNumber}, f); !errors.Is(err,
-		errClosed) {
-		t.Fatalf("prFilesOutside = %v, want %v: an unreadable reservation fails closed", err, errClosed)
-	}
 }
 
 // see SCENARIOS CH-97
-func TestPRScopeFactsGuardCH97(t *testing.T) {
-	r, _ := widenRig(t, reserveConfig(), nil)
-	p := reserveConfig().Projects[0]
-	r.f.files, r.f.patches = []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: adrOld}}
-	target := gate.Target{Repo: repoAlpha, Number: prNumber}
-	held := func() (map[string][]int, error) { return map[string][]int{adrPattern: {28}}, nil }
-	f, err := r.s.prScopeFacts(t.Context(), p, model.Task{ID: "a1", AllowedPaths: []string{adrOld}})
-	if err != nil {
-		t.Fatal(err)
+func TestScopeRenumberedStrictCH97(t *testing.T) {
+	widened := []struct {
+		name    string
+		target  string
+		patches []forge.FilePatch
+	}{
+		{"CH-97_A_another_slug_is_widened_as_today", "docs/dev/adr/0028-y.md",
+			[]forge.FilePatch{{Path: "docs/dev/adr/0028-y.md", From: adrOld}}},
+		{"CH-97_B_two_targets_of_one_source_are_widened_as_today", adrNew,
+			[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: "docs/dev/adr/0029-x.md", Added: true}}},
 	}
-	f.Reserved = held
-	if out, err := prFilesOutside(t.Context(), r.f, target, f); err != nil || len(out) != 0 {
-		t.Fatalf("prFilesOutside = %v, %v, want none without a guard path", out, err)
+	for _, tt := range widened {
+		t.Run(tt.name, func(t *testing.T) {
+			files := []string{tt.target}
+			base := append(slices.Clone(widenBase), adrOld)
+			r, sc := widenRig(t, reserveConfig(), files)
+			r.f.patches = tt.patches
+			sc.implied = gateImplied(t, scope.Facts{Allowed: base}, files, tt.patches)
+			r.start()
+			run := r.startScoped("a1", base)
+			r.report(run, donePR)
+			r.until(r.taskIn("a1", model.TaskDone))
+			r.drained()
+			if d := cmp.Diff(append(slices.Clone(base), tt.target), r.task("a1").AllowedPaths); d != "" {
+				t.Errorf("allowed_paths (-want +got):\n%s", d)
+			}
+		})
 	}
-	p.Quality = &config.Quality{GuardPaths: []string{"docs/dev/adr/"}}
-	if f, err = r.s.prScopeFacts(t.Context(), p, model.Task{ID: "a1", AllowedPaths: []string{adrOld}}); err != nil {
-		t.Fatal(err)
-	}
-	f.Reserved = held
-	out, err := prFilesOutside(t.Context(), r.f, target, f)
-	if d := cmp.Diff([]string{adrNew}, out); err != nil || d != "" {
-		t.Fatalf("prFilesOutside = %v (-want +got):\n%s: a guard-path file stays outside as at the gate", err, d)
-	}
+	t.Run("CH-97_C_a_secret_like_file_goes_to_the_owner", func(t *testing.T) {
+		const old, target = "docs/dev/adr/0027-secret.md", "docs/dev/adr/0028-secret.md"
+		files := []string{target}
+		base := append(slices.Clone(widenBase), old)
+		patches := []forge.FilePatch{{Path: target, From: old}}
+		r, sc := widenRig(t, reserveConfig(), files)
+		r.f.patches = patches
+		sc.implied = gateImplied(t, scope.Facts{Allowed: base}, files, patches)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", base)
+		r.report(run, donePR)
+		r.checkRefusedFrom("a1", base, files, scope.RefusedProtected)
+	})
+	t.Run("CH-97_D_a_loosened_shared_target_goes_to_the_owner", func(t *testing.T) {
+		files := []string{adrNew}
+		base := append(slices.Clone(widenBase), adrOld)
+		patches := []forge.FilePatch{{Path: adrNew, From: adrOld, Patch: "@@ -1 +1,2 @@\n+loosen\n"}}
+		cfg := reserveConfig()
+		cfg.Projects[0].ScopeSharedPaths = []string{adrNew}
+		r, sc := widenRig(t, cfg, files)
+		r.f.patches = patches
+		sc.implied = gateImplied(t, scope.Facts{Allowed: base, Shared: []string{adrNew}}, files, patches)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", base)
+		r.report(run, donePR)
+		r.checkRefusedFrom("a1", base, files, scope.RefusedShared)
+	})
 }

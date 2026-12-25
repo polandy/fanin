@@ -49,7 +49,7 @@ func TestQL6SplitDiff(t *testing.T) {
 		{Path: "Makefile", Patch: "@@ -1,2 +1,2 @@\n-lint: a\n+lint: b\n keep\n"},
 		{Path: "img.png"},
 		{Path: "new name.txt", Patch: "@@ -1 +1 @@\n-x\n+y\n", From: "old.txt"},
-		{Path: "gone.txt", Patch: "@@ -1 +0,0 @@\n-bye\n"},
+		{Path: "gone.txt", Patch: "@@ -1 +0,0 @@\n-bye\n", Deleted: true},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("SplitDiff (-want +got):\n%s", diff)
@@ -142,11 +142,14 @@ func TestSplitDiffRenumberedCH95(t *testing.T) {
 		"--- a/docs/dev/adr/0027-x.md\n+++ b/docs/dev/adr/0028-x.md\n@@ -1 +1 @@\n-# 0027\n+# 0028\n"
 	const added = "diff --git a/docs/dev/adr/0029-y.md b/docs/dev/adr/0029-y.md\nnew file mode 100644\n" +
 		"index 0..3\n--- /dev/null\n+++ b/docs/dev/adr/0029-y.md\n@@ -0,0 +1 @@\n+# 0029\n"
+	const emptyGone = "diff --git a/docs/dev/adr/0026-z.md b/docs/dev/adr/0026-z.md\ndeleted file mode 100644\n" +
+		"index e69de29..0000000\n"
 	want := []forge.FilePatch{
 		{Path: "docs/dev/adr/0028-x.md", Patch: "@@ -1 +1 @@\n-# 0027\n+# 0028\n", From: "docs/dev/adr/0027-x.md"},
 		{Path: "docs/dev/adr/0029-y.md", Patch: "@@ -0,0 +1 @@\n+# 0029\n", Added: true},
+		{Path: "docs/dev/adr/0026-z.md", Deleted: true},
 	}
-	got, err := forge.SplitDiff(renamed + added)
+	got, err := forge.SplitDiff(renamed + added + emptyGone)
 	if err != nil {
 		t.Fatal(err)
 	}

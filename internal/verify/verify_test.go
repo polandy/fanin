@@ -690,12 +690,14 @@ func TestStepsRunInTheRunsTempDir(t *testing.T) {
 const (
 	adrSeries = `adr/(\d{4})-`
 	adrOld    = "docs/dev/adr/0027-x.md"
-	adrNew    = "docs/dev/adr/0028-y.md"
+	adrNew    = "docs/dev/adr/0028-x.md"
 )
 
 var (
-	// renameDiff is the git call that lists the branch's renames with git's default similarity.
-	renameDiff = []string{"git", "diff", "-M", "--name-status", "-z", "--diff-filter=R", "origin/main...HEAD"}
+	// renameDiff is the git call that lists the branch's changes with git's renames at its default similarity.
+	renameDiff = []string{"git", "diff", "-M", "--name-status", "-z", "origin/main...HEAD"}
+	// baseLookup is the git call that looks the old file up on the base.
+	baseLookup = []string{"git", "ls-tree", "-z", "--name-only", "origin/main", "--", adrOld}
 	addedADR   = "diff --git a/" + adrNew + " b/" + adrNew + "\nnew file mode 100644\nindex 0..1\n--- /dev/null\n+++ b/" +
 		adrNew + "\n@@ -0,0 +1 @@\n+# 0028\n"
 	errClosed = errors.New("store closed")
@@ -742,6 +744,16 @@ func TestVerifyScopeRenumberedCH95(t *testing.T) {
 			t.Fatalf("Run = %+v, %v, want pass", got, err)
 		}
 	})
+	t.Run("CH-95_a_file_new_on_the_branch_and_renumbered_passes", func(t *testing.T) {
+		r := renumberRunner(t, testutil.Reply{Stdout: "A\x00" + adrNew + "\x00"})
+		r.Expect(baseLookup, testutil.Reply{})
+		r.Expect(sh("make lint"), testutil.Reply{})
+		got, err := reserveService(t, r, fakeReservations{held: map[string][]int{adrSeries: {28}}}).Run(
+			context.Background(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomePass {
+			t.Fatalf("Run = %+v, %v, want pass", got, err)
+		}
+	})
 	t.Run("CH-95_without_reserve_numbers_no_rename_is_read", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(scopeDiff, testutil.Reply{Stdout: adrNew + "\x00"})
@@ -760,6 +772,30 @@ func TestVerifyScopeRenumberedCH95(t *testing.T) {
 		got, err := reserveService(t, r, fakeReservations{err: errClosed}).Run(context.Background(), "r1", testToken)
 		if err != nil || got.Outcome != faninmcp.OutcomeFail {
 			t.Fatalf("Run = %+v, %v, want fail", got, err)
+		}
+	})
+}
+
+// see SCENARIOS CH-97
+func TestVerifyScopeRenumberedCH97(t *testing.T) {
+	held := fakeReservations{held: map[string][]int{adrSeries: {28}}}
+	t.Run("CH-97_B_the_old_file_stays_on_the_base", func(t *testing.T) {
+		r := renumberRunner(t, testutil.Reply{Stdout: "A\x00" + adrNew + "\x00"})
+		r.Expect(baseLookup, testutil.Reply{Stdout: adrOld + "\x00"})
+		got, err := reserveService(t, r, held).Run(context.Background(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Log, adrNew) {
+			t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, adrNew)
+		}
+	})
+	t.Run("CH-97_A_a_rename_with_another_slug", func(t *testing.T) {
+		const other = "docs/dev/adr/0028-y.md"
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: adrOld + "\x00" + other + "\x00"})
+		r.Expect(scopePatch(other), testutil.Reply{})
+		r.Expect(renameDiff, testutil.Reply{Stdout: "R090\x00" + adrOld + "\x00" + other + "\x00"})
+		got, err := reserveService(t, r, held).Run(context.Background(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Log, other) {
+			t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, other)
 		}
 	})
 }
@@ -787,6 +823,13 @@ func TestVerifyScopeRenumberedCH98(t *testing.T) {
 	})
 	t.Run("CH-98_unreadable_renames_fail_closed", func(t *testing.T) {
 		r := renumberRunner(t, testutil.Reply{Stderr: "fatal: bad revision", ExitCode: 128})
+		if got, err := reserveService(t, r, held).Run(ctx, "r1", testToken); err == nil {
+			t.Fatalf("Run = %+v, want an error", got)
+		}
+	})
+	t.Run("CH-98_unreadable_base_fails_closed", func(t *testing.T) {
+		r := renumberRunner(t, testutil.Reply{Stdout: "A\x00" + adrNew + "\x00"})
+		r.Expect(baseLookup, testutil.Reply{Stderr: "fatal: bad revision", ExitCode: 128})
 		if got, err := reserveService(t, r, held).Run(ctx, "r1", testToken); err == nil {
 			t.Fatalf("Run = %+v, want an error", got)
 		}
