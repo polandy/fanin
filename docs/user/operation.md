@@ -58,7 +58,7 @@ normal one shows no rank.
 
 ### When a host is full
 
-With `placement.load: enforce` a new task waits while its host is full or has sent no usable load reading. `fanin why
+With `placement.load: enforce` a task about to start (a new one, or one that continues an earlier run) waits while its host is full or has sent no usable load reading. `fanin why
 <task>` says which: `task t12 waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room.`, or
 `host A has given no load reading for 2 min.` The task stays queued: no picker runs, no run is written, and no stalled
 question is raised; it starts by itself once the host has room again.
@@ -73,7 +73,8 @@ and then waits a little.
   every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
   5 % memory or at memory pressure `critical`. A handover and a nudge to a running worker are never held.
 - Projects that wait for one host share its free slots: the fix lane first, then the projects with `rank: top`, then the
-  others, each by the task that waited longest. A task of a normal project is told how many top-ranked tasks start before
+  others, each by the task that waited longest that could start now (a fix task behind a busy fix lane does not count).
+  A task of a normal project is told how many top-ranked tasks start before
   it.
 - When a host stays full for 30 min while a task waits for it, you get one note with the host, the measure and the
   waiting tasks; the next one only after the host had room in between.

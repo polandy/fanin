@@ -189,7 +189,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		return false, err
 	}
 	if cont.ok {
-		return s.beginFresh(ctx, p, task, slot, cont)
+		return s.beginContinued(ctx, p, task, slot, cont)
 	}
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
@@ -225,8 +225,8 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	return true, nil
 }
 
-// beginFresh spawns the fresh run of a task that continues its last run, or parks a runaway one.
-func (s *Admission) beginFresh(ctx context.Context, p config.Project, task model.Task, slot int,
+// beginContinued spawns the fresh run of a task that continues its last run, or parks a runaway one.
+func (s *Admission) beginContinued(ctx context.Context, p config.Project, task model.Task, slot int,
 	cont continued) (bool, error) {
 	lead, ok, err := s.host.runaway(ctx, task.ID)
 	if err != nil {

@@ -72,7 +72,9 @@ and LD-19. What the owner sees of the keeper's answer
 - With `enforce`, a fix-lane task, a `high` task and an ordinary task, all ready in three projects, on a soft-full host
   A: the fix-lane task starts, the `high` task starts once the settling time has passed, the ordinary task waits. With
   host A at `max_workers` or below the disk limit, none of the three starts.
-- Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6AMissingInputHidesNoHardLimit`, `TestLD6TheVerdictNamesTheMeasuresInOrder`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`; `internal/sched` `TestLD6PassesOfAFullHost`. Mark: CHANGES (new).
+- With `enforce` and two allowed hosts, host A below the disk limit at load 0.1 and host B soft-full at load 1.2: an
+  ordinary start is chosen for host A and waits, a priority or start now start is chosen for host B and passes.
+- Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6AMissingInputHidesNoHardLimit`, `TestLD6TheVerdictNamesTheMeasuresInOrder`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`; `internal/sched` `TestLD6PassesOfAFullHost`, `TestLD6TheSpreadAsksWithTheClass`; `cmd/fanind` `TestLD6TheChoiceTakesAHostThatAdmitsTheClass`. Mark: CHANGES (new).
 
 **LD-7**
 - Given: `enforce`, host A full, a live task there.
@@ -84,8 +86,9 @@ and LD-19. What the owner sees of the keeper's answer
 - Given: `enforce`, host A full for 30 min on the manual clock with two tasks waiting.
 - Then: one owner note names host A, the measure and the two tasks; a note that cannot be sent is tried again on the
   next tick and never sent twice; a second note follows only after the host had room in between. `observe` and a
-  full host that holds no task send none.
-- Source: concept load-placement. Test: `cmd/fanind` `TestLD8OneNoteForAHostThatStaysFull`, `TestLD8NoNoteWithoutAHold`.
+  full host that holds no task send none. A host without a usable reading is named so, not as full, and one waiting
+  task reads `1 task waits`.
+- Source: concept load-placement. Test: `cmd/fanind` `TestLD8OneNoteForAHostThatStaysFull`, `TestLD8NoNoteWithoutAHold`, `TestLD8TheNoteText`.
   Mark: CHANGES (new).
 
 **LD-9**
@@ -230,7 +233,9 @@ The order in which projects that wait for one host are served ([`spec/placement.
   changed `rank` is live on reload.
 - With `enforce` the tasks start in that order on host A's free slots, and a waiting task of a normal project is told how
   many tasks of top-ranked projects start before it.
-- Source: —. Test: `internal/sched` `TestLD4AnIdleHostServesTheWaitersInOrder`, `TestLD2TheWaitSaysWhy`; `cmd/fanind` `TestLD18TheWaitCountsTheTopTasksAhead`; `internal/hostload` `TestLD18LD19OrderOfOffers`; `internal/config` `TestLD18ProjectRank`,
+- A project offers only a task its fill can start now: with its fix lane busy, a queued fix task of a normal project
+  does not put that project in the fix-lane tier, so a top-ranked task takes the free slot before its ordinary task.
+- Source: —. Test: `internal/sched` `TestLD4AnIdleHostServesTheWaitersInOrder`, `TestLD2TheWaitSaysWhy`, `TestLD18AnOfferIsATaskTheFillCanStart`; `cmd/fanind` `TestLD18TheWaitCountsTheTopTasksAhead`; `internal/hostload` `TestLD18LD19OrderOfOffers`; `internal/config` `TestLD18ProjectRank`,
   `TestLD18RankIsLive`. Mark: CHANGES (new).
 
 **LD-19**

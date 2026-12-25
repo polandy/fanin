@@ -69,10 +69,8 @@ func (k *hostLoads) dueNotes() []fullNote {
 			continue
 		}
 		out = append(out, fullNote{host: host, since: e.fullSince, note: notify.Note{
-			Text: fmt.Sprintf("host %s has been full for %d min (%s); %d tasks wait for it: %s. Load from outside fanin "+
-				"does not clear by waiting.", host, int(now.Sub(e.fullSince)/time.Minute), v.Words(), len(waiting),
-				strings.Join(waiting, ", ")),
-			Key: fullNoteKey + host, State: e.fullSince.UTC().Format(time.RFC3339)}})
+			Text: fullNoteText(host, int(now.Sub(e.fullSince)/time.Minute), v.State, v.Words(), waiting),
+			Key:  fullNoteKey + host, State: e.fullSince.UTC().Format(time.RFC3339)}})
 	}
 	return out
 }
@@ -86,4 +84,18 @@ func (e *hostEntry) waiting(now time.Time) []string {
 		}
 	}
 	return out
+}
+
+// fullNoteText is the note of host without room for mins minutes in state, its verdict in words, while waiting wait.
+func fullNoteText(host string, mins int, state model.HostLoadState, words string, waiting []string) string {
+	was := "has been full"
+	if state == model.HostLoadUnknown {
+		was = "has had no usable load reading"
+	}
+	tasks := fmt.Sprintf("%d tasks wait", len(waiting))
+	if len(waiting) == 1 {
+		tasks = "1 task waits"
+	}
+	return fmt.Sprintf("host %s %s for %d min (%s); %s for it: %s. Load from outside fanin does not clear by waiting.",
+		host, was, mins, words, tasks, strings.Join(waiting, ", "))
 }

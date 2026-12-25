@@ -228,8 +228,10 @@ Among the allowed hosts of a new task:
 
 - With `observe` or `enforce` the keeper chooses (`hostLoads.Choose`): among the hosts with room the lowest charged
   load per core, within 0.1 of it the fewest live workers, then the order of the list. When none has room, the same
-  order among all hosts with a reading; the start proceeds and is recorded as `would_hold`. A host without a reading
-  is chosen only when no host has one.
+  order among the hosts that admit the start by its [class](#classes) (a fix-lane, `high` or start now task passes a
+  soft-full host), then among all hosts with a reading; with `observe` the start proceeds and is recorded as
+  `would_hold`, with `enforce` the chosen host [holds](#the-hold) it. A host without a reading is chosen only when no
+  host has one.
 - With `off`, or when no host has a reading, the live workers decide: workers divided by the host's cores when the
   cores of every candidate are known (the probe's reading, the control host's own count), else the plain count; on a
   tie the order of the list.
@@ -280,7 +282,8 @@ project whose ready tasks all wait like this raises no stalled-loop question (WD
   starts in their pick on that host). So the host's last room goes to one pick.
 - **Order.** While the load can hold (`LoadWatch.Holds`), dispatch gives one start at a time to the project whose offer
   comes first by [the order of the waiters](#order-of-the-waiters) (`internal/sched/dispatch_offer.go`). Each project
-  offers its ready fix-lane task, else the first of its own pick order, and its fill tries that task first; the rest of
+  offers, of the ready tasks its fill could start now (not backing off, admitted by the PR limits, its fix lane free, no
+  hold keeping it back), the fix-lane one, else the first of its own pick order, and its fill tries that task first; the rest of
   its pick order is unchanged. A project that starts nothing in its turn is not asked again in that pass, so a normal
   project takes the slot no top-ranked task can use (none ready, `max_parallel`, an active PR, a quota wait). The
   project of an offer that cannot be read is held as a failed step.
@@ -288,7 +291,8 @@ project whose ready tasks all wait like this raises no stalled-loop question (WD
   tried again after its retry time.
 - **The note.** When a host has been without room for 30 min (`FullNoteAfter`) while it holds at least one task (a task
   held within the settling time), the owner gets one note naming the host, the measure and the waiting tasks; load from
-  outside fanin does not clear by waiting. A note that cannot be sent is tried again on the keeper's next tick; one that
+  outside fanin does not clear by waiting. It says `has been full`, or for a host without a usable reading `has had no
+  usable load reading`. A note that cannot be sent is tried again on the keeper's next tick; one that
   was sent is not sent again until the host had room in between. Its notify key is `host_full:<host>` with the time the
   host became full as its state. `observe` sends no note.
 
