@@ -241,6 +241,8 @@ The owner changes the policy without editing a file. An owner setting is a store
 effective value = owner setting of the project, else the project's config, else the owner's global setting, else
 `defaults`, else the built-in value.
 
+The table and its store methods exist ([store](store.md#tables)); `SetAutonomy` builds on them.
+
 | Command | Effect |
 |---|---|
 | `SetAutonomy(scope, policy, limits)` | stores the override and logs `autonomy_set` (`<scope>: policy ask -> autopilot`) with the actor; an unknown policy or a limit below 1 is `ErrInvalidSetting` and changes nothing |
