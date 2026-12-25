@@ -135,8 +135,8 @@ func TestSplitDiffModeUnknown(t *testing.T) {
 	}
 }
 
-// see SCENARIOS CH-102
-func TestSplitDiffRenumberedCH102(t *testing.T) {
+// see SCENARIOS CH-106
+func TestSplitDiffRenumberedCH106(t *testing.T) {
 	const renamed = "diff --git a/docs/dev/adr/0027-x.md b/docs/dev/adr/0028-x.md\nsimilarity index 96%\n" +
 		"rename from docs/dev/adr/0027-x.md\nrename to docs/dev/adr/0028-x.md\nindex 1..2 100644\n" +
 		"--- a/docs/dev/adr/0027-x.md\n+++ b/docs/dev/adr/0028-x.md\n@@ -1 +1 @@\n-# 0027\n+# 0028\n"

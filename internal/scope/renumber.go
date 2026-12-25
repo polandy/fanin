@@ -16,7 +16,7 @@ import (
 // digits are the only characters of a series number.
 const digits = "0123456789"
 
-// RenumberedRule is RuleRenumbered naming the series and the reserved number the file moved to (SCENARIOS CH-102).
+// RenumberedRule is RuleRenumbered naming the series and the reserved number the file moved to (SCENARIOS CH-106).
 func RenumberedRule(series, number string) Rule {
 	return Rule(fmt.Sprintf("%s, series %s, reserved number %s", RuleRenumbered, series, number))
 }
@@ -26,7 +26,7 @@ func RenumberedRule(series, number string) Rule {
 // lacks; the target equals it except for the digits of the number in the file name (renumbers); it is the only target of that
 // source and the source the only one that fits it; neither path is protected (scope.Protected), the target is no
 // shared path and its number is one the task holds in that series. Anything else stays outside. Reserved and AtHead
-// are read only for a candidate; their errors are returned (SCENARIOS CH-102..CH-105).
+// are read only for a candidate; their errors are returned (SCENARIOS CH-106..CH-109).
 func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[string]Rule, error) {
 	held := onceReserved(f.Reserved)
 	out := map[string]Rule{}

@@ -124,9 +124,9 @@ func gateImplied(t *testing.T, f scope.Facts, files []string, patches []forge.Fi
 	return im
 }
 
-// see SCENARIOS CH-102
-func TestScopeRenumberedCH102(t *testing.T) {
-	t.Run("CH-102_a_file_the_gate_takes_as_renumbered_is_never_widened_into", func(t *testing.T) {
+// see SCENARIOS CH-106
+func TestScopeRenumberedCH106(t *testing.T) {
+	t.Run("CH-106_a_file_the_gate_takes_as_renumbered_is_never_widened_into", func(t *testing.T) {
 		files := append(slices.Clone(plainFiles), adrNew)
 		base := append(slices.Clone(widenBase), adrOld)
 		patches := []forge.FilePatch{{Path: adrNew, From: adrOld}}
@@ -153,16 +153,16 @@ func TestScopeRenumberedCH102(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-104
-func TestScopeRenumberedStrictCH104(t *testing.T) {
+// see SCENARIOS CH-108
+func TestScopeRenumberedStrictCH108(t *testing.T) {
 	widened := []struct {
 		name    string
 		target  string
 		patches []forge.FilePatch
 	}{
-		{"CH-104_A_another_slug_is_widened_as_today", "docs/dev/adr/0028-y.md",
+		{"CH-108_A_another_slug_is_widened_as_today", "docs/dev/adr/0028-y.md",
 			[]forge.FilePatch{{Path: "docs/dev/adr/0028-y.md", From: adrOld}}},
-		{"CH-104_B_two_targets_of_one_source_are_widened_as_today", adrNew,
+		{"CH-108_B_two_targets_of_one_source_are_widened_as_today", adrNew,
 			[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: "docs/dev/adr/0029-x.md", Added: true},
 				{Path: adrOld, Deleted: true}}},
 	}
@@ -183,7 +183,7 @@ func TestScopeRenumberedStrictCH104(t *testing.T) {
 			}
 		})
 	}
-	t.Run("CH-104_C_a_secret_like_file_goes_to_the_owner", func(t *testing.T) {
+	t.Run("CH-108_C_a_secret_like_file_goes_to_the_owner", func(t *testing.T) {
 		const old, target = "docs/dev/adr/0027-secret.md", "docs/dev/adr/0028-secret.md"
 		files := []string{target}
 		base := append(slices.Clone(widenBase), old)
@@ -197,7 +197,7 @@ func TestScopeRenumberedStrictCH104(t *testing.T) {
 		r.report(run, donePR)
 		r.checkRefusedFrom("a1", base, files, scope.RefusedProtected)
 	})
-	t.Run("CH-104_D_a_loosened_shared_target_goes_to_the_owner", func(t *testing.T) {
+	t.Run("CH-108_D_a_loosened_shared_target_goes_to_the_owner", func(t *testing.T) {
 		files := []string{adrNew}
 		base := append(slices.Clone(widenBase), adrOld)
 		patches := []forge.FilePatch{{Path: adrNew, From: adrOld, Patch: "@@ -1 +1,2 @@\n+loosen\n"}}

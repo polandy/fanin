@@ -242,7 +242,7 @@ to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.
 `implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
 scenario pages are read from the project's checkout; a page that cannot be read is an error.
 
-### Renumbered series files (SCENARIOS CH-102 to CH-105)
+### Renumbered series files (SCENARIOS CH-106 to CH-109)
 
 In a project with `reserve_numbers: true`, a task whose `allowed_paths` name a series file by a number it cannot
 take (main took it, `fanin_reserve` gave the next) adds or renames the file to the reserved number (an ADR moves from
@@ -270,7 +270,7 @@ file, series <pattern>, reserved number <n>`, under a strict rule:
 - The number is one the task holds in that series (`store.Reservations`).
 
 Anything else, and anything unclear, is outside the scope and judged as before. The reservations and the head tree are read only for a candidate;
-an unreadable answer is an error, never a verdict (CH-105). Without `reserve_numbers` the rule is off. The readers
+an unreadable answer is an error, never a verdict (CH-109). Without `reserve_numbers` the rule is off. The readers
 agree: `fanin/scope` (`forges.renumberFacts`: `store.PRReservations`, numbers of a PR of another task count as none;
 the head tree is the PR head SHA in the project checkout or, for a remote project, the mirror, fetched from origin when
 missing there), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their patch diff runs with
@@ -650,6 +650,10 @@ entry, so a rollback stays safe.
 fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
 deny pushes, and the config code and schema that switch any of these.
+
+A second guard check may later clear a PR on the part of the list after a `[checkable]` line; the part before it, and
+a list without the line, stay the owner's alone. Not built: [guard-check](guard-check.md). The list already names the
+paths of that code.
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 

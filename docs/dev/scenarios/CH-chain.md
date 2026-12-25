@@ -409,8 +409,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `migrations/(\d{4})_`), and a running task that calls `fanin_reserve`.
 - Then: fanind fetches `origin/<base>`, lists it, and records for the task the lowest number of the series above
   the base's highest that no task holds: max(base, reserved) + 1, or a number a canceled task gave back. The answer
-  is zero-padded to the widest number of the series on the base (4 when it has none). A second call reserves a
-  further number. `reserve_numbers` is live and off by default.
+  is zero-padded to the widest number of the series on the base (4 when it has none). A second call answers the
+  held number (CH-102). `reserve_numbers` is live and off by default.
 - Source: owner task fanin-896. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
   `internal/config/reserve_numbers_test.go`, `cmd/fanind/clash_test.go`. Mark: CHANGES (new).
 
@@ -863,6 +863,33 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/store/task_after_test.go`, `internal/sched/after_started_test.go`. Mark: CHANGES (new).
 
 **CH-102**
+- Given: a running task that holds a number of a series above the base's highest.
+- Then: `fanin_reserve` without `further`, in the same run or a later one, answers the lowest such number with
+  `held: true` and `numbers`, all the task holds in the series, ascending. It records nothing. The store decides it
+  in the reserving transaction, so two calls at the same moment get the same number.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
+  `pkg/faninmcp/reserve_test.go`. Mark: CHANGES (new).
+
+**CH-103**
+- Given: a task holding a number, and a second new file of the series.
+- Then: `fanin_reserve` with `further: true` records one more number as CH-48 does and lists both in `numbers`. A
+  later call without it answers the lowest held one.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
+  `internal/api/reserve_routes_test.go`, `pkg/faninmcp/reserve_test.go`. Mark: CHANGES (new).
+
+**CH-104**
+- Given: a task whose held number is meanwhile on the base (at or below its highest).
+- Then: that number is not answered again; the task gets another held one above the base, else the next free one.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
+  Mark: CHANGES (new).
+
+**CH-105**
+- Given: two tasks of one project, one of them holding a number.
+- Then: the other is never answered that number; it gets its own.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
+  Mark: CHANGES (new).
+
+**CH-106**
 - Given: a project with `reserve_numbers: true`, a task whose `allowed_paths` name `docs/dev/adr/0027-x.md` and which
   holds 0028 of `adr/(\d{4})-`, and a PR that renames the file (git rename) to `docs/dev/adr/0028-x.md`, or adds
   `docs/dev/adr/0028-x.md` and deletes `0027-x.md`.
@@ -873,14 +900,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/forge/diff_test.go`, `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`,
   `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
 
-**CH-103**
-- Given: as CH-102, but the number is not the task's (unreserved, or held by another task), the file is only modified,
+**CH-107**
+- Given: as CH-106, but the number is not the task's (unreserved, or held by another task), the file is only modified,
   is added under another name, or is renamed from a file outside `allowed_paths`.
 - Then: the path stays outside the scope as before: `fanin/scope` is red and the widening path handles it.
 - Source: owner decision 2026-12-25. Test: `internal/scope/renumber_test.go`, `internal/verify/verify_test.go`,
   `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
 
-**CH-104**
+**CH-108**
 - Given: a renumber to a held number that breaks the strict rule. A, only the number in the file name differs from the
   task's own allowed path: another slug, another directory or extension (`0027_x.up.sql` to `0028_x.down.sql`), another
   series or none, a number in a directory name (`migrations/0027_x/up.sql`), an old file allowed by a glob only
@@ -898,8 +925,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`, `cmd/fanind/scope_post_test.go`.
   Mark: CHANGES (new).
 
-**CH-105**
-- Given: a renumber candidate as in CH-102 and a reservation or head-tree read that fails (a head commit that
+**CH-109**
+- Given: a renumber candidate as in CH-106 and a reservation or head-tree read that fails (a head commit that
   cannot be fetched counts), or changes git cannot list.
 - Then: `fanin/scope` and `fanin_verify` return an error, never a verdict; no status is posted. A diff with no
   candidate reads neither.

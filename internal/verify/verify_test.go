@@ -734,10 +734,10 @@ func renumberRunner(t *testing.T, renames testutil.Reply) *testutil.RecordingRun
 	return r
 }
 
-// see SCENARIOS CH-102
-func TestVerifyScopeRenumberedCH102(t *testing.T) {
+// see SCENARIOS CH-106
+func TestVerifyScopeRenumberedCH106(t *testing.T) {
 	renamed := testutil.Reply{Stdout: "R096\x00" + adrOld + "\x00" + adrNew + "\x00"}
-	t.Run("CH-102_rename_to_the_reserved_number_passes", func(t *testing.T) {
+	t.Run("CH-106_rename_to_the_reserved_number_passes", func(t *testing.T) {
 		r := renumberRunner(t, renamed)
 		r.Expect(headLookup, testutil.Reply{})
 		r.Expect(sh("make lint"), testutil.Reply{})
@@ -747,7 +747,7 @@ func TestVerifyScopeRenumberedCH102(t *testing.T) {
 			t.Fatalf("Run = %+v, %v, want pass", got, err)
 		}
 	})
-	t.Run("CH-102_added_while_the_branch_deletes_the_old_file_passes", func(t *testing.T) {
+	t.Run("CH-106_added_while_the_branch_deletes_the_old_file_passes", func(t *testing.T) {
 		r := renumberRunner(t, addedAndDeleted)
 		r.Expect(headLookup, testutil.Reply{})
 		r.Expect(sh("make lint"), testutil.Reply{})
@@ -757,7 +757,7 @@ func TestVerifyScopeRenumberedCH102(t *testing.T) {
 			t.Fatalf("Run = %+v, %v, want pass", got, err)
 		}
 	})
-	t.Run("CH-102_without_reserve_numbers_no_rename_is_read", func(t *testing.T) {
+	t.Run("CH-106_without_reserve_numbers_no_rename_is_read", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(scopeDiff, testutil.Reply{Stdout: adrNew + "\x00"})
 		r.Expect(scopePatch(adrNew), testutil.Reply{Stdout: addedADR})
@@ -768,7 +768,7 @@ func TestVerifyScopeRenumberedCH102(t *testing.T) {
 			t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, adrNew)
 		}
 	})
-	t.Run("CH-102_no_series_file_outside_reads_no_rename", func(t *testing.T) {
+	t.Run("CH-106_no_series_file_outside_reads_no_rename", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(scopeDiff, testutil.Reply{Stdout: "cmd/z.go\x00"})
 		r.Expect(scopePatch("cmd/z.go"), testutil.Reply{})
@@ -779,12 +779,12 @@ func TestVerifyScopeRenumberedCH102(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-104
-func TestVerifyScopeRenumberedCH104(t *testing.T) {
+// see SCENARIOS CH-108
+func TestVerifyScopeRenumberedCH108(t *testing.T) {
 	held := fakeReservations{held: map[string][]int{adrSeries: {28}}}
 	// Without a deletion or a rename in the diff the old file is not gone, whatever the base ref or the head tree holds.
-	for _, name := range []string{"CH-104_B_main_deleted_the_old_file_after_the_branch_point",
-		"CH-104_B_a_stale_base_ref_lacks_the_old_file", "CH-104_B_an_old_file_that_never_existed"} {
+	for _, name := range []string{"CH-108_B_main_deleted_the_old_file_after_the_branch_point",
+		"CH-108_B_a_stale_base_ref_lacks_the_old_file", "CH-108_B_an_old_file_that_never_existed"} {
 		t.Run(name, func(t *testing.T) {
 			r := renumberRunner(t, testutil.Reply{Stdout: "A\x00" + adrNew + "\x00"})
 			got, err := reserveService(t, r, held).Run(context.Background(), "r1", testToken)
@@ -793,7 +793,7 @@ func TestVerifyScopeRenumberedCH104(t *testing.T) {
 			}
 		})
 	}
-	t.Run("CH-104_B_the_head_tree_still_has_the_old_file", func(t *testing.T) {
+	t.Run("CH-108_B_the_head_tree_still_has_the_old_file", func(t *testing.T) {
 		r := renumberRunner(t, addedAndDeleted)
 		r.Expect(headLookup, testutil.Reply{Stdout: adrOld + "\x00"})
 		got, err := reserveService(t, r, held).Run(context.Background(), "r1", testToken)
@@ -801,7 +801,7 @@ func TestVerifyScopeRenumberedCH104(t *testing.T) {
 			t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, adrNew)
 		}
 	})
-	t.Run("CH-104_A_a_rename_with_another_slug", func(t *testing.T) {
+	t.Run("CH-108_A_a_rename_with_another_slug", func(t *testing.T) {
 		const other = "docs/dev/adr/0028-y.md"
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(scopeDiff, testutil.Reply{Stdout: adrOld + "\x00" + other + "\x00"})
@@ -828,12 +828,12 @@ func (g globGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error)
 	return runtime.Result{}, nil
 }
 
-// see SCENARIOS CH-104
-func TestVerifyScopeRenumberedGlobCH104(t *testing.T) {
+// see SCENARIOS CH-108
+func TestVerifyScopeRenumberedGlobCH108(t *testing.T) {
 	const series = `migrations/(\d{4})_`
 	for _, tc := range []struct{ name, old, target string }{
-		{"CH-104_A_a_bracket_glob_entry_is_no_literal_source", "migrations/0027_[ab].sql", "migrations/0028_[ab].sql"},
-		{"CH-104_A_a_star_glob_entry_is_no_literal_source", "migrations/0027_*.sql", "migrations/0028_*.sql"},
+		{"CH-108_A_a_bracket_glob_entry_is_no_literal_source", "migrations/0027_[ab].sql", "migrations/0028_[ab].sql"},
+		{"CH-108_A_a_star_glob_entry_is_no_literal_source", "migrations/0027_*.sql", "migrations/0028_*.sql"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := project(projAlpha, config.HostLocal, lint)
@@ -848,8 +848,8 @@ func TestVerifyScopeRenumberedGlobCH104(t *testing.T) {
 	}
 }
 
-// see SCENARIOS CH-103
-func TestVerifyScopeRenumberedCH103(t *testing.T) {
+// see SCENARIOS CH-107
+func TestVerifyScopeRenumberedCH107(t *testing.T) {
 	r := renumberRunner(t, testutil.Reply{Stdout: "R096\x00" + adrOld + "\x00" + adrNew + "\x00"})
 	r.Expect(headLookup, testutil.Reply{})
 	got, err := reserveService(t, r, fakeReservations{held: map[string][]int{adrSeries: {29}}}).Run(
@@ -859,11 +859,11 @@ func TestVerifyScopeRenumberedCH103(t *testing.T) {
 	}
 }
 
-// see SCENARIOS CH-105
-func TestVerifyScopeRenumberedCH105(t *testing.T) {
+// see SCENARIOS CH-109
+func TestVerifyScopeRenumberedCH109(t *testing.T) {
 	ctx := context.Background()
 	held := fakeReservations{held: map[string][]int{adrSeries: {28}}}
-	t.Run("CH-105_unreadable_reservations_fail_closed", func(t *testing.T) {
+	t.Run("CH-109_unreadable_reservations_fail_closed", func(t *testing.T) {
 		r := renumberRunner(t, testutil.Reply{Stdout: "R096\x00" + adrOld + "\x00" + adrNew + "\x00"})
 		r.Expect(headLookup, testutil.Reply{})
 		if got, err := reserveService(t, r, fakeReservations{err: errClosed}).Run(ctx, "r1", testToken); !errors.Is(err,
@@ -871,20 +871,20 @@ func TestVerifyScopeRenumberedCH105(t *testing.T) {
 			t.Fatalf("Run = %+v, %v, want %v", got, err, errClosed)
 		}
 	})
-	t.Run("CH-105_unreadable_renames_fail_closed", func(t *testing.T) {
+	t.Run("CH-109_unreadable_renames_fail_closed", func(t *testing.T) {
 		r := renumberRunner(t, testutil.Reply{Stderr: "fatal: bad revision", ExitCode: 128})
 		if got, err := reserveService(t, r, held).Run(ctx, "r1", testToken); err == nil {
 			t.Fatalf("Run = %+v, want an error", got)
 		}
 	})
-	t.Run("CH-105_an_unreadable_head_tree_fails_closed", func(t *testing.T) {
+	t.Run("CH-109_an_unreadable_head_tree_fails_closed", func(t *testing.T) {
 		r := renumberRunner(t, addedAndDeleted)
 		r.Expect(headLookup, testutil.Reply{Stderr: "fatal: bad revision", ExitCode: 128})
 		if got, err := reserveService(t, r, held).Run(ctx, "r1", testToken); err == nil {
 			t.Fatalf("Run = %+v, want an error", got)
 		}
 	})
-	t.Run("CH-105_invalid_series_is_an_error", func(t *testing.T) {
+	t.Run("CH-109_invalid_series_is_an_error", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(scopeDiff, testutil.Reply{Stdout: adrNew + "\x00"})
 		r.Expect(scopePatch(adrNew), testutil.Reply{Stdout: addedADR})

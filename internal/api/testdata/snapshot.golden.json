@@ -670,7 +670,8 @@
       "go_carried",
       "go_ended",
       "green_discarded",
-      "owner_note"
+      "owner_note",
+      "verify_hold_started"
     ],
     "refresh_types": [
       "task_created",
@@ -793,7 +794,8 @@
       "go_carried",
       "go_ended",
       "green_discarded",
-      "owner_note"
+      "owner_note",
+      "verify_hold_started"
     ]
   },
   "last_seq": 13
