@@ -10,6 +10,7 @@ import { vfChip } from './verify.js';
 import { fmChip } from './formal.js';
 import { queueHref } from './queueview.js';
 import { prChip } from './prchip.js';
+import { rankText } from './hostload.js';
 import { KEY, KEYED, patch } from './keyed.js';
 // The pipeline view: draws Pipeline.layout of the snapshot as a flow board (docs/dev/mockups/pipeline/concept.md,
 // SCENARIOS UI-R41); pipeline-drawer.js is the inspector beside it.
@@ -162,6 +163,7 @@ function pipeLaneHead(lane) {
   if (vf) chips.push(vf);
   chips.push(fmChip(lane.project));
   if (info.host) chips.push(el('span', { class: 'chip' }, info.host));
+  if (rankText(info)) chips.push(el('span', { class: 'chip rank', title: 'a top-ranked project takes a host\'s free slot first' }, rankText(info)));
   if (info.worker_kind) chips.push(el('span', { class: 'chip' }, info.worker_kind));
   for (const l of snap.locks.filter((x) => x.project === lane.project)) {
     chips.push(el('span', { class: 'chip lock' + (l.stale ? ' stale' : ''), title: 'merge lock held by ' + l.holder }, 'lock ' + l.holder));
