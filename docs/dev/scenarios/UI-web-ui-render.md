@@ -1107,3 +1107,39 @@
 - Then: the footer shows the version and commit; a public answer with a commit causes no owner read; without a commit
   anywhere the footer shows the version alone; a failed read keeps the footer's text and shows no error.
 - Source: owner task fanin-1153. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-38**
+- Extends UI-23 and UI-9. With `placement.load` observe or enforce, a host of `snapshot.hosts` carries `load`
+  ([api](../spec/api.md#host-load)), built by the keeper alone: `state`, `mode`, the deciding `measure`, the `sentence`, the
+  four numbers each with its limit, `reading_age_seconds`, `settling`, `held_tasks` and `held_since`. The judge gives the
+  numbers (`Load.Numbers`); an old reading shows its age and no number. The Hosts view prints a chip (Has room, Full,
+  Settling, No reading, Unreachable), the sentence ("Full: load 3.1 per core, limit 1.0"), each number next to its
+  limit, "Holds 4 tasks since 14:02" with the tasks linked, and the age of the reading. The view judges nothing, and does
+  not scroll sideways at 360, 390 and 1194 px.
+- Source: owner task fanin-1669. Test: `internal/hostload/numbers_test.go`; `cmd/fanind/hostload_snapshot_test.go`
+  `TestUI38SnapshotOfAFullHost`, `TestUI38HeldTasksLeave`, `TestUI38SentenceByMeasure`; `internal/api/hosts_load_test.go`
+  `TestUI38SnapshotCarriesTheKeepersBlock`; `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`.
+  Mark: CHANGES (new).
+
+**UI-39**
+- Extends UI-38. In observe mode the Hosts view says "Would hold 4 tasks" and the queue shows no chip. A host with no
+  reading, or one the keeper has no entry for, has state `unknown` with the sentence "No reading: ..." and no number but its
+  workers; the chip is "No reading" with "No reading yet" or the age, never "Has room". A `state` from a newer daemon that
+  the view does not know is shown as "No reading", not as room and not as an error page.
+- Source: owner task fanin-1669. Test: `cmd/fanind/hostload_snapshot_test.go` `TestUI39SnapshotWithoutAReading`;
+  `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
+
+**UI-40**
+- Extends UI-38. With `placement.load: off` no host has a `load` key; the golden `internal/api/testdata/hosts.golden.json`
+  is unchanged, the Hosts view has no chip and no load block, and `fanin status` has no load line. The change only adds
+  fields, so `make api-breaking` stays green.
+- Source: owner task fanin-1669. Test: `cmd/fanind/hostload_snapshot_test.go` `TestUI40SnapshotOffHasNoBlock`;
+  `internal/api/hosts_load_test.go` `TestUI40OffHasNoLoadKey`; `internal/api/hosts_test.go` `TestHostLoad`;
+  `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
+
+**UI-41**
+- Extends UI-38. In enforce mode a queued task a host holds (its id is in that host's `held_tasks`) shows the chip
+  "host A full" (or "no reading" for an unknown state, never for room) in the Queue view; a task no host holds, and every task in observe mode, shows none. A project with
+  `rank: top` has `rank: "top"` in `project_info` and the chip "top" in its Projects header and its phone and tablet card; a normal project has neither.
+- Source: owner task fanin-1669. Test: `cmd/fanind/projectinfo_test.go` `TestUI41ProjectInfoRank`;
+  `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).

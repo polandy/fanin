@@ -3,6 +3,7 @@
 import { pipePhone } from './pipeline-phone.js';
 import { stateColor, stateLabel } from './pipeline.js';
 import { API, el, needSignIn, post, readError, render, route, snap } from './app.js';
+import { queueChip } from './hostload.js';
 import { grabFrom } from './queuedrag.js';
 import { fixLaneBar, fixLaneButton, fixLaneClose, fixLaneIsOpen, fixLaneOpen } from './fixlane.js';
 import { qcmdBar, qcmdButton, qcmdClose, qcmdIsOpen } from './queuecmd.js';
@@ -498,6 +499,12 @@ function pill(r) {
 // workLane is the row's lane of a serial_parallel lanes project; empty elsewhere.
 const workLane = (r) => r.lane || (r.task && r.task.lane) || '';
 
+// hostChip is the chip of a waiting task that a host holds, from the keeper's held tasks (SCENARIOS UI-41).
+function hostChip(r) {
+  const text = r.kind === ROW_WAITING || r.kind === ROW_READY ? queueChip(snap.hosts, r.id) : null;
+  return text ? el('span', { class: 'chip host-held-chip', title: 'the host holds this task until it has room' }, text) : null;
+}
+
 // row is one task: its grip, place, id and title as a link to the task page, its marks and why it waits. A ready row
 // outside the fix lane and a waiting row can be dragged (docs/dev/spec/ui.md "Drag and drop").
 function row(r, opts) {
@@ -516,7 +523,8 @@ function row(r, opts) {
     r.priority === PRIORITY_HIGH ? el('span', { class: 'chip qv-high' }, 'high') : null,
     r.fix_lane ? el('span', { class: 'chip' }, 'fix lane') : null,
     workLane(r) ? el('span', { class: 'chip', title: 'one task per lane holds the serial project' }, 'lane ' + workLane(r)) : null,
-    r.overlap ? el('span', { class: 'chip', title: 'its paths overlap an open PR, so it is tried after the others' }, 'overlap') : null),
+    r.overlap ? el('span', { class: 'chip', title: 'its paths overlap an open PR, so it is tried after the others' }, 'overlap') : null,
+    hostChip(r)),
   why ? el('span', { class: 'qv-why' + (r.wait && r.wait.class === 'owner' ? ' warn-text' : ''), title: r.wait ? r.wait.text : null }, why) : null,
   el('span', { class: 'qv-end' }, opts.fold || null, act));
 }

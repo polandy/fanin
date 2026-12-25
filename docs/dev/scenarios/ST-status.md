@@ -84,3 +84,17 @@ These read-only views move to the snapshot API and the UI.
 - Then: one `Gate` block before the boards lists them with the lines and order of ST-8; without any it prints no
   block.
 - Source: owner task fanin-995. Test: `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (new).
+
+**ST-11**
+- Given: `fanin status` and hosts whose `load` block the keeper filled ([UI-38](UI-web-ui-render.md)).
+- Then: one line per host with a block, after the health lines: `host A  full  load 3.1 per core  memory 12 %  disk 40 GiB
+  workers 6 of 6  holds 4 tasks since 14:02` (the time is UTC). The state is `full`, `has room` or `no reading`; a state the
+  CLI does not know reads `no reading`. A number the reading lacks is left out, the workers are always there. In observe
+  mode the last field is `would hold 4 tasks since 14:02`; without held tasks it has none. A host without a block has no
+  line.
+- Source: owner task fanin-1669. Test: `cmd/fanin/cmd_status_test.go` `TestST11StatusLoadLines`. Mark: CHANGES (new).
+
+**ST-12**
+- Given: a project with `rank: top`, and one with `normal` or none.
+- Then: the top project's line has the field `top` right after its name; the other has no rank field.
+- Source: owner task fanin-1669. Test: `cmd/fanin/cmd_status_test.go` `TestST12StatusLineShowsTopRank`. Mark: CHANGES (new).
