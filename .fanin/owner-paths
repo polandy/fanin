@@ -86,7 +86,7 @@ internal/forge/gitea/mergebase.go
 internal/forge/gitea/basesync.go
 internal/forge/gitea/required.go
 
-# the scheduler code that answers, carries, parks or accepts a go
+# the scheduler code that answers, carries, parks, replays, binds or accepts a go
 internal/sched/auto_answer.go
 internal/sched/carry_go.go
 internal/sched/parked.go
@@ -96,3 +96,18 @@ internal/sched/pure_merge.go
 internal/sched/own_repo.go
 internal/sched/loop_state.go
 internal/sched/sticky_red.go
+internal/sched/merge_decided.go
+internal/sched/restart_result.go
+internal/sched/learn_task.go
+internal/sched/shape_analysis.go
+internal/sched/go_current.go
+internal/sched/go_review.go
+internal/sched/own_sync.go
+internal/sched/moved_rounds.go
+internal/sched/gate_control.go
+internal/sched/merge_queue.go
+
+# the kept diffs the gate reads and the stored go state
+internal/forge/github/cache.go
+internal/store/loopfacts.go
+internal/store/restartfacts.go

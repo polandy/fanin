@@ -626,7 +626,12 @@ owner-only actions and their authorisation (all of `internal/owner/`), merge pol
 deny pushes, the config code and schema that switch any of these, the list itself with the agent instructions
 (`.fanin/`, `.claude/`, `CLAUDE.md`), CI and checks (`.github/`, `Makefile`, `scripts/`, `quality/`, `.golangci.yml`),
 path matching and the review (`internal/pathglob/`, `internal/review/`), the forge code that reads a PR's diff, files,
-head, base, checks and required contexts, and the scheduler files that answer, carry, park or accept a go. The
+head, base, checks and required contexts, the scheduler files that answer, carry, park, replay, bind or accept a go (merge turn and queue,
+the go's re-gate and review, the replay after a restart, the learn task's go event, the analysis PR's standing go), the
+kept GitHub diffs and compare answers the gate reads (`internal/forge/github/cache.go`), and the store code that keeps
+the go state (`internal/store/loopfacts.go`, `internal/store/restartfacts.go`). The scheduler files that only route or
+count the `owner_go` event (`events.go`, `reconciler.go`, `state_budget.go`) stay outside: a change there can lose a
+go, never give one, since the listed files decide what a go does. The
 present groups come first; a new group is appended at the end of the file. An entry a wider entry covers is dropped.
 `internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its
 directories, must exist and be matched by the owner-only part, every entry must match a file of the repository (`.git` and `vendor/` aside),

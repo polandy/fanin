@@ -616,7 +616,8 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   the head and, for a diff that needs one, a passed verify on that head. Four things still wait for `fanin go <task>`: a release PR (a
   head branch `release-please--branches--*` or `merge.release_branches`, not its title), a PR that loosens a `quality.guard_paths` file (RED,
   cause `owner`), a PR that changes a path the repo's `gate.owner_paths_file` lists, or that list itself (RED,
-  cause `owner`; a missing list holds every PR), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
+  cause `owner`; a missing list holds every PR; an exact `scope_shared_paths` file the PR only tightens does not count,
+  the list itself always does), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
   keeps its old rule: docs-only merges, code changes or no CI wait for your go. The gate and sched specs have the
   details. Green PRs of a project merge one at a time, in the order they first turned green. Only the first in line is
   updated with the base branch, and it keeps its turn while CI and the review run on the new head; the others wait with
