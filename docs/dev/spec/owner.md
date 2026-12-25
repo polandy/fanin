@@ -175,6 +175,16 @@ other commands stay immediate.
   pending confirmation has the attention `confirm` (owner) and the stage `owner` (UI-37).
 - **Fail closed** (OA-73): without a confirm token, or with a store that cannot be written, `go` and `cancel` answer 500
   and store nothing; there is no direct path.
+- **Origin, reminder and dismissal** (UT-1, UT-2): a row also holds `requested_by` (`web`, `cli`, `mcp`, `api`;
+  an empty origin is `api`), `approves_now`, `reminded_at` and `dismissed_at`. A request that meets an identical
+  pending row returns it unchanged, so the first asker stays, with `Created` false. `Store.ShownConfirmations` lists
+  the pending rows, the next to expire first, then each row expired for less than `model.ConfirmationShown` (24 hours;
+  from `expires_at` on, stored `pending` or `expired`) that is not dismissed and has no newer row of the same action
+  and task, the latest first. `Tx.DismissConfirmation` hides an expired row without changing its status (otherwise
+  `model.ErrConfirmationNotExpired`); a second dismiss keeps the first time. `Store.DueConfirmationReminders` lists
+  the pending rows within `model.ConfirmReminderLead` (5 minutes) of expiry without a `reminded_at`, leaving out a
+  request with that long or less to run; `Tx.MarkConfirmationReminded` records the reminder (unknown id:
+  `ErrNotFound`). No caller passes an origin, reads these lists or sends a reminder yet.
 - *Target (approved 2026-12-22, not built; [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built), UT-1 to UT-8, UT-16, UT-17):* a request carries who asked
   (`origin`: `web`, `cli`, `mcp` or `api`) and `approves_now` when the asker approves in the same step (the web sheet,
   `--confirm`). A request without `approves_now` sends a push at once; every pending request sends one reminder five
