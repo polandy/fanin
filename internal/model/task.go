@@ -183,6 +183,8 @@ type Task struct {
 	After []TaskID
 	// AfterVerified lists the tasks of After whose edge also needs a passed post-merge hook (SCENARIOS CH-64).
 	AfterVerified []TaskID
+	// AfterStarted lists the tasks of After that only have to start; the store drops such a wait once it is met (CH-95).
+	AfterStarted []TaskID
 	// SupersededBy names the task that replaces this failed or canceled one; empty when none does (OA-48).
 	SupersededBy TaskID
 	// WorkerKind is the worker kind the owner asked for; empty means the project's.

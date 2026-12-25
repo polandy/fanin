@@ -19,7 +19,7 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
 
 ## The edge
 
-- An after entry is `<task-id>`, `<task-id>@merged`, `<task-id>@verified` (holds today) or `<task-id>@deployed`
+- An after entry is `<task-id>`, `<task-id>@merged`, `<task-id>@verified`, `<task-id>@started` (hold today) or `<task-id>@deployed`
   (not built, task 12). There is no project prefix: task IDs are unique over all projects, so the ID names the project.
 - Storage is `tasks.after_ids`, a JSON list of entries, with no migration (holds today). `@deployed` is one more
   suffix; `Task.AfterDeployed` and `Task.LevelOf(id)` sit beside `AfterVerified`, and deployed implies verified
@@ -45,6 +45,7 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
 
 | Level | Met when | Offered for | State |
 |---|---|---|---|
+| `started` | the task at the end of the `superseded_by` chain has started once; the wait is then dropped ([intake](intake.md#cli), CH-95) | every task of every project | holds today |
 | `merged` (plain) | the task at the end of the `superseded_by` chain is done | every project | holds today |
 | `verified` | and its post-merge hook passed after its newest merge | every project with a `post_merge_hook`, for tasks that end with a merge | holds today |
 | `deployed` | and the running fanind has recorded, after the task's newest merge, that it contains it | tasks of the project fanin deploys | not built, tasks 13 and 14 |
@@ -53,6 +54,8 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
   project without `post_merge_hook`, on a task that ends without a merge (an analysis) or on an archived task. This
   also holds inside one project (`task add`: XP-7; `task edit` not built, task 08). `task add` also refuses, at every
   level, a wait that ends in an archived canceled task without a replacement (XP-7b).
+- `@started` is the weakest level: any task can meet it, so only the archived canceled end above refuses it (XP-50). Its
+  waiting text is `after fanin-12 in fanin (waits for its start)`.
 - `@deployed` is refused until it can be met (not built, task 12). Then it is refused for a task of a project fanin does
   not deploy, without `self_deploy`, and for a deployed project without `post_merge_hook` (not built, task 16):
   `after "harbor-3@deployed": fanin deploys only project fanin (self_deploy.project). For harbor write harbor-3@verified (its post-merge hook passed) or harbor-3 (merged).`
