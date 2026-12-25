@@ -161,6 +161,7 @@ func TestCrashMerge(t *testing.T) {
 
 // see SCENARIOS RP-15
 func TestRetryReconciles(t *testing.T) {
+	parallel(t)
 	t.Run("RP-15_a_gate_read_lost_to_a_failed_write_starts_again_at_the_retry", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		var failed atomic.Bool

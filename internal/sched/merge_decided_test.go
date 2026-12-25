@@ -94,6 +94,7 @@ func (r *mergeRig) asksForGo() {
 
 // see SCENARIOS MG-50
 func TestWaitingMergeDecidedAnew(t *testing.T) {
+	parallel(t)
 	passOn := func(r *mergeRig) { r.ci("a1", 42, forge.CheckFailure) }
 	for name, change := range map[string]func(*mergeRig, *lineBase){
 		"MG-50_a_head_pushed_outside_the_auto_paths": func(r *mergeRig, b *lineBase) { r.pushed(b) },
@@ -258,6 +259,7 @@ func TestAskedHeadIsNotReady(t *testing.T) {
 
 // see SCENARIOS MG-50: the owner's go on an analysis PR is for one head, whatever the CI of a later one says.
 func TestWaitingAnalysisGo(t *testing.T) {
+	parallel(t)
 	rig := func(t *testing.T) (*mergeRig, *lineBase) {
 		r, b, runs := ownedLineRig(t, 1, 1, func(r *mergeRig) { r.withOwner() })
 		b.holds(head43)

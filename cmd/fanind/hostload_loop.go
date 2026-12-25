@@ -54,6 +54,7 @@ func (k *hostLoads) step(ctx context.Context) {
 	}
 	k.Loaded(ctx, config.HostLocal, &r, true)
 	k.flush(ctx)
+	k.noteFull(ctx)
 }
 
 // flush writes the pending events in order; the first that fails stays for the next tick. Only the loop calls it.

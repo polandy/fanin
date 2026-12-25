@@ -22,6 +22,7 @@ func (h *harness) push(agent string, ev runtime.RunEvent) {
 }
 
 func TestLadderFaults(t *testing.T) {
+	parallel(t)
 	// nudgeOnce nudges the first stall of run and gets it working again.
 	nudgeOnce := func(h *harness, run model.Run) {
 		h.send(run.Worker.Agent, quietStall(""))
@@ -100,6 +101,7 @@ func TestLadderFaults(t *testing.T) {
 }
 
 func TestLadderEdges(t *testing.T) {
+	parallel(t)
 	t.Run("AW-11_await_timer_after_the_worker_resumed_climbs_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

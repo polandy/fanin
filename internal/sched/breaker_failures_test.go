@@ -91,6 +91,7 @@ func (r *mergeRig) toOwner(run model.Run, pushed bool) {
 
 // see SCENARIOS GH-53
 func TestRepeatedRedFailures(t *testing.T) {
+	parallel(t)
 	t.Run("GH-53_the_fix_round_prompt_carries_the_assertion_lines", func(t *testing.T) {
 		r, _ := failuresRig(t, modelOpus, usageLog)
 		text := r.redRound(r.startPR("a1", ""), 1)

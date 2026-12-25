@@ -84,6 +84,7 @@ func (r *budgetRig) asksAt(d time.Duration) {
 
 // see SCENARIOS WD-34
 func TestStateBudgetDrain(t *testing.T) {
+	parallel(t)
 	t.Run("WD-34_DP-25_a_run_reported_in_a_drain_is_not_asked_about", func(t *testing.T) {
 		r := newHoldRig(t)
 		r.drain()
@@ -166,6 +167,7 @@ func TestStateBudgetDrain(t *testing.T) {
 
 // see SCENARIOS WD-35
 func TestStateBudgetVerify(t *testing.T) {
+	parallel(t)
 	t.Run("WD-35_a_verify_in_flight_holds_the_reported_budget_and_its_end_starts_it_anew", func(t *testing.T) {
 		r := newHoldRig(t)
 		end, err := r.sw.BeginVerify(string(RunID(budgetTask, 1)))
@@ -194,6 +196,7 @@ func TestStateBudgetVerify(t *testing.T) {
 
 // see SCENARIOS WD-36
 func TestStateBudgetSlotWait(t *testing.T) {
+	parallel(t)
 	gating := func(r *budgetRig, state model.Verdict) {
 		r.state(model.TaskRunning)
 		r.runTo(model.RunWorking, model.RunReported)
@@ -235,6 +238,7 @@ func TestStateBudgetSlotWait(t *testing.T) {
 
 // see SCENARIOS WD-34, WD-35
 func TestDriverWaits(t *testing.T) {
+	parallel(t)
 	check := func(r *budgetRig) {
 		r.h.t.Helper()
 		ctx := r.h.t.Context()
@@ -299,6 +303,7 @@ func TestDriverWaits(t *testing.T) {
 
 // see SCENARIOS WD-34
 func TestSyncDrainFaults(t *testing.T) {
+	parallel(t)
 	t.Run("WD-34_an_unreadable_drain_history_is_an_error", func(t *testing.T) {
 		r := newHoldRig(t)
 		r.s.drains.loaded = false
@@ -329,6 +334,7 @@ func TestSyncDrainFaults(t *testing.T) {
 
 // see SCENARIOS DP-25
 func TestStateBudgetDeployDrainRestart(t *testing.T) {
+	parallel(t)
 	t.Run("DP-25_the_first_step_after_a_restart_in_a_deploy_drain_asks_nothing", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.State = testStateBudgets

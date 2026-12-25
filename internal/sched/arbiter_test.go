@@ -153,6 +153,7 @@ func stuck3() []model.Blocker {
 
 // see SCENARIOS OC-35
 func TestArbiterFirstRung(t *testing.T) {
+	parallel(t)
 	t.Run("OC-35_a_stalled_ledger_goes_to_the_arbiter_then_a_fresh_worker_on_the_upgrade_model_with_the_ledger", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}
 		r := arbiterRig(t, "recommend", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
@@ -190,6 +191,7 @@ func TestArbiterFirstRung(t *testing.T) {
 
 // see SCENARIOS OC-32
 func TestArbiterAuthority(t *testing.T) {
+	parallel(t)
 	two := []model.Blocker{withImpact(openBlocker("B1", model.BlockerMustFix), model.ImpactSecurity),
 		withImpact(openBlocker("B2", model.BlockerMustFix), model.ImpactWrongBehaviour)}
 	down := arbiter.Ruling{ID: "B2", Verdict: arbiter.VerdictDowngraded, Reason: "style only"}
@@ -280,6 +282,7 @@ func TestArbiterAuthority(t *testing.T) {
 
 // see SCENARIOS OC-36
 func TestArbiterOwnerDecision(t *testing.T) {
+	parallel(t)
 	t.Run("OC-36_an_owner_decision_ruling_parks_the_PR_with_the_concrete_point", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false,
 			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: tasteReason})}}
@@ -300,6 +303,7 @@ func TestArbiterOwnerDecision(t *testing.T) {
 
 // see SCENARIOS OC-33
 func TestArbiterLadder(t *testing.T) {
+	parallel(t)
 	t.Run("OC-33_fresh_worker_then_split_of_independent_parts_then_park", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{
 			ruled(true, confirm("B1"), confirm("B2"), confirm("B3")),
@@ -417,6 +421,7 @@ func TestArbiterLadder(t *testing.T) {
 
 // see SCENARIOS OC-34
 func TestArbiterDispute(t *testing.T) {
+	parallel(t)
 	t.Run("OC-34_a_disputed_blocker_goes_to_the_arbiter_before_any_stall", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}
 		r := arbiterRig(t, "recommend", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
@@ -441,6 +446,7 @@ func TestArbiterDispute(t *testing.T) {
 
 // see SCENARIOS OC-34
 func TestArbiterDisputeBeforeReport(t *testing.T) {
+	parallel(t)
 	t.Run("OC-34_a_review_landing_before_the_report_is_no_dispute_and_the_next_round_sees_it", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}
 		r := arbiterRig(t, "recommend", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
@@ -466,6 +472,7 @@ func TestArbiterDisputeBeforeReport(t *testing.T) {
 
 // see SCENARIOS OC-37
 func TestArbiterFailsClosed(t *testing.T) {
+	parallel(t)
 	t.Run("OC-37_an_arbiter_that_fails_leaves_the_escalation_to_the_owner", func(t *testing.T) {
 		ar := &fakeArbiter{err: errors.New("arbiter down")}
 		r := arbiterRig(t, "decide", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})

@@ -80,6 +80,7 @@ func (h *harness) failedOn(q *queryFault, match string, skip int, step func(cont
 
 // see SCENARIOS WD-8
 func TestUnreadableStoreBranches(t *testing.T) {
+	parallel(t)
 	const (
 		holdsQuery  = "FROM holds"
 		runsQuery   = "FROM runs WHERE task_id"
@@ -390,6 +391,7 @@ func TestPureBranches(t *testing.T) {
 
 // see SCENARIOS WD-10
 func TestMovedOnBranches(t *testing.T) {
+	parallel(t)
 	t.Run("WD-10_a_stream_end_of_a_replaced_watch_changes_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -427,6 +429,7 @@ func TestMovedOnBranches(t *testing.T) {
 
 // see SCENARIOS WD-3, CH-8
 func TestUnwritableStoreBranches(t *testing.T) {
+	parallel(t)
 	t.Run("WD-3_an_unwritable_task_failure_on_the_last_timeout_keeps_the_run_and_is_retried", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
@@ -468,6 +471,7 @@ func TestUnwritableStoreBranches(t *testing.T) {
 
 // see SCENARIOS WD-3, WD-8, OA-23
 func TestUnreadableLoopSteps(t *testing.T) {
+	parallel(t)
 	t.Run("WD-3_an_unreadable_task_on_the_last_timeout_keeps_the_run_and_is_retried", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
