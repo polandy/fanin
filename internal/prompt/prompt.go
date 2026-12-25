@@ -155,7 +155,8 @@ const SeriesHeading = "Numbered series of this project (reserve each number):"
 
 // SeriesInstruction follows the series of the reserved-numbers block.
 const SeriesInstruction = "For every new file of one of these series, call `fanin_reserve` with the series and name the " +
-	"file with the number it returns, once per file; never take a number from your checkout or from main. The gate " +
+	"file with the number it returns. Calling again returns the same number; `further: true` gives another one, for " +
+	"a second file of the series. Never take a number from your checkout or from main. The gate " +
 	"turns a PR RED whose new numbered file uses a number this task did not reserve."
 
 // SeriesWaitInstruction follows SeriesInstruction: a gapless series red only for lower numbers of other open tasks

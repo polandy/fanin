@@ -358,10 +358,14 @@
       "readOnlyHint": false,
       "title": "Reserve a series number"
     },
-    "description": "Reserve the next number of a numbered series (a migration, an ADR) for this task. Use it whenever you add a file of a series the prompt lists, never derive the number from your checkout: fanind hands each task its own number, so parallel PRs never take the same one. Call it once per file.",
+    "description": "Reserve the next number of a numbered series (a migration, an ADR) for this task. Use it whenever you add a file of a series the prompt lists, never derive the number from your checkout: fanind hands each task its own number, so parallel PRs never take the same one. Calling again returns the same number; further: true gives another one, for a second file of the series.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "further": {
+          "description": "true reserves one more number, for a second new file of the series",
+          "type": "boolean"
+        },
         "series": {
           "description": "the series pattern as the prompt lists it, or a path of a file of that series",
           "type": "string"

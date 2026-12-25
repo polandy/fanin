@@ -40,7 +40,7 @@ type State struct {
 	mu        sync.Mutex
 	hold      bool
 	started   chan struct{}
-	resumed   chan struct{}
+	changed   chan struct{}
 	stopping  chan struct{}
 	verifying map[string]int
 	idle      chan struct{}
@@ -50,7 +50,7 @@ type State struct {
 func New() *State {
 	idle := make(chan struct{})
 	close(idle)
-	return &State{log: slog.New(slog.DiscardHandler), started: make(chan struct{}), resumed: make(chan struct{}),
+	return &State{log: slog.New(slog.DiscardHandler), started: make(chan struct{}), changed: make(chan struct{}),
 		stopping: make(chan struct{}), verifying: map[string]int{}, idle: idle}
 }
 
@@ -77,6 +77,7 @@ func (s *State) Start() bool {
 		return s.startLocked()
 	}
 	s.hold = true
+	s.changedLocked()
 	s.log.Info(HoldLog, "count", len(s.verifying))
 	return true
 }
@@ -89,6 +90,11 @@ func (s *State) startLocked() bool {
 		close(s.started)
 		return true
 	}
+}
+
+func (s *State) changedLocked() {
+	close(s.changed)
+	s.changed = make(chan struct{})
 }
 
 // Cancel ends either stage of a drain and reports whether one was on; a nil State and a State not draining are a no-op.
@@ -106,6 +112,7 @@ func (s *State) Cancel() (bool, error) {
 	}
 	if s.hold {
 		s.hold = false
+		s.changedLocked()
 		return true, nil
 	}
 	select {
@@ -114,8 +121,7 @@ func (s *State) Cancel() (bool, error) {
 		return false, nil
 	}
 	s.started = make(chan struct{})
-	close(s.resumed)
-	s.resumed = make(chan struct{})
+	s.changedLocked()
 	return true, nil
 }
 
@@ -192,14 +198,15 @@ func (s *State) Started() <-chan struct{} {
 	return s.started
 }
 
-// Resumed is closed when the drain it was read in is canceled, and replaced then; nil on a nil State.
-func (s *State) Resumed() <-chan struct{} {
+// Changed is closed when the verify hold begins or either stage is canceled, and replaced then; Started tells the full
+// drain. It is nil on a nil State.
+func (s *State) Changed() <-chan struct{} {
 	if s == nil {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.resumed
+	return s.changed
 }
 
 // Stopping is closed once a stop asked the daemon to exit; nil on a nil State.

@@ -50,9 +50,10 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
+			tidied := err == nil
 			switch {
 			case err != nil:
-				err = s.askOwnerErr(ctx, p, run, model.StopGate, err, HygieneFailedDetail+ref+": "+err.Error())
+				err = s.catchUpFailed(ctx, p, run, ref, head, err)
 			case rep.Merged:
 				s.madeMerge(run.TaskID, rep.Commit)
 				log.InfoContext(ctx, ReviewCatchUp, "pr", pr, "head", head)
@@ -65,6 +66,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 			default:
 				err = start(ctx, p, run, pr, head)
 			}
+			err = s.endIdleOutage(ctx, run.TaskID, kind, tidied, err)
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: catch up the branch of %s before its %s: %w", run.TaskID, kind, err))
 			}

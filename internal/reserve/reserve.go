@@ -65,8 +65,8 @@ func New(d Deps) (*Service, error) {
 	return &Service{d: d}, nil
 }
 
-// Reserve checks the run token and records for its task the lowest number of the named series above the base's
-// highest that no task holds (SCENARIOS CH-48, CH-52).
+// Reserve checks the run token and answers the lowest number of the named series above the base's highest that its
+// task holds; with none, or with further, it records the lowest free one (SCENARIOS CH-48, CH-52, CH-102).
 func (s *Service) Reserve(ctx context.Context, id model.RunID, token string, in faninmcp.Reserve) (faninmcp.ReserveAnswer, error) {
 	_, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
@@ -92,19 +92,23 @@ func (s *Service) Reserve(ctx context.Context, id model.RunID, token string, in 
 			ErrUnreadable, p.Base, p.Name, err)
 	}
 	highest, width := Highest(sr, files)
-	var n int
+	var claim store.Claim
 	if err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		n, err = tx.ReserveNumber(ctx, p.Name, sr.Pattern(), task.ID, highest)
+		claim, err = tx.ClaimNumber(ctx, p.Name, sr.Pattern(), task.ID, highest, in.Further)
 		return err
 	}); err != nil {
 		return faninmcp.ReserveAnswer{}, fmt.Errorf("reserve: number of %s series %s for task %q: %w", p.Name,
 			sr.Pattern(), task.ID, err)
 	}
-	num := fmt.Sprintf("%0*d", width, n)
-	s.d.Log.InfoContext(ctx, "reserve: number reserved", "task_id", string(task.ID), "run_id", string(id),
-		"project", p.Name, "series", sr.Pattern(), "number", num)
-	return faninmcp.ReserveAnswer{Series: sr.Pattern(), Number: num}, nil
+	pad := func(n int) string { return fmt.Sprintf("%0*d", width, n) }
+	res := faninmcp.ReserveAnswer{Series: sr.Pattern(), Number: pad(claim.Number), Held: claim.Held}
+	for _, n := range claim.Numbers {
+		res.Numbers = append(res.Numbers, pad(n))
+	}
+	s.d.Log.InfoContext(ctx, "reserve: number answered", "task_id", string(task.ID), "run_id", string(id),
+		"project", p.Name, "series", sr.Pattern(), "number", res.Number, "held", res.Held)
+	return res, nil
 }
 
 // Series returns the numbered series of p: its clash_series, or the defaults.
