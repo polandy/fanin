@@ -103,10 +103,12 @@ on the injected clock). The failed write changes nothing, so a run is never ende
 write. The retry also runs the reconciliation pass, so a step cut off by the failure (a lost lease, a missed
 timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
 
-- **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, its timer, its slot fill, a
-  hand-off to the owner of one of its runs, its merge) holds that project only, logged with its `project`. A held
-  project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
-  at the hold's end. A store read that serves every project (the events, the due timers) holds the whole loop.
+- **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, a store fault of its timer,
+  its slot fill, a hand-off to the owner of one of its runs, its merge) holds that project only, logged with its
+  `project`. A held project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
+  at the hold's end. A timer of one task whose handler fails for another reason than the store holds only that timer
+  ([sched-timers](sched-timers.md#a-timer-whose-handler-fails-wd-41), WD-41). A store read that serves every
+  project (the events, the due timers) holds the whole loop.
 - **Event cursor (FP-10).** Each scheduled project has its own cursor in `event_cursors`: every event of the
   project up to it is applied. An event moves its project's cursor once its handler returns; the cursor is
   written in the transaction of the loop's next transition or after the step (`Store.SaveEventCursors`, which

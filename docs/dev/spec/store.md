@@ -162,6 +162,7 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `stack_changed` | `kind` (a `model.StackStep`), `head` (the synced head), `note` (CH-78) |
 | `gate_phase` | `gate_phase` (a `model.GatePhase`), `head` when the reading names one; appended only when the phase of a gating task changes (GH-86) |
 | `budget_exceeded` | `phase` (a `model.BudgetPhase`), `budget_s` (the budget in seconds), `since` (RFC 3339, when the phase began or last made progress) (WD-28) |
+| `timer_failed` | `timer` (the kind), `timer_id` (the id the timer keeps while it is tried again); the detail is the handler's error (WD-41) |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
