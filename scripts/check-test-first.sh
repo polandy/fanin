@@ -2,8 +2,8 @@
 # Test first: on origin/main..HEAD the first commit touching production Go code
 # (cmd/, internal/, pkg/) must come after a commit touching a _test.go file.
 # A package only tests import counts as test code.
-# Exempt: release branches, chore(deps) commits, and a `Test-First: none (pure move)` or
-# `Test-First: none (config only)` trailer, whose reason fanind's review proves (docs/dev/spec/review.md).
+# Exempt: release branches, chore(deps) commits, and a `Test-First: none (pure move)` trailer,
+# which fanind's review proves (docs/dev/spec/review.md).
 set -uo pipefail
 
 # git grep pathspecs are relative to the current directory.
@@ -19,7 +19,7 @@ if ! git rev-parse --verify -q "$base" >/dev/null; then
 fi
 
 trailers=$(git log --no-merges --format=%B "$base..HEAD" | grep -E '^Test-First:')
-if grep -Eq '^Test-First: none \((pure move|config only)\)[[:space:]]*$' <<< "$trailers"; then
+if grep -Eq '^Test-First: none \(pure move\)[[:space:]]*$' <<< "$trailers"; then
   echo "test-first: exempt by a Test-First: none trailer; fanind's review proves its reason"
   exit 0
 fi
@@ -72,11 +72,11 @@ for c in $(git rev-list --reverse --no-merges "$base..HEAD"); do
       echo "test-first: commit $(git rev-parse --short "$c") ($subject) changes production code before any _test.go commit." >&2
       if grep -Eq '^Test-First: none \(.*\)[[:space:]]*$' <<< "$refused"; then
         reason=$(sed -E 's/^Test-First: none \((.*)\)[[:space:]]*$/\1/' <<< "$refused")
-        echo "  The trailer's reason \"$reason\" is not accepted; use pure move or config only, or commit the failing test first." >&2
+        echo "  The trailer's reason \"$reason\" is not accepted; use pure move, or commit the failing test first." >&2
       elif [ -n "$refused" ]; then
         echo "  The trailer \"$refused\" is not of the form Test-First: none (<reason>)." >&2
       fi
-      echo "  Commit the failing test first as its own test: commit, or add a 'Test-First: none (pure move)' or 'Test-First: none (config only)' trailer." >&2
+      echo "  Commit the failing test first as its own test: commit, or add a 'Test-First: none (pure move)' trailer for a pure move." >&2
       exit 1
     fi
     seen_test=1

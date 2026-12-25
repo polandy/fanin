@@ -3,35 +3,18 @@ package review
 import (
 	"context"
 	"fmt"
-	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// Reasons a Test-First trailer may give, which fanind proves from the PR diff (SCENARIOS OC-74).
-const (
-	reasonPureMove   = "pure move"
-	reasonConfigOnly = "config only"
-)
+// reasonPureMove is the one reason a Test-First trailer may give, which fanind proves from the PR diff (OC-74).
+const reasonPureMove = "pure move"
 
 const (
-	trailerKey   = "Test-First:"
-	trailerNone  = "none"
-	schemaSuffix = ".schema.json"
-	workflowDir  = "workflows"
-	devNull      = "/dev/null"
-)
-
-// configExts are the extensions a config-only PR may change as source.
-var configExts = []string{".yml", ".yaml", ".toml", ".ini", ".json"}
-
-// guardNames and guardDirs are the quality guards of a repository (SCENARIOS OC-75).
-var (
-	guardNames = []string{".golangci.yml", ".golangci.yaml"}
-	guardDirs  = []string{"quality", ".fanin"}
-	numbered   = regexp.MustCompile(`^[0-9]+[_-]`)
+	trailerKey  = "Test-First:"
+	trailerNone = "none"
+	devNull     = "/dev/null"
 )
 
 // metaHeaders mark a file change that is no change of lines.
@@ -57,7 +40,7 @@ func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdi
 		return orderBroken, "", nil
 	}
 	i := slices.IndexFunc(trailers, func(t trailer) bool {
-		return t.formed && (t.reason == reasonPureMove || t.reason == reasonConfigOnly)
+		return t.formed && t.reason == reasonPureMove
 	})
 	if i < 0 {
 		return orderBroken, refused(trailers[0]), nil
@@ -75,11 +58,7 @@ func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdi
 	if err != nil {
 		return "", "", fmt.Errorf("review: the diff of %s against its merge base %s: %w", short(head), short(mb), err)
 	}
-	files := parseDiff(diff)
-	failed := configFailure(files)
-	if t.reason == reasonPureMove {
-		failed, err = r.moveFailure(ctx, dir, mb, head, files)
-	}
+	failed, err := r.provePureMove(ctx, dir, mb, head, parseDiff(diff))
 	if err != nil {
 		return "", "", err
 	}
@@ -93,12 +72,10 @@ func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdi
 // refused says why a trailer is not accepted.
 func refused(t trailer) string {
 	if !t.formed {
-		return fmt.Sprintf("the trailer %q is not accepted; write %s %s (%s) or %s %s (%s), or commit the failing "+
-			"test first", trailerKey+" "+t.reason, trailerKey, trailerNone, reasonPureMove, trailerKey, trailerNone,
-			reasonConfigOnly)
+		return fmt.Sprintf("the trailer %q is not accepted; write %s %s (%s), or commit the failing test first",
+			trailerKey+" "+t.reason, trailerKey, trailerNone, reasonPureMove)
 	}
-	return fmt.Sprintf("reason %q is not accepted; use %s or %s, or commit the failing test first", t.reason,
-		reasonPureMove, reasonConfigOnly)
+	return fmt.Sprintf("reason %q is not accepted; use %s, or commit the failing test first", t.reason, reasonPureMove)
 }
 
 // parseTrailers reads `git log --format=%x1e%H%n%B` output: every Test-First line, oldest commit first.
@@ -135,8 +112,8 @@ type diffLine struct {
 // fileChange is one file of a -U0 diff.
 type fileChange struct {
 	oldPath, newPath string
-	// meta is a change git shows as no line: a mode, a copy or a binary file.
-	meta           bool
+	// meta is a change git shows as no line: a mode, a copy or a binary file; quoted is a path git quotes.
+	meta, quoted   bool
 	removed, added []diffLine
 }
 
@@ -168,8 +145,9 @@ func parseDiff(diff string) []fileChange {
 	inHunk := false
 	for _, l := range strings.Split(diff, "\n") {
 		if strings.HasPrefix(l, diffStart) {
-			p := headerPath(strings.TrimPrefix(l, diffStart))
-			files = append(files, fileChange{oldPath: p, newPath: p})
+			rest := strings.TrimPrefix(l, diffStart)
+			p := headerPath(rest)
+			files = append(files, fileChange{oldPath: p, newPath: p, quoted: strings.Contains(rest, `"`)})
 			inHunk = false
 			continue
 		}
@@ -190,12 +168,18 @@ func parseDiff(diff string) []fileChange {
 		case inHunk:
 		case strings.HasPrefix(l, "--- "):
 			f.oldPath = sidePath(strings.TrimPrefix(l, "--- "), "a/")
+			f.quoted = f.quoted || strings.HasPrefix(l, `--- "`)
 		case strings.HasPrefix(l, "+++ "):
 			f.newPath = sidePath(strings.TrimPrefix(l, "+++ "), "b/")
-		case strings.HasPrefix(l, "rename from "):
-			f.oldPath = strings.TrimPrefix(l, "rename from ")
-		case strings.HasPrefix(l, "rename to "):
-			f.newPath = strings.TrimPrefix(l, "rename to ")
+			f.quoted = f.quoted || strings.HasPrefix(l, `+++ "`)
+		case strings.HasPrefix(l, "rename from "), strings.HasPrefix(l, "rename to "):
+			name, p, _ := strings.Cut(strings.TrimPrefix(l, "rename "), " ")
+			f.quoted = f.quoted || strings.HasPrefix(p, `"`)
+			if name == "from" {
+				f.oldPath = p
+			} else {
+				f.newPath = p
+			}
 		case slices.ContainsFunc(metaHeaders, func(h string) bool { return strings.HasPrefix(l, h) }):
 			f.meta = true
 		}
@@ -242,122 +226,4 @@ func hunkStarts(l string) (oldStart, newStart int) {
 		return n
 	}
 	return num(fs[1]), num(fs[2])
-}
-
-// configFailure says why the files are no config-only change, empty when they are.
-func configFailure(files []fileChange) string {
-	for _, f := range files {
-		if i := slices.IndexFunc(f.paths(), guardFile); i >= 0 {
-			return f.paths()[i] + " is a guard file"
-		}
-		switch f.kind() {
-		case kindTest:
-			return "test file " + strings.Join(f.paths(), " -> ") + " changes"
-		case kindSource:
-			if why := notConfig(f.paths()); why != "" {
-				return why
-			}
-		}
-	}
-	return ""
-}
-
-func notConfig(paths []string) string {
-	if len(paths) == 0 {
-		return "a file with a quoted path changes"
-	}
-	for _, p := range paths {
-		segs := strings.Split(p, "/")
-		switch {
-		case !slices.Contains(configExts, path.Ext(p)):
-			return p + " is no config file"
-		case strings.HasSuffix(p, schemaSuffix):
-			return p + " is a schema"
-		case slices.Contains(segs[:len(segs)-1], workflowDir):
-			return p + " is a workflow"
-		}
-	}
-	return ""
-}
-
-// moveFailure says why the files are no pure move, empty when they are: no test file changes but by a rename, a
-// source file outside Go is only renamed, and a Go file changes whole top-level declarations that move unchanged
-// within their package and build, besides its package clause and imports.
-func (r *Reviewer) moveFailure(ctx context.Context, dir, base, head string, files []fileChange) (string, error) {
-	if why := changeFailure(files); why != "" {
-		return why, nil
-	}
-	p := newMoveProof()
-	for i, f := range files {
-		kept := f.oldPath != "" && f.newPath != ""
-		renamed := kept && f.oldPath != f.newPath && path.Ext(f.newPath) == goExt
-		if f.kind() == kindOther || f.kind() == kindTest && !renamed {
-			continue
-		}
-		for _, s := range []struct {
-			rev   string
-			side  sideOf
-			lines []diffLine
-		}{
-			{base, sideOf{file: f.oldPath, id: i, kept: kept}, f.removed},
-			{head, sideOf{file: f.newPath, from: f.oldPath, id: i, added: true, kept: kept, renamed: renamed}, f.added},
-		} {
-			if len(s.lines) == 0 && !s.side.renamed {
-				continue
-			}
-			src, err := r.gitOut(ctx, dir, "cat-file", "blob", s.rev+":"+s.side.file)
-			if err != nil {
-				return "", fmt.Errorf("review: %s at %s for the pure move: %w", s.side.file, short(s.rev), err)
-			}
-			if why := p.side(s.side, src, s.lines); why != "" {
-				return why, nil
-			}
-		}
-	}
-	return p.failure(), nil
-}
-
-// changeFailure names a change no pure move makes: a rename across kinds or of a guarded file, a test file changed
-// but by a rename, a quoted path, a mode, a binary source file or changed lines of a source file outside Go.
-func changeFailure(files []fileChange) string {
-	for _, f := range files {
-		ps := f.paths()
-		switch {
-		case renamedAcross(f):
-			return f.oldPath + " is renamed to " + f.newPath + ", which changes its kind, extension or build"
-		case f.oldPath != f.newPath && f.oldPath != "" && f.newPath != "" && (guarded(f.oldPath) || guarded(f.newPath)):
-			return f.oldPath + " is renamed to " + f.newPath + ", which renames a workflow, a guard or a numbered file"
-		case f.kind() == kindTest && (f.meta || len(f.removed)+len(f.added) > 0 || f.oldPath == f.newPath):
-			return "test file " + strings.Join(ps, " -> ") + " changes"
-		case f.kind() == kindSource && len(ps) == 0:
-			return "a file with a quoted path changes"
-		case f.kind() == kindSource && f.meta:
-			return ps[len(ps)-1] + " changes its mode or is binary"
-		case f.kind() == kindSource && len(f.removed)+len(f.added) > 0 && path.Ext(ps[len(ps)-1]) != goExt:
-			return ps[len(ps)-1] + " changes lines, and outside Go a pure move is a rename without a content change"
-		}
-	}
-	return ""
-}
-
-// guarded is a path whose name is behaviour: below a workflow directory, a guard file or a numbered file.
-func guarded(p string) bool {
-	segs := strings.Split(p, "/")
-	return slices.Contains(segs[:len(segs)-1], workflowDir) || guardFile(p) || numbered.MatchString(path.Base(p))
-}
-
-// guardFile is a quality guard of the repository, which config only does not cover.
-func guardFile(p string) bool {
-	first, _, _ := strings.Cut(p, "/")
-	return slices.Contains(guardNames, path.Base(p)) || slices.Contains(guardDirs, first)
-}
-
-// renamedAcross is a rename of source or test code to another kind, extension or build set.
-func renamedAcross(f fileChange) bool {
-	if f.oldPath == "" || f.newPath == "" || f.oldPath == f.newPath {
-		return false
-	}
-	from, to := kindOf(f.oldPath), kindOf(f.newPath)
-	return (from != kindOther || to != kindOther) && (from != to || path.Ext(f.oldPath) != path.Ext(f.newPath) ||
-		buildKey(f.oldPath) != buildKey(f.newPath))
 }

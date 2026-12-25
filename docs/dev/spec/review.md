@@ -200,75 +200,48 @@ The prompt keeps what fanind read itself apart from what the worker says:
   `c8` or `biome`. Test files count as before. fanind reads diffs only when the order is `broken` after the helper
   packages, commit by commit up to the first source file with a real change; a diff it cannot read is an error and
   posts nothing. **Test-First trailer** (OC-74, OC-75): a `broken` order becomes `exempt` (the fact passes) only when
-  fanind proves the reason of a `Test-First: none (<reason>)` line in the message of a first-parent non-merge commit
-  of the PR (`git log --reverse --first-parent --no-merges origin/<base>..<head>`, read only for a broken order; the
-  line starts in column 0, an indented one is no trailer; the PR body does not count; a line not of the form `none (<reason>)`, such as `Test-First: pure move`, is refused as
-  `the trailer "Test-First: ..." is not accepted`). Exactly two reasons are accepted, lower case; when several commits carry the line, the
-  oldest with an accepted reason is proved. Both are proved over the diff of the head against the merge base
-  (`git merge-base`, then `git diff --find-renames --unified=0`):
-  - `pure move` moves whole units and nothing else; when in doubt the proof fails. No test file changes except by a
-    rename without content change. No rename of a source or test file changes its kind (source, test, other, by the
-    path rules above), its extension or whether the toolchain builds it (a path segment starting with `_` or `.` or
-    named `testdata`, and in a `.go` file the `_GOOS`/`_GOARCH` name suffixes, read like `go/build` before the first
-    `.` and before `_test`): `x.go` to `x.go.txt`, `x_test.go`, `testdata/x.go`, `_x.go`, `x_plan9.go`,
-    `x_plan9.old.go` or `x.go.bak`, `x_test.go` to `x_test.go.txt`, `testdata/x_test.go`, `_x_test.go` or
-    `x_plan9.v2_test.go`, and back, fail with `<old> is renamed to <new>, which changes its kind, extension or build`,
-    while a move to another directory or name with the same build (`x/w.go` to `y/w.go`, `v_linux.go` to
-    `u_linux.go`) holds. A rename of a file below a `workflows` directory, of a guard file (see `config only`) or of
-    a numbered file (a name starting with digits and `_` or `-`, such as a migration) fails with `... which renames a
-    workflow, a guard or a numbered file`. No source file changes its mode, is binary or has a path git quotes.
-    - Outside Go a source file may only be renamed: any changed line fails with `<file> changes lines, and outside
-      Go a pure move is a rename without a content change` (a reordered script line or a re-indented YAML line is
-      behaviour).
-    - The proof holds only when all rules below hold; what the parser cannot decide is refused. A changed or renamed
-      `.go` file is parsed at the merge base and at the head (`go/parser`; one that does not parse fails); line
-      numbers are physical (`PositionFor(pos, false)`), and a file with a `//line` or `/*line` directive fails
-      (`<file> has a //line directive`).
-      Its units are the package clause, the import declarations, every other top-level declaration with its doc
-      comment, and every comment outside those declarations (a cgo preamble above `import "C"` or inside an import
-      group, a `//go:build` or `//go:debug` line): comments are code. Each changed line, blank or not, belongs to a
-      comment unit or to exactly one other unit; a line in two code units (code on the line of an import) fails with
-      `<file> line <n> holds more than one declaration`, and only a blank line may lie outside every unit. In a file
-      that exists on both sides no line above the package clause may change (`<file> changes "<line>" above its
-      package clause, which sets its build and directives`); a whole file that moves keeps them. A declaration or
-      comment unit that is changed at all must be changed whole, blank lines included, else `<file> changes part of
-      "<first line>"` (a statement moved inside a function, a blank line added inside a raw string). Initialisation
-      order is behaviour: `func init` and a package `var` whose initialiser is no constant expression (literals,
-      parentheses and operators only; a call, a name or a composite literal is not) may change neither its file, its
-      file name nor its order: changing one fails with `<file> moves "<first line>", whose initialisation order is
-      behaviour`, and a renamed `.go` file, also a 100% rename and a test file, is read at the head and fails with
-      `<old> is renamed to <new> and holds "<first line>", ...` when it holds one. The removed declarations and comment units must equal the added ones as
-      a multiset of exact texts (every line as it is, white space included, so a raw string keeps its bytes) within
-      one group: the directory, the `_GOOS`/`_GOARCH` name suffix and the `//go:build` lines of the file; a unit
-      moved to another package or build, or changed in place (a changed preamble), fails with `<file> removes
-      "<first line>", which is not added unchanged in the same package and build` (or `adds ..., which was not
-      removed ...`). An identifier rename, a changed signature or one extra line fails it.
-    - An import moves only with the code that uses it. A kept file that removes an import and adds another fails
-      (`<file> replaces the import "crypto/rand" by "example.com/m/weak"`), whatever the package names. The
-      declarations a package gains come out of one file only (`<dir> moves declarations out of more than one
-      file: ...`), and every file that adds a unit or an import holds at the head only imports, alias and path, that
-      this source file imported at the merge base (`<file> imports "os", which no file its code moves from imports`).
-    - Imports: a dot import in a changed file fails. A blank import on a changed line counts per group and must be
-      removed as often as added (`<dir> adds or removes the blank import "<path>"`). Every named import of every
-      changed side must give its name one path across the PR (`<file> imports "math/rand" in place of
-      "crypto/rand"`), so swapped aliases in a file or swapped paths between files fail; the name is the alias, or
-      the last path element without a `/vN` element, a `.vN` suffix or a `go-` prefix (`math/rand/v2` and
-      `gopkg.in/yaml.v3` are named `rand` and `yaml`).
-  - `config only`: no test file changes, no guard file changes (`.golangci.yml`, `.golangci.yaml`, anything below
-    `quality/` or `.fanin/`: `<file> is a guard file`), and every source file is `.yml`, `.yaml`, `.toml`, `.ini`
-    or `.json`, lies below no directory named `workflows` (`.github/workflows/`, `.gitea/workflows/`, ...) and is
-    no `*.schema.json` (a schema default is behaviour).
+  fanind proves the line `Test-First: none (pure move)` in column 0 of the message of a first-parent non-merge commit
+  of the PR (`git log --reverse --first-parent --no-merges origin/<base>..<head>`, read only for a broken order). An
+  indented line is no trailer, and the PR body does not count. `pure move` is the only reason, in lower case; when
+  several commits carry a trailer, the oldest `pure move` one is proved. Any other reason (`config only` too) stays
+  `broken` with `reason "<text>" is not accepted; use pure move, or commit the failing test first`, and a line not of
+  the form `none (<reason>)` with `the trailer "Test-First: ..." is not accepted`. The proof reads only git: the merge
+  base (`git merge-base`), the diff of the head against it (`git diff --find-renames --unified=0`) and the touched
+  `.go` files at both revisions (`git cat-file`); a failed read is an error and posts nothing. It is one closed list,
+  checked in full before it answers proved; anything else, and anything the parser cannot decide, is refused:
+  - Every changed source file is a `.go` file and no test: a test file that changes in any way, a renamed one too,
+    fails with `test file <file> changes`, any other source file with `<file> changes, and a pure move changes Go
+    files only` (`package.json`, `.github/actions/*/action.yml`, a migration). Files that are no source (docs) do
+    not count. A file git quotes fails (`a file with a path git quotes changes`), and so does a mode or binary
+    change.
+  - All changed `.go` files lie in one directory (`the move spans more than one directory: ...`) and declare the same
+    package at both revisions (`<file> declares package t, not x`). A rename goes to the same directory (`<old> is
+    renamed to <new>, another directory`) and keeps the build of its name: the `_GOOS`/`_GOARCH` suffix and the
+    `_`, `.` and `testdata` rules of `go/build` (`... which changes its build`); a rename to `_test.go` is a test.
+  - Every touched `.go` file, at the merge base and at the head, parses (`go/parser`, positions read physically with
+    `PositionFor(pos, false)`), and holds no directive (`//go:`, `//line`, `/*line`, `//export`, `+build`: `<file>
+    holds the directive "..."`), no cgo preamble (`<file> imports "C", whose preamble is code`) and no `func init`
+    (`<file> holds func init`). A renamed file holds no package var and no blank or dot import.
+  - Each changed line is a blank line between declarations, an import line, the package clause of a file that only
+    one side has, or a line of a whole func, method, type or const declaration with its doc comment. A changed
+    package clause of a kept file (`package main` to `package t`), a changed package var (added, removed, moved or
+    changed), a changed comment outside those declarations, a blank or dot import that is added, removed or moved,
+    and a line two units share each fail and name the file.
+  - A declaration that is changed at all is changed whole, blank lines included (`<file> changes part of "<first
+    line>"`), and the removed declarations equal the added ones byte for byte, per build suffix (`<file> removes
+    "<first line>", which is not added byte for byte in a file of the same build`, or `adds ...`). An identifier
+    rename, a changed signature, one extra line or a changed raw string fails.
+  - An import moves only with its code: a kept file that removes an import and adds another fails (`<file> replaces
+    the import "crypto/rand" by "example.com/m/weak"`); the declarations a package gains come out of one file (`<dir>
+    moves declarations out of more than one file: ...`); and every file that gains a declaration or an import holds
+    at the head only imports, alias and path, that this source file imported at the merge base (`<file> imports
+    "os", which no file its code moves from imports`).
 
-  The prompt then says `exempt` is a fact and the order is not to be reported; the reason names the trailer's reason,
-  the commit and the merge base. A trailer fanind cannot prove stays `broken`, the reason saying what failed and
-  naming the file (`the trailer of <sha> says pure move, but internal/x/y.go adds "func C() {}", which was not
-  removed unchanged in the same package and build`);
-  any other reason stays `broken` with `reason "<text>" is not accepted; use pure move or config only, or commit the
-  failing test first`. A failed git read (messages, merge base, diff, a file) is an error and posts nothing. A
-  docs-only PR needs no trailer: it is `not applicable`. `scripts/check-test-first.sh` accepts the same two reasons, in
-  column 0, without proving them, names a refused reason (or, for a line without `none (...)`, says it is not of the form
-  `Test-First: none (<reason>)`) and still checks the order; the push guard (GD-13) does not read the
-  trailer. An unreadable or empty history is
+  The prompt then says `exempt` is a fact and the order is not to be reported; the reason names the commit and the
+  merge base. A trailer fanind cannot prove stays `broken` with `the trailer of <sha> says pure move, but <what
+  failed>`. A docs-only PR needs no trailer: it is `not applicable`. `scripts/check-test-first.sh` accepts the same
+  line, in column 0, without proving it, names a refused reason (or says a line is not of the form `Test-First: none
+  (<reason>)`) and still checks the order; the push guard (GD-13) does not read the trailer. An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
   `model.FactTestFirst`, pass unless `broken`, so also for `exempt`), and `Reviewer.Facts` recomputes it on the PR's current head without a
   run (OC-63). The push guard checks the same order at a worker's push and refuses a broken one ([guard](guard.md),
