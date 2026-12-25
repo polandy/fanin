@@ -50,3 +50,28 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Given: a permission prompt for the tool `AskUserQuestion`.
 - Then: after the run and token check, fanind returns no verdict at once, whatever the allowlist says: no owner question, no `permission_asked` event, never a deny. The dialog itself is relayed as the worker's question.
 - Source: owner. Test: `internal/permission/service_test.go`. Mark: CHANGES (new).
+
+**PM-10**
+- Given: a permission prompt that no rule decides and no owner answers within `permission.PromptTimeout` (2 minutes).
+- Then: fanind closes the question as fanin's answer (`denied by rule`, the tool and command word, redacted) and denies the prompt with a reason that names the rule, says nobody is asked further and names the form to use (Write or Edit, a single `rm` or `mv`, or go on without it and note it in the PR). An owner answer before the deadline wins; one at the deadline is refused. The deadline never allows.
+- Source: owner. Test: `internal/permission/deadline_test.go`. Mark: CHANGES (new).
+
+**PM-11**
+- Given: fanind restarts while a permission question is open.
+- Then: the deadline stays the stored asked-at time plus the timeout: a question past it is denied on start-up, one before it once it passes, and the hook's retry waits on the same question.
+- Source: owner. Test: `internal/permission/deadline_test.go`. Mark: CHANGES (new).
+
+**PM-12**
+- Given: a Bash prompt `rm [-f] <path>...`, `rm -r[f] <path>...` or `mv [-n|-f] <path> <path>`, nothing before or after it, with every path strictly inside the task's worktree or the run's temp directory.
+- Then: fanind allows it at once and records `permission_approved`. Relative paths are taken from the hook's `cwd`, which the hook sends from protocol 5.
+- Source: owner. Test: `internal/allowrule/move_test.go`, `internal/permission/deadline_test.go`, `pkg/faninmcp/hook_test.go`. Mark: CHANGES (new).
+
+**PM-13**
+- Given: such a command with a shell operator, newline, redirection, substitution, variable, glob, brace, `~`, quote, backslash, a tab or doubled space, a `.`, `..`, `//` or trailing `/` segment, the worktree or temp root itself, a path at or below `.git`, a path a guard or owner glob meets, or any other option or argument count.
+- Then: the form does not allow it, so it goes the way of PM-10. A fuzz test holds that no allowed command contains a shell metacharacter.
+- Source: owner. Test: `internal/allowrule/move_test.go`. Mark: CHANGES (new).
+
+**PM-14**
+- Given: such a command whose path's parent directory resolves, on the worker's host, outside the two directories, cannot be resolved, or whose host does not answer; or an `mv` target that is a symlink to a directory outside.
+- Then: the form does not allow it. A symlink itself inside the worktree may be removed.
+- Source: owner. Test: `internal/allowrule/move_test.go`, `internal/permission/deadline_test.go`. Mark: CHANGES (new).
