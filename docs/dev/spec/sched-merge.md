@@ -133,17 +133,18 @@ the PRs in line only its branch is updated with the base; the others keep their 
 
 - **Entry.** A task enters at the first green verdict that may merge: on its own, or with the owner's go. A PR that
   still waits for the go is not in line and blocks nobody; its one catch-up before the question
-  ([MG-43](#the-question-is-asked-on-a-current-head-mg-43-go_currentgo)) needs no turn. A new entry goes to the end; a task that is still in line
-  keeps its position.
+  ([MG-43](#the-question-is-asked-on-a-current-head-mg-43-go_currentgo)) needs no turn. A new entry goes to the end; a
+  task that is still in line keeps its position.
 - **Turn.** The task with the lowest position takes the free turn, and keeps it through its branch update, the CI and
   the review of the new head, until its merge is recorded. An up-to-date PR behind it does not overtake. A go
-  that is carried to the new head (MG-43) keeps the turn, also while it is judged off the loop. The head is still compared with the base under the lock before each merge, so a head that is behind never merges (MG-29).
+  that is carried to the new head (MG-43) keeps the turn, also while it is judged off the loop. The head is still
+  compared with the base under the lock before each merge, so a head that is behind never merges (MG-29).
 - **Waiting.** A PR without the turn is kept like a held merge (`Scheduler.held`, phase `merge_locked`), so a restart
   finds it again and the stuck check and the driver check leave it alone. Its merge starts with a re-gate.
 - **Leaving.** The row is deleted in the transaction that moves the task out of `gating` (trigger `merge_turns_leave`): a
   merge, a red gate that sends the worker back, a conflict run, a question to the owner, a closed PR, a cancel. A PR
   that comes back green enters at the end.
-- **Passing the turn on.** While another PR waits, each loop step checks the task with the turn, unless its merge is in
+- **Passing the turn on.** While another PR waits and fanind does not drain, each loop step checks the task with the turn, unless its merge is in
   flight or waits out a retry backoff. The turn passes on when:
   - nothing moves the task any more: no gate read, wait or timer, no catch-up, verify, review or pre-go check. This
     covers a PR whose go ended on its new head, which asks again, and a red one that waits for a slot. It is parked: it keeps

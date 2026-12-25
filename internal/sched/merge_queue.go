@@ -194,9 +194,12 @@ func turnFree(turns []model.MergeTurn, project string, id model.TaskID) bool {
 
 // advanceTurns starts the next waiting merge of each project whose turn is free, or whose holder gives it up: nothing
 // moves it on, a hold stops it alone, or its turn ran out (SCENARIOS MG-45 to MG-47). It costs one read, and none
-// while no merge waits.
+// while no merge waits or fanind drains.
 func (s *MergeQueue) advanceTurns(ctx context.Context) error {
 	s.turnWake = time.Time{}
+	if s.d.Drain.On() {
+		return nil
+	}
 	projects := map[string]bool{}
 	for _, j := range s.host.heldMerges() {
 		projects[j.p.Name] = true

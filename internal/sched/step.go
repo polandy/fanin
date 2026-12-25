@@ -45,7 +45,7 @@ func (s *Scheduler) step(ctx context.Context) {
 	if err == nil && !s.d.Drain.On() && s.deployDrainUntil.IsZero() {
 		s.timed(ctx, phaseDispatch, func() { err = s.dispatch(ctx) })
 	}
-	if err == nil && !s.d.Drain.On() {
+	if err == nil {
 		s.timed(ctx, phaseMergeTurns, func() { err = s.advanceTurns(ctx) })
 	}
 	if err == nil {
