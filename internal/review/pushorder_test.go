@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	lowRiskDocs = "assets/**"
-	gitDiff     = "diff"
+	lowRiskDocs  = "assets/**"
+	gitDiff      = "diff"
+	subjRefactor = "refactor: x"
 )
 
 var (
@@ -58,13 +59,13 @@ func TestPushOrderGD13(t *testing.T) {
 		{name: "GD-16_a_ci_commit_with_go_is_broken", log: logOf([]string{srcFile}), msgs: msgsOf([2]string{"ci: x", ""}),
 			want: broken},
 		{name: "GD-16_a_test_first_trailer_exempts", log: logOf([]string{srcFile}),
-			msgs: msgsOf([2]string{"refactor: x", "Test-First: none (pure refactor)"})},
+			msgs: msgsOf([2]string{subjRefactor, "Test-First: none (pure refactor)"})},
 		{name: "GD-16_a_waiver_line_in_the_body_exempts", log: logOf([]string{srcFile}),
-			msgs: msgsOf([2]string{"refactor: x", "Why.\n\nTest-First: none (move)\n\nCo-Authored-By: a"})},
+			msgs: msgsOf([2]string{subjRefactor, "Why.\n\nTest-First: none (move)\n\nCo-Authored-By: a"})},
 		{name: "GD-16_a_reason_with_a_closing_parenthesis_is_broken", log: logOf([]string{srcFile}),
-			msgs: msgsOf([2]string{"refactor: x", "Test-First: none (move f())"}), want: broken},
+			msgs: msgsOf([2]string{subjRefactor, "Test-First: none (move f())"}), want: broken},
 		{name: "GD-16_a_trailer_without_reason_is_broken", log: logOf([]string{srcFile}),
-			msgs: msgsOf([2]string{"refactor: x", "Test-First: none"}), want: broken},
+			msgs: msgsOf([2]string{subjRefactor, "Test-First: none"}), want: broken},
 		{name: "GD-16_source_after_an_exempt_bump_is_broken", log: logOf([]string{"go.mod"}, []string{"internal/y/y.go"}),
 			msgs: msgsOf([2]string{"chore(deps): bump", ""}, [2]string{"feat: y", ""}),
 			want: &review.BrokenOrder{Commit: strings.Repeat("2", 12), Files: []string{"internal/y/y.go"}},
