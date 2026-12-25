@@ -164,3 +164,34 @@ func TestStoppedFakeObserverLeavesTheEvent(t *testing.T) {
 		})
 	}
 }
+
+// relayTries repeats the post's random pick between a ready loop and an ended ctx.
+const relayTries = 100
+
+func TestRelay(t *testing.T) {
+	// relay runs one observation whose stream holds one event and ends; the buffered done is a loop ready to take a post.
+	relay := func(ctx context.Context) int {
+		s := &Scheduler{done: make(chan func(context.Context), 2)}
+		ch := make(chan runtime.RunEvent, 1)
+		ch <- idle()
+		close(ch)
+		s.relay(ctx, &watch{}, 0, ch)
+		return len(s.done)
+	}
+
+	t.Run("WD-11_a_running_observation_posts_its_events_and_its_end", func(t *testing.T) {
+		if n := relay(t.Context()); n != 2 {
+			t.Errorf("posts = %d, want the event and the end", n)
+		}
+	})
+
+	t.Run("WD-11_a_stopped_observation_posts_nothing", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		for range relayTries {
+			if n := relay(ctx); n != 0 {
+				t.Fatalf("posts = %d, want none after the stop", n)
+			}
+		}
+	})
+}

@@ -800,6 +800,10 @@ If a later gate of the same PR comes back green (for example after `retry gate`)
 and the merge goes on; the `hold_lifted` event says why. A `stop` hold you set, or one for another cause or PR,
 is never lifted that way.
 
+A forge that is unreachable during a review, a verify or the branch catch-up before them costs no attempt and sets no
+hold: fanind tries again with a growing wait. Only after `gate.network_outage` does it ask you once, with a question
+starting `forge unreachable since`. Answer `retry gate` once the forge is back.
+
 A `merge` hold `forge CI outage #<n>: …` comes from GitHub failing to start the PR's workflow runs (they ended in
 `startup_failure`). Workers keep starting; only merges wait. fanind polls the forge's status page
 (`gate.github.status_url`, every `gate.github.status_interval`) and, once it reports the component operational,
