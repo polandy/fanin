@@ -44,7 +44,7 @@ func TestReviewLeftoverWorktreeOC38(t *testing.T) {
 		dir, wt := leftover(t)
 		git := func(args ...string) []string { return append([]string{gitBin, "-C", dir}, args...) }
 		rr := testutil.NewRecordingRunner(t)
-		rr.Expect(git(gitFetch, "-q", gitRemote, headBranch), testutil.Reply{})
+		rr.Expect(git(gitFetch, "-q", gitRemote, baseBranch, headBranch), testutil.Reply{})
 		rr.Expect(git("rev-list", "--parents", "-n", "1", headSHA), ownCommit)
 		rr.Expect(git(gitWorktree, "add", "-q", "--detach", wt, headSHA), testutil.Reply{})
 		rr.Expect(git("log", "--reverse", "--first-parent", "--diff-merges=off", "--name-only", "--format=\x1e%H", "origin/main.."+headSHA), testFirstLog)
@@ -78,7 +78,7 @@ func TestReviewLeftoverWorktreeOC38(t *testing.T) {
 		git := func(args ...string) []string { return append([]string{gitBin, "-C", dir}, args...) }
 		wt := review.Worktree(dir, number)
 		rr := testutil.NewRecordingRunner(t)
-		rr.Expect(git(gitFetch, "-q", gitRemote, headBranch), testutil.Reply{})
+		rr.Expect(git(gitFetch, "-q", gitRemote, baseBranch, headBranch), testutil.Reply{})
 		rr.Expect(git("rev-list", "--parents", "-n", "1", headSHA), ownCommit)
 		rr.Expect(git(gitWorktree, "add", "-q", "--detach", wt, headSHA), testutil.Reply{})
 		rr.Expect(git("log", "--reverse", "--first-parent", "--diff-merges=off", "--name-only", "--format=\x1e%H", "origin/main.."+headSHA), testFirstLog)
@@ -100,7 +100,7 @@ func TestReviewLeftoverWorktreeOC38(t *testing.T) {
 		dir, wt := leftover(t)
 		git := func(args ...string) []string { return append([]string{gitBin, "-C", dir}, args...) }
 		rr := testutil.NewRecordingRunner(t)
-		rr.Expect(git(gitFetch, "-q", gitRemote, headBranch), testutil.Reply{})
+		rr.Expect(git(gitFetch, "-q", gitRemote, baseBranch, headBranch), testutil.Reply{})
 		rr.Expect(git("rev-list", "--parents", "-n", "1", headSHA), ownCommit)
 		rr.Expect(git(gitWorktree, "add", "-q", "--detach", wt, headSHA),
 			testutil.Reply{ExitCode: 128, Stderr: "fatal: already exists"})
@@ -120,7 +120,7 @@ func TestReviewLeftoverWorktreeOC38(t *testing.T) {
 		dir, _ := leftover(t)
 		git := func(args ...string) []string { return append([]string{gitBin, "-C", dir}, args...) }
 		rr := testutil.NewRecordingRunner(t)
-		rr.Expect(git(gitFetch, "-q", gitRemote, headBranch), testutil.Reply{})
+		rr.Expect(git(gitFetch, "-q", gitRemote, baseBranch, headBranch), testutil.Reply{})
 		rr.Expect(git("rev-list", "--parents", "-n", "1", headSHA), ownCommit)
 		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
 		req := request()
