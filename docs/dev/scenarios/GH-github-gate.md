@@ -1030,7 +1030,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   are read again after 10, 30 and 60 s before a new review is paid for; a permanent error is not read again. A verify that
   fails on a rate limit waits for the reset and counts nothing. An outage ends once its failures are no longer in a row:
   after a run without error or one that failed for another cause, after a successful catch-up with no review or verify
-  behind it, and on a new head; a later network failure waits 60 s again.
+  behind it, on a green gate read, and on a new head; a later network failure waits 60 s again.
 - Source: owner task fanin-1296. Test: `internal/sched/forge_outage_test.go`, `internal/review/comments_test.go`.
   Mark: NEW.
 

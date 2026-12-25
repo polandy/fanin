@@ -113,6 +113,13 @@ func (s *Scheduler) endIdleOutage(ctx context.Context, id model.TaskID, kind mod
 	return err
 }
 
+// endGreenOutage ends the outage of task id on a green gate read: no review or verify is due any more.
+func (s *Scheduler) endGreenOutage(id model.TaskID, step gate.Step) {
+	if step.Err == nil && step.Result.Verdict.IsGreen() {
+		delete(s.agentDown, id)
+	}
+}
+
 // catchUpFailed waits out a forge outage of the catch-up before a review or verify, and asks the owner otherwise.
 func (s *Scheduler) catchUpFailed(ctx context.Context, p config.Project, run model.Run, ref, head string,
 	err error) error {

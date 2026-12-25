@@ -281,6 +281,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	if step.Err == nil {
 		step.Result, step.Err = s.stickyRed(ctx, run.TaskID, step.Result)
 	}
+	s.endGreenOutage(run.TaskID, step)
 	s.clashScan(ctx, p, run, pr, step.Err == nil)
 	switch {
 	case step.Err == nil && s.verifiable(run.TaskID, step.Result):

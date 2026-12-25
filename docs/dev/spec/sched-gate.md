@@ -360,8 +360,8 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   `gate_retry`, 60 s, doubling, capped at `gate.NetworkBackoffMax` (`ForgeOutageRetry`). The three share one outage
   per task and head, held in memory (a restart starts it again). It counts failures in a row, so it ends when a review
   or a verify returns without error or fails for another cause, when a catch-up succeeds and no review or verify runs
-  behind it, on a new head, when the task ends, or when `gate.network_outage` is spent. A catch-up that succeeds before
-  a run that then fails on the network keeps it. A spent outage asks the owner one question
+  behind it, on a green gate read, on a new head, when the task ends, or when `gate.network_outage` is spent. A
+  catch-up that succeeds before a run that then fails on the network keeps it. A spent outage asks the owner one question
   `forge unreachable since <HH:MM UTC>: <error>`, without a broken gate hold (GH-113). A verify that fails on a rate
   limit waits for the reset like a gate step (GH-106).
 - After a run finished, its comments are read again after 10, 30 and 60 s (`github.MergeRetryDelays`) while the
