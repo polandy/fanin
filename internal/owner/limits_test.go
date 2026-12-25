@@ -231,7 +231,7 @@ func TestAU8PerClassLimits(t *testing.T) {
 			fn := e.noted()
 			e.earlier(t, model.EventAutoAnswered, seeded, tc.limit)
 			e.assertLimit(t, fn, tc.ask(t, e), roomy, model.LimitClass,
-				"fanin answered this kind of stop "+[]string{"", "1", "2"}[tc.limit]+" times; the next one is yours")
+				"fanin answered this kind of stop "+[]string{"", "1 time", "2 times"}[tc.limit]+"; the next one is yours")
 		})
 	}
 	// A parked question has no command, so AutoAnswer never reaches its row.

@@ -794,7 +794,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Given: the non-test files of `internal/sched`, `internal/owner` and `internal/arbiter`.
 - Then: none outside the shrinking `eventsReaders` list calls `Store.Events`; a file on the list that no longer calls
   it fails too, so the list only shrinks. The API read routes may keep the call. The limits on self-help read three
-  event types by query (`Store.EventsFiltered`), since they are counted from events by design (AU-7).
+  event types by query (`Store.TaskEventsOfType`), since they are counted from events by design (AU-7).
 - Source: arch review E14, owner task fanin-853. Test: `internal/sched/eventsguard_test.go`. Mark: CHANGES (new).
 
 **OA-94**

@@ -307,9 +307,3 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-38 | Away switch in Settings; while away the header shows the pill "Away" on every view |
 | AU-39 | `fanin overview` and `fanin why <task>` name the class and the limit of a waiting item |
 | AU-40 | Stats: `auto_answers`, `auto_refusals` by class and limit, and `owner_wait` per class, beside the autonomy measures of the [Stats v2 concept](../mockups/stats-v2/concept.md), so the table can be tuned from numbers |
-
-## Decisions (self)
-
-- The limits read events by type, not the task's whole list ([Per task](#per-task)).
-- `AutoAnswer` takes `owner.Limits`; `owner.Policy` stays the `autopilot`/`ask` value ([Per task](#per-task)).
-- `resumes_per_task` refuses only a `resume` pick ([Per task](#per-task)).

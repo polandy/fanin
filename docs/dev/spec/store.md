@@ -281,7 +281,7 @@ late result is undecided while `late_seq` is set and `late_decided_seq` is not a
 `internal/sched` outside its shrinking `eventsReaders` list, calls `Store.Events` (OA-93, OA-94); the API read routes
 may keep it. Each remaining reader moves onto facts the same way and leaves the list. The limits on self-help are
 counted from events by design ([autopilot](autopilot.md#per-task)): they query `auto_answered`, `auto_resumed` and
-`auto_refused` by type (`EventsFiltered`).
+`auto_refused` by type (`TaskEventsOfType`).
 The holder rule of a widening reads a task's report events by type (`TaskEventsOfType`, indexed by task and type), to
 see whether a second, late or dropped report came besides the run's result (SC-54).
 

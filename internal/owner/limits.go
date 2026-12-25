@@ -3,7 +3,6 @@ package owner
 import (
 	"context"
 	"fmt"
-	"math"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -18,9 +17,9 @@ var classLimits = map[model.StopClass]int{
 
 // The sentences a question gains when a limit leaves it to the owner.
 const (
-	answersLimitText = "fanin answered this task %d times; the next one is yours"
-	resumesLimitText = "fanin resumed this task %d times; the next one is yours"
-	classLimitText   = "fanin answered this kind of stop %d times; the next one is yours"
+	answersLimitText = "fanin answered this task %s; the next one is yours"
+	resumesLimitText = "fanin resumed this task %s; the next one is yours"
+	classLimitText   = "fanin answered this kind of stop %s; the next one is yours"
 	sameCauseText    = "a resume led to the same stop; the next one is yours"
 	// limitedQuestion joins the question's text and the sentence of its limit.
 	limitedQuestion = "%s; %s"
@@ -46,18 +45,26 @@ func limitHit(l Limits, h selfHelp, class model.StopClass, cause model.StopCause
 	case resume && h.resumedFor == cause:
 		return limitRefusal{model.LimitSameCause, sameCauseText}
 	case classLimits[class] > 0 && h.class >= classLimits[class]:
-		return limitRefusal{model.LimitClass, fmt.Sprintf(classLimitText, h.class)}
+		return limitRefusal{model.LimitClass, fmt.Sprintf(classLimitText, times(h.class))}
 	case resume && h.resumes >= l.ResumesPerTask:
-		return limitRefusal{model.LimitResumesPerTask, fmt.Sprintf(resumesLimitText, h.resumes)}
+		return limitRefusal{model.LimitResumesPerTask, fmt.Sprintf(resumesLimitText, times(h.resumes))}
 	case h.answers >= l.AnswersPerTask:
-		return limitRefusal{model.LimitAnswersPerTask, fmt.Sprintf(answersLimitText, h.answers)}
+		return limitRefusal{model.LimitAnswersPerTask, fmt.Sprintf(answersLimitText, times(h.answers))}
 	}
 	return limitRefusal{}
 }
 
+// times words n occurrences.
+func times(n int) string {
+	if n == 1 {
+		return "1 time"
+	}
+	return fmt.Sprintf("%d times", n)
+}
+
 // typedEvents reads the events of one type of task.
 func typedEvents(ctx context.Context, st *store.Store, task model.TaskID, typ model.EventType) ([]model.Event, error) {
-	evs, err := st.EventsFiltered(ctx, store.EventsQuery{Task: task, Type: typ, Limit: math.MaxInt32})
+	evs, err := st.TaskEventsOfType(ctx, task, typ)
 	if err != nil {
 		return nil, fmt.Errorf("owner: read the %s events of task %s: %w", typ, task, err)
 	}
