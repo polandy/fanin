@@ -60,7 +60,7 @@ func TestDecideDeadline(t *testing.T) {
 		if r.err != nil || !r.a.Deny || r.a.Allow {
 			t.Fatalf("Decide after the deadline = %+v, %v; want Deny", r.a, r.err)
 		}
-		for _, want := range []string{"rule", "nobody", "go on without it and note it in the PR"} {
+		for _, want := range []string{"rule", "nobody", formNone} {
 			if !strings.Contains(r.a.Reason, want) {
 				t.Errorf("reason %q lacks %q", r.a.Reason, want)
 			}
@@ -81,9 +81,8 @@ func TestDecideDeadline(t *testing.T) {
 			{"mv", bash("mv /srv/a /srv/b"), "mv [-n|-f] <path> <path>"},
 			{"redirect", bash("echo x > notes.txt"), "Write or Edit"},
 			{"sed_in_place", bash("sed -i s/a/b/ main.go"), "Write or Edit"},
-			{"other", bash("make deploy"), "go on without it and note it in the PR"},
-			{"write_tool", faninmcp.Hook{Event: faninmcp.HookPermission, Tool: "Write", Input: "/etc/hosts"},
-				"go on without it and note it in the PR"},
+			{"other", bash("make deploy"), formNone},
+			{"write_tool", faninmcp.Hook{Event: faninmcp.HookPermission, Tool: "Write", Input: "/etc/hosts"}, formNone},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				e := newEnv(t)

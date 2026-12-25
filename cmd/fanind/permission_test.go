@@ -82,7 +82,7 @@ func TestRunPlaces(t *testing.T) {
 	})
 	t.Run("PM-14_unknown_project_is_an_error", func(t *testing.T) {
 		places := runPlaces(config.Config{}, st, nil, hosts)
-		if _, _, err := places(t.Context(), run, model.Task{ID: run.TaskID, Project: "fanin"}, ""); !errors.Is(err, errNoProject) {
+		if _, _, err := places(t.Context(), run, model.Task{ID: run.TaskID, Project: ownersFile}, ""); !errors.Is(err, errNoProject) {
 			t.Errorf("err = %v, want errNoProject", err)
 		}
 	})
