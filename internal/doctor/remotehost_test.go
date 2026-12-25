@@ -14,13 +14,16 @@ import (
 )
 
 const (
-	rhBuild    = "abc"
-	partSSH    = "'true'"
-	partTools  = "for t in git claude"
-	partClone  = "rev-parse"
-	partDisk   = "df"
-	gibInKiB   = 1024 * 1024
-	rhHostRows = 7
+	rhBuild     = "abc"
+	partSSH     = "'true'"
+	partTools   = "for t in git claude"
+	partClone   = "rev-parse"
+	partDisk    = "df"
+	gibInKiB    = 1024 * 1024
+	rhHostRows  = 7
+	wordInstall = "install"
+	garbled     = "nonsense"
+	hcOnlyA     = `{"machines":[{"name":"host-a"}]}`
 )
 
 // dfAnswer is df -Pk output with free KiB available.
@@ -50,10 +53,10 @@ func runRH(t *testing.T, dir string, r runtime.Runner) []doctor.Result {
 
 // see SCENARIOS RH-29: a healthy host has one ok row per health check.
 func TestRH29HostRowsOK(t *testing.T) {
-	res := runRH(t, listedCfg(t, "", "host-a", "host-b", "host-c"), rhHosts())
+	res := runRH(t, listedCfg(t, "", hcHost, "host-b", "host-c"), rhHosts())
 	for _, c := range []string{doctor.CheckHostSSH, doctor.CheckHostHC, doctor.CheckHostFanin, doctor.CheckHostTools,
 		doctor.CheckHostTunnel, doctor.CheckHostDisk} {
-		wantRow(t, find(t, res, c, "host-a"), doctor.OK)
+		wantRow(t, find(t, res, c, hcHost), doctor.OK)
 	}
 	wantRow(t, find(t, res, doctor.CheckHostClone, "host-a/alpha"), doctor.OK, "origin/main")
 	n := 0
@@ -80,40 +83,40 @@ func TestRH29HostRowsFail(t *testing.T) {
 		hc                   string
 		want                 []string
 	}{
-		{"RH-29_host-ssh", doctor.CheckHostSSH, "host-a", remoteAnswer{addr: addrA, part: partSSH, err: exit(255, "Permission denied")},
-			"", []string{"ssh", "Permission denied", "BatchMode"}},
-		{"RH-29_host-ssh_timeout", doctor.CheckHostSSH, "host-a",
+		{"RH-29_host-ssh", doctor.CheckHostSSH, hcHost, remoteAnswer{addr: addrA, part: partSSH, err: exit(255, "Permission denied")},
+			"", []string{sshProgram, "Permission denied", "BatchMode"}},
+		{"RH-29_host-ssh_timeout", doctor.CheckHostSSH, hcHost,
 			remoteAnswer{addr: addrA, part: partSSH, err: &runtime.TimeoutError{Argv: []string{sshProgram}, Timeout: time.Second}},
-			"", []string{"ssh", "timed out"}},
-		{"RH-29_host-ssh_not_run", doctor.CheckHostSSH, "host-a", remoteAnswer{addr: addrA, part: partSSH, err: errors.New("fork failed")},
+			"", []string{sshProgram, "timed out"}},
+		{"RH-29_host-ssh_not_run", doctor.CheckHostSSH, hcHost, remoteAnswer{addr: addrA, part: partSSH, err: errors.New("fork failed")},
 			"", []string{"fork failed"}},
-		{"RH-29_host-hc_unknown", doctor.CheckHostHC, "host-b", remoteAnswer{}, `{"machines":[{"name":"host-a"}]}`,
+		{"RH-29_host-hc_unknown", doctor.CheckHostHC, "host-b", remoteAnswer{}, hcOnlyA,
 			[]string{"hc machine add host-b"}},
-		{"RH-29_host-hc_offline", doctor.CheckHostHC, "host-a", remoteAnswer{}, `{"machines":[{"name":"host-a","online":false}]}`,
+		{"RH-29_host-hc_offline", doctor.CheckHostHC, hcHost, remoteAnswer{}, `{"machines":[{"name":"host-a","online":false}]}`,
 			[]string{"offline", "hc machine ls"}},
-		{"RH-29_host-fanin_missing", doctor.CheckHostFanin, "host-a", remoteAnswer{addr: addrA, part: partProbe, err: exit(127, "not found")},
-			"", []string{nameFaninPath, "/usr/local/bin/fanin", "install"}},
-		{"RH-29_host-fanin_unreadable", doctor.CheckHostFanin, "host-a", remoteAnswer{addr: addrA, part: partProbe, out: "nonsense"},
+		{"RH-29_host-fanin_missing", doctor.CheckHostFanin, hcHost, remoteAnswer{addr: addrA, part: partProbe, err: exit(127, "not found")},
+			"", []string{nameFaninPath, "/usr/local/bin/fanin", wordInstall}},
+		{"RH-29_host-fanin_unreadable", doctor.CheckHostFanin, hcHost, remoteAnswer{addr: addrA, part: partProbe, out: garbled},
 			"", []string{nameFaninPath}},
-		{"RH-29_host-fanin_version_mismatch", doctor.CheckHostFanin, "host-a",
+		{"RH-29_host-fanin_version_mismatch", doctor.CheckHostFanin, hcHost,
 			remoteAnswer{addr: addrA, part: partProbe, out: `{"version":"old","protocol":` + strconv.Itoa(faninmcp.Protocol) + `,"tunnel":"ok"}`},
-			"", []string{"old", rhBuild, "install", "/usr/local/bin/fanin"}},
-		{"RH-29_host-tools_git", doctor.CheckHostTools, "host-a", remoteAnswer{addr: addrA, part: partTools, out: "git\n"},
-			"", []string{"git", "PATH", "install"}},
-		{"RH-29_host-tools_claude", doctor.CheckHostTools, "host-a", remoteAnswer{addr: addrA, part: partTools, out: "claude\n"},
-			"", []string{"claude", "PATH"}},
-		{"RH-29_host-tools_ssh_error", doctor.CheckHostTools, "host-a", remoteAnswer{addr: addrA, part: partTools, err: exit(1, "boom")},
+			"", []string{"old", rhBuild, wordInstall, "/usr/local/bin/fanin"}},
+		{"RH-29_host-tools_git", doctor.CheckHostTools, hcHost, remoteAnswer{addr: addrA, part: partTools, out: "git\n"},
+			"", []string{"git", nameSearchPath, wordInstall}},
+		{"RH-29_host-tools_claude", doctor.CheckHostTools, hcHost, remoteAnswer{addr: addrA, part: partTools, out: "claude\n"},
+			"", []string{"claude", nameSearchPath}},
+		{"RH-29_host-tools_ssh_error", doctor.CheckHostTools, hcHost, remoteAnswer{addr: addrA, part: partTools, err: exit(1, "boom")},
 			"", []string{"not checked", "boom"}},
 		{"RH-29_host-clone_no_origin_ref", doctor.CheckHostClone, "host-a/alpha", remoteAnswer{addr: addrA, part: partClone, err: exit(1, "")},
 			"", []string{"/r/alpha", "refs/remotes/origin/main", "git clone"}},
-		{"RH-29_host-tunnel_down", doctor.CheckHostTunnel, "host-a", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("down", faninmcp.Protocol)},
+		{"RH-29_host-tunnel_down", doctor.CheckHostTunnel, hcHost, remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("down", faninmcp.Protocol)},
 			"", []string{"tunnel", "7421", "fanind"}},
-		{"RH-29_host-disk_low", doctor.CheckHostDisk, "host-a", remoteAnswer{addr: addrA, part: partDisk, out: dfAnswer(gibInKiB)},
-			"", []string{"/srv/fanin", "free", "GiB", "free space"}},
-		{"RH-29_host-disk_unreadable", doctor.CheckHostDisk, "host-a", remoteAnswer{addr: addrA, part: partDisk, out: "nonsense"},
-			"", []string{"/srv/fanin", "df"}},
-		{"RH-29_host-disk_error", doctor.CheckHostDisk, "host-a", remoteAnswer{addr: addrA, part: partDisk, err: exit(1, "no such dir")},
-			"", []string{"/srv/fanin", "no such dir"}},
+		{"RH-29_host-disk_low", doctor.CheckHostDisk, hcHost, remoteAnswer{addr: addrA, part: partDisk, out: dfAnswer(gibInKiB)},
+			"", []string{workdir, "free", "GiB", "free space"}},
+		{"RH-29_host-disk_unreadable", doctor.CheckHostDisk, hcHost, remoteAnswer{addr: addrA, part: partDisk, out: garbled},
+			"", []string{workdir, "df"}},
+		{"RH-29_host-disk_error", doctor.CheckHostDisk, hcHost, remoteAnswer{addr: addrA, part: partDisk, err: exit(1, "no such dir")},
+			"", []string{workdir, "no such dir"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := rhHosts()
@@ -123,7 +126,7 @@ func TestRH29HostRowsFail(t *testing.T) {
 			if tc.hc != "" {
 				r.answers[cmdHCMachines] = tc.hc
 			}
-			wantRow(t, find(t, runRH(t, listedCfg(t, "", "host-a", "host-b", "host-c"), r), tc.check, tc.subject), doctor.Fail, tc.want...)
+			wantRow(t, find(t, runRH(t, listedCfg(t, "", hcHost, "host-b", "host-c"), r), tc.check, tc.subject), doctor.Fail, tc.want...)
 		})
 	}
 }
@@ -131,10 +134,10 @@ func TestRH29HostRowsFail(t *testing.T) {
 // see SCENARIOS RH-29: an unreachable host fails host-ssh and its dependent rows say they were skipped because of it.
 func TestRH29UnreachableHostSkipsTheDependentRows(t *testing.T) {
 	r := rhHosts(remoteAnswer{addr: addrA, part: partSSH, err: exit(sshexec.ExitConnect, "Connection refused")})
-	res := runRH(t, listedCfg(t, "", "host-a", "host-b", "host-c"), r)
-	wantRow(t, find(t, res, doctor.CheckHostSSH, "host-a"), doctor.Fail, "Connection refused")
+	res := runRH(t, listedCfg(t, "", hcHost, "host-b", "host-c"), r)
+	wantRow(t, find(t, res, doctor.CheckHostSSH, hcHost), doctor.Fail, "Connection refused")
 	for _, c := range []string{doctor.CheckHostFanin, doctor.CheckHostTools, doctor.CheckHostTunnel, doctor.CheckHostDisk} {
-		wantRow(t, find(t, res, c, "host-a"), doctor.Skip, "skipped", doctor.CheckHostSSH)
+		wantRow(t, find(t, res, c, hcHost), doctor.Skip, "skipped", doctor.CheckHostSSH)
 	}
 	wantRow(t, find(t, res, doctor.CheckHostClone, "host-a/alpha"), doctor.Skip, "skipped", doctor.CheckHostSSH)
 	wantRow(t, find(t, res, doctor.CheckHostSSH, "host-b"), doctor.OK)
@@ -143,9 +146,9 @@ func TestRH29UnreachableHostSkipsTheDependentRows(t *testing.T) {
 // see SCENARIOS RH-29: a fanin that did not run leaves the tunnel row skipped.
 func TestRH29NoFaninSkipsTheTunnelRow(t *testing.T) {
 	r := rhHosts(remoteAnswer{addr: addrA, part: partProbe, err: exit(127, "not found")})
-	res := runRH(t, listedCfg(t, "", "host-a", "host-b", "host-c"), r)
-	wantRow(t, find(t, res, doctor.CheckHostFanin, "host-a"), doctor.Fail)
-	wantRow(t, find(t, res, doctor.CheckHostTunnel, "host-a"), doctor.Skip, doctor.CheckHostFanin)
+	res := runRH(t, listedCfg(t, "", hcHost, "host-b", "host-c"), r)
+	wantRow(t, find(t, res, doctor.CheckHostFanin, hcHost), doctor.Fail)
+	wantRow(t, find(t, res, doctor.CheckHostTunnel, hcHost), doctor.Skip, doctor.CheckHostFanin)
 }
 
 // see SCENARIOS RH-29: a host no loop: fanin project lists gets no row.

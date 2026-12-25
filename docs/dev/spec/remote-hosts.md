@@ -438,6 +438,17 @@ order, so the note does not say older. A change of the note alone appends no eve
   directory; `hc machine ls` listing the host; a `claude` login (`claude auth status`, judged by its exit code
   alone, so nothing of the account is read, printed or logged); and the bare mirror of every `loop: fanin` project
   that lists the host (the fix is its `git clone --bare` line). After a failed ssh nothing else is asked.
+- The health rows follow, for each host a `loop: fanin` project lists (subject the host unless noted), over the host runner:
+  `host-ssh` (`true` over BatchMode ssh within `CallTimeout`); `host-hc` (`hc machine ls --json` lists the host and does
+  not give it `online: false`; an entry without `online` is known, not judged); `host-fanin` (`<fanin_path> host-probe`
+  runs, answers with a build, and the build equals fanind's `hosthealth.BuildVersion`: another build is FAIL naming both and
+  the install fix); `host-tools` (`git` and `claude` found by `command -v` in the ssh shell); `host-clone` (per project,
+  subject `<host>/<project>`: `git -C <path on the host> rev-parse --verify refs/remotes/origin/<base>`); `host-tunnel`
+  (the probe's `tunnel` field, `ok` or FAIL with `tunnel_port`; doctor runs in the CLI and cannot read the daemon's tunnel
+  state, so it asks the host); `host-disk` (`df -Pk <workdir>` shows at least `doctor.HostDiskMinFree`, 5 GiB, available).
+  After a failed `host-ssh` the other rows except `host-hc` are `skip` and say `skipped: host-ssh failed`; `host-tunnel` is
+  `skip` after a failed `host-fanin`. These rows add to the `remote-host` row, which keeps the protocol range, `workdir`,
+  login and mirror checks.
 - `hc` covers every host of an hc project; with several hosts its subject is `<project>/<host>`.
 - `host-toolchain`, one row per project and host (subject `<project>/<host>`): `sh -c <host_check>` with a 60 s
   limit, in the host's `workdir`, or on `local` in the project's `path`. A pass shows the first output line; a
