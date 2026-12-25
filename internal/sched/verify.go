@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -149,6 +150,7 @@ func (s *Scheduler) verify(ctx context.Context, p config.Project, run model.Run,
 func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model.Run, pr int, out VerifyOutcome) error {
 	delete(s.verifyFails, run.TaskID)
 	delete(s.verifyWaits, run.TaskID)
+	delete(s.agentDown, run.TaskID)
 	s.verified[run.TaskID] = out.Head
 	s.verifyOut[run.TaskID] = out
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, VerifyPosted, "pr", pr, "head", out.Head,
@@ -168,6 +170,14 @@ func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run mode
 	if verifyNoResult(cause) {
 		return s.verifyDeferred(ctx, p, run, pr, head, cause)
 	}
+	if deferred, err := s.deferForge(ctx, p, run, "#"+strconv.Itoa(pr), cause); err != nil || deferred {
+		delete(s.verifyWaits, run.TaskID)
+		return err
+	}
+	if forgeOutage(cause) {
+		delete(s.verifyWaits, run.TaskID)
+		return s.verifyOutage(ctx, p, run, cause)
+	}
 	if limited, err := s.quotaAgent(ctx, p, run, cause); err != nil || limited {
 		return err
 	}
@@ -183,6 +193,7 @@ func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run mode
 		f = verifyFails{head: head}
 	}
 	f.n++
+	delete(s.agentDown, run.TaskID)
 	if f.n < VerifyAttempts {
 		log.ErrorContext(ctx, VerifyFailed, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 		s.verifyFails[run.TaskID] = f

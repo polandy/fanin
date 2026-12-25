@@ -989,3 +989,19 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   hold is active, counts no attempt, asks no question and sets no project hold, and runs again after the hold;
   failures after the hold ended count up to `ReviewAttempts` as before. A store error from the hold is returned.
 - Source: owner task fanin-1310. Test: `internal/sched/review_hold_test.go`. Mark: NEW.
+
+**GH-109**
+- Given: a review, a verify or the catch-up before them fails on a forge network failure that is no rate limit.
+- Then: no attempt counts, nobody is asked or nudged and no hold is set. The task stays `gating` behind a `gate_retry`
+  of 60 s, 120 s, 240 s, capped at `gate.NetworkBackoffMax`, and the gate goes on once the forge answers. Real failures
+  after an outage count up to `ReviewAttempts` or `VerifyAttempts` as before. The comments of a finished headless review
+  are read again after 10, 30 and 60 s before a new review is paid for; a permanent error is not read again. A verify that
+  fails on a rate limit waits for the reset and counts nothing.
+- Source: owner task fanin-1296. Test: `internal/sched/forge_outage_test.go`, `internal/review/comments_test.go`.
+  Mark: NEW.
+
+**GH-110**
+- Given: the outage of GH-109 lasts longer than `gate.network_outage`.
+- Then: one owner question whose detail starts `forge unreachable since <HH:MM UTC>: ` and names the error; no broken
+  gate hold.
+- Source: owner task fanin-1296. Test: `internal/sched/forge_outage_test.go`. Mark: NEW.

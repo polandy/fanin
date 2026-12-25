@@ -179,6 +179,7 @@ func (s *GateControl) reviewReturned(ctx context.Context, log *slog.Logger, r re
 		err = s.reviewFailed(ctx, p, run, pr, head, err)
 	} else {
 		delete(s.reviewFails, run.TaskID)
+		delete(s.host.agentOutages(), run.TaskID)
 		s.reviewed[run.TaskID] = out.Head
 		log.InfoContext(ctx, ReviewPosted, "pr", pr, "head", out.Head)
 		err = s.reviewPosted(ctx, p, run, pr, out)
@@ -226,6 +227,9 @@ func (s *GateControl) reviewFailed(ctx context.Context, p config.Project, run mo
 		}
 		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, time.Time{}, reviewResult{})
 	}
+	if forgeOutage(cause) {
+		return s.reviewOutage(ctx, p, run, detail, cause)
+	}
 	typ, msg := model.EventReviewFailed, ReviewFailed
 	if errors.Is(cause, headless.ErrTimeout) {
 		typ, msg = model.EventReviewTimedOut, ReviewTimedOut
@@ -235,6 +239,7 @@ func (s *GateControl) reviewFailed(ctx context.Context, p config.Project, run mo
 		f = reviewFails{head: head}
 	}
 	f.n++
+	delete(s.host.agentOutages(), run.TaskID)
 	if f.n < ReviewAttempts {
 		log.ErrorContext(ctx, msg, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 		s.reviewFails[run.TaskID] = f

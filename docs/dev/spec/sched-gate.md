@@ -329,12 +329,22 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   after the hold ended counts as below. A usage limit of the model is handled first (GH-68). A rate limit on a queued
   task's fresh review (OC-64) starts the hold too. A queued task whose fresh review waits for the hold stays held:
   no worker starts until the hold ends and the review has run, also when that review ran and failed in the hold.
+- A review, a verify or the catch-up before them that fails on a forge network failure (`forge.Transient`, never a
+  rate limit; GH-109) counts no attempt, posts no result and sets no hold: the task stays gating behind a
+  `gate_retry`, 60 s, doubling, capped at `gate.NetworkBackoffMax` (`ForgeOutageRetry`). The three share one outage
+  per task, held in memory (a restart starts it again). It ends when a review or a verify returns without error,
+  when a failed run is counted, when the task ends, or when `gate.network_outage` is spent. Then the owner gets one
+  question `forge unreachable since <HH:MM UTC>: <error>`, without a broken gate hold (GH-110). A verify that
+  fails on a rate limit waits for the reset like a gate step (GH-106).
+- After a run finished, its comments are read again after 10, 30 and 60 s (`github.MergeRetryDelays`) while the
+  forge is unreachable, so a finished review is not paid for twice; when all reads fail, the wait above applies and
+  a new review runs later. The opencode review reads once.
 - Before the run starts, a `gate_retry` due after 60 s is armed, so a run cut short by a restart starts again.
 - A posted verdict arms a `gate_retry` due at once: the gate reads the PR again and sees the new status.
 - A failed run posts nothing, logs `sched: fanin review failed, the next gate tick runs it again` with the error and
   arms a `gate_retry` due after 60 s; that read starts the review again. The task stays gating, nobody is nudged.
 - Failed runs are counted per head (`ReviewAttempts`, 3): no comment, an unreadable verdict, a timeout or any other
-  error. The third failure on one head logs `sched: fanin review failed on every attempt, the owner gets the task`,
+  error; a forge network failure is not counted (above). The third failure on one head logs `sched: fanin review failed on every attempt, the owner gets the task`,
   arms no retry and stops the project as a broken gate (see Broken gate) with the cause
   `fanin review of head <sha> failed 3 of 3 times; review it by hand or post fanin/review on the head: <error>`.
   A new head, a posted verdict, the hand-over or a cancel starts the count again.
@@ -356,7 +366,8 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
 A gate that cannot reach a verdict stops its project instead of freeing the slot for the next task. Two causes
 count: the review run failed on every attempt on one head (`ReviewAttempts`), and a required check nobody posts
 while a run of the head was active (RED `unposted`, see [`gate.md`](gate.md); one that never started with nothing
-running is RED `never_started` or `behind`, scoped to its PR, GH-59), for a PR or an analysis task. In one transaction the scheduler:
+running is RED `never_started` or `behind`, scoped to its PR, GH-59), for a PR or an analysis task. A forge outage
+during a review or verify is neither (GH-110). In one transaction the scheduler:
 
 - sets a `stop` hold on the project with reason `broken gate #<n>: <cause>`, or reuses the project's active
   `stop` hold, so a second broken gate sets no second hold;

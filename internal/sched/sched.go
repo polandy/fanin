@@ -46,7 +46,9 @@ type Scheduler struct {
 	netDown map[model.TaskID]netOutage
 	// hygieneDown tracks the forge network outage a task's PR hygiene met (SCENARIOS PH-14).
 	hygieneDown map[model.TaskID]netOutage
-	busy        map[model.TaskID]turnState
+	// agentDown tracks the forge network outage a task's reviews, verifies and catch-ups met (SCENARIOS GH-109).
+	agentDown map[model.TaskID]netOutage
+	busy      map[model.TaskID]turnState
 	// slotWaits are the gate returns waiting for a slot (CH-10), drainHeld those a drain holds back (RP-42).
 	slotWaits, drainHeld map[model.TaskID]*slotWait
 	// held is a merge a hold paused.
@@ -131,7 +133,7 @@ type Scheduler struct {
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, salvageTries: map[model.TaskID]int{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
-		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
+		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, agentDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
 		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, scopeOwed: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
