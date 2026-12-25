@@ -110,11 +110,20 @@ func TestNeedsOwnerAlwaysAsked(t *testing.T) {
 					t.Errorf("progress invariant: %s", v)
 				}
 			}
+			before := r.s.reconcileAt
+			r.beforeCheck = func() { // the check starts in the turn of the pass that asks again
+				if r.s.reconcileAt.After(before) {
+					r.unchecked.Store(false)
+					r.beforeCheck = nil
+				}
+			}
 		})
-		r.unchecked.Store(false)
 		r.quiet() // a loop turn before the pass sees a1 unasked on purpose
 		r.advance(ReconcileEvery)
 		r.askedAgain(old)
+		if r.unchecked.Load() {
+			t.Fatal("progress check still off after the pass, want it on from the pass's turn")
+		}
 		r.noSilentOwner()
 	})
 }
