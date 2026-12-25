@@ -117,6 +117,7 @@ func (h *harness) tempPass(d time.Duration) {
 
 // see SCENARIOS SP-39
 func TestRunTempAtStart(t *testing.T) {
+	parallel(t)
 	t.Run("SP-39_a_worker_starts_with_its_own_directory", func(t *testing.T) {
 		h := tempHarness(t, newFakeTemp())
 		run := h.startOwner("a1")
@@ -155,6 +156,7 @@ func (e *pathError) Error() string { return "make " + e.path + ": disk quota exc
 
 // see SCENARIOS SW-22
 func TestEndedRunTempIsRemoved(t *testing.T) {
+	parallel(t)
 	t.Run("SW-22_the_directory_of_an_ended_run_goes_and_the_one_of_a_live_run_stays", func(t *testing.T) {
 		f := newFakeTemp()
 		h := tempHarness(t, f)
@@ -251,6 +253,7 @@ func TestEndedRunTempIsRemoved(t *testing.T) {
 
 // see SCENARIOS SW-23
 func TestRunTempSweep(t *testing.T) {
+	parallel(t)
 	t.Run("SW-23_the_start_sweep_removes_unknown_and_ended_runs_and_keeps_a_live_one", func(t *testing.T) {
 		f := newFakeTemp()
 		h := tempHarness(t, f)

@@ -31,6 +31,7 @@ func sweepHarness(t *testing.T, names ...string) (*harness, string) {
 }
 
 func TestSweepWorktreeDir(t *testing.T) {
+	parallel(t)
 	t.Run("SW-18_a_dirty_or_unpushed_directory_stays_and_is_reported", func(t *testing.T) {
 		h, dir := sweepHarness(t, "alpha-a5-dirty", "alpha-a6-unpushed")
 		h.addTask(model.Task{ID: "a5", State: model.TaskDone})

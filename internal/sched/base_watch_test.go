@@ -38,6 +38,7 @@ func unsettledBase() forge.BranchHead {
 }
 
 func TestBaseWatchOpensCIHold(t *testing.T) {
+	parallel(t)
 	t.Run("MG-24_a_red_base_head_opens_one_ci_hold_and_a_second_tick_opens_no_second", func(t *testing.T) {
 		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
 		r.start()
@@ -77,6 +78,7 @@ func TestBaseWatchOpensCIHold(t *testing.T) {
 
 // see SCENARIOS MG-24
 func TestBaseWatchSkipsTheRead(t *testing.T) {
+	parallel(t)
 	watch := func(r *mergeRig) (readErr, err error) {
 		var p config.Project
 		r.onLoop(func(context.Context) { p = r.alpha() })
@@ -162,6 +164,7 @@ func TestBaseWatchSkipsTheRead(t *testing.T) {
 
 // see SCENARIOS MG-24, MG-26
 func TestBaseWatchFailsAfterTheRead(t *testing.T) {
+	parallel(t)
 	const (
 		lastBase  = "SELECT base_sha FROM holds"
 		holdsRead = "FROM holds WHERE project = ? AND lifted_at = 0"
@@ -210,6 +213,7 @@ func TestBaseWatchFailsAfterTheRead(t *testing.T) {
 
 // see SCENARIOS MG-24
 func TestBaseWatchCannotBeArmed(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name  string
 		fault func(*harness, *queryFault)
@@ -257,6 +261,7 @@ func TestBaseWatchOneReadAtATime(t *testing.T) {
 }
 
 func TestBaseWatchOpensNoHold(t *testing.T) {
+	parallel(t)
 	headOnly := func(c *config.Config) { c.Projects[0].Merge.HeadOnlyChecks = []string{checkTrailer} }
 	for _, tc := range []struct {
 		name string
@@ -359,6 +364,7 @@ func (f *pendingThenLog) FailedLogOn(ctx context.Context, p config.Project, sha 
 
 // see SCENARIOS GH-74
 func TestBaseWatchWaitsForTheRunLog(t *testing.T) {
+	parallel(t)
 	const failLines = "--- FAIL: TestClashMergeBackstop/CH-37 (0.01s)\n    clash_test.go:263: want 1 got 0\nFAIL\n"
 	t.Run("GH-74_a_run_that_concludes_after_the_red_check_gives_a_fix_task_with_its_log", func(t *testing.T) {
 		fl := &pendingThenLog{fakeBaseLog: fakeBaseLog{log: failLines}, pending: 1}

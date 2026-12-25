@@ -92,6 +92,7 @@ func (r *mergeRig) mergedOnce() {
 
 // see SCENARIOS MG-39
 func TestGoSurvivesPendingReRead(t *testing.T) {
+	parallel(t)
 	t.Run("MG-39_a_pending_re-gate_and_a_final_read_of_the_same_head_merge_on_the_given_go", func(t *testing.T) {
 		r := goPendingRig(t)
 		r.f.answer(greenPR())

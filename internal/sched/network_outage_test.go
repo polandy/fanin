@@ -76,6 +76,7 @@ func (r *mergeRig) armed(kind string) (time.Time, bool) {
 
 // see SCENARIOS GH-57
 func TestForgeNetworkOutage(t *testing.T) {
+	parallel(t)
 	t.Run("GH-57_network_failures_keep_the_task_gating_and_reach_the_real_verdict", func(t *testing.T) {
 		r := prRig(t, outageConfig())
 		r.withOwner()

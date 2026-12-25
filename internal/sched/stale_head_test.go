@@ -70,6 +70,7 @@ func staleRig(t *testing.T, behind int, err, updateErr error) (*mergeRig, *fakeB
 }
 
 func TestStaleHeadMerge(t *testing.T) {
+	parallel(t)
 	t.Run("MG-29_a_head_behind_the_base_is_not_merged_the_branch_is_updated_and_the_new_head_merges", func(t *testing.T) {
 		r, bs := staleRig(t, 2, nil, nil)
 		r.until(r.taskIn("a1", model.TaskDone))

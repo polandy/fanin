@@ -51,6 +51,7 @@ func (h *harness) noRed(id model.TaskID) {
 
 // see SCENARIOS RP-1..RP-7
 func TestRestartPhases(t *testing.T) {
+	parallel(t)
 	t.Run("RP-1_a_working_run_is_adopted_with_its_timers", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

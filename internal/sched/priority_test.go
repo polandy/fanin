@@ -45,6 +45,7 @@ func (h *harness) merge(id model.TaskID) {
 }
 
 func TestDispatchPriority(t *testing.T) {
+	parallel(t)
 	t.Run("CH-6_a_high_task_starts_before_an_older_normal_one", func(t *testing.T) {
 		h := newHarness(t, oneSlot())
 		h.addTask(ownerTask("a1"))
@@ -104,6 +105,7 @@ func prTask(id model.TaskID) model.Task {
 }
 
 func TestDispatchOpenPRFirst(t *testing.T) {
+	parallel(t)
 	t.Run("CH-7_a_task_with_an_open_pr_starts_before_an_older_one_without", func(t *testing.T) {
 		h := newHarness(t, oneSlot())
 		h.addTask(ownerTask("a1"))
@@ -165,6 +167,7 @@ func TestDispatchOpenPRFirst(t *testing.T) {
 }
 
 func TestDispatchMilestoneWork(t *testing.T) {
+	parallel(t)
 	t.Run("MS-4_milestone_work_starts_before_an_older_owner_task", func(t *testing.T) {
 		h := newHarness(t, oneSlot())
 		h.addTask(ownerTask("a1"))

@@ -33,6 +33,7 @@ func (h *harness) stallTwice(run model.Run) {
 
 // see SCENARIOS AW-40, AW-41
 func TestRunawayRuns(t *testing.T) {
+	parallel(t)
 	t.Run("AW-40_two_runs_asking_the_same_question_park_the_task_with_one_owner_question", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 6

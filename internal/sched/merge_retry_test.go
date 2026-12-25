@@ -85,6 +85,7 @@ func stuckMerge(t *testing.T, r *mergeRig, n int, mergedFirst bool) chan struct{
 
 // see SCENARIOS MG-22
 func TestMergeLeaseRetry(t *testing.T) {
+	parallel(t)
 	leaseRetry := string(model.RetryMergeLease) + "/1"
 
 	t.Run("MG-22_an_expired_merge_lease_with_the_PR_merged_records_one_merge_and_asks_nothing", func(t *testing.T) {
@@ -223,6 +224,7 @@ func TestMergeLeaseRetry(t *testing.T) {
 
 // see SCENARIOS RP-27
 func TestMergeStoreRetry(t *testing.T) {
+	parallel(t)
 	storeRetry := []string{string(model.RetryStoreError) + "/1"}
 
 	t.Run("RP-27_a_store_error_before_the_forge_call_runs_the_merge_again", func(t *testing.T) {

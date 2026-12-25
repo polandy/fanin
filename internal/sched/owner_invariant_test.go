@@ -53,6 +53,7 @@ func (h *harness) askedAgain(old model.OwnerQuestion) model.OwnerQuestion {
 
 // see SCENARIOS OA-51
 func TestNeedsOwnerAlwaysAsked(t *testing.T) {
+	parallel(t)
 	t.Run("OA-51_a_done_pr_while_needs_owner_closes_the_question_and_gates", func(t *testing.T) {
 		r, run, _ := blockedOwner(t)
 		r.report(run, donePR)

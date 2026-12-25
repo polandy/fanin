@@ -46,6 +46,7 @@ func (h *harness) nextSpawnRetry() {
 
 // see SCENARIOS SP-32
 func TestSpawnNetworkRetry(t *testing.T) {
+	parallel(t)
 	t.Run("SP-32_a_dns_outage_retries_with_backoff_then_spawns_without_a_question", func(t *testing.T) {
 		h := newHarness(t, netConfig())
 		h.withOwner()

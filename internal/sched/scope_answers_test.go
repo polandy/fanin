@@ -33,6 +33,7 @@ func (h *harness) answerScope(answer string, by model.AnsweredBy) {
 
 // see SCENARIOS SC-28
 func TestScopeAnswersReachTheNextRun(t *testing.T) {
+	parallel(t)
 	specOf := func(h *harness) (string, error) {
 		var out string
 		var err error
