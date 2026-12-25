@@ -73,3 +73,17 @@ func (s *MergeQueue) policyRefusedBefore(id model.TaskID, head string) bool {
 	h, ok := s.policyRefused[id]
 	return ok && h == head
 }
+
+// gateAnew ends merge j and takes a normal gate turn. A rate-limited merge a restart cut off keeps only a go bound to
+// a head and is noted, so finding its PR merged still runs the hook (SCENARIOS GH-107).
+func (s *MergeQueue) gateAnew(ctx context.Context, j mergeJob, limited bool) error {
+	id := j.run.TaskID
+	cut := limited && j.resume == resumeMerge
+	if cut {
+		if err := s.noteCutMerge(ctx, j); err != nil {
+			return err
+		}
+	}
+	s.goAgain[id] = !cut || j.goHead != ""
+	return s.host.gateTurn(ctx, j.p, j.run, j.pr)
+}
