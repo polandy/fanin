@@ -126,7 +126,7 @@ func (r *mergeRig) twoRoundsThenRed() model.Run {
 	run := r.startPR("a1", "")
 	r.redRound(run, 1)
 	r.redRound(run, 2)
-	r.report(run, donePR)
+	r.reportEdited(run)
 	return run
 }
 
@@ -252,7 +252,7 @@ func TestTriageOncePerRun(t *testing.T) {
 	r.nudgedWith(run, 3)
 	r.until(r.runIn(run.ID, model.RunWorking))
 	r.f.answer(causePR("TestOther", 4))
-	r.report(run, donePR)
+	r.reportEdited(run)
 	r.nudgedWith(run, 4)
 	if n := len(tr.requests()); n != 1 {
 		t.Errorf("triage runs = %d, want 1 per run", n)
@@ -268,7 +268,7 @@ func TestTriageEdges(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.causeRound(run, 1, "TestX")
 		r.f.answer(causePR("TestX", 2))
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(func() bool { return len(r.triageClasses("a1")) == 1 })
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if n := len(tr.requests()); n != 1 {
@@ -288,7 +288,7 @@ func TestTriageEdges(t *testing.T) {
 			Kind: model.LeaseTriage, Term: time.Hour}); err != nil {
 			t.Fatal(err)
 		}
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.nudgedWith(run, 3)
 		if diff := cmp.Diff([]string{string(triage.ClassFailed)}, r.triageClasses("a1")); diff != "" {
 			t.Errorf("triage classes (-want +got):\n%s", diff)
@@ -439,7 +439,7 @@ func TestTriageRecordedDecisions(t *testing.T) {
 		decideOn(t, r.st, run)
 		r.redRound(run, 1)
 		r.redRound(run, 2)
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.nudgedWith(run, 3)
 		got := tr.requests()[0].Decisions
 		if len(got) != 1 || !strings.Contains(got[0], "parse or read?") || !strings.Contains(got[0], "read") {
@@ -463,7 +463,7 @@ func TestTriageFlakyChecksMain(t *testing.T) {
 		a1 := r.startPR("a1", "")
 		r.redRound(a1, 1)
 		r.redRound(a1, 2)
-		r.report(a1, donePR)
+		r.reportEdited(a1)
 		return r, r.nudgedWith(a1, 3)
 	}
 

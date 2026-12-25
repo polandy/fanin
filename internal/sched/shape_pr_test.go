@@ -88,10 +88,30 @@ func (r *mergeRig) nudgedWith(run model.Run, n int) string {
 	return r.rt.sent(run.Worker.Agent)[n-1]
 }
 
-// redRound reports the PR and waits for the n-th nudge, which sends the run back to work.
+// reportEdited edits the PR body and reports the PR, so the gate reads it also on an unmoved head.
+func (r *mergeRig) reportEdited(run model.Run) {
+	r.t.Helper()
+	r.f.editBody()
+	r.report(run, donePR)
+}
+
+// redRound edits the PR body, reports the PR and waits for the n-th nudge, which sends the run back to work.
 func (r *mergeRig) redRound(run model.Run, n int) string {
 	r.t.Helper()
+	r.reportEdited(run)
+	return r.backAtWork(run, n)
+}
+
+// unmovedRound reports the unchanged PR and waits for the n-th nudge, which sends the run back to work.
+func (r *mergeRig) unmovedRound(run model.Run, n int) string {
+	r.t.Helper()
 	r.report(run, donePR)
+	return r.backAtWork(run, n)
+}
+
+// backAtWork waits for the n-th nudge of run and for run and its task to work again.
+func (r *mergeRig) backAtWork(run model.Run, n int) string {
+	r.t.Helper()
 	text := r.nudgedWith(run, n)
 	r.until(r.runIn(run.ID, model.RunWorking))
 	r.until(r.taskIn(run.TaskID, model.TaskRunning))
@@ -759,7 +779,7 @@ func TestPRRed(t *testing.T) {
 			if got := r.run(run.ID).Budget.FixRounds; got != testBudgets.FixRoundsPerRun {
 				t.Errorf("run %d fix rounds = %d, want %d", n, got, testBudgets.FixRoundsPerRun)
 			}
-			r.report(run, donePR)
+			r.reportEdited(run)
 			if n == 3 {
 				break
 			}

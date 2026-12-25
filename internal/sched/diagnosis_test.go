@@ -32,7 +32,7 @@ func TestDiagnosisRun(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.redRound(run, 1)
 		r.redRound(run, 2)
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 		spec := r.startSpec(AgentName("a1", 2))
 		if spec.Model != modelOpus {
@@ -55,7 +55,7 @@ func TestDiagnosisRun(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.redRound(run, 1)
 		r.redRound(run, 2)
-		r.report(run, donePR)
+		r.reportEdited(run)
 		next := RunID("a1", 2)
 		r.until(r.runIn(next, model.RunWorking))
 		run = r.run(next)
@@ -63,7 +63,7 @@ func TestDiagnosisRun(t *testing.T) {
 		for i := 1; i <= 4; i++ {
 			r.redRound(run, i)
 		}
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(r.runIn(RunID("a1", 3), model.RunWorking))
 		if got := r.startSpec(AgentName("a1", 3)).Model; got != modelSonnet {
 			t.Errorf("run 3 model = %q, want the task's own %q", got, modelSonnet)
