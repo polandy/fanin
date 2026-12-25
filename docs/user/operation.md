@@ -969,9 +969,10 @@ answer. Your question stays open:
   new question repeats the old text and options, but takes only `cancel` and `redirect` (recommended).
 
 `redirect` starts a fresh run with your text: `fanin answer t1 --text "use the second option"`. The old option
-numbers no longer count, so `fanin answer t1 1` is refused and nothing happens; to pick `cancel` by its number, name
-the new question: `fanin answer t1 --question ID 1`. For a scope question, redirect alone does not widen
-`allowed_paths`: first run the `fanin task scope t1 --add ...` command the new question shows, then redirect.
+numbers no longer count, so `fanin answer t1 1` is refused and nothing happens. A text without `--text`, as in
+`fanin answer t1 "use the second option"`, is refused the same way. To pick `cancel` by its number, name the new
+question: `fanin answer t1 --question ID 1`. For a scope question, redirect alone does not widen `allowed_paths`:
+first run the `fanin task scope t1 --add ...` command the new question shows, then redirect.
 
 ### State budgets
 

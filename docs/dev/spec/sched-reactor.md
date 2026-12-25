@@ -104,8 +104,8 @@ write. The retry also runs the reconciliation pass, so a step cut off by the fai
 timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
 
 - **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, a store fault of its timer,
-  its slot fill, a hand-off to the owner of one of its runs, its merge) holds that project only, logged with its `project`. A
-  held project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
+  its slot fill, a hand-off to the owner of one of its runs, its merge) holds that project only, logged with its
+  `project`. A held project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
   at the hold's end. A timer of one task whose handler fails for another reason than the store holds only that timer
   ([sched-timers](sched-timers.md#a-timer-whose-handler-fails-wd-41), WD-41). A store read that serves every
   project (the events, the due timers) holds the whole loop.

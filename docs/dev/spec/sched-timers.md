@@ -38,8 +38,8 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   - a question only the ended worker could take (`tool`, `scope`, `permission`, `dialog`, `transcript`) closes with
     `worker ended: ...` (AW-27) and is asked again in the same transaction as a `stuck` question with the same text,
     its options in the text and the same stop cause. Its options are `cancel` and `redirect`, recommended: the text of
-    a redirect starts a fresh run with the owner's answer. The old option numbers no longer count, so a number without a question ID is refused
-    ([owner](owner.md), `ErrStaleAnswer`). The owner gets a note for the new question (`notified` or `notify_failed`);
+    a redirect starts a fresh run with the owner's answer. The old option numbers no longer count,
+    so a number without a question ID is refused ([owner](owner.md), `ErrStaleAnswer`). The owner gets a note for the new question (`notified` or `notify_failed`);
     its text ends with the answer command and the question's ID;
   - a replaced `scope` question can no longer widen by an answer. Its text names its paths in the command
     `fanin task scope <task> --add ...`, to run before the redirect, and leaves `Widen allowed_paths` out.
