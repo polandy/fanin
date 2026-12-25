@@ -26,14 +26,24 @@ func (s *Server) hostLoad(hosts []wire.Host, used map[string]int, now time.Time)
 		if h.Reachable {
 			s.seen[h.Name] = now
 		}
-		if s.cfg.HostLoads != nil {
-			if l, ok := s.cfg.HostLoads(h.Name); ok {
-				h.Load = &l
-			}
-		}
+		s.keeperBlocks(h)
 		if at, ok := s.seen[h.Name]; ok && (h.LastSeen == nil || at.After(*h.LastSeen)) {
 			h.LastSeen = &at
 		}
 	}
 	return hosts
+}
+
+// keeperBlocks adds the keeper's load block and idle block of h, each when the keeper has one (UI-38, LD-22).
+func (s *Server) keeperBlocks(h *wire.Host) {
+	if s.cfg.HostLoads != nil {
+		if l, ok := s.cfg.HostLoads(h.Name); ok {
+			h.Load = &l
+		}
+	}
+	if s.cfg.HostIdle != nil {
+		if idle, ok := s.cfg.HostIdle(h.Name); ok {
+			h.Idle = &idle
+		}
+	}
 }
