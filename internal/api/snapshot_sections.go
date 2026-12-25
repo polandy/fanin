@@ -213,7 +213,8 @@ func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
 	}
 	snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed, DeployedAt: rec.DeployedAt,
 		Behind: deploy.Behind(snap.Commit, rec), Pending: pending}
-	return nil
+	snap.Deploy.Wait, err = deployWaitOf(ctx, src)
+	return err
 }
 
 // taskSection lists the open tasks and their runs, without the task text, and indexes what they say about the rest.

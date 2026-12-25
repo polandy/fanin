@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -177,6 +178,7 @@ type Reviewer struct {
 	events Events
 	cfg    Config
 	http   HTTPDoer
+	clock  clock.Clock
 }
 
 // New returns a Reviewer; Review checks cfg.
@@ -328,7 +330,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if err != nil {
 			return res, runError(req, err)
 		}
-		after, err := r.forge.Comments(ctx, req.Repo, req.Number)
+		after, err := r.commentsAfter(ctx, req)
 		if err != nil {
 			return res, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
 		}

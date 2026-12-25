@@ -51,6 +51,7 @@ func progressOf(project string, task model.TaskID, run model.RunID) model.Event 
 func (h *harness) failures() int { return strings.Count(h.logs.String(), stepFailed) }
 
 func TestEventCursor(t *testing.T) {
+	parallel(t)
 	t.Run("FP-10_event_committed_before_a_stop_is_applied_after_the_restart", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -79,6 +80,7 @@ func TestEventCursor(t *testing.T) {
 }
 
 func TestPoisonEvent(t *testing.T) {
+	parallel(t)
 	t.Run("FP-11_failing_event_is_quarantined_and_later_events_move", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -130,6 +132,7 @@ func TestPoisonEvent(t *testing.T) {
 }
 
 func TestProjectHold(t *testing.T) {
+	parallel(t)
 	t.Run("FP-12_error_in_one_project_holds_only_that_project", func(t *testing.T) {
 		h := newHarness(t, gammaConfig())
 		h.start()

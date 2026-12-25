@@ -47,6 +47,7 @@ func gammaProject(host string) config.Project {
 }
 
 func TestReconfigure(t *testing.T) {
+	parallel(t)
 	t.Run("CR-5_removing_a_project_with_a_live_task_is_refused", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -205,7 +206,7 @@ func TestReconfigure(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		busy, gate := make(chan struct{}), make(chan struct{})
-		go h.s.post(t.Context(), func(context.Context) { close(busy); <-gate })
+		h.postOff(t.Context(), func(context.Context) { close(busy); <-gate })
 		<-busy
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()

@@ -64,11 +64,19 @@ These scenarios cover how a hung loop is detected and killed.
   that starts a base read; a gate timer while a read or the task's own merge is in flight. The loop arms its wake
   at the absolute due time, so a pass, retry or hold falls due even when the clock moves while the loop arms it.
   The harness's `until` fails with the test's name and the loop's state at its latest wait after a bounded number
-  of steps, or at once when the loop parks on a wake armed after work that was already due. Its `quiet` fails the
-  same way at once while a failed step holds the loop or a project past the test clock's now: no step reads the
+  of steps, or at once when the loop parks on a wake armed after work that was already due. Its `settle` never
+  waits for a step nobody owes: when no counted background work, harness post, reap request or runtime event a test
+  fed (counted until the loop applied it) is on its way, it posts a wake. While one is, it blocks until one ends or the loop waits again (each posts a harness signal); it never yields in a loop. The loop withdraws that wake at its next
+  wait, before it hands the wait over, so a wake the driver posts after it took a wait outlives that handoff and
+  steps only a parked loop; between that withdraw and the handoff `settle` posts none. When another reader took the wait its wake was withdrawn at (the loop signals each
+  withdrawn wake once it handed that wait over), `settle` posts a fresh wake. Every runtime event a test feeds goes through `feedEvent`; an uncounted one drives the in-flight count below
+  zero, and `settle` then fails at once instead of never waking the loop again. `until` (and `onLoopUntil`, `quiet`) fails with the same message once 100 steps in a
+  row that it had to wake wrote nothing and started nothing: the loop parked with nothing due. Its `quiet` fails
+  the same way at once while a failed step holds the loop or a project past the test clock's now: no step reads the
   marker until the test moves the clock. A ledger the test books into a running loop is written on the loop, so no
   step dispatches a half-booked task.
-- Source: —; the wake: the WD-25 hang on PR #368. Test: `internal/sched/timers_test.go`, `internal/sched/progress_test.go`,
+- Source: —; the wake: the WD-25 hang on PR #368; the woken step: the CH-8 hang on PR #966. Test:
+  `internal/sched/timers_test.go`, `internal/sched/progress_test.go`,
   `internal/sched/invariant_test.go`, `internal/sched/wake_test.go`, `internal/clock/clock_test.go`. Mark: NEW.
 
 **WD-9**
@@ -98,7 +106,8 @@ These scenarios cover how a hung loop is detected and killed.
   run keeps its slot and is never ended on the unreadable status. Once the status has stayed unknown for
   `unknown_status_limit` (default 30 min) the owner gets one question that names the task and its slot and its task
   waits as `needs_owner`; it asks again only after the status was read once more and lost again. A status that
-  recovers before the limit asks nothing.
+  recovers before the limit asks nothing. A stopped observation (replaced, its run no longer watched, or its host
+  down) posts nothing more to the loop, so it wakes no step.
 - Source: —. Test: `internal/sched/observe_test.go`. Mark: NEW.
 
 **WD-12**
@@ -434,3 +443,16 @@ These scenarios cover how a hung loop is detected and killed.
 - Source: owner task fanin-1186 (a waiter was asked about after 24h although its failed predecessor had been
   replaced by a running task). Test: `internal/sched/state_budget_chain_test.go`,
   `internal/sched/state_budget_test.go`. Mark: NEW.
+
+**WD-39**
+- Given: a live run and a drain in which fanind answers new verify runs and pushes with 503 `draining`: the verify hold
+  (RP-53), the full drain, or both in turn.
+- Then: the time from the start of the drain until fanind takes them again is added to the run's `worker_max_wall`:
+  a run live through 35 minutes of it ends at its limit plus 35 minutes, also when a restart ends the drain. A run
+  started after the drain gets nothing, one started in it only the overlap. Time that the model quota (GH-65) held the
+  run as well counts once. A canceled drain credits the time until the cancel, and a drain without a recorded end
+  nothing after the start of the new process. The hold is recorded as `verify_hold_started`; a hold that ends without
+  a full drain as `drain_ended` (`verify hold ended`), which moves no state budget (WD-34). A deploy drain credits
+  nothing. An unreadable event log ends no run.
+- Source: owner task fanin-1715 (a finished run was refused `fanin_push` for over half an hour and ended with `wall
+  time spent`). Test: `internal/sched/wall_test.go` (`TestWallDrainCredit`, `TestVerifyHoldEvents`). Mark: NEW.

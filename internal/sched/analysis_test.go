@@ -337,6 +337,7 @@ func (h *harness) hasEvent(id model.TaskID, typ model.EventType) func() bool {
 }
 
 func TestAnalysisResults(t *testing.T) {
+	parallel(t)
 	ends := []struct {
 		name   string
 		res    model.Result
@@ -464,6 +465,7 @@ func gateConfig() config.Config {
 }
 
 func TestAnalysisPR(t *testing.T) {
+	parallel(t)
 	ready := []struct {
 		name  string
 		files []string

@@ -15,7 +15,7 @@ import (
 func (h *harness) onLoop(fn func(context.Context)) {
 	h.t.Helper()
 	ran := make(chan int64, 1)
-	go h.s.post(h.t.Context(), func(ctx context.Context) {
+	h.postOff(h.t.Context(), func(ctx context.Context) {
 		fn(ctx)
 		ran <- h.waits.Load()
 	})
@@ -72,6 +72,7 @@ func (h *harness) reconciled(id model.TaskID, reason string) {
 }
 
 func TestReconcile(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_a_timer_the_test_removes_behind_the_loop_is_no_violation", func(t *testing.T) {
 		r := strandedGate(t)
 		var found []string

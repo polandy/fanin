@@ -138,6 +138,7 @@ func (h *harness) stopAfterBump() (hook func(int, string) error, stopped func() 
 
 // see SCENARIOS RP-37, RP-38, RP-39, RP-40
 func TestPersistedEventFailures(t *testing.T) {
+	parallel(t)
 	t.Run("RP-37_five_crashes_while_applying_an_event_quarantine_it_after_the_restart", func(t *testing.T) {
 		h, run := crashLoop(t, EventAttempts)
 		h.until(h.hasEvent(run.TaskID, model.EventQuarantined))

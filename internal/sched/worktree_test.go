@@ -202,6 +202,7 @@ func alphaProject(t *testing.T, cfg config.Config) config.Project {
 }
 
 func TestSpawnWorktree(t *testing.T) {
+	parallel(t)
 	t.Run("SP-12_the_worker_starts_in_its_own_prepared_worktree", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -350,6 +351,7 @@ func TestSpawnWorktree(t *testing.T) {
 }
 
 func TestSpawnContinuedBranch(t *testing.T) {
+	parallel(t)
 	t.Run("SP-17_a_task_with_a_branch_adopts_it_instead_of_making_a_new_one", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -391,6 +393,7 @@ const (
 )
 
 func TestSpawnHeldBranch(t *testing.T) {
+	parallel(t)
 	const hint = "fix: earlier work"
 	continued := model.Task{ID: "alpha-8", Title: "finish it", Prompt: "finish the old PR", OwnerTask: true,
 		Branch: earlierBranch, PR: 41}

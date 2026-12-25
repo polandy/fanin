@@ -194,7 +194,7 @@ func TestQL16OwnerPathsFailClosed(t *testing.T) {
 	t.Run("forge_cannot_read_files", func(t *testing.T) {
 		ff := answer(openPR())
 		ff.files = []string{mainGo}
-		got, err := gate.Read(context.Background(), ff, ownerTarget(githubTarget()))
+		got, err := gate.Read(context.Background(), &patchForge{fakeForge: ff}, ownerTarget(githubTarget()))
 		if err != nil || got.Cause != gate.CauseOwner || got.Reasons[len(got.Reasons)-1] != gate.OwnerPathsNeedGo {
 			t.Fatalf("Read = %+v, %v; want RED owner", got, err)
 		}
@@ -226,10 +226,52 @@ func TestQL16ShippedList(t *testing.T) {
 	if err != nil || len(globs) == 0 {
 		t.Fatalf("ParseOwnerPaths = %v, %v; want entries", globs, err)
 	}
+	notBuilt := map[string]bool{}
+	for _, g := range secondGuardCheckNotBuilt {
+		notBuilt[g] = true
+	}
 	for _, g := range globs {
+		if notBuilt[g] {
+			continue
+		}
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(g))); err != nil {
 			t.Errorf("entry %s: %v", g, err)
 		}
+	}
+}
+
+// secondGuardCheckNotBuilt are the entries of code the second guard check will add; they may match no file yet.
+var secondGuardCheckNotBuilt = []string{
+	"internal/guardcheck/", "internal/sched/guard_check*.go", "cmd/fanind/guard_check*.go",
+	"internal/config/guard_check*.go", "internal/store/guard_check*.go", "internal/model/guard_check*.go",
+}
+
+// secondGuardCheckPaths are all entries of the second guard check: the not built ones and the code it rests on.
+var secondGuardCheckPaths = append(append([]string{}, secondGuardCheckNotBuilt...),
+	"internal/pathglob/", "internal/runtime/headless/", "internal/sched/gate_go_test.go")
+
+// TestQL16ShippedListSecondGuardCheck: the list holds every path of the second guard check and has no
+// [checkable] line yet, so every entry is the owner's alone.
+func TestQL16ShippedListSecondGuardCheck(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "..", ownerList))
+	if err != nil {
+		t.Fatal(err)
+	}
+	globs, err := gate.ParseOwnerPaths(body)
+	if err != nil {
+		t.Fatalf("ParseOwnerPaths: %v", err)
+	}
+	have := map[string]bool{}
+	for _, g := range globs {
+		have[g] = true
+	}
+	for _, want := range secondGuardCheckPaths {
+		if !have[want] {
+			t.Errorf("owner-paths lacks %q", want)
+		}
+	}
+	if strings.Contains(string(body), "[checkable]") {
+		t.Error("owner-paths has a [checkable] line before the split of the list is built")
 	}
 }
 

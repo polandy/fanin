@@ -29,6 +29,10 @@ billable figure of what the transcript booked; a reading without one takes the p
 response already had as cache reads and the rest as uncached input (`model.Budget.Add`). `total_tokens` still
 counts every processed token for the report.
 
+The wall time of a run leaves out the time the model quota held it and the time fanind refused its verify runs and
+pushes for a drain ([wall credit](sched-timers.md), WD-39). So a finished run that waits for a restart to push is not
+handed over for that wait. `<d>` in the reason is the whole time since the run's start, the credit included.
+
 ## A repeated red check (GH-32)
 
 Before a red CI verdict spends fix rounds or a handover, `repeatRed` reads the task's earlier `gate_verdict` events.

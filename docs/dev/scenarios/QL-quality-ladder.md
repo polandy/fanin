@@ -108,7 +108,9 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   the owner's go for this PR`, together with the reasons of a loosened guard (QL-6); the task waits in `gating` as ready for go (MG-15) and the owner's go merges it. A
   PR outside the list merges as before. A list missing on the base, an invalid entry or a forge that cannot read
   repo files holds the PR the same way (fail closed); a forge read that fails is an error, never a pass.
-- Source: task fanin-636. Test: `internal/gate/owner_paths_test.go`, `internal/sched/gate_go_test.go`,
+  fanin's own list holds the paths of the not-built second guard check (they may match no file yet) and no
+  `[checkable]` line, so every entry is the owner's alone ([guard-check](../spec/guard-check.md)).
+- Source: task fanin-636, fanin-1473. Test: `internal/gate/owner_paths_test.go` (`TestQL16ShippedListSecondGuardCheck`), `internal/sched/gate_go_test.go`,
   `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`, `internal/config/config_test.go`,
   `cmd/fanind/required_test.go`. Mark: CHANGES (new).
 
@@ -334,3 +336,25 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   a slash and a bad glob are errors naming the line, and the gate holds the PR.
 - Source: task fanin-1475. Test: `internal/gate/owner_paths_test.go`, `internal/config/companion_test.go`.
   Mark: CHANGES (new).
+
+**QL-49**
+- Given: a project's `gate.guard_check` block with `mode`, `model` and `timeout`. Nothing reads it yet.
+- Then: a project without the block, or with an empty one, has mode `off`, model `opus` and timeout `15m`; the modes
+  `off`, `shadow` and `on` load; `config effective` prints a set block with model and timeout; a changed mode is a live
+  change. `quality.guard_paths` counts as something to check, like `gate.owner_paths_file`.
+- Source: task fanin-1474. Test: `internal/config/guard_check_test.go`. Mark: CHANGES (new).
+
+**QL-50**
+- Given: a `gate.guard_check` block that cannot be used.
+- Then: an unknown mode or key, an empty model, a bad timeout, the block under `defaults` of `fanin.yaml`, and mode
+  `shadow` or `on` without `gate.owner_paths_file` and without `quality.guard_paths` fail the load with the file and
+  the key. The schema has no `default` for the block or its keys, so a schema change cannot turn the check on.
+- Source: task fanin-1474. Test: `internal/config/guard_check_test.go`. Mark: CHANGES (new).
+
+**QL-51**
+- Given: a green PR without a go that renames a file, in a project with `gate.owner_paths_file` or `quality.guard_paths`.
+- Then: the old path counts as changed. Out of a listed path it is RED with cause `owner` and names the old path; an
+  old path matching `quality.guard_paths` is RED with `guarded file <old path>: moved away`. A rename whose two paths
+  are unguarded stays green. A failed diff read, a forge that cannot read diffs, and a `rename to` line without
+  `rename from` are errors, never a pass.
+- Source: task fanin-1472. Test: `internal/gate/moved_test.go`, `internal/forge/diff_test.go`. Mark: CHANGES (new).

@@ -57,6 +57,7 @@ func movedPR() forge.PR {
 }
 
 func TestMergePolicy(t *testing.T) {
+	parallel(t)
 	goReady := ReadyDetail + "#42: GREEN " + prTitle + "; " + GoPolicyNote
 	merges := []string{merged42, hooked42}
 

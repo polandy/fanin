@@ -20,7 +20,7 @@ func TestGateVerdict(t *testing.T) {
 	t.Run("UI-11_a_structured_verdict_round_trips_and_renders_its_old_line", func(t *testing.T) {
 		v := model.GateVerdict{Gate: lineGate, State: model.VerdictGreen, Ready: true, PR: 42, Repo: lineRepo,
 			Head: "abc123", Summary: "GREEN fix it; changes more than docs, the owner's go merges",
-			Reviewer: "fanin/review", At: verdictAt}
+			Reviewer: "fanin/review", BaseConflict: true, At: verdictAt}
 		detail, err := v.Detail()
 		if err != nil {
 			t.Fatalf("Detail: %v", err)

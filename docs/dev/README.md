@@ -17,6 +17,7 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - [formal](spec/formal.md): Formal verification, mostly design
 - [gate](spec/gate.md): How a PR head turns green, pending or red
 - [guard](spec/guard.md): What the push guard hook refuses
+- [guard-check](spec/guard-check.md): The planned second check of guarded PRs (not built)
 - [handover](spec/handover.md): Follow-up run after a spent budget
 - [hc-program-status](spec/hc-program-status.md): Spike record on the hc program status
 - [headless-picker](spec/headless-picker.md): Headless runs and the next-task picker

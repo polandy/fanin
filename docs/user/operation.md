@@ -52,8 +52,36 @@ running daemon. Each project line shows:
 With `placement.load` observe or enforce, each host also gets a line after the first line, such as
 `host A  full  load 3.1 per core  memory 12 %  disk 40 GiB  workers 6 of 6  holds 4 tasks since 14:02`: the state (`full`,
 `has room` or `no reading`), the load per core, the memory available, the free disk and the live workers against `max_workers`,
-and the tasks the host holds with the time (UTC) of the oldest. No start is held yet, in any mode: with `observe` and with `enforce` alike the line says
-`would hold 4 tasks since 14:02`, and a host with room lists no held task. A top-ranked project's line has `top` after its name; a normal one shows no rank.
+and the tasks the host holds with the time (UTC) of the oldest. With `observe` the line says `would hold 4 tasks since
+14:02`, since nothing waits; a host with room lists no held task. A top-ranked project's line has `top` after its name; a
+normal one shows no rank.
+
+### When a host is full
+
+With `placement.load: enforce` a task about to start (a new one, or one that continues an earlier run) waits while its host is full or has sent no usable load reading. `fanin why
+<task>` says which: `task t12 waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room.`, or
+`host A has given no load reading for 2 min.` The task stays queued: no picker runs, no run is written, and no stalled
+question is raised; it starts by itself once the host has room again.
+
+A host is full when one measure is over its limit: the live workers at `max_workers`, a disk below 10 GiB or 5 % free,
+less than 4 GiB or 10 % memory available (macOS also at pressure `warn`), a load of 1.0 per core, or swap being written
+at over 1 MiB/s twice in a row. It has room again only after two readings in a row (60 s) under the lower limits. Each
+start of the last 3 min counts as 2 cores and 4 GiB on top of the reading, so an idle 16-core host takes 7 starts at once
+and then waits a little.
+
+- The fix lane, `high` tasks and your start now still start on a host that is full by its load or memory, one per host
+  every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
+  5 % memory or at memory pressure `critical`. A handover and a nudge to a running worker are never held.
+- Projects that wait for one host share its free slots: the fix lane first, then the projects with `rank: top`, then the
+  others, each by the task that waited longest that could start now (a fix task behind a busy fix lane, or one no host takes, does not count).
+  A task of a normal project is told how many top-ranked tasks start before
+  it.
+- When a host stays full for 30 min while a task waits for it, you get one note with the host, the measure and the
+  waiting tasks; the next one only after the host had room in between.
+
+What to do: load from outside fanin does not clear by waiting. Stop what else runs on the host, free disk (old run
+directories, build caches), give the project another host in its `hosts` list, or raise `max_workers` when the measure
+is the workers. To go back to starting regardless of the load, set `placement.load: observe` and `fanin reload`.
 
 A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
 `lane ui: a12 running; 2 queued, a14 waits on a12: lane ui busy` or `lane backend: free; 1 queued`: the tasks that
@@ -711,6 +739,11 @@ directory; it is safe to delete while fanind is stopped. If you point a project'
 fanind: until then no go of that project is kept across a catch-up. The task's events say which it was:
 `go carried from <old head> to <new head>: pure merge of main` or `go for <old head> ended: <reason>`.
 
+If the base moves so that a waiting PR conflicts with it, fanind closes the question by itself and sends the worker to
+merge the base; you are asked again for the new head once it is green. A `Go` that crosses with this merges nothing and
+its task's events say `go for <head> ended: the PR conflicts with its base`. A PR that is only behind its base keeps its
+question.
+
 A gating task that is green but neither merges nor waits for you raises the same question
 after `loop_stall_after`, but only after fanind read the PR again and found that same head still green; a newer head
 with pending checks is gated instead.
@@ -753,6 +786,10 @@ task's question (for example `retry gate`).
 If a later gate of the same PR comes back green (for example after `retry gate`), fanind lifts this hold itself
 and the merge goes on; the `hold_lifted` event says why. A `stop` hold you set, or one for another cause or PR,
 is never lifted that way.
+
+A forge that is unreachable during a review, a verify or the branch catch-up before them costs no attempt and sets no
+hold: fanind tries again with a growing wait. Only after `gate.network_outage` does it ask you once, with a question
+starting `forge unreachable since`. Answer `retry gate` once the forge is back.
 
 A `merge` hold `forge CI outage #<n>: …` comes from GitHub failing to start the PR's workflow runs (they ended in
 `startup_failure`). Workers keep starting; only merges wait. fanind polls the forge's status page
@@ -993,7 +1030,8 @@ A stop drains `fanind` instead of cutting the work it owns:
 `fanin_verify` or push answers `draining`, and reviews, gate reads, merges and new workers go on. It then prints
 `Holding new verify runs; other work goes on. Waiting for:` with one line per verify run. When the last of them ends,
 `fanind` goes into the full drain by itself; run `fanin drain` again to see what that waits for. Without a verify run in
-flight the full drain starts at once.
+flight the full drain starts at once. The time in which either stage refuses verify runs and pushes does not count
+against the `worker_max_wall` of a live run, so waiting for the restart uses up no wall time.
 
 The full drain keeps what a restart cannot leave half-done going: gate reads and the
 merge of a PR whose gate is green go on (a gate read is read-only, a merge is one forge call). It starts no worker
@@ -1115,8 +1153,8 @@ refused when the worker reports.
 
 Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), go and cancel confirmations, PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. With `placement.load` observe or enforce each host card has a chip (*Has room*, *Full*, *Settling*, *No reading*, *Unreachable*), the
 reason in words ("Full: load 3.1 per core, limit 1.0"), the load, memory, disk and workers each next to its limit, the tasks
-the host would hold ("Would hold 4 tasks since 14:02"; "Holds ..." once a hold exists) and the age of the reading. *No reading* is never
-room: the host has sent nothing usable, and ordinary tasks do not start there once `enforce` holds. The Queue view shows the chip "host A full" on a waiting task only once a host holds one, which no mode does yet; a top-ranked project shows "top" in the Projects view on every screen size. With `placement.load: off` none of
+the host holds ("Holds 4 tasks since 14:02"; in observe mode "Would hold ...") and the age of the reading. *No reading* is never
+room: the host has sent nothing usable, and with `enforce` ordinary tasks do not start there. With `enforce` the Queue view shows the chip "host A full" on a task the host holds; a top-ranked project shows "top" in the Projects view on every screen size. With `placement.load: off` none of
 this shows. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
@@ -1135,6 +1173,11 @@ It is read only and has no deploy button. It shows:
 - **Self-deploy**: *Not draining*, *Draining* (with the number of verify runs and activities in flight) or *Ready*
   (draining with none of those in flight). Before a restart by hand, still check `fanin deploy ready`.
 - **Merged, not deployed**: each merged task that no deploy has built, with its merge commit and live runs.
+
+A merge that waits for the deploy can wait on `merge`, `post_merge`, `activity`, `spawn`, `build`, `retry` or
+`interval` (the `deploy_waiting` event's `reason`). `interval` means `self_deploy.min_interval` holds it: the event
+says when the last deploy was and when the next may start, and the merges that arrive meanwhile deploy together.
+`fanin status` shows the same as `deploy: waiting (interval): ...`.
 
 The main head and its CI are read again at most every 30 seconds. Without `self_deploy` in `fanin.yaml` the view
 only says that self-deploy is off.
@@ -1339,7 +1382,9 @@ for each run; without them the command refuses to start and names the missing va
   tells the worker, or the follow-up task, to update the spec to your correction.
 - `fanin_reserve` (`series`: the pattern the prompt lists, or a path of a file of the series): in a project with
   `reserve_numbers: true`, the worker takes the number of each new migration or ADR from fanind instead of its
-  checkout, so two parallel PRs never take the same one. A task that is canceled or done gives its numbers back; a
+  checkout, so two parallel PRs never take the same one. Calling again returns the number the task already holds, also
+  in a later run; `further: true` takes another one for a second file of the series. A host whose `fanin` is older
+  cannot send `further`: update it. A task that is canceled or done gives its numbers back; a
   PR whose new numbered file uses a number its task did not reserve is RED `reserve` until the worker renames it.
 - `fanin_pr_images` (`pr`, `files`: 1 to 10 `.png` or `.jpg` paths inside the worker's worktree, at most 2 MiB
   each): hosts the images of a PR body. fanind checks that the PR is the run's own, pushes the images in one commit

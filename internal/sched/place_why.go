@@ -18,7 +18,7 @@ func (s *Admission) hostWait(ctx context.Context, p config.Project, t model.Task
 	if err != nil {
 		return model.HostWait{}, false, err
 	}
-	if why == "" && (t.Shape == model.ShapePlan || !mayRefuse(p, t)) {
+	if why == "" && (t.Shape == model.ShapePlan || !mayRefuse(p, t) && !s.d.loadHolds()) {
 		return model.HostWait{}, false, nil
 	}
 	kept, err := s.d.keptHost(ctx, p, t)
@@ -69,6 +69,9 @@ func hostWaitText(at Placement, kept string) string {
 	if text, ok := onlyHostText(at); ok {
 		return text
 	}
+	if len(at.Candidates) == 1 && at.Candidates[0].Reason.Kind == PlaceFull {
+		return "waits: " + clause(at.Candidates[0]) + ". " + fullHint(at.Candidates[0])
+	}
 	out := make([]string, len(at.Candidates))
 	for i, c := range at.Candidates {
 		out[i] = clause(c)
@@ -100,4 +103,15 @@ func clause(c Candidate) string {
 		return "host " + c.Host + " " + c.Reason.State.Words()
 	}
 	return cmp.Or(c.Reason.Text, fmt.Sprintf("host %s %s", c.Host, c.Reason.Kind))
+}
+
+// fullHint is what a task that waits for full host c only is told of its turn.
+func fullHint(c Candidate) string {
+	switch c.Reason.Ahead {
+	case 0:
+		return fmt.Sprintf("It starts when host %s has room", c.Host)
+	case 1:
+		return "1 task of a top-ranked project starts before it"
+	}
+	return fmt.Sprintf("%d tasks of top-ranked projects start before it", c.Reason.Ahead)
 }

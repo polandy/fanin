@@ -322,7 +322,8 @@ func (t tree) build() (Config, error) {
 	}
 	if sd := f.SelfDeploy; sd != nil {
 		cfg.SelfDeploy = &SelfDeploy{Project: sd.Project, Command: sd.Command,
-			RetryAfter: cmp.Or(sd.RetryAfter, Duration(DefaultSelfDeployRetry))}
+			RetryAfter:  cmp.Or(sd.RetryAfter, Duration(DefaultSelfDeployRetry)),
+			MinInterval: sd.MinInterval}
 	}
 	var hosts hostsFile
 	var forges forgesFile
@@ -348,6 +349,9 @@ func (t tree) build() (Config, error) {
 		return Config{}, err
 	}
 	daemonDefaults, _ := t.root[fileFanin].m[keyDefaults].(map[string]any)
+	if err := refuseGuardDefaults(t.root[fileFanin]); err != nil {
+		return Config{}, err
+	}
 	for _, d := range t.projects {
 		m, err := withReviewCheckDefaults(d.m)
 		if err != nil {
@@ -375,13 +379,7 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		p = p.onControlHost()
-		if err := p.Learn.validate(d.path, p.Quality); err != nil {
-			return Config{}, err
-		}
-		if err := validateShared(d.path, p.ScopeSharedPaths, p.DefaultAllowedPaths); err != nil {
-			return Config{}, err
-		}
-		if err := validateCompanions(d.path, p); err != nil {
+		if err := validateProject(d.path, p); err != nil {
 			return Config{}, err
 		}
 		p.Name = projectName(d.path)
