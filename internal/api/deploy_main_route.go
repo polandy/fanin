@@ -1,12 +1,16 @@
 package api
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // ErrSelfDeployOff is what a MainChecker answers when the config has no self_deploy; the route says 404.
@@ -73,4 +77,16 @@ func mainCI(checks []forge.Check) (state string, failing []string) {
 		return wire.CIGreen, failing
 	}
 	return wire.CIUnknown, failing
+}
+
+// deployWaitOf reads the wait the self-deploy is in now (SCENARIOS DP-32); nil when it waits on nothing.
+func deployWaitOf(ctx context.Context, src Source) (*wire.DeployWait, error) {
+	w, err := src.CurrentDeployWait(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the deploy wait: %w", err)
+	}
+	return &wire.DeployWait{Reason: w.Attrs[model.AttrReason], Detail: w.Detail, At: w.At}, nil
 }
