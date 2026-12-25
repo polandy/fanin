@@ -301,13 +301,25 @@ func (s *Scheduler) reviewTreeFree(project string) func(context.Context) time.Ti
 	}
 }
 
-// reviewing says whether a review of task, or of the one that replaced it, is in flight: it may be about to use the
-// path of an earlier review of the same PR.
-func (s *Scheduler) reviewing(task model.Task) bool {
+// reviewing says whether a review of task, or of one that replaced it directly or through others, is in flight: it may
+// be about to use the path of an earlier review of the same PR. Replacements that cannot be read count as reviewed.
+func (s *Scheduler) reviewing(ctx context.Context, task model.Task) bool {
+	reviewed := map[model.TaskID]bool{}
 	for _, a := range s.inflight {
-		if a.lease.Kind == model.LeaseReview && (a.lease.TaskID == task.ID || a.lease.TaskID == task.SupersededBy) {
-			return true
+		if a.lease.Kind == model.LeaseReview {
+			reviewed[a.lease.TaskID] = true
 		}
 	}
-	return false
+	if len(reviewed) == 0 {
+		return false
+	}
+	found := false
+	_, err := model.ResolveAfter(task.ID, func(id model.TaskID) (model.Task, error) {
+		found = found || reviewed[id]
+		return s.d.Store.Task(ctx, id)
+	})
+	if err != nil && !found {
+		s.logFor(task.Project, task.ID, "").ErrorContext(ctx, "sched: reaper: read the replacements of the task", "err", err)
+	}
+	return found || err != nil
 }

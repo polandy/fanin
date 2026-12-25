@@ -189,7 +189,7 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
   started again, stays. A start of the task, or one that uses the same worktree or branch, waits until the removal in
   flight is recorded, then prepares its worktree; a run that ended meanwhile is not started. Every review of one PR uses
   the same path, so a review waits for the removal of a review worktree of its project, and a review worktree stays while
-  a review of its task or of the task's replacement is in flight.
+  a review of its task, or of one that replaced it directly or through others, is in flight.
 - Source: as SW-25. Test: `internal/sched/reap_pass_test.go`. Mark: NEW.
 
 **SW-27**

@@ -113,7 +113,7 @@ func (s *Scheduler) reapItemOf(ctx context.Context, p config.Project, r model.Re
 		s.logFor(p.Name, r.TaskID, r.RunID).ErrorContext(ctx, "sched: reaper: read the task", "err", err)
 		return reapItem{}, false
 	}
-	if !s.reapDue(r, rt) || r.Kind == model.ResourceReviewWorktree && s.reviewing(rt.task) {
+	if !s.reapDue(r, rt) || r.Kind == model.ResourceReviewWorktree && s.reviewing(ctx, rt.task) {
 		return reapItem{}, false
 	}
 	if r.Kind == model.ResourceWorktree || r.Kind == model.ResourceLocalBranch || r.Kind == model.ResourcePane {

@@ -226,8 +226,10 @@ resource and its task again (`reapAgain`, `sweepAgain`), claims it (`reapClaim`)
 the posted answer is recorded and starts the next one. A resource released meanwhile, or whose task started again, is
 skipped. While a claim is held, `launch` puts off a start of the same task, worktree or branch and runs it again once the
 answer is recorded; a review waits for the claim of a review worktree of its project, because all reviews of one PR use
-one path, and a review worktree is not due while a review of its task or its replacement is in flight. A pane being closed
-counts as closing (WD-23), and the pane of a task that still owes a salvage is left to that salvage (SP-42).
+one path, and a review worktree is not due while a review of its task, or of one that replaced it directly or through others,
+is in flight; replacements that cannot be read keep it too. A pane being closed
+counts as closing (WD-23), and the pane of a task that still owes a salvage is left to that salvage (SP-42), as is a
+directory of the sweep.
 
 **Growing pause (SW-27, SW-28).** A failed removal waits `ReconcileEvery`, then twice as long after each further failure,
 up to `ReapRetryMax` (1 h), counted from the start of the pass. The pause is kept in memory per resource, sweep directory
