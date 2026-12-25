@@ -32,3 +32,25 @@ func (s *GateControl) reviewRateLimited(ctx context.Context, p config.Project, r
 
 // rateHoldEnd is when the account's hold lifts; zero without one.
 func (s *Scheduler) rateHoldEnd(p config.Project) time.Time { return s.heads.forge[p.Forge].until }
+
+// holdFresh starts the fresh review of head and holds the task from a worker while it runs; a review that could not
+// start (a quota defers it, say) holds nothing, so the worker starts as before.
+func (s *Scheduler) holdFresh(ctx context.Context, p config.Project, run model.Run, pr int,
+	head string) (freshBegin, error) {
+	if err := s.review(ctx, p, run, pr, head); err != nil {
+		return freshBegin{}, err
+	}
+	if !s.inFlight(run.TaskID, model.LeaseReview) {
+		delete(s.fresh.hold, run.TaskID)
+		if held, err := s.rateHeld(ctx, p, run, gate.TimerRetry); err != nil || held {
+			if held {
+				s.fresh.hold[run.TaskID], s.fresh.until[run.TaskID] = true, s.rateHoldEnd(p)
+			}
+			return freshBegin{held: held}, err
+		}
+		return freshBegin{}, nil
+	}
+	delete(s.fresh.until, run.TaskID)
+	s.fresh.hold[run.TaskID] = true
+	return freshBegin{held: true}, nil
+}

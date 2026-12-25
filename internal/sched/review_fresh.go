@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
@@ -287,28 +286,6 @@ func (s *Scheduler) beginFresh(ctx context.Context, p config.Project, task model
 		return freshBegin{}, err
 	}
 	return s.holdFresh(ctx, p, run, pr, head)
-}
-
-// holdFresh starts the fresh review of head and holds the task from a worker while it runs; a review that could not
-// start (a quota defers it, say) holds nothing, so the worker starts as before.
-func (s *Scheduler) holdFresh(ctx context.Context, p config.Project, run model.Run, pr int,
-	head string) (freshBegin, error) {
-	if err := s.review(ctx, p, run, pr, head); err != nil {
-		return freshBegin{}, err
-	}
-	if !s.inFlight(run.TaskID, model.LeaseReview) {
-		delete(s.fresh.hold, run.TaskID)
-		if held, err := s.rateHeld(ctx, p, run, gate.TimerRetry); err != nil || held {
-			if held {
-				s.fresh.hold[run.TaskID], s.fresh.until[run.TaskID] = true, s.rateHoldEnd(p)
-			}
-			return freshBegin{held: held}, err
-		}
-		return freshBegin{}, nil
-	}
-	delete(s.fresh.until, run.TaskID)
-	s.fresh.hold[run.TaskID] = true
-	return freshBegin{held: true}, nil
 }
 
 // freshHead is the head of the newest review_requested when it follows the newest review_result with a verdict, else
