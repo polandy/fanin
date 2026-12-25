@@ -142,8 +142,7 @@ type Config struct {
 	Fleet Fleet
 	// Placement answers every configured project's host and max_parallel, in config order; it feeds the host capacity.
 	Placement func() []ProjectPlacement
-	// HostLoads answers the keeper's load block of a host, false for a host without one or while placement.load is off.
-	HostLoads func(host string) (wire.HostLoad, bool)
+	HostLoads func(host string) (wire.HostLoad, bool) // the keeper's load block of a host; false: none (placement.load off)
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
 	// Milestones runs the milestone commands; without it the milestone routes answer 500 and the snapshot lists none.
