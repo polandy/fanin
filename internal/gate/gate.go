@@ -212,7 +212,7 @@ type Target struct {
 	Mirror Mirror
 	// OwnerPathsFile is the repo file on Base listing the paths whose change needs the owner's go (QL-16).
 	OwnerPathsFile string
-	// SharedPaths are the project's scope_shared_paths; one the PR only tightens is no changed owner path (QL-50).
+	// SharedPaths are the project's scope_shared_paths; one the PR only tightens is no changed owner path (QL-52).
 	SharedPaths []string
 	// GuardGo says the owner gave the go for this PR, so neither a loosening guarded diff nor an owner path holds it.
 	GuardGo bool

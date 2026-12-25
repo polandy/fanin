@@ -49,6 +49,7 @@ func (h *harness) assertQueued(id model.TaskID) {
 
 // see SCENARIOS CH-58
 func TestSerialProjectHoldsItsSlot(t *testing.T) {
+	parallel(t)
 	t.Run("CH-58_a_task_asking_before_its_PR_keeps_a_high_task_queued", func(t *testing.T) {
 		h := serialHarness(t, true)
 		svc := h.withOwner()
@@ -99,6 +100,7 @@ func TestSerialProjectHoldsItsSlot(t *testing.T) {
 
 // see SCENARIOS CH-59
 func TestSerialProjectFreesItsSlot(t *testing.T) {
+	parallel(t)
 	t.Run("CH-59_the_merge_of_the_asking_task_starts_the_next", func(t *testing.T) {
 		h := serialHarness(t, true)
 		svc := h.withOwner()

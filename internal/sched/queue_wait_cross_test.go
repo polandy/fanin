@@ -121,6 +121,7 @@ func TestXP_14_a_queued_task_that_waits_for_an_open_task_of_another_project_is_n
 
 // see SCENARIOS XP-14
 func TestXP_14_the_facts_of_the_other_project_reach_the_sentence(t *testing.T) {
+	parallel(t)
 	const pauseSpan = time.Hour
 	pause := func(span time.Duration) func(context.Context, *store.Tx) error {
 		return func(ctx context.Context, tx *store.Tx) error {
@@ -226,6 +227,7 @@ func TestXP_15_a_wait_on_another_projects_open_task_counts_as_driven(t *testing.
 
 // see SCENARIOS XP-16
 func TestXP_16_an_unreadable_task_of_the_other_project_fails_the_pass_and_records_no_wait_reason(t *testing.T) {
+	parallel(t)
 	const taskQuery = "FROM tasks WHERE id"
 	for _, c := range []struct {
 		name  string
@@ -292,6 +294,7 @@ func TestSP_31_unreadable_slots_fail_the_wait_pass_and_record_no_wait_reason(t *
 
 // see SCENARIOS XP-17
 func TestXP_17_a_passed_verified_wait_is_no_reason_a_failed_one_is_stuck(t *testing.T) {
+	parallel(t)
 	for _, c := range []struct {
 		name    string
 		project string

@@ -400,6 +400,7 @@ func (r *mergeRig) holds() []model.Hold {
 }
 
 func TestMerge(t *testing.T) {
+	parallel(t)
 	t.Run("MG-1_one_merge_runs_the_hook_once_with_the_env_without_re-gate_or_wait", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.start()
@@ -721,6 +722,7 @@ func TestMerge(t *testing.T) {
 }
 
 func TestMergeCIHold(t *testing.T) {
+	parallel(t)
 	// redHold has a1's go find the base red: a ci hold with a fix task, which starts.
 	redHold := func(t *testing.T, r *mergeRig) model.Hold {
 		t.Helper()
@@ -837,6 +839,7 @@ func TestMergeCIHold(t *testing.T) {
 }
 
 func TestMergeFails(t *testing.T) {
+	parallel(t)
 	t.Run("MG-1_a_failed_merge_goes_to_the_owner_and_runs_no_hook", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.m.err = errMerge
@@ -1033,6 +1036,7 @@ func TestMergeFails(t *testing.T) {
 }
 
 func TestMergePostMergeFail(t *testing.T) {
+	parallel(t)
 	const hookTimeout = 2 * time.Minute
 	stopAll := func() config.Config {
 		cfg := mergeConfig()
@@ -1146,6 +1150,7 @@ func TestMergePostMergeFail(t *testing.T) {
 }
 
 func TestMergeInFlight(t *testing.T) {
+	parallel(t)
 	t.Run("MG-11_a_gate_timer_due_during_the_tasks_own_merge_reads_nothing", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		in, release := make(chan struct{}, 1), make(chan struct{})
@@ -1296,6 +1301,7 @@ var blockedOutside = model.Result{Kind: model.ResultBlocked, Reason: model.Reaso
 
 // see SCENARIOS MG-40
 func TestMergeAfterBlockedReport(t *testing.T) {
+	parallel(t)
 	merges := []string{merged42, hooked42}
 	gateCfg := func() config.Config {
 		cfg := mergeConfig()

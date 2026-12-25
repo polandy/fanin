@@ -129,7 +129,7 @@ func ParseOwnerList(body []byte) (OwnerList, error) {
 
 // exemptShared drops from matched the exact shared paths whose patch only tightens them (loosen.Ratchet through
 // scope.DropTightened). It fails closed: a forge without diffs, a patch that is missing, truncated, binary or of a
-// moved, new or deleted file keeps the path (SCENARIOS QL-50).
+// moved, new or deleted file keeps the path (SCENARIOS QL-52).
 func exemptShared(ctx context.Context, r Reader, t Target, matched []string) ([]string, error) {
 	shared := slices.DeleteFunc(slices.Clone(matched), func(p string) bool {
 		return p == t.OwnerPathsFile || !slices.Contains(t.SharedPaths, p)

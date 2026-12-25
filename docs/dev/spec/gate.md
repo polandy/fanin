@@ -581,7 +581,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16, QL-48, QL-49, QL-50)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-52)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -609,7 +609,7 @@ every entry of both parts: a PR on a checkable path is still RED with cause `own
 `[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
 entry, so a rollback stays safe.
 
-Shared ratchet files (SCENARIOS QL-50): a matched file that is an exact entry of `projects.<p>.scope_shared_paths`
+Shared ratchet files (SCENARIOS QL-52): a matched file that is an exact entry of `projects.<p>.scope_shared_paths`
 (`Target.SharedPaths`) and that the PR only tightens is no changed owner path. The judgement is `loosen.Ratchet`
 through `scope.DropTightened`, the same as the scope check (SC-34), and it fails closed: the file stays an owner path
 when the forge offers no diff (`forge.Patches`), when the diff has no patch or more than one for it, when the file is
@@ -621,7 +621,7 @@ and names only the files still matched, so a PR on gate code that also tightens 
 code.
 
 fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths), the whole wall of code that can give,
-carry, skip or judge a go (SCENARIOS QL-49): scope checks and widening, the gate and its verdicts, quality guards,
+carry, skip or judge a go (SCENARIOS QL-51): scope checks and widening, the gate and its verdicts, quality guards,
 owner-only actions and their authorisation (all of `internal/owner/`), merge policy, hold handling, the hooks that
 deny pushes, the config code and schema that switch any of these, the list itself with the agent instructions
 (`.fanin/`, `.claude/`, `CLAUDE.md`), CI and checks (`.github/`, `Makefile`, `scripts/`, `quality/`, `.golangci.yml`),
@@ -634,9 +634,14 @@ count the `owner_go` event (`events.go`, `reconciler.go`, `state_budget.go`) sta
 go, never give one, since the listed files decide what a go does. The
 present groups come first; a new group is appended at the end of the file. An entry a wider entry covers is dropped.
 `internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its
-directories, must exist and be matched by the owner-only part, every entry must match a file of the repository (`.git` and `vendor/` aside),
+directories, must exist and be matched by the owner-only part, every entry must match a file of the repository (`.git` and `vendor/` aside; the entries of the second guard check's
+code that is not built yet are the one exception),
 and no entry may be covered by another. `internal/owner/` is one directory entry that holds every file below it, new and
 nested ones too, and no entry names a single file of it (owner decision, 2026-12-25).
+
+A second guard check may later clear a PR on the part of the list after a `[checkable]` line; the part before it, and
+a list without the line, stay the owner's alone. Not built: [guard-check](guard-check.md). The list already names the
+paths of that code.
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 

@@ -17,6 +17,7 @@ func recommended(t *testing.T, q model.OwnerQuestion) string {
 }
 
 func TestNoStatusRecommendation(t *testing.T) {
+	parallel(t)
 	t.Run("AW-49_unsent_input_in_the_pane_recommends_resume", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()

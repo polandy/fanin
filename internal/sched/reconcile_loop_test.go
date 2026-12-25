@@ -53,6 +53,7 @@ func (r *mergeRig) repairCount(id model.TaskID, reason string) int {
 
 // see SCENARIOS WD-8
 func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_a_progress_check_in_flight_cannot_see_a_driver_the_test_removes_after_uncheck", func(t *testing.T) {
 		r := strandedGate(t)
 		r.settled()
@@ -91,6 +92,7 @@ func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
 }
 
 func TestReconcileLoop(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_an_unwritable_repair_record_of_a_stranded_gate_fails_the_step_after_the_gate_read_started", func(t *testing.T) {
 		r := strandedGate(t)
 		r.uncheck()
@@ -189,6 +191,7 @@ func TestReconcileLoop(t *testing.T) {
 
 // see SCENARIOS RP-43
 func TestReconcileRefusedGateRepair(t *testing.T) {
+	parallel(t)
 	t.Run("RP-43_a_refused_gate_repair_writes_no_reconciled_and_the_pass_goes_on", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
