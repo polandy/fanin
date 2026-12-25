@@ -606,7 +606,8 @@ released by the second check (`gate.OwnerList`: `OwnerOnly` and `CheckableOf`). 
 owner-only, as is a file neither matches and the list file itself. A second section line, or any other line in square
 brackets without a slash, is an invalid line, so a typo never becomes a glob. The gate and the companion rules hold
 every entry of both parts: a PR on a checkable path is still RED with cause `owner`. An older fanind reads
-`[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every entry, so a rollback stays safe.
+`[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
+entry, so a rollback stays safe.
 
 fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that

@@ -235,21 +235,24 @@ func TestQL16ShippedList(t *testing.T) {
 
 // TestQL48OwnerList: the list splits at the section line, and only a path on the checkable part alone is checkable.
 func TestQL48OwnerList(t *testing.T) {
-	const both = "internal/gate/\n# guard code\n[checkable]\n\ndocs/\ninternal/gate/gate.go\n"
-	files := []string{gateGo, "docs/x.md", mainGo}
+	const (
+		gateDir, docsDir, docFile = "internal/gate/", "docs/", "docs/x.md"
+		both                      = "internal/gate/\n# guard code\n[checkable]\n\ndocs/\ninternal/gate/gate.go\n"
+	)
+	files := []string{gateGo, docFile, mainGo}
 	tests := []struct {
 		name, body                 string
 		owner, checkable           []string
 		ownerOnly, checkableOfList []string
 	}{
 		{name: "a_list_without_the_section_is_owner-only", body: "internal/gate/\ndocs/\n",
-			owner: []string{"internal/gate/", "docs/"}, ownerOnly: files},
+			owner: []string{gateDir, docsDir}, ownerOnly: files},
 		{name: "entries_after_the_section_are_checkable", body: "internal/gate/\n [checkable] \ndocs/\n",
-			owner: []string{"internal/gate/"}, checkable: []string{"docs/"},
-			ownerOnly: []string{gateGo, mainGo}, checkableOfList: []string{"docs/x.md"}},
+			owner: []string{gateDir}, checkable: []string{docsDir},
+			ownerOnly: []string{gateGo, mainGo}, checkableOfList: []string{docFile}},
 		{name: "a_file_both_parts_match_is_owner-only", body: both,
-			owner: []string{"internal/gate/"}, checkable: []string{"docs/", gateGo},
-			ownerOnly: []string{gateGo, mainGo}, checkableOfList: []string{"docs/x.md"}},
+			owner: []string{gateDir}, checkable: []string{docsDir, gateGo},
+			ownerOnly: []string{gateGo, mainGo}, checkableOfList: []string{docFile}},
 		{name: "a_bracket_line_with_a_slash_is_a_glob", body: "[ab]/x\n", owner: []string{"[ab]/x"}, ownerOnly: files},
 	}
 	for _, tc := range tests {
@@ -282,9 +285,9 @@ func TestQL48OwnerList(t *testing.T) {
 func TestQL48CheckablePathStillHeld(t *testing.T) {
 	t.Run("QL-48_a_PR_on_a_checkable_path_is_still_RED_with_cause_owner", func(t *testing.T) {
 		ff := &fileForge{fakeForge: answer(openPR()), contents: listing("internal/gate/\n[checkable]\ndocs/\n")}
-		ff.files = []string{mainGo, "docs/x.md"}
+		ff.files = []string{mainGo, "docs/y.md"}
 		got := readOwner(t, ff, ownerTarget(githubTarget()))
-		want := redAt(gate.CauseOwner, "changes owner paths: docs/x.md", gate.OwnerPathsNeedGo)
+		want := redAt(gate.CauseOwner, "changes owner paths: docs/y.md", gate.OwnerPathsNeedGo)
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Fatalf("verdict (-want +got):\n%s", diff)
 		}
