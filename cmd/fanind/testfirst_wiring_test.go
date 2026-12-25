@@ -38,7 +38,7 @@ func (brokenOrderGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, e
 	return runtime.Result{}, nil
 }
 
-// TestFanininVerifyChecksTheTestFirstOrderVF63 covers SCENARIOS VF-63 and GD-14: fanin_verify's verifier has the
+// TestFaninVerifyChecksTheTestFirstOrderVF63 covers SCENARIOS VF-63 and GD-14: fanin_verify's verifier has the
 // check wired for the projects the review states an order for, and the push paths' verifier has none.
 func TestFaninVerifyChecksTheTestFirstOrderVF63(t *testing.T) {
 	const run, token = model.RunID("r1"), "run-token"
@@ -76,16 +76,32 @@ func TestFaninVerifyChecksTheTestFirstOrderVF63(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := deps{clock: clk, runner: brokenOrderGit{}, drain: drain.New()}
-			v, err := newVerifier(cfg, report.New(st, clk, log), st, log, d)
+			v, toolV, err := newVerifiers(cfg, report.New(st, clk, log), st, log, d)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if tt.tool {
-				v = v.WithTestFirst(testFirstOf(cfg))
+				v = toolV
 			}
 			res, err := v.Run(t.Context(), run, token)
 			if err != nil || res.Step != tt.wantStep || (tt.wantStep == "" && res.Outcome != faninmcp.OutcomePass) {
 				t.Fatalf("Run = %+v, %v; want step %q (pass when empty)", res, err, tt.wantStep)
+			}
+		})
+	}
+}
+
+// TestTestFirstOfRefusesWhatItCannotReadVF63 covers SCENARIOS VF-63: an unconfigured forge and an invalid
+// review_skip_paths pattern are errors, never a verdict.
+func TestTestFirstOfRefusesWhatItCannotReadVF63(t *testing.T) {
+	cfg := config.Config{Forges: map[string]config.Forge{"gh": {Kind: config.ForgeGitHub}}}
+	for name, p := range map[string]config.Project{
+		"VF-63_an_unconfigured_forge":   {Name: project, Forge: "nope", Base: baseBranch},
+		"VF-63_an_invalid_skip_pattern": {Name: project, Forge: "gh", Base: baseBranch, ReviewSkipPaths: []string{"[a"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := testFirstOf(cfg)(t.Context(), brokenOrderGit{}, p, thTree("t1")); err == nil {
+				t.Fatal("testFirstOf = nil error, want one")
 			}
 		})
 	}

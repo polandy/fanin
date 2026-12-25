@@ -17,8 +17,8 @@ import (
 // (SCENARIOS VF-63).
 const StepTestFirst = "test-first"
 
-// headRef names the worktree's head for git.
-const headRef = "HEAD"
+// HeadRef names the worktree's head for git.
+const HeadRef = "HEAD"
 
 // TestFirstFunc computes the test-first fact of the worktree dir's head above origin/<p.Base>; a project the review
 // states no order for gets a passing fact.
@@ -66,13 +66,13 @@ func (s *Service) testFirst(ctx context.Context, r runtime.Runner, p config.Proj
 
 // branchPushed reports whether origin has the worktree's branch; a detached head has none.
 func (s *Service) branchPushed(ctx context.Context, r runtime.Runner, tree string) (bool, error) {
-	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", tree, gitRevParse, "--abbrev-ref", headRef},
+	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", tree, gitRevParse, "--abbrev-ref", HeadRef},
 		Timeout: headReadTimeout})
 	if err != nil {
 		return false, fmt.Errorf("read the branch of %s: %w", tree, err)
 	}
 	branch := strings.TrimSpace(string(res.Stdout))
-	if branch == "" || branch == headRef || strings.HasPrefix(branch, "-") {
+	if branch == "" || branch == HeadRef || strings.HasPrefix(branch, "-") {
 		return false, nil
 	}
 	_, err = r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", tree, gitRevParse, "--verify", "--quiet",

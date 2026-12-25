@@ -28,13 +28,13 @@ const (
 )
 
 var (
-	tfLog       = []string{gitProgram, "-C", testTree, "log", "--reverse", "--first-parent", "--diff-merges=off", "--name-only", "--format=\x1e%H", "origin/main.." + headRef}
-	tfBranchArg = []string{gitProgram, "-C", testTree, gitRevParse, "--abbrev-ref", headRef}
+	tfLog       = []string{gitProgram, "-C", testTree, "log", "--reverse", "--first-parent", "--diff-merges=off", "--name-only", "--format=\x1e%H", "origin/main.." + HeadRef}
+	tfBranchArg = []string{gitProgram, "-C", testTree, gitRevParse, "--abbrev-ref", HeadRef}
 	tfPushedArg = []string{gitProgram, "-C", testTree, gitRevParse, "--verify", "--quiet", "origin/" + tfBranch}
 )
 
 func tfReader(ctx context.Context, r runtime.Runner, p config.Project, dir string) (model.Fact, error) {
-	return review.TestFirst(ctx, r, dir, p.Base, headRef)
+	return review.TestFirst(ctx, r, dir, p.Base, HeadRef)
 }
 
 func tfCommits(commits ...[]string) testutil.Reply {

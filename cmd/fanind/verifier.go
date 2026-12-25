@@ -23,8 +23,16 @@ func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, lo
 		Stop: d.verifyStop})
 }
 
-// headRef names the worktree's head.
-const headRef = "HEAD"
+// newVerifiers returns the verifier of the push paths and the one fanin_verify serves, which also checks the
+// test-first order (SCENARIOS VF-63); both share leases and books.
+func newVerifiers(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (push,
+	tool *verify.Service, err error) {
+	push, err = newVerifier(cfg, reports, st, log, d)
+	if err != nil {
+		return nil, nil, err
+	}
+	return push, push.WithTestFirst(testFirstOf(cfg)), nil
+}
 
 // testFirstOf is the test-first check of fanin_verify: the review's fact, for the projects the review states the order
 // for (GitHub forges) and not for a change of review_skip_paths only (SCENARIOS VF-63, GD-14). The push paths run the
@@ -42,11 +50,11 @@ func testFirstOf(cfg config.Source) verify.TestFirstFunc {
 		if f.Kind != config.ForgeGitHub {
 			return pass, nil
 		}
-		fact, err := review.TestFirst(ctx, r, dir, p.Base, headRef)
+		fact, err := review.TestFirst(ctx, r, dir, p.Base, verify.HeadRef)
 		if err != nil || fact.Pass || len(p.ReviewSkipPaths) == 0 {
 			return fact, err
 		}
-		broken, err := review.PushOrder(ctx, r, review.Request{Project: p.Name, Dir: dir, Head: headRef}, p.Base, p.ReviewSkipPaths)
+		broken, err := review.PushOrder(ctx, r, review.Request{Project: p.Name, Dir: dir, Head: verify.HeadRef}, p.Base, p.ReviewSkipPaths)
 		switch {
 		case err != nil:
 			return model.Fact{}, err
