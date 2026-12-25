@@ -147,6 +147,14 @@ new head it still names the old and the new one. The first reason that applies w
 11. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
 12. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
 
+When fanind could not handle a timer of the task, the sentence of any of these reasons also names the timer, the error
+and the next try. The other tasks of the project go on meanwhile; fanind tries the timer again after 30 s, then after
+twice the last wait each time, at most 30 min:
+
+```
+run t7-1 of task t7 is working, so its worker drives it; its stall timer failed: <error>, tried again at 2026-12-25T18:04:00Z.
+```
+
 When no host of the project takes the task now, the code is `timer` too and the sentence names the reason of each host: it
 is down, lacks a label or the mirror, or did not pass the `host_check`
 ([a project on several hosts](configuration.md#a-project-on-several-hosts)):

@@ -141,6 +141,9 @@ func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string)
 		return true
 	}
 	switch {
+	case strings.Contains(logged, TimerFailedLog):
+		// A repeated failure only waits longer (SCENARIOS WD-41).
+		return true
 	case strings.Contains(logged, QuotaTimerHeld):
 		// A held run's timers wait for the reset (SCENARIOS GH-65).
 		return true

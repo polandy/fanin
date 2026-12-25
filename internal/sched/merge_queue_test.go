@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,7 +27,7 @@ import (
 
 // errUnitStore and errUnitForge are the failures the component fakes answer with.
 var (
-	errUnitStore = errors.New("store: disk gone")
+	errUnitStore = fmt.Errorf("store: disk gone: %w", sql.ErrConnDone)
 	errUnitForge = errors.New("forge: refused")
 )
 

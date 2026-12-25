@@ -16,6 +16,14 @@ var ErrInvalidAttrs = errors.New("model: invalid event attrs")
 // stays the text for people (SCENARIOS EA-1). Numbers are decimal strings.
 type Attrs map[string]string
 
+// The attrs of a timer_failed event (SCENARIOS WD-41).
+const (
+	// AttrTimer is the kind of the timer.
+	AttrTimer = "timer"
+	// AttrTimerID is the timer's id, which it keeps while it is tried again.
+	AttrTimerID = "timer_id"
+)
+
 // The attrs keys.
 const (
 	// AttrVerdict is the verdict of a gate_verdict (green or red) or a review_result.
@@ -327,6 +335,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},
 	EventAutoRefused:  {AttrClass: {values: valueSet(AllStopClasses).values}, AttrRule: {}, AttrQuestion: {}},
 	EventAutoResumed:  {AttrKind: {values: []string{AutoResumeStall}}},
+	EventTimerFailed:  {AttrTimer: {}, AttrTimerID: {}},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},

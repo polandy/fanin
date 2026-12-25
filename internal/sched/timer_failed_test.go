@@ -318,3 +318,84 @@ func TestTimeoutWhileOwnerAsked(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS WD-41
+func TestTimerFailureUnrecorded(t *testing.T) {
+	parallel(t)
+	h, q := queryFaulted(t, testConfig())
+	h.start()
+	h.startOwner("a1")
+	tm := store.Timer{ID: "tm1", Project: projAlpha, TaskID: "a1", Kind: TimerStall, DueAt: h.clk.Now()}
+	for name, match := range map[string]string{"events": "FROM events e WHERE e.task_id", "timers": "FROM timers"} {
+		t.Run("WD-41_unreadable_"+name+"_are_an_error_that_keeps_the_cause", func(t *testing.T) {
+			err := h.failedOn(q, match, 0, func(ctx context.Context) error { return h.s.putOff(ctx, tm, errProbe) })
+			if !errors.Is(err, errProbe) || !errors.Is(err, errStoreFault) {
+				t.Errorf("putOff = %v, want the probe error and the store fault", err)
+			}
+		})
+	}
+}
+
+// see SCENARIOS WD-40
+func TestTimeoutWhileOwnerAskedFaults(t *testing.T) {
+	parallel(t)
+	asked := func(t *testing.T, ask ask) (*harness, *queryFault, model.Run) {
+		h, q := queryFaulted(t, wallConfig())
+		svc := h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, idle())
+		ask(h, svc, run)
+		return h, q, run
+	}
+	kept := func(t *testing.T, h *harness, run model.Run) {
+		t.Helper()
+		if got := h.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("run = %s, want working", got)
+		}
+		if qs := h.openQuestions(); len(qs) != 1 || qs[0].Kind == model.QuestionStuck {
+			t.Errorf("open questions = %+v, want the one it had", qs)
+		}
+	}
+	for name, match := range map[string]string{"timers": "FROM timers", "task": "FROM tasks", "questions": "FROM owner_questions"} {
+		t.Run("WD-40_unreadable_"+name+"_end_nothing", func(t *testing.T) {
+			h, q, run := asked(t, askTool)
+			task := h.task("a1")
+			err := h.failedOn(q, match, 0, func(ctx context.Context) error {
+				return h.s.endAsked(ctx, h.alpha(), task, run, timeoutReason)
+			})
+			if !errors.Is(err, errStoreFault) {
+				t.Errorf("endAsked = %v, want %v", err, errStoreFault)
+			}
+			kept(t, h, run)
+		})
+	}
+	for _, tc := range []struct {
+		table, op string
+		ask       ask
+	}{{"runs", "UPDATE", askTool}, {"owner_questions", "INSERT", askTool}, {"owner_questions", "UPDATE", askDialog}} {
+		t.Run("WD-40_unwritable_"+tc.table+"_"+tc.op+"_ends_nothing", func(t *testing.T) {
+			h, _, run := asked(t, tc.ask)
+			h.fault(tc.table, tc.op)
+			task := h.task("a1")
+			var err error
+			h.onLoop(func(ctx context.Context) { err = h.s.endAsked(ctx, h.alpha(), task, run, timeoutReason) })
+			if !store.IsFault(err) {
+				t.Errorf("endAsked = %v, want a store fault", err)
+			}
+			kept(t, h, run)
+		})
+	}
+	t.Run("WD-40_an_answer_that_came_first_keeps_the_run", func(t *testing.T) {
+		h := newHarness(t, wallConfig())
+		h.start()
+		run := h.startOwner("a1")
+		task := h.task("a1")
+		task.State = model.TaskNeedsOwner
+		var err error
+		h.onLoop(func(ctx context.Context) { err = h.s.endAsked(ctx, h.alpha(), task, run, timeoutReason) })
+		if err != nil || h.run(run.ID).State != model.RunWorking || len(h.timers("a1")) == 0 {
+			t.Errorf("endAsked = %v, run %s, timers %v; want the run and its timers kept", err, h.run(run.ID).State, h.timers("a1"))
+		}
+	})
+}

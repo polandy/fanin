@@ -94,7 +94,7 @@ func TestWhyRoute(t *testing.T) {
 			if err := failed(ctx, tx, "gone", "old cause"); err != nil {
 				return err
 			}
-			if err := failed(ctx, tx, "tm1", "probe exploded"); err != nil {
+			if err := failed(ctx, tx, "tm1", whyTimerKind+" timer failed: probe exploded"); err != nil {
 				return err
 			}
 			if err := arm(ctx, tx, "tm1"); err != nil {
@@ -129,6 +129,19 @@ func TestWhyRoute(t *testing.T) {
 		e, _ := whyEnv(t)
 		whyTask(t, e, "w1", model.TaskQueued)
 		_, err := serveSource(t, failingSource{Source: e.st}).Why(ctx, "w1")
+		var apiErr *client.Error
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusInternalServerError {
+			t.Errorf("err = %v, want a 500", err)
+		}
+	})
+	t.Run("WD-41_unreadable_timer_failures_are_500", func(t *testing.T) {
+		e, _ := whyEnv(t)
+		whyTask(t, e, "w1", model.TaskRunning)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: "w1", Kind: whyTimerKind, DueAt: t0.Add(time.Hour)})
+			return err
+		})
+		_, err := serveSource(t, failingReads{Store: e.st, failAt: "verdicts"}).Why(ctx, "w1")
 		var apiErr *client.Error
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusInternalServerError {
 			t.Errorf("err = %v, want a 500", err)

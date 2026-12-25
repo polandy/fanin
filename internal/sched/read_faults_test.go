@@ -2,7 +2,8 @@ package sched
 
 import (
 	"context"
-	"errors"
+	"database/sql"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,7 +23,7 @@ const (
 	whyStuck    = "stuck"
 )
 
-var errStoreFault = errors.New("injected store fault")
+var errStoreFault = fmt.Errorf("injected store fault: %w", sql.ErrConnDone)
 
 // faultRaceStride is the least step between the fault points a sweep visits under -race, which slows a sweep tenfold.
 const faultRaceStride = 16

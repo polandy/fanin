@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -51,14 +54,14 @@ func (s *Timers) fireTimeout(ctx context.Context, p config.Project, t store.Time
 			log.InfoContext(ctx, "sched: worker timeout spared", "agent", run.Worker.Agent, "reason", reason)
 			return s.rearm(ctx, t, due, nil)
 		}
-		return s.wallOver(ctx, p, run, now)
+		return s.wallOver(ctx, p, task, run, now)
 	}
 	reason, next, err := s.spared(ctx, p, task, run)
 	if err != nil {
 		return err
 	}
 	if reason == spareWorking && walled {
-		return s.wallOver(ctx, p, run, now)
+		return s.wallOver(ctx, p, task, run, now)
 	}
 	if reason != "" {
 		log.InfoContext(ctx, "sched: worker timeout spared", "agent", run.Worker.Agent, "reason", reason)
@@ -75,11 +78,14 @@ func (s *Timers) fireTimeout(ctx context.Context, p config.Project, t store.Time
 func (s *Timers) timeOut(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	log *slog.Logger) error {
 	limit := p.WorkerTimeout.Std()
+	detail := TimeoutDetail + limit.String()
+	if ownerHas(task) {
+		return s.endAsked(ctx, p, task, run, detail)
+	}
 	timers, err := s.taskTimers(ctx, task.ID)
 	if err != nil {
 		return err
 	}
-	detail := TimeoutDetail + limit.String()
 	if res := run.Result; res != nil && res.Kind == model.ResultDonePR && res.PR > 0 {
 		log.InfoContext(ctx, timeoutGateLog, "agent", run.Worker.Agent, "pr", res.PR)
 		return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -120,8 +126,11 @@ func (s *Timers) timeOut(ctx context.Context, p config.Project, task model.Task,
 }
 
 // wallOver hands run over to a fresh run because it has been running for worker_max_wall.
-func (s *Timers) wallOver(ctx context.Context, p config.Project, run model.Run, now time.Time) error {
+func (s *Timers) wallOver(ctx context.Context, p config.Project, task model.Task, run model.Run, now time.Time) error {
 	reason := fmt.Sprintf(wallFormat, now.Sub(run.StartedAt), p.WorkerMaxWall.Std())
+	if ownerHas(task) {
+		return s.endAsked(ctx, p, task, run, reason)
+	}
 	return s.host.handOver(ctx, p, run, reason, model.RolloverWallTime, model.TaskPaused)
 }
 
@@ -155,4 +164,74 @@ func (s *Timers) spared(ctx context.Context, p config.Project, task model.Task, 
 		}
 	}
 	return "", time.Time{}, nil
+}
+
+// askedAgain is the question a timed-out run leaves behind: the old text, its options and the run's end.
+const askedAgain = "%s (options: %s) Its run %s ended before you answered (%s): redirect with your answer to start a fresh run with it."
+
+// ownerHas reports whether task waits in a state no timeout may move it from, such as needs_owner.
+func ownerHas(task model.Task) bool { return task.State.CanTransition(model.TaskPaused) != nil }
+
+// endAsked ends run timed_out with detail and leaves its task to the owner, whose question stays answerable
+// (SCENARIOS WD-40). A task that moved on meanwhile is left to the timer's next look.
+func (s *Timers) endAsked(ctx context.Context, p config.Project, task model.Task, run model.Run, detail string) error {
+	timers, err := s.taskTimers(ctx, task.ID)
+	if err != nil {
+		return err
+	}
+	ended := false
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		ended = false
+		cur, err := tx.Task(ctx, task.ID)
+		if err != nil || !ownerHas(cur) {
+			return err
+		}
+		open, err := tx.OpenRunQuestions(ctx, run.ID)
+		if err != nil {
+			return err
+		}
+		if err := tx.SetRunState(ctx, run.ID, model.RunTimedOut, detail); err != nil {
+			return err
+		}
+		for _, q := range open {
+			if err := askAgain(ctx, tx, run, q, detail); err != nil {
+				return err
+			}
+		}
+		ended = true
+		return disarm(ctx, tx, timers)
+	})
+	if err != nil {
+		return fmt.Errorf("sched: end run %s of task %s while the owner is asked: %w", run.ID, task.ID, err)
+	}
+	if ended {
+		s.logFor(p.Name, task.ID, run.ID).WarnContext(ctx, "sched: worker timed out while the owner is asked; its pane stays open",
+			"agent", run.Worker.Agent, "reason", detail)
+		s.host.unwatch(run.ID)
+	}
+	return nil
+}
+
+// askAgain asks q again as a stuck question when only the ended run could have taken its answer.
+func askAgain(ctx context.Context, tx *store.Tx, run model.Run, q model.OwnerQuestion, detail string) error {
+	switch {
+	case q.Kind.AnswerInResult(): // the run's end closed it (SCENARIOS AW-27)
+	case q.Kind == model.QuestionDialog, q.Kind == model.QuestionTranscript:
+		if err := tx.AnswerQuestion(ctx, q.ID, fmt.Sprintf("%srun %s is %s", store.RunEndedAnswer, run.ID,
+			model.RunTimedOut), model.AnsweredByFanin); err != nil {
+			return err
+		}
+	default:
+		return nil
+	}
+	opts := make([]string, len(q.Options))
+	for i, o := range q.Options {
+		opts[i] = o.Label
+	}
+	next := owner.RunawayOptions()
+	_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionStuck,
+		Cause: q.Cause, AllowText: true, Options: next,
+		Recommended: slices.IndexFunc(next, func(o model.Option) bool { return o.Label == owner.StuckRedirect }),
+		Question:    fmt.Sprintf(askedAgain, q.Question, strings.Join(opts, ", "), run.ID, detail)})
+	return err
 }
