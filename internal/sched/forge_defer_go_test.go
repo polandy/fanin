@@ -3,12 +3,14 @@ package sched
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -111,13 +113,31 @@ func TestForgeDeferEveryGoEndDropsTheOwedMerge(t *testing.T) {
 }
 
 // see SCENARIOS GH-107
-func TestForgeDeferOwedMergeTakesTheReloadedPolicy(t *testing.T) {
-	for name, after := range map[string]forge.PR{"same_head": greenPR(), "moved_head": movedPR()} {
-		t.Run("GH-107_a_reload_to_policy_go_during_the_wait_merges_nothing/"+name, func(t *testing.T) {
-			r := policyRig(t, config.MergePolicyAuto, nil, forge.KindGitHub, codeFile)
-			gates := &fakeGates{forge: r.f}
+func TestForgeDeferOwedMergeTakesTheReloadedConfig(t *testing.T) {
+	policyGo := func(p *config.Project) { p.Merge.Policy = config.MergePolicyGo }
+	for _, tc := range []struct {
+		name          string
+		start, reload func(*config.Project)
+		after         forge.PR
+	}{
+		{"policy_go_same_head", nil, policyGo, greenPR()},
+		{"policy_go_moved_head", nil, policyGo, movedPR()},
+		{"release_branch", nil, func(p *config.Project) { p.Merge.ReleaseBranches = []string{"*", "*/*"} }, greenPR()},
+		{"oc_merge_manual",
+			func(p *config.Project) { p.WorkerKind, p.OCMerge = intake.KindOpencode, config.OCMergeAuto },
+			func(p *config.Project) { p.WorkerKind, p.OCMerge = intake.KindOpencode, config.OCMergeManual }, greenPR()},
+	} {
+		t.Run("GH-107_a_reload_during_the_wait_applies_to_the_owed_merge/"+tc.name, func(t *testing.T) {
+			cfg := mergeConfig()
+			cfg.Projects[0].Merge.Policy = config.MergePolicyAuto
+			if tc.start != nil {
+				tc.start(&cfg.Projects[0])
+			}
+			r := prRig(t, cfg)
+			r.f.files = []string{codeFile}
+			gates := &fakeGates{forge: r.f, kind: forge.KindGitHub}
 			r.gates = gates
-			m := &blockingMerger{log: r.log, f: r.f, after: after, in: make(chan struct{}, 1)}
+			m := &blockingMerger{log: r.log, f: r.f, after: tc.after, in: make(chan struct{}, 1)}
 			r.merger = m
 			r.start()
 			r.readyPR()
@@ -128,9 +148,10 @@ func TestForgeDeferOwedMergeTakesTheReloadedPolicy(t *testing.T) {
 			r.until(r.hasEvent("a1", model.EventForgeRateLimited))
 			r.noBackground()
 			r.onLoop(func(context.Context) { gates.err = nil })
-			cfg := mergeConfig()
-			cfg.Projects[0].Merge.Policy = config.MergePolicyGo
-			if err := r.reconfigure(cfg); err != nil {
+			next := mergeConfig()
+			next.Projects[0].Merge.Policy = config.MergePolicyAuto
+			tc.reload(&next.Projects[0])
+			if err := r.reconfigure(next); err != nil {
 				t.Fatal(err)
 			}
 			verdicts := len(r.events("a1", model.EventGateVerdict))
@@ -144,6 +165,48 @@ func TestForgeDeferOwedMergeTakesTheReloadedPolicy(t *testing.T) {
 			}
 			if got := r.task("a1").State; got == model.TaskDone {
 				t.Errorf("task state = %s, want it to wait for a go", got)
+			}
+		})
+	}
+}
+
+// see SCENARIOS GH-107, WD-9
+func TestForgeDeferOwedMergeIsGatedAnew(t *testing.T) {
+	for name, now := range map[string]forge.PR{"red": redPR(), "pending": pendingPR()} {
+		t.Run("GH-107_an_owed_merge_of_an_expired_lease_reads_the_gate/"+name, func(t *testing.T) {
+			cfg := mergeRetryConfig()
+			cfg.Projects[0].Merge.Policy = config.MergePolicyAuto
+			r := prRig(t, cfg)
+			gates := &fakeGates{forge: r.f, kind: forge.KindGitHub}
+			r.gates = gates
+			in := stuckMerge(t, r, 1, false)
+			r.start()
+			r.readyPR()
+			r.await(in)
+			r.expire(model.LeaseMerge)
+			r.until(func() bool { return len(r.retries("a1")) == 1 })
+			var reset time.Time
+			r.onLoop(func(context.Context) {
+				reset = r.clk.Now().Add(RetryBackoff + resetIn)
+				gates.err = &forge.RateLimitedError{Until: reset, Detail: "limit"}
+			})
+			r.advance(RetryBackoff)
+			r.until(func() bool { return r.timers("a1")[gate.TimerRetry].Equal(reset.Add(gate.RateLimitMargin)) })
+			r.quiet()
+			r.f.answer(now)
+			r.onLoop(func(context.Context) { gates.err = nil })
+			verdicts := len(r.events("a1", model.EventGateVerdict))
+			r.advance(reset.Add(gate.RateLimitMargin).Sub(r.clk.Now()))
+			r.until(func() bool {
+				return r.logged(GateWaits)() || len(r.events("a1", model.EventGateVerdict)) > verdicts ||
+					r.task("a1").State == model.TaskDone
+			})
+			r.quiet()
+			if got := len(r.m.boundHeads()); got != 1 {
+				t.Errorf("merge calls = %d, want only the stuck one", got)
+			}
+			if got := r.task("a1").State; got == model.TaskDone {
+				t.Errorf("task state = %s, want the %s gate to hold it", got, name)
 			}
 		})
 	}
