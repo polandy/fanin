@@ -111,6 +111,7 @@ func (r *mergeRig) conflictNudged(run model.Run) {
 
 // see SCENARIOS CF-7
 func TestReadyPRConflicts(t *testing.T) {
+	parallel(t)
 	t.Run("CF-7_another_merge_that_makes_the_waiting_PR_conflict_closes_its_question_and_nudges_once", func(t *testing.T) {
 		r, run := waitingRig(t, nil, "a2")
 		r.guarded(false)
@@ -248,6 +249,7 @@ func TestReadyPRConflicts(t *testing.T) {
 // TestGoOvertaken: of the reds that share the reason conflict only a conflict with the base ends a go (see SCENARIOS
 // CF-7, EA-3).
 func TestGoOvertaken(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		cause gate.Cause
 		want  bool
