@@ -238,7 +238,8 @@ An owner's request for a pass ignores the pauses.
 it at its deadline. The row of a cut removal stays open.
 
 The reconcile step also leaves two slow reads to the background: the head read of each PR task (`readHead`, with its
-`PRGates.For`) and the row counts of the store (`sampleRows`).
+`PRGates.For`) and the row counts of the store (`sampleRows`). No count starts while a retention pass is due, because its
+reader would block the WAL checkpoint of that pass (SQ-32).
 
 `Deps.Reap` (`*ReapTrigger`) lets `POST /api/v1/reap` ask for a pass: the loop sets `reconcileAt` to zero, so the
 next step runs the full reconcile pass and with it the reaper (SW-16). `Remover` is the same removal for the merge

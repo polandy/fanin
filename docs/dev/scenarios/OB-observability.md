@@ -261,6 +261,7 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Then: `Store.RowCounts` counts the rows of `tasks`, `events`, `telemetry` and `runs` on the reader connection; the
   tick sets `fanin_store_rows{table}` (absent before the first sample). A failed count keeps the previous values,
   raises `fanin_store_row_errors_total` and is logged; a closed store answers an error.
+  The count runs off the loop, one at a time, and none starts while a retention pass is due (SQ-32).
 - Source: owner task fanin-476 (2026-12-10). Test: `internal/store/observer_test.go`, `internal/metrics/timings_test.go`,
   `internal/sched/timings_test.go`. Mark: CHANGES (new).
 

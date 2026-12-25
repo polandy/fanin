@@ -49,9 +49,10 @@ func (s *Scheduler) observeMerge(ctx context.Context, p string, run model.Run) {
 }
 
 // sampleRows samples the store's row counts off the loop, one sample at a time; a failed count keeps the last ones and
-// counts an error (SCENARIOS OB-36).
+// counts an error (SCENARIOS OB-36). None starts while a retention pass is due: its reader would block the WAL
+// checkpoint of that pass, which does not wait (SCENARIOS SQ-32).
 func (s *Scheduler) sampleRows(ctx context.Context) {
-	if !s.sampling.CompareAndSwap(false, true) {
+	if !s.d.Clock.Now().Before(s.retentionAt) || !s.sampling.CompareAndSwap(false, true) {
 		return
 	}
 	s.goCounted(ctx, s.d.Log, func(ctx context.Context) {

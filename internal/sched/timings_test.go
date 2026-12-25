@@ -165,6 +165,26 @@ func TestStoreRowsOB36(t *testing.T) {
 		}
 	})
 
+	t.Run("OB-36_no_count_starts_while_a_retention_pass_is_due", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.noBackground()
+		h.renamed("telemetry")
+		sampleAt := func(due time.Duration) {
+			h.onLoop(func(ctx context.Context) {
+				was := h.s.retentionAt
+				h.s.retentionAt = h.clk.Now().Add(due)
+				h.s.sampleRows(ctx)
+				h.s.retentionAt = was
+			})
+			h.noBackground()
+		}
+		sampleAt(0)
+		h.wantTimings(map[string]float64{`fanin_store_row_errors_total`: 0})
+		sampleAt(time.Hour)
+		h.wantTimings(map[string]float64{`fanin_store_row_errors_total`: 1})
+	})
+
 	t.Run("OB-36_a_failed_count_keeps_the_last_ones_and_is_counted_and_logged", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
