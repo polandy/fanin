@@ -22,7 +22,18 @@ const (
 var (
 	firstSHA  = strings.Repeat("1", 16)
 	filesArgv = []string{gitBin, "-C", repoDir, gitDiff, nameOnly, "-z", "origin/main..." + headSHA}
+	msgsArgv  = []string{gitBin, "-C", repoDir, "log", "--reverse", "--first-parent", "--no-merges",
+		"--format=\x1e%H\x1f%s\x1f%(trailers:key=Test-First,valueonly,unfold)", "origin/main.." + headSHA}
 )
+
+// msgsOf answers the message log of the commits 1.. with their subjects and trailers.
+func msgsOf(subjects ...[2]string) testutil.Reply {
+	var b strings.Builder
+	for i, s := range subjects {
+		b.WriteString("\x1e" + strings.Repeat(string(rune('1'+i)), 16) + "\x1f" + s[0] + "\x1f" + s[1] + "\n")
+	}
+	return testutil.Reply{Stdout: b.String()}
+}
 
 // TestPushOrderGD13 covers SCENARIOS GD-13 to GD-15: the order of a head before any PR exists.
 func TestPushOrderGD13(t *testing.T) {
@@ -32,12 +43,26 @@ func TestPushOrderGD13(t *testing.T) {
 		log   testutil.Reply
 		skip  []string
 		files *testutil.Reply
+		msgs  testutil.Reply
 		want  *review.BrokenOrder
 		fails bool
 	}{
 		{name: "GD-13_source_first_is_broken", log: logOf([]string{srcFile}, []string{testFile}), want: broken},
 		{name: "GD-13_test_first_is_not_broken", log: logOf([]string{testFile}, []string{srcFile})},
 		{name: "GD-14_no_commit_is_not_broken"},
+		{name: "GD-16_a_dependency_bump_is_exempt", log: logOf([]string{srcFile}), msgs: msgsOf([2]string{"chore(deps): bump x", ""})},
+		{name: "GD-16_a_ci_commit_without_go_is_exempt", log: logOf([]string{".github/workflows/ci.yml"}),
+			msgs: msgsOf([2]string{"ci: cache", ""})},
+		{name: "GD-16_a_ci_commit_with_go_is_broken", log: logOf([]string{srcFile}), msgs: msgsOf([2]string{"ci: x", ""}),
+			want: broken},
+		{name: "GD-16_a_test_first_trailer_exempts", log: logOf([]string{srcFile}),
+			msgs: msgsOf([2]string{"refactor: x", "none (pure refactor)"})},
+		{name: "GD-16_a_trailer_without_reason_is_broken", log: logOf([]string{srcFile}),
+			msgs: msgsOf([2]string{"refactor: x", "none"}), want: broken},
+		{name: "GD-16_source_after_an_exempt_bump_is_broken", log: logOf([]string{srcFile}, []string{"internal/y/y.go"}),
+			msgs: msgsOf([2]string{"chore(deps): bump", ""}, [2]string{"feat: y", ""}),
+			want: &review.BrokenOrder{Commit: strings.Repeat("2", 12), Files: []string{"internal/y/y.go"}}},
+		{name: "GD-16_unreadable_messages_are_an_error", log: logOf([]string{srcFile}), msgs: gitFailure, fails: true},
 		{name: "GD-14_low_risk_files_only_are_not_broken", log: logOf([]string{srcFile}), skip: []string{lowRiskDocs},
 			files: &testutil.Reply{Stdout: "assets/a.svg\x00assets/b.svg\x00"}},
 		{name: "GD-14_another_file_is_broken", log: logOf([]string{srcFile}), skip: []string{lowRiskDocs},
@@ -50,9 +75,16 @@ func TestPushOrderGD13(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rr := testutil.NewRecordingRunner(t)
 			rr.Expect(logArgv, tt.log)
-			if tt.want != nil || tt.files != nil {
-				rr.Expect(packagesArgv(firstSHA, "internal/x/"), pkgX)
-				rr.Expect(showArgv(firstSHA, srcFile), testutil.Reply{})
+			if tt.want != nil || tt.files != nil || tt.msgs.Stdout != "" {
+				if strings.Contains(tt.log.Stdout, srcFile) {
+					rr.Expect(packagesArgv(firstSHA, "internal/x/"), pkgX)
+				}
+				if f := strings.Split(strings.TrimSpace(tt.log.Stdout), "\n"); len(f) > 2 {
+					rr.Expect(showArgv(firstSHA, f[2]), testutil.Reply{})
+				}
+			}
+			if tt.msgs.Stdout != "" || tt.msgs.ExitCode != 0 || tt.want != nil || tt.files != nil {
+				rr.Expect(msgsArgv, tt.msgs)
 			}
 			if tt.files != nil {
 				rr.Expect(filesArgv, *tt.files)
