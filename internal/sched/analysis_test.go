@@ -92,6 +92,8 @@ type fakeForge struct {
 	runs forge.RunState
 	// behind is how many base commits BaseAhead says every head lacks.
 	behind int
+	// edits is how often the PR body was edited; every edit changes the body of each answer.
+	edits int
 	// holdOn, when set, holds the first read whose answer it matches: held is signalled, then hold is awaited.
 	holdOn func(forge.PR) bool
 	held   chan struct{}
@@ -159,6 +161,7 @@ func (f *fakeForge) PR(_ context.Context, _ string, n int) (forge.PR, error) {
 	offLoop("Forge.PR")
 	pr, err := f.nextPR(n)
 	f.mu.Lock()
+	pr.Body += strings.Repeat("edited\n", f.edits)
 	match := f.holdOn != nil && f.holdOn(pr)
 	held, hold := f.held, f.hold
 	if match {
@@ -208,6 +211,13 @@ func (f *fakeForge) answer(prs ...forge.PR) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prs, f.errs, f.reads = prs, nil, 0
+}
+
+// editBody changes the body of every later answer, so a report on the same head goes to the gate (SCENARIOS GH-111).
+func (f *fakeForge) editBody() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.edits++
 }
 
 // answerFor answers every later read of PR pr.Number with pr.
