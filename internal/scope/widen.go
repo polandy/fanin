@@ -24,8 +24,8 @@ type Refusal string
 
 // The rules CheckWiden applies, in its order.
 const (
-	// RefusedFenced is a learn or webhook task of a project that switched its fence off (SCENARIOS SC-61).
-	RefusedFenced  Refusal = "the task is a learn or webhook task, whose scope fanind never widens under scope_mode advise"
+	// RefusedFenced is a learn, webhook or verify-maintain task of a project that switched its fence off (SCENARIOS SC-61).
+	RefusedFenced  Refusal = "the task is a learn, webhook or verify-maintain task, whose scope fanind never widens under scope_mode advise"
 	RefusedOff     Refusal = "scope_auto_widen is off for the project"
 	RefusedNotFile Refusal = "not every path is an exact file path"
 	// RefusedShared is a shared path: a task changes it unowned only to tighten it, so a loosening is the owner's

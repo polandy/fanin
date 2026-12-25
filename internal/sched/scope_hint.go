@@ -34,9 +34,37 @@ func (s *Scheduler) scopeIsHint(ctx context.Context, id model.TaskID) (config.Pr
 	return p, ok && p.ScopeAdvises(task), nil
 }
 
-// asHint goes on as w.hinted says when allowed_paths of run's task are only a hint; it reports whether it did.
-func (s *Scheduler) asHint(ctx context.Context, run model.Run, w widening) (bool, error) {
+// hintCovers is scopeIsHint for files: a hint covers none of those that stay held (SCENARIOS SC-65).
+func (s *Scheduler) hintCovers(ctx context.Context, id model.TaskID, files []string) (config.Project, bool, error) {
+	p, hint, err := s.scopeIsHint(ctx, id)
+	return p, hint && len(scope.Held(p.ScopeSharedPaths, files)) == 0, err
+}
+
+// heldOr returns only the held files of files where allowed_paths of run's task are a hint and there are any, else files.
+func (s *Scheduler) heldOr(ctx context.Context, run model.Run, files []string) ([]string, error) {
 	p, hint, err := s.scopeIsHint(ctx, run.TaskID)
+	if err != nil || !hint {
+		return files, err
+	}
+	if held := scope.Held(p.ScopeSharedPaths, files); len(held) > 0 {
+		return held, nil
+	}
+	return files, nil
+}
+
+// pathlessCause is the stop cause of a question that names its files only in its text: under a hint it asks about a held
+// file, so it is no scope question the mode closes (SCENARIOS SC-65).
+func (s *Scheduler) pathlessCause(ctx context.Context, id model.TaskID) (model.StopCause, error) {
+	_, hint, err := s.scopeIsHint(ctx, id)
+	if hint {
+		return model.StopUndecided, err
+	}
+	return model.StopScope, err
+}
+
+// asHint goes on as w.hinted says when the hint of run's task covers the files of w; it reports whether it did.
+func (s *Scheduler) asHint(ctx context.Context, run model.Run, w widening) (bool, error) {
+	p, hint, err := s.hintCovers(ctx, run.TaskID, w.files)
 	if err != nil || !hint {
 		return false, err
 	}
@@ -61,7 +89,7 @@ func (s *Scheduler) goOnHinted(ctx context.Context, p config.Project, run model.
 func hintFiles(files []string) string { return cmp.Or(strings.Join(files, ", "), anyFile) }
 
 // hintScopes closes, once after a start and after each reload, the open scope questions of every task whose
-// allowed_paths are now only a hint; a failed pass runs again (SCENARIOS SC-60).
+// allowed_paths are now only a hint, except those on a held file; a failed pass runs again (SCENARIOS SC-60, SC-65).
 func (s *Scheduler) hintScopes(ctx context.Context) error {
 	if s.hintsRead {
 		return nil
@@ -75,7 +103,7 @@ func (s *Scheduler) hintScopes(ctx context.Context) error {
 			if !owner.OnlyScope(q) {
 				continue
 			}
-			_, hint, err := s.scopeIsHint(ctx, q.TaskID)
+			_, hint, err := s.hintCovers(ctx, q.TaskID, q.WidenPaths)
 			if err != nil {
 				return err
 			}
@@ -91,10 +119,14 @@ func (s *Scheduler) hintScopes(ctx context.Context) error {
 	return nil
 }
 
-// closeHinted closes the open scope questions of task id as superseded and resumes it.
+// closeHinted closes the open scope questions of task id its hint covers as superseded and resumes it.
 func (s *Scheduler) closeHinted(ctx context.Context, id model.TaskID) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return owner.SupersedeScopeTx(ctx, tx, id)
+	p, _, err := s.scopeIsHint(ctx, id)
+	if err != nil {
+		return err
+	}
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return owner.SupersedeScopeTx(ctx, tx, id, p.ScopeSharedPaths...)
 	})
 	if err != nil {
 		return fmt.Errorf("sched: close the scope questions of %s: %w", id, err)

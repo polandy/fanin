@@ -16,7 +16,7 @@ import (
 
 // scope compares the branch's changed paths with the task's allowed_paths, read now, with the matcher the gate's
 // fanin/scope uses. A task without allowed_paths is not checked; a diff that cannot be read is an error. Files
-// outside a list that is only a hint pass and are named in the note (SCENARIOS SC-57).
+// outside a list that is only a hint pass and are named in the note, except the held ones (SCENARIOS SC-57, SC-65).
 func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project, task model.Task, tree string) (faninmcp.VerifyResult,
 	error) {
 	pass := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
@@ -58,8 +58,12 @@ func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project,
 		return pass, nil
 	}
 	if p.ScopeAdvises(task) {
-		pass.Note = scope.Advice(out)
-		return pass, nil
+		held := scope.Held(p.ScopeSharedPaths, out)
+		if len(held) == 0 {
+			pass.Note = scope.Advice(out)
+			return pass, nil
+		}
+		out = held
 	}
 	return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: StepScope,
 		Detail: fmt.Sprintf("changed paths outside allowed_paths: %d", len(out)),

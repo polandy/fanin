@@ -373,7 +373,8 @@ image) never pushes an assets branch itself: the push guard denies any branch bu
   answered: <text>`, `fanind picked option 1: Widen allowed_paths; allowed_paths now covers: <paths>`, or `fanin closed the question without an owner answer: <why>; decide yourself, or report
   blocked with reason needs_decision`.
 - In a project with `scope_mode: advise` a scope question opens none: the answer says that the list is a hint and to go on
-  (`faninmcp.AskScopeHintFmt`). With an owner-only `class` the question is asked without its `widen_paths`. A scope question
+  (`faninmcp.AskScopeHintFmt`). If it names a file that stays held (a protected path or a shared path, `scope.Held`), it is asked
+  with those files alone (SCENARIOS SC-65). With an owner-only `class` the question is asked without the other `widen_paths`. A scope question
   closed because the mode changed answers `model.ScopeHinted`, shown as it is, without the advice to report blocked
   (SCENARIOS SC-59, SC-60). The worker prompt carries `prompt.ScopeHintBlock`.
 - An older daemon sends no `picked_by_fanind`, so its fanind answer reads as a close; an older host ignores the new

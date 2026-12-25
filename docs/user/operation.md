@@ -488,7 +488,8 @@ and answer 410.
   fix round and at 20 entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`. In a
-  project with `scope_mode: advise` none of this happens: the list is only a hint
+  project with `scope_mode: advise` none of this happens for most files: the list is only a hint, and only
+  protected files and loosened shared paths outside it are still refused and asked about
   ([configuration](configuration.md)).
   A started task holds a file when its `allowed_paths` name exactly that file or its branch has changed it; a glob or
   directory over the file alone does not hold it (SC-41), except with `serial_parallel: disjoint` or `optimistic`. If both tasks then
@@ -496,9 +497,8 @@ and answer 410.
   counts as a refusal (SC-44), and so does a task whose PR is on another branch than its worktree's (SC-51, SC-53).
   A task that did anything but report nothing or one `done_pr` (a `blocked` or second report, a run that timed out or was replaced) holds all its globs cover until it ends (SC-54).
   A file in `scope_shared_paths` is never widened into: a tightening of it is in scope without an entry, a loosening
-  stays red and comes to you as a scope question (SC-34, SC-35). With `scope_mode: advise` a loosening passes like any
-  other file outside, unless the task is a learn or webhook task; to hold it for your go, list the file in
-  `quality.guard_paths` too.
+  stays red and comes to you as a scope question (SC-34, SC-35), whatever the
+  `scope_mode`.
   A worker's own scope question that recommends `Widen allowed_paths` is answered by fanind too when no path is
   protected (a guard path, a CI or workflow file, a verify script, lint or scope config, a secret-like file;
   directories and globs are fine otherwise); a protected path keeps the question for you and its text names the
@@ -1476,7 +1476,8 @@ counts by its old and its new path); the worker reverts the path or reports `blo
 the paths in `widen_paths`. fanind widens exact plain files itself and nudges the worker to push again; otherwise you
 get the scope question or widen with `fanin task scope --add`, which takes effect without a restart. In a project with
 `scope_mode: advise` the hook and `fanin_verify` do not deny the push for such a path: they name it once and go on, and no
-scope question is asked. Only learn tasks and tasks from a webhook are still refused there.
+scope question is asked. Still refused there are CI, `Makefile`, lint, check, verify, `.claude/` and secret-like files outside the
+scope, a loosened shared path, and every path outside in a learn, webhook or verify-maintain task.
 
 `fanin_verify` (not the push hook or `fanin_push`) also checks the test-first order of the branch before its first
 step, in a project on a GitHub forge: while no commit of the branch is pushed, a first source change with no earlier

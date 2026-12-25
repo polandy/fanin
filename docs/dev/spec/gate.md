@@ -247,23 +247,28 @@ scenario pages are read from the project's checkout; a page that cannot be read 
 `projects.<p>.scope_mode` is `enforce` (default, everything else in this chapter) or `advise`, where `allowed_paths` is a hint
 for lane, order and review ([ADR-0037](../adr/0037-allowed-paths-as-a-hint.md)). `config.Project.ScopeAdvises(task)` is the
 one predicate; it reads fanind's own config, never a file of the project's repository. A task that is
-`model.Task.Fenced` keeps the fence: one with the label `learn`, or one from a webhook (label `webhook`, or for a task queued before
+`model.Task.Fenced` keeps the fence: one with the label `learn` or `verify-maintain`, or one from a webhook (label `webhook`, or for a task queued before
 that label an ID `<project>-issue-<n>` or `<project>-alert-<hex>`). Under `advise` fanind never widens a fenced task
 (`scope.RefusedFenced`, docs and companions included) nor replaces it; the owner gets the scope question. Under `enforce`
-learn and webhook tasks are widened as before.
+these tasks are widened as before.
+
+What stays held (SC-65, SC-35): `scope.Held` names the files outside that `advise` treats as `enforce` does. These are the fixed
+protected paths (`scope.Protected` without the project's guard paths: forge directories, `Makefile`, `.golangci*`, check, ci and
+verify scripts, `.claude/` except feature maps, secret-like files) and a `scope_shared_paths` file whose patch does not tighten
+it. They fail `fanin_verify`, the push guard and `fanin/scope`, no rule widens them, and the owner gets a scope question that names
+only them. A question on a held file stays open on a mode change. The points below are about the other files outside.
 
 - Verify and push: `verify.Service.Run` passes the scope check and names the files once in `note` (`scope.Advice`, at most 20
   names); the push guard and `fanin_push` hand the note on. An unreadable diff stays an error (SC-57).
 - Status: `scope.PostFor` posts success with the number of files outside (`scope.DescriptionAdvised`); `scope.AreaOf` reads
-  them, and a list that cannot be read is an error (SC-58).
-- Shared paths: a loosened `scope_shared_paths` file outside the list is one more file outside, so it passes; one that is also
-  in `quality.guard_paths` or an owner path is held at the gate as ever.
+  them, and a list or diff that cannot be read is an error (SC-58). A moved file counts by its old and its new name, so the
+  review sees a file moved into the area (`scope.WithMoved`, SC-62).
 - No question: `fanin_ask` opens none for `widen_paths`; a `blocked` report on files outside gets `nudge-scope-hint`, at most
   `sched.ScopeHintNudges` (3) per task, then the usual way of a `blocked` report; one with reason `needs_secret` takes that way
   at once. `sched.asHint` reads the current mode
   before each widening, replacement and question, also after a read off the loop (SC-59, SC-60).
 - Mode change: the first step after a start or a reload closes the open scope questions of tasks whose list became a hint
-  (`owner.SupersedeScopeTx`, answer `model.ScopeHinted` by fanin). A question that also has an owner-only class stays open. A
+  (`owner.SupersedeScopeTx`, answer `model.ScopeHinted` by fanin). A question on a held file or with an owner-only class stays open. A
   change back to `enforce` counts from the next push and the next head; it takes back no posted status (SC-60).
 - Review: the prompt lists the files outside and the task text (`review.OutsideScope`, [review](review.md)) (SC-62).
 - Hygiene: `hygiene.Tidy` names files that look checked in by accident ([PR hygiene](#pr-hygiene-scenarios-ph-1-to-ph-20)) (SC-63).

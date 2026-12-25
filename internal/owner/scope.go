@@ -119,14 +119,15 @@ func OnlyScope(q model.OwnerQuestion) bool {
 }
 
 // SupersedeScopeTx closes every open scope question of task id with model.ScopeHinted, as fanin's own close, and
-// resumes the task (SCENARIOS SC-60).
-func SupersedeScopeTx(ctx context.Context, tx *store.Tx, id model.TaskID) error {
+// resumes the task; one on a file that stays held, such as one of the project's shared paths, stays open
+// (SCENARIOS SC-60, SC-65).
+func SupersedeScopeTx(ctx context.Context, tx *store.Tx, id model.TaskID, shared ...string) error {
 	qs, err := tx.OpenTaskQuestions(ctx, id)
 	if err != nil {
 		return err
 	}
 	for _, q := range qs {
-		if !OnlyScope(q) {
+		if !OnlyScope(q) || len(scope.Held(shared, q.WidenPaths)) > 0 {
 			continue
 		}
 		if err := tx.AnswerQuestion(ctx, q.ID, model.ScopeHinted, model.AnsweredByFanin); err != nil {

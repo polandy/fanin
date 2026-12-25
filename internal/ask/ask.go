@@ -66,14 +66,16 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.AskAnswer{}, err
 	}
 	scoped := len(in.WidenPaths) > 0
-	if scoped && s.hinted(task) {
-		if in.Class == "" {
+	p, hint := s.hinted(task)
+	if hint && scoped {
+		held := scope.Held(p.ScopeSharedPaths, scope.Outside(task.AllowedPaths, widenCandidates(in)))
+		if len(held) == 0 && in.Class == "" {
 			s.d.Log.InfoContext(ctx, "ask: scope question not needed, allowed_paths is a hint", "task_id", string(task.ID),
 				"run_id", string(id), "project", task.Project)
 			return faninmcp.AskAnswer{Answer: fmt.Sprintf(faninmcp.AskScopeHintFmt, strings.Join(in.WidenPaths, ", ")),
 				Routine: true}, nil
 		}
-		in.WidenPaths, scoped = nil, false
+		in.WidenPaths, scoped = held, len(held) > 0
 	}
 	if in.Class == "" && !scoped {
 		s.d.Log.InfoContext(ctx, "ask: routine question refused", "task_id", string(task.ID), "run_id", string(id),
@@ -84,7 +86,7 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.AskAnswer{}, fmt.Errorf("%w: class %q; use one of %s, or leave it out and use fanin_decide",
 			model.ErrInvalidQuestion, in.Class, faninmcp.NonRoutineKeys())
 	}
-	if scoped {
+	if scoped && !hint {
 		raw := in.WidenPaths
 		if in.WidenPaths = widenCandidates(in); len(in.WidenPaths) == 0 {
 			return faninmcp.AskAnswer{}, fmt.Errorf("%w: widen_paths %q hold no path once braces are expanded; name "+
@@ -121,13 +123,13 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 	return answer(done), nil
 }
 
-// hinted reports whether the allowed_paths of task are only a hint in its project now.
-func (s *Service) hinted(task model.Task) bool {
+// hinted returns the project of task and whether its allowed_paths are only a hint in it now.
+func (s *Service) hinted(task model.Task) (config.Project, bool) {
 	if s.d.Config == nil {
-		return false
+		return config.Project{}, false
 	}
 	p, ok := s.d.Config.Current().Project(task.Project)
-	return ok && p.ScopeAdvises(task)
+	return p, ok && p.ScopeAdvises(task)
 }
 
 // toQuestion validates in against the faninmcp caps and the owner question rules and converts it.

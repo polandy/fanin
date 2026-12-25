@@ -299,7 +299,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `scope.go` | Posts fanin/scope on a head and records implied files | `scope_test.go` |
 | `scope_companion.go` | Reads companion facts and a branch's changed files, then weighs a widening again | `scope_companion_test.go` |
-| `scope_hint.go` | Goes on with files outside a scope that is only a hint and closes its open questions | `scope_hint_test.go` |
+| `scope_hint.go` | Goes on with files outside a scope that is only a hint and closes its open questions | `scope_hint_test.go`, `scope_hint_floor_test.go` |
 | `scope_holder.go` | Reads what the branches of the other started tasks changed, once their PRs are proven on them | `scope_holder_test.go` |
 | `scope_replace.go` | Replaces a task for requested files its run already changed | `scope_replace_test.go` |
 | `scope_resume.go` | Adopts late results of a reported run, resuming its task | `scope_resume_test.go` |

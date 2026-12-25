@@ -109,9 +109,14 @@ func (s *Scheduler) widenRefused(ctx context.Context, p config.Project, run mode
 }
 
 // widenOrAsk widens the scope of run's task by files when the rule lets fanind, else raises one scope question
-// with the files, the failed rule and head, the one whose files were read, if any (SCENARIOS SC-4, SC-5, SC-8).
+// with the files, the failed rule and head, the one whose files were read, if any (SCENARIOS SC-4, SC-5, SC-8). Where
+// allowed_paths are only a hint it takes just the files that stay held (SC-65).
 func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.Run, files []string, head, why string,
 	entry widenEntry) error {
+	files, err := s.heldOr(ctx, run, files)
+	if err != nil {
+		return err
+	}
 	return s.autoWiden(ctx, p, run, widening{files: files, why: why,
 		hinted: func(ctx context.Context, p config.Project) error {
 			if entry == entryBlocked {
@@ -136,15 +141,19 @@ func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.
 func (s *Scheduler) askWiden(ctx context.Context, p config.Project, run model.Run, files []string, head string,
 	refusal scope.Refusal) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	cause, err := s.pathlessCause(ctx, run.TaskID)
+	if err != nil {
+		return err
+	}
 	text := fmt.Sprintf(ScopeAskText, p.Name, run.TaskID, strings.Join(files, ", "), refusal)
 	if fits, err := s.widenFits(ctx, p, run.TaskID, files); err != nil {
 		return err
 	} else if !fits {
 		text = fmt.Sprintf(ScopeOverflowText, p.Name, run.TaskID, strings.Join(files, ", "), scope.RefusedEntryCap)
-		return s.askOwner(ctx, p, run, model.StopScope, text)
+		return s.askOwner(ctx, p, run, cause, text)
 	}
 	if s.d.Owner == nil {
-		return s.askOwner(ctx, p, run, model.StopScope, text)
+		return s.askOwner(ctx, p, run, cause, text)
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
@@ -171,20 +180,6 @@ func (s *Scheduler) askWiden(ctx context.Context, p config.Project, run model.Ru
 	}
 	log.InfoContext(ctx, "sched: scope question raised", "paths", files, "rule", refusal)
 	return nil
-}
-
-// widenFits reports whether allowed_paths of the task plus files stay within the cap after compaction.
-func (s *Scheduler) widenFits(ctx context.Context, p config.Project, id model.TaskID, files []string) (bool, error) {
-	task, err := s.d.Store.Task(ctx, id)
-	if err != nil {
-		return false, fmt.Errorf("sched: read task %s to check its scope: %w", id, err)
-	}
-	var guard []string
-	if p.Quality != nil {
-		guard = p.Quality.GuardPaths
-	}
-	_, err = scope.Merge(task.AllowedPaths, files, guard)
-	return err == nil, nil
 }
 
 // nudgeOn sets a reported run working again, arms its timers and nudges it with name and hint.
@@ -215,7 +210,7 @@ func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.E
 		return fmt.Errorf("sched: read the open question of %s: %w", ev.TaskID, err)
 	}
 	if owner.OnlyScope(q) {
-		if _, hint, err := s.scopeIsHint(ctx, ev.TaskID); err != nil {
+		if _, hint, err := s.hintCovers(ctx, ev.TaskID, q.WidenPaths); err != nil {
 			return err
 		} else if hint {
 			return s.closeHinted(ctx, ev.TaskID)
@@ -328,7 +323,7 @@ func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev mode
 // took the report (SCENARIOS SC-8).
 func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) (bool, error) {
-	if s.d.Gates == nil || s.d.Scopes == nil || len(task.AllowedPaths) == 0 || p.ScopeAdvises(task) {
+	if s.d.Gates == nil || s.d.Scopes == nil || len(task.AllowedPaths) == 0 {
 		return false, nil
 	}
 	pr, err := s.heldPR(ctx, task)
@@ -342,7 +337,7 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		outside, err := prFilesOutside(ctx, r, target, task.AllowedPaths, p.ScopeSharedPaths)
+		outside, err := prFilesOutside(ctx, r, target, p, task)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return

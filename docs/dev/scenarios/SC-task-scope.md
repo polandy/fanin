@@ -320,9 +320,10 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   floor down or removed, a new key, or no readable patch.
 - Then: the file stays outside the scope: `fanin/scope` is red and the push guard refuses the push. fanind never
   widens a scope onto a shared path (`a path is a shared path (scope_shared_paths) that the diff loosens`), also not
-  for a worker's scope question, so the owner gets the scope question.
+  for a worker's scope question, so the owner gets the scope question. This holds under `scope_mode: advise` too.
 - Source: owner task fanin-1101. Test: `internal/loosen/loosen_test.go`, `internal/scope/shared_test.go`,
-  `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`. Mark: CHANGES (C-LOOP).
+  `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`, `internal/scope/area_test.go`,
+  `internal/sched/scope_hint_floor_test.go`. Mark: CHANGES (C-LOOP).
 
 **SC-36**
 - Given: two branches that each add a test for a different open scenario, remove its open line and lower
@@ -522,7 +523,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 
 **SC-57**
 - Given: a project with `scope_mode: advise` (default `enforce`, only from the owner's config) and a branch that changes a
-  file outside the task's `allowed_paths`.
+  file outside the task's `allowed_paths` that is none of SC-65's held files.
 - Then: `fanin_verify`, the push guard and `fanin_push` pass as if the file were allowed and name it once in their answer; a
   failing step still fails. A diff that cannot be read is an error. Under `enforce` the push is refused as in GD-10
   ([spec](../spec/gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64)).
@@ -531,7 +532,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   `internal/config/scope_mode_test.go`. Mark: NEW.
 
 **SC-58**
-- Given: SC-57's project and a reported PR with files outside `allowed_paths`.
+- Given: SC-57's project and a reported PR with files outside `allowed_paths`, none of them held (SC-65).
 - Then: `fanin/scope` is success and its description counts the files; the gate goes on, nothing is widened and no question
   is asked. An unreadable file list posts nothing and goes to the owner as an error. Under `enforce` the files are widened
   or asked about as in SC-4 and SC-5.
@@ -539,7 +540,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   `cmd/fanind/scope_hint_wiring_test.go`. Mark: NEW.
 
 **SC-59**
-- Given: SC-57's project, and a worker that asks a scope question or reports `blocked` for files outside `allowed_paths`.
+- Given: SC-57's project, and a worker that asks a scope question or reports `blocked` for files outside `allowed_paths`,
+  none of them held (SC-65).
 - Then: `fanin_ask` answers at once that the list is a hint and opens no question; one with an owner-only class is asked
   without the paths. The `blocked` run goes back to work with `nudge-scope-hint`; after 3 of them the report is handled as any
   other `blocked` one, and one with reason `needs_secret` is so at once. A scope question that still gets in is closed as superseded. The worker prompt says that the list is a
@@ -551,25 +553,27 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Given: an open scope question, and `fanin config reload` (or a restart) that sets `scope_mode: advise`.
 - Then: fanind closes the question as superseded; a worker waiting in `fanin_ask` is told to go on, a `blocked` run is sent
   back to work, and the PR of a reported run gets a green `fanin/scope` and its gate. A widening or replacement still being
-  read off the loop at the reload changes nothing. The question of a learn or webhook task stays open.
+  read off the loop at the reload changes nothing. The question of a learn or webhook task stays open, and so
+  does one on a held file (SC-65).
 - Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/ask/hint_test.go`,
   `internal/config/scope_mode_test.go`. Mark: NEW.
 
 **SC-61**
-- Given: SC-57's project and a learn task or a task a webhook queued (label `webhook`, or an ID of the form
+- Given: SC-57's project and a learn task, a verify-maintain task or a task a webhook queued (label `webhook`, or an ID of the form
   `<project>-issue-<n>` or `<project>-alert-<hex>`).
 - Then: its `allowed_paths` stay a fence as under `enforce`: verify and push refuse a file outside and `fanin/scope` is red;
   fanind never widens or replaces it, so every request is the owner's scope question.
 - Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`, `internal/verify/scope_hint_test.go`,
-  `internal/intake/webhook_test.go`, `cmd/fanind/scope_outside_test.go`. Mark: NEW.
+  `internal/intake/webhook_test.go`, `internal/model/fence_test.go`, `cmd/fanind/scope_outside_test.go`. Mark: NEW.
 
 **SC-62**
-- Given: SC-57's project and a review of a PR with files outside `allowed_paths`.
+- Given: SC-57's project and a review of a PR with files outside `allowed_paths`; a file moved into the area counts by its
+  old name.
 - Then: the prompt lists their names as quoted data, read by fanind from the forge, with the task text and no reason from the
   worker; a file is a blocker only when it clearly has nothing to do with the task, else at most a note. An unreadable file
   list is an error and no review runs. Under `enforce` the prompt is unchanged.
 - Source: owner task fanin-1744. Test: `internal/review/outside_test.go`, `internal/review/outside_prompt_test.go`,
-  `cmd/fanind/scope_outside_test.go`, `cmd/fanind/scope_hint_wiring_test.go`. Mark: NEW.
+  `internal/scope/area_test.go`, `cmd/fanind/scope_outside_test.go`, `cmd/fanind/scope_hint_wiring_test.go`. Mark: NEW.
 
 **SC-63**
 - Given: SC-57's project and a PR that adds a file in a screenshot or log folder (`.shots/`, `shots/`, `.screenshots/`,
@@ -583,3 +587,13 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Given: SC-57's project and a PR that changes an owner path (QL-16) or loosens a `quality.guard_paths` file (QL-6).
 - Then: `fanin/scope` is green and the gate still holds the PR for the owner's go, as under `enforce`.
 - Source: owner task fanin-1744. Test: `internal/sched/scope_hint_test.go`. Mark: NEW.
+
+**SC-65**
+- Given: SC-57's project and a change outside `allowed_paths` of a fixed protected path (workflow and forge directories,
+  `Makefile`, `.golangci*`, check, ci and verify scripts, `.claude/`, secret-like files), also by moving the file away, whether or
+  not the project lists the path itself.
+- Then: it stays held as under `enforce`: `fanin_verify` and the push guard refuse the push, `fanin/scope` is red, and fanind
+  widens nothing and asks the owner, naming only the held files. `fanin_ask` asks with those files alone. A question on one stays
+  open when the mode changes to `advise` ([spec](../spec/gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64)).
+- Source: guard check of PR #1009. Test: `internal/scope/area_test.go`, `internal/verify/scope_hint_test.go`,
+  `internal/ask/hint_test.go`, `internal/sched/scope_hint_floor_test.go`. Mark: NEW.

@@ -149,7 +149,9 @@ const PRRulesHeading = "PR rules of this project:"
 const ScopeHintBlock = "Scope of this project: the task's `allowed_paths` are a hint, not a fence. Change every file the task " +
 	"needs, also outside the list, and leave unrelated files alone; the review judges each file outside against the task. " +
 	"Never ask to widen the list, never report `blocked` for a file outside it, and skip `widen_paths`: this replaces " +
-	"every other line of this prompt that says so. Owner paths and guard paths are still checked at the gate."
+	"every other line of this prompt that says so. One exception stays fenced: CI, Makefile, lint, check, verify, " +
+	"`.claude/` and secret files outside the list, and a shared path you loosen. The push is refused for them; when the " +
+	"task needs one, ask with `widen_paths` naming exactly those files. Owner paths and guard paths are still checked at the gate."
 
 // SharedHeading leads the shared-paths block of a worker prompt.
 const SharedHeading = "Shared paths of this project (any task may change them, only to tighten them):"

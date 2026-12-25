@@ -139,7 +139,7 @@ func PostFor(ctx context.Context, f Forge, repo string, number int, head string,
 	}
 	v := Verdict{State: forge.StatusSuccess, Implied: a.Implied, Outside: a.Outside}
 	st := forge.Status{Repo: repo, SHA: head, Context: Context, Description: a.description(facts)}
-	if len(a.Outside) > 0 && !facts.Advisory {
+	if len(a.Held) > 0 || len(a.Outside) > 0 && !facts.Advisory {
 		v.State = forge.StatusFailure
 	}
 	st.State = v.State
