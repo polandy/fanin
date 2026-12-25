@@ -134,7 +134,7 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if _, err := model.ParsePriority(string(task.Priority)); err != nil {
 		return fmt.Errorf("%w: task %q: %w", ErrInvalid, task.ID, err)
 	}
-	after, err := encodeAfter(task.After, task.AfterVerified)
+	after, err := t.newAfter(ctx, task)
 	if err != nil {
 		return fmt.Errorf("store: encode after of task %q: %w", task.ID, err)
 	}
@@ -208,6 +208,9 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 		return err
 	}
 	if err := t.stageLeft(ctx, task); err != nil {
+		return err
+	}
+	if err := t.startLeft(ctx, task, to); err != nil {
 		return err
 	}
 	if model.LeavesLane(to) {

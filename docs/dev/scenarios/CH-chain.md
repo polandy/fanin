@@ -814,3 +814,50 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   and the fix. A valid one loads, and `project_info.serial_parallel` reports `optimistic`.
 - Source: owner decision 2026-12-24 (hotfix order). Test: `internal/config/serial_test.go`, `cmd/fanind/projectinfo_test.go`.
   Mark: CHANGES (new).
+
+**CH-95**
+- Given: task B with `after: ["A@started"]` and a queued A.
+- Then: B stays queued with the text `after A (waits for its start)` (kind `predecessor`, planned), and starts in
+  the step after A's `run_started` when a place is free. The start of A drops the wait and logs `task_released` on B. A
+  task named twice waits at the strongest level; a circle is still shown as one.
+- Source: owner task fanin-1705. Test: 
+  `internal/sched/after_started_test.go`, `internal/store/task_after_test.go`, `internal/model/after_level_test.go`. Mark: CHANGES (new).
+
+**CH-96**
+- Given: B waits `A@started` and A has not started: it is in the backlog or paused before its first run, or it is canceled.
+- Then: B waits while A is in the backlog or paused. A cancel of A without a replacement drops the wait as at the merged
+  level (OA-22). With a replacement the wait moves to it and keeps its level; a replacement that has started meets it.
+- Source: owner task fanin-1705. Test: 
+  `internal/owner/cancel_started_test.go`, `internal/store/task_after_test.go`, `internal/sched/after_started_test.go`. Mark: CHANGES (new).
+
+**CH-97**
+- Given: B waited `A@started`, A started, then failed or went back to `queued`.
+- Then: B is still free and has no stuck question about A. A new `A@started` wait on such an A is met at once.
+- Source: owner task fanin-1705. Test: 
+  `internal/store/task_after_test.go`, `internal/intake/after_started_test.go`, `internal/owner/cancel_started_test.go`. Mark: CHANGES (new).
+
+**CH-98**
+- Given: B waits `A@started` and C at the merged level.
+- Then: once A has started, B waits for C's merge only.
+- Source: owner task fanin-1705. Test: 
+  `internal/sched/after_started_test.go`, `internal/store/task_after_test.go`. Mark: CHANGES (new).
+
+**CH-99**
+- Given: an after entry `A@begun` or `A@started` on add or edit.
+- Then: `A@begun` is a 400 naming the entry and the levels `started`, `merged` and `verified`. `A@started` is stored in
+  `after_ids`; an edit to it is an edit of `after` and the edit history keeps the level before.
+- Source: owner task fanin-1705. Test: 
+  `internal/model/after_level_test.go`, `internal/api/task_routes_test.go`, `internal/intake/after_started_test.go`. Mark: CHANGES (new).
+
+**CH-100**
+- Given: a chain file line that ends in one or more `|after=<entry>` segments.
+- Then: the task waits for these entries at their levels, not for the line before. An empty or unknown entry is a usage
+  error naming the line.
+- Source: owner task fanin-1705. Test: 
+  `internal/intake/after_started_test.go`, `cmd/fanin/cmd_task_test.go`. Mark: CHANGES (new).
+
+**CH-101**
+- Given: a predecessor that cannot be read, or a stored after entry with an unknown level.
+- Then: the read is an error of the step and frees nothing; the wait stays.
+- Source: owner task fanin-1705. Test: 
+  `internal/store/task_after_test.go`, `internal/sched/after_started_test.go`. Mark: CHANGES (new).
