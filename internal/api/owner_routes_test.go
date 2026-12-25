@@ -325,7 +325,10 @@ func TestGoRoute(t *testing.T) {
 	t.Run("OA-6_go_on_a_ready_task_appends_owner_go", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetTaskState(ctx, "t1", model.TaskGating, "")
+			if err := tx.SetTaskState(ctx, "t1", model.TaskGating, ""); err != nil {
+				return err
+			}
+			return readyVerdict(ctx, tx, headSeen, "")
 		})
 		e.approveGo(t, "t1")
 		if evs := e.events(t, model.EventOwnerGo); len(evs) != 1 || evs[0].TaskID != "t1" {

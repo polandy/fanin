@@ -162,7 +162,10 @@ func TestOwnerMCP(t *testing.T) {
 			t.Fatalf("answer: exit %d %s", code, errOut)
 		}
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetTaskState(ctx, "a1", model.TaskGating, "")
+			if err := tx.SetTaskState(ctx, "a1", model.TaskGating, ""); err != nil {
+				return err
+			}
+			return readyAt(ctx, tx, "a1")
 		}); err != nil {
 			t.Fatal(err)
 		}

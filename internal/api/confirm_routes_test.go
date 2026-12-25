@@ -65,7 +65,10 @@ func newConfirmEnv(t *testing.T, token string) *confirmEnv {
 		if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
 			return err
 		}
-		return tx.SetTaskState(ctx, "t1", model.TaskGating, "")
+		if err := tx.SetTaskState(ctx, "t1", model.TaskGating, ""); err != nil {
+			return err
+		}
+		return readyVerdict(ctx, tx, headSeen, "")
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -91,6 +91,9 @@ func TestGuardLooseningNeedsGo(t *testing.T) {
 		if !v.Ready || v.State != model.VerdictGreen || !strings.Contains(v.Summary, guardedMakefile) {
 			t.Errorf("verdict = %+v, want ready, green and naming %s", v, guardedMakefile)
 		}
+		if v.Reason != model.ReasonGuardedPath {
+			t.Errorf("verdict reason = %q, want %q: the confirm session is asked for on it (OA-106)", v.Reason, model.ReasonGuardedPath)
+		}
 		if got := r.task("a1").State; got != model.TaskGating {
 			t.Errorf("a1 = %s, want gating: go releases only a gating task", got)
 		}

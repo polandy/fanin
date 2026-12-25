@@ -20,15 +20,8 @@ var errDiskGone = errors.New("disk gone")
 // apiAsk is the ask of a caller without an origin.
 var apiAsk = model.ConfirmAsk{Origin: model.ConfirmOriginAPI}
 
-// gating moves task t1 to gating, where a go releases it.
-func (e *env) gating(t *testing.T) {
-	t.Helper()
-	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskState(ctx, taskID, model.TaskGating, "")
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
+// gating moves task t1 to gating with a ready verdict, where a go releases it.
+func (e *env) gating(t *testing.T) { e.gatingAt(t, fullHeadA, "") }
 
 // requestGo asks for the confirmation of a go on t1.
 func (e *env) requestGo(t *testing.T) model.Confirmation {
@@ -97,7 +90,7 @@ func TestConfirmApprove(t *testing.T) {
 		e := newEnv(t)
 		e.gating(t)
 		c := e.requestGo(t)
-		if err := e.svc.Approve(ctx, c.ID); err != nil {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); err != nil {
 			t.Fatalf("Approve: %v", err)
 		}
 		if d := cmp.Diff([]string{goDetail}, e.events(t, model.EventOwnerGo)); d != "" {
@@ -116,7 +109,7 @@ func TestConfirmApprove(t *testing.T) {
 		if got := e.state(t); got != model.TaskRunning {
 			t.Fatalf("task state after the request = %s, want running", got)
 		}
-		if err := e.svc.Approve(ctx, c.ID); err != nil {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); err != nil {
 			t.Fatalf("Approve: %v", err)
 		}
 		if got := e.state(t); got != model.TaskCanceled {
@@ -130,10 +123,10 @@ func TestConfirmApprove(t *testing.T) {
 		e := newEnv(t)
 		e.gating(t)
 		c := e.requestGo(t)
-		if err := e.svc.Approve(ctx, c.ID); err != nil {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); err != nil {
 			t.Fatalf("first Approve: %v", err)
 		}
-		if err := e.svc.Approve(ctx, c.ID); !errors.Is(err, ErrConfirmClosed) {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); !errors.Is(err, ErrConfirmClosed) {
 			t.Errorf("second Approve = %v, want ErrConfirmClosed", err)
 		}
 		if got := e.events(t, model.EventOwnerGo); len(got) != 1 {
@@ -145,7 +138,7 @@ func TestConfirmApprove(t *testing.T) {
 		e.gating(t)
 		c := e.requestGo(t)
 		e.clk.Advance(model.ConfirmationTTL)
-		if err := e.svc.Approve(ctx, c.ID); !errors.Is(err, ErrConfirmExpired) {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); !errors.Is(err, ErrConfirmExpired) {
 			t.Fatalf("Approve after the expiry = %v, want ErrConfirmExpired", err)
 		}
 		if got := e.events(t, model.EventOwnerGo); len(got) != 0 {
@@ -154,7 +147,7 @@ func TestConfirmApprove(t *testing.T) {
 		if got, _ := e.svc.Confirmations(ctx, model.ConfirmExpired); len(got) != 1 {
 			t.Errorf("expired = %+v, want the row", got)
 		}
-		if err := e.svc.Approve(ctx, c.ID); !errors.Is(err, ErrConfirmClosed) {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); !errors.Is(err, ErrConfirmClosed) {
 			t.Errorf("Approve of the closed row = %v, want ErrConfirmClosed", err)
 		}
 	})
@@ -167,7 +160,7 @@ func TestConfirmApprove(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.Approve(ctx, c.ID); !errors.Is(err, ErrNotReady) {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); !errors.Is(err, ErrNotReady) {
 			t.Fatalf("Approve of a stale go = %v, want ErrNotReady", err)
 		}
 		if got := e.events(t, model.EventOwnerGo); len(got) != 0 {
@@ -176,7 +169,7 @@ func TestConfirmApprove(t *testing.T) {
 		if got, _ := e.svc.Confirmations(ctx, model.ConfirmDenied); len(got) != 1 {
 			t.Errorf("closed rows = %+v, want the stale one closed", got)
 		}
-		if err := e.svc.Approve(ctx, c.ID); !errors.Is(err, ErrConfirmClosed) {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); !errors.Is(err, ErrConfirmClosed) {
 			t.Errorf("Approve again = %v, want ErrConfirmClosed", err)
 		}
 	})
@@ -189,7 +182,7 @@ func TestConfirmApprove(t *testing.T) {
 		if err := e.svc.Cancel(ctx, taskID, "", "by hand"); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.Approve(ctx, c.ID); !errors.Is(err, ErrNotCancellable) {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); !errors.Is(err, ErrNotCancellable) {
 			t.Errorf("Approve = %v, want ErrNotCancellable", err)
 		}
 		if got := e.events(t, model.EventTaskCancelled); len(got) != 1 {
@@ -198,7 +191,7 @@ func TestConfirmApprove(t *testing.T) {
 	})
 	t.Run("an_unknown_id_is_not_found", func(t *testing.T) {
 		e := newEnv(t)
-		if err := e.svc.Approve(ctx, "cf-9"); !errors.Is(err, store.ErrNotFound) {
+		if err := e.svc.Approve(ctx, "cf-9", model.ConfirmByToken); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("Approve = %v, want ErrNotFound", err)
 		}
 		if err := e.svc.Deny(ctx, "cf-9"); !errors.Is(err, store.ErrNotFound) {
@@ -220,7 +213,7 @@ func TestConfirmDeny(t *testing.T) {
 		if got := e.events(t, model.EventOwnerGo); len(got) != 0 {
 			t.Errorf("owner_go events %v, want none", got)
 		}
-		if err := e.svc.Approve(ctx, c.ID); !errors.Is(err, ErrConfirmClosed) {
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); !errors.Is(err, ErrConfirmClosed) {
 			t.Errorf("Approve after the deny = %v, want ErrConfirmClosed", err)
 		}
 		if err := e.svc.Deny(ctx, c.ID); !errors.Is(err, ErrConfirmClosed) {
@@ -287,7 +280,10 @@ func TestConfirmAsk(t *testing.T) {
 			if err := tx.SetTaskState(ctx, taskID, model.TaskRunning, ""); err != nil {
 				return err
 			}
-			return tx.SetTaskState(ctx, taskID, model.TaskGating, "")
+			if err := tx.SetTaskState(ctx, taskID, model.TaskGating, ""); err != nil {
+				return err
+			}
+			return verdictAt(ctx, tx, fullHeadA, "")
 		}); err != nil {
 			t.Fatal(err)
 		}
