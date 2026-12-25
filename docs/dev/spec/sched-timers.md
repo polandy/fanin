@@ -82,6 +82,20 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
   paused once it has used `max_runs_per_task` runs. A dialog, a held lock, own background work or an unknown
   status still spares it; a run without a sign of work for `worker_timeout` still times out.
+- **Wall credit (WD-39, GH-65)**: `wallCredit` (`internal/sched/wall_credit.go`) is the time a run's
+  `worker_max_wall` leaves out. It covers the time the model quota held the run (`quotaWall`, in memory) and the time
+  fanind refused new verify runs and pushes with 503 `draining`. Only the overlap with the run's own life counts, and
+  time that both cover counts once. No other budget moves: `worker_timeout`, tokens, fix rounds and
+  `max_runs_per_task` stay, and the `wall time spent` reason still names the whole running time.
+  - The drain time comes from the event log, so it survives the restart. It starts at `verify_hold_started` (the
+    verify hold) or at the `drain_started` of the full drain, whichever comes first, and ends at the next
+    `drain_ended` of the process (`verify hold ended`, `process drain ended`, `process drain ended past drain_timeout`).
+  - A cancel ends the credit at the cancel. A drain that a restart or a crash ended gets its `drain_ended` on the new
+    process's first loop step, before any timer fires, so nothing after that start is credited.
+  - A deploy drain credits nothing: it refuses no verify run and no push.
+  - The limit moves while a drain is on, so the timer then looks again after `SlotRepoll` (30 s) at the earliest. A
+    run whose limit falls within 30 s after such a look can end up to 30 s late.
+  - An unreadable event log is an error of the timer, never a spent wall.
 - **When a result arrives**: on `result_reported` the run moves to reported and both timers are disarmed. The
   slot stays held until the task leaves running.
 - **`state_budget` (WD-28)**: one timer per open task bounds how long it sits in one phase of its state without
@@ -188,7 +202,8 @@ longer. A process drain has no stored deadline; `drain_timeout` from its start i
 
 After a hold the budget starts anew. A verify or slot hold moves the start to the last look that found it. A process
 drain that ended inside its deadline, by `fanin drain --cancel` or a restart, appends `drain_ended` (`process drain
-ended`; past the deadline `process drain ended past drain_timeout`, which moves nothing). `reported`, `gate_read`,
+ended`; past the deadline `process drain ended past drain_timeout`, which moves nothing). The end of a verify hold
+that was canceled or cut by a restart (`verify hold ended`, WD-39) moves nothing either. `reported`, `gate_read`,
 `review_start` and a red `ci_pending` count from that event. `queued_blocked` does not: what blocks it is not the
 drain, and restarting a 24 h budget on every deploy would hide it.
 

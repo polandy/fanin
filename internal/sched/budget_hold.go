@@ -8,15 +8,20 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
 
-// The details of the drain_ended event of a process drain.
+// The details of the drain_ended event of a process drain, and of a verify hold that did not become one.
 const (
 	processDrainOver    = "process drain ended"
 	processDrainExpired = "process drain ended past drain_timeout"
+	verifyHoldOver      = "verify hold ended"
 )
+
+// verifyHoldDetail is the detail of the verify_hold_started event.
+const verifyHoldDetail = "fanind holds new verify runs and pushes until those in flight end"
 
 // defaultVerifyLimit bounds a verify hold of a project without push_verify_timeout.
 const defaultVerifyLimit = 45 * time.Minute
@@ -27,6 +32,8 @@ type drainClock struct {
 	loaded bool
 	// since is when the drain that is on was first seen; floor when the newest one ended inside drain_timeout.
 	since, floor time.Time
+	// hold is set while the start of a verify hold is recorded and its end is not (SCENARIOS WD-39).
+	hold bool
 }
 
 func (s *Scheduler) drainLimit() time.Duration {
@@ -53,7 +60,8 @@ func (s *Scheduler) deployDrain() bool {
 // startsHeld reports whether a drain refuses every worker start now.
 func (s *Scheduler) startsHeld() bool { return s.processDrain() || s.deployDrain() }
 
-// syncDrain records the end of a process drain, canceled or ended by a restart, so budgets count anew from it.
+// syncDrain records the end of a process drain, canceled or ended by a restart, so budgets count anew from it, and
+// both ends of a verify hold.
 func (s *Scheduler) syncDrain(ctx context.Context) error {
 	if !s.drains.loaded {
 		if err := s.loadDrain(ctx); err != nil {
@@ -63,7 +71,11 @@ func (s *Scheduler) syncDrain(ctx context.Context) error {
 	}
 	if s.d.Drain.On() {
 		s.processDrain()
+		s.drains.hold = false // drain_started goes on from it
 		return nil
+	}
+	if err := s.syncHold(ctx); err != nil {
+		return err
 	}
 	if s.drains.since.IsZero() {
 		return nil
@@ -71,7 +83,29 @@ func (s *Scheduler) syncDrain(ctx context.Context) error {
 	return s.endProcessDrain(ctx)
 }
 
-// loadDrain reads the newest process drain: one without an end was ended by the restart.
+// syncHold records the start of a verify hold, and its end by a cancel or a restart, which moves no state budget.
+func (s *Scheduler) syncHold(ctx context.Context) error {
+	stage, _ := s.d.Drain.Status()
+	on := stage == drain.StageVerifyHold
+	if on == s.drains.hold {
+		return nil
+	}
+	ev := model.Event{Type: model.EventDrainEnded, Detail: verifyHoldOver}
+	if on {
+		ev = model.Event{Type: model.EventVerifyHoldStarted, Detail: verifyHoldDetail}
+	}
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, ev)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("sched: record %s of the verify hold: %w", ev.Type, err)
+	}
+	s.drains.hold = on
+	return nil
+}
+
+// loadDrain reads the newest process drain and verify hold: one without an end was ended by the restart.
 func (s *Scheduler) loadDrain(ctx context.Context) error {
 	newest := func(typ model.EventType, details ...string) (model.Event, error) {
 		evs, err := s.d.Store.TaskEventsOfType(ctx, "", typ)
@@ -93,6 +127,15 @@ func (s *Scheduler) loadDrain(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	held, err := newest(model.EventVerifyHoldStarted, verifyHoldDetail)
+	if err != nil {
+		return err
+	}
+	released, err := newest(model.EventDrainEnded, verifyHoldOver)
+	if err != nil {
+		return err
+	}
+	s.drains.hold = held.Seq > max(started.Seq, ended.Seq, released.Seq)
 	if ended.Detail == processDrainOver {
 		s.drains.floor = ended.At
 	}

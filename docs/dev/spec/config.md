@@ -224,7 +224,7 @@ Settings, in a project file or under `defaults`:
 | `loop` | `bash` \| `fanin` | `bash` | who drives the workers: the bash orchestrator or `fanind` ([sched](sched.md)) |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall (AW-4) |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run (WD-1) |
-| `worker_max_wall` | duration | `90m` | a working run this long past its start hands over to a fresh run (WD-5) |
+| `worker_max_wall` | duration | `90m` | a working run this long past its start, less its [wall credit](sched-timers.md) (WD-39), hands over to a fresh run (WD-5) |
 | `unknown_status_limit` | duration | `30m` | a worker status unknown this long opens an owner question (WD-11) |
 | `max_active_prs` | int ≥ 1 | `1` | most active PRs of the project; a further ordinary task waits (CH-8). Gating PRs count here but take no slot; `config validate` warns when it is not greater than `max_parallel` (CH-12) |
 | `fix_lint_lines` | int ≥ 1 | `60` | most lint findings a fix nudge carries (GH-71) |

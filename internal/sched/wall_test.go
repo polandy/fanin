@@ -439,3 +439,114 @@ func TestWallDrainCredit(t *testing.T) {
 		})
 	}
 }
+
+// holdEvents counts the recorded starts and ends of a verify hold.
+func (h *harness) holdEvents() (started, ended int) {
+	h.t.Helper()
+	for _, ev := range h.daemonEvents(model.EventDrainEnded) {
+		if ev.Detail == verifyHoldOver {
+			ended++
+		}
+	}
+	return len(h.daemonEvents(model.EventVerifyHoldStarted)), ended
+}
+
+// see SCENARIOS WD-39
+func TestVerifyHoldEvents(t *testing.T) {
+	recorded := func(h *harness, started, ended int) func() bool {
+		return func() bool {
+			s, e := h.holdEvents()
+			return s == started && e == ended
+		}
+	}
+
+	t.Run("WD-39_a_hold_and_its_cancel_wake_the_loop_and_are_recorded_once", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.drainSw = drain.New()
+		h.start()
+		h.quiet()
+		h.hold()
+		h.until(recorded(h, 1, 0))
+		if _, err := h.drainSw.Cancel(); err != nil {
+			t.Fatal(err)
+		}
+		h.until(recorded(h, 1, 1))
+		h.quiet()
+		if s, e := h.holdEvents(); s != 1 || e != 1 {
+			t.Errorf("hold events = %d started, %d ended; want 1 each", s, e)
+		}
+	})
+
+	t.Run("WD-39_a_drain_just_before_the_limit_looks_again_after_SlotRepoll", func(t *testing.T) {
+		r := &wallRig{harness: newHarness(t, wallConfig())}
+		r.drainSw = drain.New()
+		r.start()
+		r.work()
+		r.to(wallMax - time.Second)
+		r.beginHold()
+		r.to(wallMax)
+		if due, want := r.timers("a1")[TimerTimeout], epoch.Add(wallMax+SlotRepoll); !due.Equal(want) {
+			t.Errorf("timeout due %v, want %v", due, want)
+		}
+	})
+
+	t.Run("WD-39_a_canceled_hold_moves_no_state_budget", func(t *testing.T) {
+		r := newHoldRig(t)
+		end, err := r.sw.BeginVerify(heldRun)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer end()
+		r.reported()
+		r.sw.Start()
+		r.syncDrains()
+		r.silentAt(time.Minute)
+		r.cancelDrain()
+		r.asksAt(2 * time.Minute)
+	})
+
+	t.Run("WD-39_a_drain_canceled_before_a_step_saw_it_ends", func(t *testing.T) {
+		r := newHoldRig(t)
+		r.sw.Start()
+		r.s.startDrain(t.Context())
+		r.cancelDrain()
+		r.h.clk.Advance(time.Hour)
+		got, err := r.s.wallCredit(t.Context(), model.Run{StartedAt: epoch})
+		if err != nil || got != 0 {
+			t.Errorf("wallCredit = %v, %v; want 0, the drain ended at once", got, err)
+		}
+	})
+
+	t.Run("WD-39_an_unwritable_hold_start_is_tried_again", func(t *testing.T) {
+		r := newHoldRig(t)
+		if _, err := r.sw.BeginVerify(heldRun); err != nil {
+			t.Fatal(err)
+		}
+		r.sw.Start()
+		r.h.fault("events", "INSERT")
+		if err := r.s.syncDrain(t.Context()); err == nil {
+			t.Fatal("syncDrain = nil, want the failed write")
+		}
+		r.h.clearFault("events", "INSERT")
+		r.syncDrains()
+		if s, _ := r.h.holdEvents(); s != 1 {
+			t.Errorf("verify_hold_started = %d, want 1", s)
+		}
+	})
+
+	t.Run("WD-39_an_unreadable_event_log_is_an_error_not_a_spent_wall", func(t *testing.T) {
+		r := newHoldRig(t)
+		r.runTo(model.RunWorking)
+		r.h.clk.Advance(2 * wallMax)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		task, run := r.h.task(budgetTask), r.h.runs(budgetTask)[0]
+		err := r.s.fireTimeout(ctx, r.h.cfg.Projects[0], store.Timer{Kind: TimerTimeout}, task, run, r.h.clk.Now())
+		if err == nil || !strings.Contains(err.Error(), "events for the wall time") {
+			t.Errorf("fireTimeout = %v, want the read error of the drain events", err)
+		}
+		if got := r.h.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("run = %s, want it still working", got)
+		}
+	})
+}

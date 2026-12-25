@@ -98,7 +98,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `attrs.go` | Reason and cause attributes of nudges and red gate verdicts | `attrs_test.go` |
-| `budget_hold.go` | Says when a state budget stands still: a drain, a verify, a slot wait | `state_budget_hold_test.go` |
+| `budget_hold.go` | Says when a state budget stands still (a drain, a verify, a slot wait) and records the verify hold | `state_budget_hold_test.go` |
 | `deploy_drain.go` | Reads the deploy drain and ends it at its deadline | `deploy_drain_test.go` |
 | `deps.go` | The scheduler's collaborators and the package errors | - |
 | `deps_check.go` | Checks required dependencies and fills optional ones with no-ops | `deps_check_test.go` |
@@ -124,6 +124,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `timings.go` | Observes loop step, CI wait and merge durations | `timings_test.go` |
 | `view.go` | One read of a project's tasks and runs shared by a step | `admission_test.go` |
 | `wake.go` | Wakes the loop at the next timer, reconcile pass or retry | `wake_test.go` |
+| `wall_credit.go` | The quota and drain time a run's `worker_max_wall` leaves out | `wall_test.go` |
 
 ## Watching a run
 

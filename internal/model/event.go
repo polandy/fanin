@@ -174,7 +174,8 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
-	// EventDrainEnded records that a deploy drain ended: its detail says whether it expired (SCENARIOS DP-17).
+	// EventDrainEnded records that a drain or a verify hold ended; its detail says which and whether it expired
+	// (SCENARIOS DP-17, WD-34, WD-39).
 	EventDrainEnded EventType = "drain_ended"
 	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
 	// and its detail names the revision (SCENARIOS PL-6).
@@ -273,7 +274,8 @@ var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, Outag
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
-		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad
+		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad ||
+		t == EventVerifyHoldStarted
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
