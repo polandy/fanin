@@ -122,6 +122,7 @@
     "go_carried",
     "go_ended",
     "green_discarded",
+    "autonomy_set",
     "owner_note",
     "verify_hold_started",
     "host_idle"
@@ -249,6 +250,7 @@
     "go_carried",
     "go_ended",
     "green_discarded",
+    "autonomy_set",
     "owner_note",
     "verify_hold_started",
     "host_idle"

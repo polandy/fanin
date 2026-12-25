@@ -3640,6 +3640,111 @@ paths:
           $ref: '#/components/responses/Error413'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/settings:
+    get:
+      summary: Read the autonomy policy and limits, globally and per project
+      operationId: get_settings
+      x-fanin-auth: read
+      security:
+        - ownerToken: []
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/settings/autonomy:
+    put:
+      summary: Set the global autonomy policy and limits
+      operationId: put_settings_autonomy
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutonomyRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/autonomy:
+    put:
+      summary: Set the autonomy policy and limits of one project
+      operationId: put_projects_p_autonomy
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutonomyRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+    delete:
+      summary: Let a project follow the global autonomy again
+      operationId: delete_projects_p_autonomy
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
 components:
   securitySchemes:
     ownerToken:
@@ -3720,6 +3825,78 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorBody'
   schemas:
+    AutonomyLimits:
+      type: object
+      description: >-
+        AutonomyLimits are the limits that hold for a scope; each is at least 1.
+      required: [answers_per_task, resumes_per_task, new_tasks_per_run, merges_per_run]
+      properties:
+        answers_per_task:
+          type: integer
+        resumes_per_task:
+          type: integer
+        new_tasks_per_run:
+          type: integer
+        merges_per_run:
+          type: integer
+    Autonomy:
+      type: object
+      description: >-
+        Autonomy is the policy, autopilot or ask, and the limits of a scope.
+      required: [policy, limits]
+      properties:
+        policy:
+          type: string
+        limits:
+          $ref: '#/components/schemas/AutonomyLimits'
+    ProjectAutonomy:
+      type: object
+      description: >-
+        ProjectAutonomy is a project's value; Own says the project has a setting of its own.
+      required: [project, own, policy, limits]
+      properties:
+        project:
+          type: string
+        own:
+          type: boolean
+        policy:
+          type: string
+        limits:
+          $ref: '#/components/schemas/AutonomyLimits'
+    Settings:
+      type: object
+      description: >-
+        Settings is the answer of GET /api/v1/settings: the global value and the value of every project.
+      required: [global, projects]
+      properties:
+        global:
+          $ref: '#/components/schemas/Autonomy'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectAutonomy'
+    AutonomyLimitsChange:
+      type: object
+      description: >-
+        AutonomyLimitsChange names the limits to change; an absent one stays as it is.
+      properties:
+        answers_per_task:
+          type: integer
+        resumes_per_task:
+          type: integer
+        new_tasks_per_run:
+          type: integer
+        merges_per_run:
+          type: integer
+    AutonomyRequest:
+      type: object
+      description: >-
+        AutonomyRequest is the body of PUT .../autonomy: only the keys it names change.
+      properties:
+        policy:
+          type: string
+        limits:
+          $ref: '#/components/schemas/AutonomyLimitsChange'
     Ack:
       type: object
       description: >-
