@@ -55,6 +55,7 @@ func (h *harness) stallQuestions() []model.OwnerQuestion {
 
 // see SCENARIOS WD-13
 func TestStalledLoop(t *testing.T) {
+	parallel(t)
 	t.Run("WD-13_ready_task_no_worker_and_no_event_for_the_limit_asks_once_with_the_cause", func(t *testing.T) {
 		h := stalledRig(t)
 		h.clk.Advance(stallLimit)
@@ -179,6 +180,7 @@ func TestStalledLoop(t *testing.T) {
 }
 
 func TestStalledLoopUnreadableStore(t *testing.T) {
+	parallel(t)
 	for _, table := range []string{"tasks", "owner_questions", "events"} {
 		t.Run("WD-13_an_unreadable_"+table+"_table_fails_the_watch", func(t *testing.T) {
 			h := stalledRig(t)
@@ -226,6 +228,7 @@ func (n *noteFault) CloseNote(ctx context.Context, task model.TaskID) error {
 }
 
 func TestStalledLoopOwnerFails(t *testing.T) {
+	parallel(t)
 	rig := func(t *testing.T) (*harness, *noteFault) {
 		cfg := testConfig()
 		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
@@ -292,6 +295,7 @@ func (h *harness) askHolder(id model.TaskID) string {
 
 // see SCENARIOS WD-13
 func TestStalledLoopHolderAsked(t *testing.T) {
+	parallel(t)
 	t.Run("WD-13_a_holder_with_an_open_owner_question_asks_no_stall_question", func(t *testing.T) {
 		h := stalledRig(t)
 		qid := h.askHolder("a1")

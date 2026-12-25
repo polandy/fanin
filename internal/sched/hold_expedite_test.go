@@ -12,6 +12,7 @@ import (
 )
 
 func TestExpeditedLanePassesCIHold(t *testing.T) {
+	parallel(t)
 	t.Run("MG-8_an_expedited_fix_lane_task_starts_under_a_ci_hold_and_its_merge_is_admitted", func(t *testing.T) {
 		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 		r := newMergeRig(t, mergeConfig())
@@ -49,6 +50,7 @@ func TestExpeditedLanePassesCIHold(t *testing.T) {
 
 // see SCENARIOS OA-103
 func TestReplacementOfAnExpeditedTaskPassesCIHold(t *testing.T) {
+	parallel(t)
 	heldRig := func(t *testing.T) *mergeRig {
 		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 		r := newMergeRig(t, mergeConfig())

@@ -50,6 +50,7 @@ func (r *mergeRig) awaitSlotWait(id model.TaskID) {
 
 // see SCENARIOS CH-9
 func TestGatingFreesSlot(t *testing.T) {
+	parallel(t)
 	t.Run("CH-9_a_gating_task_frees_the_slot_for_the_next_queued_task", func(t *testing.T) {
 		h := gatingConfig(2)(t)
 		h.seedGating("a1")
@@ -86,6 +87,7 @@ func TestGatingFreesSlot(t *testing.T) {
 
 // see SCENARIOS CH-11
 func TestGatingCountsSurviveRestart(t *testing.T) {
+	parallel(t)
 	t.Run("CH-11_restart_keeps_the_slot_count", func(t *testing.T) {
 		h := gatingConfig(3)(t)
 		h.seedGating("a1")
@@ -118,6 +120,7 @@ func TestGatingCountsSurviveRestart(t *testing.T) {
 
 // see SCENARIOS CH-10
 func TestGateReturnNeedsSlot(t *testing.T) {
+	parallel(t)
 	t.Run("CH-10_a_red_return_waits_for_a_slot_and_goes_before_queued_new_work", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4
@@ -227,6 +230,7 @@ func TestGateReturnNeedsSlot(t *testing.T) {
 
 // see SCENARIOS CH-10
 func TestSlotWaitFailClosed(t *testing.T) {
+	parallel(t)
 	t.Run("CH-10_an_unreadable_store_is_an_error_never_a_free_slot", func(t *testing.T) {
 		h := gatingConfig(2)(t)
 		h.seedGating("a1")
@@ -267,6 +271,7 @@ func TestSlotWaitFailClosed(t *testing.T) {
 
 // see SCENARIOS SF-29
 func TestSlotWaitStartedOnce(t *testing.T) {
+	parallel(t)
 	t.Run("SF-29_a_waiting_return_appends_slot_wait_started_once_across_re-polls", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4

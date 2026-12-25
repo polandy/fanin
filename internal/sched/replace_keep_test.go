@@ -55,6 +55,7 @@ func (r *mergeRig) preparedFor(branch string) []worktree.Tree {
 
 // see SCENARIOS SC-26
 func TestScopeReplacementKeepsTheLane(t *testing.T) {
+	parallel(t)
 	t.Run("SC-26_a_fix_lane_task_replaced_for_its_scope_keeps_the_lane_and_its_place_and_gains_no_wait", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -76,6 +77,7 @@ func TestScopeReplacementKeepsTheLane(t *testing.T) {
 
 // see SCENARIOS SC-27
 func TestScopeReplacementNarrows(t *testing.T) {
+	parallel(t)
 	t.Run("SC-27_the_replacement_takes_only_the_requested_files_the_run_changed", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.bw.mu.Lock()
@@ -132,6 +134,7 @@ func TestScopeReplacementNarrows(t *testing.T) {
 
 // see SCENARIOS SP-36
 func TestReplacementContinuesTheSalvagedWork(t *testing.T) {
+	parallel(t)
 	t.Run("SP-36_the_replaced_run's_work_is_pushed_to_a_wip_branch_before_the_replacement_starts_on_it", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		begin, release := r.bw.holdSalvage()
@@ -192,6 +195,7 @@ func TestReplacementContinuesTheSalvagedWork(t *testing.T) {
 
 // see SCENARIOS SP-37
 func TestReplacementWaitsForTheBranch(t *testing.T) {
+	parallel(t)
 	t.Run("SP-37_an_owner_replacement_on_a_running_task's_branch_waits_then_continues_its_work", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, func(a *model.Task) { a.Branch = branchB })
 		r.bw.mu.Lock()
@@ -221,6 +225,7 @@ func TestReplacementWaitsForTheBranch(t *testing.T) {
 
 // see SCENARIOS SP-36
 func TestReplacementWaitsForAnUnreadCancel(t *testing.T) {
+	parallel(t)
 	t.Run("SP-36_a_dispatch_before_the_cancel_is_read_does_not_start_the_replacement", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, func(a *model.Task) { a.Branch = branchB })
 		repl := ownerTask(replR1)
@@ -251,6 +256,7 @@ func TestReplacementWaitsForAnUnreadCancel(t *testing.T) {
 
 // see SCENARIOS SP-36
 func TestReplacementWaitsForACancelBetweenTheReads(t *testing.T) {
+	parallel(t)
 	t.Run("SP-36_a_cancel_committed_while_the_holders_are_read_still_holds_the_replacement", func(t *testing.T) {
 		var armed atomic.Bool
 		var cancel func()
@@ -376,6 +382,7 @@ func (r *mergeRig) startsOn(branch string, olds ...model.TaskID) {
 
 // see SCENARIOS SP-42
 func TestReplacementWaitsAcrossARestart(t *testing.T) {
+	parallel(t)
 	stops := []struct {
 		name string
 		stop func(r *mergeRig)
@@ -441,6 +448,7 @@ func TestReplacementWaitsAcrossARestart(t *testing.T) {
 
 // see SCENARIOS SP-42
 func TestPickedReplacementWaits(t *testing.T) {
+	parallel(t)
 	t.Run("SP-42_a_cancel_during_the_pick_holds_the_picked_replacement", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		begin, release := r.bw.holdSalvage()
@@ -466,6 +474,7 @@ func TestPickedReplacementWaits(t *testing.T) {
 
 // see SCENARIOS SP-42
 func TestReplacementOfTwoTasksWaitsForBoth(t *testing.T) {
+	parallel(t)
 	t.Run("SP-42_the_first_finished_salvage_does_not_free_the_replacement_of_two_tasks", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		a2 := ownerTask("a2")
@@ -494,6 +503,7 @@ func TestReplacementOfTwoTasksWaitsForBoth(t *testing.T) {
 
 // see SCENARIOS SP-42
 func TestSupersedeAfterACancelWaits(t *testing.T) {
+	parallel(t)
 	cases := []struct {
 		name, branch string
 		pushes       []string
@@ -542,6 +552,7 @@ func TestSupersedeAfterACancelWaits(t *testing.T) {
 
 // see SCENARIOS SP-42
 func TestFailedSalvageFreesTheReplacement(t *testing.T) {
+	parallel(t)
 	t.Run("SP-42_a_cancel_event_quarantined_over_unreadable_run_files_frees_the_replacement", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		var fail atomic.Bool
@@ -657,6 +668,7 @@ func TestFailedSalvageFreesTheReplacement(t *testing.T) {
 
 // see SCENARIOS SP-42
 func TestReplacementDispatchInTheCancelStep(t *testing.T) {
+	parallel(t)
 	// dispatched replaces old by r1, dispatches in the same loop turn and returns r1's runs.
 	dispatched := func(r *mergeRig, old model.TaskID) (runs []model.Run) {
 		r.replaceNow(ownerTask(replR1), func(ctx context.Context) error {
@@ -688,6 +700,7 @@ func TestReplacementDispatchInTheCancelStep(t *testing.T) {
 
 // see SCENARIOS SP-42
 func TestOwedSalvageAndTheReaper(t *testing.T) {
+	parallel(t)
 	// cutOff cancels a1 without a replacement, stops the scheduler during the salvage and returns the push's release.
 	cutOff := func(t *testing.T) (*mergeRig, model.Run, func()) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
@@ -739,6 +752,7 @@ func TestOwedSalvageAndTheReaper(t *testing.T) {
 
 // see SCENARIOS SP-42
 func TestUnreadableSalvageIsNoVerdict(t *testing.T) {
+	parallel(t)
 	errRead := errors.New("injected read fault")
 	// faulted replaces a1 by r1 on branch and runs fn on the loop, before the cancel is read, while reads of query fail.
 	faulted := func(t *testing.T, branch, query string, fn func(context.Context, *mergeRig) error) (*mergeRig, error) {

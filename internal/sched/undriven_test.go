@@ -78,6 +78,7 @@ func (r *mergeRig) lateKept(run model.Run) {
 
 // see SCENARIOS WD-30, WD-31
 func TestUndriven(t *testing.T) {
+	parallel(t)
 	t.Run("WD-30_the_fanin-567_shape_is_flagged_once_after_two_passes_and_counted", func(t *testing.T) {
 		r, _ := widenRig(t, guardConfig(), nil)
 		r.withOwner()

@@ -409,8 +409,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `migrations/(\d{4})_`), and a running task that calls `fanin_reserve`.
 - Then: fanind fetches `origin/<base>`, lists it, and records for the task the lowest number of the series above
   the base's highest that no task holds: max(base, reserved) + 1, or a number a canceled task gave back. The answer
-  is zero-padded to the widest number of the series on the base (4 when it has none). A second call reserves a
-  further number. `reserve_numbers` is live and off by default.
+  is zero-padded to the widest number of the series on the base (4 when it has none). A second call answers the
+  held number (CH-102). `reserve_numbers` is live and off by default.
 - Source: owner task fanin-896. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
   `internal/config/reserve_numbers_test.go`, `cmd/fanind/clash_test.go`. Mark: CHANGES (new).
 
@@ -861,3 +861,30 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: the read is an error of the step and frees nothing; the wait stays.
 - Source: owner task fanin-1705. Test: 
   `internal/store/task_after_test.go`, `internal/sched/after_started_test.go`. Mark: CHANGES (new).
+
+**CH-102**
+- Given: a running task that holds a number of a series above the base's highest.
+- Then: `fanin_reserve` without `further`, in the same run or a later one, answers the lowest such number with
+  `held: true` and `numbers`, all the task holds in the series, ascending. It records nothing. The store decides it
+  in the reserving transaction, so two calls at the same moment get the same number.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
+  `pkg/faninmcp/reserve_test.go`. Mark: CHANGES (new).
+
+**CH-103**
+- Given: a task holding a number, and a second new file of the series.
+- Then: `fanin_reserve` with `further: true` records one more number as CH-48 does and lists both in `numbers`. A
+  later call without it answers the lowest held one.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
+  `internal/api/reserve_routes_test.go`, `pkg/faninmcp/reserve_test.go`. Mark: CHANGES (new).
+
+**CH-104**
+- Given: a task whose held number is meanwhile on the base (at or below its highest).
+- Then: that number is not answered again; the task gets another held one above the base, else the next free one.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
+  Mark: CHANGES (new).
+
+**CH-105**
+- Given: two tasks of one project, one of them holding a number.
+- Then: the other is never answered that number; it gets its own.
+- Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
+  Mark: CHANGES (new).

@@ -443,9 +443,11 @@ func TestLD18AnOfferIsATaskTheFillCanStart(t *testing.T) {
 	h.addTask(ownerTask("a1"))
 	h.addTask(inProject(ownerTask("p1"), holdTopProject))
 	h.until(func() bool { return len(h.waitsOf("p1", model.WaitHostFull)) > 0 })
-	j.set(func(l *hostload.Load) { l.MaxWorkers = 2 })
-	h.clk.Advance(time.Minute)
-	j.read(0, 500)
+	h.onLoop(func(context.Context) { // between two passes, so one pass never judges a1 and p1 by different limits
+		j.set(func(l *hostload.Load) { l.MaxWorkers = 2 })
+		h.clk.Advance(time.Minute)
+		j.read(0, 500)
+	})
 	h.until(func() bool { return len(j.booked()) == 2 })
 	h.quiet()
 	if diff := gocmp.Diff([]model.RunID{RunID("f1", 1), RunID("p1", 1)}, j.booked()); diff != "" {
