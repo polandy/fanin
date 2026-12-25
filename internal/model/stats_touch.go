@@ -60,6 +60,30 @@ var touchEvents = map[EventType]TouchKind{
 // steerEvents are the events that steer the queue and are no touch.
 var steerEvents = []EventType{EventTaskPrioritized, EventTaskMoved, EventTaskExpedited}
 
+// queueInterventions are the owner_intervened kinds that are queue work while the task has no run.
+var queueInterventions = []string{InterventionTaskScopeAdd, InterventionHoldAdd, InterventionHoldLift, InterventionHoldFix}
+
+// steers reports whether ev is queue work and no touch; started is whether the task's first run started before it.
+func steers(ev Event, started bool) bool {
+	if slices.Contains(steerEvents, ev.Type) {
+		return true
+	}
+	kind := ev.Attrs[AttrKind]
+	if ev.Type == EventOwnerIntervened && kind == InterventionTaskExpedite {
+		return true
+	}
+	if started {
+		return false
+	}
+	switch ev.Type {
+	case EventTaskEdited, EventScopeWidened:
+		return true
+	case EventOwnerIntervened:
+		return slices.Contains(queueInterventions, kind)
+	}
+	return false
+}
+
 // touchOf reports the kind of touch ev is, whoever acted; false when it is none. An answer is one only when fanin
 // did not close it.
 func touchOf(ev Event) (TouchKind, bool) {
@@ -82,7 +106,7 @@ func (t *touches) note(f *TaskFacts, ev Event) {
 	if !acted {
 		return
 	}
-	if slices.Contains(steerEvents, ev.Type) {
+	if steers(ev, f.Runs > 0) {
 		if ev.Attrs[AttrInheritedFrom] == "" {
 			f.OwnerSteers++
 		}

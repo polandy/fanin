@@ -1512,7 +1512,9 @@ that is not the recommended option) is logged as an `owner_intervened` event wit
 workaround was needed. Answers and steps by fanin itself are not counted.
 `touch_free_ratio` is the share of merged tasks nobody but fanin touched: a touch is an answer, go, resume, retry,
 release, mark-done, scope widening, edit or workaround by anyone who is not fanin (owner key, confirmed action, queue
-key or signed-in person); events within 15 s are one touch, steering is not a touch.
+key or signed-in person); events within 15 s are one touch. Steering is not a touch: priority, move and expedite at
+any time, and, before the task's first run, a task edit, a scope widening or a hold added, lifted or changed. The
+measure has a default target of at least 40 % (`stats.targets.touch_free_ratio`).
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
 To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
 and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's

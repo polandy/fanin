@@ -56,6 +56,7 @@ stats:                              # optional; what the stats API judges agains
     cycle_time_p85: {max: 2h}       # the service level expectation: 85 % of merges within 2 h
     first_review_ready_ratio: {min: 0.60}
     zero_touch_ratio: {min: 0.40}
+    touch_free_ratio: {min: 0.40}
     tokens_per_merge: {max: 1500000}
     ci_red_ratio: {max: 0.10}
     slot_utilisation: {min: 0.35, max: 0.80}
