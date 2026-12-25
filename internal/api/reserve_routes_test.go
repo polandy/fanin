@@ -17,11 +17,12 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-// fakeReserver answers every reserve call with err or number 0080.
+// fakeReserver answers every reserve call with err or number 0080; a call without further finds it held.
 type fakeReserver struct{ err error }
 
 func (f fakeReserver) Reserve(_ context.Context, _ model.RunID, _ string, in faninmcp.Reserve) (faninmcp.ReserveAnswer, error) {
-	return faninmcp.ReserveAnswer{Series: in.Series, Number: "0080"}, f.err
+	res := faninmcp.ReserveAnswer{Series: in.Series, Number: "0080", Held: !in.Further, Numbers: []string{"0080"}}
+	return res, f.err
 }
 
 // TestReserveRoute covers SCENARIOS CH-52 over HTTP: the number, and each refusal with its status.
@@ -50,6 +51,17 @@ func TestReserveRoute(t *testing.T) {
 		got, err := serve(t, fakeReserver{}).Reserve(ctx, in)
 		if err != nil || got.Number != "0080" {
 			t.Fatalf("Reserve = %+v, %v; want 0080", got, err)
+		}
+	})
+	t.Run("CH-103_further_and_held_cross_the_route", func(t *testing.T) {
+		c := serve(t, fakeReserver{})
+		got, err := c.Reserve(ctx, in)
+		if err != nil || !got.Held || len(got.Numbers) != 1 {
+			t.Errorf("Reserve = %+v, %v; want held with the numbers", got, err)
+		}
+		got, err = c.Reserve(ctx, faninmcp.Reserve{Series: in.Series, Further: true})
+		if err != nil || got.Held {
+			t.Errorf("further Reserve = %+v, %v; want not held", got, err)
 		}
 	})
 	cases := []struct {

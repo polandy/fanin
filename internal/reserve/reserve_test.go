@@ -153,4 +153,81 @@ func TestReserve(t *testing.T) {
 			})
 		}
 	})
+	t.Run("CH-102_a_second_call_answers_the_held_number", func(t *testing.T) {
+		e := newEnv(t, on(), "a")
+		for i := range 2 {
+			got, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs})
+			if err != nil || got.Number != "0079" {
+				t.Fatalf("call %d: Reserve = %+v, %v; want 0079", i+1, got, err)
+			}
+		}
+		wantHeld(t, e, "a", 79)
+	})
+	t.Run("CH-102_a_second_run_of_the_task_gets_the_same_number", func(t *testing.T) {
+		e := newEnv(t, on(), "a")
+		if _, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateRun(ctx, model.Run{ID: "r-a-2", TaskID: "a", Number: 2, Token: testToken})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.svc.Reserve(ctx, "r-a-2", testToken, faninmcp.Reserve{Series: migs})
+		want := faninmcp.ReserveAnswer{Series: migs, Number: "0079", Held: true, Numbers: []string{"0079"}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Errorf("Reserve in run 2: %v, answer (-want +got):\n%s", err, diff)
+		}
+		wantHeld(t, e, "a", 79)
+	})
+	t.Run("CH-103_further_reserves_one_more_number", func(t *testing.T) {
+		e := newEnv(t, on(), "a")
+		if _, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs, Further: true})
+		want := faninmcp.ReserveAnswer{Series: migs, Number: "0080", Numbers: []string{"0079", "0080"}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Errorf("further: %v, answer (-want +got):\n%s", err, diff)
+		}
+		wantHeld(t, e, "a", 79, 80)
+		got, err = e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs})
+		if err != nil || got.Number != "0079" || !got.Held {
+			t.Errorf("call after further = %+v, %v; want the lowest held 0079", got, err)
+		}
+	})
+	t.Run("CH-104_a_held_number_on_the_base_is_not_answered_again", func(t *testing.T) {
+		e := newEnv(t, on(), "a")
+		if _, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs}); err != nil {
+			t.Fatal(err)
+		}
+		e.base.files = append(e.base.files, "internal/store/migrations/0079_x.sql")
+		got, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs})
+		want := faninmcp.ReserveAnswer{Series: migs, Number: "0080", Numbers: []string{"0079", "0080"}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Errorf("Reserve: %v, answer (-want +got):\n%s", err, diff)
+		}
+	})
+	t.Run("CH-105_another_tasks_number_is_never_answered", func(t *testing.T) {
+		e := newEnv(t, on(), "a", "b")
+		if _, err := e.svc.Reserve(ctx, runOf("a"), testToken, faninmcp.Reserve{Series: migs}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.svc.Reserve(ctx, runOf("b"), testToken, faninmcp.Reserve{Series: migs})
+		want := faninmcp.ReserveAnswer{Series: migs, Number: "0080", Numbers: []string{"0080"}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Errorf("Reserve of b: %v, answer (-want +got):\n%s", err, diff)
+		}
+	})
+}
+
+func wantHeld(t *testing.T, e env, task model.TaskID, want ...int) {
+	t.Helper()
+	got, err := e.st.Reservations(context.Background(), task)
+	if err != nil {
+		t.Fatalf("Reservations: %v", err)
+	}
+	if diff := cmp.Diff(want, got[migs]); diff != "" {
+		t.Errorf("held by %s (-want +got):\n%s", task, diff)
+	}
 }
