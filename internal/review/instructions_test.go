@@ -91,8 +91,8 @@ func TestInstructionFailureOC78(t *testing.T) {
 		"list_is_cut":          {list: ":100644 100644 " + blobA},
 		"list_has_no_status":   {list: "CLAUDE.md\x00CLAUDE.md\x00"},
 	}
-	for name, step := range map[string]string{"merge_base": stepMergeBase, "list": stepList, "diff": stepDiff,
-		"index_path": stepIndex, "read_head": stepReadHead, "remove": stepRemove, "add": stepAdd, "write_tree": stepTree,
+	for name, step := range map[string]string{"merge_base": stepMergeBase, "list": stepList, "patch": stepDiff,
+		"index_path": stepIndex, "read_head": stepReadHead, "remove": stepRemove, "add_base": stepAdd, "write_tree": stepTree,
 		"clear": stepClear, "place": stepPlace} {
 		cases[name+"_fails"] = &instructionGit{list: changedList, diff: evilDiff, fail: step}
 	}
