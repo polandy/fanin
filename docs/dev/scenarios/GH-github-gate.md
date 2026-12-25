@@ -1021,3 +1021,21 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   be read (GH-32); the owner's `retry gate`; a red verdict stored without a fingerprint.
 - Source: owner task fanin-1659. Test: `internal/sched/unmoved_head_test.go`, `internal/sched/repeat_red_test.go`.
   Mark: NEW.
+
+**GH-112**
+- Given: a review, a verify or the catch-up before them fails on a forge network failure that is no rate limit.
+- Then: no attempt counts, nobody is asked or nudged and no hold is set. The task stays `gating` behind a `gate_retry`
+  of 60 s, 120 s, 240 s, capped at `gate.NetworkBackoffMax`, and the gate goes on once the forge answers. Real failures
+  after an outage count up to `ReviewAttempts` or `VerifyAttempts` as before. The comments of a finished headless review
+  are read again after 10, 30 and 60 s before a new review is paid for; a permanent error is not read again. A verify that
+  fails on a rate limit waits for the reset and counts nothing. An outage ends once its failures are no longer in a row:
+  after a run without error or one that failed for another cause, after a successful catch-up with no review or verify
+  behind it, on a green gate read, and on a new head; a later network failure waits 60 s again.
+- Source: owner task fanin-1296. Test: `internal/sched/forge_outage_test.go`, `internal/review/comments_test.go`.
+  Mark: NEW.
+
+**GH-113**
+- Given: the outage of GH-112 lasts longer than `gate.network_outage`.
+- Then: one owner question whose detail starts `forge unreachable since <HH:MM UTC>: ` and names the error; no broken
+  gate hold.
+- Source: owner task fanin-1296. Test: `internal/sched/forge_outage_test.go`. Mark: NEW.
