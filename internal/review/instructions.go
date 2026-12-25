@@ -187,6 +187,17 @@ func (in instructions) note() string {
 	return b.String()
 }
 
+// prepare collects the evidence, which reads the head's feature map, and then places the base's instruction files in wt.
+func (r *Reviewer) prepare(ctx context.Context, req Request, pr forge.PR, wt string) (evidence, error) {
+	ev, err := r.collect(ctx, req, pr, wt)
+	if err != nil {
+		return evidence{}, err
+	}
+	note, err := r.placeInstructions(ctx, req.Dir, wt, pr)
+	ev.text += note
+	return ev, err
+}
+
 // placeInstructions gives the review worktree wt the merge base's instruction files and returns the prompt's note.
 func (r *Reviewer) placeInstructions(ctx context.Context, dir, wt string, pr forge.PR) (string, error) {
 	in, err := readInstructions(ctx, gitIn(r.runner, dir), pr)

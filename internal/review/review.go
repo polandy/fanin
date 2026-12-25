@@ -243,13 +243,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	var res Result
-	ev, err := r.collect(ctx, req, pr, wt)
-	if err == nil {
-		// After collect, which reads the head's feature map.
-		var note string
-		note, err = r.placeInstructions(ctx, req.Dir, wt, pr)
-		ev.text += note
-	}
+	ev, err := r.prepare(ctx, req, pr, wt)
 	if err == nil {
 		res, err = r.run(ctx, req, pr, wt, before, ev, inc)
 	}
