@@ -170,7 +170,10 @@ and `git` on PATH in the integration tests.
 - `fanin doctor` prints one `remote-host` row per worker host, failing on ssh, the protocol number, `fanin_path`, `workdir`,
   `hc machine ls`, the tunnel, a missing worker login or a missing mirror of a project that lists the host, each with
   its fix. `fanind` keeps a tunnel to every listed host.
-- Source: —. Test: `internal/doctor` `TestRH29RemoteHostRow`; `cmd/fanind` `TestRH29TunnelHostsCoverEveryListedHost`. Mark: CHANGES (new).
+- `fanin doctor` also prints the rows `host-ssh`, `host-hc`, `host-fanin`, `host-tools`, `host-clone`, `host-tunnel` and
+  `host-disk` per host a `loop: fanin` project lists, each with its fix; a build of the remote `fanin` other than fanind's
+  fails `host-fanin`, and an unreachable host fails `host-ssh` and skips the rows that need it, naming it.
+- Source: —. Test: `internal/doctor` `TestRH29RemoteHostRow`, `TestRH29HostRowsOK`, `TestRH29HostRowsFail`, `TestRH29UnreachableHostSkipsTheDependentRows`, `TestRH29NoFaninSkipsTheTunnelRow`, `TestRH29NoRowsWithoutAListedHost`, `TestRH29HostHCFailsClosed`, `TestRH29HostHCOnline`, `TestRH29HostFaninUsesTheBinaryBuild`; `cmd/fanind` `TestRH29TunnelHostsCoverEveryListedHost`. Mark: CHANGES (new).
 
 **RH-30**
 - `GET /api/v1/snapshot` `hosts` and `fanin status` show each host's state and, when it is not `up`, the cause.
