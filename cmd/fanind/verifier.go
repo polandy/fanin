@@ -20,7 +20,7 @@ func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, lo
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Hosts: hostRunners(cfg, runnerOf(d)),
 		Clock: d.clock, Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), OnHost: sched.OnTaskHost, Log: log,
 		Book: d.book, Temp: verifyTemp(runTempOf(cfg, d)), InFlight: d.drain, Passed: verify.NewPassed(),
-		Stop: d.verifyStop})
+		Stop: d.verifyStop, Reservations: st})
 }
 
 // newVerifiers returns the verifier of the push paths and the one fanin_verify serves, which also checks the
