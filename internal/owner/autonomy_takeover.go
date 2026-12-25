@@ -33,26 +33,15 @@ func (s *Service) TakeOverAutoAnswer(ctx context.Context, entries []AutoAnswerEn
 		if err != nil || done {
 			return err
 		}
-		policies := map[string]Policy{}
-		for _, e := range entries {
-			_, own, err := tx.OwnerSetting(ctx, e.Project, keyPolicy)
-			if err != nil {
-				return err
-			}
-			if own {
-				continue
-			}
-			on, ok := e.Value.(bool)
-			if !ok {
-				rejected = model.Event{Type: model.EventAutoAnswerRejected, Project: e.Project,
-					Detail: fmt.Sprintf(rejectedDetail, e.Project, e.Value, e.Project, PolicyAutopilot, PolicyAsk)}
-				_, err := tx.AppendEvent(ctx, rejected)
-				return err
-			}
-			policies[e.Project] = PolicyAsk
-			if on {
-				policies[e.Project] = PolicyAutopilot
-			}
+		policies, bad, err := takenPolicies(ctx, tx, entries)
+		if err != nil {
+			return err
+		}
+		if bad != nil {
+			rejected = model.Event{Type: model.EventAutoAnswerRejected, Project: bad.Project,
+				Detail: fmt.Sprintf(rejectedDetail, bad.Project, bad.Value, bad.Project, PolicyAutopilot, PolicyAsk)}
+			_, err := tx.AppendEvent(ctx, rejected)
+			return err
 		}
 		for _, e := range entries {
 			if err := takeOver(ctx, tx, e.Project, policies[e.Project]); err != nil {
@@ -69,6 +58,31 @@ func (s *Service) TakeOverAutoAnswer(ctx context.Context, entries []AutoAnswerEn
 		return fmt.Errorf("%w: %s", ErrInvalidSetting, rejected.Detail)
 	}
 	return nil
+}
+
+// takenPolicies is the policy each entry stands for, a project with a stored one left out; bad is the first entry
+// that is neither true nor false.
+func takenPolicies(ctx context.Context, tx *store.Tx, entries []AutoAnswerEntry) (map[string]Policy, *AutoAnswerEntry,
+	error) {
+	policies := map[string]Policy{}
+	for _, e := range entries {
+		_, own, err := tx.OwnerSetting(ctx, e.Project, keyPolicy)
+		if err != nil {
+			return nil, nil, err
+		}
+		if own {
+			continue
+		}
+		on, ok := e.Value.(bool)
+		if !ok {
+			return nil, &e, nil
+		}
+		policies[e.Project] = PolicyAsk
+		if on {
+			policies[e.Project] = PolicyAutopilot
+		}
+	}
+	return policies, nil, nil
 }
 
 // takeOver stores one project's policy; the empty policy is none to store.

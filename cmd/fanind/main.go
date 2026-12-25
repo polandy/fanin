@@ -351,7 +351,7 @@ func (movedKeyNotes) Check(config.Config) error { return nil }
 // Apply logs one warning per moved key.
 func (n movedKeyNotes) Apply(c config.Config) {
 	for _, w := range c.MovedKeys() {
-		n.log.Warn("fanind: " + w)
+		n.log.Warn("fanind: a config key has no effect", "detail", w)
 	}
 }
 

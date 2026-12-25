@@ -11,7 +11,10 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-const otherProj = "beta"
+const (
+	otherProj = "beta"
+	notABool  = "sometimes"
+)
 
 func (e *env) takeOver(t *testing.T, entries ...AutoAnswerEntry) error {
 	t.Helper()
@@ -57,7 +60,7 @@ func TestTakeOverAutoAnswer(t *testing.T) {
 	})
 	t.Run("AU-22_an_invalid_value_writes_no_row_and_no_mark_and_is_reported", func(t *testing.T) {
 		e := newEnv(t)
-		err := e.takeOver(t, AutoAnswerEntry{proj, false}, AutoAnswerEntry{otherProj, "sometimes"})
+		err := e.takeOver(t, AutoAnswerEntry{proj, false}, AutoAnswerEntry{otherProj, notABool})
 		if !errors.Is(err, ErrInvalidSetting) {
 			t.Fatalf("TakeOverAutoAnswer = %v, want ErrInvalidSetting", err)
 		}
@@ -79,7 +82,7 @@ func TestTakeOverAutoAnswer(t *testing.T) {
 		if err := e.takeOver(t); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.takeOver(t, AutoAnswerEntry{proj, false}, AutoAnswerEntry{otherProj, "sometimes"}); err != nil {
+		if err := e.takeOver(t, AutoAnswerEntry{proj, false}, AutoAnswerEntry{otherProj, notABool}); err != nil {
 			t.Fatal(err)
 		}
 		if _, own := e.policy(t, proj); own {
@@ -92,7 +95,7 @@ func TestTakeOverAutoAnswer(t *testing.T) {
 	t.Run("AU-22_a_stored_policy_of_the_project_stays_and_its_value_is_not_checked", func(t *testing.T) {
 		e := newEnv(t)
 		e.set(t, proj, AutonomyChange{Policy: ptr(PolicyAsk)})
-		if err := e.takeOver(t, AutoAnswerEntry{proj, "sometimes"}); err != nil {
+		if err := e.takeOver(t, AutoAnswerEntry{proj, notABool}); err != nil {
 			t.Fatal(err)
 		}
 		if got, _ := e.policy(t, proj); got != PolicyAsk || !e.marked(t) {
