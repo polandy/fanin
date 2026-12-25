@@ -71,6 +71,14 @@ func (h *host) read(r Reading) Verdict {
 
 func (h *host) judge() Verdict { return h.Judge(h.clk.Now()) }
 
+// fill reads r as often as a load needs to fill the host.
+func (h *host) fill(r Reading) Verdict {
+	for range LoadFullAfter - 1 {
+		h.read(r)
+	}
+	return h.read(r)
+}
+
 // start asks for a start and books it when it is allowed.
 func (h *host) start(c Class) Answer {
 	a := h.Admit(c, h.clk.Now())
@@ -89,19 +97,22 @@ func TestLD3OneChangeToFullAndOneToRoom(t *testing.T) {
 		t.Fatalf("state = %s between the limits before anything was full, want room", last)
 	}
 	want := []struct {
-		load  float64
-		state model.HostLoadState
-		limit float64
+		load   float64
+		state  model.HostLoadState
+		limit  float64
+		lasted time.Duration
 	}{
-		{1.2, model.HostLoadFull, LoadFullAt}, {0.9, model.HostLoadFull, LoadRoomAt},
-		{0.6, model.HostLoadFull, LoadRoomAt}, {0.9, model.HostLoadFull, LoadRoomAt},
-		{0.6, model.HostLoadFull, LoadRoomAt}, {0.6, model.HostLoadRoom, LoadFullAt},
+		{1.2, model.HostLoadRoom, LoadFullAt, 0}, {1.2, model.HostLoadRoom, LoadFullAt, 0},
+		{1.2, model.HostLoadRoom, LoadFullAt, 0}, {1.2, model.HostLoadFull, LoadFullAt, 3 * ProbeInterval},
+		{0.9, model.HostLoadFull, LoadRoomAt, 0},
+		{0.6, model.HostLoadFull, LoadRoomAt, 0}, {0.9, model.HostLoadFull, LoadRoomAt, 0},
+		{0.6, model.HostLoadFull, LoadRoomAt, 0}, {0.6, model.HostLoadRoom, LoadFullAt, 0},
 	}
 	changes := map[model.HostLoadState]int{}
 	for i, w := range want {
 		got := h.read(idle(perCore(w.load)))
 		if d := cmp.Diff(Verdict{State: w.state, Measure: model.HostMeasureLoad, Value: *idle(perCore(w.load)).Load1 / testCores,
-			Limit: w.limit, Unit: UnitPerCore, Kind: LimitSoft}, got); d != "" {
+			Limit: w.limit, Unit: UnitPerCore, Kind: LimitSoft, For: w.lasted}, got); d != "" {
 			t.Errorf("reading %d (-want +got):\n%s", i+1, d)
 		}
 		if got.State != last {
@@ -118,7 +129,7 @@ func TestLD3OneChangeToFullAndOneToRoom(t *testing.T) {
 func TestLD3ReadingsOutOfRowDoNotCount(t *testing.T) {
 	t.Run("the_same_reading_twice", func(t *testing.T) {
 		h := newHost()
-		h.read(idle(perCore(1.2)))
+		h.fill(idle(perCore(1.2)))
 		h.read(idle(perCore(0.6)))
 		h.State = h.Observe(idle(perCore(0.6)), h.clk.Now())
 		if got := h.judge().State; got != model.HostLoadFull {
@@ -127,7 +138,7 @@ func TestLD3ReadingsOutOfRowDoNotCount(t *testing.T) {
 	})
 	t.Run("a_gap_between_them", func(t *testing.T) {
 		h := newHost()
-		h.read(idle(perCore(1.2)))
+		h.fill(idle(perCore(1.2)))
 		h.read(idle(perCore(0.6)))
 		h.clk.Advance(StaleAfter)
 		if got := h.read(idle(perCore(0.6))).State; got != model.HostLoadFull {
@@ -139,7 +150,7 @@ func TestLD3ReadingsOutOfRowDoNotCount(t *testing.T) {
 	})
 	t.Run("a_missing_field_between_them", func(t *testing.T) {
 		h := newHost()
-		h.read(idle(perCore(1.2)))
+		h.fill(idle(perCore(1.2)))
 		h.read(idle(perCore(0.6)))
 		h.read(idle(func(r *Reading) { r.Load1 = nil }))
 		if got := h.read(idle(perCore(0.6))).State; got != model.HostLoadFull {
@@ -335,7 +346,7 @@ func TestLD4AReadingIsJudgedWithTheChargeOfItsStarts(t *testing.T) {
 	h.read(idle())
 	h.start(ClassOrdinary)
 	h.start(ClassOrdinary)
-	got := h.read(idle(perCore(0.75)))
+	got := h.fill(idle(perCore(0.75)))
 	if got.State != model.HostLoadFull || got.Value != 1 {
 		t.Errorf("host = %+v, want full at 0.75 plus 4 of 16 cores", got)
 	}

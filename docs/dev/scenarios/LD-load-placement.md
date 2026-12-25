@@ -260,3 +260,31 @@ The order in which projects that wait for one host are served ([`spec/placement.
   shared worktree dir with two clone names loads, and so does every pair without `host_paths` that loaded before.
 - Source: —. Test: `internal/config` `TestLD21HostPaths`, `TestLD21NoTwoProjectsShareTheDirsOfAHost`, `internal/sched` `TestLD21EachTaskWorksBelowItsHostsClone`, `TestLD21TheInstructionsFileIsReadInTheControlHostsClone`,
   `cmd/fanind` `TestLD21FanindReadsTheControlHostsClone`. Mark: CHANGES (new).
+
+How long the load must last, and which runs are workers ([`spec/placement.md`](../spec/placement.md#hysteresis)).
+
+**LD-22**
+- Given: host A with room reads 1.2, 1.2, 1.2 and 0.9 per core; then 1.2 four times; then 0.9, 0.7, 0.9, 0.7, 0.6.
+- Then: the first three readings over 1.0 and the one under keep its room; the fourth of four in a row makes it full,
+  with one `host_load` event whose `value` is the newest reading. The verdict names how long: `load 1.3 per core for
+  2 min, limit 1.0` (four readings are 1.5 min). It has room again after two readings in a row at or under 0.7, as
+  before. A gap of more than 90 s or a reading without `load1` inside the row starts the row again; neither clears a
+  full host. Disk, memory below 5 % and macOS pressure `critical` still fill a host with one reading.
+- Source: —. Test: `internal/hostload` `TestLD22TheLoadFillsAHostOnlyWhenItLasts`,
+  `TestLD22TheVerdictNamesHowLongTheLoadLasted`, `TestLD22ARowEndsAtAGapOrAMissingLoad`,
+  `TestLD22AHardLimitNeedsOneReading`; `cmd/fanind` `TestLD22OneEventWhenTheLoadLasts`. Mark: CHANGES (new).
+
+**LD-23**
+- Given: host A has room after three readings of 1.2 per core; an ordinary start asks for it.
+- Then: the start is refused by its charge on the newest reading, `(load1 + 2 x (unsettled + 1)) / cores` at or over
+  1.0, although the host's state is room; at 0.9 per core one more start is refused as well.
+- Source: —. Test: `internal/hostload` `TestLD23TheChargeOnTheNewestReadingHoldsAStart`. Mark: CHANGES (new).
+
+**LD-24**
+- Given: a host with `max_workers` 2 and two live runs whose tasks are gating (or paused, waiting for the owner, after
+  their merge); then two working runs as well.
+- Then: the host has room for a start, also right after a restart; with the two working runs it is full by workers, 2
+  of 2. A live run whose task cannot be read counts as a worker. When the store cannot be read for the workers, the
+  error is logged, the reading still counts and no change of state is recorded.
+- Source: —. Test: `cmd/fanind` `TestLD24OnlyRunsThatHoldASlotAreWorkers`, `TestLD24ARunWithoutItsTaskIsAWorker`,
+  `TestLD24UncountedWorkersRecordNoChange`; `internal/store` `TestLD24AHostRunWithoutItsTask`. Mark: CHANGES (new).

@@ -73,10 +73,10 @@ func TestLD2EnforceNamesNoHost(t *testing.T) {
 	if !r.k.Holds() {
 		t.Error("Holds = false with enforce")
 	}
-	r.reads(busy)
+	r.fill()
 	at := r.placeIn(loadRemote, "t1", hostload.ClassOrdinary)
 	why := at.Candidates[0].Reason
-	if at.Host != "" || at.WouldHold || why.Kind != sched.PlaceFull || why.Text != "host host-a is full (load 1.2 per core, limit 1.0)" {
+	if at.Host != "" || at.WouldHold || why.Kind != sched.PlaceFull || why.Text != "host host-a is full (load 1.2 per core for 1.5 min, limit 1.0)" {
 		t.Errorf("answer = %+v, want no host, full by its load", at)
 	}
 	r.k.step(t.Context())
@@ -102,7 +102,7 @@ func TestLD4ThePickIsCharged(t *testing.T) {
 	if at := r.placeIn(loadRemote, "t2", hostload.ClassOrdinary, hostload.ClassOrdinary); at.Host != "" {
 		t.Errorf("answer beside a pick = %+v, want no host", at)
 	}
-	r.reads(busy, busy)
+	r.fill()
 	if at := r.placeIn(loadRemote, "t3", hostload.ClassPriority); at.Host != loadHost {
 		t.Errorf("a priority start on a soft-full host = %+v, want host-a by the pass", at)
 	}
@@ -114,7 +114,7 @@ func TestLD4ThePickIsCharged(t *testing.T) {
 // see SCENARIOS LD-18: a held task of a normal project is told how many tasks of top-ranked projects go first.
 func TestLD18TheWaitCountsTheTopTasksAhead(t *testing.T) {
 	r, _ := enforceRig(t)
-	r.reads(busy)
+	r.fill()
 	r.placeIn(loadTop, "p1", hostload.ClassOrdinary)
 	r.placeIn(loadTop, "p2", hostload.ClassOrdinary)
 	if at := r.placeIn(loadRemote, "t1", hostload.ClassOrdinary); at.Candidates[0].Reason.Ahead != 2 {
@@ -153,7 +153,7 @@ func TestLD8OneNoteForAHostThatStaysFull(t *testing.T) {
 			r.k.noteFull(t.Context())
 		}
 	}
-	full(59) // 29.5 min
+	full(hostload.LoadFullAfter - 1 + 59) // 29.5 min after the reading that made it full
 	if n := len(sink.sent()); n != 0 {
 		t.Fatalf("%d notes before 30 min", n)
 	}
@@ -168,14 +168,14 @@ func TestLD8OneNoteForAHostThatStaysFull(t *testing.T) {
 		t.Fatalf("notes = %+v, want exactly one", notes)
 	}
 	text := notes[0].Text
-	for _, want := range []string{"host host-a", "load 1.2 per core, limit 1.0", "30 min", "2 tasks", "t1, t2"} {
+	for _, want := range []string{"host host-a", "load 1.2 per core for 31.5 min, limit 1.0", "30 min", "2 tasks", "t1, t2"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("note %q lacks %q", text, want)
 		}
 	}
 	r.reads(idle, idle)
 	r.k.noteFull(t.Context())
-	full(61)
+	full(hostload.LoadFullAfter - 1 + 61)
 	if n := len(sink.sent()); n != 2 {
 		t.Errorf("notes = %d after room in between and 30 min full again, want 2", n)
 	}
@@ -185,7 +185,7 @@ func TestLD8OneNoteForAHostThatStaysFull(t *testing.T) {
 func TestLD8NoNoteWithoutAHold(t *testing.T) {
 	r, sink := enforceRig(t)
 	for range 70 {
-		r.reads(busy)
+		r.fill()
 		r.k.noteFull(t.Context())
 	}
 	r.k.d.Notify = nil
@@ -195,7 +195,7 @@ func TestLD8NoNoteWithoutAHold(t *testing.T) {
 	cfg.Placement.Load = config.PlacementObserve
 	r.live.Set(cfg)
 	r.k.d.Notify = sink
-	r.reads(busy)
+	r.fill()
 	r.k.noteFull(t.Context())
 	if n := len(sink.sent()); n != 0 {
 		t.Errorf("notes = %d, want none", n)

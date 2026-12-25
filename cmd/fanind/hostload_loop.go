@@ -104,7 +104,7 @@ func why(v hostload.Verdict) string {
 	if v.Reason != "" {
 		return v.Reason
 	}
-	return fmt.Sprintf("%s %s, limit %s", v.Measure, decimal(v.Value), decimal(v.Limit))
+	return fmt.Sprintf("%s %s%s, limit %s", v.Measure, decimal(v.Value), v.Lasted(), decimal(v.Limit))
 }
 
 func decimal(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

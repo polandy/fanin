@@ -13,8 +13,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// runOf stores a run in state of a new task of project in task state, on host.
-func (r *loadRig) runOf(project, host string, task model.TaskState, state model.RunState) {
+// runOf stores a run in state of a new task of project in task state (queued when empty), on host, started now.
+func (r *loadRig) runOf(project, host string, task model.TaskState, state model.RunState) model.Task {
 	r.t.Helper()
 	r.n++
 	k := model.Task{ID: model.TaskID(project + "-" + string(rune('a'+r.n))), Project: project, Title: "work",
@@ -29,6 +29,7 @@ func (r *loadRig) runOf(project, host string, task model.TaskState, state model.
 	if err != nil {
 		r.t.Fatal(err)
 	}
+	return k
 }
 
 // see SCENARIOS LD-24: a run whose task gates, is parked or waits for the owner holds no worker slot of its host.
@@ -67,8 +68,8 @@ func TestLD24ARunWithoutItsTaskIsAWorker(t *testing.T) {
 	}{
 		{"no_task", store.HostRun{Live: true, RunState: model.RunWorking}, true},
 		{"unknown_task_state", store.HostRun{Live: true, RunState: model.RunWorking, TaskState: "later"}, true},
-		{"working", store.HostRun{Live: true, RunState: model.RunStalled, TaskState: model.TaskRunning}, true},
-		{"gating", store.HostRun{Live: true, RunState: model.RunWorking, TaskState: model.TaskGating}, false},
+		{"a_working_task", store.HostRun{Live: true, RunState: model.RunStalled, TaskState: model.TaskRunning}, true},
+		{"a_gating_task", store.HostRun{Live: true, RunState: model.RunWorking, TaskState: model.TaskGating}, false},
 		{"ended", store.HostRun{RunState: model.RunSucceeded, TaskState: model.TaskRunning}, false},
 	} {
 		t.Run("LD-24_"+tc.name, func(t *testing.T) {

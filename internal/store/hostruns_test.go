@@ -67,20 +67,21 @@ func TestLD10HostRuns(t *testing.T) {
 
 // see SCENARIOS LD-24: a live run whose task cannot be read is still given, without a task state.
 func TestLD24AHostRunWithoutItsTask(t *testing.T) {
+	const orphan = "orphan"
 	s, clk := newStore(t)
 	now := clk.Now()
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		if err := tx.CreateTask(ctx, task("gone")); err != nil {
+		if err := tx.CreateTask(ctx, task(orphan)); err != nil {
 			return err
 		}
-		return tx.CreateRun(ctx, model.Run{ID: "gone-run-1", TaskID: "gone", Number: 1, State: model.RunWorking,
+		return tx.CreateRun(ctx, model.Run{ID: orphan + "-run-1", TaskID: orphan, Number: 1, State: model.RunWorking,
 			StartedAt: now, Worker: model.Worker{Host: hostA}})
 	})
 	conn, err := s.db.Conn(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`PRAGMA foreign_keys = OFF`, `DELETE FROM tasks WHERE id = 'gone'`} {
+	for _, q := range []string{`PRAGMA foreign_keys = OFF`, `DELETE FROM tasks WHERE id = '` + orphan + `'`} {
 		if _, err := conn.ExecContext(t.Context(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
@@ -92,7 +93,7 @@ func TestLD24AHostRunWithoutItsTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []HostRun{{Run: "gone-run-1", Host: hostA, Live: true, StartedAt: now, RunState: model.RunWorking}}
+	want := []HostRun{{Run: orphan + "-run-1", Host: hostA, Live: true, StartedAt: now, RunState: model.RunWorking}}
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("runs (-want +got):\n%s", d)
 	}
