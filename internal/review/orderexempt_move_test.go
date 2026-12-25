@@ -46,7 +46,7 @@ func TestOrderExemptMoveUnitsOC75(t *testing.T) {
 			name: "a_build_line_moved_to_another_file",
 			diff: edited(srcFile, "@@ -1,2 +0,0 @@\n-//go:build linux\n-\n") +
 				fileDiff(yFile, yFile, nil, []string{"//go:build linux", "", pkgLine}),
-			want:  `internal/x/x.go changes a line outside any declaration: "//go:build linux"`,
+			want:  `internal/x/x.go changes "//go:build linux" above its package clause, which sets its build and directives`,
 			blobs: []read{blob(mergeBase, srcFile, "//go:build linux\n\npackage x\n\nfunc A() {}\n")},
 		},
 		{

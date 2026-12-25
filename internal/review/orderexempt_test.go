@@ -471,3 +471,64 @@ func TestOrderExemptTrailersOC74(t *testing.T) {
 		wantExempt(t, facts, err, "config only")
 	})
 }
+
+// TestOrderExemptHeaderOC75 covers SCENARIOS OC-74/OC-75: comments outside declarations (a cgo preamble, a
+// //go:debug or //go:build line) and raw strings are code, compared as whole texts.
+func TestOrderExemptHeaderOC75(t *testing.T) {
+	pureMove := trailerOf("Test-First: none (pure move)")
+	inGroup := func(n string) string {
+		return "package x\n\nimport (\n\t\"fmt\"\n\n\t// #define N " + n + "\n\t\"C\"\n)\n"
+	}
+	notAdded := ", which is not added unchanged in the same package and build"
+	above := func(l string) string {
+		return "internal/x/x.go changes " + strconv.Quote(l) + " above its package clause, which sets its build and directives"
+	}
+	for _, tt := range []struct {
+		name, diff, want string
+		blobs            []read
+	}{
+		{"a_changed_cgo_preamble", edited(srcFile, "@@ -3 +3 @@\n-// #define N 1\n+// #define N 2\n"),
+			`internal/x/x.go removes "// #define N 1"` + notAdded,
+			[]read{blob(mergeBase, srcFile, "package x\n\n// #define N 1\nimport \"C\"\n"),
+				blob(headSHA, srcFile, "package x\n\n// #define N 2\nimport \"C\"\n")}},
+		{"a_changed_cgo_preamble_in_an_import_group",
+			edited(srcFile, "@@ -6 +6 @@\n-\t// #define N 1\n+\t// #define N 2\n"),
+			`internal/x/x.go removes "// #define N 1"` + notAdded,
+			[]read{blob(mergeBase, srcFile, inGroup("1")), blob(headSHA, srcFile, inGroup("2"))}},
+		{"an_added_go_debug_line", edited(srcFile, "@@ -0,0 +1 @@\n+//go:debug panicnil=1\n"),
+			above("//go:debug panicnil=1"),
+			[]read{blob(headSHA, srcFile, "//go:debug panicnil=1\npackage x\n\nfunc A() {}\n")}},
+		{"a_removed_go_debug_line", edited(srcFile, "@@ -1 +0,0 @@\n-//go:debug panicnil=1\n"),
+			above("//go:debug panicnil=1"),
+			[]read{blob(mergeBase, srcFile, "//go:debug panicnil=1\npackage x\n\nfunc A() {}\n")}},
+		{"a_changed_go_debug_line", edited(srcFile, "@@ -1 +1 @@\n-//go:debug panicnil=1\n+//go:debug panicnil=0\n"),
+			above("//go:debug panicnil=1"),
+			[]read{blob(mergeBase, srcFile, "//go:debug panicnil=1\npackage x\n")}},
+		{"a_changed_build_line_above_the_package_clause",
+			edited(srcFile, "@@ -1 +1 @@\n-//go:build linux\n+//go:build darwin\n"),
+			above("//go:build linux"),
+			[]read{blob(mergeBase, srcFile, "//go:build linux\npackage x\n")}},
+		{"a_blank_line_added_in_a_raw_string", edited(srcFile, "@@ -3,0 +4 @@\n+\n"),
+			"internal/x/x.go changes part of \"var s = `a\"",
+			[]read{blob(headSHA, srcFile, "package x\n\nvar s = `a\n\nb`\n")}},
+		{"trailing_white_space_added_in_a_raw_string",
+			edited(srcFile, "@@ -3,2 +3,2 @@\n-var s = `a\n-b`\n+var s = `a \n+b`\n"),
+			"internal/x/x.go removes \"var s = `a\"" + notAdded,
+			[]read{blob(mergeBase, srcFile, "package x\n\nvar s = `a\nb`\n"),
+				blob(headSHA, srcFile, "package x\n\nvar s = `a \nb`\n")}},
+	} {
+		t.Run("OC-75_"+tt.name+"_is_no_pure_move", func(t *testing.T) {
+			facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
+				diffReads(tt.diff, tt.blobs...)...)
+			wantBrokenFact(t, facts, err, "says pure move, but "+tt.want)
+		})
+	}
+	t.Run("OC-74_a_whole_file_with_its_preamble_and_directives_moved_in_its_package_is_a_pure_move", func(t *testing.T) {
+		file := []string{"//go:build linux", "", "//go:debug panicnil=1", pkgLine, "", "// #define N 1",
+			`import "C"`, "", "func A() {}"}
+		diff := fileDiff(srcFile, srcFile, file, nil) + fileDiff(yFile, yFile, nil, file)
+		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
+			diffReads(diff, blob(mergeBase, srcFile, lines(file)), blob(headSHA, yFile, lines(file)))...)
+		wantExempt(t, facts, err, "pure move")
+	})
+}
