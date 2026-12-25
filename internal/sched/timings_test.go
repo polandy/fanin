@@ -171,11 +171,10 @@ func TestStoreRowsOB36(t *testing.T) {
 		h.addTask(model.Task{ID: "a1", Title: titleLoop, State: model.TaskBacklog})
 		h.advance(ReconcileEvery)
 		h.until(func() bool { return h.timing(`fanin_store_rows{table="tasks"}`) == 1 })
-		h.onLoop(func(ctx context.Context) {
-			ctx, cancel := context.WithCancel(ctx)
-			cancel()
-			h.s.sampleRows(ctx)
-		})
+		h.noBackground()
+		h.renamed("telemetry")
+		h.onLoop(func(ctx context.Context) { h.s.sampleRows(ctx) })
+		h.noBackground()
 		h.wantTimings(map[string]float64{`fanin_store_rows{table="tasks"}`: 1, `fanin_store_row_errors_total`: 1})
 		if got := h.logs.String(); !strings.Contains(got, "sched: store row counts unreadable") {
 			t.Errorf("logs = %q, want the unreadable count", got)

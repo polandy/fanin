@@ -134,14 +134,13 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 		return
 	}
 	log := s.logFor(p.Name, id, run.ID)
-	r, target, err := s.d.Gates.For(ctx, p, pr)
-	if err != nil {
-		log.ErrorContext(ctx, HeadUnreadableLog, "pr", pr, "err", err)
-		return
-	}
 	s.heads.polls[id] = true
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		head, err := r.PR(ctx, target.Repo, target.Number)
+		var head forge.PR
+		r, target, err := s.d.Gates.For(ctx, p, pr)
+		if err == nil {
+			head, err = r.PR(ctx, target.Repo, target.Number)
+		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.heads.polls, id)
 			again := s.heads.again[id]

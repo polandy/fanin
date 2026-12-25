@@ -47,8 +47,8 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
 
 **SW-8**
 - Given: a due resource whose removal fails for any reason other than a dirty worktree.
-- Then: the row stays open with the error as `last_error`, a warning is logged, and the next pass tries again; the
-  pass goes on with the other resources and never fails. Failed rows are retried after the ones never tried and
+- Then: the row stays open with the error as `last_error`, a warning is logged, and a later pass tries again (SW-27);
+  the pass goes on with the other resources and never fails. Failed rows are retried after the ones never tried and
   rotate through the `ReapPerPass` budget, so more than `ReapPerPass` failing rows never keep a later due one.
 - Source: as SW-6. Test: `internal/sched/reaper_test.go`, `internal/review/resource_test.go`. Mark: CHANGES (new).
 
@@ -144,7 +144,7 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
 - Then: the reaper pass deletes the branch and appends one `wip_branch_deleted` event (a branch already gone records
   nothing). An open PR on the branch, an open task that continues it (`branch: wip/<task>`), a `paused` or `needs_owner`
   task, or a branch of no known task (logged once) keeps it. An unreadable branch or PR list deletes nothing; a failed
-  delete is logged and appends one `resource_kept` event per distinct error; the next pass tries again. No forge call
+  delete is logged and appends one `resource_kept` event per distinct error; a later pass tries again (SW-27). No forge call
   runs on the scheduler loop (WD-26). One pass deletes at most `ReapPerPass` branches per project, counted after those
   with an open PR are left out. The open PR list is read only when a branch is due.
 - Source: owner task fanin-1127 (2026-12-21): a replaced task's wip branch stayed on the forge. Test:
@@ -173,3 +173,41 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
   SIGTERM or SIGINT.
 - Source: as SW-22. Test: `internal/api/renderfixture/close_test.go`,
   `internal/api/renderfixture/close_integration_test.go`. Mark: NEW.
+
+**SW-25**
+- Given: a removal of the reaper or of its `worktree_dir` sweep that hangs, or that waits for the lock of a clone in
+  which another git call hangs (`runtime.SerialiseGit`).
+- Then: the loop goes on: a second task that reports its PR meanwhile reaches its gate. The loop only picks what is due
+  and records the outcome; every git, remote shell, terminal stop and file removal runs off it, one at a time. A pass
+  that still runs is not started again.
+- Source: owner task fanin-1737 (2026-12-25): a reconcile step held the loop for up to 508 s. Test:
+  `internal/sched/reap_pass_test.go`, `internal/sched/loopguard_test.go`. Mark: NEW.
+
+**SW-26**
+- Given: a running reaper pass, and a task whose resource it still has to remove, or removes right now.
+- Then: the loop reads the resource and its task again right before each removal; one released meanwhile, or whose task
+  started again, stays. A start of the task, or one that uses the same worktree or branch, waits until the removal in
+  flight is recorded, then prepares its worktree; a run that ended meanwhile is not started. Every review of one PR uses
+  the same path, so a review waits for the removal of a review worktree of its project, and a review worktree stays while
+  a review of its task or of the task's replacement is in flight.
+- Source: as SW-25. Test: `internal/sched/reap_pass_test.go`. Mark: NEW.
+
+**SW-27**
+- Given: a removal (resource, `worktree_dir` directory or wip branch) that fails again and again.
+- Then: it is tried again after a pause that starts at `ReconcileEvery` and doubles up to `ReapRetryMax` (1 h). The same
+  failure of the same resource is logged once, when it appears or changes. A resource never tried yet, or registered
+  again, waits for no pause; one kept `unreachable` is tried at the first pass after its host is `up` (RH-27). The
+  pauses are kept in memory: a restart tries everything again.
+- Source: as SW-25. Test: `internal/sched/reap_pass_test.go`, `internal/sched/sweep_wip_test.go`. Mark: NEW.
+
+**SW-28**
+- Given: `fanin sweep --now` (SW-16) while failed removals wait for their pause.
+- Then: the pass tries them at once, within its `ReapPerPass` budget. A request made while a pass runs starts one more
+  pass after it.
+- Source: as SW-25. Test: `internal/sched/reap_pass_test.go`. Mark: NEW.
+
+**SW-29**
+- Given: a stop of fanind while a reaper pass runs.
+- Then: the stop waits for the removal in flight, records it and starts no other; the drain deadline cuts it, and its row
+  stays open for the next start.
+- Source: as SW-25. Test: `internal/sched/reap_pass_test.go`. Mark: NEW.

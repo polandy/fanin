@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/worktree"
@@ -21,6 +23,7 @@ const (
 	keptLine  = "sched: reaper kept a resource"
 	reviewOne = "/srv/review-one"
 	reviewTwo = "/srv/review-two"
+	treeTwo   = "/srv/tree-two"
 )
 
 // heldRemoval holds every removal of one path until release closes or its ctx ends.
@@ -203,15 +206,20 @@ func TestReaperChecksAgainBeforeItRemoves(t *testing.T) {
 		h := newHarness(t, testConfig())
 		held := h.holdRemoval(reviewOne)
 		h.reviewTree("a1", reviewOne)
-		h.reviewTree("a2", reviewTwo)
+		h.addTask(model.Task{ID: "a2", Title: "again", Prompt: "do a2", OwnerTask: true, State: model.TaskCanceled})
+		h.wipRun("a2", model.RunCanceled)
+		h.registerFor("a2", model.ResourceWorktree, treeTwo)
 		h.start()
 		h.await(held.in)
-		h.setState("a2", model.TaskQueued)
+		h.sqlOnLoop(`UPDATE tasks SET state = 'queued' WHERE id = 'a2'`)
 		close(held.release)
 		h.until(func() bool { return !h.openAt(model.ResourceReviewWorktree, reviewOne) })
 		h.noBackground()
 		if diff := cmp.Diff([]string{reviewOne}, h.wt.removedAll()); diff != "" {
 			t.Errorf("removed (-want +got):\n%s", diff)
+		}
+		if !h.openAt(model.ResourceWorktree, treeTwo) {
+			t.Error("the worktree of the task that started again is released")
 		}
 	})
 
@@ -265,6 +273,45 @@ func TestReaperChecksAgainBeforeItRemoves(t *testing.T) {
 		h.noBackground()
 		if got := h.rt.starts(); len(got) != 0 {
 			t.Errorf("starts = %v, want none for the canceled task", got)
+		}
+	})
+}
+
+// see SCENARIOS SW-26
+func TestReaperAndReviewsShareTheWorktreePath(t *testing.T) {
+	parallel(t)
+	rig := func(t *testing.T) (*mergeRig, *stuckReviewer) {
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		stuck := &stuckReviewer{next: rv, in: make(chan struct{}, 1), release: released(t)}
+		r.reviewer = stuck
+		return r, stuck
+	}
+	t.Run("SW-26_a_review_waits_for_the_removal_of_a_review_worktree", func(t *testing.T) {
+		r, stuck := rig(t)
+		held := r.holdRemoval(reviewOne)
+		r.reviewTree("a5", reviewOne)
+		r.start()
+		r.await(held.in)
+		r.report(r.startPR("a1", ""), donePR)
+		r.until(func() bool { return len(r.leases()) == 1 })
+		r.quiet()
+		if n := len(stuck.in); n != 0 {
+			t.Errorf("reviews during the removal = %d, want none", n)
+		}
+		close(held.release)
+		r.await(stuck.in)
+	})
+	t.Run("SW-26_a_review_worktree_stays_while_the_replacement_is_reviewed", func(t *testing.T) {
+		r, stuck := rig(t)
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.await(stuck.in)
+		r.reviewTree("a5", reviewOne)
+		r.sqlOnLoop(`UPDATE tasks SET superseded_by = 'a1' WHERE id = 'a5'`)
+		r.reviewTree("a6", reviewTwo)
+		r.reapPass()
+		if diff := cmp.Diff([]string{reviewTwo}, r.wt.removedAll()); diff != "" {
+			t.Errorf("removed (-want +got):\n%s", diff)
 		}
 	})
 }
@@ -386,6 +433,35 @@ func TestReaperEndsWithTheStop(t *testing.T) {
 			t.Error("the cut removal released its resource, want it open for the next start")
 		}
 	})
+}
+
+// loopGates counts the For calls made on the loop and off it.
+type loopGates struct {
+	PRGates
+	on, off atomic.Int64
+}
+
+func (g *loopGates) For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error) {
+	if onLoopGoroutine() {
+		g.on.Add(1)
+	} else {
+		g.off.Add(1)
+	}
+	return g.PRGates.For(ctx, p, pr)
+}
+
+// see SCENARIOS SW-25: resolving the gate of a PR runs git in the clone, so it may wait for the clone's lock.
+func TestReconcileReadsHeadsOffTheLoop(t *testing.T) {
+	r := prRig(t, mergeConfig(), greenPR())
+	g := &loopGates{PRGates: r.gates}
+	r.gates = g
+	r.start()
+	run := r.startPR("a1", "")
+	r.onLoop(func(ctx context.Context) { r.s.readHead(ctx, r.alpha(), "a1", run, prNumber) })
+	r.noBackground()
+	if on, off := g.on.Load(), g.off.Load(); on != 0 || off == 0 {
+		t.Errorf("Gates.For calls on the loop = %d, off it = %d; want none on it", on, off)
+	}
 }
 
 // runnerFunc is a command runner of one function.

@@ -122,8 +122,12 @@ func (s *GateControl) review(ctx context.Context, p config.Project, run model.Ru
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	since := s.reviewed[run.TaskID]
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
-	lctx := ctx
+	lctx, free := ctx, s.host.reviewTreeFree(p.Name)
 	s.host.goCounted(actx, log, func(ctx context.Context) {
+		select {
+		case <-free:
+		case <-ctx.Done():
+		}
 		began := s.d.Clock.Now()
 		out, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
 		s.d.Timings.Review(s.d.Clock.Now().Sub(began))

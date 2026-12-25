@@ -97,7 +97,7 @@ func newReapRig(t *testing.T) *reapRig {
 		}
 		return r.host, nil
 	})
-	r.s = &Scheduler{d: Deps{Store: r.st, Clock: clk, Log: slog.New(slog.DiscardHandler), Files: r.files, Runtime: r.rt,
+	r.s = &Scheduler{reaper: newReaperState(), closing: map[model.RunID]bool{}, done: make(chan func(context.Context)), d: Deps{Store: r.st, Clock: clk, Log: slog.New(slog.DiscardHandler), Files: r.files, Runtime: r.rt,
 		Worktrees: trees, Hosts: r.health},
 		projects: []config.Project{{Name: projAlpha, Path: thisClone, Loop: config.LoopFanin, Host: hostNext, Hosts: []string{hostNext, hostFar}}}}
 	return r
@@ -185,6 +185,26 @@ func (r *reapRig) kept(id model.TaskID) int {
 func (r *reapRig) pass() {
 	r.t.Helper()
 	r.s.reap(r.t.Context())
+	r.s.reaped(r.t.Context())
+}
+
+// reaped plays the loop until the pass in flight ended.
+func (s *Scheduler) reaped(ctx context.Context) {
+	for s.reaper.busy {
+		(<-s.done)(ctx)
+	}
+}
+
+// bareSweeper is a scheduler of p without a loop, for a sweep of h's worktree_dir.
+func (h *harness) bareSweeper(p config.Project) *Scheduler {
+	return &Scheduler{d: Deps{Worktrees: h.wt, Store: h.st, Log: slog.New(slog.DiscardHandler), Clock: h.clk},
+		reaper: newReaperState(), done: make(chan func(context.Context)), projects: []config.Project{p}}
+}
+
+// sweep runs one pass of s.
+func (s *Scheduler) sweep(ctx context.Context) {
+	s.reap(ctx)
+	s.reaped(ctx)
 }
 
 // listTree makes the host's git list tree.
@@ -279,6 +299,7 @@ func TestRH26AFailedRunDirRemovalIsTriedAgain(t *testing.T) {
 			}
 			r.host.answer = nil
 			r.host.took()
+			r.clk.Advance(ReconcileEvery)
 			r.pass()
 			if diff := cmp.Diff([]string{rmRunDir(run)}, removals(r.host.took())); diff != "" {
 				t.Errorf("removed on the next pass (-want +got):\n%s", diff)

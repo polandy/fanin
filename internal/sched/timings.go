@@ -48,11 +48,21 @@ func (s *Scheduler) observeMerge(ctx context.Context, p string, run model.Run) {
 	s.d.Timings.Merged(s.d.Clock.Now().Sub(task.CreatedAt), rounds)
 }
 
-// sampleRows samples the store's row counts; a failed count keeps the last ones and counts an error (SCENARIOS OB-36).
+// sampleRows samples the store's row counts off the loop, one sample at a time; a failed count keeps the last ones and
+// counts an error (SCENARIOS OB-36).
 func (s *Scheduler) sampleRows(ctx context.Context) {
-	rows, err := s.d.Store.RowCounts(ctx)
-	if err != nil {
-		s.d.Log.WarnContext(ctx, "sched: store row counts unreadable; keeping the last ones", "err", err)
+	if !s.sampling.CompareAndSwap(false, true) {
+		return
 	}
-	s.d.Timings.SampleRows(rows, err)
+	s.goCounted(ctx, s.d.Log, func(ctx context.Context) {
+		defer s.sampling.Store(false)
+		rows, err := s.d.Store.RowCounts(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			s.d.Log.WarnContext(ctx, "sched: store row counts unreadable; keeping the last ones", "err", err)
+		}
+		s.d.Timings.SampleRows(rows, err)
+	})
 }
