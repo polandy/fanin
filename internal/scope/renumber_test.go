@@ -23,6 +23,7 @@ const (
 	adrOther  = "docs/dev/adr/0028-y.md"
 	cmdZ      = "cmd/z.go"
 	migOld    = "internal/store/migrations/0027_x.sql"
+	notesX    = "docs/notes/x.md"
 )
 
 var errReserve = errors.New("store closed")
@@ -196,8 +197,8 @@ var strictCases = []renumberCase{
 	{"CH-104_A_from_another_series", nil, []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: migOld}}},
 	{"CH-104_A_outside_any_series", func(f *scope.Facts) { f.Allowed = []string{"docs/notes/0027-x.md"} },
 		[]string{"docs/notes/0028-x.md"}, []forge.FilePatch{{Path: "docs/notes/0028-x.md", From: "docs/notes/0027-x.md"}}},
-	{"CH-104_A_into_a_series_from_outside_it", func(f *scope.Facts) { f.Allowed = []string{"docs/notes/x.md"} },
-		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, From: "docs/notes/x.md"}}},
+	{"CH-104_A_into_a_series_from_outside_it", func(f *scope.Facts) { f.Allowed = []string{notesX} },
+		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, From: notesX}}},
 	{"CH-104_A_the_number_is_in_a_directory_name",
 		func(f *scope.Facts) { f.Allowed = []string{"m/migrations/0027_x/up.sql"} }, []string{"m/migrations/0028_x/up.sql"},
 		[]forge.FilePatch{{Path: "m/migrations/0028_x/up.sql", From: "m/migrations/0027_x/up.sql"}}},
@@ -296,7 +297,7 @@ func TestResolveRenumberedCH104(t *testing.T) {
 	t.Run("CH-104_a_rename_of_another_file_is_no_second_target", func(t *testing.T) {
 		f, _ := renumberFacts(t, 28, 29)
 		patches := []forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true},
-			{Path: adrNext, From: "docs/notes/x.md"}}
+			{Path: adrNext, From: notesX}}
 		got, err := scope.Renumbered(f, []string{adrNew}, patches)
 		if err != nil || len(got) != 1 {
 			t.Fatalf("Renumbered = %v, %v, want %s", got, err, adrNew)
