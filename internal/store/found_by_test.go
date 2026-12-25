@@ -2,14 +2,18 @@ package store
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 )
+
+const foundByMigration = "0127_task_found_by.sql"
 
 // see SCENARIOS SF-100, SF-103 to SF-106: found_by is stored with the task, a review follow-up carries
 // review_follow_up and the stats read the escapes by creation.
@@ -82,6 +86,31 @@ func TestFoundBySF100(t *testing.T) {
 		later, err := s.StatsData(ctx, from.Add(time.Minute), clk.Now())
 		if err != nil || len(later.Escapes) != 1 || later.Escapes[0].TaskID != "t3" {
 			t.Errorf("escapes after t1 = %+v, %v; want t3 only", later.Escapes, err)
+		}
+	})
+	t.Run("SF-104_the_migration_starts_coverage_after_the_newest_older_task", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "fanin.db")
+		old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, foundByMigration))
+		if err != nil {
+			t.Fatalf("open before the migration: %v", err)
+		}
+		newest := t0.Add(-time.Hour)
+		insertPreRankTask(t, old, "t1", cursorAlpha, "", false, t0.Add(-2*time.Hour))
+		insertPreRankTask(t, old, "t2", cursorAlpha, "", false, newest)
+		if err := old.Close(); err != nil {
+			t.Fatal(err)
+		}
+		s, err := open(ctx, path, clock.NewManual(t0), migrationFS)
+		if err != nil {
+			t.Fatalf("open with the migration: %v", err)
+		}
+		closeOnCleanup(t, s)
+		d, err := s.StatsData(ctx, t0.Add(-3*time.Hour), t0)
+		if err != nil || !d.EscapesFrom.Equal(newest) {
+			t.Errorf("escapes from = %v, %v; want the newest older task %v", d.EscapesFrom, err, newest)
+		}
+		if len(d.Escapes) != 0 {
+			t.Errorf("escapes = %+v; want none from tasks older than the column", d.Escapes)
 		}
 	})
 	t.Run("SF-104_covered_from_is_the_instant_the_column_started", func(t *testing.T) {

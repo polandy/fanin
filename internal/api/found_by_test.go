@@ -91,6 +91,16 @@ func TestStatsEscapesSF104(t *testing.T) {
 			t.Error("covered_from missing on a window that starts before it")
 		}
 	})
+	t.Run("SF-104_the_series_carries_covered_from_when_the_window_starts_before_it", func(t *testing.T) {
+		var got wire.StatsSeries
+		q := url.Values{paramMetric: {string(model.MeasureEscapedDefects)}, paramRange: {string(model.Range1h)}}
+		if resp := statsGet(t, statsEnv(t, escapes()), routeSeries, q, &got); resp.StatusCode != http.StatusOK {
+			t.Fatalf("series = %d %s", resp.StatusCode, resp.Body)
+		}
+		if got.CoveredFrom == nil || !got.CoveredFrom.Equal(t0.Add(-30*time.Minute)) {
+			t.Errorf("covered_from = %v; want 30 minutes ago", got.CoveredFrom)
+		}
+	})
 	t.Run("SF-104_covered_from_is_absent_once_the_window_starts_after_it", func(t *testing.T) {
 		f := escapes()
 		f.data.EscapesFrom = t0.Add(-48 * time.Hour)

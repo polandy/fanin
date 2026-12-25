@@ -5,6 +5,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/triage"
 )
 
 // see SCENARIOS SF-102, SF-107: fanind sets found_by on the fix tasks it queues itself.
@@ -40,6 +41,25 @@ func TestFoundBySF102(t *testing.T) {
 		fixes := r.fixTasks()
 		if len(fixes) != 1 || fixes[0].FoundBy != model.FoundByGateOther {
 			t.Errorf("fix tasks = %+v, want one found by %s", fixes, model.FoundByGateOther)
+		}
+	})
+	t.Run("SF-107_the_fix_of_a_flaky_triage_carries_gate_other", func(t *testing.T) {
+		const log = "test\tRun tests\t2026-12-01T10:00:00Z --- FAIL: TestGrid (0.01s)\n" +
+			"test\tRun tests\t2026-12-01T10:00:00Z FAIL\tex.com/p\t0.1s\n"
+		flaky := triage.Result{Class: triage.ClassFlaky, Diagnosis: "locator.click timed out"}
+		r, _ := triageRigMain(t, "", &fakeTriager{res: flaky}, &fakeFailLog{log: log},
+			&fakeMainTests{res: MainTest{Head: "abc1234"}})
+		a1 := r.startPR("a1", "")
+		r.redRound(a1, 1)
+		r.redRound(a1, 2)
+		r.reportEdited(a1)
+		r.nudgedWith(a1, 3)
+		fixes := r.fixTasks()
+		if len(fixes) != 1 || fixes[0].FoundBy != model.FoundByGateOther {
+			t.Errorf("fix tasks = %+v, want one found by %s", fixes, model.FoundByGateOther)
+		}
+		if got := r.task("a1").FoundBy; got != "" {
+			t.Errorf("triaged task found_by = %q, want none", got)
 		}
 	})
 }
