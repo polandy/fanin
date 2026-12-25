@@ -304,7 +304,7 @@ func (r *Reviewer) moveFailure(ctx context.Context, dir, base, head string, file
 			if err != nil {
 				return "", fmt.Errorf("review: %s at %s for the pure move: %w", s.file, short(s.rev), err)
 			}
-			if why := p.side(s.file, src, s.lines, s.added); why != "" {
+			if why := p.side(s.file, src, s.lines, s.added, f.oldPath != "" && f.newPath != ""); why != "" {
 				return why, nil
 			}
 		}

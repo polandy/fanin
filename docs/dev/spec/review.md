@@ -221,17 +221,21 @@ The prompt keeps what fanind read itself apart from what the worker says:
       Go a pure move is a rename without a content change` (a reordered script line or a re-indented YAML line is
       behaviour).
     - A changed `.go` file is parsed at the merge base and at the head (`go/parser`; one that does not parse fails).
-      Each changed non-blank line must lie in exactly one unit: the package clause with its doc, an import
-      declaration, or a top-level declaration with its doc comment. A line outside every unit (a `//go:build` line,
-      a floating comment) fails with `<file> changes a line outside any declaration`, a line in two units (code on
-      the line of an import) with `<file> line <n> holds more than one declaration`. A declaration that is changed
-      at all must be changed whole, else `<file> changes part of "<first line>"` (a statement moved inside a
-      function). `func init` may not move (its run order is behaviour). The removed declarations must equal the
-      added ones as a multiset of exact texts (lines with their indentation, trailing white space trimmed) within one
-      group: the directory, the `_GOOS`/`_GOARCH` name suffix and the `//go:build` lines of the file; a declaration
-      moved to another package or build fails with `<file> removes "<first line>", which is not added unchanged in
-      the same package and build` (or `adds ..., which was not removed ...`). An identifier rename, a changed
-      signature or one extra line fails it.
+      Its units are the package clause, the import declarations, every other top-level declaration with its doc
+      comment, and every comment outside those declarations (a cgo preamble above `import "C"` or inside an import
+      group, a `//go:build` or `//go:debug` line): comments are code. Each changed line, blank or not, belongs to a
+      comment unit or to exactly one other unit; a line in two code units (code on the line of an import) fails with
+      `<file> line <n> holds more than one declaration`, and only a blank line may lie outside every unit. In a file
+      that exists on both sides no line above the package clause may change (`<file> changes "<line>" above its
+      package clause, which sets its build and directives`); a whole file that moves keeps them. A declaration or
+      comment unit that is changed at all must be changed whole, blank lines included, else `<file> changes part of
+      "<first line>"` (a statement moved inside a function, a blank line added inside a raw string). `func init` may
+      not move (its run order is behaviour). The removed declarations and comment units must equal the added ones as
+      a multiset of exact texts (every line as it is, white space included, so a raw string keeps its bytes) within
+      one group: the directory, the `_GOOS`/`_GOARCH` name suffix and the `//go:build` lines of the file; a unit
+      moved to another package or build, or changed in place (a changed preamble), fails with `<file> removes
+      "<first line>", which is not added unchanged in the same package and build` (or `adds ..., which was not
+      removed ...`). An identifier rename, a changed signature or one extra line fails it.
     - Imports: a dot import in a changed file fails. A blank import on a changed line counts per group and must be
       removed as often as added (`<dir> adds or removes the blank import "<path>"`). Every named import of every
       changed side must give its name one path across the PR (`<file> imports "math/rand" in place of

@@ -73,20 +73,26 @@ type declUse struct {
 // blankUse is a blank import on a changed line.
 type blankUse struct{ dir, path, key string }
 
-// unit is the line range of the package clause, an import declaration or another top-level declaration.
+// unit is the line range of the package clause, an import declaration, another top-level declaration or a comment
+// outside every such declaration.
 type unit struct {
 	// start is the declaration's first line after its doc.
 	from, start, to int
 	decl            ast.Decl
+	// whole units are compared as their exact text; comment units own their lines before any other unit.
+	whole, comment bool
 }
+
+func (u unit) holds(n int) bool { return u.from <= n && n <= u.to }
 
 func newMoveProof() *moveProof {
 	return &moveProof{decls: map[string]int{}, blanks: map[string]int{}, names: map[string]string{}}
 }
 
 // side reads one side of a changed Go file: why it is no pure move, empty when its changed lines are whole
-// declarations, import declarations or the package clause.
-func (p *moveProof) side(file, src string, lines []diffLine, added bool) string {
+// declarations and comments, import declarations or the package clause, and none lies above the package clause of a
+// file that both sides keep.
+func (p *moveProof) side(file, src string, lines []diffLine, added, kept bool) string {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, file, src, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
@@ -96,9 +102,7 @@ func (p *moveProof) side(file, src string, lines []diffLine, added bool) string 
 	text := strings.Split(src, "\n")
 	changed := map[int]bool{}
 	for _, l := range lines {
-		if strings.TrimSpace(l.text) != "" {
-			changed[l.num] = true
-		}
+		changed[l.num] = true
 	}
 	group := path.Dir(file) + "\x00" + buildKey(file) + "\x00" + constraint(f)
 	if why := p.imports(file, group, f, func(pos token.Pos) bool { return changed[lineOf(pos)] }, added); why != "" {
@@ -106,13 +110,19 @@ func (p *moveProof) side(file, src string, lines []diffLine, added bool) string 
 	}
 	units := fileUnits(fset, f)
 	for _, l := range lines {
-		if !changed[l.num] {
+		if kept && l.num < lineOf(f.Package) {
+			return fmt.Sprintf("%s changes %q above its package clause, which sets its build and directives", file,
+				strings.TrimSpace(l.text))
+		}
+		if slices.ContainsFunc(units, func(u unit) bool { return u.comment && u.holds(l.num) }) {
 			continue
 		}
-		switch owners := slices.IndexFunc(units, func(u unit) bool { return u.from <= l.num && l.num <= u.to }); {
-		case owners < 0:
+		code := slices.DeleteFunc(slices.Clone(units), func(u unit) bool { return u.comment || !u.holds(l.num) })
+		switch {
+		case len(code) == 0 && strings.TrimSpace(l.text) == "":
+		case len(code) == 0:
 			return fmt.Sprintf("%s changes a line outside any declaration: %q", file, strings.TrimSpace(l.text))
-		case slices.ContainsFunc(units[owners+1:], func(u unit) bool { return u.from <= l.num && l.num <= u.to }):
+		case len(code) > 1:
 			return fmt.Sprintf("%s line %d holds more than one declaration", file, l.num)
 		}
 	}
@@ -124,18 +134,17 @@ func (p *moveProof) side(file, src string, lines []diffLine, added bool) string 
 	return ""
 }
 
-// declSide counts a declaration the side changes, which it must change whole.
+// declSide counts a declaration or comment the side changes, which it must change whole.
 func (p *moveProof) declSide(file, group string, u unit, text []string, changed map[int]bool, added bool) string {
-	if u.decl == nil || !slices.ContainsFunc(lineRange(u), func(n int) bool { return changed[n] }) {
+	if !u.whole || !slices.ContainsFunc(lineRange(u), func(n int) bool { return changed[n] }) {
 		return ""
 	}
 	body := make([]string, 0, u.to-u.from+1)
 	for _, n := range lineRange(u) {
-		l := strings.TrimRight(lineAt(text, n), " \t\r")
-		if strings.TrimSpace(l) != "" && !changed[n] {
+		if !changed[n] {
 			return fmt.Sprintf("%s changes part of %q", file, strings.TrimSpace(lineAt(text, u.start)))
 		}
-		body = append(body, l)
+		body = append(body, lineAt(text, n))
 	}
 	if fd, ok := u.decl.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "init" {
 		return file + " moves func init, whose run order is behaviour"
@@ -200,23 +209,25 @@ func (p *moveProof) failure() string {
 	return ""
 }
 
-// fileUnits are the package clause with its doc, and every top-level declaration with its doc.
+// fileUnits are the package clause, the import declarations, every other top-level declaration with its doc, and
+// every comment outside those declarations (a cgo preamble, a //go:build or //go:debug line).
 func fileUnits(fset *token.FileSet, f *ast.File) []unit {
 	lineOf := func(pos token.Pos) int { return fset.Position(pos).Line }
-	pkg := unit{from: lineOf(f.Package), to: lineOf(f.Name.End())}
-	if f.Doc != nil {
-		pkg.from = lineOf(f.Doc.Pos())
-	}
-	units := []unit{pkg}
+	units := []unit{{from: lineOf(f.Package), to: lineOf(f.Name.End())}}
 	for _, d := range f.Decls {
-		u := unit{from: lineOf(d.Pos()), start: lineOf(d.Pos()), to: lineOf(d.End()), decl: d}
-		if doc := declDoc(d); doc != nil {
+		u := unit{from: lineOf(d.Pos()), start: lineOf(d.Pos()), to: lineOf(d.End()), decl: d, whole: true}
+		if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.IMPORT {
+			u.decl, u.whole = nil, false
+		} else if doc := declDoc(d); doc != nil {
 			u.from = lineOf(doc.Pos())
 		}
-		if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.IMPORT {
-			u.decl = nil
-		}
 		units = append(units, u)
+	}
+	for _, g := range f.Comments {
+		c := unit{from: lineOf(g.Pos()), start: lineOf(g.Pos()), to: lineOf(g.End()), whole: true, comment: true}
+		if !slices.ContainsFunc(units, func(u unit) bool { return u.decl != nil && u.holds(c.from) }) {
+			units = append(units, c)
+		}
 	}
 	return units
 }
