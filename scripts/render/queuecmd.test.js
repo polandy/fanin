@@ -20,11 +20,11 @@ function fresh() {
     { id: 'q3', priority: 'normal', rank: 3072, lane: 'web' }], refuse: null };
   const order = () => [...s.tasks].sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.rank - b.rank);
   s.ids = () => order().map((t) => t.id);
-  s.snapshot = () => H.snapshotOf({ projects: ['p'], tasks: [...s.tasks.map((t) => H.task(t.id, 'p', 'queued', { title: 'T ' + t.id, priority: t.priority, lane: t.lane })),
+  s.snapshot = () => H.snapshotOf({ projects: ['p'], tasks: [...s.tasks.map((t) => H.task(t.id, 'p', 'queued', { title: 'T ' + t.id, priority: t.priority, lane: t.lane, fix_lane: t.fix_lane })),
     H.task('r1', 'p', 'running', { title: 'Runs' })],
   project_info: [{ name: 'p', max_parallel: 2, paused: false, color: 'blue', lanes: ['web', 'api'], default_lane: 'web' }] });
   s.queue = () => ({ projects: [{ project: 'p', paused: false, slots: 0, max_parallel: 2, entries: order().map((t, i) => ({
-    id: t.id, title: 'T ' + t.id, priority: t.priority, rank: t.rank, position: i + 1 })) }] });
+    id: t.id, title: 'T ' + t.id, priority: t.priority, rank: t.rank, position: i + 1, fix_lane: t.fix_lane })) }] });
   s.command = ({ url, body }) => {
     const m = /\/tasks\/([^/]+)\/(priority|move|lane)$/.exec(url);
     if (!m) return null;
@@ -145,6 +145,55 @@ test('UI-R58 queue commands behind one confirm', async (t) => {
       });
     }
   });
+
+  for (const [side, lane, want] of [['fix lane', true, 'No other ready task of p in the fix lane to place it by.'],
+    ['normal', false, 'No other ready task of p outside the fix lane to place it by.']]) {
+    await t.test('UI-R58 before with no other task on its side names the cause and Apply is off: ' + side + ' task', async () => {
+      reset();
+      // q3 is alone on its side of the fix lane edge.
+      s.tasks.forEach((x) => { x.fix_lane = x.id === 'q3' ? lane : !lane; });
+      const why = bar('q3') + ' .qc-sum[role="status"]';
+      const openMove = async (page) => {
+        await page.locator('#taskpage .now .qa-queue').click();
+        await pick(page, 'q3', 'move');
+        await page.locator(bar('q3') + ' .qc-place').selectOption('before');
+      };
+      const off = async (page) => {
+        assert.strictEqual(await page.locator(bar('q3') + ' .qc-ref').count(), 0, 'no empty select');
+        assert.ok(await page.locator(bar('q3') + ' .qa-qc-go').isDisabled());
+      };
+      await taskPage('q3', async ({ page, errors }) => {
+        let release;
+        const held = new Promise((resolve) => { release = resolve; });
+        await page.route('**/api/v1/queue', async (route) => { await held; await route.continue(); });
+        await openMove(page);
+        assert.strictEqual(await page.locator(why).innerText(), 'Reading the queue…');
+        await off(page);
+        release();
+        await page.locator(why).filter({ hasText: 'No other ready task' }).waitFor();
+        for (const place of ['before', 'after']) {
+          await page.locator(bar('q3') + ' .qc-place').selectOption(place);
+          assert.strictEqual(await page.locator(why).innerText(), want);
+          assert.strictEqual(await page.locator(bar('q3') + ' .qc-sum').count(), 1, 'no sentence about a move that cannot be');
+          await off(page);
+        }
+        assert.deepStrictEqual(daemon.posts, []);
+        assert.deepStrictEqual(errors, []);
+      });
+      await taskPage('q3', async ({ page }) => {
+        await page.route('**/api/v1/queue', (route) => route.fulfill({ status: 500, body: '' }));
+        const failed = page.waitForResponse('**/api/v1/queue');
+        await page.locator('#taskpage .now .qa-queue').click();
+        await failed;
+        await page.locator(bar('q3') + ' .fl-error').waitFor();
+        await pick(page, 'q3', 'move');
+        await page.locator(bar('q3') + ' .qc-place').selectOption('before');
+        assert.match(await page.locator(bar('q3') + ' .fl-error').innerText(), /q3 cannot be placed: the queue could not be read \(the queue answered 500\)/);
+        assert.strictEqual(await page.locator(why).count(), 0, 'no sentence after a failed read');
+        await off(page);
+      });
+    });
+  }
 
   await t.test('1400 task page: Queue… sets low, hidden for a running task, refusal shows in the bar', async () => {
     reset();
