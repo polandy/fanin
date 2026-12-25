@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hostload"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // see SCENARIOS UI-38: a full host gives its state, sentence, numbers with limits and the tasks it would hold.
@@ -22,7 +23,7 @@ func TestUI38SnapshotOfAFullHost(t *testing.T) {
 	if !ok {
 		t.Fatal("Snapshot ok = false, want a block in observe mode")
 	}
-	if got.State != "full" || got.Mode != "observe" || got.Measure != "load" || got.Sentence != "Full: load 3.1 per core, limit 1.0" {
+	if got.State != string(model.HostLoadFull) || got.Mode != string(config.PlacementObserve) || got.Measure != string(model.HostMeasureLoad) || got.Sentence != "Full: load 3.1 per core, limit 1.0" {
 		t.Errorf("verdict = %q %q %q %q", got.State, got.Mode, got.Measure, got.Sentence)
 	}
 	if d := cmp.Diff([]string{"t1", "t2"}, got.HeldTasks); d != "" {
@@ -43,7 +44,9 @@ func TestUI38SnapshotOfAFullHost(t *testing.T) {
 func TestUI38HeldTasksLeave(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
 	r.reads(busy)
-	r.place("t1", hostload.ClassOrdinary)
+	if _, err := r.place("t1", hostload.ClassOrdinary); err != nil {
+		t.Fatal(err)
+	}
 	r.clk.Advance(hostload.SettleTime + time.Second)
 	r.reads(idle, idle)
 	got, _ := r.k.Snapshot(loadHost)
@@ -51,9 +54,13 @@ func TestUI38HeldTasksLeave(t *testing.T) {
 		t.Errorf("held = %v since %v, want none after a settling time", got.HeldTasks, got.HeldSince)
 	}
 	r.reads(busy)
-	r.place("t2", hostload.ClassOrdinary)
+	if _, err := r.place("t2", hostload.ClassOrdinary); err != nil {
+		t.Fatal(err)
+	}
 	r.reads(idle, idle, idle)
-	r.place("t2", hostload.ClassOrdinary)
+	if _, err := r.place("t2", hostload.ClassOrdinary); err != nil {
+		t.Fatal(err)
+	}
 	if got, _ = r.k.Snapshot(loadHost); len(got.HeldTasks) != 0 {
 		t.Errorf("held = %v, want none once the host admits t2", got.HeldTasks)
 	}
@@ -64,7 +71,7 @@ func TestUI39SnapshotWithoutAReading(t *testing.T) {
 	r := newLoadRig(t, config.PlacementEnforce)
 	for _, host := range []string{loadHost, "unlisted"} {
 		got, ok := r.k.Snapshot(host)
-		if !ok || got.State != "unknown" || got.Mode != "enforce" || got.Measure != "reading" {
+		if !ok || got.State != string(model.HostLoadUnknown) || got.Mode != string(config.PlacementEnforce) || got.Measure != string(model.HostMeasureReading) {
 			t.Errorf("%s: Snapshot = %+v %v, want unknown by its reading", host, got, ok)
 		}
 		if got.Sentence != "No reading: the host has given no reading yet" || got.ReadingAgeSeconds != nil || got.LoadPerCore != nil {
@@ -91,13 +98,13 @@ func TestUI38SentenceByMeasure(t *testing.T) {
 		v    hostload.Verdict
 		want string
 	}{
-		"workers": {hostload.Verdict{State: "full", Measure: "workers", Unit: hostload.UnitWorkers, Value: 6, Limit: 6}, "Full: workers 6, limit 6"},
-		"memory":  {hostload.Verdict{State: "full", Measure: "memory", Unit: hostload.UnitBytes, Value: 2 << 30, Limit: 4 << 30}, "Full: memory 2.0 GiB, limit 4.0 GiB"},
-		"percent": {hostload.Verdict{State: "full", Measure: "memory", Unit: hostload.UnitPercent, Value: 8, Limit: 10}, "Full: memory 8 %, limit 10 %"},
-		"disk":    {hostload.Verdict{State: "full", Measure: "disk", Unit: hostload.UnitBytes, Value: 8 << 30, Limit: 10 << 30, Path: "/srv/work"}, "Full: disk 8.0 GiB free on /srv/work, limit 10.0 GiB"},
-		"swap":    {hostload.Verdict{State: "full", Measure: "swap", Unit: hostload.UnitRate, Value: 2 << 20, Limit: 1 << 20}, "Full: swap 2.0 MiB/s, limit 1.0 MiB/s"},
-		"room":    {hostload.Verdict{State: "room"}, "Has room"},
-		"unknown": {hostload.Verdict{State: "unknown", Reason: "the last reading is 2m0s old, limit 1m30s"}, "No reading: the last reading is 2m0s old, limit 1m30s"},
+		"workers":        {hostload.Verdict{State: model.HostLoadFull, Measure: model.HostMeasureWorkers, Unit: hostload.UnitWorkers, Value: 6, Limit: 6}, "Full: workers 6, limit 6"},
+		"memory_bytes":   {hostload.Verdict{State: model.HostLoadFull, Measure: model.HostMeasureMemory, Unit: hostload.UnitBytes, Value: 2 << 30, Limit: 4 << 30}, "Full: memory 2.0 GiB, limit 4.0 GiB"},
+		"memory_percent": {hostload.Verdict{State: model.HostLoadFull, Measure: model.HostMeasureMemory, Unit: hostload.UnitPercent, Value: 8, Limit: 10}, "Full: memory 8 %, limit 10 %"},
+		"disk":           {hostload.Verdict{State: model.HostLoadFull, Measure: model.HostMeasureDisk, Unit: hostload.UnitBytes, Value: 8 << 30, Limit: 10 << 30, Path: "/srv/work"}, "Full: disk 8.0 GiB free on /srv/work, limit 10.0 GiB"},
+		"swap":           {hostload.Verdict{State: model.HostLoadFull, Measure: model.HostMeasureSwap, Unit: hostload.UnitRate, Value: 2 << 20, Limit: 1 << 20}, "Full: swap 2.0 MiB/s, limit 1.0 MiB/s"},
+		"room":           {hostload.Verdict{State: model.HostLoadRoom}, "Has room"},
+		"unknown":        {hostload.Verdict{State: model.HostLoadUnknown, Reason: "the last reading is 2m0s old, limit 1m30s"}, "No reading: the last reading is 2m0s old, limit 1m30s"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

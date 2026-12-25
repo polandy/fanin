@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/storetest"
 )
 
@@ -39,7 +40,7 @@ func newLoadEnv(t *testing.T, loads func(string) (wire.HostLoad, bool)) *env {
 
 // see SCENARIOS UI-38: the snapshot carries the keeper's block of each host as it is, and judges nothing itself.
 func TestUI38SnapshotCarriesTheKeepersBlock(t *testing.T) {
-	full := wire.HostLoad{State: "full", Mode: "observe", Measure: "load", Sentence: "Full: load 3.1 per core, limit 1.0",
+	full := wire.HostLoad{State: string(model.HostLoadFull), Mode: "observe", Measure: "load", Sentence: "Full: load 3.1 per core, limit 1.0",
 		LoadPerCore: &wire.LoadNumber{Value: 3.1, Limit: 1}, Workers: wire.LoadNumber{Value: 6, Limit: 6}, HeldTasks: []string{"t1"}}
 	e := newLoadEnv(t, loadsOf(map[string]wire.HostLoad{hostNUC: full}))
 	hosts := snapshot(t, e).Hosts

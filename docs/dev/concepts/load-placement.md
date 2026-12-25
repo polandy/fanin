@@ -242,7 +242,7 @@ that is not `up` keeps today's reason (wait kind `host`).
   - `task t12 waits: it needs docker, only host B has it, and host B is full (6 of 6 workers).`
   - `task t12 waits: host A has given no load reading for 2 min.`
   - `task t12 waits: host A is full (6 of 6 workers). 2 tasks of top-ranked projects start before it.`
-- **`fanin status`**, one line per host: `host A  full  load 3.1 per core  memory 12 %  disk 40 GiB  workers 6 of 6
+- **`fanin status`** (built: ST-11, ST-12, UI-38 to UI-41), one line per host: `host A  full  load 3.1 per core  memory 12 %  disk 40 GiB  workers 6 of 6
   holds 4 tasks since 14:02`. In `observe` mode: `would hold 4 tasks`. A project's line and the Projects view show
   `top` next to a top-ranked project; `normal` is not shown.
 - **Hosts view**: a chip per host (Has room, Full, Settling, No reading, Unreachable), the four numbers each next to

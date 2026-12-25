@@ -123,12 +123,12 @@ func TestUIR60_ProjectInfoModels(t *testing.T) {
 // see SCENARIOS UI-41: a top-ranked project shows its rank; a normal one, or none, shows nothing.
 func TestUI41ProjectInfoRank(t *testing.T) {
 	cfg := config.Config{Projects: []config.Project{
-		{Name: "alpha", Rank: model.RankTop, Color: palette.Teal},
+		{Name: project, Rank: model.RankTop, Color: palette.Teal},
 		{Name: "beta", Rank: model.RankNormal, Color: palette.Teal},
-		{Name: "gamma", Color: palette.Teal},
+		{Name: projectGamma, Color: palette.Teal},
 	}}
 	resolve := projectInfo(cfg)
-	for project, want := range map[string]string{"alpha": "top", "beta": "", "gamma": ""} {
+	for project, want := range map[string]string{project: "top", "beta": "", projectGamma: ""} {
 		got, err := resolve(project)
 		if err != nil {
 			t.Fatal(err)

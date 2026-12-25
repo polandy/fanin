@@ -415,23 +415,28 @@ func TestRH42StatusHostLines(t *testing.T) {
 	}
 }
 
+const (
+	loadEnforce = "enforce"
+	loadObserve = "observe"
+)
+
 func num(v, limit float64) *wire.LoadNumber { return &wire.LoadNumber{Value: v, Limit: limit} }
 
 // see SCENARIOS ST-11: a full host's line has the numbers and the tasks it holds; in observe mode it would hold them.
 func TestST11StatusLoadLines(t *testing.T) {
 	held := time.Date(2026, 12, 24, 14, 2, 30, 0, time.UTC)
 	age := 12.0
-	full := wire.HostLoad{State: "full", Mode: "enforce", Measure: "load", Sentence: "Full: load 3.1 per core, limit 1.0",
+	full := wire.HostLoad{State: string(model.HostLoadFull), Mode: loadEnforce, Measure: "load", Sentence: "Full: load 3.1 per core, limit 1.0",
 		LoadPerCore: num(3.14, 1), MemoryAvailablePct: num(12.4, 10), DiskFreeBytes: num(40<<30, 10<<30),
 		Workers: *num(6, 6), HeldTasks: []string{"t1", "t2", "t3", "t4"}, HeldSince: &held, ReadingAgeSeconds: &age}
 	observe := full
-	observe.Mode = "observe"
+	observe.Mode = loadObserve
 	one := full
 	one.HeldTasks = []string{"t1"}
-	room := wire.HostLoad{State: "room", Mode: "enforce", Sentence: "Has room", Workers: *num(2, 6), HeldTasks: []string{}}
-	nothing := wire.HostLoad{State: "unknown", Mode: "enforce", Sentence: "No reading: the host has given no reading yet",
+	room := wire.HostLoad{State: string(model.HostLoadRoom), Mode: loadEnforce, Sentence: "Has room", Workers: *num(2, 6), HeldTasks: []string{}}
+	nothing := wire.HostLoad{State: string(model.HostLoadUnknown), Mode: loadEnforce, Sentence: "No reading: the host has given no reading yet",
 		Workers: *num(0, 6), HeldTasks: []string{}}
-	newer := wire.HostLoad{State: "overheated", Mode: "enforce", Workers: *num(1, 6), HeldTasks: []string{}}
+	newer := wire.HostLoad{State: "overheated", Mode: loadEnforce, Workers: *num(1, 6), HeldTasks: []string{}}
 	hosts := []wire.Host{
 		{Name: "A", Load: &full}, {Name: "B", Load: &observe}, {Name: "C", Load: &one},
 		{Name: "D", Load: &room}, {Name: "E", Load: &nothing}, {Name: "F", Load: &newer},
@@ -453,13 +458,13 @@ func TestST11StatusLoadLines(t *testing.T) {
 
 // see SCENARIOS ST-12: a top-ranked project's line says top; a normal one's does not.
 func TestST12StatusLineShowsTopRank(t *testing.T) {
-	snap := wire.Snapshot{Projects: []string{"alpha", "beta"},
-		ProjectInfo: []wire.ProjectInfo{{Name: "alpha", Rank: "top"}, {Name: "beta"}}}
-	top, err := statusLine(snap, "alpha")
+	snap := wire.Snapshot{Projects: []string{projAlpha, "beta"},
+		ProjectInfo: []wire.ProjectInfo{{Name: projAlpha, Rank: "top"}, {Name: "beta"}}}
+	top, err := statusLine(snap, projAlpha)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(top, "alpha"+fieldSpacer+"top"+fieldSpacer+"loop=") {
+	if !strings.HasPrefix(top, projAlpha+fieldSpacer+"top"+fieldSpacer+"loop=") {
 		t.Errorf("line = %q, want top after the name", top)
 	}
 	normal, err := statusLine(snap, "beta")
