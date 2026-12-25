@@ -87,7 +87,8 @@ func TestDaemonTakesOverAutoAnswer(t *testing.T) {
 	})
 	t.Run("AU-22_a_reload_says_it_and_takes_nothing", func(t *testing.T) {
 		dir := faninConfig(t)
-		c, hup, done := startHUP(t, dir)
+		logs := &lockedBuffer{}
+		c, hup, done := startHUPLogged(t, dir, logs)
 		defer done()
 		setMaxParallel(t, dir, projectBeta, "2")
 		path := filepath.Join(dir, "projects", projectBeta+".yaml")
@@ -101,6 +102,10 @@ func TestDaemonTakesOverAutoAnswer(t *testing.T) {
 		hup <- syscall.SIGHUP
 		if ev := reloaded(t, c, 0); strings.Contains(ev.Detail, "auto_answer") {
 			t.Errorf("reload detail = %q, want the moved key left out", ev.Detail)
+		}
+		// The reload hooks ran before the event, so the warning is written by now.
+		if want := "the auto_answer entry of project " + projectBeta + " has no effect"; !strings.Contains(logs.String(), want) {
+			t.Errorf("the log lacks %q:\n%s", want, logs.String())
 		}
 	})
 }

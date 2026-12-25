@@ -112,6 +112,31 @@ func TestTakeOverAutoAnswer(t *testing.T) {
 			t.Errorf("policy %s (own %v), want the global ask", got, own)
 		}
 	})
+	t.Run("AU-22_an_unreadable_stored_limit_does_not_stop_the_take_over", func(t *testing.T) {
+		e := newEnv(t)
+		e.corrupt(t, store.OwnerScopeGlobal, keyMergesPerRun, "x")
+		if err := e.takeOver(t, AutoAnswerEntry{proj, false}, AutoAnswerEntry{otherProj, true}); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{
+			proj + ": policy autopilot -> ask (taken over from auto_answer)",
+			otherProj + ": policy autopilot -> autopilot (taken over from auto_answer)",
+		}
+		if d := cmp.Diff(want, e.events(t, model.EventAutonomySet)); d != "" || !e.marked(t) {
+			t.Errorf("mark %v, events (-want +got):\n%s", e.marked(t), d)
+		}
+	})
+	t.Run("AU-22_an_unreadable_global_policy_takes_over_false_and_writes_no_true", func(t *testing.T) {
+		e := newEnv(t)
+		e.corrupt(t, store.OwnerScopeGlobal, keyPolicy, "x")
+		if err := e.takeOver(t, AutoAnswerEntry{proj, false}, AutoAnswerEntry{otherProj, true}); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{proj + ": policy unreadable -> ask (taken over from auto_answer)"}
+		if d := cmp.Diff(want, e.events(t, model.EventAutonomySet)); d != "" || !e.marked(t) {
+			t.Errorf("mark %v, events (-want +got):\n%s", e.marked(t), d)
+		}
+	})
 	t.Run("AU-22_an_unreadable_mark_is_an_error", func(t *testing.T) {
 		e := newEnv(t)
 		if err := e.st.Close(); err != nil {
