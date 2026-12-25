@@ -111,6 +111,70 @@ func TestReviewRateHold(t *testing.T) {
 	})
 }
 
+// see SCENARIOS GH-108
+func TestReviewRateHoldOtherLimits(t *testing.T) {
+	t.Run("GH-108_a_usage_limit_during_the_hold_opens_the_quota_backoff_and_counts_nothing", func(t *testing.T) {
+		r, _ := heldReviewRig(t)
+		if err := r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", limitedErr()); err != nil {
+			t.Fatal(err)
+		}
+		if evs := r.h.events(deferredTask, model.EventModelQuotaLimited); len(evs) != 1 {
+			t.Errorf("quota events = %q, want the backoff opened once", evs)
+		}
+		if n := r.s.reviewFails[deferredTask].n; n != 0 {
+			t.Errorf("counted attempts = %d, want 0", n)
+		}
+	})
+
+	t.Run("GH-108_a_rate_limit_on_a_queued_tasks_review_starts_the_hold_and_counts_nothing", func(t *testing.T) {
+		r := newSiteRig(t, model.TaskQueued, model.RunReported, model.Result{Kind: model.ResultDonePR, PR: heldPR})
+		cause := fmt.Errorf("review: %w", limited(resetIn))
+		if err := r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", cause); err != nil {
+			t.Fatal(err)
+		}
+		if evs := r.h.events(deferredTask, model.EventForgeHoldStarted); len(evs) != 1 {
+			t.Errorf("hold events = %q, want one", evs)
+		}
+		if n := r.s.reviewFails[deferredTask].n; n != 0 {
+			t.Errorf("counted attempts = %d, want 0", n)
+		}
+		if got := r.h.timers(deferredTask)[gate.TimerRetry]; !got.Equal(epoch.Add(holdEnd)) {
+			t.Errorf("gate_retry = %v, want the end of the hold", got)
+		}
+	})
+}
+
+// see SCENARIOS GH-108
+func TestFreshReviewRateHold(t *testing.T) {
+	t.Run("GH-108_a_resumed_task_gets_no_worker_during_the_hold_and_its_fresh_review_runs_after_it", func(t *testing.T) {
+		r, rv := freshRig(t, 2, nil)
+		r.start()
+		run := r.startPR("a1", "")
+		r.pauseOnReview(run)
+		rv.setPosts(greenAt("h1"))
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.startRateHold(ctx, r.s.projects[0], run, epoch.Add(resetIn)); err != nil {
+				t.Error(err)
+			}
+		})
+		r.resumeTask("a1")
+		r.until(func() bool { return r.timers("a1")[gate.TimerRetry].Equal(epoch.Add(holdEnd)) })
+		r.noBackground()
+		next := RunID("a1", 2)
+		if got := r.run(next).State; got == model.RunWorking {
+			t.Fatalf("run %s works during the hold, want the task held for its fresh review", next)
+		}
+		if got := rv.reviewed(); len(got) != 1 {
+			t.Fatalf("reviews during the hold = %v, want only the first", got)
+		}
+		r.advance(holdEnd)
+		r.until(r.runIn(next, model.RunWorking))
+		if got := rv.reviewed(); len(got) != 2 {
+			t.Errorf("reviews after the hold = %v, want the fresh review before the worker", got)
+		}
+	})
+}
+
 // wantNoCount checks that no failure was counted and the task still gates.
 func wantNoCount(t *testing.T, r *siteRig) {
 	t.Helper()
