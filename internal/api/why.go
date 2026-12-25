@@ -95,6 +95,8 @@ type WhyInput struct {
 	Undriven *UndrivenFlag
 	// Draining is set while fanind drains, DeployDraining while a deploy drain holds worker starts back.
 	Draining, DeployDraining bool
+	// StartsWith is the planned milestone whose start queues the backlog task; empty for none.
+	StartsWith model.MilestoneID
 	// Verifying is set while fanind runs a verify of the newest run.
 	Verifying bool
 	// SlotWait is set while a red PR's fix round waits for a slot, which SlotHolders occupy.
@@ -124,7 +126,7 @@ func WhyOf(in WhyInput) Why {
 	if q := in.Question; q != nil {
 		return newWhy(WhyOwnerQuestion, q.AskedAt, "task %s waits for the owner's answer to question %s", t.ID, q.ID)
 	}
-	if w, ok := ownerAction(t); ok {
+	if w, ok := ownerAction(t, in.StartsWith); ok {
 		return w
 	}
 	if h, ok := holdOf(t, in.Runs, in.Holds); ok {
@@ -218,14 +220,15 @@ func driverWhy(in WhyInput) Why {
 		t.State)
 }
 
-// ownerAction is the reason of a task parked for the owner without an open question.
-func ownerAction(t model.Task) (Why, bool) {
+// ownerAction is the reason of a task parked for the owner without an open question; startsWith is
+// WhyInput.StartsWith.
+func ownerAction(t model.Task, startsWith model.MilestoneID) (Why, bool) {
 	var what string
 	switch t.State {
 	case model.TaskBacklog:
 		what = "is in the backlog until the owner promotes it"
-		if t.Milestone != "" {
-			what += " or milestone " + string(t.Milestone) + " starts"
+		if startsWith != "" {
+			what += " or milestone " + string(startsWith) + " starts"
 		}
 	case model.TaskPaused:
 		what = "is paused until the owner resumes it"
