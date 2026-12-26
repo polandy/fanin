@@ -14,6 +14,7 @@ linters:
     - gocognit
     - forbidigo
     - containedctx
+    - lll
   settings:
     errcheck:
       check-blank: true
@@ -128,6 +129,9 @@ linters:
               desc: "pkg/faninmcp is the public worker contract and imports nothing from internal/ (docs/dev/guidelines.md, Import layering)"
     gocognit:
       min-complexity: 20
+    lll:
+      line-length: 120
+      tab-width: 1
     sloglint:
       kv-only: true
       context: scope
@@ -145,6 +149,7 @@ linters:
           - gocognit
           - forbidigo
           - containedctx
+          - lll
       - path: _test\.go
         linters:
           - revive

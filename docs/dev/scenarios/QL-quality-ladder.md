@@ -405,3 +405,11 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   `scripts/verify*`, `scripts/ci*` or secret-like file, even one that only tightens beside a file that holds the PR.
   An unreadable diff is an error although the head is cleared.
 - Source: task fanin-1478. Test: `internal/gate/guard_clear_test.go`. Mark: CHANGES (new).
+
+**QL-57**
+- Given: a Go line of 121 columns in a non-test file, and one of 120; a non-test file of 401 lines.
+- Then: `make lint` (lll, `line-length: 120`, `tab-width: 1`, `_test.go` exempt, changed lines only) rejects the first and
+  accepts the second; `scripts/check-file-size.sh` fails the 401-line file with a message that says to move one concept
+  into its own file and not to join lines.
+- Source: task fanin-1335. Test: `scripts/test-checks.sh`, `internal/scenariocheck/line_length_test.go`.
+  Mark: CHANGES (new).
