@@ -33,7 +33,7 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
   "after <id>"), and that task is open in the same project but not in `--after`.
 - Then: the add is refused with a usage error that names the open task and the `--after` flag; nothing is queued.
   A task is named only by its ID or its whole title of at least two words, never by a title fragment, a single word or prose after the trigger word.
-  The text check lets a task through when the edge is given, when the named task is done, or when the text names
+  The text check lets a task through when the edge is given (at the merged or verified level, IN-30), when the named task is done, or when the text names
   another project's task by title. A wait on another project's task is given with --after like any other (XP-1).
 - Source: owner task fanin-721 (2026-12-07; TUI slices queued without `after` started at once and asked the owner).
   Test: `internal/intake/intake_test.go`, `internal/model/predecessor_test.go`. Mark: CHANGES (new).
@@ -200,3 +200,11 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 - Then: every refused line is named and none is queued; a second import of a good file skips the existing ids.
 - Source: owner task fanin-1103. Test: `internal/intake/lint_test.go`, `cmd/fanin/cmd_task_lint_test.go`.
   Mark: CHANGES (new).
+
+**IN-30**
+- Given: a task text that needs an open task X (IN-6), and `--after X@started` (also an import line's `after=`, an
+  edit, `--check`).
+- Then: refused with `ErrInvalid` naming X and `@started`: the wait ends when X starts, not when it is on main; use
+  `--after X`. A plain, `@merged` or `@verified` wait queues; the strictest of two waits on X counts. A text that names
+  nobody may wait with `@started`. The same rule holds for a task of another project (XP-4).
+- Source: owner task fanin-1714. Test: `internal/intake/after_text_test.go`. Mark: CHANGES (new).

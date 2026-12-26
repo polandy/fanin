@@ -39,8 +39,12 @@ func refuseNamedPredecessor(ctx context.Context, tx *store.Tx, r TaskRequest, te
 		return err
 	}
 	for _, p := range model.NamedPredecessors(text, tasks) {
-		if r.covers(p.ID) {
+		covered, started := r.covers(p.ID)
+		if covered {
 			continue
+		}
+		if started {
+			return startedWaitError(p.ID, p.Title)
 		}
 		return invalidf("the text needs task %s (%s), which is still open; queue it with --after %s", p.ID, p.Title, p.ID)
 	}
@@ -61,8 +65,12 @@ func refuseNamedForeign(ctx context.Context, tx *store.Tx, cfg config.Config, r 
 			tasks[i].Title = "" // another project's title is no match
 		}
 		for _, p := range model.NamedPredecessors(text, tasks) {
-			if r.covers(p.ID) {
+			covered, started := r.covers(p.ID)
+			if covered {
 				continue
+			}
+			if started {
+				return startedWaitError(p.ID, "project "+project)
 			}
 			return invalidf("the text needs task %s (project %s), which is still open; queue it with --after %s",
 				p.ID, project, p.ID)
@@ -71,7 +79,24 @@ func refuseNamedForeign(ctx context.Context, tx *store.Tx, cfg config.Config, r 
 	return nil
 }
 
-// covers reports whether r needs no wait on id: it is r itself, already waited for or replaced by r.
-func (r TaskRequest) covers(id model.TaskID) bool {
-	return id == r.ID || slices.Contains(r.After, id) || strings.TrimSpace(r.Replaces) == string(id)
+// covers reports whether r needs no wait on id: it is r itself, replaced by r, or waited for to its merge or
+// verification. started is true when r waits on id only until it has started, which does not cover a text that
+// needs id on main.
+func (r TaskRequest) covers(id model.TaskID) (covered, started bool) {
+	if id == r.ID || strings.TrimSpace(r.Replaces) == string(id) {
+		return true, false
+	}
+	if !slices.Contains(r.After, id) {
+		return false, false
+	}
+	if r.levelOf(id) == model.AfterStarted {
+		return false, true
+	}
+	return true, false
+}
+
+// startedWaitError refuses a text that needs id on main when r waits for it only until it has started.
+func startedWaitError(id model.TaskID, what string) error {
+	return invalidf("the text needs task %s (%s), and --after %s%s%s does not wait for its merge; "+
+		"use --after %s", id, what, id, model.AfterLevelSep, model.AfterStarted, id)
 }

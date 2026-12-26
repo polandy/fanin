@@ -136,7 +136,11 @@ func namesPending(r TaskRequest, pending []TaskRequest) error {
 		tasks[i] = model.Task{ID: p.ID, Title: title(p.Task), State: model.TaskQueued}
 	}
 	for _, p := range model.NamedPredecessors(r.Task, tasks) {
-		if !slices.Contains(r.After, p.ID) {
+		covered, started := r.covers(p.ID)
+		if started {
+			return startedWaitError(p.ID, p.Title)
+		}
+		if !covered {
 			return invalidf("the text needs task %s (%s), an earlier line it does not wait on; move it right after that line",
 				p.ID, p.Title)
 		}

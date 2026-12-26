@@ -189,6 +189,8 @@ func TestXP_4_a_text_that_names_an_open_task_of_another_project_by_ID_without_th
 	c.refused(TaskRequest{Project: xQuill, Task: text},
 		"the text needs task "+string(dep.ID)+" (project "+xFanin+")", "--after "+string(dep.ID))
 	c.add(TaskRequest{Project: xQuill, Task: text, After: []model.TaskID{dep.ID}})
+	c.refused(TaskRequest{Project: xQuill, Task: text, After: []model.TaskID{dep.ID}, AfterStarted: []model.TaskID{dep.ID}},
+		"the text needs task "+string(dep.ID)+" (project "+xFanin+")", "@started", "--after "+string(dep.ID))
 	// Another project's title is no match: only the ID is.
 	c.add(TaskRequest{Project: xQuill, Task: "show it\n\nNeeds feat(api): new route on main."})
 	c.merge(dep.ID)

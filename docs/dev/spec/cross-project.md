@@ -38,7 +38,7 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
   `note: quill-4 starts when fanin-12 is merged; fanind may not run it yet. Write fanin-12@deployed to wait for the deploy.`
   The web picker preselects "Deployed" for that project (not built, task 22).
 - The text check (IN-6) also refuses a text that names, after a trigger word, the ID of an open task of another
-  project without the wait. Titles stay a match within one project (XP-4). It runs for every task `intake.Queue` creates, not
+  project without a wait that ends with its merge (a `@started` wait does not count, IN-30). Titles stay a match within one project (XP-4). It runs for every task `intake.Queue` creates, not
   for `task edit`.
 
 ## Levels
