@@ -779,3 +779,112 @@ func TestAU28PausedProjectNotResumed(t *testing.T) {
 	h.advance(span - autoGrace)
 	h.until(func() bool { return !paused() })
 }
+
+// staleHost knows projAlpha alone.
+type staleHost struct{ reconcileHost }
+
+func (staleHost) project(name string) (config.Project, bool) {
+	return config.Project{Name: name}, name == projAlpha
+}
+
+// staleOwner records the tasks asked to close their stale questions.
+type staleOwner struct {
+	Questions
+	asked []model.TaskID
+}
+
+func (o *staleOwner) CloseStale(_ context.Context, id model.TaskID) (bool, error) {
+	o.asked = append(o.asked, id)
+	return false, nil
+}
+
+// see SCENARIOS OA-18
+func TestOA18StaleQuestionsAreClosedOncePerKnownTask(t *testing.T) {
+	parallel(t)
+	o := &staleOwner{}
+	r := newReconciler(&Deps{Owner: o}, staleHost{})
+	err := r.closeUnneeded(t.Context(), []model.OwnerQuestion{
+		{Project: projAlpha, TaskID: "a1"},
+		{Project: projAlpha, TaskID: "a1"},
+		{Project: "unconfigured", TaskID: "g1"},
+		{Project: projAlpha, TaskID: "a2"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]model.TaskID{"a1", "a2"}, o.asked); diff != "" {
+		t.Errorf("tasks asked (-want +got):\n%s", diff)
+	}
+}
+
+// see SCENARIOS AU-3, OC-65
+func TestAU3StaleBlockerQuestionStaysOpenAfterALaterStop(t *testing.T) {
+	parallel(t)
+	for _, tc := range []struct {
+		name string
+		stop func(r *mergeRig, rv *fakeReviewer, run model.Run)
+	}{
+		{"cause_other", func(r *mergeRig, _ *fakeReviewer, run model.Run) {
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskStateCause(ctx, run.TaskID, model.TaskPaused, model.StopOther, "stopped")
+			})
+		}},
+		{"spent_review_nudges", func(r *mergeRig, rv *fakeReviewer, run model.Run) {
+			rv.setReadyFrom(0)
+			r.f.answer(headed(reviewRedPR(), "h2"))
+			r.pauseOnReview(run)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parallel(t)
+			cfg := mergeConfig()
+			cfg.Projects[0].AutoAnswer = nil
+			cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+			r, rv := blockerRigCfg(t, cfg, []model.Blocker{openBlocker("B1", model.BlockerOwnerDecision)},
+				[]model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+			rv.facts = factBroken
+			rv.setFactsNow("h1", factBroken)
+			r.withOwner()
+			r.start()
+			run := r.startPR("a1", "")
+			r.report(run, donePR)
+			r.until(r.taskIn("a1", model.TaskPaused))
+			r.quiet()
+			rv.setReadyFrom(2)
+			rv.setPosts(greenAt("h1"))
+			rv.setFactsNow("h1", factOK)
+			r.restart()
+			next := RunID("a1", 2)
+			r.until(r.runIn(next, model.RunWorking))
+			tc.stop(r, rv, r.run(next))
+			r.until(r.taskIn("a1", model.TaskPaused))
+			r.advance(autoGrace)
+			r.until(func() bool {
+				return len(r.events("a1", model.EventAutoRefused))+len(r.events("a1", model.EventAutoAnswered)) > 0
+			})
+			if got := r.events("a1", model.EventAutoAnswered); len(got) != 0 {
+				t.Errorf("auto_answered events = %q, want none", got)
+			}
+			if got := len(r.runs("a1")); got != 2 {
+				t.Errorf("runs = %d, want 2", got)
+			}
+		})
+	}
+}
+
+// see SCENARIOS OC-80
+func TestOC80EndingReviewsLeavesOtherLeases(t *testing.T) {
+	parallel(t)
+	const token = "other-lease"
+	kept := leased{lease: store.Lease{TaskID: "a2"}}
+	host := &fakeGateHost{inflight: map[string]leased{token: kept}}
+	gc := newGateControl(&Deps{}, host)
+	cfg := testConfig().Projects[0]
+	cfg.Gate.ReviewParallel = true
+	if err := gc.endReviews(t.Context(), cfg, "a1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := host.inflight[token]; !ok || len(gc.reviewDrain) != 0 {
+		t.Errorf("leases = %v, drain = %v, want the other task's lease untouched", host.inflight, gc.reviewDrain)
+	}
+}

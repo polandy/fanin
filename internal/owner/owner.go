@@ -343,7 +343,7 @@ func (s *Service) answerKind(ctx context.Context, q model.OwnerQuestion, d Deliv
 	case q.Kind == model.QuestionStuck:
 		note, err = s.answerStuck(ctx, q, d, false, hand)
 	case q.Kind == model.QuestionParked:
-		note, err = s.answerParked(ctx, q, d)
+		note, err = s.answerParked(ctx, q, d, model.AnsweredByOwner, StuckAnswerReason+q.ID)
 	case q.Kind == model.QuestionMilestone && s.milestones == nil:
 		err = fmt.Errorf("%w: milestone question %q of task %q; fanind runs without milestones, nothing was recorded",
 			ErrDelivery, q.ID, q.TaskID)
