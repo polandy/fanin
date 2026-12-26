@@ -82,7 +82,7 @@ func rejectedLinks(decision string) string {
 	for _, p := range mdPathRe.FindAllString(decision, -1) {
 		reason := "not a spec document"
 		if IsSpecDoc(p) {
-			reason = "not changed in this PR; link the full repo path of a changed file"
+			reason = "no changed file has exactly this path; link the full repo path of a changed file"
 		}
 		out = append(out, p+" ("+reason+")")
 	}
@@ -117,6 +117,9 @@ func undocumented(decisions, files []string) []string {
 		default:
 			linked = false
 			suffix := rejectedLinks(d)
+			if suffix != "" {
+				suffix = " " + oneLine(suffix, TextLimit/2)
+			}
 			out = append(out, oneLine(d, max(TextLimit-len([]rune(suffix)), 0))+suffix)
 		}
 	}

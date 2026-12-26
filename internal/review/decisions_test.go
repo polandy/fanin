@@ -442,15 +442,22 @@ func TestMissingDecisionsRejectedLinkOC52(t *testing.T) {
 	}{
 		{"accepted", "Kept it: " + changed, nil},
 		{"unchanged", "Kept it: " + unchanged, []string{"Kept it: " + unchanged +
-			" [not accepted: " + unchanged + " (not changed in this PR; link the full repo path of a changed file)]"}},
+			" [not accepted: " + unchanged + " (no changed file has exactly this path; link the full repo path of a changed file)]"}},
 		{"not_a_spec", "Kept it: " + plainMD, []string{"Kept it: " + plainMD +
 			" [not accepted: " + plainMD + " (not a spec document)]"}},
 		{"readme_in_spec_folder", "Kept it: " + readmeSpec, []string{"Kept it: " + readmeSpec +
-			" [not accepted: " + readmeSpec + " (not changed in this PR; link the full repo path of a changed file)]"}},
+			" [not accepted: " + readmeSpec + " (no changed file has exactly this path; link the full repo path of a changed file)]"}},
 		{"short_link", "Kept it: " + shortLink, []string{"Kept it: " + shortLink +
-			" [not accepted: " + shortLink + " (not changed in this PR; link the full repo path of a changed file)]"}},
+			" [not accepted: " + shortLink + " (no changed file has exactly this path; link the full repo path of a changed file)]"}},
 		{"no_link", "Kept it", []string{"Kept it"}},
 	}
+	long := strings.Repeat("word ", review.TextLimit) + unchanged
+	tests = append(tests, struct {
+		name, item string
+		want       []string
+	}{"long_decision", long, []string{
+		strings.Repeat("word ", review.TextLimit)[:review.TextLimit-len([]rune(longSuffix(unchanged)))] +
+			longSuffix(unchanged)}})
 	for _, tt := range tests {
 		t.Run("OC-52_"+tt.name, func(t *testing.T) {
 			got := review.MissingDecisions("## Decisions (self)\n- "+tt.item+"\n", nil, files)
@@ -459,4 +466,9 @@ func TestMissingDecisionsRejectedLinkOC52(t *testing.T) {
 			}
 		})
 	}
+}
+
+// longSuffix is the rejected-link suffix of a spec path the PR did not change.
+func longSuffix(p string) string {
+	return " [not accepted: " + p + " (no changed file has exactly this path; link the full repo path of a changed file)]"
 }
