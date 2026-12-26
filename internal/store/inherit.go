@@ -39,7 +39,8 @@ func (t *Tx) InheritFix(ctx context.Context, from, to model.TaskID) error {
 		string(from)); err != nil {
 		return fmt.Errorf("store: move the duplicates of task %q to %q: %w", from, to, err)
 	}
-	if !slices.Contains(old.Labels, model.LabelLearn) && model.PriorityOrder(old.Priority) < model.PriorityOrder(repl.Priority) {
+	learned := slices.Contains(old.Labels, model.LabelLearn)
+	if !learned && model.PriorityOrder(old.Priority) < model.PriorityOrder(repl.Priority) {
 		return t.SetTaskPriority(ctx, to, old.Priority)
 	}
 	return nil

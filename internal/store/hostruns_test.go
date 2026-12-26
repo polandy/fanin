@@ -148,7 +148,7 @@ func TestLD25HostRunsHoldSlot(t *testing.T) {
 func TestLR30LearnRunIsNoPriorityStart(t *testing.T) {
 	s, clk := newStore(t)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		k := model.Task{ID: "l1", Project: project, Title: "learn", Shape: model.ShapePR, Priority: model.PriorityHigh,
+		k := model.Task{ID: "l1", Project: project, Title: "l1", Shape: model.ShapePR, Priority: model.PriorityHigh,
 			Labels: []string{model.LabelLearn}}
 		if err := tx.CreateTask(ctx, k); err != nil {
 			return err

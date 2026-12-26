@@ -30,7 +30,8 @@ type HostRun struct {
 // It reads no run result and keeps a run without its task, so neither can hide a worker.
 func (s *Store) HostRuns(ctx context.Context, since time.Time) ([]HostRun, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT r.id, COALESCE(t.project, ''), r.host, r.state, COALESCE(t.state, ''),
-		r.started_at, COALESCE(t.fix_lane OR (t.priority = ? AND t.labels NOT LIKE ?), 0) FROM runs r LEFT JOIN tasks t ON t.id = r.task_id
+		r.started_at, COALESCE(t.fix_lane OR (t.priority = ? AND t.labels NOT LIKE ?), 0)
+		FROM runs r LEFT JOIN tasks t ON t.id = r.task_id
 		WHERE r.state IN (?, ?, ?) OR r.started_at > ? ORDER BY r.id`,
 		model.PriorityHigh, learnLabelLike, model.RunStarting, model.RunWorking, model.RunStalled, toDB(since))
 	if err != nil {
