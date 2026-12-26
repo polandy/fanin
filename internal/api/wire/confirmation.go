@@ -9,6 +9,11 @@ type Confirmation struct {
 	Action    string    `json:"action"`
 	Task      string    `json:"task"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// RequestedAt and RequestedBy say when and from which surface it was first asked.
+	RequestedAt time.Time `json:"requested_at"`
+	RequestedBy string    `json:"requested_by"`
+	// Status is pending or expired; only the snapshot lists an expired one (SCENARIOS UT-4).
+	Status string `json:"status"`
 	// Reason, Replacement and Cascade are a cancel's options; empty for a go.
 	Reason      string `json:"reason,omitempty"`
 	Replacement string `json:"replacement,omitempty"`

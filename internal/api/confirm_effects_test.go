@@ -170,6 +170,7 @@ func TestConfirmationsCarryTheirEffects(t *testing.T) {
 			t.Fatalf("RequestCancel: %v", err)
 		}
 		want := wire.Confirmation{ID: asked.ID, Action: "cancel", Task: "t1", ExpiresAt: asked.ExpiresAt,
+			RequestedAt: asked.RequestedAt, RequestedBy: string(model.ConfirmOriginAPI), Status: string(model.ConfirmPending),
 			Reason: owner.DefaultCancelReason, Cascade: true, Project: projAlpha, TaskTitle: confirmTitle, PR: 41,
 			Title: "Cancel t1 and the 3 tasks that wait for it?", Verb: "Cancel 4 tasks", Danger: true,
 			Effects: []string{"t1 (build) is cancelled.", "Its worker is stopped.",

@@ -259,6 +259,7 @@ func (s *Server) confirmationDTO(ctx context.Context, f confirmFacts, c model.Co
 	deps := f.waitersOf(c.Task)
 	w := confirmWords(c, task, deps, hasRun)
 	dto := wire.Confirmation{ID: c.ID, Action: string(c.Action), Task: string(c.Task), ExpiresAt: c.ExpiresAt,
+		RequestedAt: c.RequestedAt, RequestedBy: string(c.RequestedBy), Status: string(c.Status),
 		Reason: c.Reason, Replacement: string(c.Replacement), Cascade: c.Cascade, Project: t.Project,
 		TaskTitle: t.Title, PR: task.OpenPR, Title: w.Title, Effects: w.Effects, Verb: w.Verb, Danger: w.Danger,
 		Dependents: make([]wire.ConfirmationDependent, 0, len(deps))}
