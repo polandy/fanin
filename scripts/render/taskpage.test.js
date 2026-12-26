@@ -259,13 +259,17 @@ test('UI-R10 the task page', async (t) => {
 
 // UI-T12: plain words on the task page.
 const T12_VERDICT = { gate: 'gitea', state: 'green', ready: false, pr: 12, head: HEAD, summary: 'ok', at: iso('2026-12-05T10:40:00Z') };
+const T12_GATE = { phase: 'ci_runs', word: 'CI runs', sentence: 'CI runs on 0123abc.', waits_on: 'ci', since: iso('2026-12-05T10:50:00Z'), head: HEAD,
+  base: { state: 'up_to_date' }, ci: { state: 'running', green: 1, total: 2 }, review: { state: 'none' }, turn: { state: 'none' } };
 const T12_HASHES = ['#task/run1', '#task/gat1', '#task/ask', '#task/lnk1', '#task/old1'];
 
 async function t12Stub() {
   const snap = () => H.snapshotOf({
     tasks: [
       H.task('run1', 'p', 'running', { title: 'Working task', branch: 'feat/page', created_at: H.at(0) }),
-      H.task('gat1', 'p', 'gating', { title: 'Checking task', pr: 12, branch: 'feat/g', created_at: H.at(1), gate_verdict: T12_VERDICT }),
+      H.task('gat1', 'p', 'gating', { title: 'Checking task', pr: 12, branch: 'feat/g', created_at: H.at(1), gate: T12_GATE }),
+      H.task('go1', 'p', 'gating', { title: 'Ready task', pr: 13, branch: 'feat/go', created_at: H.at(1), gate: { ...T12_GATE, phase: 'waits_go', word: 'Waits for your go', waits_on: 'owner' },
+        attention: { kind: 'go', owner: true, reason: 'ready for your go' }, gate_verdict: { ...T12_VERDICT, ready: true } }),
       H.task('ask', 'p', 'needs_owner', { created_at: H.at(2) }),
     ],
     runs: [{ id: 'r1', task_id: 'run1', number: 1, state: 'running', branch: 'feat/page', started_at: iso('2026-12-05T10:22:00Z') }],
@@ -295,15 +299,21 @@ test('UI-T12 plain words on the task page', async (t) => {
     const run = await open(browser, daemon, '#task/run1');
     try { assert.match(await text(run.page, '#taskpage .pill'), /\bworking\b/); } finally { await run.context.close(); }
     const gat = await open(browser, daemon, '#task/gat1');
-    try { assert.match(await text(gat.page, '#taskpage .pill'), /\bin checks\b/); } finally { await gat.context.close(); }
+    try {
+      assert.match(await text(gat.page, '#taskpage .pill'), /CI runs/, 'the daemon word stays');
+      const words = await gat.page.evaluate(async () => { const m = await import('./pipeline.js'); return ['running', 'gating', 'needs_owner', 'queued'].map(m.stateLabel); });
+      assert.deepStrictEqual(words, ['working', 'in checks', 'waits for you', 'queued']);
+    } finally { await gat.context.close(); }
     const ask = await open(browser, daemon, '#task/ask');
     try { assert.match(await text(ask.page, '#taskpage .pill'), /\bwaits for you\b/); } finally { await ask.context.close(); }
   });
 
   await t.test('UI-T12 the facts list says Checks and Pull request', async () => {
-    const { context, page } = await open(browser, daemon, '#task/gat1');
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]' });
     try {
-      const keys = await page.locator('#taskpage dl.facts dt').allInnerTexts();
+      await page.evaluate(() => document.querySelector('.node[data-id="go1"]').click());
+      await page.locator('#drawer .facts').first().waitFor();
+      const keys = await page.locator('#drawer dl.facts dt').allInnerTexts();
       assert.ok(keys.includes('Checks'), 'dt ' + keys);
       assert.ok(keys.includes('Pull request'), 'dt ' + keys);
       assert.ok(!keys.includes('Gate') && !keys.includes('PR'), 'dt ' + keys);

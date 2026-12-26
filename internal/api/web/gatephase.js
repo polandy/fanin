@@ -57,7 +57,7 @@ function conditionRows(g) {
 // gateConditions is the four-step bar and the condition rows of a gate object.
 export function gateConditions(g) {
   const rows = conditionRows(g);
-  const bar = el('ol', { class: 'gstages', 'aria-label': 'Gate conditions' }, rows.map((r) => el('li', { class: STAGE_CLASS[r.word[1]], 'data-cond': r.stage }, r.stage)));
+  const bar = el('ol', { class: 'gstages', 'aria-label': 'What the merge needs' }, rows.map((r) => el('li', { class: STAGE_CLASS[r.word[1]], 'data-cond': r.stage }, r.stage)));
   const facts = el('dl', { class: 'gfacts' }, rows.flatMap((r) => [el('dt', {}, r.label),
     el('dd', {}, el('span', { class: 'gword w-' + r.word[1] }, r.word[0]), r.text ? SEP + r.text : null, r.small ? el('small', {}, r.small) : null)]));
   return [bar, facts];
@@ -111,6 +111,6 @@ export function gateSplit(events) {
   const used = BUCKETS.filter(([k]) => sums.get(k) > 0);
   return el('details', { class: 'fold gate-split', open: '' }, el('summary', {}, 'Where the time went'),
     el('div', { class: 'stack' },
-      el('div', { class: 'gsplit', role: 'img', 'aria-label': 'Time by gate phase' }, used.map(([k]) => el('i', { class: 'c-' + k, style: 'width:' + (sums.get(k) / total * 100) + '%' }))),
+      el('div', { class: 'gsplit', role: 'img', 'aria-label': 'Time in checks, by step' }, used.map(([k]) => el('i', { class: 'c-' + k, style: 'width:' + (sums.get(k) / total * 100) + '%' }))),
       el('ul', { class: 'glegend' }, used.map(([k, label]) => el('li', { class: 'c-' + k }, label, el('b', {}, spanText(sums.get(k))))))));
 }

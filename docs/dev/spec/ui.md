@@ -42,7 +42,7 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Queue, Stats and Hosts 
 | `#queue`, `#queue?project=&state=&priority=` | The Queue view (UI-R30), see "Queue view" below: per project what runs and what fanind picks next, in its order. A nav entry after Pipeline on the desktop, a tab on the phone and tablet. *Target (D38): the view is `#work/next`.* |
 | `#hosts` | One card per host (ST-3), see below. *Target (D38): `#system/hosts`.* |
 | `#deploy` | The read-only [Deploy status](#deploy-status-scenario-ui-r59) view; a link "Deploy status" in the ⋯ menu, no nav entry and no tab. *Target (D38): `#system/deploy`.* |
-| `#task/<id>` | Target layout: [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-1 to TV-18). Today: one task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), then the sections as one [anchored accordion](#anchored-accordion-scenarios-ui-r51-to-ui-r53) (UI-R52), all closed at first and one open at a time, each head with its summary line: **Activity** (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), **Checks and evidence** (verify block and evidence panel), **Task text** (the prompt and "Edits (n)"), **Details** (id, revision, shape, model, branch, runs; "Decisions: none" without decisions); with decisions the section **Decisions (n)** comes first (UI-R54). `#task/<id>?section=<decisions|activity|checks|text|details>` opens that section; an unknown one opens nothing. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
+| `#task/<id>` | Target layout: [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-1 to TV-18). Today: one task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar (Queued, Working, verify, Checks, Merge, Done; UI-T12), Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), then the sections as one [anchored accordion](#anchored-accordion-scenarios-ui-r51-to-ui-r53) (UI-R52), all closed at first and one open at a time, each head with its summary line: **Activity** (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), **Checks and evidence** (verify block and evidence panel), **Task text** (the prompt and "Edits (n)"), **Details** (id, revision, shape, model, branch, runs; "Decisions: none" without decisions); with decisions the section **Decisions (n)** comes first (UI-R54). `#task/<id>?section=<decisions|activity|checks|text|details>` opens that section; an unknown one opens nothing. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
 
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
 specified, not built: [agent-ui](agent-ui.md).
@@ -306,8 +306,8 @@ style (`GATE_STYLES` in `pipeline.js`: pill colour, warn border, time-split buck
 - **Nothing drives this (UI-36).** A task with `attention.kind` `undriven` is an owner item: pill "nothing drives
   this" (amber), listed under Needs you and in the review pass. Its Now box says what the daemon saw last
   (`undriven.detail`), how long it was quiet (`undriven.since`) and how many open tasks it holds up, and carries one
-  confirm button for the repair `attention.repair` names (`take_report` "Take the report · gate the PR", `retry_gate`
-  "Gate the reported PR again", `resume` "Start a new run"), which posts `POST /api/v1/tasks/{id}/repair`; the daemon
+  confirm button for the repair `attention.repair` names (`take_report` "Take the report · check the pull request", `retry_gate`
+  "Check the reported pull request again", `resume` "Start a new run"), which posts `POST /api/v1/tasks/{id}/repair`; the daemon
   runs exactly that repair, so no second button is drawn. A refused repair (HTTP 409) shows its message in the notice
   line and leaves the box as it was.
 
@@ -1064,6 +1064,15 @@ exists, System holds the row "Look" with System, Light and Dark.
 | PR, PR limit a/m, parked | pull request, "open pull requests at once", "waits for a free place" |
 | revision, question id, head | Details only |
 
+Built for the task page and the shared task components (UI-T12): the step bar reads Queued, Working, Checks, Merge,
+Done (`verify` keeps its word); the pill words are "working", "in checks" and "waits for you" (`stateLabel`, so every
+view that draws a pill shares them); the facts list says Checks and Pull request, the undriven facts say Blocks, the
+drawer says "Working.", "Starts when a worker is free.", "Waits for you", "Nothing waits for you." and "Nothing is being
+worked on or in checks."; the gate bar is named "What the merge needs" and its time split "Time in checks, by step"; the
+repairs read "Take the report · check the pull request" and "Check the reported pull request again". Sentences the daemon
+writes (`waiting.text`, `gate.sentence`, `attention.reason`) are shown as they come. The queue, statistics, hosts and
+deploy views keep the old words until their own tasks.
+
 The words of the serial-parallel lanes of one project ("Lane", "lane frontend") stay: they name a setting, not the
 project row.
 
@@ -1113,7 +1122,7 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UI-T9 | The one sheet for a merge, with the unlock first; closing it denies only a request it created | N6b |
 | UI-T10 | The one sheet for a cancel and for "Approve…"; closing it on someone else's or an existing request leaves it pending | N6c |
 | UI-T11 | No armed button is left | N6d |
-| UI-T12 | The target words in the task page, the queue, the detail statistics, hosts and deploy | N7a, N7b |
+| UI-T12 | The target words in the task page and the shared task components (built); the queue, the detail statistics, hosts and deploy follow | N7a, N7b |
 | UI-T13 | Work, Now | N8b |
 | UI-T14 | Work, Stuck | N8c |
 | UI-T15 | Work, Next | N8d |

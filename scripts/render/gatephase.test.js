@@ -109,7 +109,8 @@ test('UI-34 the task page shows sentence, condition bar and rows, time split and
 });
 
 test('UI-T12 the bar is named What the merge needs', async (t) => {
-  const { page, context, errors } = await setup(t, DESKTOP, '#task/g-ci');
+  const events = [ev(1, ago(20), 'CI runs #600 at bb8b927'), ev(2, ago(10), 'Review runs #600 at bb8b927')];
+  const { page, context, errors } = await setup(t, DESKTOP, '#task/g-ci?section=activity', { events });
   try {
     assert.strictEqual(await page.locator('.gstages').getAttribute('aria-label'), 'What the merge needs');
     assert.strictEqual(await page.locator('.gsplit').getAttribute('aria-label'), 'Time in checks, by step');

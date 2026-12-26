@@ -1175,3 +1175,11 @@
   action and the task, and lists Action, Task, Effect and, when the confirmation names who asked, Asked by. At 0:00
   Approve and Deny are off and nothing is sent. Nothing scrolls sideways from 320 to 1440 px, light and dark.
 - Source: owner task fanin-1239. Test: `scripts/render/confirmflow.test.js`. Mark: CHANGES (new).
+
+**UI-T12**
+- Given: the task page of a working, a checking and a waiting task, its pipeline drawer and the gate bar.
+- Then: the step bar reads Queued, Working, Checks, Merge, Done; the pills read "working", "in checks" and "waits for
+  you"; the facts list says Checks and Pull request; the gate bar is named "What the merge needs" and its time split "Time
+  in checks, by step". None of the words slot, gate, Needs you is visible on the page. Daemon sentences stay as they are.
+  Nothing scrolls sideways.
+- Source: owner task fanin-1263. Test: `scripts/render/taskpage.test.js`; `scripts/render/gatephase.test.js`. Mark: CHANGES (new).

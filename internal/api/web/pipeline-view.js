@@ -191,7 +191,7 @@ function pipeCompactLane(lane) {
 // four columns. A centre column without a task says so in one muted line.
 function pipeLane(lane, byId) {
   const band = lane.band.length ? el('div', { class: 'band-row', [KEY]: 'band', [KEYED]: true },
-    el('div', { class: 'band-h', [KEY]: 'bh' }, 'Needs you', el('span', { class: 'c' }, String(lane.band.length))),
+    el('div', { class: 'band-h', [KEY]: 'bh' }, 'Waits for you', el('span', { class: 'c' }, String(lane.band.length))),
     el('div', { class: 'band-cards', [KEY]: 'bc', [KEYED]: true }, lane.band.map((t) => pipeNode(t, byId)))) : null;
   const cells = Pipeline.COLUMNS.map((c) => {
     let kids;

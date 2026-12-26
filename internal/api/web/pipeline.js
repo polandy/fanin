@@ -17,10 +17,10 @@ export const TARGET_MAX_W = 1100;
 export const STATES = {
   backlog: { label: 'backlog', color: 'done', column: 'backlog' },
   queued: { label: 'queued', color: 'queued', column: 'queued' },
-  running: { label: 'running', color: 'running', column: 'running' },
-  gating: { label: 'gating', color: 'gating', column: 'gating' },
+  running: { label: 'working', color: 'running', column: 'running' },
+  gating: { label: 'in checks', color: 'gating', column: 'gating' },
   post_merge: { label: 'merging', color: 'merging', column: 'merging' },
-  needs_owner: { label: 'needs you', color: 'owner', column: 'owner' },
+  needs_owner: { label: 'waits for you', color: 'owner', column: 'owner' },
   paused: { label: 'paused', color: 'paused', column: 'owner' },
   done: { label: 'done', color: 'done', column: 'done' },
   failed: { label: 'failed', color: 'failed', column: 'owner' },

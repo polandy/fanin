@@ -92,7 +92,7 @@ test('UI-14 the detail drawer', async (t) => {
       await pick(page, 'rdy');
       await page.locator('#drawer .facts').waitFor();
       const facts = await page.locator('#drawer .facts').evaluate((dl) => [...dl.children].map((n) => n.textContent));
-      assert.deepStrictEqual(facts, ['Gate', 'github', 'State', 'green', 'PR', '#7', 'Head', 'abc1234', 'Reviewer', 'claude']);
+      assert.deepStrictEqual(facts, ['Checks', 'github', 'State', 'green', 'Pull request', '#7', 'Head', 'abc1234', 'Reviewer', 'claude']);
       assert.strictEqual(await page.locator('#drawer .facts a').getAttribute('href'), 'https://forge.test/p/pulls/7');
       assert.ok(!(await page.locator('#drawer').innerText()).includes('[object'));
     } finally { await context.close(); }
@@ -238,14 +238,14 @@ test('UI-14 the detail drawer', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('Escape empties the inspector; it stays open with Needs you, Moving now and Merged today', async () => {
+  await t.test('Escape empties the inspector; it stays open with Waits for you, Moving now and Merged today', async () => {
     const { context, page } = await open(browser, daemon.base);
     try {
       await pick(page, 'fix');
       await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Task fix');
       await page.keyboard.press('Escape');
       await emptied(page);
-      assert.deepStrictEqual(await page.locator('#drawer .insp-sec h3').evaluateAll((ns) => ns.map((n) => n.firstChild.textContent)), ['Needs you', 'Moving now', 'Merged today']);
+      assert.deepStrictEqual(await page.locator('#drawer .insp-sec h3').evaluateAll((ns) => ns.map((n) => n.firstChild.textContent)), ['Waits for you', 'Moving now', 'Merged today']);
       await page.locator('#drawer .insp-sec[data-section="moving"] button', { hasText: 'Task fix' }).click();
       await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Task fix');
     } finally { await context.close(); }
