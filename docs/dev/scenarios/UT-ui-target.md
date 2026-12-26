@@ -44,9 +44,11 @@ each added with the PR that builds it.
 
 **UT-19**
 - Given: a push about a merge stop: an unreadable base branch (watch or re-read of the stop), a cancelled fix task of
-  a standing stop, or bot pull requests whose automatic merge does not follow the stops.
+  a standing stop, bot pull requests whose automatic merge does not follow the stops, or a task past its state budget.
 - Then: the text says "merge stop", "pull request" and "automatic merge" as the UI does; a quoted command
-  (`fanin hold lift <id>`, `fanin hold add ci`) stays as it is typed. Keys, states, priorities, recipients and the
+  (`fanin hold lift <id>`, `fanin hold add ci`) stays as it is typed. The state-budget reminder and its event detail say
+  "pull request" and "checks" in every phase, and "a free place" for the limit of parked pull requests. Keys, states, priorities, recipients and the
   time of sending are those of before.
 - Source: —. Test: `internal/sched/ci_test.go`, `internal/sched/base_watch_test.go`,
-  `internal/sched/bot_hold_test.go`. Mark: CHANGES (new).
+  `internal/sched/bot_hold_test.go`, `internal/sched/state_budget_note_test.go`,
+  `internal/sched/state_budget_chain_test.go`. Mark: CHANGES (new).

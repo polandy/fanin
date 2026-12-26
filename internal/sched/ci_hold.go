@@ -109,8 +109,8 @@ func (s *GateControl) ciUnreadable(ctx context.Context, p config.Project, h mode
 		return
 	}
 	s.ciUnread[h.ID] = true
-	text := fmt.Sprintf("merge stop %[2]s of %[1]s: the CI of %[3]s is unreadable: %v; "+
-		"the merge stop stays until a read succeeds or 'fanin hold lift %s'", h.Kind, h.ID, p.Base, err, h.ID)
+	text := fmt.Sprintf("merge stop %s of %s: the CI of %s is unreadable: %v; "+
+		"the merge stop stays until a read succeeds or 'fanin hold lift %s'", h.ID, h.Kind, p.Base, err, h.ID)
 	note := notify.Note{Project: p.Name, TaskID: h.FixTask, Text: text}
 	run := model.Run{TaskID: h.FixTask}
 	s.host.goCounted(ctx, log, func(ctx context.Context) { s.host.note(ctx, log, run, note) })
@@ -141,9 +141,8 @@ func (s *GateControl) fixCancelled(ctx context.Context, p config.Project, id mod
 		log.InfoContext(ctx, CIFixCancelledLog, "hold", h.ID)
 		if s.d.Owner == nil {
 			s.host.note(ctx, log, model.Run{TaskID: id}, notify.Note{Project: p.Name, TaskID: id, Text: fmt.Sprintf(
-				"%[1]s is cancelled; the merge stop %[3]s (%[2]s) still stands: %[4]s; 'fanin hold lift %[5]s' lifts it",
-				id, h.Kind, h.ID,
-				h.Reason, h.ID)})
+				"%s is cancelled; the merge stop %s (%s) still stands: %s; 'fanin hold lift %s' lifts it",
+				id, h.ID, h.Kind, h.Reason, h.ID)})
 			return
 		}
 		if _, err := s.d.Owner.AskStuck(ctx, id, model.StopGuard); err != nil {
