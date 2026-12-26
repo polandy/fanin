@@ -78,6 +78,12 @@ func TestPermissionHook(t *testing.T) {
 			}
 		}
 	})
+	t.Run("PM-12_permission_input_carries_the_hook_directory", func(t *testing.T) {
+		h, err := ParseHookInput(HookPermission, []byte(`{"cwd":"/srv/wt","tool_name":"Bash","tool_input":{"command":"rm a"}}`))
+		if err != nil || h.Cwd != "/srv/wt" {
+			t.Errorf("ParseHookInput = %+v, %v; want cwd /srv/wt", h, err)
+		}
+	})
 	t.Run("PM-6_allow_prints_a_permission_request_decision", func(t *testing.T) {
 		got := HookAnswer{Allow: true}.Output(HookPermission).Specific
 		if got.HookEventName != HookNamePermission || got.Decision == nil || got.Decision.Behavior != HookBehaviorAllow {

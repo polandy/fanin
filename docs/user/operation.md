@@ -953,10 +953,28 @@ review makes the task needs-owner with an `ERROR` naming the cause.
 
 A Claude worker's routine prompts (a tool, a command pattern, a path) are answered by the project's
 `permissions.allow` list, which fanind writes into the run's settings. fanind also approves a covered prompt itself
-and records a `permission_approved` event with the exact call. A prompt for claude's question tool `AskUserQuestion` gets no verdict and no permission question: its dialog reaches you as the worker's own question. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
+and records a `permission_approved` event with the exact call. A prompt for claude's question tool `AskUserQuestion` gets no verdict and no permission question: its dialog reaches you as the worker's own question. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad, and one
+literal `rm [-f] <path>...`, `rm -r[f] <path>...` or `mv [-n|-f] <path> <path>` whose paths all lie inside the
+task's worktree or the run's temp directory, after resolving symlinks on the worker's host; as soon as a symlink to
+a directory (or one that does not resolve) is the path, a directory on the way to it, or inside a moved or removed
+directory, you are asked instead. `rm -r` of a
+directory and `mv` of a directory are approved only after fanind has listed every file below it on the worker's
+host and none of them is refused; a listing that fails, is cut short or holds more than 10000 entries is not
+approved. An `mv` asks you as soon as its destination is an existing directory, its source is a symlink of
+any kind (also one to a file), or its source is a directory that holds a symlink of any kind; a plain file, or a
+directory without symlinks, moved to a new path is approved. `.git`, the roots themselves, guarded and owner paths,
+secret-like files (`.env*`, `*.key`, `*.pem` and the like) and anything in a `.claude/` directory at any depth, release files and lockfiles (`CHANGELOG*`, the release-please manifest, `package-lock.json` and the other lockfiles
+the worker settings keep from edits) and any file below a directory of such a name (`CHANGELOG.d/x.md`), each in
+any letter case (a guarded glob's character class such as `[A-Z]` counts as any character), a directory that
+holds one of them or a nested `.git`, quotes, globs, variables and any other
+option are never approved this way. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
 automatically: it becomes an owner question of kind `permission` that shows the exact command or path, and the worker
 waits. Answer `Allow` to approve it once; any other answer denies it and tells the worker. Allow nothing you have not read.
-The question closes by itself when the run ends; after a timeout it is [asked again](#a-timeout-while-a-task-waits-for-you).
+Without your answer within 2 minutes of the question, fanin closes it as `denied by rule` and denies the prompt,
+telling the worker which form to use instead (a single `rm` or `mv`, the Write or Edit tool, or go on without it and
+note it in the PR); the task then runs on, the time never approves, and the deadline holds across a fanind restart.
+The owner paths are read from the base branch; while that list cannot be read, no `rm` or `mv` is approved this way.
+The question also closes by itself when the run ends; after a timeout it is [asked again](#a-timeout-while-a-task-waits-for-you).
 Commands with `;`, `&`, `|`, redirects, substitution or a newline
 and paths with `..` never match a pattern, so they are always asked. To stop asking about a routine command, add
 an entry to the project's `permissions.allow`; see [configuration](configuration.md#projectsnameyaml).

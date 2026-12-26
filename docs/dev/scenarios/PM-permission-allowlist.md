@@ -50,3 +50,28 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Given: a permission prompt for the tool `AskUserQuestion`.
 - Then: after the run and token check, fanind returns no verdict at once, whatever the allowlist says: no owner question, no `permission_asked` event, never a deny. The dialog itself is relayed as the worker's question.
 - Source: owner. Test: `internal/permission/service_test.go`. Mark: CHANGES (new).
+
+**PM-10**
+- Given: a permission prompt that no rule decides and no owner answers within `permission.PromptTimeout` (2 minutes).
+- Then: fanind closes the question as fanin's answer (`denied by rule`, the tool and command word, redacted) and denies the prompt with a reason that names the rule, says nobody is asked further and names the form to use (Write or Edit, a single `rm` or `mv`, or go on without it and note it in the PR). The task goes from `needs_owner` back to `running`, unless another question of it is open. An owner answer before the deadline wins; one at the deadline is refused. The deadline never allows.
+- Source: owner. Test: `internal/permission/deadline_test.go`. Mark: CHANGES (new).
+
+**PM-11**
+- Given: fanind restarts while a permission question is open.
+- Then: the deadline stays the stored asked-at time plus the timeout: a question past it is denied on start-up, one before it once it passes, and the hook's retry waits on the same question; either way the task runs on. A retry of a call already denied by rule in the run is denied at once, with no new question.
+- Source: owner. Test: `internal/permission/deadline_test.go`. Mark: CHANGES (new).
+
+**PM-12**
+- Given: a Bash prompt `rm [-f] <path>...`, `rm -r[f] <path>...` or `mv [-n|-f] <path> <path>`, nothing before or after it, with every path strictly inside the task's worktree or the run's temp directory.
+- Then: fanind allows it at once and records `permission_approved`. For `rm -r` of a directory and `mv` of a directory, fanind first lists every entry below it on the worker's host and allows the form only when each entry, below the source and below the `mv` destination, passes the PM-13 checks; a failed listing, one without the end mark the host prints after a `find` that succeeded, or one over 10000 entries is refused. An `mv` into an existing directory is checked at the path it lands on. Relative paths are taken from the hook's `cwd`, which the hook sends from protocol 7; a `cwd` that is not one literal path word (a space, quote or backslash) refuses them before anything reaches the worker host.
+- Source: owner. Test: `internal/allowrule/move_test.go`, `internal/permission/deadline_test.go`, `pkg/faninmcp/hook_test.go`. Mark: CHANGES (new).
+
+**PM-13**
+- Given: such a command with a shell operator, newline, redirection, substitution, variable, glob, brace, `~`, quote, backslash, a tab or doubled space, a `.`, `..`, `//` or trailing `/` segment, the worktree or temp root itself, a path at or below `.git`, a path a guard or owner glob meets (also a release file or lockfile that GD-3 keeps from edits, from the same list, a secret-like path such as `.env`, `*.key` or `*.pem`, and anything in a `.claude/` directory at any depth, as source or destination), each also in another letter case, a path a guarded glob meets with each character class read as any character (`docs/[^a-z]*.md` refuses `docs/intro.md`), a directory of `rm -r` or an `mv` source that holds such a path or a nested `.git`, a directory whose listing fails or exceeds 10000 entries, or any other option or argument count; or any form while the owner-path list cannot be read from the base branch.
+- Then: the form does not allow it, so it goes the way of PM-10. A fuzz test holds that no allowed command contains a shell metacharacter.
+- Source: owner. Test: `internal/allowrule/move_test.go`, `cmd/fanind/permission_test.go`. Mark: CHANGES (new).
+
+**PM-14**
+- Given: such a command whose path's parent directory resolves, on the worker's host, outside the two directories, cannot be resolved, or whose host does not answer; or where a symlink to a directory, or one that does not resolve, is the source or destination, any parent component or the hook's `cwd` below a root, or anywhere in a tree that `rm -r` or `mv` names; or an `mv` whose destination names an existing directory, whose source is a symlink of any kind, or whose source is a directory whose tree holds a symlink of any kind (owner's decision on PR #985); the local and the remote resolver alike.
+- Then: the form does not allow it, so a person is asked. A plain file or a directory without symlinks moved to a path that is no existing directory stays allowed; a symlink to a file may be removed, also inside an `rm -r` tree; links above the roots themselves do not count.
+- Source: owner. Test: `internal/allowrule/move_test.go`, `internal/allowrule/move_integration_test.go`, `internal/permission/deadline_test.go`. Mark: CHANGES (new).

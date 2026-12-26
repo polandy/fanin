@@ -1,7 +1,7 @@
 # Permission allowlist
 
 A worker's permission prompts are answered by a per-project allowlist; every other prompt is an owner question,
-except one for claude's question tool `AskUserQuestion` (SCENARIOS PM-1 to PM-9). Approval stays the owner's: nothing outside the list is approved on its own.
+except one for claude's question tool `AskUserQuestion` (SCENARIOS PM-1 to PM-14). Approval stays the owner's: nothing outside the list and the fixed forms below is approved on its own, and an owner question nobody answers in time ends as a deny.
 
 ## Config
 
@@ -29,6 +29,22 @@ relayed as the worker's own question (PM-9). Every other prompt:
    command or path, and waits. The same call asked twice waits on the open question.
 3. `Allow` approves; any other answer denies with a reason. If fanin or the pane closes the question (the run ended),
    the hook answers nothing and the worker's own dialog decides.
+4. The wait ends at the question's stored asked-at time plus `permission.PromptTimeout` (2 minutes, on the injected
+   clock; PM-10). Then fanin closes the question itself (answered by `fanin`, answer `denied by rule: <Tool> <first
+   word>`, the word redacted with `forge.Redact`, never the full command) and denies the prompt. In the same
+   transaction the task goes from `needs_owner` back to `running`, as after an owner answer, unless another question
+   of the task is still open. An owner answer before the deadline wins; once the deadline's timer has fired the
+   question is closed, so a later answer is refused. The deadline never allows. The reason names the rule, says
+   nobody is asked further and names the form to use instead: for a Bash `rm`, `mv`, `rmdir` or `unlink` the move
+   forms below; for a Bash command that writes a file (a `>`, `tee`,
+   `touch`, `truncate`, `cp`, `install`, `dd`, `sed -i`, `perl -i`) the Write or Edit tool; otherwise "go on without
+   it and note it in the PR". A Write or Edit prompt that reaches fanind is outside what Claude allows, so it gets
+   the last one.
+5. A restart keeps the deadline (PM-11): on start-up `permission.Service.Resume` denies every open permission question
+   past its deadline (answer `denied by rule`, the command kind is not stored with the question) and arms the
+   deadline of the others; the hook's retry of the same call waits on the stored question and its deadline. A call
+   that fanin already denied by rule in the same run (same question text) is denied again at once, with no new
+   question and no new wait.
 
 An unreadable store or token is an error, never a verdict (fail closed): the hook exits 1 and Claude shows its dialog.
 
@@ -38,7 +54,70 @@ The worker prompt (`parts/worker-scratch.md`) tells a worker never to chain `rm`
 `mktemp -d -p <scratchpad>` and never to `rm -rf`. `Decide` approves exactly `mktemp -d -p <scratchpad>` and `unzip [-q] -d <scratchpad dir> <file>.zip`
 (`allowrule.Scratch`, a fixed regexp per form, a `..` word never matches). The scratchpad is Claude's, `claude-<uid>/<project>/<session>/scratchpad` in `/tmp` or in a run's
 [temp directory](worker-contract.md#the-runs-temp-directory). They are not in `permissions.allow`: Claude
-matches that list itself and its `*` spans `..`. Nothing that deletes is approved.
+matches that list itself and its `*` spans `..`. Nothing that deletes is approved, except the move forms below.
+
+## Move and delete forms
+
+`Decide` also approves, and records as `permission_approved`, exactly one literal Bash command of the forms
+`rm [-f] <path>...`, `rm -r[f] <path>...` and `mv [-n|-f] <path> <path>` (`allowrule.Moves`, PM-12), nothing before
+or after it, words split by single spaces. Every path lies strictly inside the task's worktree or the run's
+[temp directory](worker-contract.md#the-runs-temp-directory) (the run's own scratch directory; Claude's shared
+`/tmp/claude-<uid>` is not one). A relative path is taken from the hook's `cwd`, which the hook sends from
+`faninmcp.Protocol` 7; without it only absolute paths count. A `cwd` that is not one literal path word (the
+characters a path argument may hold, no space, quote or backslash) refuses every relative path, because it reaches
+the worker host's command line. The rule reads only the tool and its input, never the
+prompt's description.
+
+Refused, so the prompt goes the way of Decision 2 to 4 (PM-13): any other option (`-R`, `-fr`, `-i`, `--`, two
+option words, `mv -t`) or path count; any character outside `A-Za-z0-9._/+@,=%:-` (so no `;&|`, newline, tab,
+redirection, substitution, variable, glob, brace, `~`, quote or backslash), a leading `-`, `=`, `%` or `:` in a path, a doubled
+space; a path that is not its own clean form (any `.` or `..` segment, also one that stays inside, `//`, a trailing
+`/`, because the kernel resolves `..` after a symlink and `rm -r link/` follows it); the worktree or temp root
+itself; a path at or below a `.git` segment; and in the worktree a path that a guarded glob meets (`pathglob.Intersects`).
+The `.git` check compares the lower-cased path, and a glob guards a path when it meets the path as written or the
+lower-cased path with the lower-cased glob, so `.GIT`, `makefile` or `changelog.md` is refused too. Each character
+class of a guarded glob is read as `?`, because a negated class or a range such as `[A-z]` names letters in one case
+only: `docs/[^a-z]*.md` refuses `rm docs/intro.md`, as a case-insensitive host may hold that file as `docs/Intro.md`.
+A macOS worker's file system ignores case, and on Linux this only refuses more. An `mv` asks a person (the owner's
+decision on PR #985) as soon as (1) its destination names an existing directory, (2) its source is a symlink of any
+kind, also one to a file, or (3) its source is a directory whose tree holds a symlink of any kind: a relative link
+may name something else at its new place, and a link already lying in the destination directory would be replaced.
+A plain file, or a directory without symlinks, moved to a path that is no existing directory stays allowed, so an
+`mv` lands exactly on its destination path. A directory that a recursive `rm` form or an `mv` source names is
+judged by its files: fanind lists every entry below it on the run's host (`filepath.WalkDir`, or `find` through the
+host's runner) and checks each entry, below the source and below the `mv` destination, as above; so `rm -r scripts`
+is refused for `scripts/check-*`, `rm -r sub` for `**/CHANGELOG*` only while `sub` holds such a file, and a
+directory holding a nested `.git` is refused. A listing that fails, holds a line that is no entry, or has more than
+`allowrule.MaxTreeEntries` (10000) entries refuses. The remote script prints a fresh random end mark only after
+`find` succeeded, and fanind requires it as the last line, so a `find` that is killed or cut short reads as a failed
+listing, never as an empty or complete one. A plain `rm` is checked by its own path. Guarded are
+`pathglob.WorkflowDirs`, `CIGuardPaths`, `ProtectedPaths`, `VerifyScripts`, `scope.SecretLike` (`.env*`, `*.key`,
+`*.pem` and the other secret-like paths at any depth), `**/.claude/` (every agent settings directory, not only the
+root one), `sched.ReleaseFiles` (the release
+files and lockfiles whose edits the worker settings deny, GD-3, from the same list, each also as `<glob>/**`, since
+a settings pattern that matches a directory denies the files below it, so `rm CHANGELOG.d/x.md` is refused),
+`quality.guard_paths`, the
+`gate.owner_paths_file` list and the list itself, read from the base branch through the project's forge as the gate
+reads it (not the worker's worktree, which the worker can edit, nor fanind's checkout, which a remote project need
+not have); a list that cannot be read, is missing on the base branch or does not parse refuses every form.
+
+Symlinks (PM-14): before deciding, fanind resolves the parent directory of every path, each path itself (so it
+knows which names a directory), and the two roots, on the run's host: `filepath.EvalSymlinks` for a local run, a `cd -P`/`pwd -P` script through the host's
+runner for a remote one. As soon as a symlink to a directory is involved, a person is asked: it is not judged, the
+form refuses. A parent must resolve to exactly the resolved root joined with its path below the root, and a path that
+names a directory to itself, so a symlink to a directory as the source or destination of `rm` or `mv`, as any parent
+component below a root, or as the hook's `cwd` below a root refuses; a symlink that does not resolve refuses the same.
+A tree that `rm -r` or `mv` names refuses while it holds a symlink to a directory, or one that does not resolve, at
+any depth: the local listing fails on it, and the remote script prints a `link` line for it, which is no entry.
+Every other symlink in a listed tree is reported too (the local walk flags it, the remote script prints a
+`symlink ./<entry>` line), and an `mv` tree that holds one refuses. The resolver answers `symlink` for a path that is
+a symlink to a file (`os.Lstat` locally, `[ -L ]` in the remote script); an answer that is neither empty, `symlink`
+nor an absolute path is an error. The remote script prints its end mark only after both `find` runs succeeded, the
+listing of entries and the one of symlinks. Links above the roots themselves (`/tmp` on macOS) do not count: a path is taken below a root as given or as
+resolved. A symlink to a file may be removed, which touches only the link; `rm -r` of a tree holding one stays
+allowed, but an `mv` of such a link or tree asks a person. The resolve script keeps a
+trailing newline of a directory name (`pwd -P && echo x`), so a directory outside named like a root plus a newline
+gives an answer of the wrong length. A host that does not answer, or an answer of the wrong length, refuses.
 
 ## Matching
 

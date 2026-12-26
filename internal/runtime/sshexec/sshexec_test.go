@@ -48,6 +48,9 @@ func TestRH1QuotesEveryArgument(t *testing.T) {
 		{"dollar and backtick", []string{progEcho, "$HOME `id` $(id)"}, `'echo' '$HOME ` + "`id`" + ` $(id)'`},
 		{"newline and glob", []string{progEcho, "a\nb*"}, "'echo' 'a\nb*'"},
 		{"empty", []string{progEcho, ""}, `'echo' ''`},
+		{"backslash", []string{progEcho, `a\b`}, `'echo' 'a'\\'b'`},
+		{"two backslashes", []string{progEcho, `a\\b`}, `'echo' 'a'\\''\\'b'`},
+		{"backslash and quote", []string{progEcho, `x\'; id; echo '`}, `'echo' 'x'\\''\''; id; echo '\'''`},
 		{"all of it", []string{"sh", "-c", `echo "a b" 'c' $d`}, `'sh' '-c' 'echo "a b" '\''c'\'' $d'`},
 	}
 	for _, tc := range tests {

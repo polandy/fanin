@@ -168,5 +168,9 @@ func limit(argv []string) time.Duration {
 	return runtime.ToolTimeout
 }
 
-// Quote returns s as one POSIX single-quoted word.
-func Quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+// Quote returns s as one single-quoted word that sh, bash, zsh and fish read alike: a quote and a backslash are
+// written outside the quotes, since fish also takes a backslash inside single quotes as an escape.
+func Quote(s string) string { return "'" + quoteOut.Replace(s) + "'" }
+
+// quoteOut closes the quote around each quote and backslash, writes it escaped and opens the quote again.
+var quoteOut = strings.NewReplacer(`'`, `'\''`, `\`, `'\\'`)

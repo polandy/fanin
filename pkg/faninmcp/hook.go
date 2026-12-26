@@ -54,6 +54,8 @@ type Hook struct {
 	// without one.
 	Tool  string `json:"tool,omitempty"`
 	Input string `json:"input,omitempty"`
+	// Cwd is the hook's working directory of a permission event; relative paths of a move form are taken from it.
+	Cwd string `json:"cwd,omitempty"`
 }
 
 // HookAnswer is the daemon's answer to a Hook; Block refuses a stop with Reason, Deny refuses the guarded command or
@@ -128,6 +130,7 @@ type HookDecision struct {
 type hookInput struct {
 	StopHookActive bool   `json:"stop_hook_active"`
 	Reason         string `json:"reason"`
+	Cwd            string `json:"cwd"`
 	ToolName       string `json:"tool_name"`
 	ToolInput      struct {
 		Command  string `json:"command"`
@@ -154,7 +157,7 @@ func ParseHookInput(event HookEvent, data []byte) (Hook, error) {
 	case HookGuard:
 		h.Command = in.ToolInput.Command
 	case HookPermission:
-		h.Tool = in.ToolName
+		h.Tool, h.Cwd = in.ToolName, in.Cwd
 		h.Input = cmp.Or(in.ToolInput.Command, in.ToolInput.FilePath, in.ToolInput.Path)
 	}
 	return h, nil
