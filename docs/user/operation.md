@@ -368,8 +368,9 @@ and answer 410.
   a signed-in confirm session: `fanin confirm` with the confirm token is refused with a message naming the session,
   and the confirmation stays pending for the web UI. The answer `Go` to the PR's question is refused too. `fanin confirm` is refused the same way while the PR is not ready
   for the go yet (checks still running or red): confirm again once it is ready, or approve it in the confirm session.
-  A go approved that early merges the PR only when it changes no owner path, loosens no guard and has CI; otherwise you
-  are asked again once it is green.
+  A go approved that early merges the PR only when it changes no owner path, loosens no guard and has CI, and when the
+  gate gives no other verdict (such as a red review) after it; otherwise it ends, and the PR waits for a new go once it
+  is green.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that

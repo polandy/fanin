@@ -12,6 +12,9 @@ import (
 // earlyGo is why a go given before the ready verdict of its head ends once that head has an owner finding.
 const earlyGo goEnd = "it was given before the head was ready for the go, so it covers no owner finding"
 
+// lapsedGo is why a go given before the ready verdict of its head ends once the gate gave another verdict after it.
+const lapsedGo goEnd = "it was given before the head was ready for the go, and the gate gave a verdict since"
+
 // goCovers says whether the newest go of task id covers the owner findings of its head: it was given on a verdict ready
 // for the go on that head (SCENARIOS MG-51).
 func (s *GateControl) goCovers(ctx context.Context, id model.TaskID) (bool, error) {
@@ -22,14 +25,32 @@ func (s *GateControl) goCovers(ctx context.Context, id model.TaskID) (bool, erro
 	return f.GoCovers, nil
 }
 
-// endEarlyGo ends the standing go of run's task when res has an owner finding the go was given too early to cover.
+// goShort is why the newest go of task id does not reach the green answer res: it was not given on a verdict ready for
+// the go on its head, and res has an owner finding or a verdict followed the go; "" when it does (SCENARIOS MG-51, MG-52).
+func (s *GateControl) goShort(ctx context.Context, id model.TaskID, res gate.Result) (goEnd, error) {
+	f, err := s.d.Store.DecisionFacts(ctx, id)
+	if err != nil {
+		return "", fmt.Errorf("sched: read whether the go of %s still holds: %w", id, err)
+	}
+	switch {
+	case f.GoCovers:
+		return "", nil
+	case len(ownerFindings(res)) != 0:
+		return earlyGo, nil
+	case f.GoSeq <= f.VerdictSeq:
+		return lapsedGo, nil
+	}
+	return "", nil
+}
+
+// endEarlyGo ends the standing go of run's task for the head of res when it was given too early to reach res.
 func (s *GateControl) endEarlyGo(ctx context.Context, p config.Project, run model.Run, res gate.Result) error {
-	if len(ownerFindings(res)) == 0 || !s.host.standingGo(run.TaskID, res.Head) {
+	if !s.host.standingGo(run.TaskID, res.Head) {
 		return nil
 	}
-	covers, err := s.goCovers(ctx, run.TaskID)
-	if err != nil || covers {
+	why, err := s.goShort(ctx, run.TaskID, res)
+	if err != nil || why == "" {
 		return err
 	}
-	return s.host.endGo(ctx, p, run, res.Head, earlyGo)
+	return s.host.endGo(ctx, p, run, res.Head, why)
 }

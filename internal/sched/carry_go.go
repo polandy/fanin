@@ -77,6 +77,10 @@ func (s *Scheduler) settleGo(ctx context.Context, p config.Project, run model.Ru
 	if from == "" || head == "" || from == head {
 		return next(ctx)
 	}
+	short, err := s.goShort(ctx, id, res)
+	if err != nil {
+		return err
+	}
 	made := slices.Clone(s.made[id])
 	return s.aside(ctx, p, run, func(ctx context.Context) asideEnd {
 		why := s.goCrosses(ctx, p, run, from, head, made)
@@ -89,6 +93,9 @@ func (s *Scheduler) settleGo(ctx context.Context, p config.Project, run model.Ru
 			}
 			if why == "" {
 				why = s.uncovered(id, from, res)
+			}
+			if why == "" {
+				why = short
 			}
 			if why == "" {
 				if err := s.carryGo(ctx, p, run, from, head); err != nil {

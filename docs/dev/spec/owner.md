@@ -189,7 +189,8 @@ other commands stay immediate.
   head and a task out of `gating` are checked first and close the row whoever approves. Cancels and every other go stay
   confirmable by the token. `Approve(id, by)` takes `by` from the route's authentication, never from
   the request body. A go the session approves before the ready verdict binds the head but covers no owner finding: the
-  owner is asked again when the head turns out to have one (MG-51, [sched-merge](sched-merge.md)).
+  owner is asked again when the head turns out to have one (MG-51), and it ends when the gate gives a verdict after it
+  (MG-52, [sched-merge](sched-merge.md)).
 - **The `Go` answer of a gated question** (OA-107) carries only the owner token, so it is refused with the same
   `ErrConfirmSession` (403) when the latest verdict is `guarded_path` or is not ready for the go on the question's head
   (`sessionReason`, shared with Approve, read in the answer's transaction). Nothing is recorded and the question stays

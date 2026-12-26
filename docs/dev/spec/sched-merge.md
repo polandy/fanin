@@ -341,9 +341,13 @@ event (`the PR is a draft`, MG-43).
 A go covers the owner findings of its head (a guard loosening, an owner path, no CI) only when it was given on a verdict
 ready for the go on that same head (MG-51, `early_go.go`). The store records that
 with the `owner_go` as `task_loop.go_covers` (`DecisionFacts.GoCovers`), so a restart changes nothing; a fact that cannot
-be read is an error, and a go from before migration 0128 covers nothing. An earlier go still binds to its head and merges it when the gate has no owner finding. Its
+be read is an error, and a go from before migration 0128 covers nothing. An earlier go still binds to its head and merges it when the gate has no owner finding and gave no verdict since the go. Its
 re-gate under the lock reads the guards and owner paths (`GuardGo` is off); a finding there takes a normal gate turn, which
 ends the go with a `go_ended` event and asks for the head.
+
+Such an earlier go lasts only until the gate's next verdict (MG-52, `goShort`): when a verdict was recorded after it, a
+green answer that needs a go ends it with a `go_ended` event instead of merging, and `settleGo` does not carry it to the
+head of a base merge.
 
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the

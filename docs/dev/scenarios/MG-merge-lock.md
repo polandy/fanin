@@ -647,3 +647,12 @@ These scenarios cover how merges are serialised and what happens after one.
   go itself finds H green. A PR without an owner finding merges on the early go without a question.
 - Source: guard check of PR #1020. Test: `internal/sched/early_go_test.go`,
   `internal/store/confirmation_head_test.go`. Mark: NEW.
+
+**MG-52**
+- Given: an owner's go for head H given before H has a verdict that is ready for the go, and a verdict of the gate after
+  that go, for example a red review of H.
+- Then: the go ends with the next green verdict that needs a go, also for a PR without an owner finding: nothing merges,
+  `go_ended` says `go for <H> ended: it was given before the head was ready for the go, and the gate gave a verdict since`,
+  and the PR waits for a new go. The go is not carried over a base merge fanind made either. A go given on the ready
+  verdict of H stays valid as in MG-39 and MG-43.
+- Source: owner round on PR #1020. Test: `internal/sched/early_go_test.go`. Mark: NEW.
