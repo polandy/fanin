@@ -14,21 +14,52 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// fakeCIFixes answers per PR number: fixes says a PR fixes the red base, merged that it is merged.
+// fakeCIFixes answers per PR number: fixes says a PR fixes the red base, merged that it is merged, broken that it is
+// red or closed.
 type fakeCIFixes struct {
 	mu     sync.Mutex
 	fixes  map[int]bool
 	merged map[int]bool
+	broken map[int]bool
 	err    error
+	// jobsErr fails RedJobs, which still names the jobs; asked are the jobs of the last FixesRed.
+	jobsErr error
+	asked   []RedJob
 	// started gets a value as a Merged read begins and release, when set, holds that read until it is closed.
 	started, release chan struct{}
 }
 
-func (f *fakeCIFixes) FixesRed(_ context.Context, _ config.Project, pr int, _ []string) (bool, error) {
+func (f *fakeCIFixes) RedJobs(_ context.Context, _ config.Project, red []forge.Check) ([]RedJob, error) {
+	offLoop("CIFixes.RedJobs")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var jobs []RedJob
+	for _, c := range red {
+		jobs = append(jobs, RedJob{Check: c.Name})
+	}
+	return jobs, f.jobsErr
+}
+
+func (f *fakeCIFixes) FixesRed(_ context.Context, _ config.Project, pr int, red []RedJob) (bool, error) {
 	offLoop("CIFixes.FixesRed")
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.asked = red
 	return f.fixes[pr], f.err
+}
+
+func (f *fakeCIFixes) Broken(_ context.Context, _ config.Project, pr int) (bool, error) {
+	offLoop("CIFixes.Broken")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.broken[pr], f.err
+}
+
+// turnRed makes PR pr read as broken from now on.
+func (f *fakeCIFixes) turnRed(pr int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.broken = map[int]bool{pr: true}
 }
 
 func (f *fakeCIFixes) Merged(_ context.Context, _ config.Project, pr int) (bool, error) {
@@ -123,6 +154,27 @@ func TestCIHoldAdoptsAFix(t *testing.T) {
 		}
 		if evs := r.events("a1", model.EventSuspectTest); len(evs) != 0 {
 			t.Errorf("suspect_test events on a1 = %+v, want none", evs)
+		}
+	})
+
+	t.Run("MG-8_an_unreadable_workflow_path_queues_an_own_fix_task", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		fixes := &fakeCIFixes{jobsErr: errBaseCI}
+		r.ciFixes = fixes
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.goMerge("a2")
+		r.until(r.hasEvent("a2", model.EventMergeHeld))
+		hs := r.holds()
+		if len(hs) != 1 || !strings.HasPrefix(r.task(hs[0].FixTask).Title, CIFixTitle) {
+			t.Fatalf("holds = %+v, want one hold on its own fix task", hs)
+		}
+		if !r.logged(CIWorkflowUnreadLog)() {
+			t.Errorf("log lacks %q", CIWorkflowUnreadLog)
+		}
+		if want := []RedJob{{Check: checkBuild}}; !slices.Equal(fixes.asked, want) {
+			t.Errorf("FixesRed got jobs %+v, want %+v", fixes.asked, want)
 		}
 	})
 
