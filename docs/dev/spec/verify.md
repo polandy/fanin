@@ -112,13 +112,7 @@ A project with `verify_run` may list worker hosts; its implementation and return
    including a cancelled context. Git runs only through `runtime.Runner`.
 4. Provision `create-verify-skill`, load the feature map of `.claude/skills/<skill>/features`, read the PR files
    and call `featuremap.Select`. `Skip` and `Exempt` post success with the description `docs only` or `bootstrap`
-   and start no agent (VF-9). A feature map that does not parse or is invalid (`featuremap.ErrInvalid`,
-   `ErrDuplicate`) while the PR changes a file of the skill's `features/` directory ends the run `fail`, with no
-   agent: the reason is the load error (file, reason, limit), the status is failure with the description
-   `fail: invalid feature map`, and the worker is nudged as for any failed verify, so no attempts are counted and no
-   broken gate stops the project (VF-64; owner answer of task fanin-1769, as for the review in
-   [review](review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-64)). An unreadable map, an invalid one the
-   PR does not change, or an unreadable file list beside an invalid map stays an error.
+   and start no agent (VF-9).
 5. Run `claude -p` headless in the worktree with the skill, the selected features, `verify_run.timeout`,
    `--permission-mode acceptEdits`, the evidence directory as `--add-dir`, `verify.Tools` (`verify.AllowedTools`:
    reads, `Write`, the git read commands and the build and drive tools; plus the skill's helpers,

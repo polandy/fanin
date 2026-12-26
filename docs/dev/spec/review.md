@@ -327,10 +327,15 @@ there is `ErrEvidence` too.
 ### An invalid feature map the PR changes (SCENARIOS VF-64)
 
 The mistake belongs to that one PR, so it goes back to its worker instead of failing the review (which would break
-the gate and set a stop hold on the whole project). The verify run, which comes first in the gate, ends `fail` on such
-a head with the load error as its reason ([verify](verify.md)), so the worker is nudged there already; the review
-case below covers a head that `required_for` exempts from verify. When the map on the head is invalid and the PR's files include
+the gate and set a stop hold on the whole project). When the map on the head is invalid and the PR's files include
 any file below the skill's `features/` directory (the map is one unit: a duplicate spans two files):
+
+- The verify run, which comes before the review in the gate (owner answer of task fanin-1769), ends `fail` without
+  an agent: its reason is the load error plus "fix the feature file this PR changes", its status failure with the
+  description `fail: invalid feature map` (`verify.DescriptionFeatureMap`), recorded in `verify_runs`. The worker is
+  nudged with that reason as for any failed verify; no attempt is counted and no broken gate stops the project. An
+  unreadable map, an invalid one the PR does not change, or an unreadable file list beside an invalid map stays a
+  verify error. The review steps below cover a head that `required_for` exempts from verify.
 
 - The prompt gets the part **Invalid feature map (computed by fanind, verified)** with the changed files and the load
   error, and the order to name it as the open must-fix blocker `fanind-feature-map` with the impact

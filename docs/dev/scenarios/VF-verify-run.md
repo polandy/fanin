@@ -423,6 +423,6 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - And: the verify run before the review ends `fail` without an agent, its reason the load error and its status
   failure `fail: invalid feature map`, so the worker is nudged and no stop hold is set; an invalid map the PR does not
   change, or an unreadable file list beside it, stays an error.
-- Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-64),
-  [verify spec](../spec/verify.md). Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`,
+- Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-64).
+  Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`,
   `internal/verify/featuremap_invalid_test.go`. Mark: CHANGES (new).
