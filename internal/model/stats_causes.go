@@ -44,9 +44,6 @@ func AnswerSlug(label string) string {
 	return s[:min(len(s), maxAnswerSlug)]
 }
 
-// IsOwnerCause reports whether key counts an owner_intervened kind.
-func IsOwnerCause(key string) bool { return strings.HasPrefix(key, causeOwner) }
-
 // CauseKeyOf is the recurring cost an event counts for; ok is false for an event that counts for none.
 func CauseKeyOf(ev Event) (string, bool) {
 	switch ev.Type {

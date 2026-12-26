@@ -2,6 +2,7 @@ package model
 
 import (
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -41,3 +42,6 @@ type CauseEvent struct {
 	At     time.Time
 	Text   string
 }
+
+// IsOwnerCause reports whether key counts an owner_intervened kind.
+func IsOwnerCause(key string) bool { return strings.HasPrefix(key, causeOwner) }
