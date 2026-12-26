@@ -459,15 +459,15 @@ func TestAU5PolicyAskBetweenOfferAndAnswer(t *testing.T) {
 func TestAU5WorkerDecideUnderAsk(t *testing.T) {
 	parallel(t)
 	h := autoHarness(t, false)
-	h.addTask(model.Task{ID: "a1", Project: projAlpha, Title: "one"})
+	h.addTask(ownerTask("a1"))
 	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 	run := h.run(RunID("a1", 1))
 	svc, err := decide.New(decide.Deps{Runs: report.New(h.st, h.clk, nil), Store: h.st})
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := svc.Decide(t.Context(), run.ID, string(run.Token), faninmcp.Decide{Question: "parse or read?", Chosen: 1,
-		Why: "matches the package", Routine: true, Options: []faninmcp.AskOption{{Label: "parse"}, {Label: "read"}}})
+	res, err := svc.Decide(t.Context(), run.ID, string(run.Token), faninmcp.Decide{Question: "parse or scan?", Chosen: 1,
+		Why: "matches the package", Routine: true, Options: []faninmcp.AskOption{{Label: "parse"}, {Label: "scan"}}})
 	if err != nil {
 		t.Fatalf("Decide: %v", err)
 	}
