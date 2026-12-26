@@ -96,7 +96,7 @@ func TestSerialOptimisticCap(t *testing.T) {
 		h.until(h.runIn(RunID("a3", 1), model.RunWorking))
 	})
 
-	for _, state := range []model.TaskState{model.TaskNeedsOwner, model.TaskPaused, model.TaskFailed} {
+	for _, state := range []model.TaskState{model.TaskFailed} {
 		t.Run(fmt.Sprintf("CH-92_a_%s_holder_still_counts", state), func(t *testing.T) {
 			h := optimisticHarness(t)
 			h.seedOpenPR("a1", state)
@@ -113,7 +113,7 @@ func TestSerialOptimisticCap(t *testing.T) {
 
 	t.Run("CH-92_the_fix_lane_starts_at_the_cap", func(t *testing.T) {
 		h := optimisticHarness(t)
-		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.seedOpenPR("a1", model.TaskFailed)
 		h.start()
 		h.startOwner("a2")
 		h.addTask(ownerTask("a3"))
@@ -128,7 +128,7 @@ func TestSerialOptimisticFailures(t *testing.T) {
 	parallel(t)
 	t.Run("CH-92_an_unreadable_holder_run_fails_the_step_and_starts_nothing", func(t *testing.T) {
 		h := optimisticHarness(t)
-		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.seedOpenPR("a1", model.TaskFailed)
 		h.start()
 		h.quiet()
 		h.sql(`UPDATE runs SET state = 'bogus' WHERE task_id = 'a1'`)
@@ -141,7 +141,7 @@ func TestSerialOptimisticFailures(t *testing.T) {
 
 	t.Run("CH-92_a_restart_after_a_holders_merge_starts_one_waiting_task", func(t *testing.T) {
 		h := optimisticHarness(t)
-		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.seedOpenPR("a1", model.TaskFailed)
 		h.start()
 		h.startOwner("a2")
 		h.addTask(ownerTask("a3"))

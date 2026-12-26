@@ -35,10 +35,9 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		}
 		o.Paths, o.Lane, o.FixLane, o.Queued = t.AllowedPaths, t.Lane, t.FixLane, t.State == model.TaskQueued
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
-		if o.Class = model.ClassOf(t.State, held, s.host.undrivenFlagged(t.ID)); o.Class == model.ClassParked {
-			if err = s.parkOpen(ctx, p, t, hold, held, &o); err != nil {
-				return nil, err
-			}
+		o.Class = model.ClassOf(t.State, held, s.host.undrivenFlagged(t.ID))
+		if err = s.parkOpen(ctx, p, t, hold, held, &o); err != nil {
+			return nil, err
 		}
 		if err := s.host.reserveParked(ctx, p, t, &o); err != nil {
 			return nil, err
@@ -48,37 +47,20 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 	return open, nil
 }
 
-// parkOpen sets the reason, the unpark trigger and AwaitsOwner of parked PR o of task t.
+// parkOpen sets the reason and the unpark trigger of a parked holder o of task t, then whether o waits on the owner
+// and, for one with a PR, the files it reserves (SCENARIOS CH-38, CH-112).
 func (s *Admission) parkOpen(ctx context.Context, p config.Project, t model.Task, hold model.Hold, held bool,
 	o *model.OpenPR) (err error) {
-	if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
+	if o.Class == model.ClassParked {
+		if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
+			return err
+		}
+	}
+	if o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t, o.Class, o.Unpark); err != nil || !o.AwaitsOwner || o.PR == 0 {
 		return err
 	}
-	o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t, o.Unpark)
-	return err
-}
-
-// awaitsOwner reads what model.AwaitsOwner needs about task t of a lanes project; an unreadable answer is an error,
-// never "not green" (SCENARIOS CH-77).
-func (s *Admission) awaitsOwner(ctx context.Context, p config.Project, t model.Task, unpark model.Unpark) (bool, error) {
-	if !p.LanesOn() || !model.OwnerWaitState(t.State) {
-		return false, nil
-	}
-	ids := []model.TaskID{t.ID}
-	states, err := s.d.Store.LatestEventsOf(ctx, model.EventTaskState, ids)
-	if err != nil {
-		return false, fmt.Errorf("sched: read the newest state of %s: %w", t.ID, err)
-	}
-	verdicts, err := s.d.Store.LatestVerdictsOf(ctx, ids)
-	if err != nil {
-		return false, fmt.Errorf("sched: read the gate verdict of %s: %w", t.ID, err)
-	}
-	waits, err := model.AwaitsOwner(model.OwnerWait{State: t.State, Unpark: unpark, LastState: states[t.ID],
-		Verdict: verdicts[t.ID]})
-	if err != nil {
-		return false, fmt.Errorf("sched: read whether %s waits on the owner: %w", t.ID, err)
-	}
-	return waits, nil
+	o.Files, o.FilesRead = s.host.reservedFiles(ctx, p, o.PR)
+	return nil
 }
 
 // reportedPR is true for a running task whose newest run recorded a done_pr, whether or not the loop has moved the
@@ -299,7 +281,8 @@ func (s *Admission) laneHolders(ctx context.Context, p config.Project, fixes map
 }
 
 // holdsLane says recorded occupant id holds its lane slot: it is not ended, post_merge or parked (paused,
-// needs_owner, failed, or gating behind a hold that stops its merge).
+// needs_owner, failed, or gating behind a hold that stops its merge), and in a serial_parallel project it does not
+// wait on the owner (SCENARIOS CH-111).
 func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.TaskID) (bool, error) {
 	t, err := s.d.Store.Task(ctx, id)
 	if err != nil {
@@ -318,7 +301,12 @@ func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.Ta
 			return false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 		}
 	}
-	return model.ClassOf(t.State, held, false) != model.ClassParked, nil
+	class := model.ClassOf(t.State, held, false)
+	if class == model.ClassParked {
+		return false, nil
+	}
+	waits, err := s.awaitsOwner(ctx, p, t, class, "")
+	return !waits, err
 }
 
 // holdFixTask returns the startable fix task of an active ci hold that no stop hold blocks.
