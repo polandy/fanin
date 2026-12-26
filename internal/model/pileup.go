@@ -59,9 +59,13 @@ type OpenPR struct {
 	// Lane is the holder's lane and FixLane marks a fix-lane holder, which holds no lane (SCENARIOS CH-64).
 	Lane    string
 	FixLane bool
-	// AwaitsOwner marks a needs_owner or paused holder that only the owner moves on, with no green gate or a
-	// merge fanind gave up: a lanes project parks it and frees its lane (SCENARIOS CH-77).
+	// AwaitsOwner marks a holder whose next step is the owner's (model.AwaitsOwner): a serial_parallel project frees
+	// its lane or place and keeps only its reservation (SCENARIOS CH-77, CH-111).
 	AwaitsOwner bool
+	// Files are the files the holder's PR changes, set with FilesRead once a read answered; without it the
+	// reservation is Paths (SCENARIOS CH-112).
+	Files     []string
+	FilesRead bool
 	// StackOn is the task whose PR branch the holder's branch builds on; the two never wait on each other (CH-79).
 	StackOn TaskID
 	// Queued marks a holder that waits for its own next run, such as a resumed one.
@@ -165,6 +169,11 @@ type Limits struct {
 	DefaultLane string
 }
 
+// Parallel reports whether a serial project runs serial_parallel lanes, disjoint or optimistic.
+func (l Limits) Parallel() bool {
+	return l.Serial && (len(l.Lanes) > 0 || l.Disjoint || l.Optimistic)
+}
+
 // LaneOf returns lane when it is one of the limits' lanes, else the default lane.
 func (l Limits) LaneOf(lane string) string {
 	if slices.Contains(l.Lanes, lane) {
@@ -198,6 +207,12 @@ type Admission struct {
 	Optimistic        bool
 	// Lane is the busy lane of a serial_parallel lanes refusal; Wait holds it (SCENARIOS CH-64).
 	Lane string
+	// Reserved is the first file of Wait's reservation that the task may touch; Wait waits on the owner
+	// (SCENARIOS CH-112).
+	Reserved string
+	// OwnerCap is a Ceiling of max_parked_prs (Cap) holders that wait on the owner, named in Parked (SCENARIOS CH-113).
+	OwnerCap bool
+	Cap      int
 }
 
 // LaneBusy is the waiting line of a task whose lane holder is busy (SCENARIOS CH-64).
@@ -208,6 +223,15 @@ func LaneBusy(holder TaskID, lane string) string {
 // Reason says why the task waits, for the board, the log and the overview.
 func (a Admission) Reason() string {
 	switch {
+	case a.Reserved != "":
+		return ReservedBy(a.Wait.Task, a.Reserved)
+	case a.OwnerCap:
+		ids := make([]string, len(a.Parked))
+		for i, o := range a.Parked {
+			ids[i] = string(o.Task)
+		}
+		return fmt.Sprintf("waits (%d tasks wait for the owner, max_parked_prs is %d: %s)", len(a.Parked), a.Cap,
+			strings.Join(ids, ", "))
 	case a.Lane != "":
 		return LaneBusy(a.Wait.Task, a.Lane)
 	case a.Unscoped:
@@ -255,6 +279,10 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 		return Admission{Admit: true}
 	}
 	prs = withoutStackPartners(t.ID, prs)
+	prs, refusal, refused := besideOwnerWaits(t, prs, limits)
+	if refused {
+		return refusal
+	}
 	if limits.Serial && len(limits.Lanes) > 0 {
 		return admitInLanes(t, prs, limits)
 	}
