@@ -40,7 +40,7 @@ type confirmEnv struct {
 	failing atomic.Bool
 }
 
-func newConfirmEnv(t *testing.T, token string) *confirmEnv {
+func newConfirmEnv(t *testing.T, token string, opts ...func(*Config)) *confirmEnv {
 	t.Helper()
 	e := &confirmEnv{clk: clock.NewManual(t0)}
 	e.st = storetest.OpenFile(t, storetest.Path(t), e.clk, func(int, string) error {
@@ -51,8 +51,12 @@ func newConfirmEnv(t *testing.T, token string) *confirmEnv {
 	})
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
-	h, err := New(Config{Source: e.st, OwnerToken: ownerToken, ConfirmToken: token, QueueToken: queueToken, Clock: e.clk,
-		Registry: reg, Projects: fixed(configured), Owner: owner.New(e.st, &recordingDeliverer{}, nil)})
+	cfg := Config{Source: e.st, OwnerToken: ownerToken, ConfirmToken: token, QueueToken: queueToken, Clock: e.clk,
+		Registry: reg, Projects: fixed(configured), Owner: owner.New(e.st, &recordingDeliverer{}, nil)}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	h, err := New(cfg)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

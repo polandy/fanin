@@ -270,12 +270,17 @@ func TestConfirmationPullRequest(t *testing.T) {
 	}{
 		{"UT-16 the PR the task was queued with is closed by the cancel", model.Task{ID: "o1"}, true},
 		{"UT-16 a PR another open task holds stays open", model.Task{ID: "o1", PR: 41}, false},
+		{"UT-16 the same PR number in another project keeps no PR open", model.Task{ID: "o1", PR: 41, Project: projBeta},
+			true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newConfirmEnv(t, confirmToken)
 			if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 				for _, task := range []model.Task{{ID: "p1", PR: 41}, tc.other} {
-					task.Project, task.Title, task.Shape = projAlpha, "continued", model.ShapePR
+					task.Title, task.Shape = "continued", model.ShapePR
+					if task.Project == "" {
+						task.Project = projAlpha
+					}
 					if err := tx.CreateTask(ctx, task); err != nil {
 						return err
 					}
@@ -293,4 +298,109 @@ func TestConfirmationPullRequest(t *testing.T) {
 			}
 		})
 	}
+}
+
+// finish walks a new task of alpha to done, with a passed post-merge hook when verified.
+func finish(ctx context.Context, tx *store.Tx, id model.TaskID, verified bool) error {
+	if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "earlier", Shape: model.ShapePR}); err != nil {
+		return err
+	}
+	for _, st := range []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskPostMerge, model.TaskDone} {
+		if err := tx.SetTaskState(ctx, id, st, ""); err != nil {
+			return err
+		}
+	}
+	types := []model.EventType{model.EventMerged}
+	if verified {
+		types = append(types, model.EventHookFinished)
+	}
+	for _, typ := range types {
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: id}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestConfirmationGoCountsFreedWaiters(t *testing.T) {
+	const freed = "1 task that waits for it can start."
+	for _, tc := range []struct {
+		name   string
+		waiter model.Task
+		line   bool
+	}{
+		{"UT-16 a waiter with no other wait can start", model.Task{After: []model.TaskID{"t1"}}, true},
+		{"UT-16 a waiter whose other wait is done can start", model.Task{After: []model.TaskID{"t1", "d1"}}, true},
+		{"UT-16 a waiter with a second open wait cannot start", model.Task{After: []model.TaskID{"t1", "o1"}}, false},
+		{"UT-16 a verified wait is not freed by the merge",
+			model.Task{After: []model.TaskID{"t1"}, AfterVerified: []model.TaskID{"t1"}}, false},
+		{"UT-16 a wait for the start is not freed by the merge",
+			model.Task{After: []model.TaskID{"t1"}, AfterStarted: []model.TaskID{"t1"}}, false},
+		{"UT-16 a waiter whose other verified wait passed its hook can start",
+			model.Task{After: []model.TaskID{"t1", "v1"}, AfterVerified: []model.TaskID{"v1"}}, true},
+		{"UT-16 a waiter whose other verified wait has no passed hook cannot start",
+			model.Task{After: []model.TaskID{"t1", "d1"}, AfterVerified: []model.TaskID{"d1"}}, false},
+		{"UT-16 a waiter whose other wait names no task cannot start",
+			model.Task{After: []model.TaskID{"t1", "gone"}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newConfirmEnv(t, confirmToken)
+			if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+				if err := finish(ctx, tx, "d1", false); err != nil {
+					return err
+				}
+				if err := finish(ctx, tx, "v1", true); err != nil {
+					return err
+				}
+				open := model.Task{ID: "o1", Project: projAlpha, Title: "open", Shape: model.ShapePR}
+				if err := tx.CreateTask(ctx, open); err != nil {
+					return err
+				}
+				w := tc.waiter
+				w.ID, w.Project, w.Title, w.Shape = "w1", projAlpha, "waits", model.ShapePR
+				return tx.CreateTask(ctx, w)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := e.owner().RequestGo(context.Background(), "t1")
+			if err != nil {
+				t.Fatalf("RequestGo: %v", err)
+			}
+			if slices.Contains(got.Effects, freed) != tc.line {
+				t.Errorf("effects %q, want the waiter counted: %t", got.Effects, tc.line)
+			}
+		})
+	}
+}
+
+func TestConfirmationWiring(t *testing.T) {
+	const closing = "Its pull request #41 is closed; its branch is kept."
+	t.Run("UT-16 a project that closes no PRs on cancel has no closing line", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken, func(c *Config) { c.ClosesPRs = func(string) bool { return false } })
+		e.seedWaiters(t)
+		got, err := e.owner().RequestCancel(context.Background(), "t1", "", "", false)
+		if err != nil {
+			t.Fatalf("RequestCancel: %v", err)
+		}
+		if got.PR != 41 || slices.Contains(got.Effects, closing) {
+			t.Errorf("pr %d effects %q, want pr 41 without the closing line", got.PR, got.Effects)
+		}
+	})
+	t.Run("UT-16 an open question of the task is named by the served confirmation", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "t1",
+				Project: projAlpha, Question: "ship?", Options: []model.Option{{Label: "yes"}, {Label: "no"}}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.owner().RequestCancel(context.Background(), "t1", "", "", false)
+		if err != nil {
+			t.Fatalf("RequestCancel: %v", err)
+		}
+		if !slices.Contains(got.Effects, "Its open questions are closed.") {
+			t.Errorf("effects %q, want the open questions line", got.Effects)
+		}
+	})
 }
