@@ -8,6 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/forge"
@@ -127,6 +129,48 @@ func TestPostsOfOneTurn(t *testing.T) {
 					t.Fatalf("post %d ran as number %d after step %d, want in order and all after step 1 (steps %v)",
 						order[i], i, step, r.took)
 				}
+			}
+		})
+	})
+
+	t.Run("OB-46_past_the_bound_the_step_runs_in_between_and_the_rest_follow", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			const rest = 10
+			beats := 0
+			r := newPostRig(t, Deps{Beat: func() { beats++ }})
+			r.atWait = func(step int) {
+				if step == 1 {
+					r.park(2*PostsPerTurn+rest, func(i int) {
+						if i == 2*PostsPerTurn+rest {
+							r.cancel()
+						}
+					})
+				}
+			}
+			r.run()
+			perStep := map[int]int{}
+			for _, step := range r.took {
+				perStep[step]++
+			}
+			if diff := cmp.Diff(map[int]int{1: PostsPerTurn, 2: PostsPerTurn, 3: rest}, perStep); diff != "" {
+				t.Errorf("posts per step (-want +got):\n%s", diff)
+			}
+			if want := len(r.took) + r.steps; beats != want {
+				t.Errorf("WD-12: beats = %d, want one per post and per step, %d", beats, want)
+			}
+		})
+	})
+
+	t.Run("OB-46_a_turn_woken_by_something_else_takes_the_posts_too", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newPostRig(t, Deps{})
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			r.ctx = ctx
+			r.park(waitingPosts, nil)
+			r.s.takePosts(ctx, nil)
+			if len(r.took) != waitingPosts {
+				t.Errorf("posts applied = %d, want all %d", len(r.took), waitingPosts)
 			}
 		})
 	})

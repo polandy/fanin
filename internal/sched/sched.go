@@ -237,26 +237,21 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		s.observeGates()
 		s.signalIdle()
 		var posted func(context.Context)
-		draining := false
 		select {
 		case <-ctx.Done():
 		case <-changed:
 		case <-wake:
 		case <-drainChanged:
 		case <-s.drainStart:
-			draining = true
 		case <-s.drainStop:
-			draining = true
 		case <-s.d.HostChanged:
 		case <-s.d.Reap.C():
 			s.askReap()
 		case posted = <-s.done:
 		}
-		if ctx.Err() == nil && draining {
+		s.takePosts(ctx, posted)
+		if ctx.Err() == nil && s.drainAsked() {
 			s.stopAndDrain(ctx)
-		}
-		if ctx.Err() == nil && posted != nil {
-			s.timed(ctx, phasePosted, func() { posted(ctx) })
 		}
 	}
 	s.unwatchAll()
