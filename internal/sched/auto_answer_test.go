@@ -779,3 +779,40 @@ func TestAU28PausedProjectNotResumed(t *testing.T) {
 	h.advance(span - autoGrace)
 	h.until(func() bool { return !paused() })
 }
+
+// staleHost knows projAlpha alone.
+type staleHost struct{ reconcileHost }
+
+func (staleHost) project(name string) (config.Project, bool) {
+	return config.Project{Name: name}, name == projAlpha
+}
+
+// staleOwner records the tasks asked to close their stale questions.
+type staleOwner struct {
+	Questions
+	asked []model.TaskID
+}
+
+func (o *staleOwner) CloseStale(_ context.Context, id model.TaskID) (bool, error) {
+	o.asked = append(o.asked, id)
+	return false, nil
+}
+
+// see SCENARIOS OA-18
+func TestOA18StaleQuestionsAreClosedOncePerKnownTask(t *testing.T) {
+	parallel(t)
+	o := &staleOwner{}
+	r := newReconciler(&Deps{Owner: o}, staleHost{})
+	err := r.closeUnneeded(t.Context(), []model.OwnerQuestion{
+		{Project: projAlpha, TaskID: "a1"},
+		{Project: projAlpha, TaskID: "a1"},
+		{Project: "unconfigured", TaskID: "g1"},
+		{Project: projAlpha, TaskID: "a2"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]model.TaskID{"a1", "a2"}, o.asked); diff != "" {
+		t.Errorf("tasks asked (-want +got):\n%s", diff)
+	}
+}
