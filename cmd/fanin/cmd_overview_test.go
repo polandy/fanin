@@ -38,6 +38,9 @@ func overviewSnapshot() wire.Snapshot {
 	stranded := task("a14", "after the failed one", string(model.TaskQueued))
 	stranded.Blocked, stranded.Reason = true, "waits on failed a13"
 	stranded.WaitKind, stranded.WaitOn = string(model.WaitStuck), "failed a13"
+	reserved := task("a15", "touch the report", string(model.TaskQueued))
+	reserved.Blocked, reserved.Reason = true, "waits on a12: it waits for the owner and holds docs/report.md"
+	reserved.WaitKind, reserved.WaitOn = string(model.WaitStuck), "PR #17 of a12"
 	return wire.Snapshot{
 		Projects: []string{projAlpha, projGamma},
 		Board: []wire.BoardProject{
@@ -47,10 +50,11 @@ func overviewSnapshot() wire.Snapshot {
 					task("a5", "fifth", string(model.TaskDone)), task("a4", "fourth", string(model.TaskDone)), task("a3", "third", string(model.TaskDone)),
 					task("a2", "second", string(model.TaskDone)),
 				}},
-				Next:    []wire.BoardTask{high, blocked},
+				Next:    []wire.BoardTask{high, blocked, reserved},
 				Waiting: []wire.BoardTask{asking, paused, failed, stranded},
 				Ready: []wire.BoardReady{{ID: "a12", Title: "ship the report", PR: 17,
-					Verdict: "GREEN ship the report; changes code", UpdatedAt: overviewT0}},
+					Verdict: "GREEN ship the report; changes code", UpdatedAt: overviewT0,
+					GateVerdict: wire.GateVerdict{Head: "abc1234"}}},
 				Holds: []wire.Hold{
 					{ID: "h1", Project: projAlpha, Kind: "ci", Reason: "main is red", FixTask: "a10"},
 					{ID: "h2", Project: projAlpha, Kind: "merge", Reason: "hook failed"},
@@ -103,10 +107,25 @@ func TestOverview(t *testing.T) {
 		url := serveSnapshot(t, overviewSnapshot())
 		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projAlpha)
 		for _, want := range []string{"waiting as planned (1):", "a7 after the next: behind a6",
-			"stuck (1):", "a14 after the failed one: behind failed a13"} {
+			"stuck (2):", "a14 after the failed one: behind failed a13"} {
 			if code != 0 || !strings.Contains(out, want) {
 				t.Errorf("overview = %d %q, want a line with %q", code, out, want)
 			}
+		}
+	})
+
+	t.Run("BR-19_a_task_behind_an_owner_waiting_holder_is_stuck_and_the_holder_is_ready_for_go", func(t *testing.T) {
+		url := serveSnapshot(t, overviewSnapshot())
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projAlpha)
+		planned, rest, _ := strings.Cut(out, "stuck (2):")
+		for _, want := range []string{"a15 touch the report: behind PR #17 of a12",
+			"#17 a12 ship the report: GREEN ship the report; changes code; give the go for head abc1234"} {
+			if code != 0 || !strings.Contains(rest, want) {
+				t.Errorf("overview = %d %q, want a line with %q after the stuck title", code, out, want)
+			}
+		}
+		if !strings.Contains(planned, "waiting as planned (1):") || strings.Contains(planned, "a15 touch the report: behind") {
+			t.Errorf("overview = %q, want a15 in no planned group", out)
 		}
 	})
 
@@ -153,7 +172,7 @@ func TestOverview(t *testing.T) {
 	t.Run("UI-11_a_structured_verdict_and_PR_link_print_the_same_overview", func(t *testing.T) {
 		snap := overviewSnapshot()
 		r := &snap.Board[0].Ready[0]
-		r.GateVerdict = wire.GateVerdict{Gate: "github", State: "green", Ready: true, PR: r.PR, Head: "abc123",
+		r.GateVerdict = wire.GateVerdict{Gate: "github", State: "green", Ready: true, PR: r.PR, Head: "abc1234",
 			Summary: r.Verdict, Reviewer: "fanin/review", At: overviewT0}
 		r.PRURL = "https://forge.example/o/r/pull/17"
 		_, plain, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, overviewSnapshot())},
