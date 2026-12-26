@@ -218,6 +218,20 @@ func TestGateControlReview(t *testing.T) {
 			t.Errorf("review while its cancelled one drains = %v, want nil", err)
 		}
 	})
+	t.Run("GH-47_ending_reviews_keeps_other_tasks_the_kept_head_and_the_arbiter", func(t *testing.T) {
+		g, host := newUnitGate(t, Deps{})
+		host.inflight["b1"] = leased{lease: store.Lease{TaskID: "b1", Kind: model.LeaseReview, Subject: "h1"}}
+		host.inflight["kept"] = leased{lease: store.Lease{TaskID: "a1", Kind: model.LeaseReview, Subject: "h2"}}
+		host.inflight["arb"] = leased{lease: store.Lease{TaskID: "a1", Kind: model.LeaseReview, Subject: arbiterSubject}}
+		pp := p
+		pp.Gate.ReviewParallel = true
+		if err := g.endReviews(t.Context(), pp, "a1", "h2"); err != nil {
+			t.Fatal(err)
+		}
+		if len(host.inflight) != 3 || len(g.reviewDrain) != 0 {
+			t.Errorf("in flight %d, draining %v; want all 3 leases kept and nothing draining", len(host.inflight), g.reviewDrain)
+		}
+	})
 	t.Run("WD-9_an_unwritable_re_gate_is_an_error_never_a_review", func(t *testing.T) {
 		g, host := newUnitGate(t, Deps{Reviewer: unitReviewer{}, Store: closedStore(t, clock.NewManual(epoch))})
 		if err := g.review(t.Context(), p, run, prNumber, "h1"); err == nil || host.expired != nil {
