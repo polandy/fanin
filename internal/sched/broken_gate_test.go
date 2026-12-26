@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/verify/featuremap"
 )
@@ -129,16 +130,18 @@ func TestBrokenGate(t *testing.T) {
 // see SCENARIOS VF-64
 func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 	parallel(t)
+	fm := review.FeatureMapBlocker(".claude/skills/verify-web/features", []string{"x.md"},
+		fmt.Errorf("%w: x.md key paths: 22 entries", featuremap.ErrInvalid))
 	t.Run("VF-64_fanind's_feature_map_blocker_is_a_review_round_without_a_stop_hold", func(t *testing.T) {
-		r, _ := blockerRig(t, []model.Blocker{openBlocker(review.FeatureMapBlockerID, model.BlockerMustFix)})
+		r, _ := blockerRig(t, []model.Blocker{fm})
 		r.start()
 		run := r.startPR("a1", "")
 		text := r.blockerRoundText(run, 1)
 		if !strings.Contains(text, reviewNote) {
 			t.Errorf("nudge = %q, want the review", text)
 		}
-		if got := r.ledgerOf(prNumber); len(got) != 1 || got[0].ID != review.FeatureMapBlockerID {
-			t.Errorf("blocker ledger = %+v, want %s", got, review.FeatureMapBlockerID)
+		if got := r.ledgerOf(prNumber); len(got) != 1 || got[0].ID != fm.ID {
+			t.Errorf("blocker ledger = %+v, want %s", got, fm.ID)
 		}
 		if hs, n := r.holds(), r.holdsSet(); len(hs) != 0 || n != 0 {
 			t.Errorf("holds = %+v, hold_set events = %d; want none", hs, n)
@@ -146,6 +149,34 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 		if got := r.task("a1").State; got != model.TaskRunning {
 			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
 		}
+	})
+	t.Run("VF-64_raised_in_round_2_after_an_accepted_owner_decision_it_posts_no_success_and_merges_nothing", func(t *testing.T) {
+		r, rv := blockerRig(t,
+			[]model.Blocker{openBlocker("B1", model.BlockerOwnerDecision), openBlocker("B2", model.BlockerMustFix)},
+			[]model.Blocker{doneBlocker("B2"), fm})
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.f.answer(noReviewPR("h2"))
+		r.reportEdited(run)
+		r.until(func() bool { return len(rv.reviewed()) == 2 })
+		r.until(r.runIn(run.ID, model.RunWorking))
+		if got := r.statusOf(prNumber, fm.ID); got != model.BlockerOpen {
+			t.Errorf("%s = %s, want %s", fm.ID, got, model.BlockerOpen)
+		}
+		for _, b := range r.ledgerOf(prNumber) {
+			if b.ID == fm.ID && b.Class != model.BlockerMustFix {
+				t.Errorf("%s class = %s, want %s", fm.ID, b.Class, model.BlockerMustFix)
+			}
+		}
+		if got := rv.accepted(); len(got) != 0 {
+			t.Errorf("accepted heads = %q, want none", got)
+		}
+		r.noMerge()
 	})
 	t.Run("VF-64_an_invalid_map_the_PR_does_not_change_still_breaks_the_gate", func(t *testing.T) {
 		cause := fmt.Errorf("%w: project %q feature map: %w", review.ErrEvidence, projAlpha, featuremap.ErrInvalid)

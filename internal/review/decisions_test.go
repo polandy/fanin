@@ -10,6 +10,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -129,6 +130,35 @@ func TestReviewDecisionSpecOC52(t *testing.T) {
 			t.Errorf("statuses = %+v, want none", st)
 		}
 	})
+}
+
+// decisionBlockerBody is a not-ready review that lists fanind's decision blocker itself, without a rule quote.
+const decisionBlockerBody = "## PR quality review\n\n- A decision lacks its spec.\n\n```fanin-findings\n[]\n```\n\n" +
+	"```fanin-blockers\n[{\"id\":\"" + model.BlockerDecisionSpec + "\",\"class\":\"must-fix\",\"impact\":\"wrong-behaviour\"," +
+	"\"summary\":\"decision without spec\",\"evidence\":\"PR body\",\"acceptance\":\"spec linked\",\"status\":\"open\"}]\n```\n\n" +
+	"Merge readiness: Not ready"
+
+// TestReviewDecisionBlockerLateRoundOC52 covers SCENARIOS OC-52: fanind's decision blocker first raised after round 1
+// is never demoted to a follow-up, also when the reviewer wrote the entry.
+func TestReviewDecisionBlockerLateRoundOC52(t *testing.T) {
+	for name, after := range map[string]string{"ready": readyBody, "reviewer_entry": decisionBlockerBody} {
+		t.Run("OC-52_"+name+"_stays_must-fix_in_round_2", func(t *testing.T) {
+			r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+				[]forge.Comment{comment(9, after)})
+			r.script(testutil.Reply{Stdout: okJSON})
+			got, err := r.review()
+			if err != nil || got.Verdict != review.NotReady {
+				t.Fatalf("Review = %+v, %v; want not ready", got, err)
+			}
+			r.rr.Done()
+			out := ledger.Apply(nil, model.BlockerProgress{Rounds: 1}, got.Blockers)
+			if len(out.Demoted) != 0 || len(out.Ledger) != 1 || out.Ledger[0].ID != model.BlockerDecisionSpec ||
+				out.Ledger[0].Class != model.BlockerMustFix || out.Ledger[0].RuleQuote == "" {
+				t.Errorf("round 2 ledger = %+v, demoted %v; want fanind's must-fix with a rule quote", out.Ledger,
+					out.Demoted)
+			}
+		})
+	}
 }
 
 const sameSpecBody = "## Decisions (self)\n\n1. " + decisionItem + "\n2. Ask stays the default, same spec section\n"
