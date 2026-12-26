@@ -4,7 +4,9 @@
 package loosen
 
 import (
+	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -168,13 +170,13 @@ func numbersLoosen(prev, next string) bool {
 func judgeAdded(file, line string) []Finding {
 	t := strings.TrimSpace(line)
 	switch {
-	case t == "" || isComment(t):
+	case t == "" || neutral(file, t):
 		return nil
 	case disabledRe.MatchString(line):
 		return []Finding{{File: file, Kind: RuleDisabled, Line: t}}
 	case exceptionRe.MatchString(line):
 		return []Finding{{File: file, Kind: ExceptionAdded, Line: t}}
-	case tightenAddRe.MatchString(line):
+	case tightenAddRe.MatchString(line) && !isProse(file):
 		return nil
 	}
 	return []Finding{{File: file, Kind: Ambiguous, Line: t}}
@@ -183,9 +185,9 @@ func judgeAdded(file, line string) []Finding {
 func judgeRemoved(file, line string) []Finding {
 	t := strings.TrimSpace(line)
 	switch {
-	case t == "" || isComment(t):
+	case t == "" || neutral(file, t):
 		return nil
-	case exceptionRe.MatchString(line) || disabledRe.MatchString(line):
+	case (exceptionRe.MatchString(line) || disabledRe.MatchString(line)) && !isProse(file):
 		return nil
 	case enableRe.MatchString(line):
 		return []Finding{{File: file, Kind: RuleDisabled, Line: t}}
@@ -194,6 +196,23 @@ func judgeRemoved(file, line string) []Finding {
 	}
 	return []Finding{{File: file, Kind: Ambiguous, Line: t}}
 }
+
+// slashCode are the extensions whose // lines run or are data instead of a comment, "" for a Makefile or a script.
+var slashCode = []string{"", ".sh", ".bash", ".mk", ".py", ".yml", ".yaml", ".toml"}
+
+// neutral reports whether the changed line t of file is a comment, so it can loosen nothing (SCENARIOS QL-61).
+func neutral(file, t string) bool {
+	switch {
+	case isProse(file) || strings.HasPrefix(t, "#!"):
+		return false
+	case strings.HasPrefix(t, "//"):
+		return !slices.Contains(slashCode, path.Ext(file))
+	}
+	return isComment(t)
+}
+
+// isProse reports whether file is Markdown: a heading or a rule that names a word such as skip is an instruction.
+func isProse(file string) bool { return path.Ext(file) == ".md" }
 
 func isComment(t string) bool { return strings.HasPrefix(t, "#") || strings.HasPrefix(t, "//") }
 

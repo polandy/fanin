@@ -23,11 +23,14 @@ func besideOwnerWaits(t Task, prs []OpenPR, limits Limits) ([]OpenPR, Admission,
 	return slices.DeleteFunc(slices.Clone(prs), func(o OpenPR) bool { return o.AwaitsOwner }), Admission{}, false
 }
 
-// ownerReservations refuses t at the cap of owner-waiting holders or behind the first such holder whose reservation
-// t may touch; any other t passes them (SCENARIOS CH-112, CH-113).
+// ownerReservations refuses t at the cap of owner-waiting holders or, under lanes and disjoint, behind the first such
+// holder whose reservation t may touch; any other t passes them (SCENARIOS CH-112, CH-113, CH-116).
 func ownerReservations(t Task, prs []OpenPR, limits Limits) (Admission, bool) {
 	if waiting := OwnerCapped(prs, limits); len(waiting) > 0 {
 		return Admission{Ceiling: true, OwnerCap: true, Parked: waiting, Cap: limits.Parked}, true
+	}
+	if limits.Optimistic {
+		return Admission{}, false
 	}
 	for _, o := range prs {
 		if !o.AwaitsOwner {

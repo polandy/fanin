@@ -121,8 +121,8 @@ go test ./internal/sched -run 'TestRandomOrder$' -sched.seed=N -sched.steps=M
 ```
 
 `-sched.steps` defaults to that size; cut it down to the failing step to shorten the trace. `FuzzSchedOrder` feeds the
-seed through the same driver, with the 32 seeds as corpus (the first 4 in the coverage pass, where `TestRandomOrder`
-runs all 32): `go test ./internal/sched -run '^$' -fuzz FuzzSchedOrder`.
+seed through the same driver, with the 32 seeds as corpus (the first 4 in the coverage pass and the first one under `-race`, where
+`TestRandomOrder` runs the same seeds): `go test ./internal/sched -run '^$' -fuzz FuzzSchedOrder`.
 A seed whose violation needs more than a small fix goes into `knownFailing` with a one-line reason; the test fails
 once that seed passes, so the entry is removed with the fix. The same seed always gives the same trace (RP-10): the
 driver settles until the loop and its background goroutines are done, and timers due at the same instant fire in a
@@ -177,7 +177,8 @@ and the package runs such tests one after the other with cores idle.
 - **Guard** (QL-6): a diff that touches a `guard_paths` file and loosens it (a rule off, a threshold up, an exception
   added, a check step removed) is not mergeable on a green gate alone: the gate is RED with cause `owner` (event
   reason `guarded_path`), the task goes to the owner, and the owner's go for that PR head releases it. The gate
-  reads the PR's diff or lists only when a changed file matches a guard glob, after every other check is green.
+  reads the PR's files and diff after every other check is green. The same check runs in every project on the
+  [fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66), also without `guard_paths`.
   fanind never adds a `guard_paths` file to a task's `allowed_paths` on its own: such a widening is always the
   owner's scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-5).
   Detection is deterministic from the hunks of each guarded file (`internal/loosen`):
@@ -188,7 +189,12 @@ and the package runs such tests one after the other with cores idle.
     line is an exception added;
   - a removed workflow step (`- run:`, `- name:`, `- uses:`) or Makefile recipe line is a check step removed;
   - anything else that is not a comment, a blank line, a removed exception, an added enable or an added step is
-    ambiguous and counts as a loosening, as does a guarded file the forge gave no hunks for.
+    ambiguous and counts as a loosening, as does a guarded file the forge gave no hunks for;
+  - no comment, so ambiguous (QL-61): a `#!` line, and a `//` line of a file without extension or a shell, make, Python,
+    YAML or TOML file. In a Markdown file every changed text line that is no other loosening is ambiguous, headings and
+    removed lines too, because agents follow it as an instruction; only a number that moves the strict way passes;
+  - a guarded file that is or was no regular file, or that was renamed from an unguarded path, is ambiguous whatever its
+    hunks say.
   A diff with none of these passes. A forge that cannot read the diff, or an unreadable diff, is an error.
 
   A **suppression list**, a guarded file whose base name ends in `suppressions.json` (such as

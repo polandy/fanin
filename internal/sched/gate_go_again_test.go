@@ -110,7 +110,7 @@ func TestGoSurvivesPendingReRead(t *testing.T) {
 	t.Run("MG-39_the_same_head_as_a_draft_asks_naming_the_draft", func(t *testing.T) {
 		r := goPendingRig(t)
 		r.f.mu.Lock()
-		r.f.patches = nil
+		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: "@@ -1 +1 @@\n-# a\n+# b\n"}}
 		r.f.mu.Unlock()
 		r.f.answer(draftPR())
 		r.readAgain()

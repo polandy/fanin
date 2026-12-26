@@ -86,7 +86,8 @@ var VerifyScripts = pathglob.VerifyScripts
 // other CI directories, verify scripts, lint and scope config, and secret-like files (SCENARIOS SC-30). A glob or
 // directory counts when it may cover one.
 func Protected(guard, paths []string) []string {
-	prot := slices.Concat(guard, WorkflowDirs, CIGuardPaths, ProtectedPaths, VerifyScripts, SecretLike)
+	prot := slices.Concat(guard, pathglob.OwnerGoPaths, pathglob.LoosenCheckPaths, CIGuardPaths,
+		ProtectedPaths, SecretLike)
 	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool {
 		if IsFeatureMap(p) && !slices.ContainsFunc(slices.Concat(guard, WorkflowDirs, CIGuardPaths, VerifyScripts,
 			SecretLike), func(g string) bool { return Overlaps(g, p) }) {

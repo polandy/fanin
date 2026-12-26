@@ -87,6 +87,12 @@ func (f *fakeForge) Files(context.Context, string, int) ([]string, error) {
 	return f.files, f.filesErr
 }
 
+// Patches answers a diff that names no file.
+func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) { return nil, nil }
+
+// noDiffs hides the diff read of a forge.
+type noDiffs struct{ gate.Reader }
+
 func answer(pr forge.PR) *fakeForge { return &fakeForge{reads: []read{{pr: pr}}} }
 
 func failing(err error) *fakeForge { return &fakeForge{reads: []read{{err: err}}} }

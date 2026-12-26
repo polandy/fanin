@@ -343,12 +343,12 @@ func TestSnapshotUnreadGoEventsKeepTheLane(t *testing.T) {
 	}
 }
 
-// see SCENARIOS CH-111, CH-112: with disjoint and optimistic the snapshot frees the place of a holder that waits on
-// the owner and names its reservation.
+// see SCENARIOS CH-111, CH-112, CH-116: the snapshot frees the place of a holder that waits on the owner; only
+// disjoint names its reservation.
 func TestSnapshotPlaceOfOwnerWaitingHolder(t *testing.T) {
 	src := []string{"src/**"}
 	for _, mode := range []string{wire.SerialParallelOptimistic, "disjoint"} {
-		t.Run("CH-111_CH-112_"+mode, func(t *testing.T) {
+		t.Run("CH-111_CH-112_CH-116_"+mode, func(t *testing.T) {
 			e := newEnvConfig(t, func(c *Config) {
 				c.ProjectInfo = func(project string) (wire.ProjectInfo, error) {
 					info, err := serialInfo(true)(project)
@@ -365,8 +365,14 @@ func TestSnapshotPlaceOfOwnerWaitingHolder(t *testing.T) {
 			if w := waitingOf(t, snap, "a2"); w != nil {
 				t.Errorf("a2 waiting = %+v, want none: a1 waits for the go", w)
 			}
-			want := model.ReservedBy("a1", "src/**")
-			if w := waitingOf(t, snap, "a3"); w == nil || w.Text != want {
+			w := waitingOf(t, snap, "a3")
+			if mode == wire.SerialParallelOptimistic {
+				if w != nil {
+					t.Errorf("a3 waiting = %+v, want none: an optimistic holder that waits for the go reserves no file (CH-116)", w)
+				}
+				return
+			}
+			if want := model.ReservedBy("a1", "src/**"); w == nil || w.Text != want {
 				t.Errorf("a3 waiting = %+v, want text %q", w, want)
 			}
 		})

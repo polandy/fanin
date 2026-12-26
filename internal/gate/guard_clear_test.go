@@ -185,10 +185,10 @@ func TestQL56OwnerOnlyFile(t *testing.T) {
 // see SCENARIOS QL-56
 func TestQL56DefiniteLoosening(t *testing.T) {
 	for name, tc := range map[string]struct{ body, reason string }{
-		"baseline_up":     {"-max: 10\n+max: 12\n", "baseline up: max: 12"},
+		"baseline_up":     {baselineUp, "baseline up: max: 12"},
 		"rule_disabled":   {"+disable: true\n", "rule disabled: disable: true"},
 		"exception_added": {"+skip: x\n", "exception added: skip: x"},
-		"step_removed":    {"-\tgo vet ./...\n", "check step removed: go vet ./..."},
+		"step_removed":    {stepRemoved, "check step removed: go vet ./..."},
 		"no_diff":         {"", "ambiguous change: no diff available"},
 	} {
 		t.Run("QL-56 a definite loosening is RED although the head is cleared/"+name, func(t *testing.T) {
@@ -202,31 +202,45 @@ func TestQL56DefiniteLoosening(t *testing.T) {
 	}
 }
 
+// fixedReasons are the reasons the fixed protected paths add for an ambiguous change of file, before and after those
+// of the owner-path list (SCENARIOS QL-60, QL-61).
+func fixedReasons(file string) (before, after []string) {
+	switch file {
+	case workflow, giteaFlow, forgejoFlow, "secrets/a":
+		before = []string{protected + file, gate.ProtectedNeedGo}
+	case agentConfig, checkScript, verifyScript, "scripts/ci.sh":
+		after = []string{"guarded file " + file + ": ambiguous change: foo: bar", gate.GuardNeedsGo}
+	}
+	return before, after
+}
+
 // see SCENARIOS QL-56
 func TestQL56ProtectedKinds(t *testing.T) {
 	const name = "QL-56 a workflow, .claude or secret file in the checkable part is owner-only/"
-	files := []string{workflow, ".gitea/workflows/ci.yml", ".forgejo/workflows/ci.yml", ".claude/settings.json",
-		"web/.claude/settings.json", "scripts/check-x.sh", "scripts/verify.sh", "scripts/ci.sh", "secrets/a",
+	files := []string{workflow, giteaFlow, forgejoFlow, ".claude/settings.json",
+		"web/.claude/settings.json", checkScript, "scripts/verify.sh", "scripts/ci.sh", "secrets/a",
 		"deploy/tls.pem", "deploy/.env.prod", "deploy/my-secret.yaml"}
 	for _, file := range files {
 		t.Run(name+"owner_list/"+file, func(t *testing.T) {
 			f := clearForge(openPR(), "x/\n[checkable]\n**\n", change{file, ambiguous})
-			wantOwnerOnly(t, f, clearTarget(""), ownerReason+file, gate.OwnerPathsNeedGo)
+			before, after := fixedReasons(file)
+			wantOwnerOnly(t, f, clearTarget(""), slices.Concat(before, []string{ownerReason + file, gate.OwnerPathsNeedGo}, after)...)
 		})
 		t.Run(name+"guard_paths/"+file, func(t *testing.T) {
 			tg := clearTarget("", "**")
 			tg.OwnerPathsFile = ""
+			before, _ := fixedReasons(file)
 			wantOwnerOnly(t, clearForge(openPR(), "", change{file, ambiguous}), tg,
-				"guarded file "+file+": ambiguous change: foo: bar", gate.GuardNeedsGo)
+				append(before, "guarded file "+file+": ambiguous change: foo: bar", gate.GuardNeedsGo)...)
 		})
 	}
 	t.Run(name+"tightened_beside_a_checkable_file", func(t *testing.T) {
-		f := clearForge(openPR(), splitList, change{checkGo, plainEdit}, change{workflow, tightening})
-		wantOwnerOnly(t, f, clearTarget("", workflow), ownerReason+checkGo, gate.OwnerPathsNeedGo)
+		f := clearForge(openPR(), splitList, change{checkGo, plainEdit}, change{verifyScript, tightening})
+		wantOwnerOnly(t, f, clearTarget("", verifyScript), ownerReason+checkGo, gate.OwnerPathsNeedGo)
 	})
 	t.Run(name+"a_tightened_one_alone_stays_green", func(t *testing.T) {
-		f := clearForge(openPR(), splitList, change{workflow, tightening})
-		if got := readClear(t, f, clearTarget("", workflow)); !got.Verdict.IsGreen() || !slices.Equal(f.refs, []string{base}) {
+		f := clearForge(openPR(), splitList, change{verifyScript, tightening})
+		if got := readClear(t, f, clearTarget("", verifyScript)); !got.Verdict.IsGreen() || !slices.Equal(f.refs, []string{base}) {
 			t.Fatalf("Read = %+v, list read at %v; want green after one read at %s", got, f.refs, base)
 		}
 	})

@@ -176,6 +176,28 @@ func TestOwnerWaitPlaces(t *testing.T) {
 	})
 }
 
+// see SCENARIOS CH-116
+func TestOwnerWaitOptimisticReservesNothing(t *testing.T) {
+	parallel(t)
+	t.Run("CH-116_optimistic_tasks_on_the_waiting_prs_files_or_without_paths_start", func(t *testing.T) {
+		cfg := serialTwoSlots()
+		cfg.Projects[0].SerialParallel = config.SerialParallelOptimistic
+		h := newHarness(t, cfg)
+		h.prs = &fakeChanges{head: goHead, files: []string{coreFile, coreOld}}
+		h.seedHolder(withPaths("a1", "internal/core/**", "internal/legacy/**"), model.TaskGating)
+		h.waitsForGo("a1")
+		h.start()
+		h.addTask(withPaths("b1", "internal/core/**"))
+		h.mustStart("b1")
+		h.restart()
+		h.addTask(ownerTask("c1"))
+		h.mustStart("c1")
+		if got := h.task("a1").State; got != model.TaskGating {
+			t.Errorf("a1 = %s, want it still gating for its go", got)
+		}
+	})
+}
+
 // see SCENARIOS CH-113
 func TestOwnerWaitCap(t *testing.T) {
 	parallel(t)

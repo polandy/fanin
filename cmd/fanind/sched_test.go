@@ -312,6 +312,11 @@ func TestDaemonForges(t *testing.T) {
 				r.Expect(compareArgv, testutil.Reply{Stdout: `{"ahead_by":0,"files":[]}`})
 				r.Expect([]string{"gh", "pr", "diff", "7", "--repo", ghRepo},
 					testutil.Reply{Stdout: "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n+x\n"})
+				r.Expect(viewArgv, testutil.Reply{Stdout: ghView(tc.conclusion)})
+				r.Expect([]string{"gh", ghAPI, "repos/" + ghRepo + "/compare/main...abc123"},
+					testutil.Reply{Stdout: `{"merge_base_commit":{"sha":"b0"},"ahead_by":1,"files":[{"filename":"main.go","status":"modified"}]}`})
+				r.Expect([]string{"gh", "pr", "diff", "7", "--repo", ghRepo},
+					testutil.Reply{Stdout: "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n+x\n"})
 			}
 			reader, target, err := f.For(t.Context(), betaOf(t, cfg), ghPRNumber)
 			if err != nil {
