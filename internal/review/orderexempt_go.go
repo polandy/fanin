@@ -124,7 +124,7 @@ func (r *Reviewer) readSides(ctx context.Context, p *moveProof, dir, base, head 
 		if s.side.file == "" {
 			continue
 		}
-		src, err := r.gitOut(ctx, dir, "cat-file", "blob", s.rev+":"+s.side.file)
+		src, err := r.gitOut(ctx, dir, noReplaceObjects, "cat-file", "blob", s.rev+":"+s.side.file)
 		if err != nil {
 			return "", fmt.Errorf("review: %s at %s for the pure move: %w", s.side.file, short(s.rev), err)
 		}
@@ -148,6 +148,8 @@ func entryFailure(f fileChange) string {
 		return "test file " + strings.Join(ps, " -> ") + " changes"
 	case slices.ContainsFunc(ps, func(p string) bool { return path.Ext(p) != goExt }):
 		return ps[len(ps)-1] + " changes, and a pure move changes Go files only"
+	case f.stray:
+		return ps[len(ps)-1] + ": its diff holds a line that is no change"
 	case f.meta:
 		return ps[len(ps)-1] + " changes its mode or is binary"
 	case len(ps) == 2 && path.Dir(ps[0]) != path.Dir(ps[1]):

@@ -245,14 +245,19 @@ The prompt keeps what fanind read itself apart from what the worker says:
   several commits carry a trailer, the oldest `pure move` one is proved. Any other reason (`config only` too) stays
   `broken` with `reason "<text>" is not accepted; use pure move, or commit the failing test first`, and a line not of
   the form `none (<reason>)` with `the trailer "Test-First: ..." is not accepted`. The proof reads only git: the merge
-  base (`git merge-base`), the diff of the head against it (`git diff --find-renames --unified=0`) and the touched
+  base (`git merge-base`), the diff of the head against it (`git diff --find-renames --unified=0` with the options that
+  pin every `diff.*` key of the git config: no external diff, textconv, prefix, algorithm, relative path, submodule
+  format or inter-hunk context, so a config key never changes what is read; a hunk line that is no change, such as a
+  context line, is refused) and the touched
   `.go` files at both revisions (`git cat-file`); a failed read is an error and posts nothing. It is one closed list,
   checked in full before it answers proved; anything else, and anything the parser cannot decide, is refused:
   - Every changed source file is a `.go` file and no test: a test file that changes in any way, a renamed one too,
     fails with `test file <file> changes`, any other source file with `<file> changes, and a pure move changes Go
     files only` (`package.json`, `.github/actions/*/action.yml`, a migration). Files that are no source (docs) do
     not count. A file git quotes fails (`a file with a path git quotes changes`), and so does a mode or binary
-    change.
+    change, a new or deleted file whose mode is not `100644` or `100755` (a symlink, a gitlink) included. Every git
+    read of the proof runs with `--no-replace-objects`, so a local replace ref of a blob, tree or commit changes
+    nothing it reads.
   - All changed `.go` files lie in one directory (`the move spans more than one directory: ...`) and declare the same
     package at both revisions (`<file> declares package t, not x`). A rename goes to the same directory (`<old> is
     renamed to <new>, another directory`) and keeps the build of its name: the `_GOOS`/`_GOARCH` suffix and the
@@ -287,7 +292,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
   merge base. A trailer fanind cannot prove stays `broken` with `the trailer of <sha> says pure move, but <what
   failed>`. A docs-only PR needs no trailer: it is `not applicable`. `scripts/check-test-first.sh` accepts the same
   line, in column 0, without proving it, names a refused reason (or says a line is not of the form `Test-First: none
-  (<reason>)`) and still checks the order; the push guard (GD-13) does not read the trailer. An unreadable or empty history is
+  (<reason>)`) and still checks the order; the push guard proves each commit with a trailer
+  on its own ([guard](guard.md), GD-16). An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
   `model.FactTestFirst`, pass unless `broken`, so also for `exempt`), and `Reviewer.Facts` recomputes it on the PR's current head without a
   run (OC-63). The push guard checks the same order at a worker's push and refuses a broken one ([guard](guard.md),
