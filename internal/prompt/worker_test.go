@@ -249,3 +249,50 @@ func TestDecisionSpecRuleOA64(t *testing.T) {
 		}
 	})
 }
+
+const sizeStep = "A size limit in the task text or in the project's rules (such as 'past 600 changed lines, stop') stops unfinished work only. " +
+	"Count added and removed lines against the merge base, without generated files, golden files and vendored code. " +
+	"When the work is finished and its checks are green, report `done_pr` even over the limit, and add a `## Size` section to the PR description: " +
+	"the count, and one sentence why it is one piece. " +
+	"When the limit is passed and work is still missing, push what you have, then report `blocked` with reason `needs_decision` and a proposed split: one line per part with its files."
+
+// TestSizeStep covers WI-6: the size step is in the three worker prompts, once, and in no analysis prompt.
+func TestSizeStep(t *testing.T) {
+	t.Run("WI-6_the_three_worker_prompts_carry_the_size_step_once", func(t *testing.T) {
+		for _, n := range []Name{Worker, WorkerGitea, WorkerOC} {
+			if got := strings.Count(mustRender(t, n, vars), sizeStep); got != 1 {
+				t.Errorf("%s prompt has the size step %d times, want 1", n, got)
+			}
+		}
+		for _, w := range workerVariants {
+			if got := strings.Count(renderVariant(t, w), sizeStep); got != 1 {
+				t.Errorf("variant %s has the size step %d times, want 1", w.name, got)
+			}
+		}
+	})
+	t.Run("WI-6_the_analysis_prompts_do_not", func(t *testing.T) {
+		for _, n := range []Name{WorkerAnalyze, WorkerGiteaAnalyze} {
+			out := mustRender(t, n, vars)
+			if !strings.Contains(out, "scratchpad") {
+				t.Fatalf("%s prompt did not render as expected", n)
+			}
+			if strings.Contains(out, "A size limit in the task text") {
+				t.Errorf("%s prompt carries the size step", n)
+			}
+		}
+	})
+	t.Run("WI-6_a_task_text_with_a_stop_line_still_renders_the_step_after_it_unchanged", func(t *testing.T) {
+		stop := "Size: past 600 changed lines, stop and report blocked."
+		v := vars
+		v.Hint = stop
+		for _, n := range []Name{Worker, WorkerGitea, WorkerOC} {
+			out := mustRender(t, n, v)
+			if !strings.Contains(out, stop) {
+				t.Errorf("%s prompt lacks the task's stop line", n)
+			}
+			if got := strings.Count(out, sizeStep); got != 1 {
+				t.Errorf("%s prompt has the size step %d times with a stop line, want 1", n, got)
+			}
+		}
+	})
+}
