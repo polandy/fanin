@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
 )
@@ -250,4 +252,95 @@ func TestUI37SnapshotListsThePendingConfirmations(t *testing.T) {
 	if got := read().Confirmations; len(got) != 0 {
 		t.Errorf("confirmations after the deny = %+v, want none", got)
 	}
+}
+
+// read gets path with the given bearer token and cookies.
+func (e *confirmEnv) read(t *testing.T, path, token string, cookies ...*http.Cookie) reply {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, e.url+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reply{StatusCode: resp.StatusCode, Header: resp.Header, Body: b}
+}
+
+// session reads the confirm session and asserts a 200 that sets no cookie.
+func (e *confirmEnv) session(t *testing.T, cookies ...*http.Cookie) wire.ConfirmSession {
+	t.Helper()
+	r := e.read(t, ConfirmSessionPath, ownerToken, cookies...)
+	if r.StatusCode != http.StatusOK || len(r.Header.Values("Set-Cookie")) != 0 {
+		t.Fatalf("session = %d %s cookies %v, want 200 and no cookie", r.StatusCode, r.Body, r.Header.Values("Set-Cookie"))
+	}
+	var out wire.ConfirmSession
+	if err := json.Unmarshal(r.Body, &out); err != nil {
+		t.Fatalf("session body %s: %v", r.Body, err)
+	}
+	return out
+}
+
+func TestConfirmSessionRead(t *testing.T) {
+	t.Run("UT-17 no cookie is unlocked false", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		if diff := cmp.Diff(wire.ConfirmSession{}, e.session(t)); diff != "" {
+			t.Errorf("session (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("UT-17 a valid cookie is unlocked true with until", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		_, cookie := e.unlock(t, confirmToken)
+		until := e.clk.Now().Add(ConfirmSessionTTL).Truncate(time.Second).UTC()
+		if diff := cmp.Diff(wire.ConfirmSession{Unlocked: true, Until: &until}, e.session(t, cookie)); diff != "" {
+			t.Errorf("session (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("UT-17 a tampered and an expired cookie are unlocked false", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		_, cookie := e.unlock(t, confirmToken)
+		tampered := &http.Cookie{Name: ConfirmCookie, Value: cookie.Value + "x"}
+		if got := e.session(t, tampered); got.Unlocked || got.Until != nil {
+			t.Errorf("tampered = %+v, want locked", got)
+		}
+		e.clk.Advance(ConfirmSessionTTL)
+		if got := e.session(t, cookie); got.Unlocked || got.Until != nil {
+			t.Errorf("expired = %+v, want locked", got)
+		}
+	})
+	t.Run("UT-17 the read does not move the expiry", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		_, cookie := e.unlock(t, confirmToken)
+		first := e.session(t, cookie)
+		e.clk.Advance(time.Hour)
+		if diff := cmp.Diff(first, e.session(t, cookie)); diff != "" || !first.Unlocked {
+			t.Errorf("session after an hour (-first +got):\n%s", diff)
+		}
+	})
+	t.Run("UT-17 the queue token is 401", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		_, cookie := e.unlock(t, confirmToken)
+		if r := e.read(t, ConfirmSessionPath, queueToken, cookie); r.StatusCode != http.StatusUnauthorized {
+			t.Errorf("session with the queue token = %d, want 401", r.StatusCode)
+		}
+	})
+	t.Run("UT-17 without a confirm token the route answers 500, never unlocked", func(t *testing.T) {
+		e := newConfirmEnv(t, "")
+		r := e.read(t, ConfirmSessionPath, ownerToken)
+		if r.StatusCode != http.StatusInternalServerError || strings.Contains(string(r.Body), "unlocked\"") {
+			t.Errorf("session = %d %s, want 500 without an unlocked field", r.StatusCode, r.Body)
+		}
+	})
 }
