@@ -61,7 +61,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 
 **VF-12**
 - Verdict `skill_broken`: no nudge to the worker; one maintenance task is queued and the owner is asked once. Status
-  error is open: the runner posts no status yet, so the gate holds with `no_verify`.
+  error is open: the runner posts no status yet, so the gate holds with `no_verify`. The maintenance task's prompt
+  states what `featuremap.Load` accepts, with the path limit from `pathglob.MaxPaths`.
 - Source: issue #176. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
 
 **VF-13**
@@ -178,7 +179,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   false` checks no merge, and a changed schedule re-arms on the new time. A skill dir missing on `origin/<base>` queues
   no weekly task and records one `verify_maintain_skipped` event (owner attention) naming `fanin verify init`; a merge
   then maps nothing and records none. An unreadable git, forge or store is an error, never a verdict: the due timer
-  and the merge stay and are tried again.
+  and the merge stay and are tried again. The task's prompt states what `featuremap.Load` accepts, with the path limit
+  from `pathglob.MaxPaths`.
 - Source: issue #190 (Q-16), owner task fanin-792. Test: `internal/verifymaintain/verifymaintain_test.go`,
   `internal/config/verifyrun_test.go`, `internal/sched/merge_retry_test.go`, `internal/sched/ci_stop_test.go`.
   Mark: CHANGES (new).
