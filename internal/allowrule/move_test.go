@@ -291,14 +291,15 @@ func TestMovesClassGlobLocal(t *testing.T) {
 // TestMovesClassGlobRemote covers PM-13 on a case-insensitive worker host: DOCS resolves to docs, which holds
 // Intro.md, so a command in another case than the disk is refused for rm, rm -r and both ends of mv.
 func TestMovesClassGlobRemote(t *testing.T) {
-	host := OnHost(caseHost{"/srv/wt": {"a.txt", "docs", "docs/Intro.md"}, "/srv/wt/docs": {"Intro.md"}, "/srv/run": nil})
-	pl := Places{Cwd: "/srv/wt", Worktree: "/srv/wt", Scratch: "/srv/run", Guarded: []string{classGlob}}
-	for _, cmd := range []string{"rm a.txt", "rm docs/notes.txt", "mv a.txt /srv/run/a.txt"} {
+	const wt = "/srv/quill"
+	host := OnHost(caseHost{wt: {"b.txt", "docs", "docs/Intro.md"}, wt + "/docs": {"Intro.md"}, "/srv/run": nil})
+	pl := Places{Cwd: wt, Worktree: wt, Scratch: "/srv/run", Guarded: []string{classGlob}}
+	for _, cmd := range []string{"rm b.txt", "rm docs/notes.txt", "mv b.txt /srv/run/b.txt"} {
 		if !Moves(t.Context(), bashTool, cmd, pl, host) {
 			t.Errorf("%q refused; it meets no guarded glob", cmd)
 		}
 	}
-	for _, cmd := range []string{"rm docs/intro.md", "rm -r DOCS", "mv DOCS /srv/run/d", "mv a.txt docs/intro.md"} {
+	for _, cmd := range []string{"rm docs/intro.md", "rm -r DOCS", "mv DOCS /srv/run/d", "mv b.txt docs/intro.md"} {
 		if Moves(t.Context(), bashTool, cmd, pl, host) {
 			t.Errorf("PM-13: %q allowed, want it refused for %s", cmd, classGlob)
 		}
