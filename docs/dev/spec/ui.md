@@ -861,9 +861,10 @@ This is the one place for the rule; the other documents refer to it.
 
 - `confirmations[]` gains `requested_at`, `requested_by` (`web`, `cli`, `mcp`, `api`), `status` (`pending`,
   `expired`), `project`, `task_title`, `pr`, `title`, `effects[]`, `dependents[]` (`{id, title}`), `verb` and
-  `danger`. The snapshot lists the pending ones and, for 24 hours after `expires_at`
-  (`model.ConfirmationShown`), each expired one that was not dismissed and has no newer confirmation of the same
-  action and task. `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
+  `danger`. Built (UT-4): `requested_at`, `requested_by` and `status`, and the snapshot lists the pending ones and,
+  for 24 hours after `expires_at` (`model.ConfirmationShown`), each expired one that was not dismissed and has no
+  newer confirmation of the same action and task; an expired one gives no attention and no card. The other fields are
+  not built. Not built: `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
 - Built (UT-3): the requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer
   carries `created`: `true` when this request stored the row, `false` when an identical pending one was returned. No
   caller sends an origin yet. Not built: "Asked by" reads "you, in the
@@ -1079,7 +1080,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 
 | ID | Requirement | Slice |
 |---|---|---|
-| UT-4 | The snapshot serves the shown set with `requested_at`, `requested_by` and `status`; only a pending row gives the task the attention `confirm` | N2c |
 | UT-5 | Dismiss hides an expired row; a pending or answered row is 409, an unknown id 404; the queue and confirm tokens are 401 | N2c |
 | UT-6 | `fanin go`, `fanin task cancel` and the owner MCP send their origin; `--confirm` sends `approves_now` | N2d |
 | UT-7 | A request without `approves_now` sends one high note at once; a failed send is `notify_failed` and the row stays; away does not hold it | N2e |
@@ -1315,10 +1315,12 @@ The full task texts, ready to queue, are in [`tasks.md`](../mockups/task-view/ta
 
 Go and Cancel task only ask ([owner](owner.md#confirmation-of-go-and-cancel), ADR-0023): the 202 answer is a pending
 confirmation, the notice says "Go asked: approve it" or "Cancel asked: approve it", and the next snapshot carries it
-in `snapshot.confirmations` with the task's attention `confirm` (UI-37). `confirmcard.js` owns it.
+in `snapshot.confirmations` with the task's attention `confirm` (UI-37). `confirmcard.js` owns it. The snapshot also
+keeps expired rows (`status: expired`, UT-4); the page draws and counts none of them. It orders the pending ones by
+`expires_at` itself, newest first, so a task with several shows the newest one's card.
 
 - **An owner item like a question.** `needsItems` lists each pending confirmation (those whose `expires_at` has not
-  passed on the page's clock), oldest first, as kind `confirm` after the questions and go PRs and before failed runs,
+  passed on the page's clock and whose `status` is not `expired`), oldest first, as kind `confirm` after the questions and go PRs and before failed runs,
   dead waits and holds. So it counts in the header "Needs you" number, the phone "Needs you" tile and the insight
   strip, and the review walks it with the kind label "Confirm". There is no separate list, view or nav entry.
 - **The card.** Heading "Confirm", the sentence of what will happen (`confirmSentence`: "Cancel task <id>: 4 open tasks

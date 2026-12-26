@@ -173,6 +173,37 @@ test('UI-R42 at 390x844 the Needs you tile counts it and the review buttons are 
   } finally { await context.close(); }
 });
 
+test('UI-T1 an expired confirmation draws no Approve button', async (t) => {
+  // The page clock is behind: only the status says the row expired.
+  const expired = { id: 'cf-0', action: 'go', task: 'r1', expires_at: inMin(5), status: 'expired' };
+  const { page, context, errors } = await setup(t, DESKTOP, '#task/c1', { confirmations: [{ ...cancelC1(), status: 'pending' }, expired] });
+  try {
+    await page.waitForSelector('#taskpage[data-ready] .cf-card button.cf-approve');
+    await page.goto(page.url().replace(/#.*$/, '#task/r1'));
+    await page.waitForFunction(() => document.querySelector('#taskpage[data-ready]') && document.querySelector('#taskpage').innerText.includes('r1'));
+    assert.strictEqual(await page.locator('#taskpage .cf-card, #taskpage button.cf-approve').count(), 0);
+    assert.deepStrictEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('UI-R42 the review walks pending confirmations oldest first as the snapshot lists them', async (t) => {
+  const older = { ...cancelC1(), expires_at: inMin(5), status: 'pending' };
+  const newer = { id: 'cf-2', action: 'go', task: 'r1', expires_at: inMin(12), status: 'pending' };
+  const { page, context, errors } = await setup(t, DESKTOP, '#pipeline', { confirmations: [older, newer] });
+  try {
+    await page.waitForSelector('#pipe[data-ready]');
+    await H.openNeeds(page);
+    const seen = [];
+    for (let i = 0; i < 5; i++) {
+      const found = /Cancel task c1|Go for task r1/.exec(await page.locator('#review .rcard').innerText());
+      if (found) seen.push(found[0]);
+      if (i < 4) await page.locator('#review .rnext').click();
+    }
+    assert.deepStrictEqual(seen, ['Cancel task c1', 'Go for task r1']);
+    assert.deepStrictEqual(errors, []);
+  } finally { await context.close(); }
+});
+
 test('UI-R43 Go on the task page requests the go and the card with Approve and Deny appears', async (t) => {
   const { daemon, page, context, errors } = await setup(t, DESKTOP, '#task/g1', {
     confirmations: [],

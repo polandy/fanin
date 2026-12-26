@@ -21,16 +21,20 @@ const MAIN_TARGET = 52;
 const TARGET_GAP = 8;
 
 // sizesOf lists the computed font sizes of every element that has text of its own, with one example selector each.
-const sizesOf = (page) => page.evaluate(() => {
-  const found = {};
-  for (const e of document.body.querySelectorAll('*')) {
-    if (!e.getClientRects().length || e.closest('svg') || e.matches('input, textarea, select')) continue; // fields stay at 16 px against iOS zoom
-    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
-    const px = parseFloat(getComputedStyle(e).fontSize);
-    found[px] = found[px] || e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '');
-  }
-  return found;
-});
+const sizesOf = async (page) => {
+  // The splash has sizes of its own (web-splash.md): measure the page once it is done.
+  await page.waitForSelector('#splash[data-phase="done"]', { state: 'attached' });
+  return page.evaluate(() => {
+    const found = {};
+    for (const e of document.body.querySelectorAll('*')) {
+      if (!e.getClientRects().length || e.closest('svg') || e.matches('input, textarea, select')) continue; // fields stay at 16 px against iOS zoom
+      if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      const px = parseFloat(getComputedStyle(e).fontSize);
+      found[px] = found[px] || e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '');
+    }
+    return found;
+  });
+};
 
 // sizesOutside returns the sizes that are not on the scale.
 const sizesOutside = async (page, scale) => Object.entries(await sizesOf(page)).filter(([px]) => !scale.includes(Number(px)));

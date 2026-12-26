@@ -119,8 +119,8 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.questions, err = src.OpenQuestions(ctx); err != nil {
 		return f, fmt.Errorf("read questions: %w", err)
 	}
-	if f.confirms, err = src.Confirmations(ctx, model.ConfirmPending); err != nil {
-		return f, fmt.Errorf("read the pending confirmations: %w", err)
+	if f.confirms, err = src.ShownConfirmations(ctx, s.Clock().Now()); err != nil {
+		return f, fmt.Errorf("read the shown confirmations: %w", err)
 	}
 	if f.done, f.doneOmitted, err = src.DoneSince(ctx, s.Clock().Now().Add(-window), DoneLimit); err != nil {
 		return f, fmt.Errorf("read done tasks: %w", err)

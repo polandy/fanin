@@ -31,6 +31,15 @@ each added with the PR that builds it.
   or skips a check: the task changes only when the confirm token approves.
 - Source: —. Test: `internal/api/confirm_routes_test.go`, `internal/owner/confirm_test.go`. Mark: CHANGES (new).
 
+**UT-4**
+- Given: the snapshot, with go or cancel confirmations that are pending or expired.
+- Then: `confirmations` lists the shown set of UT-2, each with `requested_at`, `requested_by` and `status` (`pending`
+  or `expired`). Only a `pending` row gives its task the attention `confirm` (the newest one when there are several)
+  and counts as waiting; the web UI draws no card for an `expired` one. `GET /api/v1/confirmations` lists the pending
+  rows only, with the same three fields. An expiry shows with the next snapshot build, at most 10 s late. An
+  unreadable confirmations read fails the snapshot with 500, never an empty list.
+- Source: —. Test: `internal/api/confirm_routes_test.go`, `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
+
 **UT-9**
 - Given: a task with a pull request, a result file or attachments, and the owner questions about it.
 - Then: `task.links` on `GET /api/v1/tasks/{id}` lists, in this order, the pull request (when `pr_url` is set), the
