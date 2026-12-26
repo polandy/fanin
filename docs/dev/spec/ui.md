@@ -1319,7 +1319,8 @@ keeps expired rows (`status: expired`, UT-4); the page draws and counts none of 
 `expires_at` itself, newest first, so a task with several shows the newest one's card.
 
 - **An owner item like a question.** `needsItems` lists each pending confirmation (those whose `expires_at` has not
-  passed on the page's clock and whose `status` is not `expired`), oldest first, as kind `confirm` after the questions and go PRs and before failed runs,
+  passed on the page's clock and whose `status` is not `expired`), oldest first, as kind `confirm` after the
+  questions and go PRs and before failed runs,
   dead waits and holds. So it counts in the header "Needs you" number, the phone "Needs you" tile and the insight
   strip, and the review walks it with the kind label "Approval". There is no separate list, view or nav entry.
 - **The card (UI-T1).** A head line with the eyebrow "Approval" and the countdown pill, the heading (`confirmTitle`), a

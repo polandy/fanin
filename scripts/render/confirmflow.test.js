@@ -195,11 +195,11 @@ test('UI-R42 the review walks pending confirmations oldest first as the snapshot
     await H.openNeeds(page);
     const seen = [];
     for (let i = 0; i < 5; i++) {
-      const found = /Cancel task c1|Go for task r1/.exec(await page.locator('#review .rcard').innerText());
+      const found = /Cancel c1\?|Merge r1\?/.exec(await page.locator('#review .rcard').innerText());
       if (found) seen.push(found[0]);
       if (i < 4) await page.locator('#review .rnext').click();
     }
-    assert.deepStrictEqual(seen, ['Cancel task c1', 'Go for task r1']);
+    assert.deepStrictEqual(seen, ['Cancel c1?', 'Merge r1?']);
     assert.deepStrictEqual(errors, []);
   } finally { await context.close(); }
 });
