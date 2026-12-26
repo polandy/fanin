@@ -62,7 +62,7 @@ const (
 	NudgeVerifyRed Name = "nudge-verify-red"
 	// NudgeOwnRed sends a worker back to fix a red its own PR caused (SCENARIOS BR-18).
 	NudgeOwnRed Name = "nudge-own-red"
-	// NudgeReserveGap sends a worker to merge its base: its branch lacks the number below its own (SCENARIOS CH-116).
+	// NudgeReserveGap sends a worker to merge its base: its branch lacks the number below its own (SCENARIOS CH-117).
 	NudgeReserveGap Name = "nudge-reserve-gap"
 	// NudgeScopeWidened tells a blocked worker that fanind widened its scope by the files in the hint (SCENARIOS SC-8).
 	NudgeScopeWidened Name = "nudge-scope-widened"

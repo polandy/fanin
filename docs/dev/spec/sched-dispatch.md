@@ -266,7 +266,7 @@ for a clash, never a failure and never a question.
   `working` with `nudge-reserve-gap` (merge `origin/<base>`, verify, finish). After `ReserveGapNudges` (1) such nudge
   the next report with the gap pauses the task with `ReserveGapDetail`. A number not on the base and held by nobody
   counts as a gap too, until the gap scan below moves the holder down. An unreadable base or worktree is logged and
-  leaves the report to BR-2 (CH-116).
+  leaves the report to BR-2 (CH-117).
 - The wait is read from the reservations, not from the worker's words: no blocked reason of its own, so the MCP
   contract stays as it is and a worker that only says `verify_red_outside_diff` parks all the same.
 - A `needs_secret` or `env_broken` block is never parked: it needs the owner or the machine whatever the series.

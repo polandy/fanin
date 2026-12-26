@@ -92,7 +92,7 @@ type Scheduler struct {
 	bots           botHoldState // the auto-merges of bot PRs held by a ci or release hold (MG-38)
 	// ownRed is each run whose reported red is being compared with its merge base (BR-18).
 	ownRed map[model.RunID]ownRedReport
-	// reserveGaps is each run whose reported red waits for the read of its branch's gap (CH-116).
+	// reserveGaps is each run whose reported red waits for the read of its branch's gap (CH-117).
 	reserveGaps map[model.RunID]model.Result
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool

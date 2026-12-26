@@ -12,7 +12,7 @@ import (
 
 // verifyRed records the suspect test and nudges a PR worker on, else parks the task behind the test's open fix task
 // or pauses it, unless the red is the PR's own or a gap
-// of its branch (SCENARIOS BR-2, BR-5, BR-15, BR-18, CH-116).
+// of its branch (SCENARIOS BR-2, BR-5, BR-15, BR-18, CH-117).
 func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
 	if pending, ok := s.reserveGaps[run.ID]; ok && pending.Same(res) {

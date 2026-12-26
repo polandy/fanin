@@ -954,10 +954,12 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/api/serial_test.go`. Mark: CHANGES (new).
 
 **CH-112**
-- Given: a holder of CH-110 and a ready task C whose `allowed_paths` may touch a file its PR changes, or that has none.
+- Given: a holder of CH-110 in a `lanes` or `disjoint` project and a ready task C whose `allowed_paths` may touch a
+  file its PR changes, or that has none.
 - Then: C stays queued, no `run_started` event, with `waits on <holder>: it waits for the owner and holds <file>` (short
   `reserved by <holder>`), the first such file. Before the PR's files are read, its `allowed_paths` reserve; a holder
   with neither reserves nothing; `scope_shared_paths` reserve nothing.
+  An `optimistic` project reserves nothing (CH-116).
 - Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`.
   Mark: CHANGES (new).
 
@@ -983,6 +985,15 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/sched/pileup_test.go`. Mark: CHANGES (new).
 
 **CH-116**
+- Given: a holder of CH-110 in a `serial_parallel: optimistic` project, a ready task B whose `allowed_paths` may touch
+  a file its PR changes, and a ready task C without `allowed_paths`.
+- Then: B and C start (a `run_started` event each), also before the PR's files are read and across a restart; the
+  holder reserves nothing and the queue view, `fanin why` and `fanin status` name no reservation for them. The cap of
+  CH-113 still holds, and the overlap rank (CH-41) only orders.
+- Source: owner task fanin-1773 (2026-12-26). Test: `internal/model/owner_wait_test.go`,
+  `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).
+
+**CH-117**
 - Given: a project with `reserve_numbers: true`, a PR task that holds a number of a gapless series, no lower holders
   (CH-71), and a branch that lacks the number right below its own; it reports `verify_red_outside_diff`.
 - Then: no suspect test and no fix task; the run goes back to `working` with one `nudge-reserve-gap` naming the number.

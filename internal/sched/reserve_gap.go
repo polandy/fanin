@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	// ReserveGapNudges is how often a task whose branch has a gap is sent to merge its base before the pause (CH-116).
+	// ReserveGapNudges is how often a task whose branch has a gap is sent to merge its base before the pause (CH-117).
 	ReserveGapNudges = 1
-	// ReserveGapDetail leads the paused detail of a task whose branch kept the gap below its number (CH-116).
+	// ReserveGapDetail leads the paused detail of a task whose branch kept the gap below its number (CH-117).
 	ReserveGapDetail = "reserve gap: the branch still lacks the number below its own: "
 	// ReserveGapUnreadLog is the warning of a gap read that failed.
 	ReserveGapUnreadLog = "sched: reserve gap unread; the red is judged without it"
@@ -51,7 +51,7 @@ func (s *Scheduler) gapsBelow(ctx context.Context, p config.Project, id model.Ta
 }
 
 // gapRed reads off the loop whether the run's branch lacks a number below the task's own, which turns the series
-// check red whatever the base does, and takes the report until the answer is in (SCENARIOS CH-116).
+// check red whatever the base does, and takes the report until the answer is in (SCENARIOS CH-117).
 func (s *Scheduler) gapRed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) (bool, error) {
 	tf, ok := s.d.Branches.(TrackedFiles)

@@ -57,7 +57,7 @@ func (r *mergeRig) suspects(want int) {
 
 func TestReserveGapRed(t *testing.T) {
 	parallel(t)
-	t.Run("CH-116_a_red_on_a_branch_without_the_merged_lower_number_merges_the_base_and_names_no_suspect", func(t *testing.T) {
+	t.Run("CH-117_a_red_on_a_branch_without_the_merged_lower_number_merges_the_base_and_names_no_suspect", func(t *testing.T) {
 		r, _, run := gapRig(t, &treeFiles{tracked: []string{mig0104}})
 		r.report(run, verifyRed("12"))
 		got := r.nudgedWith(run, 1)
@@ -73,7 +73,7 @@ func TestReserveGapRed(t *testing.T) {
 		r.suspects(0)
 		r.noQuestions("a1")
 	})
-	t.Run("CH-116_a_second_red_with_the_gap_still_there_pauses_and_names_no_suspect", func(t *testing.T) {
+	t.Run("CH-117_a_second_red_with_the_gap_still_there_pauses_and_names_no_suspect", func(t *testing.T) {
 		r, _, run := gapRig(t, &treeFiles{tracked: []string{mig0104}})
 		r.report(run, verifyRed("12"))
 		r.nudgedWith(run, 1)
@@ -85,13 +85,13 @@ func TestReserveGapRed(t *testing.T) {
 			t.Errorf("task_state = %q, want one naming the missing number", got)
 		}
 	})
-	t.Run("CH-116_a_branch_with_the_number_below_names_the_suspect", func(t *testing.T) {
+	t.Run("CH-117_a_branch_with_the_number_below_names_the_suspect", func(t *testing.T) {
 		r, _, run := gapRig(t, &treeFiles{tracked: []string{mig0104, mig0105}})
 		r.report(run, verifyRed("12"))
 		r.nudgedWith(run, 1)
 		r.suspects(1)
 	})
-	t.Run("CH-116_an_unreadable_base_leaves_the_report_to_the_suspect_rules", func(t *testing.T) {
+	t.Run("CH-117_an_unreadable_base_leaves_the_report_to_the_suspect_rules", func(t *testing.T) {
 		r, fc, run := gapRig(t, &treeFiles{tracked: []string{mig0104}})
 		fc.mu.Lock()
 		fc.baseFail = errors.New("fetch failed")
@@ -100,7 +100,7 @@ func TestReserveGapRed(t *testing.T) {
 		r.nudgedWith(run, 1)
 		r.suspects(1)
 	})
-	t.Run("CH-116_an_unreadable_worktree_leaves_the_report_to_the_suspect_rules", func(t *testing.T) {
+	t.Run("CH-117_an_unreadable_worktree_leaves_the_report_to_the_suspect_rules", func(t *testing.T) {
 		r, _, run := gapRig(t, &treeFiles{err: errors.New("git ls-files failed")})
 		r.report(run, verifyRed("12"))
 		r.nudgedWith(run, 1)

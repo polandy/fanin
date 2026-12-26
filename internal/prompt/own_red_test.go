@@ -28,7 +28,7 @@ func TestOwnRedPrompts(t *testing.T) {
 }
 
 func TestReserveGapPrompt(t *testing.T) {
-	t.Run("CH-116_the_reserve_gap_nudge_names_the_missing_number_and_the_base", func(t *testing.T) {
+	t.Run("CH-117_the_reserve_gap_nudge_names_the_missing_number_and_the_base", func(t *testing.T) {
 		v := vars
 		v.Base, v.Hint = "trunk", "0105"
 		out := mustRender(t, NudgeReserveGap, v)
