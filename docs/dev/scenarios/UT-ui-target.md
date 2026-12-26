@@ -30,3 +30,14 @@ each added with the PR that builds it.
   and `approves_now`. A store that cannot be written is an error and stores nothing. Neither value approves anything
   or skips a check: the task changes only when the confirm token approves.
 - Source: —. Test: `internal/api/confirm_routes_test.go`, `internal/owner/confirm_test.go`. Mark: CHANGES (new).
+
+**UT-9**
+- Given: a task with a pull request, a result file or attachments, and the owner questions about it.
+- Then: `task.links` on `GET /api/v1/tasks/{id}` lists, in this order, the pull request (when `pr_url` is set), the
+  result (when `result_url` is set) and one link per attachment: `mockup` while the task has an open question of kind
+  `mockup`, else `file`. An open `mockup` question carries one `mockup` link per attachment and then the pull request
+  link, every other open question the pull request link alone, and an answered one none. The task read,
+  `GET /api/v1/questions` and the snapshot serve the same links for one question; without attachment and pull request
+  there is no `links` key. An attachment list, task or gate event that cannot be read is a 500, never a question
+  without its link.
+- Source: —. Test: `internal/api/links_test.go`. Mark: CHANGES (new).
