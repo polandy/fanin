@@ -83,7 +83,6 @@ settings:
       allow: cmd/**/testdata/**
     - when: internal/**
       allow: cmd/**/*_integration_test.go
-  auto_answer: true # default
   auto_answer_grace: 5m0s # default
   gate:
     github:

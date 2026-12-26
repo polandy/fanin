@@ -24,7 +24,8 @@ Option C, in two parts.
 question with its recommended option as `fanin`, only when the option is `resume` or `retry gate` (`autoOptions`),
 the question is retryable, the task is `paused` or `needs_owner`, has no high priority and none of
 `HighImpactLabels`, and fewer than `AutoAnswerLimit` (2) of its questions were answered that way. Anything else is
-`ErrAutoRefused` and stays open. The project switch is `auto_answer`, after `auto_answer_grace`; the scheduler calls
+`ErrAutoRefused` and stays open. The project switch is the stored [autonomy policy](../spec/autopilot.md#owner-settings), which replaced the
+`auto_answer` config key; the answer comes after `auto_answer_grace`, the scheduler calls
 it each step and does not offer a refused question again until a restart.
 
 **A worker never asks about a routine choice.** It records the choice with `fanin_decide` and works on, for the owner
