@@ -64,6 +64,11 @@ func (t *Tx) setResult(ctx context.Context, id model.RunID, res model.Result, ty
 	if _, err := t.tx.ExecContext(ctx, `UPDATE runs SET result = ? WHERE id = ?`, string(body), string(id)); err != nil {
 		return fmt.Errorf("store: set result of run %q: %w", id, err)
 	}
+	if typ == model.EventResultReported && res.Kind == model.ResultDonePR {
+		if _, err := t.tx.ExecContext(ctx, `UPDATE runs SET reported_pr = ? WHERE id = ?`, res.PR, string(id)); err != nil {
+			return fmt.Errorf("store: set the reported PR of run %q: %w", id, err)
+		}
+	}
 	if typ == model.EventResultReported {
 		if err := t.putTaskFile(ctx, run, res); err != nil {
 			return err

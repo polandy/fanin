@@ -94,9 +94,11 @@ type Run struct {
 	Budget Budget
 	State  RunState
 	// Result is the worker's last report, nil before the first one.
-	Result    *Result
-	StartedAt time.Time
-	EndedAt   time.Time
+	Result *Result
+	// ReportedPR is the PR of the run's latest done_pr, kept when a later result replaces it; 0 without one.
+	ReportedPR int
+	StartedAt  time.Time
+	EndedAt    time.Time
 	// Worker names where the run's agent lives; Pane is empty until the start succeeded.
 	Worker Worker
 }

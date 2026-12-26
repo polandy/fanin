@@ -79,17 +79,13 @@ func statsInput(ctx context.Context, q eventQuerier, id model.TaskID, upTo int64
 	if in.Events, err = q.all(ctx, rows); err != nil {
 		return in, fmt.Errorf("store: read the events of task %q: %w", id, err)
 	}
-	rows, err = q.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE task_id = ? ORDER BY number`, string(id))
+	rows, err = q.QueryContext(ctx, `SELECT id, host, state, started_at, ended_at FROM runs WHERE task_id = ?
+		ORDER BY number`, string(id))
 	if err != nil {
 		return in, fmt.Errorf("store: read the runs of task %q: %w", id, err)
 	}
-	runs, err := scanAll(rows, scanRun)
-	if err != nil {
+	if in.Runs, err = scanAll(rows, scanRunInfo); err != nil {
 		return in, fmt.Errorf("store: read the runs of task %q: %w", id, err)
-	}
-	for _, r := range runs {
-		in.Runs = append(in.Runs, model.RunInfo{ID: r.ID, Host: r.Worker.Host, State: r.State, StartedAt: r.StartedAt,
-			EndedAt: r.EndedAt})
 	}
 	rows, err = q.QueryContext(ctx, ledgerRowSQL+` WHERE task_id = ? ORDER BY id`, string(id))
 	if err != nil {
@@ -204,5 +200,18 @@ func scanRunFacts(sc scanner) (model.RunFacts, error) {
 		return r, corrupt("run_facts", id, err)
 	}
 	r.USDEq, r.Version = usdFromDB(usd), version
+	return r, nil
+}
+
+// scanRunInfo reads the run columns the stats derive from.
+func scanRunInfo(sc scanner) (model.RunInfo, error) {
+	var (
+		r              model.RunInfo
+		started, ended int64
+	)
+	if err := sc.Scan(&r.ID, &r.Host, &r.State, &started, &ended); err != nil {
+		return model.RunInfo{}, err
+	}
+	r.StartedAt, r.EndedAt = fromDB(started), fromDB(ended)
 	return r, nil
 }

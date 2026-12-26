@@ -12,12 +12,16 @@ func (t *Tx) requireNoLiveRun(ctx context.Context, project string, run model.Run
 	if run.Slot < 1 {
 		return nil
 	}
-	rows, err := t.tx.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE slot = ? AND id != ? AND task_id IN
-		(SELECT id FROM tasks WHERE project = ?)`, run.Slot, string(run.ID), project)
+	rows, err := t.tx.QueryContext(ctx, `SELECT id, task_id, slot, state FROM runs WHERE slot = ? AND id != ?
+		AND task_id IN (SELECT id FROM tasks WHERE project = ?)`, run.Slot, string(run.ID), project)
 	if err != nil {
 		return fmt.Errorf("store: read the runs of slot %d before run %q: %w", run.Slot, run.ID, err)
 	}
-	others, err := scanAll(rows, scanRun)
+	others, err := scanAll(rows, func(sc scanner) (model.Run, error) {
+		var o model.Run
+		err := sc.Scan(&o.ID, &o.TaskID, &o.Slot, &o.State)
+		return o, err
+	})
 	if err != nil {
 		return err
 	}

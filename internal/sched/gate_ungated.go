@@ -45,8 +45,8 @@ func (s *GateControl) ungated(ctx context.Context, p config.Project, task model.
 }
 
 // mergePR is the newest run and the PR a task gates and merges: its own PR (tasks.pr) once a run reported a done_pr or
-// pushed its branch, or the newest has no result. Without one, only the newest run's own done_pr counts, never an
-// older one (SCENARIOS GT-1, MG-40, MG-42).
+// pushed its branch, a run once reported that very PR, or the newest has no result. Without one, only the newest run's
+// own done_pr counts, never an older one (SCENARIOS GT-1, MG-40, MG-41, MG-42).
 func mergePR(t model.Task, runs []model.Run) (model.Run, int, bool) {
 	if len(runs) == 0 {
 		return model.Run{}, 0, false
@@ -59,7 +59,8 @@ func mergePR(t model.Task, runs []model.Run) (model.Run, int, bool) {
 		return last, last.Result.PR, true
 	}
 	named := last.Result == nil || slices.ContainsFunc(runs, func(r model.Run) bool {
-		return r.Result != nil && (r.Result.Kind == model.ResultPushed || r.Result.Kind == model.ResultDonePR)
+		return r.ReportedPR == t.PR ||
+			r.Result != nil && (r.Result.Kind == model.ResultPushed || r.Result.Kind == model.ResultDonePR)
 	})
 	if !named {
 		return model.Run{}, 0, false

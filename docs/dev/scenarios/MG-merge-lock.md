@@ -531,7 +531,13 @@ These scenarios cover how merges are serialised and what happens after one.
   and its auto answer (OA-23) do not end it either.
 - `retry gate` on that question gates the head the PR has, unchanged or not, whether the newest run reported the block,
   reported nothing or still works. A failed head read is repeated as in GH-28, one a stop cut off is taken on the start.
-- Source: second guard check of PR #868. Test: `internal/sched/merge_guard_test.go`. Mark: NEW.
+- That holds when the same run reported `done_pr` for the task's own PR (`tasks.pr`) first and the block later, e.g.
+  after a red gate sent it back: the run keeps that its report named this very PR (`runs.reported_pr`), so the retry
+  gates that PR's head and asks nothing again. Until the owner answers, the block stands as above: a green head of
+  that PR asks and merges nothing. A PR the run never reported counts only as MG-40 and MG-42 say.
+- Source: second guard check of PR #868; owner task fanin-1756 (a retry gate after the run's own `done_pr` asked the
+  same question again). Test: `internal/sched/merge_guard_test.go`, `internal/store/run_reported_pr_test.go`.
+  Mark: NEW.
 
 **MG-42**
 - Given: a gating task whose own PR (`tasks.pr`) is not the one a `done_pr` of its runs names, e.g. an earlier run
