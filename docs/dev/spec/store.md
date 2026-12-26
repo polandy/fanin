@@ -149,8 +149,8 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `merged` | `head`, the PR head the merge merged; none on a merge outside fanind seen by the gate (MG-8) or one recorded before it (MG-21); a merge outside fanind seen by PR hygiene (PH-8) has it; `pr`, the merged PR's number, on every merge recorded since VF-29 |
 | `worker_nudged` | `kind`; `head`, the PR head a `no_push` nudge is about (GH-109) |
 | `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover), `head` (origin's branch head before a follow-up run's worker started, on its move to `working`; GH-105); the default `detail` is empty and the line is `<from> -> <to>` |
-| `question_asked` | `kind` |
-| `question_answered` | `kind`, `answered_by`; `answer` when an option or a free text of the owner answered it (EA-16); `rule` when fanind had refused the scope question (SC-46) |
+| `question_asked` | `kind`; `class` (AU-40) |
+| `question_answered` | `kind`, `answered_by`; `question`, the ID it closed (AU-40); `answer` when an option or a free text of the owner answered it (EA-16); `rule` when fanind had refused the scope question (SC-46); `class` as on its `question_asked` (AU-40) |
 | `auto_answered` | `class`, `stop_cause`, `option`: the pick and the stop it answered (AU-7) |
 | `auto_refused` | `question` (its ID); `class` and, at a limit on self-help, `limit` of a stuck question (AU-2, AU-8); `rule` of a refused scope question (SC-46) |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
