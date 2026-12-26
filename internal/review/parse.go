@@ -41,6 +41,7 @@ func (e unreadableError) Unwrap() error { return ErrUnreadable }
 var (
 	errNoHeader  = unreadableError{reason: "does not start with ## " + CommentMark}
 	errNoVerdict = unreadableError{reason: "has no merge readiness verdict after the header"}
+	errOpenBlock = unreadableError{reason: "has a ```fanin-* block that is never closed, so its ready verdict does not count"}
 
 	labelPattern    = regexp.MustCompile(`merge[- ]?readiness`)
 	notPattern      = regexp.MustCompile(`(^|[^a-z0-9])not([^a-z0-9]|$)`)
@@ -50,18 +51,23 @@ var (
 	headerTailChars = " \t*_`"
 )
 
-// Parse returns a comment's verdict and canonical text, or ErrUnreadable when it lacks the header or a verdict.
+// Parse returns a comment's verdict and canonical text, or ErrUnreadable when it lacks the header or a verdict. With a
+// block that never closes only a not ready counts, from the block too (SCENARIOS OC-82).
 func Parse(body string) (Verdict, string, error) {
-	lines := withoutFindings(strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n"))
+	lines, tail := withoutFindings(strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n"))
 	header := -1
 	for i, l := range lines {
-		if strings.HasPrefix(strings.ToLower(bare(l)), strings.ToLower(CommentMark)) {
+		if strings.HasPrefix(strings.ToLower(bare(l)), strings.ToLower(CommentMark)) && (i < tail || header < 0) {
 			header = i
 		}
 	}
 	if header < 0 {
 		if at := inlineHeader(body); at > 0 {
-			return Parse(body[at:])
+			v, text, err := Parse(body[at:])
+			if v == Ready && tail < len(lines) {
+				return "", "", errOpenBlock
+			}
+			return v, text, err
 		}
 		return "", "", errNoHeader
 	}
@@ -79,11 +85,14 @@ func Parse(body string) (Verdict, string, error) {
 				break
 			}
 		}
-		if v != "" {
+		if v == NotReady || v == Ready && i < tail {
 			verdictLine, verdict = i, v
 		}
 	}
-	if verdict == "" {
+	switch {
+	case tail < len(lines) && verdict != NotReady:
+		return "", "", errOpenBlock
+	case verdict == "":
 		return "", "", errNoVerdict
 	}
 	rest := strings.TrimRight(bare(lines[header])[len(CommentMark):], headerTailChars)
@@ -310,9 +319,9 @@ func checkFinding(f model.Finding) error {
 }
 
 // withoutFindings drops the FindingsFence blocks from lines: the canonical text carries the prose, not the data. A
-// block that never closes stays, as it may hide a verdict (SCENARIOS OC-82).
-func withoutFindings(lines []string) []string {
-	out := make([]string, 0, len(lines))
+// block that never closes stays, as it may hide a not ready; tail is where it starts, len of the result without one.
+func withoutFindings(lines []string) (out []string, tail int) {
+	out = make([]string, 0, len(lines))
 	open, from := false, 0
 	for i, l := range lines {
 		switch {
@@ -324,8 +333,9 @@ func withoutFindings(lines []string) []string {
 			out = append(out, l)
 		}
 	}
+	tail = len(out)
 	if open {
 		out = append(out, lines[from:]...)
 	}
-	return out
+	return out, tail
 }

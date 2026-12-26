@@ -94,12 +94,17 @@ never the verdict, but its standing blockers count as part of the first answer, 
 to them: the retry prompt names them, a marked `Ready` of this or the next try is unreadable while one stands, and fanind
 logs each such comment (`review.UnmarkedHeld`). With the
 review header, an unmarked comment is not ready unless it reads as `Ready` (`readUnmarked`): no verdict, an unknown one
-such as "blocked", or one below a `fanin-*` block that never closes all hold, as unknown never means ready. Without the
-header it holds only when an unquoted line gives `Not ready` under `Verdict` or `Merge readiness`. Any other comment
+such as "blocked", or a `fanin-*` block that never closes all hold, as unknown never means ready. Without the
+header it holds only when an unquoted line gives `Not ready` under `Verdict` or `Merge readiness`. With or without the
+header, a `fanin-blockers` block that cannot be read holds too, as it may list an open blocker. Any other comment
 without a blocker block holds nothing.
 Its other blockers, a `follow-up` or a `done` one, are dropped. A standing one counts as `in_fix_diff`, so a later round
 does not turn it into a follow-up task; only an arbiter ruling can. The same holds for the blockers of several comments
 that all carry the marker, as any of them may be a copy. Cost: whoever has the review's login can block a PR's review run this way, never pass it.
+
+**A block that never closes gives no `Ready`** (`Parse`, for every review, opencode's too). What follows its first line
+may be data or prose, so a `Ready` in such a comment does not count, inside the block or before it. A `Not ready`
+does, wherever it stands; without one the comment is unreadable.
 
 Limit: whoever has the review's login can still edit the reviewer's comment between its post and the end of the run, or
 delete it and post a copy with the marker and another verdict.
@@ -114,7 +119,8 @@ into a ready one, so what stands at the end of a call does not depend on whether
   logged (`review.HeldPosted`).
 - Each of these blockers gets an ID of its own, `fanind-held-<hash>-<n>`; the hash covers the head, the comment and the
   blockers, and the summary names the reviewer's ID. The ledger never reopens an accepted ID, so a reused one would pass a
-  new objection. A blocker the ledger holds open under its ID keeps it.
+  new objection. A blocker that stands in the ledger under its ID keeps it. One that is a
+  follow-up there does not: the ledger would keep that class, and the objection would block nothing.
 - Such a held review did not finish, so nothing builds on it. The kept text carries `held`, and the ledger takes the
   blockers without counting a round, a stall or the cap. The next review covers the whole PR (`Texts.unfinished`): no
   incremental note, no diff to look at, no late-finding rule, and its blockers count as `in_fix_diff`. This is also the

@@ -50,8 +50,9 @@ func saysNotReady(body string) bool {
 	if err == nil {
 		return verdict == NotReady
 	}
-	text := strings.Join(withoutFindings(strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")), "\n")
-	return labelledNotReady.MatchString(text) || errors.Is(err, errNoVerdict) && anyNotReady.MatchString(text)
+	lines, _ := withoutFindings(strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n"))
+	text := strings.Join(lines, "\n")
+	return labelledNotReady.MatchString(text) || !errors.Is(err, errNoHeader) && anyNotReady.MatchString(text)
 }
 
 // started is what the review calls of a head keep until its verdict is posted.
@@ -192,13 +193,13 @@ func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firs
 }
 
 // heldIDs gives each blocker of a held not ready on head an ID of its own, so that nothing the owner accepted before
-// covers it. A blocker that is open in ledger keeps its ID.
+// covers it. One that stands in ledger keeps its ID; a follow-up there blocks nothing, and the ledger keeps its class.
 func heldIDs(blockers, ledger []model.Blocker, head, url string) []model.Blocker {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%+v", head, url, blockers))
 	key := hex.EncodeToString(sum[:])[:heldHashLen]
 	out := slices.Clone(blockers)
 	for i, b := range out {
-		if slices.ContainsFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID && l.Open() }) {
+		if slices.ContainsFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID && stands(l) }) {
 			continue
 		}
 		out[i].ID = HeldPrefix + key + "-" + strconv.Itoa(i+1)

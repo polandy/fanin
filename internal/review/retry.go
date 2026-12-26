@@ -104,11 +104,12 @@ func readFirst(c forge.Comment) firstAnswer {
 }
 
 // readUnmarked is readFirst of a comment that nothing says is the run's own: with the review header, everything but a
-// readable Ready is not ready (SCENARIOS OC-82).
+// readable Ready is not ready, and so is a blocker block that cannot be read (SCENARIOS OC-82).
 func readUnmarked(c forge.Comment) firstAnswer {
 	f := readFirst(c)
 	verdict, _, err := Parse(c.Body)
-	if errors.Is(err, errNoHeader) || err == nil && verdict == Ready {
+	_, blockErr := ParseBlockers(c.Body, false)
+	if blockErr == nil && (errors.Is(err, errNoHeader) || err == nil && verdict == Ready) {
 		return f
 	}
 	f.notReady, f.url = true, c.URL
