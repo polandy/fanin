@@ -286,10 +286,10 @@ func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
 		k := key{r.TaskID, r.Project}
 		part(k).Escapes = append(part(k).Escapes, r)
 	}
-	for _, r := range d.Autonomy {
-		k := key{r.TaskID, r.Project}
-		part(k).Autonomy = append(part(k).Autonomy, r)
-	}
+	forEachAutonomy(d.Autonomy, func(r AutonomyRow) {
+		p := part(key{r.TaskID, r.Project})
+		p.Autonomy = append(p.Autonomy, r)
+	})
 	var out []Contribution
 	for k, p := range parts {
 		if v := Compute(m, *p, sc); v.Samples > 0 {

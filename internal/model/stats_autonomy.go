@@ -105,3 +105,10 @@ func autonomyKey(r AutonomyRow, by Dimension) string {
 	}
 	return r.Class
 }
+
+// forEachAutonomy calls add with every row.
+func forEachAutonomy(rows []AutonomyRow, add func(AutonomyRow)) {
+	for _, r := range rows {
+		add(r)
+	}
+}
