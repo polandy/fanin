@@ -341,8 +341,10 @@ any file below the skill's `features/` directory (the map is one unit: a duplica
   error, and the order to name it as the open must-fix blocker with fanind's ID (below) and the impact
   `wrong-behaviour` and mark the PR not ready; the review of the rest runs as usual. The upkeep list is left out.
 - Whatever the comment says, fanind adds its own open must-fix blocker (`review.FeatureMapBlocker`) and makes the
-  verdict not ready. Its ID is `fanind-feature-map-` and the first 8 hex digits of the SHA-256 of the load error, so the
-  same invalid map keeps one ID across heads and rounds, and a different one gets a new ID. It replaces a blocker of
+  verdict not ready. Its ID is `fanind-feature-map-` and the first 12 hex digits of `review.FeatureMapDigest`, the
+  SHA-256 over the name and content of every file in `features/`, so the same map keeps one ID across heads and rounds,
+  and any change to it gets a new ID, also when the load error reads the same. A file that cannot be read for the
+  digest is `ErrEvidence`. It replaces a blocker of
   that ID the reviewer wrote, so its text is always fanind's: the summary is the load error, which names the file, the
   reason and the limit (for example `22 entries; give at most 20 paths or globs`). The reviewer's other blockers
   stay. A ready comment never overrides it, so nothing merges with an invalid feature map. It is no unreadable review
@@ -352,8 +354,12 @@ any file below the skill's `features/` directory (the map is one unit: a duplica
   it, a blocker first raised in round 2 would become a follow-up, and an owner decision accepted earlier would then pass
   the PR (OC-50). For the decision blocker, fanind also stamps the quote on an entry the reviewer wrote under that ID,
   as long as fanind's own list of decisions without a spec change is not empty. An owner's or arbiter's acceptance
-  stays on the ID it was given, so it covers only the invalid map whose load error it saw. A different invalid map on
-  a later head is a new open blocker and blocks again.
+  stays on the ID it was given, so it covers only the state of the map it saw. A different invalid map on a later
+  head is a new open blocker and blocks again.
+- The arbiter treats fanind's own blockers like critical ones (`ledger.Pinned`: critical, or an ID with
+  `ledger.OwnPrefix` `fanind-`): its prompt forbids downgrading them, `arbiter.Check` refuses a ruling that does
+  (`ErrCriticalDowngrade`), `arbiter.Apply` never downgrades them under `arbiter: decide`, and the split rung never
+  moves them into a follow-up task. Only a fixed head or the owner's acceptance ends them.
 - fanind's own blockers of one review (this one and `fanind-decision-spec`, OC-52) travel together in `Result.Own`:
   one follow-up comment carries them and the review's other open blockers except follow-ups, so the worker's nudge,
   which reads the newest review comment, has all of them. The status names their summaries joined, cut to 140

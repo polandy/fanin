@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -145,7 +146,7 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 		if err != nil {
 			return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
 		}
-		splits := slices.ContainsFunc(open[1:], func(b model.Blocker) bool { return b.Impact.Valid() })
+		splits := slices.ContainsFunc(open[1:], splittable)
 		rung = arbiter.Next(arbiter.State{Rulings: n, Independent: res.Independent && splits, OpenBlocking: len(open),
 			RunsLeft: len(runs) < p.Budgets.MaxRunsPerTask})
 	}
@@ -153,7 +154,7 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 	if rung == arbiter.RungSplit {
 		for i := range ap.Ledger {
 			b := &ap.Ledger[i]
-			if b.Open() && b.Class.Blocking() && b.ID != open[0].ID && b.Impact.Valid() {
+			if b.Open() && b.Class.Blocking() && b.ID != open[0].ID && splittable(*b) {
 				b.Class = model.BlockerFollowUp
 				followUps = append(followUps, *b)
 			}
@@ -229,6 +230,10 @@ func (s *Scheduler) canUpgrade(p config.Project, task model.Task) bool {
 	_, err := s.chooseModel(wp, diagnosisTask(task), "")
 	return err == nil
 }
+
+// splittable reports whether a split may move b into a follow-up task: it has a valid impact and is not pinned,
+// so never critical and never one fanind raised itself (SCENARIOS VF-64).
+func splittable(b model.Blocker) bool { return b.Impact.Valid() && !ledger.Pinned(b) }
 
 // openBlocking lists the open blocking blockers of l.
 func openBlocking(l []model.Blocker) []model.Blocker {

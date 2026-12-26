@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
+	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/verify/featuremap"
 )
@@ -21,12 +23,12 @@ const (
 	// FeatureMapInvalidHeader heads the evidence part on an invalid feature map the PR changes (SCENARIOS VF-64).
 	FeatureMapInvalidHeader = "Invalid feature map (computed by fanind, verified)"
 	// FeatureMapBlockerPrefix leads the ID of the blocker fanind raises for an invalid feature map the PR changes;
-	// a hash of the load error follows, so an acceptance covers only that one invalid map.
-	FeatureMapBlockerPrefix = "fanind-feature-map-"
+	// a digest of every feature file follows, so an acceptance covers only that one state of the map.
+	FeatureMapBlockerPrefix = ledger.OwnPrefix + "feature-map-"
 	// featureMapRule is the rule quote of fanind's feature map blocker, so the ledger admits it in any round.
 	featureMapRule = "fanind requires a feature map that loads: every feature file of the verify skill passes " +
 		"featuremap.Load (SCENARIOS VF-64)"
-	featureMapHashLen = 8
+	featureMapHashLen = 12
 	skillsDir         = ".claude/skills"
 	featuresDir       = "features"
 )
@@ -36,6 +38,7 @@ type invalidMap struct {
 	dir     string
 	changed []string
 	err     error
+	digest  string
 }
 
 // writeFeatureMap adds the features whose paths changed while no feature file of the verify skill did. It adds
@@ -48,7 +51,8 @@ func (r *Reviewer) writeFeatureMap(ctx context.Context, b *strings.Builder, req 
 		return nil, nil
 	}
 	dir := path.Join(skillsDir, r.cfg.VerifySkill, featuresDir)
-	features, loadErr := featuremap.Load(os.DirFS(filepath.Join(wt, filepath.FromSlash(dir))), dir)
+	fsys := os.DirFS(filepath.Join(wt, filepath.FromSlash(dir)))
+	features, loadErr := featuremap.Load(fsys, dir)
 	if loadErr != nil && !invalidLoad(loadErr) {
 		return nil, mapError(req, loadErr)
 	}
@@ -64,7 +68,11 @@ func (r *Reviewer) writeFeatureMap(ctx context.Context, b *strings.Builder, req 
 		if len(changed) == 0 {
 			return nil, mapError(req, loadErr)
 		}
-		m := &invalidMap{dir: dir, changed: changed, err: loadErr}
+		digest, err := FeatureMapDigest(fsys)
+		if err != nil {
+			return nil, mapError(req, fmt.Errorf("%w (%w)", loadErr, err))
+		}
+		m := &invalidMap{dir: dir, changed: changed, err: loadErr, digest: digest}
 		writeInvalidMap(b, m)
 		return m, nil
 	}
@@ -111,15 +119,39 @@ func writeInvalidMap(b *strings.Builder, m *invalidMap) {
 		"Fanind computed this; do not recompute it.\n")
 }
 
-func (m *invalidMap) blocker() model.Blocker { return FeatureMapBlocker(m.dir, m.changed, m.err) }
+func (m *invalidMap) blocker() model.Blocker {
+	return FeatureMapBlocker(m.dir, m.changed, m.err, m.digest)
+}
+
+// FeatureMapDigest is the hex SHA-256 of the whole state of a feature map: the name and content of every file in
+// fsys, the skill's features/ directory. A file that cannot be read is an error.
+func FeatureMapDigest(fsys fs.FS) (string, error) {
+	h := sha256.New()
+	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s\x00%d\x00", name, len(data))
+		h.Write(data)
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("review: read the feature map for its digest: %w", err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
 
 // FeatureMapBlocker is fanind's own must-fix blocker for the feature map in dir that failed to load with err while the
-// PR changes the files changed. It names the file, the reason and the limit from err, its ID hashes err, and its rule
-// quote keeps the ledger from demoting it in any round (SCENARIOS VF-64).
-func FeatureMapBlocker(dir string, changed []string, err error) model.Blocker {
-	sum := sha256.Sum256([]byte(err.Error()))
+// PR changes the files changed. It names the file, the reason and the limit from err. Its ID carries digest, the
+// FeatureMapDigest of the map, so an owner's acceptance covers only that state of the map; its rule quote and its
+// ledger.OwnPrefix keep it from being demoted, split off or downgraded (SCENARIOS VF-64).
+func FeatureMapBlocker(dir string, changed []string, err error, digest string) model.Blocker {
 	return model.Blocker{
-		ID:      FeatureMapBlockerPrefix + hex.EncodeToString(sum[:])[:featureMapHashLen],
+		ID:      FeatureMapBlockerPrefix + digest[:min(len(digest), featureMapHashLen)],
 		Class:   model.BlockerMustFix,
 		Impact:  model.ImpactWrongBehaviour,
 		Summary: oneLine("the feature map does not load on the PR head: "+err.Error(), TextLimit),

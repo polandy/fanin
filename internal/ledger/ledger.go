@@ -4,6 +4,7 @@ package ledger
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -100,9 +101,19 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 	return out
 }
 
+// OwnPrefix leads the ID of every blocker fanind raises itself, such as model.BlockerDecisionSpec.
+const OwnPrefix = "fanind-"
+
+// Own reports whether fanind raised b itself.
+func Own(b model.Blocker) bool { return strings.HasPrefix(b.ID, OwnPrefix) }
+
+// Pinned reports whether b is never demoted, split off or downgraded: a critical blocker or one fanind raised
+// itself. Only a fixed head or the owner's acceptance ends it.
+func Pinned(b model.Blocker) bool { return b.Class == model.BlockerCritical || Own(b) }
+
 // admitted reports whether a late blocker passes the owner's rule on late findings.
 func admitted(b model.Blocker) bool {
-	return b.InFixDiff || b.Class == model.BlockerCritical || b.RuleQuote != ""
+	return b.InFixDiff || Pinned(b) || b.RuleQuote != ""
 }
 
 func openBlocking(l []model.Blocker) int {

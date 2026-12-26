@@ -10,6 +10,23 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// see SCENARIOS VF-64
+func TestPinnedVF64(t *testing.T) {
+	for _, tt := range []struct {
+		b    model.Blocker
+		want bool
+	}{
+		{blk(model.BlockerDecisionSpec, model.BlockerMustFix, model.BlockerOpen), true},
+		{blk(ledger.OwnPrefix+"feature-map-3d993e4d0a1b", model.BlockerMustFix, model.BlockerOpen), true},
+		{blk("B1", model.BlockerCritical, model.BlockerOpen), true},
+		{blk("B1", model.BlockerMustFix, model.BlockerOpen), false},
+	} {
+		if got := ledger.Pinned(tt.b); got != tt.want {
+			t.Errorf("Pinned(%s %s) = %v, want %v", tt.b.ID, tt.b.Class, got, tt.want)
+		}
+	}
+}
+
 func blk(id string, class model.BlockerClass, status model.BlockerStatus) model.Blocker {
 	return model.Blocker{ID: id, Class: class, Summary: id, Evidence: "a.go:1", Acceptance: "fixed", Status: status}
 }

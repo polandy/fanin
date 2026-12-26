@@ -187,7 +187,11 @@ func fmBlocker(t *testing.T, features map[string]string, changed []string) model
 	if err == nil {
 		t.Fatalf("feature files %v load, want an invalid map", features)
 	}
-	return review.FeatureMapBlocker(featureDir, changed, err)
+	digest, derr := review.FeatureMapDigest(fsys)
+	if derr != nil {
+		t.Fatal(derr)
+	}
+	return review.FeatureMapBlocker(featureDir, changed, err, digest)
 }
 
 // reviewedBlocker is fanind's own blocker of a ready review of a PR with the files changed on the feature files
