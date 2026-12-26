@@ -224,6 +224,81 @@ func TestLinks(t *testing.T) {
 	})
 }
 
+// appendLinkEvent stores an event of task t1.
+func appendLinkEvent(t *testing.T, e *env, typ model.EventType, detail string) {
+	t.Helper()
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "t1", Detail: detail})
+		return err
+	})
+}
+
+func TestLinksFromVerdict(t *testing.T) {
+	const verdictPRURL = "https://forge.example/" + verdictRepo + "/pull/42"
+	verdictLink := wire.Link{Kind: wire.LinkPullRequest, Label: "Pull request #42", URL: verdictPRURL}
+	// seeded is a task without a PR of its own, so only the verdict names one.
+	seeded := func(t *testing.T) *env {
+		t.Helper()
+		e := newEnvConfig(t, func(c *Config) { c.PRLinks = testLinks })
+		seedLinks(t, e, linkSeed{})
+		appendLinkEvent(t, e, model.EventGateVerdict, structured(t, model.GateVerdict{Gate: forgeGH,
+			State: model.VerdictPending, PR: 42, Repo: verdictRepo, Head: linkHead, Summary: statePending}))
+		return e
+	}
+
+	t.Run("UT-9 a current gate verdict gives a question its pull request link on all three reads", func(t *testing.T) {
+		e := seeded(t)
+		appendLinkEvent(t, e, model.EventGateStarted, "#42 at "+linkHead)
+		for path, links := range questionLinks(t, e) {
+			if diff := cmp.Diff([]wire.Link{verdictLink}, links); diff != "" {
+				t.Errorf("GET %s links (-want +got):\n%s", path, diff)
+			}
+		}
+	})
+
+	t.Run("UT-9 a gate verdict of an older head gives a question no link but stays on the task", func(t *testing.T) {
+		e := seeded(t)
+		appendLinkEvent(t, e, model.EventGateStarted, "#42 at fedcba9876543210")
+		for path, links := range questionLinks(t, e) {
+			if links != nil {
+				t.Errorf("GET %s links = %+v, want none", path, links)
+			}
+		}
+		got := readInto[wire.TaskDetail](t, e, linkTaskRead).Task.Links
+		if diff := cmp.Diff([]wire.Link{verdictLink}, got); diff != "" {
+			t.Errorf("task.links (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestLinksOfAClosedTask(t *testing.T) {
+	t.Run("UT-9 an open question of a done task has the same pull request link on all three reads", func(t *testing.T) {
+		e := newEnvConfig(t, linkConfig)
+		seedLinks(t, e, linkSeed{pr: 7})
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "t1", model.TaskDone, "merged")
+		})
+		for path, links := range questionLinks(t, e) {
+			if diff := cmp.Diff([]wire.Link{wantPRLink}, links); diff != "" {
+				t.Errorf("GET %s links (-want +got):\n%s", path, diff)
+			}
+		}
+	})
+
+	t.Run("UT-9 an unreadable done task of an open question is a 500 for the snapshot", func(t *testing.T) {
+		e := newEnv(t)
+		seedLinks(t, e, linkSeed{pr: 7})
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "t1", model.TaskDone, "merged")
+		})
+		broken := serve(t, e, failingLinkReads{Store: e.st, fail: failTaskRead, err: errStore})
+		resp := broken.do(t, http.MethodGet, linkSnapshot, ownerToken, nil)
+		if resp.StatusCode != http.StatusInternalServerError || decodeError(t, resp).Code != wire.CodeInternal {
+			t.Errorf("GET %s = %d %s, want 500 %s", linkSnapshot, resp.StatusCode, resp.Body, wire.CodeInternal)
+		}
+	})
+}
+
 // serve is a second API over the store of e, seen through src.
 func serve(t *testing.T, e *env, src Source) *env {
 	t.Helper()
