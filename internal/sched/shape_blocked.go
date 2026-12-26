@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -21,6 +22,8 @@ const (
 	VerifyRedNudges = 1
 	// SuspectFixExistsDetail is the suspect_test detail of a naming that an open task naming the test already covers.
 	SuspectFixExistsDetail = "no fix task queued: open task %s already names %s"
+	// FixUnknownLog is the warning of a suspect test whose fix task is neither live nor archived (BR-19).
+	FixUnknownLog = "sched: the fix task of a suspect test is unknown, it counts as finished"
 	// SuspectFixTitle leads the title of the fix task a suspect test queues.
 	SuspectFixTitle = "fix(test): red outside the diff: "
 	// SuspectFixGuide follows the evidence in the prompt of a suspect test's fix task (SCENARIOS QL-40).
@@ -112,7 +115,7 @@ func blockedCause(reason model.BlockedReason) model.StopCause {
 }
 
 // queueSuspectFix creates key's fix task, with digestText of the failed log when one is at hand, on the SuspectRepeats-th naming without a live one; it returns its ID or empty. An open task naming the test, or a lane task that fixes the same test or file is returned instead of a second task (SCENARIOS CH-39); causeKey is the digest cause key or "".
-func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run model.Run,
+func (s *Scheduler) queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run model.Run,
 	key, digestText, causeKey string) (model.TaskID, error) {
 	rows, err := tx.SuspectTests(ctx, p.Name, key)
 	if err != nil {
@@ -123,12 +126,8 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 		if rows[i].FixTask == "" {
 			continue
 		}
-		last, err := tx.Task(ctx, rows[i].FixTask)
-		if err != nil {
+		if ended, err := s.fixEnded(ctx, tx, p.Name, rows[i].FixTask); err != nil || !ended {
 			return "", err
-		}
-		if !last.State.Terminal() {
-			return "", nil
 		}
 		since = rows[i+1:]
 		break
@@ -175,6 +174,23 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 		return "", err
 	}
 	return id, nil
+}
+
+// fixEnded reports whether fix task id of project is finished, as an archived one is; an id in neither task table
+// counts as finished too and is warned about once (SCENARIOS BR-19).
+func (s *Scheduler) fixEnded(ctx context.Context, tx *store.Tx, project string, id model.TaskID) (bool, error) {
+	t, err := tx.TaskRef(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		if !s.fixUnknown[id] {
+			s.fixUnknown[id] = true
+			s.logFor(project, id, "").WarnContext(ctx, FixUnknownLog)
+		}
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return t.State.Terminal(), nil
 }
 
 // openNamingTask returns an open task of project other than except whose title or text names test, or "".

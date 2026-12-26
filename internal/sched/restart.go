@@ -14,6 +14,12 @@ import (
 // HookCutOffLine is the last line of a post-merge hook a fanind stop cut off (SCENARIOS SP-18).
 const HookCutOffLine = "post-merge hook cut off by a fanind restart; the deploy state is unknown"
 
+// The log line and the task detail of a task the restart could not resume because a row is missing (SCENARIOS BR-20).
+const (
+	ResumeStoppedLog    = "sched: task not resumed, a row is missing; the other tasks start"
+	ResumeStoppedDetail = "not resumed after the restart: "
+)
+
 // ErrPhaseMismatch is a stored task phase that does not belong to the task's state: the restart cannot resume it.
 var ErrPhaseMismatch = errors.New("sched: stored task phase does not match the task state")
 
@@ -49,10 +55,41 @@ func (s *Reconciler) resumeLoop(ctx context.Context, tasks []model.Task, armed [
 			row.phase = DerivePhase(t, l, nil)
 		}
 		if err := s.resumeTask(ctx, p, t, row); err != nil {
-			return fmt.Errorf("sched: resume task %s: %w", t.ID, err)
+			err = fmt.Errorf("sched: resume task %s: %w", t.ID, err)
+			if !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+			if err := s.stopResumed(ctx, p, t.ID, err); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// stopResumed pauses task id, whose resume missed a row, with cause as its reason, so the others start; a merged one
+// goes to needs_owner and one that already waits on the owner stays. The start then asks the owner (SCENARIOS BR-20).
+func (s *Reconciler) stopResumed(ctx context.Context, p config.Project, id model.TaskID, cause error) error {
+	s.logFor(p.Name, id, "").ErrorContext(ctx, ResumeStoppedLog, "err", cause)
+	t, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: stop the resume of %s: %w", id, err)
+	}
+	state := model.TaskPaused
+	if t.State == model.TaskPostMerge {
+		state = model.TaskNeedsOwner
+	}
+	if t.State.CanTransition(state) != nil {
+		return nil
+	}
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: stop the resume of %s: read the runs: %w", id, err)
+	}
+	if len(runs) == 0 {
+		return cause
+	}
+	return s.host.toOwner(ctx, p, runs[len(runs)-1], state, model.StopOther, ResumeStoppedDetail+cause.Error())
 }
 
 // resumeTask runs the next action of task t's stored phase; a phase of another state is ErrPhaseMismatch.

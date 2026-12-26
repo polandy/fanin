@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,9 +13,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
-
-// unknownFixLog is the warning of a suspect test whose fix task is in neither task table.
-const unknownFixLog = "sched: the fix task of a suspect test is unknown, it counts as finished"
 
 // archiveEnded seeds task id, ends it in state end and archives it, so only its tombstone is left.
 func (h *harness) archiveEnded(id model.TaskID, end model.TaskState) {
@@ -85,7 +83,7 @@ func TestArchivedFixTaskCountsAsFinished(t *testing.T) {
 			if got := r.fixTasks(); len(got) != 1 {
 				t.Errorf("fix tasks = %v, want one", got)
 			}
-			if got := strings.Count(r.logs.String(), unknownFixLog); got != tc.logs {
+			if got := strings.Count(r.logs.String(), FixUnknownLog); got != tc.logs {
 				t.Errorf("unknown fix task warnings = %d, want %d", got, tc.logs)
 			}
 		})
@@ -267,4 +265,54 @@ func TestResumeStopsOnlyTheTaskWithAMissingRow(t *testing.T) {
 			t.Errorf("a1 = %s, want it untouched in %s", got, model.TaskRunning)
 		}
 	})
+}
+
+// see SCENARIOS BR-20
+func TestStopResumed(t *testing.T) {
+	parallel(t)
+	cause := fmt.Errorf("resume: %w", store.ErrNotFound)
+	for _, tc := range []struct{ state, want model.TaskState }{
+		{model.TaskGating, model.TaskPaused},
+		{model.TaskPostMerge, model.TaskNeedsOwner},
+		{model.TaskNeedsOwner, model.TaskNeedsOwner},
+	} {
+		t.Run("BR-20_a_"+string(tc.state)+"_task_ends_"+string(tc.want), func(t *testing.T) {
+			r := prRig(t, mergeConfig())
+			r.start()
+			r.startPR("a1", "")
+			r.stop()
+			r.sql(`UPDATE tasks SET state = '` + string(tc.state) + `' WHERE id = 'a1'`)
+			if err := loopSched(t, r.st, r.clk).stopResumed(t.Context(), r.alpha(), "a1", cause); err != nil {
+				t.Fatal(err)
+			}
+			if got := r.task("a1").State; got != tc.want {
+				t.Errorf("a1 = %s, want %s", got, tc.want)
+			}
+			moved := tc.state != tc.want
+			if got := r.lastDetail("a1") == ResumeStoppedDetail+cause.Error(); got != moved {
+				t.Errorf("detail = %q, want the cause named: %t", r.lastDetail("a1"), moved)
+			}
+		})
+	}
+
+	t.Run("BR-20_a_task_without_a_run_stops_the_scheduler_with_the_cause", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.addTask(ownerTask("a1"))
+		if err := loopSched(t, h.st, h.clk).stopResumed(t.Context(), h.cfg.Projects[0], "a1", cause); !errors.Is(err, cause) {
+			t.Errorf("stopResumed = %v, want %v", err, cause)
+		}
+	})
+
+	for name, match := range map[string]string{"task": "FROM tasks WHERE id", "runs": "FROM runs WHERE task_id"} {
+		t.Run("BR-20_an_unreadable_"+name+"_stops_the_scheduler", func(t *testing.T) {
+			h, q := queryFaulted(t, testConfig())
+			h.addTask(ownerTask("a1"))
+			q.set(match, 0)
+			err := loopSched(t, h.st, h.clk).stopResumed(t.Context(), h.cfg.Projects[0], "a1", cause)
+			q.set("", 0)
+			if !errors.Is(err, errStoreFault) {
+				t.Errorf("stopResumed = %v, want the store fault", err)
+			}
+		})
+	}
 }
