@@ -344,9 +344,8 @@ and answer 410.
   `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. When
   the PR a stuck task waits behind waits for you, that PR is itself listed for you: under ready for go with `give the
   go for head <head>`, or under waiting for owner with what to do (`give the go for head <head>: the PR changes a
-  guarded path`, or `answer question <id>`). You
-  get one question only for a parked PR that waits for you and has no open question of its own, naming it and
-  why it is parked; a PR held by a
+  guarded path`, or `answer question <id>`). You get one question only for a parked PR that waits
+  for you and has no open question of its own, naming it and why it is parked; a PR held by a
   hold or red outside its diff unparks without you. Only PRs that wait for you count toward `max_parked_prs`: a PR
   waiting on a hold or a fix is named in the reason (`not counted, waiting on a hold or fix`) but never fills the
   ceiling. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
