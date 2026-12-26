@@ -217,6 +217,14 @@ func askTool(h *harness, svc *owner.Service, run model.Run) {
 	}
 }
 
+// askToolWorkOn asks a tool question the worker works through, so it moves no worker_max_wall (SCENARIOS WD-43).
+func askToolWorkOn(h *harness, svc *owner.Service, run model.Run) {
+	h.t.Helper()
+	askTool(h, svc, run)
+	h.advance(time.Minute)
+	h.progress(run)
+}
+
 func askDialog(h *harness, svc *owner.Service, run model.Run) {
 	h.t.Helper()
 	if _, err := svc.AskDialog(h.t.Context(), owner.Dialog{TaskID: "a1", RunID: run.ID, Text: askedText,
@@ -247,8 +255,8 @@ func TestTimeoutWhileOwnerAsked(t *testing.T) {
 		after  time.Duration
 		answer string
 	}{
-		{"wall_with_a_tool_question_on_the_last_run", 1, runtime.RunEvent{Type: runtime.RunEventWorking}, askTool, wallMax, owner.StuckRedirect},
-		{"wall_with_a_tool_question_and_runs_left", 3, runtime.RunEvent{Type: runtime.RunEventWorking}, askTool, wallMax, owner.StuckRedirect},
+		{"wall_with_a_tool_question_on_the_last_run", 1, runtime.RunEvent{Type: runtime.RunEventWorking}, askToolWorkOn, wallMax, owner.StuckRedirect},
+		{"wall_with_a_tool_question_and_runs_left", 3, runtime.RunEvent{Type: runtime.RunEventWorking}, askToolWorkOn, wallMax, owner.StuckRedirect},
 		{"timeout_with_a_tool_question_and_runs_left", 3, idle(), askTool, workerTimeout, owner.StuckRedirect},
 		{"timeout_with_a_dialog_question", 1, idle(), askDialog, workerTimeout, owner.StuckRedirect},
 		{"wall_with_a_stuck_question", 1, runtime.RunEvent{Type: runtime.RunEventWorking}, askStuck, wallMax, owner.StuckResume},
