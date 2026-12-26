@@ -257,9 +257,9 @@ only watched, and the timeout spares it.
 
 - **Dialog (AW-9).** A runtime `dialog` event with options becomes `Owner.AskDialog`: an owner question of kind
   `dialog` on the run, the task in `needs_owner`, and one note. The same dialog again (a re-read, a restart) asks
-  nothing new. A dialog without options (`unreadable`) or one the question model refuses gets no question: the owner
-  gets the note `<agent> shows a dialog fanin cannot answer (dialog: …); answer it in the pane` and the task stays
-  running.
+  nothing new. A dialog without options or one the question model refuses is asked with its screen text and presses
+  no key (AW-70). A `Repeat` is asked only when the task has no open question and no answer of the run came after the
+  look (AW-71).
 - **Pane answer (WA-3).** An `answered_in_pane` event moves a stalled run back like `working` and calls
   `Owner.AnsweredInPane`, which closes the run's open questions. A `result_reported` does the same before the
   result is read: the worker got past its dialog before the observer saw the answer.

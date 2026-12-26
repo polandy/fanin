@@ -251,9 +251,10 @@ func TestAskDialog(t *testing.T) {
 	})
 	t.Run("invalid_dialog_writes_nothing", func(t *testing.T) {
 		e := newEnv(t)
-		_, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: taskID, RunID: runID, Text: "x?"})
+		_, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: taskID, RunID: runID, Text: "x?",
+			Options: []string{"only"}})
 		if !errors.Is(err, model.ErrInvalidQuestion) {
-			t.Fatalf("AskDialog without options = %v, want ErrInvalidQuestion", err)
+			t.Fatalf("AskDialog with one option = %v, want ErrInvalidQuestion", err)
 		}
 		if got := e.state(t); got != model.TaskRunning {
 			t.Errorf("task state %s, want still %s", got, model.TaskRunning)
