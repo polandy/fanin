@@ -275,8 +275,9 @@ Before the delivery, `sched.Pusher` runs step 4; the Deliverer then does the res
 built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
 
 4. Runs the push guard's tier first (`sched.PushGuard`, `cmd/fanind/push.go`), as for a local `git push` (RH-22):
-   the merge check, on the worker host for a remote run, then `verify`, which checks the scope first, also in a project
-   without steps. A project without verify steps passes. Anything else but `pass` is `faninmcp.ErrPushRefused` (403
+   the [test-first order](guard.md#test-first-order-before-a-push-gd-13-to-gd-16) and the merge check, on the worker
+   host for a remote run, then `verify`, which checks the scope first, also in a project
+   without steps. A project without verify steps passes. A broken order, one that cannot be computed, a host that cannot be reached and anything else but `pass` is `faninmcp.ErrPushRefused` (403
    `forbidden`) with the outcome, as is a run without a readable worktree or a tier that cannot run; nothing is
    fetched or pushed. The tier checks the worktree while the delivery pushes the branch, so the worktree must have the
    run's branch checked out at the same commit before and after the tier (read on the host for a remote run); a
