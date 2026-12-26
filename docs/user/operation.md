@@ -1010,6 +1010,10 @@ A run whose worker was never started (every spawn try failed, or fanind stopped 
 running: when fanind restarts it ends as failed with `never started`, and its task is queued and spawned again. A
 cancel stops a spawn that is still retrying.
 
+When the store lacks a row one task needs at the start, only that task stops: it is paused with `not resumed after the
+restart: <error>` (a merged one waits in `needs_owner`) and you get a question to resume or cancel it. All other tasks
+start. A store that cannot be read stops the scheduler instead.
+
 A run without a sign of work for `worker_timeout` is handed over to a fresh run while the task has runs left; a
 run that had reported a PR before a nudge sent it back to work gets that PR gated instead. Only the last run's
 timeout fails the task. A task that waits for you is the exception: see
@@ -1344,7 +1348,8 @@ It is read only and has no deploy button. It shows:
 - **Last deploy**: when it happened, or "not recorded".
 - **Self-deploy**: *Not draining*, *Draining* (with the number of verify runs and activities in flight) or *Ready*
   (draining with none of those in flight). Before a restart by hand, still check `fanin deploy ready`.
-- **Merged, not deployed**: each merged task that no deploy has built, with its merge commit and live runs.
+- **Merged, not deployed**: each merged task that no deploy has built, with its title, merge commit and
+  live runs.
 
 A merge that waits for the deploy can wait on `merge`, `post_merge`, `activity`, `spawn`, `build`, `retry` or
 `interval` (the `deploy_waiting` event's `reason`). `interval` means `self_deploy.min_interval` holds it: the event
@@ -1352,7 +1357,7 @@ says when the last deploy was and when the next may start, and the merges that a
 `fanin status` shows the same as `deploy: waiting (interval): ...`.
 
 The main head and its CI are read again at most every 30 seconds. Without `self_deploy` in `fanin.yaml` the view
-only says that self-deploy is off.
+only says that self-deploy is off. Setting `self_deploy` takes effect after a restart of fanind.
 
 ### Watching a worker live
 
