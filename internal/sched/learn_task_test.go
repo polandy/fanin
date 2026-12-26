@@ -363,8 +363,7 @@ func TestLR24GateReason(t *testing.T) {
 func TestLR24RedNudgesTheWorker(t *testing.T) {
 	parallel(t)
 	r := prRig(t, mergeConfig())
-	r.f.changes = []forge.FileChange{{Status: "modified", Path: "scripts/run.sh"}}
-	r.gates = &fakeGates{forge: r.f, learnPR: true}
+	r.gates = &learnGates{fakeGates: &fakeGates{forge: r.f}, changes: []forge.FileChange{{Status: "modified", Path: "scripts/run.sh"}}}
 	r.start()
 	run := r.startPR("a1", "")
 	text := r.redRound(run, 1)
@@ -378,4 +377,25 @@ func TestLR24RedNudgesTheWorker(t *testing.T) {
 		t.Errorf("owner questions = %+v, %v; want none", qs, err)
 	}
 	r.noMerge()
+}
+
+// learnGates marks every PR as a learn PR whose complete file list is changes.
+type learnGates struct {
+	*fakeGates
+	changes []forge.FileChange
+}
+
+func (g *learnGates) For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error) {
+	r, t, err := g.fakeGates.For(ctx, p, pr)
+	t.LearnPR = true
+	return learnReader{Reader: r, changes: g.changes}, t, err
+}
+
+type learnReader struct {
+	gate.Reader
+	changes []forge.FileChange
+}
+
+func (r learnReader) CompleteFiles(context.Context, string, int) ([]forge.FileChange, error) {
+	return r.changes, nil
 }
