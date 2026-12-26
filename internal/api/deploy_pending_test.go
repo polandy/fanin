@@ -19,7 +19,7 @@ func TestDP16SnapshotPendingTitle(t *testing.T) {
 	stateDir := t.TempDir()
 	e := newEnvConfig(t, func(cfg *Config) { cfg.StateDir = stateDir })
 	ctx := context.Background()
-	const archived, archivedTitle = "old", "feat: archived title"
+	const archived, archivedTitle, live = "old", "feat: archived title", "live"
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: archived, Project: projAlpha, Title: archivedTitle, Shape: model.ShapePR}); err != nil {
 			return err
@@ -41,9 +41,9 @@ func TestDP16SnapshotPendingTitle(t *testing.T) {
 		t.Fatalf("ArchiveTasks = %+v, %v; want the task archived", got, err)
 	}
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-		return tx.CreateTask(ctx, model.Task{ID: "live", Project: projAlpha, Title: "feat: live title", Shape: model.ShapePR})
+		return tx.CreateTask(ctx, model.Task{ID: live, Project: projAlpha, Title: "feat: live title", Shape: model.ShapePR})
 	})
-	for _, id := range []string{"live", archived, "gone"} {
+	for _, id := range []string{live, archived, missingTask} {
 		if err := deploy.MarkMerged(stateDir, "abc1234", id); err != nil {
 			t.Fatal(err)
 		}
@@ -54,7 +54,7 @@ func TestDP16SnapshotPendingTitle(t *testing.T) {
 	for _, p := range snap.Deploy.Pending {
 		titles[p.Task] = p.Title
 	}
-	want := map[string]string{"live": "feat: live title", archived: archivedTitle, "gone": ""}
+	want := map[string]string{live: "feat: live title", archived: archivedTitle, missingTask: ""}
 	if diff := cmp.Diff(want, titles); diff != "" {
 		t.Errorf("pending titles (-want +got):\n%s", diff)
 	}
