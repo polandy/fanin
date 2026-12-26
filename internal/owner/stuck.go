@@ -139,12 +139,7 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		if !auto {
 			return nil
 		}
-		// A stuck question names no paths, so no guard path can change its class.
-		class := Classify(q, task, ClassProject{}).Class
-		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventAutoAnswered, Project: task.Project, TaskID: q.TaskID,
-			RunID: q.RunID, Detail: fmt.Sprintf(AutoAnswerDetail, q.TaskID, d.Text),
-			Attrs: model.Attrs{model.AttrClass: string(class), model.AttrStopCause: string(q.Cause), model.AttrOption: d.Text}})
-		return err
+		return recordAutoAnswer(ctx, tx, task, q, d.Text)
 	})
 	if err != nil {
 		return "", fmt.Errorf("owner: answer stuck question %q of task %q: %w", q.ID, q.TaskID, err)

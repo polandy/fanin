@@ -111,7 +111,7 @@ func measureText(v hostload.Verdict) string {
 	name, value, limit := string(v.Measure), amount(v.Unit, v.Value), amount(v.Unit, v.Limit)
 	switch {
 	case v.Unit == hostload.UnitPerCore:
-		return fmt.Sprintf("%s %s per core, limit %s", name, value, limit)
+		return fmt.Sprintf("%s %s per core%s, limit %s", name, value, v.Lasted(), limit)
 	case v.Measure == model.HostMeasureDisk && v.Path != "":
 		return fmt.Sprintf("%s %s free on %s, limit %s", name, value, v.Path, limit)
 	}
