@@ -175,6 +175,7 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 | `verify-skill` | project | with `verify_run`: `.claude/skills/<skill>` exists on `origin/<base>` (VF-5) |
 | `pre-go-host` | project | with `pre_go_check_host`: `ssh <host> true` answers without a prompt (GT-13) |
 | `verify-host` | project | with `verify_run`: the host is `local` and the checkout is a directory (VF-6) |
+| `moved-key` | project | `warn` per [moved key](autopilot.md#the-moved-key-auto_answer) the config still writes (AU-22) |
 | `systemd` | `fanind` | `systemctl is-active fanind` is `active` |
 
 Every call goes through `runtime.Runner`. The Gitea token goes to `curl` on stdin, never into argv. Every detail is

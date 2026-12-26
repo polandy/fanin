@@ -71,7 +71,7 @@ var projectClasses = map[string]Class{
 	"path": ClassRestart, "host": ClassRestart, "hosts": ClassRestart, "host_paths": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
 
 	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "return_slots": ClassLive, "serial": ClassLive, "serial_parallel": ClassLive, "lanes": ClassLive, "fix_lint_lines": ClassLive, "shared_red_min_prs": ClassLive, "budgets": ClassLive,
-	"merge": ClassLive, "intake": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "scope_shared_paths": ClassLive, "scope_companions": ClassLive, "default_allowed_paths": ClassLive, "lessons": ClassLive, "learn": ClassLive, "auto_answer_grace": ClassLive,
+	"merge": ClassLive, "intake": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "scope_mode": ClassLive, "scope_shared_paths": ClassLive, "scope_companions": ClassLive, "default_allowed_paths": ClassLive, "lessons": ClassLive, "learn": ClassLive, "auto_answer_grace": ClassLive,
 	"gate": ClassLive, "clash_series": ClassLive, "clash_gapless": ClassLive, "reserve_numbers": ClassLive, "pr_title_pattern": ClassLive, "commit_trailers": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
 	"milestones": ClassLive, "quota_fallback": ClassLive, "needs": ClassLive, "needs_rules": ClassLive, "host_check": ClassLive, "rank": ClassLive,
 
@@ -124,7 +124,7 @@ func diffProject(old, next Project) []Change {
 	ov, nv := reflect.ValueOf(old), reflect.ValueOf(next)
 	for i := range typ.NumField() {
 		key := yamlKey(typ.Field(i))
-		if key == "-" || reflect.DeepEqual(ov.Field(i).Interface(), nv.Field(i).Interface()) {
+		if key == "-" || key == keyAutoAnswer || reflect.DeepEqual(ov.Field(i).Interface(), nv.Field(i).Interface()) {
 			continue
 		}
 		class, ok := projectClasses[key]

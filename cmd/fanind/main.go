@@ -226,6 +226,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		}
 		return nil
 	})
+	if err := takeOverAutoAnswer(ctx, svc, cfg, log); err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	ms := milestone.New(live, st, svc, d.clock)
 	svc.SetMilestones(ms)
 	loop, timings := &metrics.Loop{}, metrics.NewTimings()
@@ -236,6 +239,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	defer stopSched()
 	reloader := newReloader(cfg.Dir, live, st, parts, log)
+	reloader.Hooks = append(reloader.Hooks, movedKeyNotes{svc, log})
 	defer startHangups(ctx, d.hangups, reloader, log, d.loops)()
 	if *shadowDir != "" {
 		stop, err := startShadow(ctx, *shadowDir, cfg, st, log, d)

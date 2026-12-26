@@ -319,7 +319,7 @@ func (s *Service) checkPush(ctx context.Context, id model.RunID, token string, p
 	res, err := s.d.Verify.Run(ctx, id, token)
 	switch {
 	case errors.Is(err, verify.ErrNotConfigured), errors.Is(err, verify.ErrNoWorktree):
-		return faninmcp.HookAnswer{}, nil
+		return noted(res.Note), nil
 	case err != nil:
 		log.WarnContext(ctx, "guard: verify could not run, push denied", "err", err)
 		return denyAnswer(fmt.Sprintf("fanin: the verify tier could not run (%v); fix that, then push again", err)), nil
@@ -332,7 +332,15 @@ func (s *Service) checkPush(ctx context.Context, id model.RunID, token string, p
 		s.marks[id] = now
 		s.mu.Unlock()
 	}
-	return faninmcp.HookAnswer{}, nil
+	return noted(res.Note), nil
+}
+
+// noted lets the push through and tells the worker note, the files outside an advisory scope (SCENARIOS SC-57).
+func noted(note string) faninmcp.HookAnswer {
+	if note == "" {
+		return faninmcp.HookAnswer{}
+	}
+	return faninmcp.HookAnswer{Context: "fanin: " + note}
 }
 
 // state is the head commit and the uncommitted changes of the worktree.
