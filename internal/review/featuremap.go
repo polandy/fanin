@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/ledger"
@@ -135,7 +136,7 @@ func FeatureMapDigest(fsys fs.FS) (string, error) {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(h, "%s\x00%d\x00", name, len(data))
+		h.Write([]byte(name + "\x00" + strconv.Itoa(len(data)) + "\x00"))
 		h.Write(data)
 		return nil
 	})
