@@ -723,6 +723,17 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   one `budget_exceeded` (WD-28).
 - Source: guard check of PR #1006 (fanin-1607). Test: `internal/sched/ci_log_test.go`. Mark: NEW.
 
+**GH-117**
+- Given: a review nudged on a PR head (GH-10) whose re-reads are spent, and the run's worktree has no uncommitted files and
+  commits past that head: the worker committed its fixes and stopped while its verify still ran.
+- Then: the task does not pause. The run goes back to work with one `nudge-no-push` that names the PR, the head and the
+  commits and says to finish the verify the project asks for, then push; fanind pushes nothing. It counts no review nudge
+  and no fix round and goes out at most once per run and head: the next pause on that head pauses as before. Nothing past
+  the head, uncommitted files, no open worktree or a conflict re-read pause as before; an unreadable worktree logs a
+  warning and pauses as before; unreadable nudge events are an error, never a pause or a nudge.
+- Source: owner task fanin-1753 (fanin-1750, PR #1014, 2026-12-26: the task paused on "review nudged on this head" while
+  three commits waited for the worker's verify). Test: `internal/sched/review_nudge_unpushed_test.go`. Mark: NEW.
+
 **GH-116**
 - Given: a failed-log read the loop waits for outside a gate turn (GH-114), and the read panics.
 - Then: the wait ends with the read: the task no longer counts as driven and its budget is no longer held, so the
