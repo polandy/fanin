@@ -159,7 +159,8 @@ func writeReportError(s *Server, w http.ResponseWriter, r *http.Request, err err
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, report.ErrToken):
 		WriteError(w, http.StatusUnauthorized, wire.CodeUnauthorized, err.Error())
-	case errors.Is(err, report.ErrStaleRun), errors.Is(err, report.ErrResultStands):
+	case errors.Is(err, report.ErrStaleRun), errors.Is(err, report.ErrResultStands),
+		errors.Is(err, report.ErrRepeatPending):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, store.ErrNotFound):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())

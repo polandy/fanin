@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/reload"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -24,6 +25,8 @@ type reloadParts struct {
 	loopDone <-chan struct{}
 	// screens reads a running worker's screen for the live view; nil without a scheduler.
 	screens api.LiveScreens
+	// workers sends text into a worker's pane; nil without a scheduler.
+	workers runtime.WorkerRuntime
 }
 
 // newReloader builds the reload service of fanind over dir (SCENARIOS CR-1 to CR-10).

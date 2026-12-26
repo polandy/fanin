@@ -13,6 +13,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
@@ -88,6 +89,8 @@ type Deps struct {
 // InFlight counts a run's verify tier until end; its error refuses the tier before a step ran (internal/drain).
 type InFlight interface {
 	BeginVerify(run string) (end func(), err error)
+	// Cut closes when the drain stops the verify runs in flight; nil never closes.
+	Cut() <-chan struct{}
 }
 
 // Service runs verify tiers.
@@ -159,12 +162,14 @@ func notConfigured(project string) error {
 func (s *Service) checks(ctx context.Context, id model.RunID, token string, r runtime.Runner, p config.Project,
 	tree string, log *slog.Logger) (faninmcp.VerifyResult, error) {
 	steps := tierOf(p)
+	var cut <-chan struct{}
 	if len(steps) > 0 && s.d.InFlight != nil {
 		end, err := s.d.InFlight.BeginVerify(string(id))
 		if err != nil {
 			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
 		}
 		defer end()
+		cut = s.d.InFlight.Cut()
 	}
 	if res, err := s.testFirst(ctx, r, p, tree, log); err != nil || res.Outcome != faninmcp.OutcomePass {
 		if err == nil {
@@ -181,12 +186,12 @@ func (s *Service) checks(ctx context.Context, id model.RunID, token string, r ru
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured(p.Name)
 	}
-	return s.steps(ctx, id, token, r, p, tree, log)
+	return s.steps(ctx, id, token, r, p, tree, cut, log)
 }
 
 // steps runs the steps of p in order and books their outcomes on a clean head.
 func (s *Service) steps(ctx context.Context, id model.RunID, token string, r runtime.Runner, p config.Project,
-	tree string, log *slog.Logger) (faninmcp.VerifyResult, error) {
+	tree string, cut <-chan struct{}, log *slog.Logger) (faninmcp.VerifyResult, error) {
 	steps := tierOf(p)
 	st, err := s.state(ctx, r, p, tree)
 	if err != nil && s.d.Book != nil {
@@ -200,7 +205,7 @@ func (s *Service) steps(ctx context.Context, id model.RunID, token string, r run
 	if err != nil {
 		return faninmcp.VerifyResult{}, err
 	}
-	c := &tier{r: r, p: p, tree: tree, env: env, owner: string(id), st: st}
+	c := &tier{r: r, p: p, tree: tree, env: env, owner: string(id), st: st, cut: cut}
 	skip := s.reusedAtStart(c, steps)
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	var book []StepStatus
@@ -244,10 +249,16 @@ func (s *Service) steps(ctx context.Context, id model.RunID, token string, r run
 // its limit or fanind's stop, also when ctx ends meanwhile: the work of a caller that hung up is kept (AW-69).
 func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (faninmcp.VerifyResult, error) {
 	limit := c.p.VerifyTimeout.Std()
-	run, cancel := s.detached(ctx)
+	if isClosed(c.cut) {
+		return faninmcp.VerifyResult{}, drain.ErrInterrupted
+	}
+	run, cancel := s.detached(ctx, c.cut)
 	defer cancel()
 	if step.Heavy {
-		release, err := s.d.Leases.Take(ctx, s.d.Clock, c.p.Host, c.owner, limit)
+		release, err := s.takeLease(ctx, c, limit)
+		if errors.Is(err, drain.ErrInterrupted) {
+			return faninmcp.VerifyResult{}, err
+		}
 		var busy *BusyError
 		if errors.As(err, &busy) {
 			return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeBusy, Step: step.Name, Detail: fmt.Sprintf(
@@ -268,6 +279,9 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 	}
 	res, err := c.r.Run(run, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree,
 		Env: c.env, Timeout: limit})
+	if isClosed(c.cut) {
+		return faninmcp.VerifyResult{}, drain.ErrInterrupted
+	}
 	out := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	var exit *runtime.ExitError
 	switch {
@@ -286,19 +300,55 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 	return out, nil
 }
 
-// detached returns a context for a step with ctx's values that ends only with its cancel or when Stop closes.
-func (s *Service) detached(ctx context.Context) (context.Context, context.CancelFunc) {
+// takeLease takes the host lease for a heavy step of c; a cut of the hold ends the wait with drain.ErrInterrupted.
+func (s *Service) takeLease(ctx context.Context, c *tier, limit time.Duration) (func(), error) {
+	wait, stop := context.WithCancel(ctx)
+	defer stop()
+	if c.cut != nil {
+		safego.Go(wait, s.d.Log, func(wait context.Context) {
+			select {
+			case <-c.cut:
+				stop()
+			case <-wait.Done():
+			}
+		})
+	}
+	release, err := s.d.Leases.Take(wait, s.d.Clock, c.p.Host, c.owner, limit)
+	if !isClosed(c.cut) {
+		return release, err
+	}
+	if err == nil {
+		release()
+	}
+	return nil, drain.ErrInterrupted
+}
+
+// detached returns a context for a step with ctx's values that ends only with its cancel, when Stop closes or when
+// the drain's cut does.
+func (s *Service) detached(ctx context.Context, cut <-chan struct{}) (context.Context, context.CancelFunc) {
 	run, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	if s.d.Stop != nil {
+	if s.d.Stop != nil || cut != nil {
 		safego.Go(run, s.d.Log, func(run context.Context) {
 			select {
 			case <-s.d.Stop:
+				cancel()
+			case <-cut:
 				cancel()
 			case <-run.Done():
 			}
 		})
 	}
 	return run, cancel
+}
+
+// isClosed reports whether c is closed; a nil c never is.
+func isClosed(c <-chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
+	}
 }
 
 // env is what every step of run id gets on top of the runner's environment.

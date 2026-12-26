@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -35,14 +36,15 @@ func registerPush(r *Registry) {
 			// The push delivers after its verify tier, so all of it counts as one in the drain (RP-20).
 			end, err := s.cfg.Drain.BeginVerify(r.PathValue("id"))
 			if err != nil {
-				writeDraining(w)
+				s.writeRefused(w, r, store.RepeatPush, &in, err)
 				return
 			}
 			defer end()
 			res, err := s.cfg.Push.Push(r.Context(), model.RunID(r.PathValue("id")), bearer(r), in)
 			switch {
 			case errors.Is(err, drain.ErrDraining): // before ErrPushRefused, which wraps it
-				writeDraining(w)
+				end()
+				s.writeRefused(w, r, store.RepeatPush, &in, err)
 			case errors.Is(err, faninmcp.ErrPushRefused):
 				WriteError(w, http.StatusForbidden, wire.CodeForbidden, err.Error())
 			case errors.Is(err, faninmcp.ErrPushNotDelivered):
@@ -50,6 +52,7 @@ func registerPush(r *Registry) {
 			case err != nil:
 				writeReportError(s, w, r, err)
 			default:
+				s.taken(r, store.RepeatPush)
 				WriteJSON(w, http.StatusOK, res)
 			}
 		})

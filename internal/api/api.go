@@ -134,6 +134,9 @@ type Config struct {
 	PRImages PRImager
 	// Push delivers a run's branch and opens its PR; without it POST /api/v1/runs/{id}/push answers 500.
 	Push Pusher
+	// Repeats stores a verify or push the drain refused, for fanind to run again after the restart; nil stores none
+	// (SCENARIOS RP-60).
+	Repeats Repeats
 	// Decisions reviews the recorded decisions; without it the decision routes answer 500.
 	Decisions DecisionReview
 	// Archive opens an archived task for the task read; without it a task that is only a tombstone answers 404.
@@ -380,21 +383,4 @@ type Reaper interface{ Request() }
 // WriteError writes the JSON error format. The message names what was wrong and what to do.
 func WriteError(w http.ResponseWriter, status int, code, message string) {
 	WriteJSON(w, status, wire.ErrorBody{Error: wire.Error{Code: code, Message: message}})
-}
-
-// contentSecurityPolicy lets the page load only its own files: no inline script or style, no framing.
-const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
-	"connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-
-// noSniff is the X-Content-Type-Options value that stops content-type sniffing.
-const noSniff = "nosniff"
-
-// securityHeaders sets the content security policy and nosniff on every answer, errors included.
-func securityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", noSniff)
-		next.ServeHTTP(w, r)
-	})
 }

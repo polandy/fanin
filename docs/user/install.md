@@ -309,7 +309,17 @@ self_deploy:
   command: systemctl start --no-block fanin-self-deploy.service
   retry_after: 20m                     # optional; wait after a failed deploy before the next try
   min_interval: 2h                     # optional; merges deploy together at most this often (default 0, off)
+  verify_hold_max: 5m                  # optional; longest wait for verify runs in flight before a restart (default 5m)
 ```
+
+A drain first holds only new `fanin_verify` and `fanin_push` calls while verify runs are in flight, and waits for them.
+`verify_hold_max` bounds that wait, for every drain (`fanin drain`, a self-deploy), also without the rest of
+`self_deploy`: when it passes, fanind stops the verify runs still in flight as interrupted by the deploy (not failed,
+no fix round) and drains fully, so the restart follows. Every verify or push refused in the drain, and every stopped
+verify, is stored with the head it was asked for; after the restart fanind runs it once by itself and sends the result
+into the worker's pane. A worker whose head moved meanwhile, or whose run ended, gets nothing. The 503 answer tells the
+worker so, and a `blocked` report for the drain (`env_broken`, `verify_red_outside_diff`) is refused while such a
+repeat is stored.
 
 The fanin project's events show each step: `deploy_waiting` names what the deploy waits on (`merge`,
 `post_merge`, `activity`, `spawn`, `build`, `retry` or `interval`, the last when `min_interval` holds the deploy

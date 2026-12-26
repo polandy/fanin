@@ -11,6 +11,9 @@ const StopTimeout = 45 * time.Minute
 // DefaultSelfDeployRetry is self_deploy.retry_after when unset (SCENARIOS DP-12).
 const DefaultSelfDeployRetry = 20 * time.Minute
 
+// DefaultVerifyHoldMax is self_deploy.verify_hold_max when unset, also without self_deploy (SCENARIOS RP-59).
+const DefaultVerifyHoldMax = 5 * time.Minute
+
 // SelfDeploy is fanin.yaml's self_deploy: the project whose merges fanind deploys onto itself and how.
 type SelfDeploy struct {
 	Project string `yaml:"project"`
@@ -20,4 +23,14 @@ type SelfDeploy struct {
 	RetryAfter Duration `yaml:"retry_after"`
 	// MinInterval is the least time between the last deploy and the next trigger; zero is off.
 	MinInterval Duration `yaml:"min_interval"`
+	// VerifyHoldMax bounds a drain's verify hold; zero takes DefaultVerifyHoldMax.
+	VerifyHoldMax Duration `yaml:"verify_hold_max"`
+}
+
+// VerifyHoldMax is how long a drain may hold new verify runs before it stops those in flight (SCENARIOS RP-59).
+func (c Config) VerifyHoldMax() time.Duration {
+	if c.SelfDeploy != nil && c.SelfDeploy.VerifyHoldMax > 0 {
+		return c.SelfDeploy.VerifyHoldMax.Std()
+	}
+	return DefaultVerifyHoldMax
 }
