@@ -40,7 +40,7 @@ note and logs `notified` or `notify_failed` with the project; a failed send neve
 
 A state budget that runs out asks nothing: it sends a note ([sched-timers](sched-timers.md), WD-42). The parked
 question of a fix-lane task is asked only while the task has no other open question, of any kind, and names what the
-task waits for: the ci hold, the predecessor, its PR, else the owner (CH-110).
+task waits for: the ci hold, the predecessor, its PR, else the owner (CH-115).
 
 ## Answers
 

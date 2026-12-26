@@ -13,7 +13,7 @@ import (
 )
 
 // parkedWait is the sentence that names what the parked task t waits for: a ci hold, a predecessor, its PR, else
-// the owner (SCENARIOS CH-110).
+// the owner (SCENARIOS CH-115).
 func (s *Admission) parkedWait(ctx context.Context, p config.Project, t model.Task) (string, error) {
 	hold, fixes, err := s.suspectWait(ctx, t)
 	if err != nil || hold != "" {
