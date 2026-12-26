@@ -105,8 +105,8 @@ func (s *Admission) stackReady(ctx context.Context, p config.Project) (stackPick
 }
 
 // stackOf is the stack relation queued task t may start with now; ok is false when it may not start stacked.
-func (s *Admission) stackOf(ctx context.Context, p config.Project, t model.Task, active []model.RunStack) (model.RunStack,
-	bool, error) {
+func (s *Admission) stackOf(ctx context.Context, p config.Project, t model.Task,
+	active []model.RunStack) (model.RunStack, bool, error) {
 	if i := slices.IndexFunc(active, func(r model.RunStack) bool { return r.TaskID == t.ID }); i >= 0 {
 		on, err := s.d.Store.Task(ctx, active[i].On)
 		if err != nil {
@@ -276,7 +276,8 @@ func (s *Scheduler) prepareStacked(ctx context.Context, p config.Project, run mo
 
 // stackSection are the rules of a stacked run its prompt ends with (SCENARIOS CH-117).
 func stackSection(st model.RunStack, base string, files []string) string {
-	touched := "fanin could not read the files it changes; list them with `git diff --name-only origin/" + base + "..." + st.Synced + "`."
+	touched := "fanin could not read the files it changes; list them with `git diff --name-only origin/" + base +
+		"..." + st.Synced + "`."
 	if len(files) > 0 {
 		touched = "the files it changes:\n- `" + strings.Join(files, "`\n- `") + "`"
 	}
