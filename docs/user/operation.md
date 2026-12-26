@@ -330,16 +330,19 @@ and answer 410.
   `waits on <task>: lane <name> busy` (see Lanes below); with `serial_parallel: optimistic` any task starts while fewer
   than `max_parallel` tasks hold the project, and the next one shows `<n> tasks hold it, max_parallel reached`. With
   any `serial_parallel` mode, a holder whose next step is yours (`needs_owner`, `paused` for your answer, or a PR that
-  waits for your go or failed the guarded-path check) frees its lane, its place and its fix lane slot and keeps only
-  the files its PR changes (its `allowed_paths` until fanind has read them; shared ratchet files never count): a task
-  whose `allowed_paths` may touch one of them, or that has none, shows `waits on <task>: it waits for the owner and
-  holds <file>` (short `reserved by <task>`), and every other task starts. At `max_parked_prs` such holders no new
-  ordinary task starts (`<n> tasks wait for the owner, max_parked_prs is <m>`) and you get one question naming them;
-  after your go the PR merges even when another task now runs in its lane. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
+  waits for your go or failed the guarded-path check) frees its lane, its place and its fix lane slot; under `lanes`
+  and `disjoint` it keeps only the files its PR changes (its `allowed_paths` until fanind has read them; shared
+  ratchet files never count): a task whose `allowed_paths` may touch one of them, or that has none, shows `waits on
+  <task>: it waits for the owner and holds <file>` (short `reserved by <task>`), and every other task starts. Under
+  `optimistic` it keeps no file: any task starts beside it as beside a running holder. At `max_parked_prs` such
+  holders no new ordinary task starts (`<n> tasks wait for the owner, max_parked_prs is <m>`) and you get one
+  question naming them; after your go the PR merges even when another task now runs in its lane. The board and
+  `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
   predecessor, an open question, a hold, a pause): `fanin overview` lists them in a `waiting as planned (n)` and a
-  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You get one question only for a
-  parked PR that waits for you and has no open question of its own, naming it and why it is parked; a PR held by a
+  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You
+  get one question only for a parked PR that waits for you and has no open question of its own, naming it and
+  why it is parked; a PR held by a
   hold or red outside its diff unparks without you. Only PRs that wait for you count toward `max_parked_prs`: a PR
   waiting on a hold or a fix is named in the reason (`not counted, waiting on a hold or fix`) but never fills the
   ceiling. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
@@ -1357,10 +1360,17 @@ A project with a `verify_run` block shows a "verify" chip on its board lane (the
 ### Approving go and cancel in the web UI
 
 Go and Cancel task in the web UI ask like `fanin go` and `fanin task cancel`: the task then shows the pill "asks you",
-sits in the Needs you column and counts in "Needs you". The Needs you review lists the confirmation as "Confirm" with
-what will happen ("Cancel task t1: 4 open tasks wait on it") and the buttons Approve (key 1) and Deny (key 2); the task
-page and the drawer show the same card at the top. An expired or answered confirmation disappears with the next
-refresh; answering one that is no longer pending shows the daemon's message.
+sits in the Needs you column and counts in "Needs you". The Needs you review lists the confirmation as "Approval" with
+the buttons Approve (key 1) and Deny (key 2); the task page and the drawer show the same card at the top. The card asks
+about the action ("Cancel t1?") and has these rows:
+
+- **Action**: "Merge" or "Cancel".
+- **Task**: the task id, which links to its page, and its title.
+- **Effect**: which pull request merges, or which tasks are cancelled, replaced or keep waiting, with the cancel's reason.
+- **Asked by**: how long ago and from where it was asked; shown only when the daemon says so.
+
+The countdown "expires in m:ss" turns red below 2 minutes. At "expired" the buttons are off. An expired or answered
+confirmation disappears with the next refresh; answering one that is no longer pending shows the daemon's message.
 
 The first Approve or Deny in a browser asks for the confirm token (the value of `owner_confirm_token_env`). fanind
 checks it and sets its own cookie for approvals only (`fanin_confirm`: HttpOnly, SameSite=Strict, `Secure` over HTTPS,

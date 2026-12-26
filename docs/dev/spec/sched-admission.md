@@ -71,7 +71,8 @@ serial `SkipActivePR` skip with `Holders` and `Optimistic` (reason `waits (seria
 max_parallel reached)`, text `waits on <task>: serial project, <n> tasks hold it, max_parallel reached`); the next step
 after a holder's merge or cancel starts the next task. Fix lane, plan tasks and a holder's continuation pass as in
 CH-58, stack partners as in CH-79, and the pick order is unchanged: the overlap rank (CH-41) still puts a task that meets an active PR's
-changed file behind the others. An unreadable holder run fails the step and starts nothing.
+changed file behind the others. A holder that waits for the owner frees its place and reserves no file (CH-111,
+CH-116). An unreadable holder run fails the step and starts nothing.
 
 Two tasks that change the same file meet at the merge, not at the start: the merge lock stays serial, the later PR
 takes the base in (GD-9, MG-7) and its review must be newer than that head. The scope rule is that of `disjoint`: a
@@ -102,7 +103,7 @@ of a free lane starts and a waiting task of one lane never blocks the other. The
 holder waits for its lane (CH-77, below). Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a rule of `disjoint` and `optimistic`.
 A lane holder that waits on the owner frees its lane (CH-77) and keeps only its files (CH-111 to CH-114, below).
 
-#### Whoever waits for the owner holds only its own files (CH-110 to CH-114)
+#### Whoever waits for the owner holds only its own files (CH-110 to CH-114, CH-116)
 
 In a project with `serial_parallel` (lanes, disjoint or optimistic), `model.AwaitsOwner` is the one rule for a holder
 whose next step is the owner's (CH-110):
@@ -124,7 +125,8 @@ whose next step is the owner's (CH-110):
   fails and the holder keeps its place.
 
 Such a holder frees its lane, its place among the `max_parallel` holders of `disjoint` and `optimistic`, and its fix
-lane slot (`holdsLane`); it counts against no limit but the cap below (CH-111). It keeps a reservation (CH-112): the
+lane slot (`holdsLane`); it counts against no limit but the cap below (CH-111). Under `lanes` and `disjoint` it keeps
+a reservation (CH-112): the
 files its PR changes, as the overlap cache of CH-41 reads them (`OpenPR.Files`, read off the loop and kept while the
 holder waits); before a read answered, its `allowed_paths`; a holder with neither reserves nothing, as CH-77 always
 freed it. A ready task whose `allowed_paths` may touch a reserved file (`limits.Overlap` against each file), and one
@@ -134,6 +136,13 @@ the lane, disjoint or optimistic rule against the holders that do not wait. `sco
 A moved file is reserved under each name the file list gives; the GitHub reader names it by its new name only
 (SC-55), so its old name is reserved only before the read answered, through the holder's `allowed_paths`, until a
 reader lists both names.
+
+Under `optimistic` such a holder reserves nothing (CH-116): no file of its PR and, before the read answered, not its
+`allowed_paths`, so a ready task that may touch one of them, and one without `allowed_paths`, is judged by the
+optimistic rule against the holders that do not wait, as it would be beside a running holder: two tasks that change
+the same file meet at the merge (CH-91). The overlap rank (CH-41) still puts such a task behind the others, order
+only. The queue view, `fanin why`, the snapshot and `fanin status` read the same `model.Admit`, so none names the
+holder as a wait. The cap below holds in every mode.
 
 At most `max_parked_prs` holders of a project wait this way (CH-113, `model.OwnerCapped`): at the cap no new ordinary
 task starts, a `high` one included, with `waits (<n> tasks wait for the owner, max_parked_prs is <m>: <tasks>)`;
