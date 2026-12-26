@@ -215,18 +215,49 @@ func unspecified(verdict Verdict, blockers []model.Blocker, missing []string) (V
 	})
 }
 
+// raiseOwn adds fanind's own blockers to a parsed review: the decision blocker turns a ready verdict into not ready
+// (OC-52), the feature map blocker makes any verdict not ready (VF-64). Each replaces a blocker of its ID; the
+// result text ends with their lines and the status names their summaries.
+func raiseOwn(res *Result, verdict Verdict, text string, ev evidence) (Verdict, string) {
+	if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
+		verdict, res.Blockers = v, bl
+		res.Own, res.OwnMissing = append(res.Own, bl[len(bl)-1]), ev.undocumented
+	}
+	if ev.invalidMap != nil {
+		b := ev.invalidMap.blocker()
+		res.Blockers = append(slices.DeleteFunc(slices.Clone(res.Blockers), func(x model.Blocker) bool {
+			return x.ID == b.ID
+		}), b)
+		verdict, res.Own = NotReady, append(res.Own, b)
+	}
+	if len(res.Own) == 0 {
+		return verdict, text
+	}
+	lines, summaries := make([]string, 0, len(res.Own)), make([]string, 0, len(res.Own))
+	for _, b := range res.Own {
+		lines, summaries = append(lines, blockerLine(b)), append(summaries, b.Summary)
+	}
+	res.StatusText = oneLine(strings.Join(summaries, "; "), DescriptionLimit)
+	add := " " + oneLine(strings.Join(lines, " "), TextLimit/2)
+	return verdict, oneLine(text, TextLimit-len([]rune(add))) + add
+}
+
 // blockerLine is a fanind blocker as the worker reads it: ID, class, summary, evidence and acceptance, verbatim.
 func blockerLine(b model.Blocker) string {
 	return fmt.Sprintf("%s (%s): %s. Evidence: %s. Done when: %s", b.ID, b.Class, b.Summary, b.Evidence, b.Acceptance)
 }
 
-// BlockerComment is the follow-up comment that carries fanind's own blocker; it reads as a not-ready review, so the
-// worker's nudge and the owner see it as the newest review comment (SCENARIOS OC-52).
-func BlockerComment(b model.Blocker, missing []string) string {
+// BlockerComment is the follow-up comment that carries fanind's own blockers and the review's other open ones; it
+// reads as a not-ready review, so the worker's nudge and the owner see it as the newest review comment (SCENARIOS
+// OC-52, VF-64).
+func BlockerComment(own, others []model.Blocker, missing []string) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "## %s: fanind blocker\n\nfanind turned a ready review into not ready.\n\n### Blockers\n\n", CommentMark)
-	fmt.Fprintf(&sb, "- `%s` (%s): %s\n  - Evidence: %s\n  - Done when: %s\n", b.ID, b.Class, b.Summary, b.Evidence,
-		b.Acceptance)
+	fmt.Fprintf(&sb, "## %s: fanind blocker\n\nfanind added its own blockers; the review is not ready.\n\n"+
+		"### Blockers\n\n", CommentMark)
+	for _, b := range append(slices.Clone(own), others...) {
+		fmt.Fprintf(&sb, "- `%s` (%s): %s\n  - Evidence: %s\n  - Done when: %s\n", b.ID, b.Class, b.Summary, b.Evidence,
+			b.Acceptance)
+	}
 	if len(missing) > 0 {
 		sb.WriteString("\nDecisions without a spec change:\n")
 		for _, d := range missing {

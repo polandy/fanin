@@ -2,12 +2,18 @@ package review_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/pathglob"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/verify/featuremap"
@@ -23,7 +29,13 @@ const (
 // featureSetup is a render setup without render checks whose worktree checkout holds the given feature files.
 func featureSetup(t *testing.T, skill string, features map[string]string, prFiles ...string) *renderSetup {
 	t.Helper()
-	r := newRenderSetup(t, nil, []forge.Comment{comment(9, readyBody)})
+	return featureSetupAfter(t, readyBody, skill, features, prFiles...)
+}
+
+// featureSetupAfter is featureSetup whose review posts the comment body after.
+func featureSetupAfter(t *testing.T, after, skill string, features map[string]string, prFiles ...string) *renderSetup {
+	t.Helper()
+	r := newRenderSetup(t, nil, []forge.Comment{comment(9, after)})
 	r.s.cfg.Render = nil
 	r.parents = true
 	r.s.cfg.VerifySkill = skill
@@ -122,6 +134,174 @@ func TestReviewFeatureMapFailuresVF43(t *testing.T) {
 		r.script()
 		if _, err := r.review(); !errors.Is(err, forge.ErrUnreadable) {
 			t.Fatalf("err = %v, want forge.ErrUnreadable", err)
+		}
+	})
+	t.Run("VF-43_an_invalid_map_changed_by_the_PR_with_an_unreadable_file_list_posts_nothing", func(t *testing.T) {
+		r := featureSetup(t, verifySkill, map[string]string{uiName: tooManyPaths()})
+		r.f.filesErr = forge.ErrUnreadable
+		r.script()
+		_, err := r.review()
+		if !errors.Is(err, review.ErrEvidence) || !errors.Is(err, featuremap.ErrInvalid) ||
+			!errors.Is(err, forge.ErrUnreadable) {
+			t.Fatalf("err = %v, want ErrEvidence wrapping featuremap.ErrInvalid and forge.ErrUnreadable", err)
+		}
+		r.rr.Done()
+		if st := r.f.posted(); len(st) != 0 || len(r.f.blockerComments) != 0 {
+			t.Errorf("statuses = %+v, comments = %q, want none", st, r.f.blockerComments)
+		}
+	})
+}
+
+// tooManyPaths is a feature file with one more paths entry than pathglob allows.
+func tooManyPaths() string {
+	var b strings.Builder
+	b.WriteString("---\nname: ui\npaths:\n")
+	for i := range pathglob.MaxPaths + 2 {
+		fmt.Fprintf(&b, "  - internal/ui%d/**\n", i)
+	}
+	b.WriteString("---\nDrive the UI.\n")
+	return b.String()
+}
+
+// fmBlockerBody is a not-ready review that lists fanind's feature map blocker open itself.
+const fmBlockerBody = "## PR quality review\n\n- The feature map is invalid.\n\n```fanin-findings\n[]\n```\n\n" +
+	"```fanin-blockers\n[{\"id\":\"" + review.FeatureMapBlockerID + "\",\"class\":\"must-fix\",\"impact\":\"wrong-behaviour\"," +
+	"\"summary\":\"feature map invalid\",\"evidence\":\"ui.md\",\"acceptance\":\"it loads\",\"status\":\"open\"}]\n```\n\n" +
+	"Merge readiness: Not ready"
+
+// TestReviewInvalidFeatureMapVF64 covers SCENARIOS VF-64: an invalid feature map the PR changes is fanind's own
+// must-fix blocker on a not-ready verdict, never a failed review.
+func TestReviewInvalidFeatureMapVF64(t *testing.T) {
+	file := featureDir + "/" + uiName
+	changed := []string{"internal/ui/page.go", file}
+	tests := []struct {
+		name     string
+		features map[string]string
+		want     []string
+	}{
+		{"too_many_paths", map[string]string{uiName: tooManyPaths()},
+			[]string{file, "22 entries", fmt.Sprintf("at most %d", pathglob.MaxPaths)}},
+		{"duplicate_name", map[string]string{uiName: uiFeature, "b.md": uiFeature}, []string{"duplicate", file}},
+	}
+	for _, tt := range tests {
+		t.Run("VF-64_"+tt.name+"_is_not_ready_with_the_blocker_although_the_review_is_ready", func(t *testing.T) {
+			r := featureSetup(t, verifySkill, tt.features, changed...)
+			r.script(testutil.Reply{Stdout: okJSON})
+			got, err := r.review()
+			if err != nil {
+				t.Fatalf("Review: %v, want a not-ready verdict", err)
+			}
+			r.rr.Done()
+			if got.Verdict != review.NotReady {
+				t.Errorf("verdict = %q, want %q", got.Verdict, review.NotReady)
+			}
+			if len(got.Blockers) != 1 || got.Blockers[0].ID != review.FeatureMapBlockerID ||
+				got.Blockers[0].Class != model.BlockerMustFix || !got.Blockers[0].Open() {
+				t.Fatalf("blockers = %+v, want one open must-fix %s", got.Blockers, review.FeatureMapBlockerID)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(got.Blockers[0].Summary, want) {
+					t.Errorf("summary = %q, want %q", got.Blockers[0].Summary, want)
+				}
+			}
+			if len(got.Own) != 1 || got.Own[0].ID != review.FeatureMapBlockerID {
+				t.Errorf("own = %+v, want the feature map blocker", got.Own)
+			}
+			if p := promptOf(t, r.rr, 0); !strings.Contains(p, review.FeatureMapInvalidHeader) ||
+				!strings.Contains(p, review.FeatureMapBlockerID) || strings.Contains(p, review.FeatureMapHeader) {
+				t.Errorf("prompt lacks the invalid map section or has the upkeep list:\n%s", p)
+			}
+			if len(r.f.blockerComments) != 1 || !strings.Contains(r.f.blockerComments[0], review.FeatureMapBlockerID) ||
+				!strings.Contains(r.f.blockerComments[0], "Merge readiness: Not ready") {
+				t.Errorf("follow-up comments = %q, want one naming the blocker", r.f.blockerComments)
+			}
+			if !strings.Contains(got.Text, review.FeatureMapBlockerID) {
+				t.Errorf("text = %q, want the blocker", got.Text)
+			}
+			res := headGate(t, r.f)
+			if res.Verdict != gate.Red || !strings.Contains(res.String(), "feature map") {
+				t.Errorf("gate = %s, want RED naming the feature map", res)
+			}
+		})
+	}
+	t.Run("VF-64_the_reviewers_own_blockers_stay", func(t *testing.T) {
+		r := featureSetupAfter(t, notReadyBody, verifySkill, map[string]string{uiName: tooManyPaths()}, changed...)
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.NotReady {
+			t.Fatalf("Review = %+v, %v; want not ready", got, err)
+		}
+		r.rr.Done()
+		var ids []string
+		for _, b := range got.Blockers {
+			ids = append(ids, b.ID)
+		}
+		if diff := cmp.Diff([]string{"B1", review.FeatureMapBlockerID}, ids); diff != "" {
+			t.Errorf("blocker ids (-want +got):\n%s", diff)
+		}
+		if len(r.f.blockerComments) != 1 {
+			t.Fatalf("follow-up comments = %d, want 1", len(r.f.blockerComments))
+		}
+		nudge, err := review.LatestText([]forge.Comment{comment(9, notReadyBody), comment(10, r.f.blockerComments[0])})
+		if err != nil {
+			t.Fatalf("LatestText: %v", err)
+		}
+		for _, want := range []string{"`B1`", review.FeatureMapBlockerID, file} {
+			if !strings.Contains(nudge, want) {
+				t.Errorf("nudge text lacks %q:\n%s", want, nudge)
+			}
+		}
+	})
+	t.Run("VF-64_fanind_replaces_the_reviewers_entry_of_the_blocker", func(t *testing.T) {
+		r := featureSetupAfter(t, fmBlockerBody, verifySkill, map[string]string{uiName: tooManyPaths()}, changed...)
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.NotReady {
+			t.Fatalf("Review = %+v, %v; want not ready", got, err)
+		}
+		r.rr.Done()
+		if len(got.Blockers) != 1 || !strings.Contains(got.Blockers[0].Summary, file) || len(got.Own) != 1 ||
+			len(r.f.blockerComments) != 1 {
+			t.Errorf("blockers = %+v, own = %+v, comments = %q; want fanind's one blocker and its follow-up",
+				got.Blockers, got.Own, r.f.blockerComments)
+		}
+	})
+	t.Run("VF-64_with_an_undocumented_decision_both_fanind_blockers_reach_the_worker", func(t *testing.T) {
+		r := featureSetup(t, verifySkill, map[string]string{uiName: tooManyPaths()}, changed...)
+		r.f.pr.Body = decisionBody
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.NotReady {
+			t.Fatalf("Review = %+v, %v; want not ready", got, err)
+		}
+		r.rr.Done()
+		var ids []string
+		for _, b := range got.Own {
+			ids = append(ids, b.ID)
+		}
+		if diff := cmp.Diff([]string{model.BlockerDecisionSpec, review.FeatureMapBlockerID}, ids); diff != "" {
+			t.Errorf("own blocker ids (-want +got):\n%s", diff)
+		}
+		if len(r.f.blockerComments) != 1 {
+			t.Fatalf("follow-up comments = %d, want 1", len(r.f.blockerComments))
+		}
+		for _, want := range []string{model.BlockerDecisionSpec, review.FeatureMapBlockerID, decisionItem} {
+			if !strings.Contains(r.f.blockerComments[0], want) {
+				t.Errorf("follow-up comment lacks %q:\n%s", want, r.f.blockerComments[0])
+			}
+		}
+		st := r.f.posted()
+		if len(st) != 1 || !strings.Contains(st[0].Description, "decisions without a spec change") ||
+			len([]rune(st[0].Description)) > review.DescriptionLimit {
+			t.Errorf("statuses = %+v, want one naming the first blocker within the limit", st)
+		}
+	})
+	t.Run("VF-64_a_valid_map_the_PR_changes_gets_no_blocker", func(t *testing.T) {
+		r := featureSetup(t, verifySkill, map[string]string{uiName: uiFeature}, changed...)
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.Ready || got.Own != nil || len(r.f.blockerComments) != 0 {
+			t.Errorf("Review = %+v, %v, comments %q; want ready without fanind's blocker", got, err, r.f.blockerComments)
 		}
 	})
 }

@@ -41,6 +41,8 @@ type evidence struct {
 	shots []Screenshot
 	// undocumented are the PR body's decisions without a spec change; the review must not be ready (OC-52).
 	undocumented []string
+	// invalidMap is the feature map the PR changes that does not load; the review must not be ready (VF-64).
+	invalidMap *invalidMap
 	// facts are the verdicts fanind computed and stated as facts (OC-63).
 	facts []model.Fact
 }
@@ -85,7 +87,8 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 	writeScreenshots(&b, shots)
 	writeScreenshotCheck(&b, shots, r.cfg.ScreenshotCheck, pr.HeadSHA)
 	files = append(files, screenshotFiles(shots)...)
-	if err := r.writeFeatureMap(ctx, &b, req, wt); err != nil {
+	invalid, err := r.writeFeatureMap(ctx, &b, req, wt)
+	if err != nil {
 		return evidence{}, err
 	}
 	missing, err := r.writeDecisionSpecs(ctx, &b, req, pr.Body)
@@ -97,7 +100,7 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 	writeKnownKeys(&b, req.KnownKeys)
 	writeClaim(&b, req.Claim)
 	return evidence{text: b.String(), files: files, shots: shots, undocumented: missing,
-		facts: []model.Fact{order}}, nil
+		invalidMap: invalid, facts: []model.Fact{order}}, nil
 }
 
 func (r *Reviewer) writeLogs(ctx context.Context, b *strings.Builder, req Request, pr forge.PR) error {

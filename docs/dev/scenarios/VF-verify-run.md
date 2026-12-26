@@ -238,8 +238,9 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 
 **VF-43**
 - Given: a project with `verify_run` whose feature map or PR file list cannot be read, or whose feature files are
-  invalid or duplicate.
+  invalid or duplicate while the PR changes none of them.
 - Then: the review fails with an error that names the file and the fix and posts no status; it is never an empty list.
+  An invalid map the PR changes is VF-64, unless the PR's file list cannot be read: then it is `ErrEvidence` too.
 - Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
 
 **VF-44**
@@ -411,3 +412,19 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Source: `internal/review/commitorder.go`, `internal/verify/testfirst.go`, `cmd/fanind/verifier.go`.
   Test: `internal/verify/testfirst_test.go`, `cmd/fanind/testfirst_wiring_test.go`,
   `internal/review/testfirst_test.go`, `internal/review/skiponly_test.go`. Mark: CHANGES (new).
+
+**VF-64**
+- Given: a project with `verify_run` and a PR that changes a file of the verify skill's `features/` directory, while
+  the feature map on its head does not parse or is invalid (for example 22 entries under `paths`, the limit is 20,
+  or a duplicate name).
+- Then: the review runs and ends not ready with fanind's own open must-fix blocker `fanind-feature-map`, whose summary
+  names the file, the reason and the limit, also when the reviewer's comment is ready; the reviewer's own blockers
+  stay, and an entry of that ID the reviewer wrote is replaced by fanind's. A follow-up comment carries fanind's
+  blockers and the review's other open ones, so the worker gets it like every other blocker. The gate is red, no
+  broken gate is counted and no stop hold is set; a review that fails every attempt still sets one (GH-20).
+- And: the verify run before the review ends `fail` without an agent, its reason the load error and its status
+  failure `fail: invalid feature map`, so the worker is nudged and no stop hold is set; an invalid map the PR does not
+  change, or an unreadable file list beside it, stays an error.
+- Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-64).
+  Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`,
+  `internal/verify/featuremap_invalid_test.go`. Mark: CHANGES (new).

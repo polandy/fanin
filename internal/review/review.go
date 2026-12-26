@@ -163,8 +163,8 @@ type Result struct {
 	Files []File
 	// Screenshots are the image URLs of the PR body's screenshots section and what their fetch gave (OC-51).
 	Screenshots []Screenshot
-	// Own is the blocker fanind raised itself on a ready comment, with the decisions it names.
-	Own        *model.Blocker
+	// Own are the blockers fanind raised itself on the comment (OC-52, VF-64); OwnMissing the decisions they name.
+	Own        []model.Blocker
 	OwnMissing []string
 	// StatusText is the blocker summary the status describes instead of DescriptionNotReady.
 	StatusText string
@@ -363,14 +363,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			err = unreported(c.Body, ev.shots)
 		}
 		if err == nil {
-			if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
-				verdict, res.Blockers = v, bl
-				own := bl[len(bl)-1]
-				res.Own, res.OwnMissing = &own, ev.undocumented
-				res.StatusText = oneLine(own.Summary, DescriptionLimit)
-				add := " " + oneLine(blockerLine(own), TextLimit/2)
-				text = oneLine(text, TextLimit-len([]rune(add))) + add
-			}
+			verdict, text = raiseOwn(&res, verdict, text, ev)
 		}
 		if err == nil {
 			res.Verdict, res.CommentURL, res.Text = verdict, c.URL, oneLine(text, TextLimit)
