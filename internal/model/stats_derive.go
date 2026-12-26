@@ -12,6 +12,7 @@ import (
 type openQuestion struct {
 	at    time.Time
 	class QuestionClass
+	id    string
 }
 
 // Derive computes the facts of one task and of each of its runs from in. Events without attrs are read through
@@ -89,7 +90,7 @@ func Derive(in Input) (TaskFacts, []RunFacts) {
 				class, f.Legacy = legacyQuestionClass(ev), true
 			}
 			f.countQuestion(class)
-			open = append(open, openQuestion{ev.At, class})
+			open = append(open, openQuestion{at: ev.At, class: class})
 		case EventQuestionAnswered:
 			open = f.answer(ev, open)
 		}
@@ -150,9 +151,14 @@ func (f *TaskFacts) answer(ev Event, open []openQuestion) []openQuestion {
 }
 
 // closeQuestion removes the open question ev answers and returns the rest; wait is the time a real one waited.
+// An ID on both sides picks the question, else the oldest of the class.
 func closeQuestion(ev Event, open []openQuestion) (rest []openQuestion, wait time.Duration, real bool) {
 	class := QuestionClass(ev.Attrs[AttrKind])
-	i := slices.IndexFunc(open, func(q openQuestion) bool { return class == "" || q.class == class })
+	id := ev.Attrs[AttrQuestion]
+	i := slices.IndexFunc(open, func(q openQuestion) bool { return id != "" && q.id == id })
+	if i < 0 {
+		i = slices.IndexFunc(open, func(q openQuestion) bool { return class == "" || q.class == class })
+	}
 	if i < 0 {
 		return open, 0, false
 	}
@@ -174,7 +180,7 @@ func QuestionWaits(events []Event) []time.Duration {
 			if class == "" {
 				class = legacyQuestionClass(ev)
 			}
-			open = append(open, openQuestion{ev.At, class})
+			open = append(open, openQuestion{at: ev.At, class: class})
 		case EventQuestionAnswered:
 			var wait time.Duration
 			var real bool
