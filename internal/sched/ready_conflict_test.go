@@ -134,7 +134,7 @@ func TestReadyPRConflicts(t *testing.T) {
 				t.Errorf("merged head %s without a go", h)
 			}
 		}
-		if _, err := r.owner().Answer(t.Context(), "a1", "1", owner.Ref{}); err != nil {
+		if err := r.sessionGo(t.Context(), "a1"); err != nil {
 			t.Fatal(err)
 		}
 		r.until(r.taskIn("a1", model.TaskDone))
@@ -289,8 +289,8 @@ func TestReadyPRConflicts(t *testing.T) {
 		r.f.answer(conflictPR())
 		// The go is in the store and the loop meets the conflict before it reads the go.
 		r.onLoop(func(ctx context.Context) {
-			if _, err := r.owner().Answer(ctx, "a1", "1", owner.Ref{}); err != nil {
-				t.Errorf("Answer = %v, want the go taken", err)
+			if err := r.sessionGo(ctx, "a1"); err != nil {
+				t.Errorf("sessionGo = %v, want the go taken", err)
 			}
 			if err := r.s.conflictFound(ctx, r.alpha(), r.run(run.ID), prNumber, conflictPR()); err != nil {
 				t.Errorf("conflictFound = %v, want nil", err)

@@ -14,8 +14,10 @@ import (
 // The options of a gated question.
 const (
 	gatedGoHint = "the go for this PR head; the PR merges, a moved head is refused"
-	gatedLeave  = "Leave it"
-	gatedLeaveH = "no change; the PR stays in ready for go"
+	// gatedSessionHint is the Go option of a head whose go needs the confirm session (SCENARIOS OA-107).
+	gatedSessionHint = "refused here: run fanin go, then approve it in the web UI's confirm session"
+	gatedLeave       = "Leave it"
+	gatedLeaveH      = "no change; the PR stays in ready for go"
 	// DraftNote ends the verdict and the question of a green PR that is still a draft.
 	DraftNote = "the PR is a draft; mark it ready on the forge, then fanin go"
 )
@@ -53,7 +55,7 @@ func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.R
 		if err := s.host.ready(ctx, p, run, v); err != nil {
 			return err
 		}
-		return s.askGated(ctx, p, run.TaskID, cause, goCover{head: res.Head, findings: ownerFindings(res)},
+		return s.askGated(ctx, p, run.TaskID, cause, goCover{head: res.Head, findings: ownerFindings(res), session: v.Reason == model.ReasonGuardedPath},
 			fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
 	})
 }
@@ -82,8 +84,12 @@ func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.T
 		}
 		break
 	}
+	goHint := gatedGoHint
+	if about.session {
+		goHint = gatedSessionHint
+	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Project: p.Name, Kind: model.QuestionGated, Cause: cause, Question: text,
-		Head: head, Options: []model.Option{{Label: model.GatedGo, Description: gatedGoHint},
+		Head: head, Options: []model.Option{{Label: model.GatedGo, Description: goHint},
 			{Label: gatedLeave, Description: gatedLeaveH}},
 		Recommended: 0}
 	if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
@@ -229,12 +235,12 @@ func (s *GateControl) askStuckGreen(ctx context.Context, p config.Project, id mo
 	s.logFor(p.Name, id, "").ErrorContext(ctx, "sched: gating task is green but neither merges nor waits for the owner",
 		"pr", v.PR, "head", head)
 	text := fmt.Sprintf("Task %s: PR #%d is green but neither merges nor waits for your go: no merge runs and "+
-		"nothing is held. Read fanind's log, or answer Go to merge it.", id, v.PR)
+		"nothing is held. Read fanind's log, or run fanin go and approve it in the confirm session to merge it.", id, v.PR)
 	if head != "" {
 		text = fmt.Sprintf("Task %s: PR #%d is green at head %s but neither merges nor waits for your go: no merge "+
-			"runs and nothing is held. Read fanind's log, or answer Go to merge that head.", id, v.PR, head)
+			"runs and nothing is held. Read fanind's log, or run fanin go and approve it in the confirm session to merge that head.", id, v.PR, head)
 	}
-	return s.askGated(ctx, p, id, model.StopOther, goCover{head: head}, text)
+	return s.askGated(ctx, p, id, model.StopOther, goCover{head: head, session: true}, text)
 }
 
 // armedTasks are the tasks with an armed timer.

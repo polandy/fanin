@@ -18799,6 +18799,8 @@ type PostTasksIdAnswerResponse struct {
 	JSON200 *Ack
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error403
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *Error404
 	// JSON409 the response for an HTTP 409 `application/json` response
@@ -18817,6 +18819,11 @@ func (r PostTasksIdAnswerResponse) GetJSON200() *Ack {
 // GetJSON400 returns the response for an HTTP 400 `application/json` response
 func (r PostTasksIdAnswerResponse) GetJSON400() *Error400 {
 	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PostTasksIdAnswerResponse) GetJSON403() *Error403 {
+	return r.JSON403
 }
 
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
@@ -26344,6 +26351,13 @@ func ParsePostTasksIdAnswerResponse(rsp *http.Response) (*PostTasksIdAnswerRespo
 			return nil, err
 		}
 		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error403
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Error404

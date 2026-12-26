@@ -266,10 +266,11 @@ func TestDecisionFactsVerdictAttrs(t *testing.T) {
 const shaMoved = "def"
 
 // see SCENARIOS MG-34
-func TestPRHeads(t *testing.T) {
+func TestCurrentPRHeads(t *testing.T) {
 	heads := func(s *Store, id model.TaskID) (gated, verdict string, err error) {
 		err = s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
-			gated, verdict, err = tx.PRHeads(ctx, id)
+			cur, err := tx.CurrentPR(ctx, id)
+			gated, verdict = cur.Gated, cur.Verdict
 			return err
 		})
 		return gated, verdict, err
@@ -292,13 +293,13 @@ func TestPRHeads(t *testing.T) {
 		})
 		gated, verdict, err := heads(s, holderA)
 		if err != nil || gated != shaMoved || verdict != shaABC {
-			t.Errorf("PRHeads = %q, %q, %v; want %s and %s", gated, verdict, err, shaMoved, shaABC)
+			t.Errorf("CurrentPR = %q, %q, %v; want %s and %s", gated, verdict, err, shaMoved, shaABC)
 		}
 	})
 	t.Run("MG-34_a_task_without_a_loop_row_is_not_found", func(t *testing.T) {
 		s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
 		if _, _, err := heads(s, "nope"); !errors.Is(err, ErrNotFound) {
-			t.Errorf("PRHeads = %v, want ErrNotFound", err)
+			t.Errorf("CurrentPR = %v, want ErrNotFound", err)
 		}
 	})
 	t.Run("MG-34_broken_verdict_attrs_are_corrupt", func(t *testing.T) {
@@ -309,7 +310,7 @@ func TestPRHeads(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, _, err := heads(s, holderA); !errors.Is(err, ErrCorrupt) {
-			t.Errorf("PRHeads = %v, want ErrCorrupt", err)
+			t.Errorf("CurrentPR = %v, want ErrCorrupt", err)
 		}
 	})
 }

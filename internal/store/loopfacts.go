@@ -201,13 +201,6 @@ var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdi
 	"reported_runs", "asked_seq", "go_seq", "owner_go_head", "merged_head", "hook_starts", "hook_status", "hook_detail",
 	"verify_step", "failed_step", "failed_outcome", "run_errors", "auto_answers", "arbiter_rulings"}
 
-// PRHeads returns the PR heads the scheduler last knew for task id: the head of its last gate turn and the head of
-// its newest gate verdict, each empty when unknown (SCENARIOS MG-34).
-func (t *Tx) PRHeads(ctx context.Context, id model.TaskID) (gated, verdict string, err error) {
-	cur, err := t.CurrentPR(ctx, id)
-	return cur.Gated, cur.Verdict, err
-}
-
 // CurrentPR is what the store knows of a task's PR now: the head the scheduler last gated and its latest verdict.
 type CurrentPR struct {
 	// PR is the latest verdict's PR, 0 without a verdict.
@@ -216,11 +209,11 @@ type CurrentPR struct {
 	Gated, Verdict string
 	// Reason is the latest verdict's gate reason.
 	Reason model.GateReason
-	// Ready says the latest verdict is ready for the go, so the gate read the owner paths of its head.
+	// Ready says the latest verdict is ready for the go; a NOCI verdict is too, without a read of the owner paths.
 	Ready bool
 }
 
-// CurrentPR reads the PR facts of task id inside the transaction (SCENARIOS OA-106, OA-107).
+// CurrentPR reads the PR facts of task id inside the transaction (SCENARIOS MG-34, OA-106, OA-107).
 func (t *Tx) CurrentPR(ctx context.Context, id model.TaskID) (CurrentPR, error) {
 	var cur CurrentPR
 	var attrs string

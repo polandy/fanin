@@ -25,10 +25,12 @@ func (s *MergeQueue) madeMerge(id model.TaskID, commit string) {
 // goEnd is why an owner's go does not cover a new head.
 type goEnd string
 
-// goCover is what the owner was asked about: the owner findings the gate had on head.
+// goCover is what the owner was asked about: the owner findings the gate had on head, and whether its go needs the
+// confirm session.
 type goCover struct {
 	head     string
 	findings []string
+	session  bool
 }
 
 // forgetGo drops the go of task id and what its question asked about.

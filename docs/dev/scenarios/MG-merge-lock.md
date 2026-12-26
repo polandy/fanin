@@ -421,6 +421,7 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: its `Go` answer gives the owner's go for that head (`owner_go` with attr `head`); the merge merges only that
   head. A `Go` while the task's gated head or newest verdict head is another one is refused (`ErrHeadMoved`), records
   nothing and leaves the question open; a stored go whose head the scheduler already moved past starts no merge.
+  A head that needs the confirm session refuses the `Go` answer (OA-107).
   `Leave it` stays an acknowledgement. A go answered while fanind is down keeps its head after the start.
   A re-read of the gate that is pending keeps the go (MG-39).
 - Source: fanin-905. Test: `internal/sched/merge_queue_test.go`, `internal/owner/gated_go_test.go`, `internal/sched/gate_go_test.go`. Mark: NEW.

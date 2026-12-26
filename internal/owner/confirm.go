@@ -49,6 +49,10 @@ func (s *Service) RequestGo(ctx context.Context, id model.TaskID, ask model.Conf
 			return fmt.Errorf("%w (%w): task %q has no gated PR head yet; wait for its gate verdict, then ask for the go",
 				ErrHeadUnknown, ErrNotReady, id)
 		}
+		if cur.Verdict != "" && cur.Verdict != head {
+			return fmt.Errorf("%w (%w): the gate reads head %s of task %q, its latest verdict is for %s; wait for the new "+
+				"verdict, then ask for the go", ErrHeadUnknown, ErrNotReady, model.ShortHead(head), id, model.ShortHead(cur.Verdict))
+		}
 		c, err = tx.AddConfirmation(ctx, model.Confirmation{Action: model.ConfirmGo, Task: id, PR: cur.PR, Head: head,
 			RequestedBy: ask.Origin, ApprovesNow: ask.ApprovesNow})
 		return err
@@ -155,20 +159,26 @@ func checkGoConfirm(ctx context.Context, tx *store.Tx, c model.Confirmation, by 
 	return nil, tokenRefusal(c, cur), nil
 }
 
-// tokenRefusal refuses the bare confirm token for go confirmation c when its head changes owner paths, or when no
-// ready verdict of that head shows that the gate looked for them (SCENARIOS OA-107).
+// tokenRefusal refuses the bare confirm token for go confirmation c when its head needs the confirm session.
 func tokenRefusal(c model.Confirmation, cur store.CurrentPR) error {
+	why := sessionReason(cur, c.Head)
+	if why == "" {
+		return nil
+	}
+	return fmt.Errorf("%w: %s; the confirm token alone does not release it, approve %s from the confirm page of the web UI "+
+		"in a signed-in confirm session; it stays pending", ErrConfirmSession, why, c.ID)
+}
+
+// sessionReason says why a go for head needs the confirm session, "" when it does not: the head changes owner paths,
+// or its latest verdict is not ready, so the gate may still find some (SCENARIOS OA-107).
+func sessionReason(cur store.CurrentPR, head string) string {
 	switch {
 	case cur.Reason == model.ReasonGuardedPath:
-		return fmt.Errorf("%w: PR #%d at %s changes owner paths; approve %s from the confirm page of the web UI "+
-			"in a signed-in confirm session, the confirm token alone does not release it; it stays pending",
-			ErrConfirmSession, c.PR, model.ShortHead(c.Head), c.ID)
-	case !cur.Ready || cur.Verdict != c.Head:
-		return fmt.Errorf("%w: the gate has not read the owner paths of PR #%d at %s yet; confirm %s again once the PR is "+
-			"ready for the go, or approve it from the confirm page of the web UI in a signed-in confirm session; it "+
-			"stays pending", ErrConfirmSession, c.PR, model.ShortHead(c.Head), c.ID)
+		return fmt.Sprintf("PR #%d at %s changes owner paths", cur.PR, model.ShortHead(head))
+	case !cur.Ready || head == "" || cur.Verdict != head:
+		return fmt.Sprintf("the PR of the task at %s has no verdict that is ready for the go yet", model.ShortHead(head))
 	}
-	return nil
+	return ""
 }
 
 // headRefusal refuses go confirmation c when the PR fanind knows now, cur, is not the PR and head c was asked for.

@@ -907,7 +907,8 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: the pending confirmation stores the PR and the full head. Approving after a push (a gated or verdict head
   that differs) is 409 naming both short heads, closes the row `denied` and records no `owner_go`; the task still
   waits in `gating`, and a second approve is `ErrConfirmClosed`. A head that cannot be read is refused and closes the
-  row too. A go request while fanind knows no PR head is 409 and stores nothing; a go for a new head is a new row. The
+  row too. A go request while fanind knows no PR head, or while the gated head is newer than the latest verdict's, is
+  409 and stores nothing; a go for a new head is a new row. The
   applied `owner_go` carries the stored head. Approve and cancel behave so with the token and with the confirm session.
 - Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`, `internal/api/confirm_head_test.go`.
   Mark: CHANGES (new).
@@ -919,9 +920,11 @@ These scenarios cover how owner answers reach workers and what the owner session
   pending; the web UI's signed-in confirm session approves the same row on the same head. The token is refused the
   same way while the head's latest verdict is not ready for the go, and works after the ready verdict. After a push the
   token's approve is OA-106's refusal and closes the row. The scheduler's ready verdict of such a PR carries the
-  reason. A cancel of such a task stays confirmable by the token.
-- Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`, `internal/api/confirm_head_test.go`,
-  `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
+  reason. A cancel of such a task stays confirmable by the token. The `Go` answer of the task's gated question (owner
+  token) is 403 in the same cases, naming `fanin go` and the session; no `owner_go` is recorded and the question stays
+  open.
+- Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`, `internal/owner/gated_go_test.go`,
+  `internal/api/confirm_head_test.go`, `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
 
 **OA-108**
 - Given: a pending go confirmation and a store whose write fails at the approve.

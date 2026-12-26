@@ -520,18 +520,11 @@ func TestOwnerGoHead(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MG-34
+// see SCENARIOS MG-34, OA-107
 func TestGatedGoMerges(t *testing.T) {
 	parallel(t)
 	merges := []string{merged42, hooked42}
-	answerGo := func(r *mergeRig) {
-		r.t.Helper()
-		if _, err := r.owner().Answer(r.t.Context(), "a1", "1", owner.Ref{}); err != nil {
-			r.t.Fatal(err)
-		}
-	}
-	readyAsked := func(t *testing.T) *mergeRig {
-		t.Helper()
+	t.Run("OA-107_the_Go_answer_on_an_owner_path_is_refused_and_the_session_go_merges_that_head", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.f.files = []string{guardedMakefile}
@@ -543,11 +536,15 @@ func TestGatedGoMerges(t *testing.T) {
 		if q := r.gatedQuestions()[0]; q.Head != greenPR().HeadSHA {
 			t.Fatalf("question head = %q, want the ready head %s", q.Head, greenPR().HeadSHA)
 		}
-		return r
-	}
-	t.Run("MG-34_the_Go_answer_merges_the_head_it_was_asked_for", func(t *testing.T) {
-		r := readyAsked(t)
-		answerGo(r)
+		if _, err := r.owner().Answer(t.Context(), "a1", "1", owner.Ref{}); !errors.Is(err, owner.ErrConfirmSession) {
+			t.Fatalf("Answer Go = %v, want ErrConfirmSession", err)
+		}
+		if n := len(r.gatedQuestions()); n != 1 || len(r.log.all()) != 0 {
+			t.Fatalf("after the refusal: %d questions, merges %v; want the question open and no merge", n, r.log.all())
+		}
+		if err := r.sessionGo(t.Context(), "a1"); err != nil {
+			t.Fatal(err)
+		}
 		r.until(r.taskIn("a1", model.TaskDone))
 		if diff := cmp.Diff(merges, r.log.all()); diff != "" {
 			t.Errorf("merges (-want +got):\n%s", diff)

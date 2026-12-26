@@ -255,10 +255,11 @@ was asked for (`model.OwnerQuestion.Head`, column `owner_questions.head`), the h
 are `Go` (`model.GatedGo`) and `Leave it`; `Leave it` only acknowledges it.
 
 `Go` is the owner's go for that head: `owner.Service` records the answer and appends `owner_go` with the attr `head`
-in one transaction (`answerGatedGo`). Before it does, it reads the task's known heads (`Tx.PRHeads`: `gated_head`, the
+in one transaction (`answerGatedGo`). Before it does, it reads the task's known heads (`Tx.CurrentPR`: `gated_head`, the
 head of the last gate turn, and the head of the newest gate verdict); when either is set and is not the question's
 head, the answer is refused with `owner.ErrHeadMoved` (which also wraps `ErrNotReady`, 409), nothing is recorded and
-the question stays open. The scheduler binds a go that names a head to that head (`goHead`) instead of the ready
+the question stays open. A `Go` on a guard loosening or an owner path, or on a head without a ready verdict, is refused
+too: that go needs the confirm session ([owner](owner.md#confirmation-of-go-and-cancel), OA-107). The scheduler binds a go that names a head to that head (`goHead`) instead of the ready
 head, and drops it, starting no merge, when the task's gated head is already another one; the re-gate under the merge
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
 `owner_go` too. `fanin go` names no head and binds to the asked head, else the ready head (MG-12).
