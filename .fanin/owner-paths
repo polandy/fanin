@@ -1,14 +1,12 @@
-# fanind's guard code: a PR that changes a path here, or this file, waits for the owner's go (QL-16).
+# fanind's guard code: a PR that changes a path here, or this file, waits for the owner's go (QL-16, QL-58).
 # One glob per line in allowed_paths syntax; dir/ holds everything below it. Read from the base branch.
+# A file of scope_shared_paths that the PR only tightens does not count (QL-59).
 
 # scope checks and widening
 internal/scope/
 internal/sched/scope.go
 internal/sched/scope_widen.go
 internal/sched/scope_companion.go
-internal/owner/auto_widen.go
-internal/owner/widen_round.go
-internal/owner/scope.go
 
 # the gate and its verdicts
 internal/gate/
@@ -26,7 +24,7 @@ internal/timingfix/
 internal/config/quality.go
 
 # owner-only actions and their authorisation
-internal/owner/commands.go
+internal/owner/
 internal/permission/
 internal/allowrule/
 internal/api/auth.go
@@ -64,6 +62,73 @@ cmd/fanind/guard_check*.go
 internal/config/guard_check*.go
 internal/store/guard_check*.go
 internal/model/guard_check*.go
-internal/pathglob/
 internal/runtime/headless/
 internal/sched/gate_go_test.go
+
+# the list and the instructions
+.fanin/
+.claude/
+CLAUDE.md
+
+# CI and checks
+.github/
+Makefile
+scripts/
+quality/
+.golangci.yml
+
+# path matching and the review
+internal/pathglob/
+internal/review/
+
+# the forge code that reads a PR's diff, files, head, base, checks and required contexts
+internal/forge/diff.go
+internal/forge/contexts.go
+internal/forge/latest.go
+internal/forge/github/files.go
+internal/forge/github/read.go
+internal/forge/github/mergebase.go
+internal/forge/github/basesync.go
+internal/forge/github/required.go
+internal/forge/github/workflows.go
+internal/forge/gitea/read.go
+internal/forge/gitea/mergebase.go
+internal/forge/gitea/basesync.go
+internal/forge/gitea/required.go
+
+# the scheduler code that answers, carries, parks, replays, binds or accepts a go
+internal/sched/auto_answer.go
+internal/sched/carry_go.go
+internal/sched/parked.go
+internal/sched/files.go
+internal/sched/blocker_accept.go
+internal/sched/pure_merge.go
+internal/sched/own_repo.go
+internal/sched/loop_state.go
+internal/sched/sticky_red.go
+internal/sched/merge_decided.go
+internal/sched/restart_result.go
+internal/sched/learn_task.go
+internal/sched/shape_analysis.go
+internal/sched/go_current.go
+internal/sched/go_review.go
+internal/sched/own_sync.go
+internal/sched/moved_rounds.go
+internal/sched/gate_control.go
+internal/sched/merge_queue.go
+internal/sched/repairs.go
+internal/sched/merge_held.go
+internal/sched/phase.go
+internal/sched/restart_phase.go
+internal/sched/ready_conflict.go
+
+# the readers that forward the owner-path list and the PR diff to the gate
+internal/sched/ci.go
+internal/sched/reader_forward.go
+internal/sched/shape_pr_read.go
+
+# the kept diffs the gate reads and the stored go state
+internal/forge/github/cache.go
+internal/store/loopfacts.go
+internal/store/restartfacts.go
+internal/store/loop.go

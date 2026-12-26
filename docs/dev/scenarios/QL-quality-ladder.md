@@ -413,3 +413,27 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   into its own file and not to join lines.
 - Source: task fanin-1335. Test: `scripts/test-checks.sh`, `internal/scenariocheck/line_length_test.go`.
   Mark: CHANGES (new).
+
+**QL-58**
+- Given: fanin's own owner-path list `.fanin/owner-paths` and the wall: the list and the agent instructions, CI and
+  checks, `internal/owner/`, `internal/pathglob/`, `internal/review/`, the gate and scope code, the forge reads of a
+  PR's diff, files, head, base, checks and required contexts on both forges, the scheduler files that answer,
+  carry, park, replay, bind, re-arm or accept a go, the kept GitHub diffs the gate reads and the store code of the
+  go state.
+- Then: every file of the wall, and every file below its directories, exists and an entry of the owner-only part
+  matches it; every entry matches a file of the repository and none is covered by a wider one. A PR on any of them
+  is RED with cause `owner` until the owner's go (QL-16).
+- Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`. Mark: CHANGES (new).
+
+**QL-59**
+- Given: a green PR that changes a file the owner-path list matches and that is an exact entry of
+  `scope_shared_paths` (fanin's: `scripts/scenario-open.txt`, `quality/baseline.json`).
+- Then: when its patch only tightens the file (`loosen.Ratchet`), the file is no changed owner path and a PR with
+  nothing else listed stays green on both forges. A loosened line, a missing, truncated or binary patch, a pure
+  rename, a file not on the base (moved in), a new, emptied or deleted file, a non-regular file, a forge without diffs
+  a listed file that is not an exact shared entry and the list file itself, even when it is a shared entry, keep it
+  an owner path, and so does an added line that is not a JSON value line swapping the number of a removed line
+  with the same key: a scenario ID swapped for a lower one (`VF-14` to `VF-9`) or a key renamed is a new entry, not a
+  tightening. A diff or base read that fails is an error, never a pass. The RED names only the files still matched.
+- Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`, `cmd/fanind/required_test.go`.
+  Mark: CHANGES (new).
