@@ -909,7 +909,8 @@
 - Given: a snapshot with a pending go or cancel confirmation of a task.
 - Then: the snapshot lists it in `confirmations` (with a cancel's reason, replacement and cascade) and the task's
   attention is `confirm` with `owner` set ("<action> waits for your confirmation <id>"), before a question or a ready
-  go, and its stage is `owner`; an answered or expired confirmation is gone from the next snapshot.
+  go, and its stage is `owner`; an answered confirmation is gone from the next snapshot, and an expired one gives no
+  attention and stays listed with `status: expired` (UT-4).
 - Source: owner task fanin-656. Test: `internal/api/attention_test.go`, `internal/api/confirm_session_test.go`. Mark: CHANGES (new).
 
 **UI-R46**
@@ -1175,3 +1176,9 @@
   action and the task, and lists Action, Task, Effect and, when the confirmation names who asked, Asked by. At 0:00
   Approve and Deny are off and nothing is sent. Nothing scrolls sideways from 320 to 1440 px, light and dark.
 - Source: owner task fanin-1239. Test: `scripts/render/confirmflow.test.js`. Mark: CHANGES (new).
+
+**UI-T3**
+- Given: a question of kind `mockup` with `links`, and a task with `links` (pull request, result, file)
+- When: the owner opens the question and the task page
+- Then: every link with a URL is a button `<a class="btn">` "<label> ↗" that opens a new tab (`rel="noopener"`) and is named "<label> (opens in a new tab)", in the order served. On the mockup question the first `mockup` link is primary with "Look at it first." beside it until it was pressed once in the page session, then it is a normal button with "opened" beside it; the options are never blocked by it. The task page shows them as the row "Links" under the header and no longer draws a second result or attachment link for the same URL. A question or task without links, and a link with an empty URL, draw no row and no empty box. Nothing scrolls sideways at 320, 390 and 1440 px, and axe finds no violation.
+- Source: owner task fanin-1248. Test: `scripts/render/links.test.js`. Mark: CHANGES (new).
