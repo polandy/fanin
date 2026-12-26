@@ -146,6 +146,57 @@ test('UI-R61 axe-core finds no violation with the banner shown, at desktop and p
   }
 });
 
+// toneOf reads the computed ground, text colour and b colour of a notice, and the tint variables, in the page's theme.
+const toneOf = (page, sel) => page.evaluate((s) => {
+  const css = getComputedStyle(document.documentElement);
+  const resolve = (v) => { const p = document.createElement('i'); p.style.color = `var(${v})`; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+  const el = document.querySelector(s);
+  const b = el.querySelector('b') || el;
+  const cs = getComputedStyle(el);
+  return { bg: cs.backgroundColor, fg: cs.color, b: getComputedStyle(b).color, vars: Object.fromEntries(['--fg', '--s-ready', '--s-ready-bg', '--s-owner', '--s-owner-bg', '--s-failed', '--s-failed-bg', '--s-queued', '--s-queued-bg'].map((v) => [v, resolve(v)])), css: css.colorScheme };
+}, sel);
+
+const THEMES = ['light', 'dark'];
+
+test('UI-R61 the update notice has the info tone', async (t) => {
+  const { daemon, browser, stub, serve } = await setup(t);
+  for (const theme of THEMES) {
+    serve(health('aaa'));
+    await withHealthPage(browser, daemon, stub, { hash: '#queue', ready: '#main > *', viewport: DESKTOP, colorScheme: theme }, async ({ page }) => {
+      await checked(page, 1);
+      serve(health('bbb'));
+      await nextCheck(page, 2);
+      const tone = await toneOf(page, '#update');
+      assert.strictEqual(tone.bg, tone.vars['--s-queued-bg'], `${theme} ground`);
+      assert.strictEqual(tone.fg, tone.vars['--fg'], `${theme} text`);
+      assert.strictEqual(tone.b, tone.vars['--s-queued'], `${theme} lead word`);
+    });
+  }
+});
+
+test('UI-R61 each notice bar has the tone of its kind', async (t) => {
+  const { daemon, browser, stub } = await setup(t);
+  const kinds = { '#band': 'warn', '#drainnote': 'info', '#notice': 'bad', '#loadnote': 'info', '#done': 'ok' };
+  const pair = { ok: ['--s-ready-bg', '--s-ready'], warn: ['--s-owner-bg', '--s-owner'], bad: ['--s-failed-bg', '--s-failed'], info: ['--s-queued-bg', '--s-queued'] };
+  for (const theme of THEMES) {
+    await withHealthPage(browser, daemon, stub, { hash: '#queue', ready: '#main > *', viewport: DESKTOP, colorScheme: theme }, async ({ page }) => {
+      await page.evaluate((ids) => {
+        for (const id of ids) {
+          const n = document.querySelector(id);
+          n.hidden = false;
+          n.innerHTML = '<b>Lead</b> text';
+        }
+      }, Object.keys(kinds));
+      for (const [sel, kind] of Object.entries(kinds)) {
+        const tone = await toneOf(page, sel);
+        assert.strictEqual(tone.bg, tone.vars[pair[kind][0]], `${theme} ${sel} ground`);
+        assert.strictEqual(tone.fg, tone.vars['--fg'], `${theme} ${sel} text`);
+        assert.strictEqual(tone.b, tone.vars[pair[kind][1]], `${theme} ${sel} lead word`);
+      }
+    });
+  }
+});
+
 test('UI-R62 Dismiss hides the banner until the build changes again', async (t) => {
   const { daemon, browser, stub, serve } = await setup(t);
   await open(browser, daemon, stub, async ({ page }) => {
