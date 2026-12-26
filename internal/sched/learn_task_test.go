@@ -346,3 +346,14 @@ func TestLearnOnRedVerdict(t *testing.T) {
 		r.until(func() bool { return len(r.learnRows(model.RedLint)) == 1 })
 	})
 }
+
+// TestLR24GateReason: see SCENARIOS LR-24. A learn PR that edits code is a fix round of cause other.
+func TestLR24GateReason(t *testing.T) {
+	got, err := gateReason(gate.CauseLearnModifiesCode)
+	if err != nil || got != model.ReasonLearnModifiesCode {
+		t.Fatalf("gateReason = %q, %v; want %q", got, err, model.ReasonLearnModifiesCode)
+	}
+	if c := model.ClassifyRed(got, nil, "edits scripts/a.sh"); c != model.RedOther {
+		t.Errorf("ClassifyRed = %q, want other", c)
+	}
+}
