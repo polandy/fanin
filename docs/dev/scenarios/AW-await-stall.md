@@ -631,3 +631,13 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   has no open question and no answer of the run came after the look. With an open question a repeat changes nothing. A
   page is not judged within `DialogSettle` (5 s) after fanin's last input.
 - Source: owner task fanin-1750. Test: `internal/runtime/hc/dialog_test.go`, `internal/runtime/herdr/dialog_test.go`, `internal/sched/dialog_pages_test.go`. Mark: NEW.
+
+**AW-72**
+- Given: earlier runs of a task asked worker questions (tool, dialog, transcript, scope) that got answers, one with a
+  note; fanind's own questions (stuck, parked) were answered too; one question is still open or too long.
+- Then: the handover's section `Answers of the owner` lists the worker questions with answer and note, oldest first
+  from all earlier runs, and says an answered question is settled; fanind's questions (also its unknown-status question), questions fanin closed, pane answers, pane-only dialogs
+  and open ones stay out; every text is cut at 400 runes; with none the section says `No answers recorded.`; an unreadable
+  store fails the handover.
+- Source: stella-66, 2026-12-26 (run 3 asked again what run 2 had been answered). Test:
+  `internal/sched/handover_answers_test.go`, `internal/prompt/handover_test.go`. Mark: NEW.
