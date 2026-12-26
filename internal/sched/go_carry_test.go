@@ -352,7 +352,7 @@ func TestGoCoversOnlyWhatItWasAskedFor(t *testing.T) {
 	t.Run("MG-43_a_loosening_that_is_new_on_a_listed_path_ends_the_go_and_asks_again", func(t *testing.T) {
 		g := ownerRig(t, guardedMakefile+"\n")
 		patches := g.f.patches
-		g.f.patches = nil
+		g.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: "@@ -1 +1 @@\n-# a\n+# b\n"}}
 		g.asked()
 		g.f.mu.Lock()
 		g.f.patches = patches

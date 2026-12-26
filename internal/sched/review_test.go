@@ -545,7 +545,12 @@ func TestFaninReviewOncePerHead(t *testing.T) {
 		r.report(run, donePR)
 		r.await(rv.held)
 		read, release := r.f.holdRead(func(pr forge.PR) bool { return !hasReview(pr) })
-		r.advance(gate.RetryInterval) // the gate_retry armed before the review reads the PR while the review runs
+		// Started on the loop: a clock step would also start the head poll, whose read could be the held one.
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.gateTurn(ctx, r.alpha(), run, prNumber); err != nil {
+				t.Error(err)
+			}
+		})
 		r.await(read)
 		close(rv.hold)
 		r.until(func() bool { return len(r.events("a1", model.EventReviewPosted)) == 1 })
@@ -558,6 +563,9 @@ func TestFaninReviewOncePerHead(t *testing.T) {
 		}
 		if got := r.task("a1").State; got != model.TaskDone {
 			t.Errorf("task state = %s, want %s", got, model.TaskDone)
+		}
+		if logs := r.logs.String(); !strings.Contains(logs, ReviewOutran) {
+			t.Errorf("log lacks %q:\n%s", ReviewOutran, logs)
 		}
 		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
 			t.Errorf("reviewed heads (-want +got):\n%s", diff)
