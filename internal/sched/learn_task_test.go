@@ -20,10 +20,11 @@ import (
 
 var learnPaths = []string{"CLAUDE.md", "scripts/lint/"}
 
-// learnConfig turns learning on for the first project with threshold 3 and learnPaths.
+// learnConfig turns learning on for the first project with threshold 3, learnPaths and the default limits.
 func learnConfig(cfg config.Config) config.Config {
 	cfg = lessonsConfig(cfg)
-	cfg.Projects[0].Learn = config.Learn{Threshold: 3, Evidence: 2, AllowedPaths: learnPaths}
+	cfg.Projects[0].Learn = config.Learn{Threshold: 3, Evidence: 2, CurateAfter: 5, MaxOpen: 1, MaxPerWeek: 3,
+		MaxTokensPerWeek: 20_000_000, AllowedPaths: learnPaths}
 	return cfg
 }
 
@@ -78,8 +79,8 @@ func TestLearnTrigger(t *testing.T) {
 		}
 		task := h.task(rows[0].TaskID)
 		if task.Title != learn.Title(model.RedLint) || task.Shape != model.ShapePR || !task.OwnerTask ||
-			task.Priority != model.PriorityNormal || !slices.Contains(task.Labels, model.LabelLearn) {
-			t.Errorf("task = %+v, want a normal PR learn task", task)
+			task.Priority != model.PriorityHigh || !slices.Contains(task.Labels, model.LabelLearn) {
+			t.Errorf("task = %+v, want a high PR learn task", task)
 		}
 		if diff := cmp.Diff(learnPaths, task.AllowedPaths); diff != "" {
 			t.Errorf("allowed paths (-want +got):\n%s", diff)

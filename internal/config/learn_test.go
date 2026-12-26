@@ -13,7 +13,8 @@ func TestLearn(t *testing.T) {
 	t.Run("LR-1_off_by_default_with_threshold_five", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(nil))
 		got := mustProject(t, cfg, "alpha").Learn
-		if diff := cmp.Diff(Learn{Threshold: 5, Evidence: 5, MinTasks: 5, MinDrop: 50, CurateAfter: 5}, got); diff != "" {
+		if diff := cmp.Diff(Learn{Threshold: 10, Evidence: 5, MinTasks: 5, MinDrop: 50, CurateAfter: 5, MaxOpen: 1,
+			MaxPerWeek: 3, MaxTokensPerWeek: 20_000_000}, got); diff != "" {
 			t.Errorf("Learn (-want +got):\n%s", diff)
 		}
 		if got.On() {
@@ -24,7 +25,8 @@ func TestLearn(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
 			"learn:\n  threshold: 3\n  evidence: 2\n  allowed_paths: [AGENTS.md, CLAUDE.md, .claude/skills/, scripts/lint/**]\n"}))
 		got := mustProject(t, cfg, "alpha").Learn
-		want := Learn{Threshold: 3, Evidence: 2, MinTasks: 5, MinDrop: 50, CurateAfter: 5,
+		want := Learn{Threshold: 3, Evidence: 2, MinTasks: 5, MinDrop: 50, CurateAfter: 5, MaxOpen: 1,
+			MaxPerWeek: 3, MaxTokensPerWeek: 20_000_000,
 			AllowedPaths: []string{"AGENTS.md", "CLAUDE.md", ".claude/skills/", "scripts/lint/**"}}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("Learn (-want +got):\n%s", diff)
@@ -94,6 +96,10 @@ func TestLearn(t *testing.T) {
 		})
 	}
 	for _, tc := range []struct{ name, yaml string }{
+		{"LR-25_max_open_above_five_is_refused", "learn:\n  max_open: 6\n"},
+		{"LR-25_max_open_zero_is_refused", "learn:\n  max_open: 0\n"},
+		{"LR-26_max_per_week_above_twenty_is_refused", "learn:\n  max_per_week: 21\n"},
+		{"LR-27_a_token_budget_below_a_million_is_refused", "learn:\n  max_tokens_per_week: 999999\n"},
 		{"LR-1_threshold_below_two_is_refused", "learn:\n  threshold: 1\n"},
 		{"LR-1_evidence_above_ten_is_refused", "learn:\n  evidence: 11\n"},
 		{"LR-1_an_unknown_key_is_refused", "learn:\n  cooldown: 3h\n"},
