@@ -83,7 +83,8 @@ func (s *Scheduler) routeSkipped(ctx context.Context, fix, key, reason string, n
 }
 
 // createDiagnosis creates the diagnosis task of c and its learn row in one transaction.
-func (s *Scheduler) createDiagnosis(ctx context.Context, p config.Project, c model.CauseCount, from, now time.Time) error {
+func (s *Scheduler) createDiagnosis(ctx context.Context, p config.Project, c model.CauseCount,
+	from, now time.Time) error {
 	window := p.Lessons.Window.Std()
 	projects, err := s.d.Store.CauseProjects(ctx, c.Key, from, now)
 	if err != nil {

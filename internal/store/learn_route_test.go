@@ -45,10 +45,10 @@ func TestLR25StoreReads(t *testing.T) {
 	})
 	t.Run("LR-25_a_diagnosis_row_takes_any_cause_and_has_no_after", func(t *testing.T) {
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "d1", Project: "fix", Title: "d", Shape: model.ShapeAnalysis}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: "d1", Project: fixTask, Title: "d", Shape: model.ShapeAnalysis}); err != nil {
 				return err
 			}
-			if err := tx.CreateLearn(ctx, model.LearnTask{TaskID: "d1", Project: "fix", Cause: key, Count: 10,
+			if err := tx.CreateLearn(ctx, model.LearnTask{TaskID: "d1", Project: fixTask, Cause: key, Count: 10,
 				Threshold: 10, Window: time.Hour, Kind: model.LearnDiagnosis}); err != nil {
 				return err
 			}
@@ -57,12 +57,12 @@ func TestLR25StoreReads(t *testing.T) {
 			}
 			return nil
 		})
-		rows, err := s.LearnRows(ctx, "fix", clk.Now())
+		rows, err := s.LearnRows(ctx, fixTask, clk.Now())
 		if err != nil || len(rows) != 1 || rows[0].After != nil {
 			t.Errorf("LearnRows = %+v, %v; want one row without After", rows, err)
 		}
 		err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.CreateLearn(ctx, model.LearnTask{TaskID: "d1", Project: "fix", Kind: model.LearnDiagnosis})
+			return tx.CreateLearn(ctx, model.LearnTask{TaskID: "d1", Project: fixTask, Kind: model.LearnDiagnosis})
 		})
 		if err == nil {
 			t.Error("CreateLearn without a cause = nil, want an error")

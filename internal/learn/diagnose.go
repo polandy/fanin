@@ -43,8 +43,9 @@ var (
 )
 
 const (
-	keyOwner  = "owner:"
-	keyAnswer = "answer:"
+	noneReadable = "- none readable"
+	keyOwner     = "owner:"
+	keyAnswer    = "answer:"
 )
 
 // RouteSignal reports whether the recurring cost key is one the diagnosis route reads.
@@ -89,7 +90,7 @@ func DiagnoseText(v DiagnoseVars) (string, int) {
 		lines = append(lines, fmt.Sprintf("- task %s, %s: %s", e.TaskID, e.At.UTC().Format(timeLayout), ex))
 	}
 	if len(lines) == 0 {
-		lines = []string{"- none readable"}
+		lines = []string{noneReadable}
 	}
 	projects := make([]string, 0, len(v.Projects))
 	for _, p := range v.Projects {

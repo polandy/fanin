@@ -22,7 +22,8 @@ const learnTaskSelect = `SELECT l.task_id, l.project, l.cause, l.count, l.thresh
 // CreateLearn records the learn row of a task created in the same transaction (SCENARIOS LR-1).
 func (t *Tx) CreateLearn(ctx context.Context, l model.LearnTask) error {
 	_, rule := model.ReviewRuleOf(l.Cause)
-	if l.TaskID == "" || l.Project == "" || l.Cause == "" || l.Kind != model.LearnDiagnosis && !rule && !l.Cause.LearnCause() {
+	if l.TaskID == "" || l.Project == "" || l.Cause == "" ||
+		l.Kind != model.LearnDiagnosis && !rule && !l.Cause.LearnCause() {
 		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause, an owner workaround kind or a review rule",
 			ErrInvalid, l.TaskID, l.Project, l.Cause)
 	}
@@ -279,7 +280,8 @@ func (s *Store) CauseProjects(ctx context.Context, key string, from, to time.Tim
 }
 
 // CauseEvents reads the newest limit events behind the recurring cost key in (from, to], newest first.
-func (s *Store) CauseEvents(ctx context.Context, key string, from, to time.Time, limit int) ([]model.CauseEvent, error) {
+func (s *Store) CauseEvents(ctx context.Context, key string, from, to time.Time,
+	limit int) ([]model.CauseEvent, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT h.task_id, h.at, COALESCE(e.detail, ''),
 		COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.kind') END, '')
 		FROM cause_hits h LEFT JOIN events e ON e.seq = h.seq

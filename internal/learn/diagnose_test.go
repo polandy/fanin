@@ -12,6 +12,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const secretTask = "alpha-9"
+
 func diagnoseVars() DiagnoseVars {
 	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	return DiagnoseVars{Key: "answer:stuck:retry-gate", Count: 12, Threshold: RouteThreshold, Window: 14 * 24 * time.Hour,
@@ -45,10 +47,10 @@ func TestLR24DiagnoseGolden(t *testing.T) {
 func TestLR24DiagnoseEvidence(t *testing.T) {
 	t.Run("LR-24_a_secret_looking_excerpt_is_dropped_and_counted", func(t *testing.T) {
 		v := diagnoseVars()
-		v.Events = append(v.Events, model.CauseEvent{TaskID: "alpha-9", At: v.Events[0].At,
+		v.Events = append(v.Events, model.CauseEvent{TaskID: secretTask, At: v.Events[0].At,
 			Text: "token Zk9sQWJDMTIzNDU2Nzg5MGFiY2RlZkdISUpLTE1O"})
 		text, dropped := DiagnoseText(v)
-		if dropped != 1 || strings.Contains(text, "alpha-9") || !strings.Contains(text, "1 excerpt(s)") {
+		if dropped != 1 || strings.Contains(text, secretTask) || !strings.Contains(text, "1 excerpt(s)") {
 			t.Errorf("dropped = %d; text:\n%s", dropped, text)
 		}
 	})

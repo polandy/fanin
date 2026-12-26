@@ -15,17 +15,17 @@ func TestLR21Operator(t *testing.T) {
 		}
 	})
 	t.Run("LR-24_known_project_is_read", func(t *testing.T) {
-		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + "operator:\n  fix_project: alpha\n"}))
-		if cfg.Operator.FixProject != "alpha" {
+		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + "operator:\n  fix_project: " + projAlpha + "\n"}))
+		if cfg.Operator.FixProject != projAlpha {
 			t.Errorf("Operator.FixProject = %q, want alpha", cfg.Operator.FixProject)
 		}
 	})
 	t.Run("LR-24_unknown_project_is_an_error", func(t *testing.T) {
-		_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + "operator:\n  fix_project: gamma\n"})))
+		_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + "operator:\n  fix_project: " + rhGamma + "\n"})))
 		if !errors.Is(err, ErrInvalid) {
 			t.Fatalf("Load = %v, want ErrInvalid", err)
 		}
-		for _, w := range []string{fileFanin, "/operator/fix_project", "gamma", ruleProjectKnown} {
+		for _, w := range []string{fileFanin, "/operator/fix_project", rhGamma, ruleProjectKnown} {
 			if !strings.Contains(err.Error(), w) {
 				t.Errorf("error %q lacks %q", err, w)
 			}

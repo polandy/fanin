@@ -143,7 +143,7 @@ func TestLR25Route(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if task.Project != routeFix || task.Shape != model.ShapeAnalysis || task.OwnerModel != "opus" ||
+		if task.Project != routeFix || task.Shape != model.ShapeAnalysis || task.OwnerModel != modelOpus ||
 			task.Priority != model.PriorityHigh || task.Title != learn.DiagnoseTitle(routeKeyA) ||
 			len(task.Labels) != 1 || task.Labels[0] != model.LabelLearn || !task.OwnerTask {
 			t.Errorf("task = %+v", task)
@@ -162,7 +162,10 @@ func TestLR25Route(t *testing.T) {
 		if len(rows) != 1 || string(rows[0].Cause) != "owner:"+model.InterventionHoldLift {
 			t.Fatalf("diagnosis rows = %+v", rows)
 		}
-		task, _ := r.st.Task(t.Context(), rows[0].TaskID)
+		task, err := r.st.Task(t.Context(), rows[0].TaskID)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if !strings.Contains(task.Prompt, "fanin hold lift") {
 			t.Errorf("prompt lacks the owner command:\n%s", task.Prompt)
 		}
