@@ -14,7 +14,7 @@
 **GD-2**
 - Given: a run has reported and its task has an open PR; the worker ends its turn.
 - Then: the Stop hook refuses once, naming every unmet condition: uncommitted changes, unpushed commits (or no
-  upstream), a branch behind its base (after `git fetch`; see GD-9), an unreadable git answer. The stop after the refusal
+  upstream; on a worker host see RH-40), a branch behind its base (after `git fetch`; see GD-9), an unreadable git answer. The stop after the refusal
   (`stop_hook_active`) goes through. fanind's own review runs after the worker has ended, so it is not a Stop
   condition; a red review wakes the worker through the existing nudge.
 - Source: issue #175. Test: `internal/guard/guard_test.go`, `internal/report/hook_test.go`. Mark: CHANGES (new).
@@ -98,3 +98,46 @@
 - Then: the push is denied before the verify tier runs, the reason names the file (and line); a check that cannot run
   denies too (fail closed).
 - Source: owner task fanin-829. Test: `internal/guard/guard_test.go`. Mark: CHANGES (new).
+
+**GD-13**
+- Given: a Claude worker of a project whose review states the test-first order (a GitHub project) pushes its task
+  branch, and the first commit of `origin/<base>..<pushed head>` that changes source has no test-only commit before it.
+- Then: the push is denied before the verify tier runs. The reason names that commit, its files and the fix (the
+  failing tests in a commit of their own before it, the rewrite pushed with `--force-with-lease`), and says that `fanin_push`
+  refuses the same commits (RH-22). A push that only
+  adds commits to such a history is denied the same way. With a test-only commit first the push goes on to verify.
+- Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
+
+**GD-14**
+- Given: as GD-13, but the branch changes docs only or tests only, merges the base, has no commit of its own or
+  changes only `review_skip_paths`; or the project is not on GitHub; or the push sends another branch, tags only
+  (a named tag, or `--tags` without a refspec) or a deletion.
+- Then: the test-first order does not deny the push; the verify tier runs as before.
+- Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
+
+**GD-15**
+- Given: as GD-13, but the order cannot be computed: the branch, the pushed head, the commits or the changed files
+  cannot be read, a `review_skip_paths` pattern is invalid or the project's forge is not configured.
+- Then: the push is denied with the cause (fail closed), never let through.
+- Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
+
+**GD-16**
+- Given: as GD-13, but the first commit that changes source carries the line `Test-First: none (pure move)` in column 0
+  of its own message, and the proof of OC-74 holds for the diff of that commit against its parent.
+- Then: that commit alone is left out of the order, and the order is judged again on the rest. The push is denied, with
+  the reason the trailer does not count, for any other reason (`pure refactor`, `config only`), a trailer in another
+  commit, a proof that fails, a file that does not parse and a diff that lacks a source file of the commit, a diff line that is no change (a context line from `diff.interHunkContext`) and
+  a trailer text planted in the message of another commit; also for an
+  unproved source commit beside a proved one, and for `chore(deps)` and `ci` commits, which have no exemption. Messages,
+  a diff or a file that cannot be read deny the push with the cause (fail closed).
+- Source: owner task fanin-1610. Test: `internal/review/pushorder_exempt_test.go`,
+  `internal/review/pushorder_integration_test.go`, `internal/guard/guard_test.go`. Mark: CHANGES (new).
+
+**GD-17**
+- Given: a worker pushes (`git push` or `fanin_push`) a branch whose diff holds files the gate holds for the owner in
+  every project (QL-63); its task may have no `allowed_paths` and its project no `verify` steps.
+- Then: the push goes through, and the worker is told which files need the owner's go and to put them into a PR of their
+  own, after the names of files outside an advisory scope (SC-57), if any. Without such a file nothing is said. A diff that
+  cannot be read is said, never left out.
+- Source: owner task fanin-1745. Test: `internal/verify/hint_test.go`, `internal/guard/guard_test.go`,
+  `cmd/fanind/push_test.go`. Mark: CHANGES (new).

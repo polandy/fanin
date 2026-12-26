@@ -33,6 +33,10 @@ func (f *forges) AddedFiles(ctx context.Context, p config.Project, pr int) ([]st
 
 // BaseFiles lists the paths of origin/<base> in p's checkout.
 func (f *forges) BaseFiles(ctx context.Context, p config.Project) ([]string, error) {
+	p, err := f.control(p)
+	if err != nil {
+		return nil, err
+	}
 	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", p.Path, "ls-tree", "-r", "--name-only",
 		"origin/" + p.Base}, Timeout: runtime.GitTimeout})
 	if err != nil {
@@ -48,6 +52,10 @@ var _ reserve.Base = freshBase{}
 
 // BaseFiles fetches origin/<base> into p's checkout and lists its paths (SCENARIOS CH-48).
 func (b freshBase) BaseFiles(ctx context.Context, p config.Project) ([]string, error) {
+	p, err := b.f.control(p)
+	if err != nil {
+		return nil, err
+	}
 	argv := []string{gitProgram, "-C", p.Path, gitFetch, "--quiet", mirrorRemote, p.Base}
 	if _, err := b.f.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitNetTimeout}); err != nil {
 		return nil, fmt.Errorf("fetch origin/%s of %s at %s: %w", p.Base, p.Name, p.Path, err)

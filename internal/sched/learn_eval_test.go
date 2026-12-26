@@ -93,6 +93,7 @@ func (h *harness) lintRedsOf(prefix string, n int) {
 }
 
 func TestLearnEvaluation(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name              string
 		afterReds, tasks  int
@@ -273,6 +274,7 @@ func TestLearnEvaluation(t *testing.T) {
 }
 
 func TestLearnEntryEvaluation(t *testing.T) {
+	parallel(t)
 	memCfg := func() config.Config {
 		cfg := evalConfig()
 		cfg.Projects[0].Lessons.MemoryChars = 1500

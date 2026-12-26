@@ -76,35 +76,42 @@ func issueRef(res model.Result) string {
 	return "#" + strconv.Itoa(res.Issue)
 }
 
-// staleConflict reads the PR again and reports a conflict that is not confirmed: the forge no longer says
-// CONFLICTING (it recomputes lazily), or the branch already holds the base head. Without a gate forge or a
-// BaseContainers the forge's answer alone decides.
+// staleConflict reports whether the conflict of PR pr is not confirmed by rereadConflict; without a gate forge the
+// gate's answer stands.
 func (s *GateControl) staleConflict(ctx context.Context, p config.Project, run model.Run, pr int) (bool, error) {
 	if s.d.Gates == nil {
 		return false, nil
 	}
+	_, stale, err := s.rereadConflict(ctx, p, run, pr)
+	return stale, err
+}
+
+// rereadConflict reads the PR again; its conflict is stale when the forge no longer says CONFLICTING (it recomputes
+// lazily) or the branch already holds the base head. Without a BaseContainers the forge's answer alone decides.
+func (s *GateControl) rereadConflict(ctx context.Context, p config.Project, run model.Run, pr int) (fresh forge.PR,
+	stale bool, err error) {
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return false, err
+		return fresh, false, err
 	}
-	fresh, err := r.PR(ctx, target.Repo, target.Number)
-	if err != nil {
-		return false, fmt.Errorf("sched: read #%d again: %w", pr, err)
+	if fresh, err = r.PR(ctx, target.Repo, target.Number); err != nil {
+		return fresh, false, fmt.Errorf("sched: read #%d again: %w", pr, err)
 	}
 	if fresh.Mergeable != forge.MergeableConflicted {
-		return true, nil
+		return fresh, true, nil
 	}
 	bc, ok := s.d.Branches.(BaseContainers)
 	if !ok {
-		return false, nil
+		return fresh, false, nil
 	}
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
-		return false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+		return fresh, false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
 	}
 	tree, hasTree, err := s.host.treeFor(ctx, p, task, run.Hint)
 	if err != nil || !hasTree {
-		return false, err
+		return fresh, false, err
 	}
-	return bc.ContainsBase(ctx, p, tree.Path, fresh.HeadBranch)
+	stale, err = bc.ContainsBase(ctx, p, tree.Path, fresh.HeadBranch)
+	return fresh, stale, err
 }

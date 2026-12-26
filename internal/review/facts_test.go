@@ -2,6 +2,7 @@ package review_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -27,6 +28,11 @@ func TestReviewFactsOC63(t *testing.T) {
 			rr.Expect(parentsArgv, ownCommit)
 			rr.Expect(addArgv, testutil.Reply{})
 			rr.Expect(logArgv, tc.log)
+			if !tc.pass {
+				rr.Expect(packagesArgv(strings.Repeat("1", 16), "internal/x/"), pkgX)
+				rr.Expect(showArgv(strings.Repeat("1", 16), srcFile), testutil.Reply{})
+				rr.Expect(trailerArgv, testutil.Reply{})
+			}
 			rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
 			rr.Expect(removeArgv, testutil.Reply{})
 			f := newForge(nil, []forge.Comment{comment(9, readyBody)})

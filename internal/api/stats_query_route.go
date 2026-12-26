@@ -125,7 +125,8 @@ func statsSummary(ctx context.Context, q statsQuery) (any, error) {
 func (q statsQuery) summaryOf(d model.Data) wire.StatsSummary {
 	prev := q.window.Previous()
 	out := wire.StatsSummary{Range: string(q.rng), From: q.window.From, To: q.window.To, Project: q.project,
-		Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d), Metrics: []wire.StatsMetric{}}
+		Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d), CoveredFrom: q.coveredFrom(d),
+		Metrics: []wire.StatsMetric{}}
 	for _, m := range model.Measures {
 		cur, before := model.Compute(m, d, q.window.Whole()), model.Compute(m, d, prev.Whole())
 		a := q.targets.Assess(m, cur, before)
@@ -153,8 +154,9 @@ func statsSeries(ctx context.Context, q statsQuery) (any, error) {
 		return nil, err
 	}
 	out := wire.StatsSeries{Metric: string(m), Unit: string(m.Unit()), Range: string(q.rng), Project: q.project,
-		Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d), Bucket: string(q.span.Bucket),
-		From: q.window.From, To: q.window.To, Points: []wire.StatsPoint{}}
+		Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d), CoveredFrom: q.coveredFrom(d),
+		Bucket: string(q.span.Bucket),
+		From:   q.window.From, To: q.window.To, Points: []wire.StatsPoint{}}
 	for _, p := range model.Series(m, d, q.span) {
 		out.Points = append(out.Points, wire.StatsPoint{Start: p.Start, Value: p.Value.Value, Samples: p.Samples,
 			USDEq: p.USD})
@@ -187,8 +189,8 @@ func statsBreakdown(ctx context.Context, q statsQuery) (any, error) {
 // breakdownOf splits measure m by dimension by over the window from d.
 func (q statsQuery) breakdownOf(m model.Measure, by model.Dimension, d model.Data) wire.StatsBreakdown {
 	out := wire.StatsBreakdown{Metric: string(m), Unit: string(m.Unit()), By: string(by), Range: string(q.rng),
-		Project: q.project, Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d), From: q.window.From,
-		To: q.window.To, Groups: []wire.StatsGroup{}}
+		Project: q.project, Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d),
+		CoveredFrom: q.coveredFrom(d), From: q.window.From, To: q.window.To, Groups: []wire.StatsGroup{}}
 	for _, g := range model.Breakdown(m, by, d, q.window.Whole()) {
 		out.Groups = append(out.Groups, wire.StatsGroup{Key: g.Key, Value: g.Value.Value, Samples: g.Samples,
 			Coverage: g.Coverage, USDEq: g.USD})

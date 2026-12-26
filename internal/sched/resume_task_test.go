@@ -36,6 +36,7 @@ func (h *harness) pauseOnBudget(run model.Run) {
 }
 
 func TestResumeTask(t *testing.T) {
+	parallel(t)
 	t.Run("OA-11_a_resumed_paused_task_continues_with_the_handover_of_its_last_run", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1

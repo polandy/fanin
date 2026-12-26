@@ -80,7 +80,7 @@ type Decision struct {
 
 // Validate checks the question, 2..MaxOptions distinct options, the chosen index and the reason.
 func (d Decision) Validate() error {
-	q := OwnerQuestion{Kind: QuestionTool, Question: d.Question, Options: d.Options, Recommended: d.Chosen}
+	q := OwnerQuestion{Kind: QuestionTool, Cause: StopOther, Question: d.Question, Options: d.Options, Recommended: d.Chosen}
 	if err := q.Validate(); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidDecision, err)
 	}

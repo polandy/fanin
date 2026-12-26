@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/polandy/fanin/internal/model"
@@ -62,6 +61,8 @@ var (
 	ErrNotMovable = errors.New("owner: task is not in the queue")
 	// ErrCrossProject is a queue move onto a task of another project (OA-55).
 	ErrCrossProject = errors.New("owner: tasks of two projects")
+	// ErrMixedLane is a queue move between a fix-lane task and a task outside the lane (OA-55).
+	ErrMixedLane = errors.New("owner: move across the fix lane")
 	// ErrInvalidPlacement is a queue move with an unknown placement or the wrong reference (OA-55).
 	ErrInvalidPlacement = errors.New("owner: invalid placement")
 	// ErrInvalidBatch is a queue batch with no ops, too many, or an op that neither sets a priority nor moves (OA-61).
@@ -169,33 +170,6 @@ func New(st *store.Store, d Deliverer, log *slog.Logger) *Service {
 
 // SetDeliverer sets the channel that hands answers to workers; call it before serving.
 func (s *Service) SetDeliverer(d Deliverer) { s.deliver = d }
-
-// Dialog is a dialog read from a worker's pane: its text and the options it numbers.
-type Dialog struct {
-	TaskID  model.TaskID
-	RunID   model.RunID
-	Text    string
-	Options []string
-}
-
-// AskDialog asks a worker's dialog once per run and supersedes the run's other open dialogs (see SCENARIOS AW-9).
-func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
-	text := strings.TrimSpace(d.Text)
-	if text == "" {
-		text = unreadableDialog
-	}
-	opts := make([]model.Option, 0, len(d.Options))
-	for _, o := range d.Options {
-		opts = append(opts, model.Option{Label: o, FreeText: slices.Contains(model.FreeTextLabels, o)})
-	}
-	q := model.OwnerQuestion{TaskID: d.TaskID, RunID: d.RunID, Kind: model.QuestionDialog, Question: text,
-		Options: opts}
-	id, err := s.askOnce(ctx, q, SupersededAnswer)
-	if err != nil {
-		return "", fmt.Errorf("owner: ask the dialog of task %q: %w", d.TaskID, err)
-	}
-	return id, nil
-}
 
 // askOnce returns the run's open question of q's kind that equals q, or closes the others with superseded and
 // asks q, with a note.
@@ -323,7 +297,7 @@ func (s *Service) AnswerNote(ctx context.Context, task model.TaskID, raw, text s
 	if err := s.checkRef(ctx, task, ref); err != nil {
 		return Delivery{}, err
 	}
-	q, err := s.answeredQuestion(ctx, task, ref)
+	q, err := s.answeredQuestion(ctx, task, text, ref)
 	if err != nil {
 		return Delivery{}, err
 	}
@@ -369,7 +343,7 @@ func (s *Service) answerKind(ctx context.Context, q model.OwnerQuestion, d Deliv
 	case q.Kind == model.QuestionStuck:
 		note, err = s.answerStuck(ctx, q, d, false, hand)
 	case q.Kind == model.QuestionParked:
-		note, err = s.answerParked(ctx, q, d)
+		note, err = s.answerParked(ctx, q, d, model.AnsweredByOwner, StuckAnswerReason+q.ID)
 	case q.Kind == model.QuestionMilestone && s.milestones == nil:
 		err = fmt.Errorf("%w: milestone question %q of task %q; fanind runs without milestones, nothing was recorded",
 			ErrDelivery, q.ID, q.TaskID)

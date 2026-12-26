@@ -95,6 +95,7 @@ func TestHandover(t *testing.T) {
 			"on from this state on the same branch and do not start over.\n\n" +
 			"### State\n\ntests green\n\n" +
 			"### Open\n\n- PR #7 is open; carry it on instead of opening a new one.\n\n" +
+			"### Answers of the owner\n\n" + NoAnswers + "\n\n" +
 			"### Branch\n\n`feat/parser`\n\n" +
 			"### Commits\n\n- abc1234 parse the header\n\n```text\n parse.go | 3 ++-\n 1 file changed\n```\n\n" +
 			"### Pull request\n\n- PR #7: OPEN, head abc1234\n- ci: failure\n\n" +
@@ -116,6 +117,17 @@ func TestHandover(t *testing.T) {
 			if !strings.Contains(out, want) {
 				t.Errorf("handover lacks %q:\n%s", want, out)
 			}
+		}
+	})
+
+	t.Run("AW-72_the_answers_section_follows_open_and_says_an_answered_question_is_settled", func(t *testing.T) {
+		with := Handover{FromRun: 1, Answers: []string{"q → a"}}.Markdown()
+		if !strings.Contains(with, "### Answers of the owner\n\n"+AnswersSettled+"\n\n- q → a\n\n### Branch") ||
+			strings.Index(with, "### Open") > strings.Index(with, "### Answers of the owner") {
+			t.Errorf("handover = %q, want the answers after Open", with)
+		}
+		if without := (Handover{FromRun: 1}).Markdown(); !strings.Contains(without, "### Answers of the owner\n\n"+NoAnswers+"\n\n### Branch") {
+			t.Errorf("handover = %q, want the no-answers text", without)
 		}
 	})
 

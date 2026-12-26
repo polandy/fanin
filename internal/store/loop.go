@@ -29,8 +29,10 @@ type LoopState struct {
 	GoStands bool
 	// Merging marks a merge in flight: the phase merging.
 	Merging bool
-	// ReadyHead is the PR head the ready verdict under merge.policy go is for.
+	// ReadyHead is the green PR head the merge rule or a go allowed to merge.
 	ReadyHead string
+	// AskedHead is the green PR head the owner is asked about; a go makes it the ReadyHead.
+	AskedHead string
 	// GoHead is the PR head the owner's go was given for; only that head merges on it.
 	GoHead string
 	// GatedHead is the PR head of the last gate turn started for the task.
@@ -79,16 +81,16 @@ func (t *Tx) SetLoopState(ctx context.Context, l LoopState) error {
 		return fmt.Errorf("store: write the loop state of task %s: %w", l.TaskID, err)
 	}
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, gate_state, gate_phase, review_head,
-		go_stands, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at, has_loop)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		go_stands, ready_head, asked_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at, has_loop)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 		ON CONFLICT (task_id) DO UPDATE SET has_loop = 1, gate_state = excluded.gate_state, gate_phase = excluded.gate_phase,
 		review_head = excluded.review_head, go_stands = excluded.go_stands,
-		ready_head = excluded.ready_head, go_head = excluded.go_head,
+		ready_head = excluded.ready_head, asked_head = excluded.asked_head, go_head = excluded.go_head,
 		gated_head = excluded.gated_head,
 		review_fail_head = excluded.review_fail_head, review_fails = excluded.review_fails,
 		repairs = excluded.repairs, updated_at = excluded.updated_at`,
 		l.TaskID, string(l.Gate), l.Phase, l.ReviewHead, boolDB(l.GoStands),
-		l.ReadyHead, l.GoHead, l.GatedHead, l.ReviewFailHead, l.ReviewFails, repairs, toDB(t.now))
+		l.ReadyHead, l.AskedHead, l.GoHead, l.GatedHead, l.ReviewFailHead, l.ReviewFails, repairs, toDB(t.now))
 	if err != nil {
 		return fmt.Errorf("store: write the loop state of task %s: %w", l.TaskID, err)
 	}
@@ -125,7 +127,7 @@ func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
 }
 
 // loopSelect reads the stored loop states with their task's phase, the rows scanLoop reads.
-const loopSelect = `SELECT l.task_id, l.gate_state, l.gate_phase, l.review_head, l.go_stands, l.ready_head,
+const loopSelect = `SELECT l.task_id, l.gate_state, l.gate_phase, l.review_head, l.go_stands, l.ready_head, l.asked_head,
 	l.go_head, l.gated_head, l.review_fail_head, l.review_fails, l.repairs, l.updated_at, COALESCE(t.phase, '')
 	FROM task_loop l LEFT JOIN tasks t ON t.id = l.task_id WHERE l.has_loop = 1`
 
@@ -149,7 +151,7 @@ func scanLoop(r scanner) (LoopState, error) {
 		gate, repairs, phase string
 		goes, updated        int64
 	)
-	if err := r.Scan(&l.TaskID, &gate, &l.Phase, &l.ReviewHead, &goes, &l.ReadyHead, &l.GoHead,
+	if err := r.Scan(&l.TaskID, &gate, &l.Phase, &l.ReviewHead, &goes, &l.ReadyHead, &l.AskedHead, &l.GoHead,
 		&l.GatedHead, &l.ReviewFailHead, &l.ReviewFails, &repairs, &updated, &phase); err != nil {
 		return l, err
 	}

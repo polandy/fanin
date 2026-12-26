@@ -40,6 +40,7 @@ func inLane(id model.TaskID, lane string) model.Task {
 
 // see SCENARIOS CH-64
 func TestSerialLanesAdmit(t *testing.T) {
+	parallel(t)
 	t.Run("CH-64_a_backend_task_starts_beside_a_ui_holder", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.start()
@@ -145,6 +146,7 @@ func (h *harness) assertLaneHeld() {
 
 // see SCENARIOS CH-77
 func TestSerialLanesParkOwnerWait(t *testing.T) {
+	parallel(t)
 	t.Run("CH-77_the_next_task_of_the_lane_starts_while_the_holder_waits_on_the_owner", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.ownerIn("a1", "ui")
@@ -176,14 +178,13 @@ func TestSerialLanesParkOwnerWait(t *testing.T) {
 		})
 	}
 
-	t.Run("CH-77_at_max_parked_prs_the_holder_keeps_the_slot", func(t *testing.T) {
+	t.Run("CH-77_CH-113_at_max_parked_prs_waiting_holders_no_task_starts", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.ownerIn("a1", "ui")
 		h.ownerIn("b1", "backend")
-		h.ownerIn("b2", "backend")
 		h.start()
 		h.addTask(inLane("a2", "ui"))
-		if got, want := h.queueWait("a2"), "lane ui busy"; got != want {
+		if got, want := h.queueWait("a2"), "parked PRs at the ceiling"; got != want {
 			t.Errorf("a2 queue wait = %q, want %q", got, want)
 		}
 		h.assertQueued("a2")
@@ -200,21 +201,19 @@ func TestSerialLanesParkOwnerWait(t *testing.T) {
 		h.assertQueued("a2")
 	})
 
-	t.Run("CH-77_a_holder_whose_gate_is_green_keeps_the_slot", func(t *testing.T) {
+	t.Run("CH-110_a_needs_owner_holder_whose_gate_is_green_frees_the_slot", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.ownerIn("a1", "ui")
 		h.gateVerdict("a1", model.VerdictGreen)
 		h.start()
 		h.addTask(inLane("a2", "ui"))
-		if got, want := h.queueWait("a2"), "lane ui busy"; got != want {
-			t.Errorf("a2 queue wait = %q, want %q", got, want)
-		}
-		h.assertQueued("a2")
+		h.mustStart("a2")
 	})
 }
 
 // see SCENARIOS CH-77
 func TestSerialLanesParkPaused(t *testing.T) {
+	parallel(t)
 	t.Run("CH-77_the_next_task_of_the_lane_starts_while_the_holder_is_paused_on_the_owner", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.parkedIn("a1", model.TaskPaused, "ui")
@@ -227,20 +226,23 @@ func TestSerialLanesParkPaused(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-77_above_max_parked_prs_a_paused_holder_keeps_its_lane", func(t *testing.T) {
+	t.Run("CH-77_CH-113_at_max_parked_prs_paused_holders_start_no_task", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.parkedIn("a1", model.TaskPaused, "ui")
-		h.parkedIn("b1", model.TaskPaused, "ui")
 		h.ownerIn("b2", "ui")
 		h.start()
-		h.assertLaneHeld()
+		h.addTask(inLane("a3", "backend"))
+		if got, want := h.queueWait("a3"), "parked PRs at the ceiling"; got != want {
+			t.Errorf("a3 queue wait = %q, want %q", got, want)
+		}
+		h.assertQueued("a3")
 	})
 
 	t.Run("CH-77_a_retryable_pause_keeps_the_lane", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.parkedIn("a1", model.TaskGating, "ui")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetTaskStateRetryable(ctx, "a1", model.TaskPaused, "forge unreachable", true)
+			return tx.SetTaskStateCause(ctx, "a1", model.TaskPaused, model.StopTransient, "forge unreachable")
 		})
 		h.start()
 		h.assertLaneHeld()
@@ -293,6 +295,57 @@ func TestSerialLanesParkPaused(t *testing.T) {
 	})
 }
 
+// givenUpIn seeds id as a holder of lane with a green gate whose merge fanind gave up.
+func (h *harness) givenUpIn(id model.TaskID, lane string) {
+	h.t.Helper()
+	h.gatingIn(id, lane)
+	h.gateVerdict(id, model.VerdictGreen)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateAttrs(ctx, id, model.TaskNeedsOwner, "merge given up",
+			model.Attrs{model.AttrMergeGivenUp: model.AttrTrue})
+	})
+}
+
+// see SCENARIOS CH-77
+func TestSerialLanesGivenUpMerge(t *testing.T) {
+	parallel(t)
+	t.Run("CH-77_a_given_up_merge_frees_the_lane_and_the_answered_holder_is_next_in_it", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.givenUpIn("a1", "ui")
+		h.start()
+		h.addTask(inLane("a2", "ui"))
+		h.mustStart("a2")
+		h.addTask(highTask(inLane("a3", "ui")))
+		h.resume("a1")
+		if got, want := h.queueWait("a1"), "lane ui busy"; got != want {
+			t.Errorf("a1 queue wait = %q, want %q", got, want)
+		}
+		h.merge("a2")
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		h.assertQueued("a3")
+	})
+
+	t.Run("CH-110_a_needs_owner_holder_on_a_green_head_frees_the_lane", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.gatingIn("a1", "ui")
+		h.gateVerdict("a1", model.VerdictGreen)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "a1", model.TaskNeedsOwner, "waits for the go")
+		})
+		h.start()
+		h.addTask(inLane("a2", "ui"))
+		h.mustStart("a2")
+	})
+
+	t.Run("CH-110_a_gating_holder_green_that_merges_on_its_own_keeps_the_lane", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.gatingIn("a1", "ui")
+		h.gateVerdict("a1", model.VerdictGreen)
+		h.start()
+		h.assertLaneHeld()
+	})
+}
+
 // gatingIn seeds id as a gating holder with an open PR in lane.
 func (h *harness) gatingIn(id model.TaskID, lane string) {
 	h.t.Helper()
@@ -301,6 +354,7 @@ func (h *harness) gatingIn(id model.TaskID, lane string) {
 
 // see SCENARIOS CH-69
 func TestSerialLanesCountPerLane(t *testing.T) {
+	parallel(t)
 	t.Run("CH-69_a_ui_task_starts_while_max_parallel_backend_tasks_gate", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.gatingIn("b1", "backend")

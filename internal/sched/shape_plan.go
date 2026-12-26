@@ -86,7 +86,7 @@ func (s *Scheduler) waitPlan(ctx context.Context, task model.Task, latest store.
 		if err := tx.SetTaskStateAt(ctx, task.ID, task.Revision, model.TaskRunning, detail); err != nil {
 			return err
 		}
-		return tx.SetTaskState(ctx, task.ID, model.TaskNeedsOwner, detail)
+		return tx.SetTaskStateCause(ctx, task.ID, model.TaskNeedsOwner, model.StopApproval, detail)
 	})
 	if err != nil {
 		return fmt.Errorf("sched: put plan task %s back to its question: %w", task.ID, err)
@@ -186,7 +186,7 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 		s.endPlan(ctx, p, task, PlanFailedDetail+perr.Error())
 		return
 	}
-	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Kind: model.QuestionPlan, AllowText: true,
+	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Kind: model.QuestionPlan, Cause: model.StopApproval, AllowText: true,
 		Question: plan.Question(p.Name, string(id), rev, res.Plan) + doneAfterNote(done),
 		Options: []model.Option{
 			{Label: PlanApprove, Description: fmt.Sprintf("queue the %d tasks of this revision", len(res.Plan.Tasks))},

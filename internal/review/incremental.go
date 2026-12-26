@@ -89,8 +89,8 @@ func pathChar(c byte) bool {
 // incrementalNote tells the run to review the diff since the earlier review against its findings.
 func incrementalNote(e *earlier, head string) string {
 	return fmt.Sprintf("\nIncremental review: fanin reviewed head %s as not ready, and this push changes only files "+
-		"that review named. Review only `git diff %s..%s`: check that each earlier finding below is fixed and that "+
-		"the change adds no new one. The verdict covers the PR at this head.\nEarlier review of %s:\n%s\n",
+		"that review named. Review only `git diff %s..%s`: check that each earlier blocking finding below is fixed and "+
+		"that the change adds no new one. An unfixed minor finding does not block. The verdict covers the PR at this head.\nEarlier review of %s:\n%s\n",
 		e.head, e.head, head, e.head, cut(e.body, EarlierLimit))
 }
 

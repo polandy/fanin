@@ -24,7 +24,7 @@ func (e *env) adoptWait(t *testing.T, head string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.AskStuck(context.Background(), taskID); err != nil {
+	if _, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther); err != nil {
 		t.Fatal(err)
 	}
 }

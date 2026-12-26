@@ -2,10 +2,14 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -84,4 +88,52 @@ func (s *Timers) stallUnlessOwner(ctx context.Context, p config.Project, run mod
 			now.Sub(act).Round(time.Second))
 	}
 	return s.stall(ctx, p, run.ID, detail, model.StallNoHeartbeat, "")
+}
+
+// TimerRetryMax bounds the wait before a failed timer is tried again, which starts at RetryAfter and doubles.
+const TimerRetryMax = 30 * time.Minute
+
+// TimerFailedLog is logged for each failure of a task's timer (SCENARIOS WD-41).
+const TimerFailedLog = "sched: timer failed, tried again later"
+
+// putOff arms task timer t, whose handler failed with cause, again under its id after a doubling wait and records its
+// first failure (SCENARIOS WD-41). It returns the error that holds the project instead: a store fault, a drain, a
+// timer without a task or a failure it cannot record.
+func (s *Timers) putOff(ctx context.Context, t store.Timer, cause error) error {
+	if t.TaskID == "" || errors.Is(cause, drain.ErrDraining) || store.IsFault(cause) {
+		return cause
+	}
+	failed, err := s.d.Store.TaskEventsOfType(ctx, t.TaskID, model.EventTimerFailed)
+	if err != nil {
+		return errors.Join(cause, err)
+	}
+	known := slices.ContainsFunc(failed, func(ev model.Event) bool { return ev.Attrs[model.AttrTimerID] == t.ID })
+	wait := RetryAfter
+	if known {
+		wait = min(max(2*t.DueAt.Sub(t.CreatedAt), RetryAfter), TimerRetryMax)
+	}
+	armed, err := s.d.Store.ArmedTimers(ctx)
+	if err != nil {
+		return errors.Join(cause, err)
+	}
+	// A handler that failed late may have armed its next look already.
+	armed = slices.DeleteFunc(armed, func(a store.Timer) bool { return a.TaskID != t.TaskID || a.Kind != t.Kind })
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := disarm(ctx, tx, armed); err != nil {
+			return err
+		}
+		if _, err := tx.ArmTimer(ctx, store.Timer{ID: t.ID, Project: t.Project, TaskID: t.TaskID, Kind: t.Kind,
+			DueAt: s.d.Clock.Now().Add(wait)}); err != nil || known {
+			return err
+		}
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTimerFailed, Project: t.Project, TaskID: t.TaskID,
+			Detail: fmt.Sprintf("%s timer failed: %s", t.Kind, strings.ReplaceAll(cause.Error(), "\n", "; ")),
+			Attrs:  model.Attrs{model.AttrTimer: t.Kind, model.AttrTimerID: t.ID}})
+		return err
+	})
+	if err != nil {
+		return errors.Join(cause, err)
+	}
+	s.logFor(t.Project, t.TaskID, "").ErrorContext(ctx, TimerFailedLog, "timer", t.Kind, "err", cause, "retry_in", wait)
+	return nil
 }

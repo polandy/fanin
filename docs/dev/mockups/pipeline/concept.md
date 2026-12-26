@@ -1,5 +1,7 @@
 # Pipeline view: design concept
 
+Placed by the [target of the whole web UI](../ui-target/concept.md) (approved 2026-12-22): the pipeline graph, the lane band, the inspector, the review pass and the insight strip are not part of it; the board of `#work` and the Inbox take their place. This concept describes the UI as built until those slices ship. Where this text names another place, tab, menu or word, the target wins.
+
 Status: mockup; steps 5, 6, 7 and 9 of the implementation list are built (pipeline, detail drawer, phone layout, review mode), the rest is not. Revision 3 of `index.html` is the approved design (owner choice). Mockup: [`index.html`](index.html) (one self-contained file, no external requests).
 Builds on [concept](../../concept.md), the [UI spec](../../spec/ui.md), the approved [v3 mockup](../fanin-ui-v3.html)
 and the [UI review of 2026-11-28](../../reviews/ui-review-2026-11-28.md). Data: [api](../../spec/api.md),

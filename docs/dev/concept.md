@@ -105,6 +105,7 @@ fanin does not run merges itself. It combines existing building blocks and stays
   carries that head's review; CI still gates it ([ADR-0002](adr/0002-carry-review-over-base-merge.md)).
 - The review run: [`spec/review.md`](spec/review.md). The gate verdicts and the wait policy:
   [`spec/gate.md`](spec/gate.md).
+- A planned second check of guarded PRs, not built: [`spec/guard-check.md`](spec/guard-check.md).
 
 ### D6. The data model follows the Symphony SPEC
 
@@ -151,6 +152,7 @@ builds them.
   name and never stored in config.
 - **Task shapes.** Besides "implement and merge a PR" a task can end in a report (analysis, alert analysis) or
   in a decision request for the owner, or in queued tasks: a plan the owner approves ([`spec/plan.md`](spec/plan.md)).
+- **Waits between projects.** A task may wait for a task of another project ([`spec/cross-project.md`](spec/cross-project.md)).
 - **Intake.** CLI, forge webhooks and labels, cron, alert webhooks and chat commands all produce the same task
   request.
 - **Context and token budget.** One fresh worker per task; runs are bounded and handed over instead of nudged
@@ -196,7 +198,9 @@ One PR per step unless it says otherwise; [ADR-0003](adr/0003-worker-runtime-hc.
 9. `feat(cli)`: `fanin attach <task|run>`; then `fanin tui` with the same views.
 10. Spike, then `feat(runtime)`: opencode under hc; the sandbox wrapper wraps any terminal runtime.
 11. `feat(sched)`: workers on remote hosts over ssh: spec [`spec/remote-hosts.md`](spec/remote-hosts.md),
-    decision [ADR-0027](adr/0027-remote-hosts-over-ssh.md), scenarios RH. Spec done; code next.
+    decision [ADR-0027](adr/0027-remote-hosts-over-ssh.md), scenarios RH. Built, remote reaping included. After it: a
+    start waits while its host is full, then a project may name several hosts (concept
+    [`concepts/load-placement.md`](concepts/load-placement.md), approved, not built).
 12. Fewer screen reads, one PR each: no trust dialog before start; permission prompts through a hook as a
     structured question; the background footer.
 13. `chore(runtime)`: hc becomes the default; after a set number of clean tasks per project, `internal/runtime/herdr`

@@ -96,8 +96,9 @@ func line(l model.Lesson) string {
 }
 
 // Record hits each lesson of hits in tx, moves what Sweep archives to the archive and opens the check tasks that
-// are due, at most q.AutoTaskLimit open at once (SCENARIOS QL-25, QL-26, QL-29).
-func Record(ctx context.Context, tx *store.Tx, project string, q config.Quality, hits []model.LessonHit) error {
+// are due, at most q.AutoTaskLimit open at once, judged after window (SCENARIOS QL-25, QL-26, QL-29, QL-42).
+func Record(ctx context.Context, tx *store.Tx, project string, q config.Quality, window time.Duration,
+	hits []model.LessonHit) error {
 	if len(hits) == 0 {
 		return nil
 	}
@@ -119,28 +120,16 @@ func Record(ctx context.Context, tx *store.Tx, project string, q config.Quality,
 	if err := tx.ArchiveLessons(ctx, project, rules); err != nil {
 		return err
 	}
-	return propose(ctx, tx, project, q, hot)
+	return propose(ctx, tx, project, q, window, hot)
 }
 
-// propose opens a check task for each enforceable lesson in hot with q.PromoteAfter hits and none yet, while fewer
-// than q.AutoTaskLimit such tasks are open.
-func propose(ctx context.Context, tx *store.Tx, project string, q config.Quality, hot []model.Lesson) error {
-	cold, err := tx.Lessons(ctx, project, true)
+// propose opens a check task and its learn row for each enforceable lesson in hot with q.PromoteAfter hits and none
+// yet, while fewer than q.AutoTaskLimit check tasks are open.
+func propose(ctx context.Context, tx *store.Tx, project string, q config.Quality, window time.Duration,
+	hot []model.Lesson) error {
+	open, err := tx.OpenCheckTasks(ctx, project)
 	if err != nil {
 		return err
-	}
-	open := 0
-	for _, l := range slices.Concat(hot, cold) {
-		if l.Proposal == "" {
-			continue
-		}
-		task, err := tx.Task(ctx, l.Proposal)
-		if err != nil {
-			return fmt.Errorf("lesson: read check task %s of rule %q: %w", l.Proposal, l.Rule, err)
-		}
-		if !task.State.Terminal() {
-			open++
-		}
 	}
 	for _, l := range hot {
 		if open >= q.AutoTaskLimit {
@@ -159,7 +148,12 @@ func propose(ctx context.Context, tx *store.Tx, project string, q config.Quality
 			"reviewer, with a test that the check fails on a breach.", title, l.Text, l.Rule, l.Hits,
 			l.First.Format(time.DateOnly), l.Layer, l.Layer)
 		if err := tx.CreateTask(ctx, model.Task{ID: id, Project: project, Shape: model.ShapePR, Title: title,
-			Prompt: text, OwnerTask: true}); err != nil {
+			Prompt: text, OwnerTask: true, Priority: model.PriorityHigh}); err != nil {
+			return err
+		}
+		if err := tx.CreateLearn(ctx, model.LearnTask{TaskID: id, Project: project,
+			Cause: model.ReviewRuleCause(l.Rule), Count: l.Hits, Threshold: q.PromoteAfter, Window: window,
+			Kind: model.LearnCheck}); err != nil {
 			return err
 		}
 		if err := tx.SetLessonProposal(ctx, project, l.Rule, id); err != nil {

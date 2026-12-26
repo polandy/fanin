@@ -31,7 +31,7 @@ func TestWorkerCannotApproveItself(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Run("SP-13_claude_settings_deny_each_approval_command", func(t *testing.T) {
+	t.Run("SP-13_AU-24_claude_settings_deny_each_approval_command", func(t *testing.T) {
 		var got struct {
 			Permissions struct {
 				Deny []string `json:"deny"`
@@ -40,7 +40,7 @@ func TestWorkerCannotApproveItself(t *testing.T) {
 		readJSONFile(t, paths.Settings, &got)
 		for _, want := range []string{
 			"Bash(fanin answer *)", "Bash(fanin task *)", "Bash(gh pr merge *)", "Bash(gh api *statuses*)",
-			"mcp__fanin-owner__fanin_answer",
+			"mcp__fanin-owner__fanin_answer", "Bash(fanin autonomy *)", "Bash(fanin away *)",
 		} {
 			if !slices.Contains(got.Permissions.Deny, want) {
 				t.Errorf("SP-13: settings deny = %q, want it to hold %q", got.Permissions.Deny, want)
@@ -69,14 +69,15 @@ func TestWorkerCannotApproveItself(t *testing.T) {
 		}
 	})
 
-	t.Run("SP-13_opencode_config_denies_each_approval_command", func(t *testing.T) {
+	t.Run("SP-13_AU-24_opencode_config_denies_each_approval_command", func(t *testing.T) {
 		var got struct {
 			Permission struct {
 				Bash map[string]string `json:"bash"`
 			} `json:"permission"`
 		}
 		readJSONFile(t, paths.OpencodeConfig, &got)
-		for _, want := range []string{"fanin answer*", "fanin task*", "gh pr merge*", "gh api *statuses*"} {
+		for _, want := range []string{"fanin answer*", "fanin task*", "gh pr merge*", "gh api *statuses*", "fanin autonomy*",
+			"fanin away*"} {
 			if got.Permission.Bash[want] != "deny" {
 				t.Errorf("SP-13: opencode bash permission %q = %q, want deny", want, got.Permission.Bash[want])
 			}

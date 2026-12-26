@@ -68,9 +68,9 @@ func orNone(items []string) string {
 	return strings.Join(items, ", ")
 }
 
-// retroLessons is the quality block of m's project and one retro hit per rule that review findings named on two or
-// more of m's tasks; a nil block when the project has none (SCENARIOS QL-30).
-func (s *Service) retroLessons(ctx context.Context, m model.Milestone) (*config.Quality, []model.LessonHit, error) {
+// retroLessons is m's project and one retro hit per rule that review findings named on two or more of m's tasks; a
+// nil project when it has no quality block (SCENARIOS QL-30).
+func (s *Service) retroLessons(ctx context.Context, m model.Milestone) (*config.Project, []model.LessonHit, error) {
 	p, ok := s.cfg.Current().Project(m.Project)
 	if !ok || p.Quality == nil {
 		return nil, nil, nil
@@ -107,7 +107,7 @@ func (s *Service) retroLessons(ctx context.Context, m model.Milestone) (*config.
 			hits = append(hits, model.LessonHit{Rule: r, Layer: layers[r], Source: model.LessonSourceRetro + string(m.ID)})
 		}
 	}
-	return p.Quality, hits, nil
+	return &p, hits, nil
 }
 
 // retroRecurs is how many tasks of a milestone must name a rule for the retro to hit it.

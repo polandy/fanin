@@ -10,6 +10,7 @@ import (
 )
 
 func TestAutoResume(t *testing.T) {
+	parallel(t)
 	unreachable := fmt.Errorf("%w: herdr did not answer", runtime.ErrUnreachable)
 	refused := fmt.Errorf("%w: the pane took no input", runtime.ErrPromptRefused)
 	cases := []struct {

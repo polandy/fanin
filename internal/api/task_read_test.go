@@ -65,14 +65,14 @@ func fillTaskRead(t *testing.T, e *env, tail string) {
 				return err
 			}
 		}
-		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "t1", RunID: "r1",
+		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "t1", RunID: "r1",
 			Question: "alpha: which?", Options: []model.Option{{Label: "a"}, {Label: "b"}}}); err != nil {
 			return err
 		}
 		if err := tx.AnswerQuestion(ctx, "q1", "a", model.AnsweredByOwner); err != nil {
 			return err
 		}
-		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q2", TaskID: "t1", RunID: "r2",
+		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q2", TaskID: "t1", RunID: "r2",
 			Question: "alpha: again?", Options: []model.Option{{Label: "again"}, {Label: "stop"}}}); err != nil {
 			return err
 		}

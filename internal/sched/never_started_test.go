@@ -12,6 +12,7 @@ import (
 
 // see SCENARIOS GH-59
 func TestNeverStartedIsPRScoped(t *testing.T) {
+	parallel(t)
 	completed := forge.RunState{LastActivity: epoch}
 	t.Run("GH-59_a_head_behind_the_base_is_asked_to_catch_up_without_a_hold", func(t *testing.T) {
 		r := prRig(t, brokenGateConfig(), unpostedPR())

@@ -15,27 +15,34 @@ func buildRedPR(head string) forge.PR {
 	return pr
 }
 
-// repeatRun spends run 1 of a1 on the red head and waits for run 2 to report the same head.
-func (r *mergeRig) repeatRun() (run1, run2 model.Run) {
+// repeatRun spends run 1 of a1 on the red head and lets run 2 report the same head through report.
+func (r *mergeRig) repeatRun(report func(model.Run)) (run1, run2 model.Run) {
 	r.t.Helper()
 	run1 = r.startPR("a1", "")
 	for i := 1; i <= testBudgets.FixRoundsPerRun; i++ {
 		r.redRound(run1, i)
 	}
-	r.report(run1, donePR)
+	r.reportEdited(run1)
 	r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 	run2 = r.run(RunID("a1", 2))
-	r.report(run2, donePR)
+	report(run2)
 	return run1, run2
+}
+
+// reportSame reports the unchanged PR of run.
+func (r *mergeRig) reportSame(run model.Run) {
+	r.t.Helper()
+	r.report(run, donePR)
 }
 
 // see SCENARIOS GH-32
 func TestPRRepeatRed(t *testing.T) {
+	parallel(t)
 	t.Run("GH-32_the_same_head_with_the_same_red_check_twice_opens_a_ci_hold_and_starts_no_third_run", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), buildRedPR("h1"))
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 		r.start()
-		r.repeatRun()
+		r.repeatRun(r.reportSame)
 		r.until(r.taskIn("a1", model.TaskPaused))
 		hs := r.holds()
 		if len(hs) != 1 || hs[0].Kind != model.HoldCI {
@@ -62,7 +69,7 @@ func TestPRRepeatRed(t *testing.T) {
 		for i := 1; i <= testBudgets.FixRoundsPerRun; i++ {
 			r.redRound(run1, i)
 		}
-		r.report(run1, donePR)
+		r.reportEdited(run1)
 		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 		r.f.answer(buildRedPR("h2"))
 		run2 := r.run(RunID("a1", 2))
@@ -73,13 +80,16 @@ func TestPRRepeatRed(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-32_a_red_check_the_base_does_not_share_gets_one_fix_round_and_no_hold", func(t *testing.T) {
+	t.Run("GH-32_a_red_check_the_base_does_not_share_is_answered_as_GH-109_and_opens_no_hold", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), buildRedPR("h1"))
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
 		r.f.files = []string{"internal/x/x.go"}
 		r.start()
-		_, run2 := r.repeatRun()
+		_, run2 := r.repeatRun(r.reportSame)
 		r.nudgedWith(run2, 1)
+		if got := r.events("a1", model.EventWorkerNudged); got[len(got)-1] != noPushNudge {
+			t.Errorf("nudges = %q, want %s last", got, noPushNudge)
+		}
 		if hs := r.holds(); len(hs) != 0 {
 			t.Errorf("holds = %+v, want none: the check is the diff's own", hs)
 		}
@@ -92,7 +102,7 @@ func TestPRRepeatRed(t *testing.T) {
 		r := prRig(t, mergeConfig(), buildRedPR("h1"))
 		r.baseCI = &fakeBaseCI{err: errBaseCI}
 		r.start()
-		r.repeatRun()
+		r.repeatRun(r.reportSame)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if hs := r.holds(); len(hs) != 0 {
 			t.Errorf("holds = %+v, want none on an unreadable base", hs)
@@ -106,7 +116,7 @@ func TestPRRepeatRed(t *testing.T) {
 		hand.Title = CIFixTitle + baseMain + ": " + checkBuild
 		r.start()
 		r.addTask(hand)
-		r.repeatRun()
+		r.repeatRun(r.reportSame)
 		r.until(r.taskIn("a1", model.TaskPaused))
 		hs := r.holds()
 		if len(hs) != 1 || hs[0].FixTask != "f9" {

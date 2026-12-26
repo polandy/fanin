@@ -143,7 +143,7 @@ func (s *Scheduler) recordSaved(ctx context.Context, p config.Project, run model
 	}()
 	var err error
 	if s.d.Owner != nil {
-		_, err = s.d.Owner.AskStuckWith(ctx, run.TaskID, write)
+		_, err = s.d.Owner.AskStuckWith(ctx, run.TaskID, model.StopOther, write)
 	} else {
 		err = s.d.Store.Transition(ctx, write)
 	}

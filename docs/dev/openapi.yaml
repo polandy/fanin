@@ -360,7 +360,7 @@ paths:
   /api/v1/drain:
     post:
       summary: Drain fanind without stopping it
-      description: No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
+      description: No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts. With a verify run in flight only new verify runs are refused, until the last one ended (stage verify_hold).
       operationId: post_drain
       x-fanin-auth: owner
       security:
@@ -1253,6 +1253,12 @@ paths:
           description: Task, hold or run ID.
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoRequest'
       responses:
         '202':
           description: accepted, waiting for the approval
@@ -1260,6 +1266,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Confirmation'
+        '400':
+          $ref: '#/components/responses/Error400'
         '404':
           $ref: '#/components/responses/Error404'
         '409':
@@ -2087,7 +2095,7 @@ paths:
         - name: metric
           in: query
           required: true
-          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.'
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.'
           schema:
             type: string
         - name: range
@@ -2236,13 +2244,13 @@ paths:
         - name: metric
           in: query
           required: true
-          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.'
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.'
           schema:
             type: string
         - name: by
           in: query
           required: true
-          description: 'project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.'
+          description: 'project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a touch kind: answer, go, resume, retry, release, mark_done, scope_widen, edit or intervene) or cause (a touch cause) for owner_touches, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes, found_by (ci_main, gate_other, review_follow_up, acceptance, owner or production) for escaped_defects (SCENARIOS SF-104); any other is a 400.'
           schema:
             type: string
         - name: range
@@ -2302,7 +2310,7 @@ paths:
         - name: metric
           in: query
           required: true
-          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.'
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.'
           schema:
             type: string
         - name: range
@@ -2712,6 +2720,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatsLearn'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/stats/causes:
+    get:
+      summary: Recurring costs against the window before
+      description: >-
+        The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+      operationId: get_stats_causes
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'The window, e.g. 24h or 7d; empty is 7d.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsCauses'
+        '400':
+          $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/fix:
@@ -3400,8 +3439,9 @@ paths:
         The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer.
         A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own,
         or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not
-        current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success
-        (SCENARIOS RH-35 to RH-37).
+        current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success.
+        A body is also set on the run's PR that is already open, with the title if given, and answers updated true
+        (SCENARIOS RH-35 to RH-37, RH-43).
       operationId: post_runs_id_push
       x-fanin-auth: run
       security:
@@ -3431,12 +3471,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [pushed, pr, url, opened]
+                required: [pushed, pr, url, opened, updated]
                 properties:
                   pushed: {type: string}
                   pr: {type: integer}
                   url: {type: string}
                   opened: {type: boolean}
+                  updated: {type: boolean}
+                  note: {type: string}
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -3457,7 +3499,8 @@ paths:
     post:
       summary: Reserve the next number of a numbered series for the run's task
       description: >-
-        The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a
+        The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already
+        holds above the base is answered again. A project without reserve_numbers or a
         series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
       operationId: post_runs_id_reserve
       x-fanin-auth: run
@@ -3479,6 +3522,7 @@ paths:
               required: [series]
               properties:
                 series: {type: string}
+                further: {type: boolean}
       responses:
         '200':
           description: ok
@@ -3597,6 +3641,111 @@ paths:
           $ref: '#/components/responses/Error413'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/settings:
+    get:
+      summary: Read the autonomy policy and limits, globally and per project
+      operationId: get_settings
+      x-fanin-auth: read
+      security:
+        - ownerToken: []
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/settings/autonomy:
+    put:
+      summary: Set the global autonomy policy and limits
+      operationId: put_settings_autonomy
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutonomyRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/autonomy:
+    put:
+      summary: Set the autonomy policy and limits of one project
+      operationId: put_projects_p_autonomy
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutonomyRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+    delete:
+      summary: Let a project follow the global autonomy again
+      operationId: delete_projects_p_autonomy
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
 components:
   securitySchemes:
     ownerToken:
@@ -3677,6 +3826,78 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorBody'
   schemas:
+    AutonomyLimits:
+      type: object
+      description: >-
+        AutonomyLimits are the limits that hold for a scope; each is at least 1.
+      required: [answers_per_task, resumes_per_task, new_tasks_per_run, merges_per_run]
+      properties:
+        answers_per_task:
+          type: integer
+        resumes_per_task:
+          type: integer
+        new_tasks_per_run:
+          type: integer
+        merges_per_run:
+          type: integer
+    Autonomy:
+      type: object
+      description: >-
+        Autonomy is the policy, autopilot or ask, and the limits of a scope.
+      required: [policy, limits]
+      properties:
+        policy:
+          type: string
+        limits:
+          $ref: '#/components/schemas/AutonomyLimits'
+    ProjectAutonomy:
+      type: object
+      description: >-
+        ProjectAutonomy is a project's value; Own says the project has a setting of its own.
+      required: [project, own, policy, limits]
+      properties:
+        project:
+          type: string
+        own:
+          type: boolean
+        policy:
+          type: string
+        limits:
+          $ref: '#/components/schemas/AutonomyLimits'
+    Settings:
+      type: object
+      description: >-
+        Settings is the answer of GET /api/v1/settings: the global value and the value of every project.
+      required: [global, projects]
+      properties:
+        global:
+          $ref: '#/components/schemas/Autonomy'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectAutonomy'
+    AutonomyLimitsChange:
+      type: object
+      description: >-
+        AutonomyLimitsChange names the limits to change; an absent one stays as it is.
+      properties:
+        answers_per_task:
+          type: integer
+        resumes_per_task:
+          type: integer
+        new_tasks_per_run:
+          type: integer
+        merges_per_run:
+          type: integer
+    AutonomyRequest:
+      type: object
+      description: >-
+        AutonomyRequest is the body of PUT .../autonomy: only the keys it names change.
+      properties:
+        policy:
+          type: string
+        limits:
+          $ref: '#/components/schemas/AutonomyLimitsChange'
     Ack:
       type: object
       description: >-
@@ -3712,6 +3933,11 @@ components:
         cascade:
           type: boolean
           description: The cancel also cancels the tasks that wait on the task.
+        created:
+          type: boolean
+          description: >-
+            Set on the answer of go and cancel only; false when an identical pending request was returned
+            (SCENARIOS UT-3).
     ConfirmSessionRequest:
       type: object
       description: >-
@@ -4307,6 +4533,12 @@ components:
           type: string
         cascade:
           type: boolean
+        origin:
+          type: string
+          description: Where the request came from, web, cli, mcp or api; missing means api. It grants nothing.
+        approves_now:
+          type: boolean
+          description: The asker approves in the same step. It grants nothing.
     Deploy:
       type: object
       description: >-
@@ -4331,6 +4563,21 @@ components:
           description: 'Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).'
           items:
             $ref: '#/components/schemas/PendingTask'
+        wait:
+          $ref: '#/components/schemas/DeployWait'
+    DeployWait:
+      type: object
+      description: >-
+        DeployWait is a deploy_waiting event: the reason (merge, interval, ...), its detail and when it was recorded.
+      required: [reason, at]
+      properties:
+        reason:
+          type: string
+        detail:
+          type: string
+        at:
+          type: string
+          format: date-time
     DeployMain:
       type: object
       description: >-
@@ -4487,6 +4734,9 @@ components:
       properties:
         draining:
           type: boolean
+        stage:
+          type: string
+          description: 'Stage is verify_hold while the drain only holds new verify runs, draining in the full drain; absent otherwise.'
         verifying:
           type: array
           items:
@@ -4602,6 +4852,17 @@ components:
         at:
           type: string
           format: date-time
+    GoRequest:
+      type: object
+      description: >-
+        GoRequest is the optional body of POST /api/v1/tasks/{id}/go (SCENARIOS UT-3). Unknown keys are ignored.
+      properties:
+        origin:
+          type: string
+          description: Where the request came from, web, cli, mcp or api; missing means api. It grants nothing.
+        approves_now:
+          type: boolean
+          description: The asker approves in the same step. It grants nothing.
     Health:
       type: object
       description: >-
@@ -4750,6 +5011,107 @@ components:
         last_seen:
           type: string
           format: date-time
+        state:
+          type: string
+          description: 'The probed health of a remote worker host: up, tunnel_down, unreachable or version_mismatch; absent for a host fanind does not probe (SCENARIOS RH-30).'
+        state_cause:
+          type: string
+          description: 'Why the host is not up; absent when it is.'
+        state_note:
+          type: string
+          description: 'What an up host differs in: "other build <version>" when its build is not fanind''s; absent otherwise (SCENARIOS RH-42).'
+        state_since:
+          type: string
+          format: date-time
+          description: 'When state last changed.'
+        load:
+          $ref: '#/components/schemas/HostLoad'
+        idle:
+          $ref: '#/components/schemas/HostIdle'
+    HostIdle:
+      type: object
+      description: >-
+        HostIdle is a worker host that has had free places for 15 minutes while queued tasks that may run there wait,
+        in every placement.load mode (SCENARIOS LD-22). It is absent while the host is not idle with work waiting. The
+        sentence is fanind's words; a client prints it and judges nothing.
+      required: [since, free, waiting, kind, sentence]
+      properties:
+        since:
+          type: string
+          format: date-time
+          description: 'When free places and waiting work began.'
+        free:
+          type: integer
+          description: 'max_workers of the host less the runs on it that hold a slot.'
+        waiting:
+          type: integer
+          description: 'The queued tasks of the loop: fanin projects that list the host and may run there.'
+        kind:
+          type: string
+          description: 'The wait kind of the cause that holds the most waiting tasks back; ready when nothing holds them.'
+        task:
+          type: string
+          description: 'The root task of that wait; absent without one.'
+        project:
+          type: string
+          description: 'The project of the root task when it is another one, else that of the first waiting task behind the cause.'
+        sentence:
+          type: string
+          description: 'The state in one sentence, e.g. "Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running."'
+    HostLoad:
+      type: object
+      description: >-
+        HostLoad is fanind's keeper's view of a worker host (SCENARIOS UI-38). It is absent while placement.load is
+        off. State, Sentence, the numbers and the held tasks are the keeper's words; a client prints them and judges
+        nothing. A client that meets a state it does not know shows the host as without a reading.
+      required: [state, mode, sentence, workers, settling, held_tasks]
+      properties:
+        state:
+          type: string
+          description: 'room, full or unknown; unknown is never room.'
+        mode:
+          type: string
+          description: 'observe or enforce; in observe mode a held task is one that would be held and starts anyway.'
+        measure:
+          type: string
+          description: 'The measure that decided the state: workers, disk, memory, load, swap or reading.'
+        sentence:
+          type: string
+          description: 'The state in words, with the measure, its value and its limit, e.g. "Full: load 3.1 per core, limit 1.0".'
+        load_per_core:
+          $ref: '#/components/schemas/LoadNumber'
+        memory_available_bytes:
+          $ref: '#/components/schemas/LoadNumber'
+        memory_available_percent:
+          $ref: '#/components/schemas/LoadNumber'
+        disk_free_bytes:
+          $ref: '#/components/schemas/LoadNumber'
+        workers:
+          $ref: '#/components/schemas/LoadNumber'
+        reading_age_seconds:
+          type: number
+          description: 'Age of the last load reading; absent before the first.'
+        settling:
+          type: integer
+          description: 'Starts that are still charged on top of the reading.'
+        held_tasks:
+          type: array
+          items:
+            type: string
+          description: 'Ids of the tasks the host holds; in observe mode those it would hold.'
+        held_since:
+          type: string
+          format: date-time
+          description: 'When the oldest held task was first held; absent without one.'
+    LoadNumber:
+      type: object
+      description: 'A measure and the limit it is judged by. Workers carries live workers and max_workers.'
+      required: [value, limit]
+      properties:
+        value:
+          type: number
+        limit:
+          type: number
     Lease:
       type: object
       description: >-
@@ -4800,6 +5162,19 @@ components:
         truncated:
           type: boolean
           description: 'Truncated says older lines were cut to the byte cap.'
+    Link:
+      type: object
+      description: >-
+        Link is one typed link of a task or a question.
+      required: [kind, label, url]
+      properties:
+        kind:
+          type: string
+          description: 'Kind is pull_request, result, mockup or file.'
+        label:
+          type: string
+        url:
+          type: string
     Lock:
       type: object
       description: >-
@@ -5034,7 +5409,7 @@ components:
           description: 'Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).'
         serial_parallel:
           type: string
-          description: 'SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).'
+          description: 'SerialParallel is serial_parallel, empty while off: disjoint, lanes or optimistic (SCENARIOS CH-60, CH-64, CH-91).'
         models:
           type: array
           items:
@@ -5080,6 +5455,9 @@ components:
         color:
           type: string
           description: 'Color is the effective palette name; ColorSource says whether it is derived or an override.'
+        rank:
+          type: string
+          description: 'top for a top-ranked project (SCENARIOS UI-41); absent for a normal one.'
         color_source:
           type: string
         state_budgets:
@@ -5285,6 +5663,11 @@ components:
           format: date-time
         answered_by:
           type: string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/Link'
+          description: 'Links are what an open question is about: its mockups and the task''s pull request (SCENARIOS UT-9).'
     Questions:
       type: object
       description: >-
@@ -5695,6 +6078,10 @@ components:
         fix_origin:
           $ref: '#/components/schemas/FixOrigin'
           description: 'FixOrigin is set by the task read on a fix task of a red base branch (SCENARIOS UI-30).'
+        found_by:
+          type: string
+          enum: [ci_main, gate_other, review_follow_up, acceptance, owner, production]
+          description: 'FoundBy names who found the defect the task fixes; absent when unknown (SCENARIOS SF-100).'
         forge_links:
           $ref: '#/components/schemas/ForgeLinks'
           description: 'ForgeLinks are the URL bases of the project''s forge for this task''s PR, commits, branch and CI runs; set only by the task read and only when the forge has a URL (SCENARIOS UI-29).'
@@ -5723,15 +6110,17 @@ components:
         undriven:
           $ref: '#/components/schemas/Undriven'
           description: 'Undriven is set while nothing drives the open task (SCENARIOS WD-30).'
-        stack:
-          $ref: '#/components/schemas/Stack'
-          description: 'Stack is set while the branch of the task builds on the open PR of another task (SCENARIOS CH-89).'
         gate:
           $ref: '#/components/schemas/Gate'
           description: 'Gate is what a gating task waits on; set on every gating task, absent on the others (SCENARIOS GH-84).'
         editable:
           type: boolean
           description: 'Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/Link'
+          description: 'Links are the task''s pull request, result and attachments; set by the task read only (SCENARIOS UT-9).'
     TaskDetail:
       type: object
       description: >-
@@ -5854,7 +6243,7 @@ components:
         priority:
           type: string
         after:
-          description: Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
+          description: Tasks to wait for, each `<id>` or `<id>@merged` (done), `<id>@verified` (done and its post-merge hook passed) or `<id>@started` (has left the queue once); another level is a 400 (SCENARIOS CH-64, CH-95).
           type: array
           items:
             type: string
@@ -5889,7 +6278,7 @@ components:
         worker:
           type: string
         after:
-          description: Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
+          description: Tasks to wait for, each `<id>` or `<id>@merged` (done), `<id>@verified` (done and its post-merge hook passed) or `<id>@started` (has left the queue once); another level is a 400 (SCENARIOS CH-64, CH-95).
           type: array
           items:
             type: string
@@ -5919,6 +6308,9 @@ components:
         fix_for:
           type: string
           description: 'FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).'
+        found_by:
+          type: string
+          description: 'FoundBy names who found the defect the task fixes (ci_main, gate_other, review_follow_up, acceptance, owner or production); it needs no fix_for, and an unknown value is a 400 naming the six (SCENARIOS SF-100, SF-101).'
         force:
           type: boolean
           description: 'Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-39).'
@@ -6162,26 +6554,6 @@ components:
           type: string
         detail:
           type: string
-    Stack:
-      type: object
-      description: >-
-        Stack is the relation of a task whose branch builds on the open PR of another task (SCENARIOS CH-89).
-      required: ['on', pr, synced, behind, text]
-      properties:
-        'on':
-          type: string
-          description: 'On is the task the branch builds on.'
-        pr:
-          type: integer
-        synced:
-          type: string
-          description: 'Synced is the head of that PR the branch holds.'
-        behind:
-          type: boolean
-          description: 'Behind is true once that PR moved past the synced head.'
-        text:
-          type: string
-          description: 'Text says it in one phrase: stacked on <task>, in sync with <short head>, or behind <task>.'
     Gate:
       type: object
       description: >-
@@ -6313,7 +6685,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate or model_quota.'
+          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate, model_quota, host or host_full.'
         wait_kind:
           type: string
           description: 'WaitKind is "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9).'
@@ -6341,6 +6713,12 @@ components:
           type: string
           format: date-time
           description: 'Since is when the reason began.'
+        gate:
+          $ref: '#/components/schemas/Gate'
+        next_look:
+          type: string
+          format: date-time
+          description: 'NextLook is when the armed gate timer of a gating task is due; absent when none is armed.'
     Worker:
       type: object
       description: >-
@@ -6401,7 +6779,7 @@ components:
           nullable: true
         status:
           type: string
-          description: 'Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).'
+          description: 'Status is ok, missed, regressed, too_little_data or not_judged (SCENARIOS SF-28, SF-72).'
         regressed:
           type: boolean
           description: 'Regressed is set when the value got worse than the previous window past the configured rule.'
@@ -6469,6 +6847,10 @@ components:
           type: string
           format: date-time
           description: 'The first day of the token ledger when the window starts before it (SCENARIOS SF-55).'
+        covered_from:
+          type: string
+          format: date-time
+          description: 'CoveredFrom is when tasks started to carry found_by, when the window starts before it; older tasks count in no escape (SCENARIOS SF-104).'
     StatsPoint:
       type: object
       description: >-
@@ -6530,6 +6912,10 @@ components:
           type: string
           format: date-time
           description: 'The first day of the token ledger when the window starts before it (SCENARIOS SF-55).'
+        covered_from:
+          type: string
+          format: date-time
+          description: 'CoveredFrom is when tasks started to carry found_by, when the window starts before it; older tasks count in no escape (SCENARIOS SF-104).'
     StatsMarker:
       type: object
       description: >-
@@ -6716,6 +7102,10 @@ components:
           type: string
           format: date-time
           description: 'The first day of the token ledger when the window starts before it (SCENARIOS SF-55).'
+        covered_from:
+          type: string
+          format: date-time
+          description: 'CoveredFrom is when tasks started to carry found_by, when the window starts before it; older tasks count in no escape (SCENARIOS SF-104).'
     StatsTask:
       type: object
       description: >-
@@ -6795,7 +7185,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.'
+          description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens, no_capacity, no_prices or busy_unknown.'
         count:
           type: integer
     StatsLearnTask:
@@ -6858,6 +7248,55 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsLearnTask'
+    StatsCauseRow:
+      type: object
+      description: >-
+        StatsCauseRow is one recurring cost: the distinct tasks and their rate per 100 gated tasks, in the window and in the window before it; a rate is null without a gated task.
+      required: [key, tasks, rate, previous_tasks, previous_rate, status]
+      properties:
+        key:
+          type: string
+        tasks:
+          type: integer
+        rate:
+          type: number
+          nullable: true
+        previous_tasks:
+          type: integer
+        previous_rate:
+          type: number
+          nullable: true
+        status:
+          type: string
+          description: 'Status is regressed, improved, steady or too_little_data (SCENARIOS SF-90).'
+    StatsCauses:
+      type: object
+      description: >-
+        StatsCauses is the answer of GET /api/v1/stats/causes: the recurring costs, most tasks first, at most 30.
+      required: [range, project, from, to, gated, previous_gated, rows]
+      properties:
+        range:
+          type: string
+        project:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        answers_from:
+          type: string
+          format: date-time
+          description: 'AnswersFrom is the oldest counted answer; absent while none is counted.'
+        gated:
+          type: integer
+        previous_gated:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsCauseRow'
     StatsAfterWindowEdge:
       type: object
       description: >-

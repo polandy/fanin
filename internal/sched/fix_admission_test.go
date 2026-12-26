@@ -25,6 +25,7 @@ func (h *harness) fixOf(id, target model.TaskID) {
 
 // see SCENARIOS CH-55, CH-56
 func TestFixOfRunningLaneTask(t *testing.T) {
+	parallel(t)
 	t.Run("CH-55_a_fix_of_a_running_lane_task_starts_with_the_lane_full", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.withOwner()

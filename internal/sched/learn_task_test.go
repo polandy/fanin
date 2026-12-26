@@ -65,6 +65,7 @@ func (h *harness) lintReds(n int) {
 }
 
 func TestLearnTrigger(t *testing.T) {
+	parallel(t)
 	t.Run("LR-1_the_threshold_queues_one_learn_task", func(t *testing.T) {
 		h := newHarness(t, learnConfig(testConfig()))
 		h.lintReds(3)
@@ -218,6 +219,7 @@ func (h *harness) mergedLearn(id model.TaskID, cause model.RedCause) {
 }
 
 func TestLearnMissingPaths(t *testing.T) {
+	parallel(t)
 	t.Run("LR-6_no_allowed_paths_parks_the_task_and_asks_the_owner", func(t *testing.T) {
 		cfg := lessonsConfig(testConfig())
 		on := true
@@ -267,6 +269,7 @@ func (h *harness) learnQuestions(id model.TaskID) []model.OwnerQuestion {
 }
 
 func TestLearnMerge(t *testing.T) {
+	parallel(t)
 	t.Run("LR-5_the_merge_records_the_head_and_restarts_the_counter", func(t *testing.T) {
 		r := prRig(t, learnConfig(mergeConfig()))
 		r.lintReds(2)
@@ -333,6 +336,7 @@ func lintRedPR() forge.PR {
 }
 
 func TestLearnOnRedVerdict(t *testing.T) {
+	parallel(t)
 	t.Run("LR-1_a_red_verdict_that_crosses_the_threshold_queues_the_learn_task", func(t *testing.T) {
 		r := prRig(t, learnConfig(mergeConfig()), lintRedPR())
 		r.lintReds(2)

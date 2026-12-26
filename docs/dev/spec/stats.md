@@ -18,6 +18,9 @@ events, its run rows and its ledger rows; it reads no clock and no store.
 - Tokens: billable tokens of all ledger rows of the task (cache write 1.25, cache read 0.1, output 5), the nudge
   phase on its own, and `usd_eq`, which is NULL when any row has no price. A run's model is the one with the most
   billable tokens in that run.
+- Review rows are written per review run: each one that started the model books exactly one row of phase `review`, the
+  sum of its tries or `missing = 1` without a reading, also when the review fails (SF-93 to SF-97). When claude's
+  `usage` is all zero, as for a skill with `context: fork`, the tokens are the sum of its `modelUsage`.
 
 ## Watermark and update
 
@@ -58,17 +61,26 @@ win; legacy review events are used only when the task has no `review_result`.
 
 ## Owner touches (SF-59 to SF-61)
 
-`zero_touch_ratio` counts nudges and runs, not the owner. `Derive` also counts what the owner did to each task, from
-its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touch_causes`, `touch_kinds`; migration
-0110, `FactsVersion` 6, so the first start rebuilds).
+`zero_touch_ratio` counts nudges and runs, not who stepped in. `Derive` also counts what anyone who is not fanin did to
+each task, from its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touch_causes`,
+`touch_kinds`, `touch_actors`; migrations 0110 and 0120, `FactsVersion` 9, so the first start rebuilds).
 
-- A **touch** is an event whose actor is `owner`: a `question_answered` not closed by fanin itself (`answered_by`
-  other than `auto`), `owner_go`, `task_resumed`, `gate_retried`, `task_released`, `task_marked_done`,
-  `scope_widened`, `task_edited` or `owner_intervened`. Events of fanin's own (no owner actor) never count.
-- Owner events within 15 s of the first event of a touch (`model.TouchWindow`) are that one touch: an answer and the
+- A **touch** is an event of anyone who is not fanin (the actor is neither empty nor `fanind`): a `question_answered`
+  not closed by fanin itself (`answered_by` other than `auto`), `owner_go`, `task_resumed`, `gate_retried`,
+  `task_released`, `task_marked_done`, `scope_widened`, `task_edited` or `owner_intervened`.
+- `touch_actors` counts the touches by **actor kind**: `owner_key` (actor `owner`), `confirm` (`owner-confirm`),
+  `queue` (the queue key) and `person` (any other actor, such as a signed-in person). The facts never keep the actor's
+  name. A touch of several events takes the actor kind of its first.
+- A task whose events are pruned cannot be derived again: it keeps the counts from before and an empty `touch_actors`.
+- Events within 15 s of the first event of a touch (`model.TouchWindow`) are that one touch: an answer and the
   resume that follows it, or an off-recommendation answer and its `owner_intervened`, count once.
-- **Steering** (`task_prioritized`, `task_moved`, `task_expedited` by the owner) is counted apart in `owner_steers`
-  and is no touch. A `task_expedited` a replacement inherited (attr `inherited_from`, OA-103) is neither.
+- **Steering** is queue work by anyone who is not fanin. It is counted apart in `owner_steers`, is no touch, opens no
+  15 s window and is absent from `touch_kinds`, `touch_causes` and `touch_actors` (SF-98):
+  - at any time: `task_prioritized`, `task_moved`, `task_expedited` and `owner_intervened` of kind `task_expedite`;
+  - before the task's first `run_started`, when no worker and no pull request exist yet: `task_edited`,
+    `scope_widened` and `owner_intervened` of kind `task_scope_add`, `hold_add`, `hold_lift` or `hold_fix`. After it
+    they are touches.
+  A `task_expedited` a replacement inherited (attr `inherited_from`, OA-103) is neither.
 - Each touch has a **kind** (`answer`, `go`, `resume`, `retry`, `release`, `mark_done`, `scope_widen`, `edit`,
   `intervene`) and a **cause key**: for an answer the kind of the closed question (the `cause` attr of
   `question_answered`), else the touch kind.
@@ -77,6 +89,40 @@ its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touc
   as far as the facts do (400 days), not into the rollups. `breakdown` takes `by=project`, `by=kind` (touch kind) or
   `by=cause` for `owner_touches`. The gate is not changed: the numbers only measure.
 - `fanin stats report` prints one line: the touches, the touch-free share and the touches by cause.
+
+## Recurring costs (SF-89 to SF-92)
+
+One table says which costs recur and whether they moved. `model.CauseKeyOf` builds the keys:
+
+| Key | Event |
+|---|---|
+| `red:<cause>` | a red `gate_verdict` (`model.RedCauseOf`); `infra` is left out |
+| `owner:<kind>` | `owner_intervened`, by its `kind` attribute |
+| `answer:<cause>:<answer>` | `question_answered` with the `answer` attribute (EA-16); `<cause>` is its `cause` attribute, `none` when empty |
+
+`Store.UpdateStats` writes each task's cost events and gate verdicts to `cause_hits`, one row per event, next to its
+facts. Archive and prune keep those rows, as they keep the facts, so every range stays complete (they are deleted
+with the facts after 400 days). Events of tasks labelled `learn` or `learn-fix` and events of no task get no row.
+`Store.StatsCauses(project, from, to)` reads `(from, to]` from there and counts per key the distinct tasks and the
+events, next to the gated tasks (distinct tasks with any `gate_verdict`); like the facts it follows the event log
+by up to one stats update. It also reads the time of the oldest counted answer and the time the rows are complete
+from: the oldest event at the first update, or, for tasks archived or pruned before the table existed, the finish of
+the last such task. Events written before the `answer` attribute have none and count nowhere.
+
+A row holds the key and, for the window and the window of the same length before it, the tasks and their rate per
+100 gated tasks. The rate has no target and is still judged (SF-72 is about the measures): its status follows the
+regression rule of the stats (`stats.regression`, default 20 % and 20 samples, where a sample is a gated task):
+
+- `too_little_data`: either window has too few gated tasks, or the window before starts before the rows are
+  complete, or, for an `answer:` key, before the oldest counted answer.
+- `regressed` / `improved`: the rate rose / fell by more than the relative limit.
+- `steady`: everything else, including a key that had no task in the window before (no change can be computed; the
+  two rates show it).
+
+Rows are sorted by tasks of the window, then key, at most 30; a key of the window before alone is a row with 0
+tasks. `GET /api/v1/stats/causes?range=7d&project=p` and `fanin stats causes [--range 7d] [--project P]` show them;
+an unreadable store is a 500, never an empty table. `fanin stats report` ends with the block "Recurring costs", the
+first five rows; a failed read prints its error there and the rest of the report stays.
 
 ## Slot occupancy (metrics M04)
 
@@ -96,6 +142,12 @@ capacity event or of the first run start of a re-derived task; a rebuild recompu
 the capacity events that are still in the log. The facts version is 5 (held spans, task times and slot classes
 arrived with 4, tokens by model, fix rounds and the merged diff size with 5), so databases before this are rebuilt
 once.
+
+Which runs count (SF-85): every run with a held span or a lifetime, on the host it is stored with. A run stored without
+a host counts on `local`, the host of the runs the scheduler starts or hands over, in `slot_utilisation`,
+`peak_workers` and the busy-slot metric; the slots of `local` are that host's `max_parallel`. An imported run of a
+remote project is stored without a host as well and counts on `local` too. `FactsVersion` 10 makes the first start
+rebuild the slot hours.
 
 ## Slot waits, task times and held slots
 
@@ -147,7 +199,7 @@ cannot prove. Days are UTC; the chosen zone is applied by the reader.
 
 ## Stats API (metrics M07)
 
-Five owner-read routes answer the dashboard (the web UI's `#stats` view, [ui](ui.md) "Stats"): `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
+Five owner-read routes answer the dashboard (the web UI's `#stats` view, [ui](ui.md) "Stats"; in the [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) the six headline numbers are on `#report`, the list on `#report/numbers` and `#stats` is their detail page): `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
 `health` (contract: `docs/dev/openapi.yaml`). Ranges `today`, `1h`, `12h`, `24h`, `2d`, `7d`, `30d` and `90d` are
 rolling windows `(from, now]`; `today` starts at 00:00 in `tz` and an empty range is `7d`. The half-open window counts
 a fact at the boundary once: at `from` in the window before, at now in this one.
@@ -210,8 +262,8 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `lead_time_p50` | seconds | merged: creation to finish |
 | `first_review_ready_ratio` | ratio | finished with a first review verdict |
 | `zero_touch_ratio`, `runs_per_merge`, `tokens_per_merge` | ratio, count, tokens | merged |
-| `touch_free_ratio` | ratio | merged: share with zero owner touches ([Owner touches](#owner-touches-sf-59-to-sf-61)) |
-| `owner_touches` | count | finished tasks with a touch: sum of their touches; lower is better, no target |
+| `touch_free_ratio` | ratio | merged: share with zero touches by anyone who is not fanin ([Owner touches](#owner-touches-sf-59-to-sf-61)) |
+| `owner_touches` | count | finished tasks with a touch: sum of the touches by anyone who is not fanin; lower is better, no target |
 | `tokens` | tokens | ledger rows; USD equivalent beside it |
 | `real_questions` | count | finished tasks with a real owner question |
 | `ci_red_ratio` | ratio | PR check runs, red = failure |
@@ -226,6 +278,8 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` | count | `question_asked` events with the `arbiter` attr (a question raised from an arbiter ruling, OC-36), the owner's answers to them, and those that matched the recommended option (OC-42, OC-43) |
 | `arbiter_agreement` | ratio | `arbiter_agreed` over `arbiter_answered`; no value without an answer; read-only, nothing switches `arbiter` from it |
 | `red_causes` | count | red `gate_verdict` events in the window, read from the event log at query time with their cause key (`red_cause` attr, or derived for an older verdict; [prompt](prompt.md#lessons), RC-6); `infra` included; lower is better, no target |
+| `escaped_defects` | count | tasks with a non-empty `found_by` by creation, not by finish ([Escaped defects](#escaped-defects-sf-100-to-sf-107)); lower is better, no target |
+| `escapes_per_100_merges` | count | `escaped_defects` times 100 over the merges of the window; no value without a merge; lower is better, no target |
 
 The project set filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
 `by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens and the split measures),
@@ -233,13 +287,18 @@ The project set filters every metric but slot utilisation and peak workers, whic
 occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
 that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
 `answer_off_recommendation`, see [owner](owner.md); red causes: the count per cause key such as `lint`, `coverage` or
-`infra`, RC-6). The arbiter measures break down by project only; the Stats view's
-Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|model|size|kind|cause] [--range R]
+`infra`, RC-6) or `found_by` (escaped defects: the count per finder, SF-104). The arbiter measures break down by project only; the Stats view's
+Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|model|size|kind|cause|found_by] [--range R]
 [--project P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
 none. `health` reports the watermark against the newest event, the facts version against `model.FactsVersion`,
 `compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,
-`legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
+`legacy_facts`, `unpriced_tokens`, `no_capacity`, `no_prices`, `busy_unknown`; SF-72). `no_prices` stands when the
+window holds token rows and none has a list price; it counts the rows and replaces `unpriced_tokens`. `busy_unknown`
+stands when the slot hours hold no busy second while the class hours hold some; it counts the slot hours. The view
+words both without the count: "no token row of the last 30 days has a list price, so USD figures are missing or $0:
+check prices in fanin.yaml" and "the busy time of the workers is not recorded, so Slot utilisation shows 0 %";
+`fanin stats report` names a hint for both. Bad parameters are a 400 naming the valid values; an unreadable
 store is a 500. Change markers and the before/after compare build on these routes, see below.
 
 `GET /api/v1/stats/view` answers the full `#stats` view in one round trip: the `summary`, the `health` and the
@@ -249,6 +308,35 @@ need (the previous window of the range or the 30 days of `health`, whichever sta
 window from that read. It also carries `cost`, the answer of `GET /api/v1/stats/cost` (cut from the same read, before
 the project set narrows it), and `data_from`. The single routes stay for the drill-downs, the phone's Today section and
 the CLI.
+
+### Escaped defects (SF-100 to SF-107)
+
+A defect that got past the gate is a task that says who found it. `found_by` is a column of `tasks` (default empty)
+and a field of the task read and of `POST /api/v1/tasks`, one of:
+
+| Value | Found by | Set by |
+| --- | --- | --- |
+| `ci_main` | red on the base branch after a merge | fanind, on the fix task it creates for a ci hold (SF-102) |
+| `gate_other` | red outside the diff of another PR | fanind, on the suspect fix it queues for a test it does not lay on the PR's diff: a test named by `verify_red_outside_diff`, a test of the CI digest that is not green on the base, and a red triaged as flaky that is not green on the base or whose base result is unreadable (SF-107) |
+| `review_follow_up` | a review blocker of class follow-up | fanind, on the follow-up task it queues (SF-103) |
+| `acceptance` | an acceptance check | the owner, `--found-by` |
+| `owner` | the owner | the owner, `--found-by` |
+| `production` | production | the owner, `--found-by` |
+
+`fanin task add --found-by <value>` and `found_by` of `POST /api/v1/tasks` set it; it needs no `--fix-for` (the
+origin may be unknown) and `--fix-for` without it stays allowed. Intake refuses another value naming the six (SF-101).
+A ci hold that reuses an open lane task, or a shared red of several branches (one fix for many PRs, not one PR's
+escape), sets no value; fanind never guesses a value from a title.
+
+`escaped_defects` counts the tasks with a value created in the window (by `created_at`, read from `tasks` at query
+time, so a later finish does not move it); `escapes_per_100_merges` divides it by the merges of the window (the
+`merged` measure) times 100 and has no value without a merge, never 0. It has no drill-down: drill `escaped_defects`.
+An unreadable `tasks` table fails the read (500), never a zero (SF-106).
+
+Old rows are not back-filled: migration 0127 records under `stats_state.found_by_from` the creation of the newest task
+before the column, and tasks up to it count nowhere. Summary, series and breakdown carry it as `covered_from` when the
+window starts before it, so a window that reaches back past it reads as partly covered; a store that started with the
+column has none.
 
 ### Split by worker model and size class (SF-62)
 
@@ -339,7 +427,9 @@ one window; null before it), `dropped`, `created_at`, `merge_commit`, `merged_at
 `revert`), `parent` (the learn task a follow-up or revert answers) and `verdict` (`effective`, `ineffective` or
 `inconclusive`; absent until the fix was judged, see [learn](learn.md#did-the-fix-work-the-verdict)). An unreadable
 store is a 500. `fanin stats learn` prints the verdict at the end of each line and the Learning card shows it in its
-Verdict column (`pending` for a merged fix not judged yet).
+Verdict column (`pending` for a merged fix not judged yet). *Target: the rows also feed the list "Changes, and
+whether they helped" of `#report` ([target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built)): `effective` reads "helped", `pending` and `inconclusive` "measuring", a
+reverted fix "taken back".*
 
 ## Prompt cache lost while waiting (SF-45 to SF-47)
 
@@ -416,18 +506,19 @@ unpriced rows, the per project and per model split, the top tasks and the limits
 ## Targets, regression and the service level expectation (metrics M08)
 
 `fanin.yaml` takes a live `stats` section: `targets.<measure>: {min, max}` for `cycle_time_p50`, `cycle_time_p85`,
-`first_review_ready_ratio`, `zero_touch_ratio`, `tokens_per_merge`, `ci_red_ratio` and `slot_utilisation` (cycle times
+`first_review_ready_ratio`, `zero_touch_ratio`, `touch_free_ratio`, `tokens_per_merge`, `ci_red_ratio` and `slot_utilisation` (cycle times
 as durations such as `45m`, read as seconds), and `regression: {relative, min_sample}`. An unset target keeps the
 owner's initial value of 2026-12-02 (`model.DefaultTargets`, to revisit after four weeks): cycle p50 at most 45 min,
-p85 at most 2 h, first-review ready at least 60 %, zero-touch at least 40 %, tokens per merge at most 1.5M, red CI at
+p85 at most 2 h, first-review ready at least 60 %, zero-touch at least 40 %, touch-free at least 40 % (SF-99), tokens per merge at most 1.5M, red CI at
 most 10 %, utilisation 35 to 80 %; regression is 20 % worse than the window before with at least 20 samples.
 
-`summary` adds to each metric its `target`, a `status` and `change` against the previous window. `status` is
+`summary` adds to each metric its `target`, a `status` and `change` against the previous window. A metric without a
+target is `not_judged`, never `regressed`, and the view shows it without a status dot or colour (SF-72); its `change`
+is still served. For a metric with a target, `status` is
 `too_little_data` when the value has fewer samples than `min_sample` (no colour), else `missed` outside the target,
 else `regressed` when it moved in its bad direction by more than `relative` (the previous window needs `min_sample`
-samples too), else `ok`; `regressed` is also set on a miss that got worse. Bad direction is up for durations, tokens,
-runs, questions and red CI, down for merges and the two ratios that should rise; slot utilisation is a band and has no
-regression. Values on a bound are within it. The `sle` block states the cycle time service level expectation: the p85
+samples too), else `ok`; `regressed` is also set on a miss that got worse. Bad direction is up for durations, tokens
+and red CI, down for the three ratios that should rise; slot utilisation is a band and has no regression. Values on a bound are within it. The `sle` block states the cycle time service level expectation: the p85
 target, the observed p85, the share of merged tasks within the target and whether it is met. Flagging running tasks
 older than the target is not part of it.
 

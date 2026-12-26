@@ -29,7 +29,7 @@ function fresh() {
     waiting: [{ id: 'w1', priority: 'normal', rank: 4096 }] };
   const order = () => [...s.ready].sort((a, b) => (a.priority === 'high' ? 0 : 1) - (b.priority === 'high' ? 0 : 1) || a.rank - b.rank);
   s.queue = () => ({ projects: [{ project: 'p', paused: false, slots: 1, max_parallel: 2, entries: [
-    ...order().map((t, i) => ({ id: t.id, title: t.id, priority: t.priority, rank: t.rank, position: i + 1, wait: WAIT })),
+    ...order().map((t, i) => ({ id: t.id, title: t.id, priority: t.priority, rank: t.rank, position: i + 1, wait: WAIT, fix_lane: t.fix_lane })),
     { id: 'w1', title: 'Second link', priority: s.waiting[0].priority, rank: s.waiting[0].rank, position: 0, after: ['q1'],
       wait: { kind: 'predecessor', class: 'self', short: 'blocked by q1', text: 'blocked by q1 (detail)', blocked_by: 'q1' } },
   ] }] });
@@ -114,6 +114,25 @@ test('UI-R32 Queue view keyboard shortcuts and their help', async (t) => {
       assert.deepStrictEqual(daemon.posts.at(-1).body, { ops: [{ task: 'q3', priority: 'normal' }] });
       assert.deepStrictEqual(errors, []);
     }, vp);
+  });
+
+  await t.test('UI-R36 Alt+Up and Alt+Down send nothing across the fix lane edge', async () => {
+    reset();
+    s.ready.find((x) => x.id === 'q3').fix_lane = true;
+    await desk('#queue', async ({ page, errors }) => {
+      await focusBody(page);
+      for (let i = 0; i < 3; i++) await page.keyboard.press('j');
+      assert.deepStrictEqual(await selected(page), ['q1']);
+      await page.keyboard.press('Alt+ArrowDown');
+      await page.keyboard.press('j');
+      assert.deepStrictEqual(await selected(page), ['q3']);
+      await page.keyboard.press('Alt+ArrowUp');
+      await page.keyboard.press('k');
+      await page.keyboard.press('Alt+ArrowUp');
+      await page.locator('.qv-effect').waitFor();
+      assert.deepStrictEqual(daemon.posts.map((p) => p.body), [{ ops: [{ task: 'q1', place: 'before', ref: 'q2' }, W1] }]);
+      assert.deepStrictEqual(errors, []);
+    });
   });
 
   for (const [w, vp] of VIEWPORTS) await t.test(w + ': Right opens and Left folds the chain, Left on a waiting row folds its head', async () => {

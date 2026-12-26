@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -155,7 +155,7 @@ func TestExpedite(t *testing.T) {
 		}
 	})
 	t.Run("CH-23_a_store_error_while_queueing_is_reported_and_changes_nothing", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "fanin.db")
+		path := storetest.Path(t)
 		st, err := store.Open(ctx, path, clock.NewManual(time.Unix(0, 0)))
 		if err != nil {
 			t.Fatal(err)
@@ -193,7 +193,7 @@ func TestExpedite(t *testing.T) {
 		}
 	})
 	t.Run("OA-32_a_store_write_error_is_returned_not_swallowed", func(t *testing.T) {
-		st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(time.Unix(0, 0)))
+		st, err := store.Open(ctx, storetest.Path(t), clock.NewManual(time.Unix(0, 0)))
 		if err != nil {
 			t.Fatal(err)
 		}

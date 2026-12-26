@@ -21,8 +21,9 @@ const learnTaskSelect = `SELECT l.task_id, l.project, l.cause, l.count, l.thresh
 
 // CreateLearn records the learn row of a task created in the same transaction (SCENARIOS LR-1).
 func (t *Tx) CreateLearn(ctx context.Context, l model.LearnTask) error {
-	if l.TaskID == "" || l.Project == "" || !l.Cause.LearnCause() {
-		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause or an owner workaround kind",
+	_, rule := model.ReviewRuleOf(l.Cause)
+	if l.TaskID == "" || l.Project == "" || !rule && !l.Cause.LearnCause() {
+		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause, an owner workaround kind or a review rule",
 			ErrInvalid, l.TaskID, l.Project, l.Cause)
 	}
 	kind := cmp.Or(l.Kind, model.LearnFix)
@@ -50,7 +51,8 @@ func (s *Store) LearnOf(ctx context.Context, project string, cause model.RedCaus
 }
 
 // LearnRows reads the learn rows of project ("" for all), newest first, each merged one with the red verdicts of its
-// cause from the merge up to now, at most its window (SCENARIOS LR-9).
+// cause from the merge up to now, at most its window (SCENARIOS LR-9). A check row counts the leaking tasks
+// instead (QL-43).
 func (s *Store) LearnRows(ctx context.Context, project string, now time.Time) ([]model.LearnRow, error) {
 	rows, err := s.db.QueryContext(ctx, learnTaskSelect+` WHERE (? = '' OR l.project = ?) ORDER BY l.created_at DESC,
 		l.task_id DESC`, project, project)
@@ -66,7 +68,12 @@ func (s *Store) LearnRows(ctx context.Context, project string, now time.Time) ([
 		if now.Before(to) {
 			to = now
 		}
-		n, err := s.causeCount(ctx, l.Project, l.Cause, l.MergedAt, to)
+		var n int
+		if rule, ok := model.ReviewRuleOf(l.Cause); ok {
+			n, err = s.RuleTasks(ctx, l.Project, rule, l.MergedAt, to)
+		} else {
+			n, err = s.causeCount(ctx, l.Project, l.Cause, l.MergedAt, to)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -111,14 +118,15 @@ func (t *Tx) MarkLearnMerged(ctx context.Context, task model.TaskID, commit stri
 	return nil
 }
 
-// PRLearnCause is the cause of the open learn task whose PR is pr, "" when the PR belongs to none (SCENARIOS LR-8).
+// PRLearnCause is the cause of the open learn task whose PR is pr, "" when the PR belongs to none or to a check task
+// (SCENARIOS LR-8, QL-42).
 func (s *Store) PRLearnCause(ctx context.Context, project string, pr int) (model.RedCause, error) {
 	var cause string
 	err := s.db.QueryRowContext(ctx, `SELECT l.cause FROM learn_tasks l JOIN tasks t ON t.id = l.task_id
-		WHERE t.project = ? AND t.state NOT IN (?, ?, ?) AND (t.pr = ? OR EXISTS (SELECT 1 FROM runs r
+		WHERE t.project = ? AND l.cause NOT LIKE ? AND t.state NOT IN (?, ?, ?) AND (t.pr = ? OR EXISTS (SELECT 1 FROM runs r
 		WHERE r.task_id = t.id AND json_valid(r.result) AND json_extract(r.result, '$.PR') = ?))
-		ORDER BY t.created_at DESC LIMIT 1`, project, string(model.TaskDone), string(model.TaskCanceled),
-		string(model.TaskFailed), pr, pr).Scan(&cause)
+		ORDER BY t.created_at DESC LIMIT 1`, project, reviewCauses, string(model.TaskDone),
+		string(model.TaskCanceled), string(model.TaskFailed), pr, pr).Scan(&cause)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -159,10 +167,18 @@ func (s *Store) RedEvidence(ctx context.Context, project string, cause model.Red
 	return out, nil
 }
 
-// LearnMerged reads the merged learn rows of project, oldest merge first; After stays nil (SCENARIOS LR-11).
+// LearnMerged reads the merged learn rows of project without the check rows, oldest merge first; After stays nil
+// (SCENARIOS LR-11).
 func (s *Store) LearnMerged(ctx context.Context, project string) ([]model.LearnRow, error) {
-	rows, err := s.db.QueryContext(ctx, learnTaskSelect+` WHERE l.project = ? AND l.merged_at > 0 ORDER BY l.merged_at,
-		l.task_id`, project)
+	rows, err := s.db.QueryContext(ctx, learnTaskSelect+` WHERE l.project = ? AND l.merged_at > 0
+		AND l.cause NOT LIKE ? ORDER BY l.merged_at, l.task_id`, project, reviewCauses)
+	return scanLearnTasks(rows, err, project)
+}
+
+// ChecksMerged reads the merged check rows of project, oldest merge first; After stays nil (SCENARIOS QL-43).
+func (s *Store) ChecksMerged(ctx context.Context, project string) ([]model.LearnRow, error) {
+	rows, err := s.db.QueryContext(ctx, learnTaskSelect+` WHERE l.project = ? AND l.merged_at > 0
+		AND l.cause LIKE ? ORDER BY l.merged_at, l.task_id`, project, reviewCauses)
 	return scanLearnTasks(rows, err, project)
 }
 

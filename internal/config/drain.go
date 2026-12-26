@@ -18,4 +18,6 @@ type SelfDeploy struct {
 	Command string `yaml:"command"`
 	// RetryAfter is how long fanind waits after a failed deploy before it triggers again.
 	RetryAfter Duration `yaml:"retry_after"`
+	// MinInterval is the least time between the last deploy and the next trigger; zero is off.
+	MinInterval Duration `yaml:"min_interval"`
 }

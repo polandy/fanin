@@ -39,6 +39,7 @@ func savedPauseRig(t *testing.T, remote string) (*mergeRig, *fakeBranchWork, mod
 
 // see SCENARIOS AW-65
 func TestReviewPauseSavesANewerHead(t *testing.T) {
+	parallel(t)
 	trail := func(heads ...string) []string {
 		return startedOn(append([]string{"head1", "head2", "head3"}, heads...)...)
 	}

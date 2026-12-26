@@ -202,10 +202,45 @@ func testIN12StoreErrorKeepsOldText(t *testing.T) {
 	}
 }
 
+// see SCENARIOS XP-22e
+func testXP22eEditChecksTheGraphOfOpenWaits(t *testing.T) {
+	svc, st := newService(t)
+	ctx := context.Background()
+	old := enqueueEditable(t, svc, ctx)
+	a := enqueueEditable(t, svc, ctx)
+	b := enqueueEditable(t, svc, ctx, a.ID)
+	behind := enqueueEditable(t, svc, ctx, b.ID)
+	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetTaskState(ctx, old.ID, model.TaskCanceled, "test"); err != nil {
+			return err
+		}
+		return tx.SetTaskSupersededBy(ctx, old.ID, b.ID)
+	}); err != nil {
+		t.Fatalf("supersede: %v", err)
+	}
+	onOld := EditRequest{After: ptr([]model.TaskID{old.ID})}
+	want := strings.Join([]string{string(a.ID), string(b.ID), string(a.ID)}, " -> ")
+	if _, err := svc.Edit(ctx, a.ID, onOld); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), want) {
+		t.Errorf("a wait on a task replaced by one that waits = %v; want ErrInvalid naming %s", err, want)
+	}
+	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskAfter(ctx, a.ID, []model.TaskID{b.ID})
+	}); err != nil {
+		t.Fatalf("store an old circle: %v", err)
+	}
+	if _, err := svc.Edit(ctx, behind.ID, EditRequest{Task: ptr(editNewText)}); err != nil {
+		t.Errorf("text edit of a task behind an old circle = %v; want it saved", err)
+	}
+	if _, err := svc.Edit(ctx, a.ID, EditRequest{Task: ptr(editNewText)}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("text edit of a task on an old circle = %v; want ErrInvalid as before", err)
+	}
+}
+
 func TestEdit(t *testing.T) {
 	t.Run("IN-7_an_edit_keeps_id_and_place_and_keeps_the_old_text", testIN7EditKeepsIDAndHistory)
 	t.Run("IN-8_a_started_or_ended_task_is_not_editable", testIN8StartedTaskIsNotEditable)
 	t.Run("IN-10_the_intake_checks_run_on_the_new_values", testIN10IntakeChecksRunAgain)
 	t.Run("IN-11_the_queue_token_edits_only_its_own_tasks", testIN11QueueTokenEditsOnlyItsOwn)
 	t.Run("IN-12_a_store_error_keeps_the_old_text", testIN12StoreErrorKeepsOldText)
+	t.Run("XP-22e_an_edit_checks_the_graph_of_open_waits", testXP22eEditChecksTheGraphOfOpenWaits)
 }

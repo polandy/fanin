@@ -68,7 +68,7 @@ func (s *Scheduler) startReplace(ctx context.Context, p config.Project, run mode
 		return false, err
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.headStep(ctx, log, p, run.TaskID, func(ctx context.Context) {
 		changed, rerr := sv.Changed(ctx, p, tree.Path)
 		s.post(ctx, func(ctx context.Context) {
 			if err := s.replaceChanged(ctx, p, run, files, changed, rerr, q, fallback); err != nil {
@@ -105,7 +105,11 @@ func (s *Scheduler) replaceChanged(ctx context.Context, p config.Project, run mo
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	var narrowed []string
-	if rerr == nil {
+	_, hint, err := s.scopeIsHint(ctx, run.TaskID)
+	if err != nil {
+		return err
+	}
+	if rerr == nil && !hint {
 		narrowed = narrowTo(files, changed, task.AllowedPaths)
 	}
 	repl := model.TaskID("")

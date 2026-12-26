@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -122,6 +124,20 @@ func TestFailedLog(t *testing.T) {
 		}
 		if len(got) > forge.FailLogMax || !strings.Contains(got, header) || !strings.HasSuffix(got, "FAIL\texample.com/p\t600s\n") {
 			t.Errorf("FailedLog = %d bytes, want the header, the tail and at most %d bytes", len(got), forge.FailLogMax)
+		}
+	})
+
+	t.Run("GH-101_a_cut_log_says_so_and_stays_within_the_limit", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(listArgv, testutil.Reply{Stdout: runs})
+		r.Expect(viewArgv, testutil.Reply{Stdout: strings.Repeat("old line\n", forge.FailLogMax/8) + "--- FAIL: TestX (0.00s)\n"})
+		got, err := c.FailedLog(context.Background(), repo, headSHA, forge.FailLogMax)
+		if err != nil {
+			t.Fatalf("FailedLog: %v", err)
+		}
+		if d := digest.Parse(got); len(got) > forge.FailLogMax || !d.Cut || !slices.Equal(d.Tests(), []string{"TestX"}) {
+			t.Errorf("FailedLog = %d bytes, cut %t, tests %q; want at most %d bytes marked as cut with TestX", len(got),
+				d.Cut, d.Tests(), forge.FailLogMax)
 		}
 	})
 

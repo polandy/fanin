@@ -1,5 +1,7 @@
 # Task view redesign: approved mockup
 
+Placed by the [target of the whole web UI](../ui-target/concept.md) (approved 2026-12-22): the task page is reached from Work and the Inbox, its steps read Queued, Working, Checks, Merge, Done, the owner card is the Inbox item of the task, every confirmation is the one sheet, and there is no drawer. Where this text names another place, tab, menu or word, the target wins.
+
 Approved by the owner on 2026-12-13. The files are kept as approved; later changes go to the
 [UI spec](../../spec/ui.md) ("Task view"), not here.
 

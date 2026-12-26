@@ -62,7 +62,9 @@ func (f *fakeForge) BaseAhead(context.Context, string, string, string) (forge.Ba
 	return forge.BaseDiff{Commits: f.behind}, f.baseErr
 }
 
-func (f *fakeForge) UpdateBranch(context.Context, string, int, string) error { return nil }
+func (f *fakeForge) UpdateBranch(context.Context, string, int, string) (string, error) {
+	return "", nil
+}
 
 func (f *fakeForge) Runs(context.Context, string, string) (forge.RunState, error) {
 	if f.runs == nil {
@@ -84,6 +86,12 @@ func (f *fakeForge) Files(context.Context, string, int) ([]string, error) {
 	f.fileCall++
 	return f.files, f.filesErr
 }
+
+// Patches answers a diff that names no file.
+func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) { return nil, nil }
+
+// noDiffs hides the diff read of a forge.
+type noDiffs struct{ gate.Reader }
 
 func answer(pr forge.PR) *fakeForge { return &fakeForge{reads: []read{{pr: pr}}} }
 

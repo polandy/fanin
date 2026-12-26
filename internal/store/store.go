@@ -5,10 +5,12 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,28 +27,6 @@ const BusyTimeout = 5 * time.Second
 
 const walMode = "wal"
 
-// The store's sentinels.
-var (
-	// ErrNotFound is returned when the row asked for does not exist.
-	ErrNotFound = errors.New("store: not found")
-	// ErrLateRecorded is a late_result of a run and kind that already has one (SCENARIOS WD-20); nothing was written.
-	ErrLateRecorded = errors.New("store: late result already recorded")
-	// ErrInvalid is returned for a record that misses a field the store needs.
-	ErrInvalid = errors.New("store: invalid record")
-	// ErrRunLive is a run that would start on a slot a live run still holds; nothing was written.
-	ErrRunLive = errors.New("store: a live run holds the slot")
-	// ErrCorrupt is returned when a stored value cannot be read back or the database file is damaged.
-	ErrCorrupt = errors.New("store: corrupt data")
-	// ErrStaleRevision is a task write that names a revision another write has replaced; nothing was written.
-	ErrStaleRevision = errors.New("store: stale task revision")
-	// ErrMigration is returned when the schema cannot be brought up to date.
-	ErrMigration = errors.New("store: migration failed")
-	// ErrSchemaMismatch is returned by a read-only Open when the stored schema is not the build's latest.
-	ErrSchemaMismatch = errors.New("store: schema version mismatch")
-	// ErrStatsMoved is a stats update whose watermark another update moved while it derived; nothing was written.
-	ErrStatsMoved = errors.New("store: stats watermark moved during the update")
-)
-
 // Store is an open fanin database. It is safe for concurrent use.
 type Store struct {
 	// keepTail writes a live run's tail out before the migration that drops runs.tail; nil has none (SQ-43).
@@ -55,6 +35,8 @@ type Store struct {
 	// reader is a query-only connection the stats update derives on, so it never holds db (SCENARIOS SF-35).
 	reader *sql.DB
 	cache  *cacheConnector
+	// readerCache connects reader; nil on a read-only store, whose reader is db.
+	readerCache *cacheConnector
 	// reads is the read-only store Reader serves from, a pool of ReadPoolConns; nil on a read-only store.
 	reads *Store
 	// maint is the connection the WAL checkpoint runs on, so a reader it waits for never holds db.
@@ -98,6 +80,7 @@ type Option func(*openConfig)
 type openConfig struct {
 	unsynced  bool
 	readOnly  bool
+	checkFile bool // see WithQuickCheck
 	cost      func() model.CostTable
 	writeHook func(n int, op string) error
 	readHook  func(query string) error
@@ -105,6 +88,9 @@ type openConfig struct {
 	freeSpace func(dir string) (uint64, error)
 	log       *slog.Logger
 	keepTail  TailKeeper
+	// countPages is WithPageCount's; wrap, set by tests only, replaces the driver connector of db.
+	countPages bool
+	wrap       func(driver.Connector) driver.Connector
 }
 
 // WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
@@ -157,9 +143,12 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		o(&cfg)
 	}
 	// auto_vacuum comes first: it only takes effect on a database that has no pages yet.
-	dsn := fmt.Sprintf("file:%s?_pragma=auto_vacuum(%d)&_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)"+
-		"&_pragma=journal_size_limit(%d)&_pragma=foreign_keys(1)&_txlock=immediate",
-		path, AutoVacuumIncremental, BusyTimeout.Milliseconds(), JournalSizeLimit)
+	vacuum := fmt.Sprintf("_pragma=auto_vacuum(%d)&", AutoVacuumIncremental)
+	if info, err := os.Stat(path); cfg.unsynced && err == nil && info.Size() > 0 {
+		vacuum = "" // it syncs the header of a file with pages, even with synchronous(OFF)
+	}
+	dsn := fmt.Sprintf("file:%s?%s_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=journal_size_limit(%d)"+
+		"&_pragma=foreign_keys(1)&_txlock=immediate", path, vacuum, BusyTimeout.Milliseconds(), JournalSizeLimit)
 	if cfg.readOnly {
 		dsn = fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)&_pragma=foreign_keys(1)&_pragma=query_only(1)",
 			path, BusyTimeout.Milliseconds())
@@ -171,7 +160,10 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	if err != nil {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
 	}
-	cache := &cacheConnector{Connector: base, readHook: cfg.readHook}
+	cache := &cacheConnector{Connector: base, readHook: cfg.readHook, countPages: cfg.countPages}
+	if cfg.wrap != nil {
+		cache.Connector = cfg.wrap(base)
+	}
 	db := sql.OpenDB(cache)
 	// One writer connection, as SQLite serialises writers anyway; a read-only store is a read pool.
 	db.SetMaxOpenConns(1)
@@ -179,13 +171,15 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		db.SetMaxOpenConns(ReadPoolConns)
 	}
 	reader := db
+	var readerCache *cacheConnector
 	if !cfg.readOnly {
 		rc, err := sqlite.NewConnector(fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=query_only(1)",
 			path, BusyTimeout.Milliseconds()))
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("store: open the reader of %s: %w", path, err), db.Close())
 		}
-		reader = sql.OpenDB(rc)
+		readerCache = &cacheConnector{Connector: rc, countPages: cfg.countPages}
+		reader = sql.OpenDB(readerCache)
 		reader.SetMaxOpenConns(1)
 	}
 	if cfg.limits == (openLimits{}) {
@@ -205,14 +199,18 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		maint = sql.OpenDB(mc)
 		maint.SetMaxOpenConns(1)
 	}
-	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, names: newEventNames(), clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
+	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, readerCache: readerCache, names: newEventNames(), clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	s.freeSpace, s.log = cfg.backupDeps()
 	s.keepTail = cfg.keepTail
-	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
+	if err := s.init(ctx, path, migrations, cfg.readOnly, cfg.checkFile); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
 	if !cfg.readOnly {
-		reads, err := open(ctx, path, clk, migrations, ReadOnly(), WithCost(cfg.cost))
+		poolOpts := []Option{ReadOnly(), WithCost(cfg.cost)}
+		if cfg.countPages {
+			poolOpts = append(poolOpts, WithPageCount())
+		}
+		reads, err := open(ctx, path, clk, migrations, poolOpts...)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("store: open the read pool of %s: %w", path, err), s.Close())
 		}
@@ -221,12 +219,9 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	return s, nil
 }
 
-func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnly bool) error {
+func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnly, checkFile bool) error {
 	if readOnly {
-		if err := checkSchema(ctx, s.db, migrations); err != nil {
-			return fmt.Errorf("store: open %s read-only: %w", path, err)
-		}
-		return nil
+		return s.initReadOnly(ctx, path, migrations, checkFile)
 	}
 	var mode string
 	if err := s.db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
@@ -261,10 +256,18 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 			return err
 		}
 	}
+	return s.finishOpen(ctx, to)
+}
+
+// finishOpen runs the once-only steps after the migrations to version to; the compaction is last.
+func (s *Store) finishOpen(ctx context.Context, to int) error {
 	if err := s.confirmLegacyDecisions(ctx, to); err != nil {
 		return err
 	}
-	return s.moveLegacyCIRuns(ctx)
+	if err := s.moveLegacyCIRuns(ctx); err != nil {
+		return err
+	}
+	return s.compactOnce(ctx)
 }
 
 // querier is what *sql.DB and *sql.Tx share, so reads work inside and outside a transaction.
@@ -275,7 +278,8 @@ type querier interface {
 }
 
 // inTx runs fn in one write transaction and commits it when fn returns nil; op names the write for the write hook.
-func (s *Store) inTx(ctx context.Context, op func() string, fn func(tx *sql.Tx) error) error {
+// WriteCount moves when counted, asked after the commit, is nil or true.
+func (s *Store) inTx(ctx context.Context, op func() string, counted func() bool, fn func(tx *sql.Tx) error) error {
 	asked := s.clock.Now()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -295,12 +299,14 @@ func (s *Store) inTx(ctx context.Context, op func() string, fn func(tx *sql.Tx) 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
 	}
-	s.committed.Add(1)
+	if counted == nil || counted() {
+		s.committed.Add(1)
+	}
 	return nil
 }
 
 // WriteCount counts the committed writes since Open, so a reader can tell that state changed without an event,
-// such as a lock or a lease (SCENARIOS AC-18).
+// such as a lock or a lease (SCENARIOS AC-18); a Transition that changed no row is none (SCENARIOS SQ-50).
 func (s *Store) WriteCount() uint64 { return s.committed.Load() }
 
 // named is the op of a write named after its Store method.
@@ -327,27 +333,6 @@ func (s *Store) exec(ctx context.Context, op, query string, args ...any) (sql.Re
 		s.committed.Add(1)
 	}
 	return res, err
-}
-
-func toDB(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.UnixNano()
-}
-
-func fromDB(n int64) time.Time {
-	if n == 0 {
-		return time.Time{}
-	}
-	return time.Unix(0, n).UTC()
-}
-
-func boolToDB(b bool) int64 {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // scanAll reads every row with scan and closes rows.
@@ -384,8 +369,8 @@ func corrupt(what, id string, err error) error {
 // op is the write hook's op of a transition: Transition with the event types it appended.
 func (t *Tx) op() string { return "Transition(" + strings.Join(t.written, ",") + ")" }
 
-// Changed returns a channel that is closed after the next committed Transition. Take it before reading, then
-// wait on it, so a commit in between is never missed.
+// Changed returns a channel that is closed after the next committed Transition that changed a row. Take it before
+// reading, then wait on it, so a commit in between is never missed.
 func (s *Store) Changed() <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()

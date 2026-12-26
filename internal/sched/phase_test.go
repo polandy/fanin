@@ -44,6 +44,7 @@ func TestRP46DerivePhaseRestartCases(t *testing.T) {
 		{"gating, gate state without a phase (RP-4)", model.TaskGating, store.LoopState{Gate: gateState}, nil, model.PhaseGateWaitCI},
 		{"gating, standing go without a timer", model.TaskGating, store.LoopState{GoStands: true}, nil, model.PhaseGateWaitCI},
 		{"gating with a review in flight (RP-5)", model.TaskGating, store.LoopState{Gate: gateState}, lease(model.LeaseReview), model.PhaseGateReview},
+		{"gating, asked head waits for the go", model.TaskGating, store.LoopState{AskedHead: "h1"}, nil, model.PhaseWaitingGo},
 		{"gating, ready head waits for the go", model.TaskGating, store.LoopState{ReadyHead: "h1"}, nil, model.PhaseWaitingGo},
 		{"gating, ready head with the go standing", model.TaskGating, store.LoopState{ReadyHead: "h1", GoStands: true, GoHead: "h1"}, nil, model.PhaseGateReady},
 		{"gating, nothing in flight, go while down (MG-12)", model.TaskGating, store.LoopState{}, nil, model.PhasePROpen},

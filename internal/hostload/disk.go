@@ -1,0 +1,31 @@
+package hostload
+
+import (
+	"errors"
+	"io/fs"
+	"path/filepath"
+)
+
+// StatfsFunc gives the free and total bytes of the filesystem of an existing path.
+type StatfsFunc func(path string) (free, total uint64, err error)
+
+// measure reads each path's filesystem; one that cannot be measured has no entry.
+func measure(statfs StatfsFunc, paths []string) []Disk {
+	var out []Disk
+	for _, p := range paths {
+		if free, total, err := nearest(statfs, p); err == nil {
+			out = append(out, Disk{Path: p, Free: free, Total: total})
+		}
+	}
+	return out
+}
+
+// nearest measures path, or its nearest existing parent while it does not exist yet.
+func nearest(statfs StatfsFunc, path string) (free, total uint64, err error) {
+	for dir := filepath.Clean(path); ; dir = filepath.Dir(dir) {
+		free, total, err = statfs(dir)
+		if !errors.Is(err, fs.ErrNotExist) || dir == filepath.Dir(dir) {
+			return free, total, err
+		}
+	}
+}

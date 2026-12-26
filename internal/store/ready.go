@@ -54,27 +54,30 @@ func (s *Store) AfterFree(ctx context.Context, t model.Task) (bool, error) {
 }
 
 // OnlyOpenAfter returns the one task t still waits on, resolved through superseded_by; ok is false when it waits on
-// none, on several or on a verified edge (SCENARIOS CH-78, CH-79).
+// none, on several, on a verified edge or on a canceled or failed task (SCENARIOS CH-80).
 func (s *Store) OnlyOpenAfter(ctx context.Context, t model.Task) (on model.Task, ok bool, err error) {
 	for _, dep := range t.After {
-		id, err := s.ResolveAfter(ctx, dep)
-		if err != nil {
-			return model.Task{}, false, fmt.Errorf("store: resolve wait %s of task %s: %w", dep, t.ID, err)
-		}
 		one := t
 		one.After = []model.TaskID{dep}
 		free, err := s.AfterFree(ctx, one)
 		if err != nil {
 			return model.Task{}, false, err
 		}
-		if free || id == on.ID {
+		if free {
 			continue
 		}
-		if on.ID != "" || t.NeedsVerified(dep) {
+		id, err := s.ResolveAfter(ctx, dep)
+		if err != nil {
+			return model.Task{}, false, fmt.Errorf("store: resolve wait %s of task %s: %w", dep, t.ID, err)
+		}
+		if t.NeedsVerified(dep) || (on.ID != "" && on.ID != id) {
 			return model.Task{}, false, nil
 		}
 		if on, err = s.Task(ctx, id); err != nil {
 			return model.Task{}, false, err
+		}
+		if on.State == model.TaskCanceled || on.State == model.TaskFailed {
+			return model.Task{}, false, nil
 		}
 	}
 	return on, on.ID != "", nil

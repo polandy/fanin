@@ -117,3 +117,33 @@ func TestCleanupKeepsAssetsBranches(t *testing.T) {
 		}
 	})
 }
+
+// TestCleanupMirrorRef covers SCENARIOS RH-26: the mirror's copy of the merged branch goes too, also when an earlier step
+// failed.
+func TestCleanupMirrorRef(t *testing.T) {
+	const mirror, prefix = "/srv/mirrors/alpha.git", "refs/x/"
+	for name, tc := range map[string]struct {
+		rel     fakeReleaser
+		reply   testutil.Reply
+		wantErr error
+	}{
+		"RH-26_the_ref_is_deleted":                {},
+		"RH-26_a_kept_worktree_does_not_keep_it":  {rel: fakeReleaser{err: errBoom}, wantErr: errBoom},
+		"RH-26_a_failed_delete_of_it_is_an_error": {reply: testutil.Reply{ExitCode: 128}, wantErr: ErrStepFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, here := testutil.NewRecordingRunner(t), testutil.NewRecordingRunner(t)
+			r.Expect(git("remote", "prune", "origin"), testutil.Reply{})
+			here.Expect([]string{"git", "-C", mirror, "update-ref", "-d", prefix + branch}, tc.reply)
+			f := fakeForge{head: branch}
+			c := New(r, &f, &tc.rel)
+			c.Mirror = &Mirror{Runner: here, Dir: mirror, Prefix: prefix}
+			err := c.Cleanup(t.Context(), config.Project{Name: "alpha", Path: repoPath}, taskID, 42)
+			if !errors.Is(err, tc.wantErr) || (tc.wantErr == nil && err != nil) {
+				t.Errorf("Cleanup = %v, want %v", err, tc.wantErr)
+			}
+			r.Done()
+			here.Done()
+		})
+	}
+}

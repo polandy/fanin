@@ -12,6 +12,7 @@ import (
 )
 
 func TestStallSparesBusyRun(t *testing.T) {
+	parallel(t)
 	spared := func(t *testing.T, h *harness, id model.TaskID, want string) {
 		t.Helper()
 		run := h.startOwner(id)

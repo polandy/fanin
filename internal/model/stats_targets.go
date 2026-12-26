@@ -32,6 +32,7 @@ const (
 	defaultCycleP85     = 2 * time.Hour
 	defaultFirstReview  = 0.60
 	defaultZeroTouch    = 0.40
+	defaultTouchFree    = 0.40
 	defaultTokensMerge  = 1_500_000
 	defaultCIRed        = 0.10
 	defaultSlotMin      = 0.35
@@ -51,6 +52,7 @@ func DefaultTargets() Targets {
 			MeasureCycleP85:        max(defaultCycleP85.Seconds()),
 			MeasureFirstReview:     min(defaultFirstReview),
 			MeasureZeroTouch:       min(defaultZeroTouch),
+			MeasureTouchFree:       min(defaultTouchFree),
 			MeasureTokensPerMerge:  max(defaultTokensMerge),
 			MeasureCIRed:           max(defaultCIRed),
 			MeasureSlotUtilisation: {Min: &lo, Max: &hi},
@@ -69,6 +71,7 @@ const (
 	StatusMissed        Status = "missed"
 	StatusRegressed     Status = "regressed"
 	StatusTooLittleData Status = "too_little_data"
+	StatusNotJudged     Status = "not_judged"
 )
 
 // Assessment is the judgement of one measure.
@@ -76,7 +79,7 @@ type Assessment struct {
 	Status Status
 	// Target is the measure's bound; nil without one.
 	Target *Bound
-	// Regressed is set when the value moved in its bad direction past the rule, also where it missed its target.
+	// Regressed is set when a bounded value moved in its bad direction past the rule, also where it missed its target.
 	Regressed bool
 	// Change is (value - previous) / |previous|; nil without a comparable previous value.
 	Change *float64
@@ -87,28 +90,31 @@ func (m Measure) badSign() float64 {
 	switch m {
 	case MeasureSlotUtilisation:
 		return 0
-	case MeasureMerged, MeasureFirstReview, MeasureZeroTouch:
+	case MeasureMerged, MeasureFirstReview, MeasureZeroTouch, MeasureTouchFree:
 		return -1
 	}
 	return 1
 }
 
-// Assess judges cur against the target of m and against prev, the same span before (SCENARIOS SF-25).
+// Assess judges cur against the target of m and against prev, the same span before (SCENARIOS SF-25, SF-72).
+// A measure without a bound is not judged; its change is still set.
 func (t Targets) Assess(m Measure, cur, prev Value) Assessment {
 	var out Assessment
 	if b, ok := t.Bounds[m]; ok {
 		out.Target = &b
 	}
+	out.Change = t.change(cur, prev)
+	if out.Target == nil {
+		out.Status = StatusNotJudged
+		return out
+	}
 	if cur.Value == nil || cur.Samples < t.Regression.MinSample {
 		out.Status = StatusTooLittleData
 		return out
 	}
-	if prev.Value != nil && prev.Samples >= t.Regression.MinSample && *prev.Value != 0 {
-		out.Change = ptr((*cur.Value - *prev.Value) / math.Abs(*prev.Value))
-		out.Regressed = m.badSign()**out.Change > t.Regression.Relative
-	}
+	out.Regressed = out.Change != nil && m.badSign()**out.Change > t.Regression.Relative
 	switch {
-	case out.Target != nil && !out.Target.holds(*cur.Value):
+	case !out.Target.holds(*cur.Value):
 		out.Status = StatusMissed
 	case out.Regressed:
 		out.Status = StatusRegressed
@@ -116,6 +122,17 @@ func (t Targets) Assess(m Measure, cur, prev Value) Assessment {
 		out.Status = StatusOK
 	}
 	return out
+}
+
+// change is (cur - prev) / |prev|; nil unless both sides have a value and enough samples and prev is not 0.
+func (t Targets) change(cur, prev Value) *float64 {
+	if cur.Value == nil || cur.Samples < t.Regression.MinSample {
+		return nil
+	}
+	if prev.Value == nil || prev.Samples < t.Regression.MinSample || *prev.Value == 0 {
+		return nil
+	}
+	return ptr((*cur.Value - *prev.Value) / math.Abs(*prev.Value))
 }
 
 func (b Bound) holds(v float64) bool {

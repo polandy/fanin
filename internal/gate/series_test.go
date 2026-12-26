@@ -35,7 +35,9 @@ func (f *seriesForge) BaseAhead(_ context.Context, _, gotBase, head string) (for
 	return f.diff, f.compareErr
 }
 
-func (f *seriesForge) UpdateBranch(context.Context, string, int, string) error { return nil }
+func (f *seriesForge) UpdateBranch(context.Context, string, int, string) (string, error) {
+	return "", nil
+}
 
 // seriesTarget is the GitHub target with the migration series.
 func seriesTarget(t *testing.T) gate.Target {

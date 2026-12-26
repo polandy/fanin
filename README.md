@@ -119,7 +119,8 @@ For users and operators:
 
 For contributors: the [concept](docs/dev/concept.md), the per-area [specs](docs/dev/spec/), the
 [acceptance scenarios](docs/dev/scenarios.md), the [API description](docs/dev/openapi.yaml), the
-[coding guidelines](docs/dev/guidelines.md) and the [brand files](docs/brand/README.md).
+[coding guidelines](docs/dev/guidelines.md), the [project guidelines](docs/dev/project-guidelines.md) for the
+repositories fanin works on, and the [brand files](docs/brand/README.md).
 
 ## Contributing
 

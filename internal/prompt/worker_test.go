@@ -249,3 +249,93 @@ func TestDecisionSpecRuleOA64(t *testing.T) {
 		}
 	})
 }
+
+const sizeBase = "A size limit in the task text or in the project's rules (such as 'past 600 changed lines, stop') stops unfinished work only. " +
+	"Count added and removed lines against the merge base, without generated files, golden files and vendored code. "
+
+const sizeStep = sizeBase +
+	"When the work is finished and its checks are green, report `done_pr` even over the limit, and add a `## Size` section to the PR description: " +
+	"the count, and one sentence why it is one piece. " +
+	"When the limit is passed and work is still missing, push what you have, then report `blocked` with reason `needs_decision` and a proposed split: one line per part with its files."
+
+const sizeStepGitea = sizeBase +
+	"When the work is finished and its checks are green, finish as this prompt says even over the limit, and add a `## Size` section to the body of the commit that finishes the work, or of a new `git commit --allow-empty` commit, never by amending or rebasing: " +
+	"the count, and one sentence why it is one piece. " +
+	"When the limit is passed and work is still missing, push what you have, then end with `BLOCKED: <reason>` and a proposed split: each part with its files."
+
+const sizeStepOC = sizeBase +
+	"When the work is finished and its checks are green, finish as this prompt says even over the limit, and add a `## Size` section to the body of the commit that finishes the work, or of a new `git commit --allow-empty` commit, never by amending or rebasing: " +
+	"the count, and one sentence why it is one piece. " +
+	"When the limit is passed and work is still missing, commit what you have, then end with `BLOCKED: <reason>` and a proposed split: each part with its files."
+
+// sizeSteps is the size step each worker prompt carries: only the GitHub worker opens a PR and reports.
+var sizeSteps = map[Name]string{Worker: sizeStep, WorkerGitea: sizeStepGitea, WorkerOC: sizeStepOC}
+
+// sizeLine returns the line of a prompt that holds the size step.
+func sizeLine(t *testing.T, prompt string) string {
+	t.Helper()
+	for _, l := range strings.Split(prompt, "\n") {
+		if strings.Contains(l, "A size limit in the task text") {
+			return l
+		}
+	}
+	t.Fatalf("prompt has no size step")
+	return ""
+}
+
+// TestSizeStep covers WI-6: each worker prompt carries its size step once, and no other prompt does.
+func TestSizeStep(t *testing.T) {
+	t.Run("WI-6_the_three_worker_prompts_carry_the_size_step_once", func(t *testing.T) {
+		for n, want := range sizeSteps {
+			if got := strings.Count(mustRender(t, n, vars), want); got != 1 {
+				t.Errorf("%s prompt has its size step %d times, want 1", n, got)
+			}
+		}
+		for _, w := range workerVariants {
+			if got := strings.Count(renderVariant(t, w), sizeStep); got != 1 {
+				t.Errorf("variant %s has the size step %d times, want 1", w.name, got)
+			}
+		}
+	})
+	t.Run("WI-6_gitea_and_opencode_name_no_action_they_lack", func(t *testing.T) {
+		for _, n := range []Name{WorkerGitea, WorkerOC} {
+			out := sizeLine(t, mustRender(t, n, vars))
+			if !strings.Contains(out, "git commit --allow-empty") {
+				t.Fatalf("%s prompt lacks the size step", n)
+			}
+			for _, bad := range []string{"first commit", "report `done_pr`", "PR description", "report `blocked`"} {
+				if strings.Contains(out, bad) {
+					t.Errorf("%s prompt names %q, which that worker cannot do", n, bad)
+				}
+			}
+		}
+		if out := sizeLine(t, mustRender(t, WorkerOC, vars)); strings.Contains(out, "push what you have") {
+			t.Errorf("opencode prompt tells a worker without network to push")
+		}
+	})
+	t.Run("WI-6_the_analysis_prompts_and_nudges_do_not", func(t *testing.T) {
+		for _, n := range append([]Name{WorkerAnalyze, WorkerGiteaAnalyze}, Nudges...) {
+			out := mustRender(t, n, vars)
+			if out == "" {
+				t.Fatalf("%s rendered empty", n)
+			}
+			if strings.Contains(out, "A size limit in the task text") {
+				t.Errorf("%s carries the size step", n)
+			}
+		}
+	})
+	t.Run("WI-6_a_task_text_with_a_stop_line_still_renders_the_step_after_it_unchanged", func(t *testing.T) {
+		stop := "Size: past 600 changed lines, stop and report blocked."
+		v := vars
+		v.Hint = stop
+		for n, want := range sizeSteps {
+			out := mustRender(t, n, v)
+			if !strings.Contains(out, stop) {
+				t.Errorf("%s prompt lacks the task's stop line", n)
+			}
+			if got := strings.Count(out, want); got != 1 {
+				t.Errorf("%s prompt has its size step %d times with a stop line, want 1", n, got)
+			}
+		}
+	})
+}

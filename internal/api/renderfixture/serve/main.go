@@ -55,7 +55,7 @@ func load(path string, generate bool) (*renderfixture.Fixture, error) {
 	return fx, nil
 }
 
-func run() error {
+func run() (err error) {
 	addr := flag.String("addr", "127.0.0.1:7421", "listen address; must be a loopback address")
 	path := flag.String("fixture", "internal/api/testdata/render/fixture.json", "fixture file")
 	generate := flag.Bool("generate", false, "serve the generated hundreds fixture (seed renderfixture.GeneratedSeed) instead of -fixture")
@@ -71,6 +71,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// Taken before the directories exist, so a signal at any later point still reaches Close.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	defer func() { err = errors.Join(err, fx.Close()) }()
 	h, err := fx.Handler(renderfixture.Token)
 	if err != nil {
 		return err
@@ -79,8 +83,6 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w; pick a free port with -addr", *addr, err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: shutdownGrace}
 	logger := slog.Default()
 	safego.Go(ctx, logger, func(ctx context.Context) {

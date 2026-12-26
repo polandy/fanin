@@ -47,10 +47,6 @@ func (r *Reviewer) carriedReview(ctx context.Context, req Request, pr forge.PR) 
 	if ready, err := r.ready(ctx, req.Repo, reviewed); err != nil || !ready {
 		return "", err
 	}
-	if pr.BaseBranch == "" || strings.HasPrefix(pr.BaseBranch, "-") {
-		return "", fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, req.Repo, req.Number,
-			pr.BaseBranch)
-	}
 	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.BaseBranch); err != nil {
 		return "", err
 	}

@@ -25,7 +25,7 @@ func serialHarness(t *testing.T, serial bool) *harness {
 func (h *harness) askOwner(svc *owner.Service, id model.TaskID) {
 	h.t.Helper()
 	run := h.run(RunID(id, 1))
-	if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{TaskID: id, RunID: run.ID,
+	if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: id, RunID: run.ID,
 		Question: "widen the scope?", Options: []model.Option{{Label: "widen"}, {Label: "keep"}}}); err != nil {
 		h.t.Fatal(err)
 	}
@@ -49,6 +49,7 @@ func (h *harness) assertQueued(id model.TaskID) {
 
 // see SCENARIOS CH-58
 func TestSerialProjectHoldsItsSlot(t *testing.T) {
+	parallel(t)
 	t.Run("CH-58_a_task_asking_before_its_PR_keeps_a_high_task_queued", func(t *testing.T) {
 		h := serialHarness(t, true)
 		svc := h.withOwner()
@@ -99,6 +100,7 @@ func TestSerialProjectHoldsItsSlot(t *testing.T) {
 
 // see SCENARIOS CH-59
 func TestSerialProjectFreesItsSlot(t *testing.T) {
+	parallel(t)
 	t.Run("CH-59_the_merge_of_the_asking_task_starts_the_next", func(t *testing.T) {
 		h := serialHarness(t, true)
 		svc := h.withOwner()

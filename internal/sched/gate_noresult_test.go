@@ -48,6 +48,7 @@ const (
 
 // see SCENARIOS SP-21
 func TestGateWithoutPR(t *testing.T) {
+	parallel(t)
 	cases := []struct {
 		name string
 		res  *model.Result

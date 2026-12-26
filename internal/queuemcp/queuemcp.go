@@ -35,7 +35,7 @@ type TaskAddInput struct {
 	Analyze  string   `json:"analyze,omitempty" jsonschema:"a question to analyze instead of a change"`
 	Plan     string   `json:"plan,omitempty" jsonschema:"a goal to split into tasks instead of a change"`
 	Priority string   `json:"priority,omitempty" jsonschema:"high or normal; default normal"`
-	After    []string `json:"after,omitempty" jsonschema:"ids of tasks that must finish first"`
+	After    []string `json:"after,omitempty" jsonschema:"ids of tasks that must finish first; <id>@started waits only for the start of that task, <id>@verified also for its post-merge hook"`
 	Model    string   `json:"model,omitempty" jsonschema:"model override"`
 	// AllowedPaths is the task's file scope; a task text without one is refused unless the project has a default.
 	AllowedPaths []string `json:"allowed_paths,omitempty" jsonschema:"repo-relative paths or globs the task may change"`

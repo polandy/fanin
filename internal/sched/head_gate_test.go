@@ -60,6 +60,7 @@ func (r *mergeRig) wantGateStarts(n int) {
 }
 
 func TestHeadGate(t *testing.T) {
+	parallel(t)
 	t.Run("GH-39_a_push_without_a_report_starts_the_gate_within_one_reconcile_pass", func(t *testing.T) {
 		r, run := pushedRig(t)
 		r.f.answer(headed(greenPR(), headSecond))
@@ -129,6 +130,21 @@ func TestHeadGate(t *testing.T) {
 		if got := r.f.prReads() - before; got != 2 {
 			t.Errorf("forge reads = %d, want 2: the poll and the read of the push that came during it", got)
 		}
+	})
+
+	t.Run("GH-40_a_second_gate_start_of_the_gated_head_starts_no_turn", func(t *testing.T) {
+		r, run := pushedRig(t)
+		r.f.answer(headed(pendingPR(), headSecond))
+		r.headSeen(projAlpha, headBranch)
+		r.gateStarts(2)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		head := headed(pendingPR(), headSecond)
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.startGate(ctx, r.alpha(), run, prNumber, &head) })
+		if err != nil {
+			t.Fatalf("startGate = %v, want nil", err)
+		}
+		r.wantGateStarts(2)
 	})
 
 	t.Run("GH-40_a_push_of_another_branch_starts_nothing", func(t *testing.T) {

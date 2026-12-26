@@ -106,7 +106,8 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		Name: ToolReserve,
 		Description: "Reserve the next number of a numbered series (a migration, an ADR) for this task. Use it " +
 			"whenever you add a file of a series the prompt lists, never derive the number from your checkout: " +
-			"fanind hands each task its own number, so parallel PRs never take the same one. Call it once per file.",
+			"fanind hands each task its own number, so parallel PRs never take the same one. Calling again returns the " +
+			"same number; further: true gives another one, for a second file of the series.",
 	}, "Reserve a series number", false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in Reserve) (*mcp.CallToolResult, any, error) {
 		res, err := c.Reserve(ctx, in)
 		if err != nil {
@@ -132,7 +133,9 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		Description: "Push your branch and open or reuse its PR through fanind, with fanind's own forge login. " +
 			"Required on a remote host, where git push and gh are denied; a local run may use it too. Name your " +
 			"own branch; give title and body for the PR the first push opens. The push is never forced: commit " +
-			"on top instead of rewriting the branch. Call it again after each fix commit; it reuses the PR.",
+			"on top instead of rewriting the branch. Call it again after each fix commit; it reuses the PR. To " +
+			"correct the PR text (a dead link, a missing section), call it with the whole new body (and title): it " +
+			"replaces the text of your open PR and needs no new commit; without a body the PR text stays.",
 	}, "Push the branch and open its PR", false, true), func(ctx context.Context, _ *mcp.CallToolRequest, in Push) (*mcp.CallToolResult, any, error) {
 		res, err := c.Push(ctx, in)
 		if err != nil {

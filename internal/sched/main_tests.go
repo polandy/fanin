@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -22,9 +23,9 @@ type MainTest struct {
 	Passed bool
 }
 
-// MainTests reads whether a test passes on the current head of a project's base branch.
+// MainTests reads which of tests pass on the current head of a project's base branch.
 type MainTests interface {
-	TestOnMain(ctx context.Context, p config.Project, test string) (MainTest, error)
+	TestsOnMain(ctx context.Context, p config.Project, tests []string) (map[string]MainTest, error)
 }
 
 // CIMainTests answers from the base head's CI: all checks green means the test passes; a red check passes the test
@@ -34,40 +35,45 @@ type CIMainTests struct {
 	Logs BaseFailLogs
 }
 
-// TestOnMain reads the base head's checks and, when one is red, its failed log.
-func (c CIMainTests) TestOnMain(ctx context.Context, p config.Project, test string) (MainTest, error) {
+// TestsOnMain reads the base head's checks and, when one is red, its failed log, once for all tests.
+func (c CIMainTests) TestsOnMain(ctx context.Context, p config.Project, tests []string) (map[string]MainTest, error) {
 	head, err := c.CI.BaseChecks(ctx, p)
 	if err != nil {
-		return MainTest{}, fmt.Errorf("sched: read the checks of %s on %s: %w", p.Base, p.Name, err)
+		return nil, fmt.Errorf("sched: read the checks of %s on %s: %w", p.Base, p.Name, err)
 	}
+	out := make(map[string]MainTest, len(tests))
 	red := false
 	for _, ch := range head.Checks {
 		switch ch.State {
 		case forge.CheckFailure, forge.CheckCancelled:
 			red = true
 		case forge.CheckPending:
-			return MainTest{}, fmt.Errorf("%w: check %s of %s is pending on %s; wait for it", ErrMainUnknown, ch.Name,
+			return nil, fmt.Errorf("%w: check %s of %s is pending on %s; wait for it", ErrMainUnknown, ch.Name,
 				head.SHA, p.Base)
 		}
 	}
 	if !red {
-		return MainTest{Head: head.SHA, Passed: true}, nil
+		for _, test := range tests {
+			out[test] = MainTest{Head: head.SHA, Passed: true}
+		}
+		return out, nil
 	}
 	raw, err := c.Logs.FailedLogOn(ctx, p, head.SHA)
 	if err != nil {
-		return MainTest{}, fmt.Errorf("sched: read the failed log of %s on %s: %w", head.SHA, p.Name, err)
+		return nil, fmt.Errorf("sched: read the failed log of %s on %s: %w", head.SHA, p.Name, err)
 	}
 	names := digest.Parse(raw).Tests()
 	if len(names) == 0 {
-		return MainTest{}, fmt.Errorf("%w: %s on %s is red and its log names no test; read the run by hand", ErrMainUnknown,
+		return nil, fmt.Errorf("%w: %s on %s is red and its log names no test; read the run by hand", ErrMainUnknown,
 			head.SHA, p.Base)
 	}
-	for _, name := range names {
-		if name == test || strings.HasSuffix(name, "."+test) || strings.HasSuffix(name, "/"+test) {
-			return MainTest{Head: head.SHA}, nil
-		}
+	for _, test := range tests {
+		failed := slices.ContainsFunc(names, func(name string) bool {
+			return name == test || strings.HasSuffix(name, "."+test) || strings.HasSuffix(name, "/"+test)
+		})
+		out[test] = MainTest{Head: head.SHA, Passed: !failed}
 	}
-	return MainTest{Head: head.SHA, Passed: true}, nil
+	return out, nil
 }
 
 const (

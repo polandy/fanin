@@ -27,6 +27,9 @@ func (s *Reconciler) resumeResult(ctx context.Context, p config.Project, t model
 		return nil
 	}
 	run := runs[len(runs)-1]
+	if run.Result == nil && run.State == model.RunReported {
+		return s.resumeRetry(ctx, p, run)
+	}
 	if run.Result == nil || run.State.Terminal() {
 		return nil
 	}
@@ -40,6 +43,20 @@ func (s *Reconciler) resumeResult(ctx context.Context, p config.Project, t model
 		return nil
 	}
 	return s.host.onStoreEvent(ctx, model.Event{Type: model.EventResultReported, Project: p.Name, TaskID: t.ID,
+		RunID: run.ID})
+}
+
+// resumeRetry reads again the head of run, reported without a result, whose read a stop cut off after a gate retry or a
+// head move (SCENARIOS MG-41); a retry after the project's cursor is replayed by the first step.
+func (s *Reconciler) resumeRetry(ctx context.Context, p config.Project, run model.Run) error {
+	f, err := s.d.Store.DecisionFacts(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("read the facts: %w", err)
+	}
+	if f.AskedSeq > s.host.cursorOf(p.Name) {
+		return nil
+	}
+	return s.host.onStoreEvent(ctx, model.Event{Type: model.EventGateRetried, Project: p.Name, TaskID: run.TaskID,
 		RunID: run.ID})
 }
 

@@ -17,7 +17,7 @@ func (e *env) parkRunaway(t *testing.T) string {
 	var id string
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		id, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, Kind: model.QuestionStuck, AllowText: true,
+		id, err = tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, Kind: model.QuestionStuck, AllowText: true,
 			Question: "t1 is parked", Options: RunawayOptions()})
 		return err
 	}); err != nil {
@@ -64,7 +64,7 @@ func TestRunawayAnswers(t *testing.T) {
 	t.Run("AW-40_fanin_never_auto_answers_it", func(t *testing.T) {
 		e := newEnv(t)
 		q := e.parkRunaway(t)
-		if err := e.svc.AutoAnswer(context.Background(), q); !errors.Is(err, ErrAutoRefused) {
+		if err := e.svc.AutoAnswer(context.Background(), q, BuiltinAutonomy().Limits); !errors.Is(err, ErrAutoRefused) {
 			t.Errorf("AutoAnswer = %v, want ErrAutoRefused", err)
 		}
 	})

@@ -32,6 +32,7 @@ func (h *harness) alive(run model.Run) {
 }
 
 func TestTimeout(t *testing.T) {
+	parallel(t)
 	t.Run("WD-1_no_heartbeat_or_result_for_worker_timeout_ends_the_run", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
@@ -108,6 +109,7 @@ func TestTimeout(t *testing.T) {
 }
 
 func TestTimeoutSpared(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name  string
 		setup func(h *harness, run model.Run)
@@ -150,6 +152,7 @@ func TestTimeoutSpared(t *testing.T) {
 }
 
 func TestTimeoutSparesTheBackgroundFooter(t *testing.T) {
+	parallel(t)
 	t.Run("WD-2_own_bg_footer_up_to_180_min", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
@@ -183,6 +186,7 @@ func TestTimeoutSparesTheBackgroundFooter(t *testing.T) {
 }
 
 func TestSpawnFailed(t *testing.T) {
+	parallel(t)
 	t.Run("SP-8_failed_spawn_is_a_run_row_and_the_next_number_skips_it", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.rt.startErr = errors.New("herdr: no pane")
@@ -213,6 +217,7 @@ func TestSpawnFailed(t *testing.T) {
 }
 
 func TestStopIsNoFailure(t *testing.T) {
+	parallel(t)
 	t.Run("stop_during_the_pick_leaves_the_task_queued", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		in := blockedPick(h)
@@ -249,6 +254,7 @@ func grewBackground() runtime.RunEvent {
 }
 
 func TestStallSparesOwnBackgroundWork(t *testing.T) {
+	parallel(t)
 	t.Run("AW-29_growing_background_output_keeps_the_run_alive_past_180_min", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].WorkerTimeout = config.Duration(4 * BGFooterMax)
@@ -362,6 +368,7 @@ func TestStallSparesOwnBackgroundWork(t *testing.T) {
 }
 
 func TestStallSparesTheOwnerWait(t *testing.T) {
+	parallel(t)
 	t.Run("AW-10_dialog_open_past_stall_after_is_not_stalled", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -388,7 +395,7 @@ func TestStallSparesTheOwnerWait(t *testing.T) {
 		svc := h.withOwner()
 		h.start()
 		run := h.startOwner("a1")
-		if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID,
+		if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID,
 			Question: "ship now?", Options: []model.Option{{Label: "now"}, {Label: "later"}}}); err != nil {
 			t.Fatal(err)
 		}

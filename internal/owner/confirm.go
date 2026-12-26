@@ -27,15 +27,16 @@ const (
 )
 
 // RequestGo validates a go on id as Go does and stores a pending confirmation of it; the task stays as it is until
-// Approve (SCENARIOS OA-68).
-func (s *Service) RequestGo(ctx context.Context, id model.TaskID) (model.Confirmation, error) {
+// Approve (SCENARIOS OA-68). ask is stored with it and grants nothing (SCENARIOS UT-3).
+func (s *Service) RequestGo(ctx context.Context, id model.TaskID, ask model.ConfirmAsk) (model.Confirmation, error) {
 	var c model.Confirmation
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := checkGo(ctx, tx, id); err != nil {
 			return err
 		}
 		var err error
-		c, err = tx.AddConfirmation(ctx, model.Confirmation{Action: model.ConfirmGo, Task: id})
+		c, err = tx.AddConfirmation(ctx, model.Confirmation{Action: model.ConfirmGo, Task: id,
+			RequestedBy: ask.Origin, ApprovesNow: ask.ApprovesNow})
 		return err
 	})
 	if err != nil {
@@ -45,8 +46,8 @@ func (s *Service) RequestGo(ctx context.Context, id model.TaskID) (model.Confirm
 }
 
 // RequestCancel validates a cancel of id as CancelWith does and stores a pending confirmation of it (SCENARIOS OA-68).
-func (s *Service) RequestCancel(ctx context.Context, id, replacement model.TaskID, reason string, cascade bool) (
-	model.Confirmation, error) {
+func (s *Service) RequestCancel(ctx context.Context, id, replacement model.TaskID, reason string, cascade bool,
+	ask model.ConfirmAsk) (model.Confirmation, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		reason = DefaultCancelReason
@@ -59,7 +60,7 @@ func (s *Service) RequestCancel(ctx context.Context, id, replacement model.TaskI
 		}
 		var err error
 		c, err = tx.AddConfirmation(ctx, model.Confirmation{Action: model.ConfirmCancel, Task: id, Reason: reason,
-			Replacement: replacement, Cascade: cascade})
+			Replacement: replacement, Cascade: cascade, RequestedBy: ask.Origin, ApprovesNow: ask.ApprovesNow})
 		return err
 	})
 	if err != nil {

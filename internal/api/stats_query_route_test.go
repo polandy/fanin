@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -298,6 +299,70 @@ func TestStatsHealthSF23(t *testing.T) {
 	if diff := cmp.Diff(gaps, got.Gaps); diff != "" || got.Behind != 2 || len(got.Coverage) != len(model.Measures) {
 		t.Errorf("health behind %d, %d coverage rows, gaps (-want +got):\n%s", got.Behind, len(got.Coverage), diff)
 	}
+}
+
+// TestStatsHealthGapsSF72: see SCENARIOS SF-72.
+func TestStatsHealthGapsSF72(t *testing.T) {
+	gapsOf := func(t *testing.T, f *fakeStatsReader) map[string]int64 {
+		t.Helper()
+		var got wire.StatsHealth
+		if resp := statsGet(t, statsEnv(t, f), routeHealth, nil, &got); resp.StatusCode != http.StatusOK {
+			t.Fatalf("health = %d %s", resp.StatusCode, resp.Body)
+		}
+		out := map[string]int64{}
+		for _, g := range got.Gaps {
+			out[g.Kind] = g.Count
+		}
+		return out
+	}
+	want := func(t *testing.T, got map[string]int64, extra map[string]int64) {
+		t.Helper()
+		base := map[string]int64{"events_behind": 2, "legacy_facts": 1}
+		maps.Copy(base, extra)
+		if diff := cmp.Diff(base, got); diff != "" {
+			t.Errorf("gaps (-want +got):\n%s", diff)
+		}
+	}
+
+	t.Run("SF-72_health_no_prices", func(t *testing.T) {
+		f := statsFixture()
+		for i := range f.data.Tokens {
+			f.data.Tokens[i].USD = nil
+		}
+		want(t, gapsOf(t, f), map[string]int64{"no_prices": 2})
+	})
+
+	t.Run("SF-72_health_some_unpriced", func(t *testing.T) {
+		f := statsFixture()
+		f.data.Tokens = append(f.data.Tokens, f.data.Tokens[0])
+		want(t, gapsOf(t, f), map[string]int64{"unpriced_tokens": 1})
+	})
+
+	t.Run("SF-72_health_busy_unknown", func(t *testing.T) {
+		f := slotFixture()
+		hour := f.data.Classes[0].Hour
+		f.data.Slots = []model.SlotHour{
+			{Hour: hour, Host: "h1", Available: 3600},
+			{Hour: hour.Add(-time.Hour), Host: "h1", Available: 3600},
+		}
+		want(t, gapsOf(t, f), map[string]int64{"unpriced_tokens": 1, "busy_unknown": 2})
+
+		f.data.Slots[1].Busy = 1
+		want(t, gapsOf(t, f), map[string]int64{"unpriced_tokens": 1})
+
+		f.data.Slots[1].Busy = 0
+		f.data.Classes = nil
+		want(t, gapsOf(t, f), map[string]int64{"unpriced_tokens": 1})
+	})
+
+	t.Run("SF-72_health_store_error_is_500", func(t *testing.T) {
+		f := statsFixture()
+		f.err = errors.New("database is locked")
+		resp := statsGet(t, statsEnv(t, f), routeHealth, nil, nil)
+		if e := decodeError(t, resp); resp.StatusCode != http.StatusInternalServerError || !strings.Contains(e.Message, "database is locked") {
+			t.Errorf("health = %d %+v; want 500 with the cause", resp.StatusCode, e)
+		}
+	})
 }
 
 // TestStatsResponsesMatchSchemasSF19: see SCENARIOS SF-19. Every stats response matches its OpenAPI schema.

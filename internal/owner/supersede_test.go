@@ -41,7 +41,7 @@ func TestSupersede(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
 		e.setState(t, taskID, model.TaskFailed)
-		if _, err := e.svc.AskStuck(ctx, nextID); err != nil {
+		if _, err := e.svc.AskStuck(ctx, nextID, model.StopOther); err != nil {
 			t.Fatal(err)
 		}
 		if qs := e.openOf(t, nextID); len(qs) != 1 {
@@ -88,14 +88,14 @@ func TestSupersede(t *testing.T) {
 		}
 		e.setState(t, replID, model.TaskRunning)
 		e.setState(t, replID, model.TaskFailed)
-		if _, err := e.svc.AskStuck(ctx, nextID); err != nil {
+		if _, err := e.svc.AskStuck(ctx, nextID, model.StopOther); err != nil {
 			t.Fatal(err)
 		}
 		qs := e.openOf(t, nextID)
 		if len(qs) != 1 || !strings.Contains(qs[0].Question, "failed t5") {
 			t.Errorf("open questions of t2 = %+v, want exactly one naming failed t5", qs)
 		}
-		if asked, err := e.svc.AskStuck(ctx, nextID); err != nil || asked {
+		if asked, err := e.svc.AskStuck(ctx, nextID, model.StopOther); err != nil || asked {
 			t.Errorf("AskStuck(t2) = %t, %v; want no second question", asked, err)
 		}
 	})

@@ -39,6 +39,9 @@ type observer struct {
 	waitSince                                             time.Time
 	bgIdle                                                bool
 	blockKey                                              string
+	// block is the root record of the open dialog, dialog the pages it showed so far.
+	block  record
+	dialog runtime.DialogCheck
 	// inputs is the input count last seen; pending says fanin's last input is not yet seen sent (AW-8).
 	inputs         int
 	pending, stuck bool

@@ -52,6 +52,7 @@ func (f *fixture) expectSend() {
 // endWithDialog sends a question and takes its event, the positive signal that nothing else was emitted before it.
 func (w *watch) endWithDialog(t *testing.T) {
 	t.Helper()
+	w.f.shows(singlePage)
 	w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 	w.expect(t, runtime.RunEventDialog)
 }
@@ -134,12 +135,15 @@ func TestObserveAckWaits(t *testing.T) {
 		if err := f.rt.Prompt(t.Context(), want, prompt); err != nil {
 			t.Fatalf("Prompt: %v", err)
 		}
+		f.shows(singlePage)
 		w := f.observe(t)
 		w.send(snapshot(w.next(), "live", blockedRoot("question", question)))
 		w.expect(t, runtime.RunEventDialog)
-		w.pass(t, 3*wait)
+		for range int(3 * wait / beat) {
+			w.looked(t, singlePage)
+		}
 		w.status("working")
-		w.expect(t, runtime.RunEventWorking)
+		w.expect(t, runtime.RunEventAnsweredInPane, runtime.RunEventWorking)
 		f.runner.Done()
 	})
 

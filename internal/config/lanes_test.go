@@ -58,7 +58,7 @@ func TestLanesConfig(t *testing.T) {
 		{"CH-67_a_bad_lane_path", strings.Replace(lanesYAML, webGlob, "/abs", 1),
 			[]string{"/lanes/0/paths", "absolute"}},
 		{"CH-67_max_parallel_other_than_the_lane_count", strings.Replace(lanesYAML, "max_parallel: 2", "max_parallel: 3", 1),
-			[]string{"/max_parallel", "set max_parallel: 2"}},
+			[]string{ptrMaxParallel, "set max_parallel: 2"}},
 		{"CH-67_max_active_prs_below_the_lane_count", strings.Replace(lanesYAML, "max_active_prs: 2", "max_active_prs: 1", 1),
 			[]string{"/max_active_prs", "set max_active_prs: 2 or more"}},
 	}

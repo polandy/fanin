@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -292,8 +291,8 @@ func TestDaemonMergeDeps(t *testing.T) {
 		if _, ok := sd.Merger.(*forges); !ok {
 			t.Errorf("Merger = %T, want *forges", sd.Merger)
 		}
-		if _, ok := sd.Cleaner.(*cleanup.Cleaner); !ok {
-			t.Errorf("Cleaner = %T, want *cleanup.Cleaner (MG-7)", sd.Cleaner)
+		if _, ok := sd.Cleaner.(hostCleaner); !ok {
+			t.Errorf("Cleaner = %T, want hostCleaner (MG-7)", sd.Cleaner)
 		}
 		if _, ok := sd.Hook.(*hook.Hook); !ok {
 			t.Errorf("Hook = %T, want *hook.Hook", sd.Hook)

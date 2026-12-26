@@ -189,7 +189,7 @@ func (w *Webhooks) issue(ctx context.Context, hook config.Webhook, event string,
 		return Delivery{}, invalidf("issue payload without number or title")
 	}
 	text := strings.Join([]string{p.Issue.Title, p.Issue.Body, p.Issue.URL}, "\n\n")
-	return w.enqueue(ctx, TaskRequest{ID: model.TaskID(fmt.Sprintf("%s-issue-%d", hook.Project, p.Issue.Number)),
+	return w.enqueue(ctx, TaskRequest{ID: model.TaskID(fmt.Sprintf("%s"+model.WebhookIssueID+"%d", hook.Project, p.Issue.Number)),
 		Project: hook.Project, Task: text, Model: hook.Model, Labels: labelNames(p.Issue.Labels)})
 }
 
@@ -260,7 +260,7 @@ func (w *Webhooks) alert(ctx context.Context, hook config.Webhook, body []byte) 
 		return Delivery{Outcome: OutcomeIgnored}, nil
 	}
 	sum := sha256.Sum256([]byte(p.GroupKey + "\n" + slices.Min(starts)))
-	id := model.TaskID(fmt.Sprintf("%s-alert-%s", hook.Project, hex.EncodeToString(sum[:])[:alertIDHex]))
+	id := model.TaskID(fmt.Sprintf("%s"+model.WebhookAlertID+"%s", hook.Project, hex.EncodeToString(sum[:])[:alertIDHex]))
 	return w.enqueue(ctx, TaskRequest{ID: id, Project: hook.Project, Analyze: b.String(), Model: hook.Model})
 }
 
@@ -304,6 +304,9 @@ func (w *Webhooks) release(hook config.Webhook, event string, body []byte) (Deli
 }
 
 func (w *Webhooks) enqueue(ctx context.Context, r TaskRequest) (Delivery, error) {
+	if !slices.Contains(r.Labels, model.LabelWebhook) {
+		r.Labels = append(r.Labels, model.LabelWebhook)
+	}
 	switch _, err := w.intake.Enqueue(ctx, r); {
 	case errors.Is(err, ErrExists):
 		return Delivery{Outcome: OutcomeDuplicate, TaskID: r.ID}, nil

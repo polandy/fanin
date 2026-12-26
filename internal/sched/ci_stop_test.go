@@ -41,6 +41,7 @@ func (r *mergeRig) fixHoldRunning() model.Run {
 }
 
 func TestCIFixNothing(t *testing.T) {
+	parallel(t)
 	t.Run("MG-8_a_fix_task_that_reports_nothing_keeps_the_hold_and_asks_the_owner", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
@@ -79,6 +80,7 @@ func TestCIFixNothing(t *testing.T) {
 }
 
 func TestCIFixNothingAsksOwner(t *testing.T) {
+	parallel(t)
 	t.Run("MG-17_a_fix_task_that_reports_nothing_asks_lift_requeue_or_keep_and_the_hold_stays_until_answered", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
@@ -117,6 +119,7 @@ func TestCIFixNothingAsksOwner(t *testing.T) {
 }
 
 func TestHeadOnlyCheckMergesThroughHold(t *testing.T) {
+	parallel(t)
 	cfgWith := func(t *testing.T) *mergeRig {
 		cfg := mergeConfig()
 		cfg.Projects[0].Merge.HeadOnlyChecks = []string{checkTrailer}
@@ -197,6 +200,7 @@ func TestHeadOnlyCheckMergesThroughHold(t *testing.T) {
 }
 
 func TestMergedOutsideLeavesGating(t *testing.T) {
+	parallel(t)
 	mergedPR := func() forge.PR {
 		pr := greenPR()
 		pr.State = forge.StateMerged

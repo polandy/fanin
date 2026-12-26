@@ -57,6 +57,8 @@ type RunFiles interface {
 	RunDir(run model.RunID) string
 	// RemoveRunDir deletes the run directory at path with its files; one gone already is nil (SCENARIOS SW-6).
 	RemoveRunDir(path string) error
+	// RemoveRemoteRunDir deletes the run directory of run on p's worker host; one gone already is nil (SCENARIOS RH-26).
+	RemoveRemoteRunDir(ctx context.Context, p config.Project, run model.RunID) error
 	Live() ([]model.RunID, error)
 	Closed(id model.RunID) error
 }
@@ -72,7 +74,8 @@ type RunPaths struct {
 // deniedClaude are the permission rules that keep a Claude worker from approving its own work, force-pushing,
 // pushing to the base branch or touching release files (SCENARIOS GD-3, GD-6).
 var deniedClaude = []string{
-	"Bash(fanin answer *)", "Bash(fanin task *)", "Bash(gh pr merge *)", "Bash(gh api *statuses*)",
+	"Bash(fanin answer *)", "Bash(fanin task *)", "Bash(fanin autonomy *)", "Bash(fanin away *)", "Bash(gh pr merge *)",
+	"Bash(gh api *statuses*)",
 	"mcp__" + ownermcp.ServerName + "__" + ownermcp.ToolAnswer,
 	"Bash(git push *--force)", "Bash(git push *--force *)", "Bash(git push *-f)", "Bash(git push *-f *)",
 	"Bash(git push * main)", "Bash(git push * master)", "Bash(git push *:main)", "Bash(git push *:master)",
@@ -82,7 +85,8 @@ var deniedClaude = []string{
 }
 
 // deniedOpencode are the same commands as opencode bash patterns, plus the owner MCP server's tools.
-var deniedOpencode = []string{"fanin answer*", "fanin task*", "gh pr merge*", "gh api *statuses*"}
+var deniedOpencode = []string{"fanin answer*", "fanin task*", "fanin autonomy*", "fanin away*", "gh pr merge*",
+	"gh api *statuses*"}
 
 // Files writes each run's MCP config and Claude settings into <Dir>/<run ID>/, the run directory that also takes
 // result.json.
@@ -95,10 +99,16 @@ type Files struct {
 	Kinds map[string]config.WorkerKind
 	// Remotes are the worker hosts by hosts.yaml name; a project on another host than local needs its entry (RH-11).
 	Remotes map[string]RemoteHost
+	// Write writes one local file; nil means atomicfile.Write, which syncs it.
+	Write func(path string, data []byte, perm os.FileMode) error
 }
 
 // EnvPromptCache1H is the Claude Code switch for the 1h prompt cache.
 const EnvPromptCache1H = "ENABLE_PROMPT_CACHING_1H"
+
+// EnvMCPIdle is Claude Code's idle limit of an MCP call; 0 turns it off, as fanin_push answers once after its
+// checks (RH-22).
+const EnvMCPIdle = "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"
 
 // RunDir is <Dir>/<run ID>/.
 func (f Files) RunDir(run model.RunID) string {
@@ -203,14 +213,12 @@ func (f Files) Prepare(ctx context.Context, p config.Project, run model.Run, env
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
 	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
 		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Clone(p.Permissions.Allow), Deny: deny}}
-	sessionEnv := maps.Clone(env)
+	sessionEnv := map[string]string{EnvMCPIdle: "0"}
 	if f.Kinds[p.WorkerKind].CacheTTLDuration() == model.CacheTTLLong {
-		sessionEnv = map[string]string{EnvPromptCache1H: "1"}
-		maps.Copy(sessionEnv, env)
+		sessionEnv[EnvPromptCache1H] = "1"
 	}
-	if len(sessionEnv) > 0 {
-		settings.Env = sessionEnv
-	}
+	maps.Copy(sessionEnv, env)
+	settings.Env = sessionEnv
 	for _, h := range hookSignals {
 		hook := fmt.Sprintf("%s %s %s %s", shellQuote(cmd), WorkerHookArg, h.signal, shellQuote(paths.MCPConfig))
 		timeout := HookTimeoutSec
@@ -235,25 +243,32 @@ func (f Files) Prepare(ctx context.Context, p config.Project, run model.Run, env
 	}
 	oc := opencodeConfig{Permission: map[string]any{"bash": bash, ownermcp.ServerName + "_*": opencodeDeny}}
 	paths.OpencodeConfig = filepath.Join(dir, OpencodeConfigName)
-	if err := writeJSON(paths.OpencodeConfig, "opencode config", run.ID, oc); err != nil {
+	if err := f.writeJSON(paths.OpencodeConfig, "opencode config", run.ID, oc); err != nil {
 		return RunPaths{}, err
 	}
 	return paths, nil
 }
 
-func writeJSON(path, what string, run model.RunID, v any) error {
+func (f Files) writeJSON(path, what string, run model.RunID, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return fmt.Errorf("sched: encode the %s of %s: %w", what, run, err)
 	}
-	return writeData(path, what, run, data)
+	return f.writeData(path, what, run, data)
 }
 
-func writeData(path, what string, run model.RunID, data []byte) error {
-	if err := atomicfile.Write(path, data, filePerm); err != nil {
+func (f Files) writeData(path, what string, run model.RunID, data []byte) error {
+	if err := f.write(path, data); err != nil {
 		return fmt.Errorf("sched: write the %s of %s: %w", what, run, err)
 	}
 	return nil
+}
+
+func (f Files) write(path string, data []byte) error {
+	if f.Write != nil {
+		return f.Write(path, data, filePerm)
+	}
+	return atomicfile.Write(path, data, filePerm)
 }
 
 // shellQuote wraps s in single quotes for sh, the shell Claude Code runs the status line in.
@@ -297,7 +312,7 @@ func (f Files) Live() ([]model.RunID, error) {
 // Closed writes the closed marker into the run directory of id.
 func (f Files) Closed(id model.RunID) error {
 	path := filepath.Join(f.Dir, string(id), ClosedName)
-	if err := atomicfile.Write(path, nil, filePerm); err != nil {
+	if err := f.write(path, nil); err != nil {
 		return fmt.Errorf("sched: mark the worker of %s closed at %s: %w; make %s writable", id, path, err, f.Dir)
 	}
 	return nil

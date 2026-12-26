@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +49,22 @@ func TestStatsConfig(t *testing.T) {
 		}
 		if got.Regression != (model.Regression{Relative: 0.1, MinSample: 5}) {
 			t.Errorf("regression = %+v", got.Regression)
+		}
+	})
+
+	t.Run("SF-99_a_configured_touch_free_bound_overrides_the_default", func(t *testing.T) {
+		yml := faninYAML + "stats:\n  targets:\n    touch_free_ratio: {min: 0.7}\n"
+		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: yml}))
+		if v := boundOf(cfg.StatsTargets().Bounds[model.MeasureTouchFree]); v != [2]float64{0.7, 0} {
+			t.Errorf("touch free = %v", v)
+		}
+	})
+
+	t.Run("SF-99_rejects_a_touch_free_min_above_its_max", func(t *testing.T) {
+		yml := faninYAML + "stats:\n  targets:\n    touch_free_ratio: {min: 0.9, max: 0.5}\n"
+		_, err := Load(writeTree(t, with(map[string]string{fileFanin: yml})))
+		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "above the max") {
+			t.Fatalf("Load = %v, want ErrInvalid for min above max", err)
 		}
 	})
 

@@ -3,7 +3,10 @@ package hosttunnel
 import (
 	"context"
 	"errors"
+	"go/build"
 	"log/slog"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -145,6 +148,7 @@ func (r *rig) wantArm(t *testing.T, kind string, wait time.Duration) {
 	}
 }
 
+// see SCENARIOS RH-13
 func TestRH13ArgvBindsLoopbackOnly(t *testing.T) {
 	got := Argv(hostA, "0.0.0.0:7420")
 	want := []string{"ssh", "-N", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ExitOnForwardFailure=yes",
@@ -177,6 +181,7 @@ func TestRH13ForwardTarget(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-13
 func TestRH13OneTunnelPerHost(t *testing.T) {
 	r := newRig(t, hostA, hostB)
 	seen := map[string]bool{}
@@ -189,6 +194,7 @@ func TestRH13OneTunnelPerHost(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-14
 func TestRH14RestartAfterBackoffDownMeanwhile(t *testing.T) {
 	r := newRig(t, hostA)
 	p := r.started(t)
@@ -214,6 +220,7 @@ func TestRH14RestartAfterBackoffDownMeanwhile(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-14
 func TestRH14BackoffDoublesToCap(t *testing.T) {
 	r := newRig(t, hostA)
 	want := []time.Duration{5 * time.Second, 10 * time.Second, 20 * time.Second, 40 * time.Second, 80 * time.Second,
@@ -227,6 +234,7 @@ func TestRH14BackoffDoublesToCap(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-14
 func TestRH14BackoffResetsAfterLongUptime(t *testing.T) {
 	r := newRig(t, hostA)
 	p := r.started(t)
@@ -247,6 +255,7 @@ func TestRH14BackoffResetsAfterLongUptime(t *testing.T) {
 	r.wantArm(t, armBackoff, BackoffMin)
 }
 
+// see SCENARIOS RH-15
 func TestRH15StateTransitions(t *testing.T) {
 	r := newRig(t, hostA)
 	st, ok := r.s.State(hostA.Name)
@@ -283,6 +292,7 @@ func TestRH15StateTransitions(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-15
 func TestRH15ProbeHitsHealthOverTheHostLoopback(t *testing.T) {
 	r := newRig(t, hostA)
 	r.started(t)
@@ -301,6 +311,7 @@ func TestRH15ProbeHitsHealthOverTheHostLoopback(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-14
 func TestRH14StartFailureBacksOff(t *testing.T) {
 	streams := newStreamer()
 	streams.errs = []error{errSpawn}
@@ -315,6 +326,7 @@ func TestRH14StartFailureBacksOff(t *testing.T) {
 	r.started(t)
 }
 
+// see SCENARIOS RH-13
 func TestRH13DrainStopsEveryTunnelAndWaits(t *testing.T) {
 	streams := newStreamer()
 	release := make(chan struct{})
@@ -343,4 +355,41 @@ func TestRH13DrainStopsEveryTunnelAndWaits(t *testing.T) {
 	default:
 	}
 	r.s.Stop() // a second Stop is a no-op
+}
+
+// see SCENARIOS RH-3
+func TestRH3ProbeSharesTheControlConnection(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "ssh", "w1.sock")
+	h := hostA
+	h.ControlPath = sock
+	r := newRig(t, h)
+	p := r.started(t)
+	if slices.ContainsFunc(p.argv, func(a string) bool { return strings.HasPrefix(a, "ControlMaster=") }) {
+		t.Errorf("tunnel argv %q shares a connection, want its own", p.argv)
+	}
+	r.wantArm(t, armProbe, ProbeFirst)
+	r.clk.Advance(ProbeFirst)
+	r.wantArm(t, armProbe, ProbeEvery)
+	r.runner.mu.Lock()
+	defer r.runner.mu.Unlock()
+	if !slices.Contains(r.runner.calls[0], "ControlPath="+sock) {
+		t.Errorf("probe argv = %q, want the control path", r.runner.calls[0])
+	}
+}
+
+// A tunnel exit cannot end a run or free a slot: the supervisor reaches neither the scheduler nor the store.
+// see SCENARIOS RH-15
+func TestRH15SupervisorCannotTouchRuns(t *testing.T) {
+	pkg, err := build.ImportDir(".", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(pkg.Imports, "github.com/polandy/fanin/internal/runtime") {
+		t.Fatalf("imports = %q, want the runtime package listed", pkg.Imports)
+	}
+	for _, banned := range []string{"sched", "store", "owner", "report"} {
+		if slices.Contains(pkg.Imports, "github.com/polandy/fanin/internal/"+banned) {
+			t.Errorf("hosttunnel imports internal/%s: a tunnel exit must not reach runs", banned)
+		}
+	}
 }

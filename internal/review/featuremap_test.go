@@ -57,7 +57,7 @@ func TestReviewFeatureMapVF41(t *testing.T) {
 	t.Run("VF-41_touched_without_update_is_in_the_prompt", func(t *testing.T) {
 		r := featureSetup(t, verifySkill, map[string]string{uiName: uiFeature}, "internal/ui/page.go")
 		p := featurePrompt(t, r)
-		for _, want := range []string{review.FeatureMapHeader, "- ui (" + featureDir + "/" + uiName + ")", "not ready",
+		for _, want := range []string{review.FeatureMapHeader, "- ui (" + featureDir + "/" + uiName + ")", "minor finding",
 			"clearly internal"} {
 			if !strings.Contains(p, want) {
 				t.Errorf("prompt lacks %q:\n%s", want, p)

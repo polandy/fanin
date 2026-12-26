@@ -7,24 +7,22 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
 
-// setCIHold opens the ci hold of the red base head sha on fix, or on a new fix task when fix is empty, in one
-// transaction; it returns the fix task the hold points at.
+// setCIHold opens the ci hold of the red base head on fix, or on a new fix task with the digest d of the head's failed
+// log when fix is empty, in one transaction; it returns the fix task the hold points at.
 func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []string, head forge.BranchHead,
-	fix model.TaskID) (model.TaskID, error) {
+	fix model.TaskID, d digest.Digest) (model.TaskID, error) {
 	title := CIFixTitle + p.Base + ": " + strings.Join(red, ", ")
 	held := fix
 	taskTitle, text := title, title+CIFixGuide
 	var cause model.FixCause
 	if fix == "" {
-		var err error
-		if taskTitle, text, cause, err = s.ciFixTask(ctx, p, title, head.SHA); err != nil {
-			return "", fmt.Errorf("set the ci hold of %s: %w", p.Name, err)
-		}
+		taskTitle, text, cause = ciFixTask(title, d)
 	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		id := fix
@@ -43,7 +41,7 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 				return err
 			}
 			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: taskTitle,
-				Prompt: text, OwnerTask: true}); err != nil {
+				Prompt: text, OwnerTask: true, FoundBy: model.FoundByCIMain}); err != nil {
 				return err
 			}
 			if err := tx.SetFixCause(ctx, id, cause); err != nil {

@@ -56,7 +56,7 @@ func openView(ctx context.Context, clk clock.Clock, ts Tombstone, l model.Archiv
 	if err != nil {
 		return nil, err
 	}
-	if err := v.inTx(ctx, named("ArchiveView"), func(tx *sql.Tx) error { return putLine(ctx, tx, l) }); err != nil {
+	if err := v.inTx(ctx, named("ArchiveView"), nil, func(tx *sql.Tx) error { return putLine(ctx, tx, l) }); err != nil {
 		return nil, errors.Join(fmt.Errorf("store: load archived task %s: %w", l.Task, err), v.Close())
 	}
 	return &ArchiveView{Store: v, Tombstone: ts, dir: dir}, nil

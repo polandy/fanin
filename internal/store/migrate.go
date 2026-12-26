@@ -117,6 +117,19 @@ func apply(ctx context.Context, db *sql.DB, m migration) error {
 	return nil
 }
 
+// initReadOnly is init of a read-only store: the schema must be the latest, and with checkFile the file sound.
+func (s *Store) initReadOnly(ctx context.Context, path string, migrations fs.FS, checkFile bool) error {
+	if checkFile {
+		if err := s.quickCheck(ctx, path); err != nil {
+			return err
+		}
+	}
+	if err := checkSchema(ctx, s.db, migrations); err != nil {
+		return fmt.Errorf("store: open %s read-only: %w", path, err)
+	}
+	return nil
+}
+
 // checkSchema reads the stored version without writing and wants exactly the latest migration.
 func checkSchema(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	ms, err := loadMigrations(fsys)
@@ -137,7 +150,7 @@ func checkSchema(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	switch {
 	case current < len(ms):
 		return fmt.Errorf("%w: database schema is version %d, this build needs %d; start fanind once to migrate, "+
-			"and upgrade fanin and fanind together", ErrSchemaMismatch, current, len(ms))
+			"and upgrade fanin and fanind together", ErrSchemaOlder, current, len(ms))
 	case current > len(ms):
 		return fmt.Errorf("%w: database schema is version %d, this build knows %d; upgrade fanin and fanind together",
 			ErrSchemaMismatch, current, len(ms))

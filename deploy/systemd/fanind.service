@@ -25,7 +25,8 @@ TimeoutStopSec=45min
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-PrivateTmp=true
+# /tmp is shared with the herdr and hc servers: the workers there use the temp directories fanind makes (no PrivateTmp).
+ReadWritePaths=/tmp
 
 [Install]
 WantedBy=multi-user.target

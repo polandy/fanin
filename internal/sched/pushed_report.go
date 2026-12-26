@@ -13,6 +13,6 @@ func (s *Scheduler) pushedReport(ctx context.Context, p config.Project, task mod
 	if ok, err := s.pushedNudge(ctx, p, task, run, *run.Result); err != nil || ok {
 		return err
 	}
-	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", run.Result.Kind,
+	return s.blockAnalysis(ctx, p, run, model.StopOther, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", run.Result.Kind,
 		model.ResultDonePR))
 }

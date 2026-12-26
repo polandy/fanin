@@ -11,6 +11,9 @@ import (
 // DrainNotice is what fanin drain, the drain's Ack and the web UI say while fanind drains (SCENARIOS DP-7).
 const DrainNotice = "Draining: no new runs. Gates and merges continue."
 
+// HoldNotice is what they say while the drain still waits for the verify runs in flight (SCENARIOS RP-53).
+const HoldNotice = "Holding new verify runs; other work goes on."
+
 // The Ack details of POST /api/v1/drain/cancel.
 const (
 	// DetailDrainCanceled is the detail of a cancel that ended a drain.
@@ -32,7 +35,11 @@ func registerDrain(r *Registry) {
 				return
 			}
 			s.cfg.Drain.Start()
-			WriteJSON(w, http.StatusOK, wire.Ack{Status: wire.StatusOK, Detail: DrainNotice})
+			notice := DrainNotice
+			if stage, _ := s.cfg.Drain.Status(); stage == drain.StageVerifyHold {
+				notice = HoldNotice
+			}
+			WriteJSON(w, http.StatusOK, wire.Ack{Status: wire.StatusOK, Detail: notice})
 		})
 	}})
 	r.Add(Route{Pattern: "POST /api/v1/drain/cancel", Handler: func(s *Server) http.Handler {
@@ -56,12 +63,18 @@ func registerDrain(r *Registry) {
 	}})
 }
 
+// drainSection is the drain in the snapshot, read at one moment (SCENARIOS DP-6, RP-53).
+func drainSection(d *drain.State) wire.Drain {
+	stage, verifying := d.Status()
+	return wire.Drain{Draining: stage != drain.StageNone, Stage: string(stage), Verifying: verifying}
+}
+
 // writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-20).
 func writeDraining(w http.ResponseWriter) {
 	WriteError(w, http.StatusServiceUnavailable, wire.CodeDraining, drain.ErrDraining.Error())
 }
 
-// refuseInDrain answers 503 instead of next while fanind drains (SCENARIOS RP-20).
+// refuseInDrain answers 503 instead of next in the full drain (SCENARIOS RP-20, RP-53).
 func (s *Server) refuseInDrain(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.cfg.Drain.On() {

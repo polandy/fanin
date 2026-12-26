@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -108,6 +109,17 @@ func TestForgesOwnerPathsFile(t *testing.T) {
 	_, tg, err := fs.For(context.Background(), p, 7)
 	if err != nil || tg.OwnerPathsFile != p.Gate.OwnerPathsFile {
 		t.Errorf("OwnerPathsFile = %q, %v, want %q", tg.OwnerPathsFile, err, p.Gate.OwnerPathsFile)
+	}
+}
+
+// see SCENARIOS QL-59: the gate gets the project's shared ratchet files, the only owner paths a tightening diff leaves out.
+func TestQL59ForgesSharedPaths(t *testing.T) {
+	f := &requiredForge{}
+	fs, _, p := requiredRig(t, f, 1)
+	p.ScopeSharedPaths = []string{"scripts/scenario-open.txt"}
+	_, tg, err := fs.For(context.Background(), p, 7)
+	if err != nil || !slices.Equal(tg.SharedPaths, p.ScopeSharedPaths) {
+		t.Errorf("SharedPaths = %q, %v, want %q", tg.SharedPaths, err, p.ScopeSharedPaths)
 	}
 }
 

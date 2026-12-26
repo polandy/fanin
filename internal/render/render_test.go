@@ -68,7 +68,7 @@ func (e *env) task(id string, states ...model.TaskState) {
 func (e *env) ask(task, question string, answer string) {
 	e.t.Helper()
 	e.tx(func(ctx context.Context, tx *store.Tx) error {
-		id, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: model.TaskID(task), Question: question,
+		id, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: model.TaskID(task), Question: question,
 			Options: []model.Option{{Label: "yes"}, {Label: "no"}}})
 		if err != nil || answer == "" {
 			return err

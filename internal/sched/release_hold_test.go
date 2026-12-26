@@ -70,6 +70,7 @@ func (r *mergeRig) heldGreen() {
 
 // see SCENARIOS MG-31
 func TestReleaseHold(t *testing.T) {
+	parallel(t)
 	t.Run("MG-31_a_release_hold_holds_every_other_merge_and_keeps_workers_running", func(t *testing.T) {
 		r, _, id := releaseHoldRig(t, releasePR)
 		r.heldGreen()
@@ -115,7 +116,9 @@ func TestReleaseHold(t *testing.T) {
 		r, _, _ := releaseHoldRig(t, releasePR)
 		r.heldGreen()
 		r.advance(ReleaseHoldRecheck)
+		r.noBackground()
 		r.advance(ReleaseHoldRecheck)
+		r.noBackground()
 		if hs := r.holds(); len(hs) != 1 {
 			t.Errorf("holds = %+v, want the release hold", hs)
 		}
@@ -130,7 +133,12 @@ func TestReleaseHold(t *testing.T) {
 		views.err = errPRView
 		views.mu.Unlock()
 		r.advance(ReleaseHoldRecheck)
+		r.noBackground()
 		r.advance(ReleaseHoldRecheck)
+		r.noBackground()
+		if !r.logged(ReleaseUnreadLog)() {
+			t.Errorf("log lacks %q", ReleaseUnreadLog)
+		}
 		if hs := r.holds(); len(hs) != 1 {
 			t.Errorf("holds = %+v, want the release hold: an unreadable PR is no verdict", hs)
 		}
@@ -186,6 +194,7 @@ func TestReleaseHold(t *testing.T) {
 
 // see SCENARIOS MG-31
 func TestReleaseFreezeAuto(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name   string
 		freeze string
@@ -241,6 +250,7 @@ func (h *harness) releaseEvents(typ model.EventType) []string {
 
 // see SCENARIOS MG-31
 func TestReleaseHoldFailures(t *testing.T) {
+	parallel(t)
 	auto := config.Project{Name: projAlpha, Merge: config.Merge{ReleaseFreeze: config.ReleaseFreezeAuto}}
 	prTask := model.Task{ID: "a1", Project: projAlpha, Shape: model.ShapePR}
 	t.Run("MG-31_an_unreadable_store_is_an_error_never_a_lift_or_a_freeze", func(t *testing.T) {

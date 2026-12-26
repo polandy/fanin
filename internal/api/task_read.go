@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -128,12 +129,8 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return wire.TaskDetail{}, fmt.Errorf("read the result file of task %q: %w", id, err)
 	}
-	atts, err := src.TaskAttachments(ctx, id)
-	if err != nil {
-		return wire.TaskDetail{}, fmt.Errorf("read the attachments of task %q: %w", id, err)
-	}
-	for _, a := range atts {
-		d.Task.Attachments = append(d.Task.Attachments, wire.Attachment{Name: a.Name, URL: model.AttachmentPath(id, a.Name)})
+	if d.Task.Attachments, err = attachmentsOf(ctx, src, id); err != nil {
+		return wire.TaskDetail{}, err
 	}
 	for _, run := range runs {
 		dto := runDTO(run, t, s.cfg.Kinds)
@@ -152,6 +149,16 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 		dto := questionDTO(q)
 		dto.Answer, dto.AnsweredAt, dto.AnsweredBy = q.Answer, q.AnsweredAt, string(q.AnsweredBy)
 		d.Questions = append(d.Questions, dto)
+	}
+	d.Task.Links, _ = linksOf(d.Task, d.Task.Attachments, slices.ContainsFunc(d.Questions, openMockup))
+	if slices.ContainsFunc(d.Questions, openQuestion) {
+		linked, err := s.prTasks(ctx, []model.Task{t})
+		if err != nil {
+			return wire.TaskDetail{}, err
+		}
+		if err := s.linkQuestions(ctx, d.Questions, linked); err != nil {
+			return wire.TaskDetail{}, err
+		}
 	}
 	for _, ev := range events {
 		d.Events = append(d.Events, eventDTO(ev))

@@ -109,6 +109,7 @@ func (h *harness) assertHeld(id model.TaskID) {
 }
 
 func TestQuotaPlanUnknown(t *testing.T) {
+	parallel(t)
 	t.Run("QD-4_an_unreadable_usage_holds_dispatch_and_reads_again_after_recheck", func(t *testing.T) {
 		h, u := usageHarness(t, usageConfig())
 		u.set(kindCC, quota.Reading{}, errUsageDown)
@@ -142,6 +143,7 @@ func TestQuotaPlanUnknown(t *testing.T) {
 }
 
 func TestQuotaPlanRunway(t *testing.T) {
+	parallel(t)
 	t.Run("QD-5_a_short_runway_waits_for_the_reset_without_a_spent_run", func(t *testing.T) {
 		h, u := usageHarness(t, usageConfig())
 		now := h.clk.Now()
@@ -193,6 +195,7 @@ func TestQuotaPlanRunway(t *testing.T) {
 }
 
 func TestQuotaPlanFallback(t *testing.T) {
+	parallel(t)
 	full := func(mdl string, reset time.Time) quota.Window {
 		return quota.Window{Name: quota.WindowWeekly, UsedPct: 99, Model: mdl, ResetsAt: reset}
 	}
@@ -271,6 +274,7 @@ func TestQuotaPlanFallback(t *testing.T) {
 }
 
 func TestQuotaPlanWarning(t *testing.T) {
+	parallel(t)
 	t.Run("QD-8_a_window_past_warn_pct_warns_once_per_window", func(t *testing.T) {
 		cfg := usageConfig()
 		k := cfg.WorkerKinds[kindCC]
@@ -283,13 +287,19 @@ func TestQuotaPlanWarning(t *testing.T) {
 		week := now.Add(7 * 24 * time.Hour)
 		r := reading(85, reset, 10, week)
 		u.set(kindCC, r, nil)
+		h.nt.begin = make(chan struct{})
 		h.start()
 		h.startOwner("a1")
 		want := []string{quota.DescribeWarning(kindCC, r.Windows[0])}
 		if got := h.events("a1", model.EventModelQuotaWarning); !cmp.Equal(got, want) {
 			t.Errorf("model_quota_warning = %q, want %q", got, want)
 		}
-		h.until(func() bool { return len(h.nt.sent()) == 1 })
+		h.quiet()
+		begin := sync.OnceFunc(func() { close(h.nt.begin) })
+		h.untilOff(func() bool {
+			defer begin() // after a first check: a sent note wakes no loop step
+			return len(h.nt.sent()) == 1
+		})
 		if got := h.stats.QuotaWarnings(); got != 1 {
 			t.Errorf("warnings counted = %d, want 1", got)
 		}
@@ -303,7 +313,7 @@ func TestQuotaPlanWarning(t *testing.T) {
 		u.set(kindCC, reading(85, reset.Add(5*time.Hour), 10, week), nil)
 		h.clk.Advance(reset.Sub(h.clk.Now()))
 		h.startOwner("a3")
-		h.until(func() bool { return len(h.nt.sent()) == 2 })
+		h.untilOff(func() bool { return len(h.nt.sent()) == 2 })
 		if got := h.stats.QuotaWarnings(); got != 2 {
 			t.Errorf("warnings counted = %d, want 2", got)
 		}
@@ -351,6 +361,7 @@ func TestCommandUsage(t *testing.T) {
 }
 
 func TestQuotaPlanFault(t *testing.T) {
+	parallel(t)
 	t.Run("QD-5_an_unwritable_model_quota_planned_fails_the_step_and_starts_nothing", func(t *testing.T) {
 		h, u := usageHarness(t, usageConfig())
 		u.set(kindCC, quota.Reading{}, errUsageDown)
@@ -361,7 +372,7 @@ func TestQuotaPlanFault(t *testing.T) {
 		now := h.clk.Now()
 		u.set(kindCC, reading(95, now.Add(planReset), 10, now.Add(7*24*time.Hour)), nil)
 		h.clk.Advance(planRecheck)
-		h.until(h.logged(stepFailed))
+		h.until(h.logged("record the quota warning"))
 		h.clearFault("events", "INSERT")
 		h.advance(RetryAfter)
 		h.planned("a1", 2)
@@ -370,6 +381,7 @@ func TestQuotaPlanFault(t *testing.T) {
 }
 
 func TestQuotaPlanWake(t *testing.T) {
+	parallel(t)
 	t.Run("QD-5_a_planned_wait_that_ended_during_its_step_wakes_the_loop_once", func(t *testing.T) {
 		h, _ := usageHarness(t, usageConfig())
 		h.start()

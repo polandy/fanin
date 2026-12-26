@@ -101,9 +101,9 @@ with the same validator, swaps the config atomically and records what changed ([
 - Source: owner task fanin-504. Test: `internal/config/forgetoken_test.go`. Mark: CHANGES (new).
 
 **CR-16**
-- Given: a project with `loop: fanin` whose `host` is not `local`.
+- Given: a project with `loop: fanin` whose `host` is not `local` and lacks a worker key in hosts.yaml.
 - Then: `fanin config validate`, a start and a reload refuse the config (`ErrInvalid`) naming the project and the key
-  `/loop`, with the fix "set loop: bash there until remote hosts are scheduled"; the running config stays. A
-  `loop: fanin` project on `local`, or a `loop: bash` project on a remote host, passes.
+  `/host`, with rule `remote-host-keys` and the missing key; the running config stays. A `loop: fanin` project on `local`
+  or on a host with all keys, or a `loop: bash` project on a remote host, passes.
 - Source: owner task fanin-858 (arch review E44). Test: `internal/config/config_test.go`,
   `internal/reload/reload_test.go`. Mark: CHANGES (new).

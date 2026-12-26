@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/model"
 )
 
 const statsBreakdownPath = "/api/v1/stats/breakdown"
@@ -20,7 +22,7 @@ const statsReportSummary = `{"range":"7d","from":"2026-11-25T12:00:00Z","to":"20
 {"metric":"cycle_time_p50","unit":"seconds","value":2520,"previous":2400,"samples":146,"coverage":1,"usd_eq":null,"lower_is_better":true,"target_min":null,"target_max":2700,"status":"ok","regressed":false,"change":0.05},
 {"metric":"first_review_ready_ratio","unit":"ratio","value":0.42,"previous":0.5,"samples":43,"coverage":0.9,"usd_eq":null,"lower_is_better":false,"target_min":0.6,"target_max":null,"status":"regressed","regressed":true,"change":-0.16},
 {"metric":"tokens_per_merge","unit":"tokens","value":1840000,"previous":null,"samples":146,"coverage":1,"usd_eq":9.5,"lower_is_better":true,"target_min":null,"target_max":1500000,"status":"missed","regressed":false,"change":null},
-{"metric":"touch_free_ratio","unit":"ratio","value":0.5,"previous":null,"samples":146,"coverage":1,"usd_eq":null,"lower_is_better":false,"target_min":null,"target_max":null,"status":"ok","regressed":false,"change":null},
+{"metric":"touch_free_ratio","unit":"ratio","value":0.5,"previous":null,"samples":146,"coverage":1,"usd_eq":null,"lower_is_better":false,"target_min":0.4,"target_max":null,"status":"ok","regressed":false,"change":null},
 {"metric":"owner_touches","unit":"count","value":7,"previous":null,"samples":5,"coverage":1,"usd_eq":null,"lower_is_better":true,"target_min":null,"target_max":null,"status":"ok","regressed":false,"change":null},
 {"metric":"slot_utilisation","unit":"ratio","value":null,"previous":null,"samples":0,"coverage":null,"usd_eq":null,"lower_is_better":false,"target_min":0.35,"target_max":0.8,"status":"too_little_data","regressed":false,"change":null}
 ],
@@ -70,7 +72,7 @@ merged                    146            120       +22%    -         ok         
 cycle_time_p50            42m            40m       +5%     <= 45m    ok               146
 first_review_ready_ratio  42%            50%       -16%    >= 60%    regressed        43
 tokens_per_merge          $9.50 (1.84M)  -         -       <= 1.50M  missed           146
-touch_free_ratio          50%            -         -       -         ok               146
+touch_free_ratio          50%            -         -       >= 40%    ok               146
 owner_touches             7              -         -       -         ok               5
 slot_utilisation          -              -         -       35%-80%   too_little_data  0
 
@@ -113,6 +115,12 @@ Top tasks by API equivalent
   alpha  alpha-7  $80.00  2 runs  merged
   beta   beta-2   $5.00   1 runs  open
 Limits now: claude five_hour 40%, weekly 7%; codex unknown
+
+Recurring costs
+  Key              Tasks  Per 100  Before  Per 100  Status
+  red:lint         20     40.0     10      25.0     regressed
+  red:test         5      10.0     12      30.0     improved
+  owner:hold_lift  1      2.0      0       -        too_little_data
 `
 
 func statsReportServer(t *testing.T, seen *[]string) string {
@@ -123,6 +131,8 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch {
+		case r.URL.Path == statsCausesPath:
+			_, _ = w.Write([]byte(statsCausesBody))
 		case r.URL.Path == "/api/v1/stats/summary":
 			_, _ = w.Write([]byte(statsReportSummary))
 		case r.URL.Path == "/api/v1/stats/cache-loss":
@@ -235,6 +245,37 @@ func TestStatsReport(t *testing.T) {
 			if code != cli.ExitUsage || !strings.Contains(errOut, statsReport) {
 				t.Errorf("args %v: exit %d err %q, want a usage error naming report", args, code, errOut)
 			}
+		}
+	})
+}
+
+// TestStatsReportCausesSF92: see SCENARIOS SF-92. The block holds the first five rows; a failed read prints there.
+func TestStatsReportCausesSF92(t *testing.T) {
+	rows := make([]wire.StatsCauseRow, 7)
+	for i := range rows {
+		rows[i] = wire.StatsCauseRow{Key: "red:k" + string(rune('a'+i)), Status: "steady"}
+	}
+	got := renderCauseBlock(wire.StatsCauses{Rows: rows}, nil)
+	if !strings.Contains(got, "red:ke") || strings.Contains(got, "red:kf") {
+		t.Errorf("block = %q, want the first five rows", got)
+	}
+	got = renderCauseBlock(wire.StatsCauses{}, errors.New("disk gone"))
+	if want := "Recurring costs\n  not read: disk gone\n"; got != want {
+		t.Errorf("block = %q, want %q", got, want)
+	}
+	if got = renderCauseBlock(wire.StatsCauses{}, nil); got != "Recurring costs\n  none\n" {
+		t.Errorf("block = %q, want none", got)
+	}
+}
+
+func TestStatsReportPriceAndBusyGapsSF72(t *testing.T) {
+	t.Run("SF-72_report_names_no_prices_and_busy_unknown", func(t *testing.T) {
+		got := gapsLine([]wire.StatsGap{{Kind: string(model.GapNoPrices), Count: 41},
+			{Kind: string(model.GapBusyUnknown), Count: 720}})
+		want := "Data gaps: no_prices 41 (no ledger row has a list price, so USD figures are missing or $0; check prices in fanin.yaml); " +
+			"busy_unknown 720 (the busy time of the workers is not recorded, so slot utilisation shows 0%)"
+		if got != want {
+			t.Errorf("gaps line = %q, want %q", got, want)
 		}
 	})
 }

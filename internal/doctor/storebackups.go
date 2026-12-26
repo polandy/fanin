@@ -1,12 +1,26 @@
 package doctor
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/polandy/fanin/internal/store"
 )
+
+// storeUnopened records the rows of a store that did not open: pending migrations are a warning, all else fails.
+func (d *doctor) storeUnopened(path string, err error) {
+	if !errors.Is(err, store.ErrSchemaOlder) {
+		d.add(CheckStore, "", err)
+		return
+	}
+	const why = "not read: the store has pending migrations"
+	d.warn(CheckStore, "", err.Error())
+	d.skip(CheckStoreEvents, "", why)
+	d.res = append(d.res, d.storeBackups(path))
+	d.skip(CheckStoreArchive, "", why)
+}
 
 // storeBackups builds the store-backups row: the pre-migration backup files next to the database and their total size.
 func (d *doctor) storeBackups(path string) Result {

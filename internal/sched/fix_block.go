@@ -103,6 +103,9 @@ func (s *Scheduler) raiseFixBlocks(ctx context.Context, p config.Project, v mode
 			delete(raised, id)
 		}
 	}
+	if s.startsHeld() {
+		return nil // no worker may start: asked once the drain ended, if still blocked (SCENARIOS WD-34)
+	}
 	for _, b := range v.FixBlocked {
 		if raised[b.Task] == b.Reason {
 			continue

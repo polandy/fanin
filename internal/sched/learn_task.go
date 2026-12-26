@@ -157,6 +157,7 @@ func (s *Scheduler) askLearn(ctx context.Context, p config.Project, id model.Tas
 		return nil
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Project: p.Name, Kind: model.QuestionLearn,
+		Cause: model.StopOther,
 		Question: fmt.Sprintf("%s: the red cause %s was red %d times within %s, so learn task %s was created, but "+
 			"learn.enabled is true without learn.allowed_paths in projects/%s.yaml, so it waits in the backlog. "+
 			"Add learn.allowed_paths (e.g. CLAUDE.md, .claude/skills/, scripts/lint/); the next %s red queues it.",

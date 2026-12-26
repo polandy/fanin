@@ -29,18 +29,15 @@ func strandedGate(t *testing.T) *mergeRig {
 // failRepair makes the next gate repair of a1 a no-op again: nothing reads its gate, as when the repair has no effect.
 func (r *mergeRig) failRepair(wait time.Duration) {
 	r.t.Helper()
-	r.settled()
-	r.quiet()
-	r.disarmTimers("a1", gateTimer)
+	r.strand()
 	r.advance(wait)
 }
 
-// uncheck turns the progress check off before it waits out the steps in flight, so no check reads the store after.
-func (r *mergeRig) uncheck() {
+// strand removes the gate timer of a1.
+func (r *mergeRig) strand() {
 	r.t.Helper()
-	r.unchecked.Store(true)
-	r.settled()
-	r.quiet()
+	r.uncheck()
+	r.disarmTimers("a1", gateTimer)
 }
 
 // repairCount is the stored count of the reconcile repairs of reason on task id.
@@ -56,6 +53,7 @@ func (r *mergeRig) repairCount(id model.TaskID, reason string) int {
 
 // see SCENARIOS WD-8
 func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_a_progress_check_in_flight_cannot_see_a_driver_the_test_removes_after_uncheck", func(t *testing.T) {
 		r := strandedGate(t)
 		r.settled()
@@ -94,6 +92,7 @@ func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
 }
 
 func TestReconcileLoop(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_an_unwritable_repair_record_of_a_stranded_gate_fails_the_step_after_the_gate_read_started", func(t *testing.T) {
 		r := strandedGate(t)
 		r.uncheck()
@@ -112,7 +111,7 @@ func TestReconcileLoop(t *testing.T) {
 	})
 	t.Run("WD-16_a_repair_without_effect_is_repaired_three_times_then_asks_the_owner_once", func(t *testing.T) {
 		r := strandedGate(t)
-		r.disarmTimers("a1", gateTimer)
+		r.strand()
 		r.advance(ReconcileEvery)
 		r.reconciled("a1", ReconcileNoGate)
 		for _, wait := range []time.Duration{ReconcileBackoff[0], ReconcileBackoff[1]} {
@@ -144,7 +143,7 @@ func TestReconcileLoop(t *testing.T) {
 
 	t.Run("WD-16_a_real_event_of_the_task_restarts_the_count", func(t *testing.T) {
 		r := strandedGate(t)
-		r.disarmTimers("a1", gateTimer)
+		r.strand()
 		r.advance(ReconcileEvery)
 		r.reconciled("a1", ReconcileNoGate)
 		r.until(func() bool { return r.repairCount("a1", ReconcileNoGate) == 1 })
@@ -155,7 +154,7 @@ func TestReconcileLoop(t *testing.T) {
 
 	t.Run("WD-16_a_restart_keeps_the_count", func(t *testing.T) {
 		r := strandedGate(t)
-		r.disarmTimers("a1", gateTimer)
+		r.strand()
 		r.advance(ReconcileEvery)
 		r.reconciled("a1", ReconcileNoGate)
 		r.until(func() bool { return r.repairCount("a1", ReconcileNoGate) == 1 })
@@ -169,7 +168,7 @@ func TestReconcileLoop(t *testing.T) {
 
 	t.Run("WD-16_a_refused_escalation_leaves_the_count_and_is_asked_again", func(t *testing.T) {
 		r := strandedGate(t)
-		r.disarmTimers("a1", gateTimer)
+		r.strand()
 		r.advance(ReconcileEvery)
 		r.reconciled("a1", ReconcileNoGate)
 		for _, wait := range []time.Duration{ReconcileBackoff[0], ReconcileBackoff[1]} {
@@ -178,7 +177,8 @@ func TestReconcileLoop(t *testing.T) {
 			r.until(func() bool { return len(r.events("a1", model.EventReconciled)) > n })
 		}
 		r.fault("owner_questions", "INSERT")
-		r.failRepair(ReconcileBackoff[2])
+		r.strand()
+		r.clk.Advance(ReconcileBackoff[2]) // no quiet: the refused step holds the loop
 		r.until(r.logged(stepFailed))
 		if got := r.events("a1", model.EventReconcileLoop); len(got) != 0 {
 			t.Errorf("reconcile_loop events = %q, want none while the store refuses the question", got)
@@ -191,6 +191,7 @@ func TestReconcileLoop(t *testing.T) {
 
 // see SCENARIOS RP-43
 func TestReconcileRefusedGateRepair(t *testing.T) {
+	parallel(t)
 	t.Run("RP-43_a_refused_gate_repair_writes_no_reconciled_and_the_pass_goes_on", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate

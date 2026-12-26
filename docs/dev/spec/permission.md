@@ -1,7 +1,7 @@
 # Permission allowlist
 
-A worker's permission prompts are answered by a per-project allowlist; every other prompt is an owner question
-(SCENARIOS PM-1 to PM-8). Approval stays the owner's: nothing outside the list is approved on its own.
+A worker's permission prompts are answered by a per-project allowlist; every other prompt is an owner question,
+except one for claude's question tool `AskUserQuestion` (SCENARIOS PM-1 to PM-9). Approval stays the owner's: nothing outside the list is approved on its own.
 
 ## Config
 
@@ -20,6 +20,10 @@ calls it does not, and those that the allowlist missed.
 
 `report.Service.Hook` routes the `permission` signal to `permission.Service.Decide`:
 
+A prompt for the tool `AskUserQuestion` comes first, after the run and token check and whatever the allowlist says:
+the hook answers nothing, never a deny, with no owner question and no `permission_asked` event, because the dialog is
+relayed as the worker's own question (PM-9). Every other prompt:
+
 1. A call that an entry covers (`allowrule.Rule.Match`) is approved and logged as `permission_approved` (`Tool: input`).
 2. Any other call first records `permission_asked` (`Tool: input`; one per dialog, so the rate per task is countable), then asks one owner question of kind `permission` (options Allow, Deny; Deny recommended) with the exact
    command or path, and waits. The same call asked twice waits on the open question.
@@ -32,7 +36,8 @@ An unreadable store or token is an error, never a verdict (fail closed): the hoo
 
 The worker prompt (`parts/worker-scratch.md`) tells a worker never to chain `rm` or `cd`, to extract archives into
 `mktemp -d -p <scratchpad>` and never to `rm -rf`. `Decide` approves exactly `mktemp -d -p <scratchpad>` and `unzip [-q] -d <scratchpad dir> <file>.zip`
-(`allowrule.Scratch`, a fixed regexp per form, a `..` word never matches). They are not in `permissions.allow`: Claude
+(`allowrule.Scratch`, a fixed regexp per form, a `..` word never matches). The scratchpad is Claude's, `claude-<uid>/<project>/<session>/scratchpad` in `/tmp` or in a run's
+[temp directory](worker-contract.md#the-runs-temp-directory). They are not in `permissions.allow`: Claude
 matches that list itself and its `*` spans `..`. Nothing that deletes is approved.
 
 ## Matching

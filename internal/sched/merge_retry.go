@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -123,7 +124,7 @@ func (s *Scheduler) gatingRun(ctx context.Context, run model.Run) (bool, error) 
 // merge is recorded, or a merge whose attempts are spent asks the owner (SCENARIOS WD-9, MG-22).
 func (s *Scheduler) mergeExpired(ctx context.Context, j mergeJob) error {
 	ask := func(ctx context.Context) error {
-		return s.askLive(ctx, j.p, j.run, MergeErrorDetail+j.ref()+": "+ErrLeaseExpired.Error())
+		return s.askLive(ctx, j.p, j.run, model.StopGate, MergeErrorDetail+j.ref()+": "+ErrLeaseExpired.Error())
 	}
 	live, err := s.gatingRun(ctx, j.run)
 	if err != nil {
@@ -132,11 +133,17 @@ func (s *Scheduler) mergeExpired(ctx context.Context, j mergeJob) error {
 	if !live {
 		return ask(ctx)
 	}
+	giveUp := func(ctx context.Context) error {
+		if live, err := s.gatingRun(ctx, j.run); err != nil || !live {
+			return cmp.Or(err, ask(ctx))
+		}
+		return s.giveUpMerge(ctx, j.p, j.run, model.StopGate, MergeErrorDetail+j.ref()+": "+ErrLeaseExpired.Error())
+	}
 	return s.retryStep(ctx, j.p, j.run, model.LeaseMerge, model.RetryMergeLease, ErrLeaseExpired.Error(),
 		func(ctx context.Context) error {
 			j.resume = resumeMerge
 			return s.mergeAgain(ctx, j)
-		}, ask)
+		}, giveUp)
 }
 
 // mergeStoreError retries a merge that ended in a store error: the whole merge before the forge merged, only the
@@ -181,6 +188,6 @@ func (s *Scheduler) preGoExpired(ctx context.Context, p config.Project, run mode
 			return s.ready(ctx, p, run, v)
 		},
 		func(ctx context.Context) error {
-			return s.askLive(ctx, p, run, PreGoFailedDetail+ref+": "+ErrLeaseExpired.Error())
+			return s.askLive(ctx, p, run, model.StopOther, PreGoFailedDetail+ref+": "+ErrLeaseExpired.Error())
 		})
 }

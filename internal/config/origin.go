@@ -18,6 +18,7 @@ const (
 	secSet         = "set"
 	keyOrigins     = "origins"
 	keyProjectName = "project"
+	keySettings    = "settings"
 )
 
 // keyLines maps the JSON pointer of every key of a parsed YAML document to its line.
@@ -81,14 +82,26 @@ func (c Config) settingOrigin(project, p string) string {
 	return c.orDefault(fileFanin, "/"+keyDefaults+p)
 }
 
+const ptrHost, ptrHosts = "/host", "/hosts"
+
+// hostKey points host and hosts at whichever of the two the project file has.
+func (c Config) hostKey(project, p string) string {
+	for _, pair := range [][2]string{{ptrHost, ptrHosts}, {ptrHosts, ptrHost}} {
+		if p == pair[0] && c.at(projectFile(project), p) == "" && c.at(projectFile(project), pair[1]) != "" {
+			return pair[1]
+		}
+	}
+	return p
+}
+
 // origin says where the value at path of the effective config e comes from.
 func (c Config) origin(e Effective, path []string) string {
 	last := path[len(path)-1]
 	switch path[0] {
 	case keyProjectName:
 		return projectFile(e.Name)
-	case "settings":
-		return c.settingOrigin(e.Name, pointer("", path[1:]...))
+	case keySettings:
+		return c.settingOrigin(e.Name, c.hostKey(e.Name, pointer("", path[1:]...)))
 	case "daemon":
 		switch {
 		case (path[1] == "owner_token" || path[1] == "queue_token" || path[1] == "owner_confirm_token") && last == secSet:
@@ -156,6 +169,9 @@ func (c Config) annotate(e Effective, n *yaml.Node, path []string, origins map[s
 			continue
 		}
 		o := c.origin(e, p)
+		if len(p) == 2 && p[0] == keySettings && k.Value == keyAutoAnswer {
+			o += noEffect
+		}
 		origins[pointer("", p...)] = o
 		if v.Kind == yaml.ScalarNode {
 			v.LineComment = o

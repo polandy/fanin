@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -21,6 +22,13 @@ const (
 
 // statsRig books one merged task with a run, a nudge and ledger rows.
 func statsRig(t *testing.T) *Store {
+	t.Helper()
+	s, _ := statsRigClock(t)
+	return s
+}
+
+// statsRigClock is statsRig with its manual clock.
+func statsRigClock(t *testing.T) (*Store, *clock.Manual) {
 	t.Helper()
 	s, clk := newStore(t)
 	createTasks(t, s, "t1")
@@ -46,7 +54,7 @@ func statsRig(t *testing.T) *Store {
 		}
 		return tx.SetTaskState(ctx, "t1", model.TaskDone, "")
 	})
-	return s
+	return s, clk
 }
 
 func factsOf(t *testing.T, s *Store) (model.TaskFacts, []model.RunFacts) {

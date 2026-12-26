@@ -13,6 +13,15 @@ type Deploy struct {
 	Behind bool `json:"behind"`
 	// Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).
 	Pending []PendingTask `json:"pending"`
+	// Wait is what the deploy waits on now, when it waits (SCENARIOS DP-32); absent otherwise.
+	Wait *DeployWait `json:"wait,omitempty"`
+}
+
+// DeployWait is a deploy_waiting event: the reason (merge, interval, ...), its detail and when it was recorded.
+type DeployWait struct {
+	Reason string    `json:"reason"`
+	Detail string    `json:"detail,omitempty"`
+	At     time.Time `json:"at"`
 }
 
 // PendingTask is a merged task that is not deployed yet, with its merge commit and its runs that are not over.

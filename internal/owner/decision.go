@@ -170,7 +170,8 @@ func (s *Service) OverturnDecision(ctx context.Context, id, text string) (Overtu
 	live = live && d.State != model.DecisionConfirmed
 	var out Overturn
 	if live {
-		q := model.OwnerQuestion{TaskID: d.TaskID, RunID: run.ID, Project: d.Project, Kind: model.QuestionTranscript}
+		q := model.OwnerQuestion{TaskID: d.TaskID, RunID: run.ID, Project: d.Project, Kind: model.QuestionTranscript,
+			Cause: model.StopPane}
 		msg := fmt.Sprintf(overturnPrompt, d.Question, chosen, text)
 		if err := s.deliver.Deliver(ctx, Delivery{Question: q, Mode: DeliverPrompt, Text: msg}); err != nil {
 			return Overturn{}, fmt.Errorf("%w: correction of decision %q to run %s: %w", ErrDelivery, id, run.ID, err)

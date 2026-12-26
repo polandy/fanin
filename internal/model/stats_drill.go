@@ -74,6 +74,17 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 				part(r.Project).RedCauses = append(part(r.Project).RedCauses, r)
 			}
 		}
+		for _, r := range d.Escapes {
+			if sc.has(r.At) {
+				part(r.Project).Escapes = append(part(r.Project).Escapes, r)
+			}
+		}
+	case DimFoundBy:
+		for _, r := range d.Escapes {
+			if sc.has(r.At) {
+				part(string(r.FoundBy)).Escapes = append(part(string(r.FoundBy)).Escapes, r)
+			}
+		}
 	case DimSize:
 		for _, t := range d.Tasks {
 			if !t.FinishedAt.IsZero() && sc.has(t.FinishedAt) {
@@ -181,6 +192,10 @@ func (m Measure) feeds(p Data) bool {
 		return len(p.Interventions) > 0
 	case m == MeasureRedCauses:
 		return len(p.RedCauses) > 0
+	case m == MeasureEscapedDefects:
+		return len(p.Escapes) > 0
+	case m == MeasureEscapesPer100:
+		return len(p.Escapes) > 0 || len(p.Tasks) > 0
 	case m.arbiter():
 		return len(p.Arbiter) > 0
 	}
@@ -203,6 +218,9 @@ func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
 	}
 	if m == MeasureSlotOccupancy {
 		return nil, fmt.Errorf("%w: %s is per hour; use breakdown by=project or by=class", ErrNoDrill, m)
+	}
+	if m == MeasureEscapesPer100 {
+		return nil, fmt.Errorf("%w: %s is a rate of the window; drill down %s", ErrNoDrill, m, MeasureEscapedDefects)
 	}
 	type key struct {
 		id      TaskID
@@ -241,6 +259,10 @@ func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
 		k := key{r.TaskID, r.Project}
 		part(k).RedCauses = append(part(k).RedCauses, r)
 	}
+	for _, r := range d.Escapes {
+		k := key{r.TaskID, r.Project}
+		part(k).Escapes = append(part(k).Escapes, r)
+	}
 	var out []Contribution
 	for k, p := range parts {
 		if v := Compute(m, *p, sc); v.Samples > 0 {
@@ -273,9 +295,11 @@ const (
 	GapLegacyFacts    GapKind = "legacy_facts"
 	GapUnpricedTokens GapKind = "unpriced_tokens"
 	GapNoCapacity     GapKind = "no_capacity"
+	GapNoPrices       GapKind = "no_prices"
+	GapBusyUnknown    GapKind = "busy_unknown"
 )
 
-// Gap is one reason with the number of facts, events, ledger rows or hours it affects.
+// Gap is one reason with the number of facts, events, ledger rows or slot hours it affects.
 type Gap struct {
 	Kind  GapKind
 	Count int64
@@ -307,15 +331,30 @@ func Gaps(wm Watermark, d Data) []Gap {
 			unpriced++
 		}
 	}
+	var slotBusy, classBusy int64
 	for _, h := range d.Slots {
+		slotBusy += h.Busy
 		if h.Available == 0 {
 			idle++
 		}
+	}
+	for _, c := range d.Classes {
+		classBusy += c.Busy
+	}
+	// With no priced row at all, no price is configured: one gap says so instead of counting rows twice.
+	var noPrices, busyUnknown int64
+	if unpriced == int64(len(d.Tokens)) {
+		noPrices, unpriced = unpriced, 0
+	}
+	if slotBusy == 0 && classBusy > 0 {
+		busyUnknown = int64(len(d.Slots))
 	}
 	add(GapStaleFacts, stale)
 	add(GapEventsBehind, wm.EventSeq-wm.LastSeq)
 	add(GapLegacyFacts, legacy)
 	add(GapUnpricedTokens, unpriced)
 	add(GapNoCapacity, idle)
+	add(GapNoPrices, noPrices)
+	add(GapBusyUnknown, busyUnknown)
 	return out
 }

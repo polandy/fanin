@@ -39,7 +39,8 @@ type BranchWork interface {
 	// commit, "" for a clean tree.
 	Save(ctx context.Context, p config.Project, tree, branch, message string) (string, error)
 	// PushUnpushed pushes the commits of tree's HEAD that no origin ref has to branch, never forced and without
-	// committing anything; pushed says whether it did and head is then the new head.
+	// committing anything; pushed says whether it did and head is then the new head. A push refused because origin
+	// has another head is ErrPushRejected, with HEAD as head.
 	PushUnpushed(ctx context.Context, tree, branch string) (head string, pushed bool, err error)
 	// RemoteHead reads the head of branch from origin itself, not from a tracking ref.
 	RemoteHead(ctx context.Context, tree, branch string) (string, error)
@@ -68,6 +69,13 @@ type BaseMerges interface {
 	OnlyMerges(ctx context.Context, tree, from, to string) (bool, error)
 }
 
+// PureMerges tells whether a commit is a merge of the base that adds nothing of its own; an optional part of a
+// BranchWork, so a go without it never crosses a head move (SCENARIOS MG-43).
+type PureMerges interface {
+	// PureMerge returns the first parent of commit; ErrNotPure says what else commit holds.
+	PureMerge(ctx context.Context, p config.Project, commit string) (parent string, err error)
+}
+
 // TrackedFiles tells whether git tracks a path in a worktree; an optional part of a BranchWork.
 type TrackedFiles interface {
 	Tracked(ctx context.Context, tree, path string) (bool, error)
@@ -76,6 +84,8 @@ type TrackedFiles interface {
 // GitBranchWork runs git in the run's worktree, through the runner.
 type GitBranchWork struct {
 	Runner runtime.Runner
+	// Own are the repos PureMerge judges a merge in; nil judges none.
+	Own *OwnRepos
 }
 
 func (g GitBranchWork) git(ctx context.Context, tree string, args ...string) (string, error) {
@@ -116,6 +126,28 @@ func (g GitBranchWork) Save(ctx context.Context, _ config.Project, tree, branch,
 	return strings.TrimSpace(head), nil
 }
 
+// rejectedMarkers are the stderr texts of a git push refused because origin has another head.
+var rejectedMarkers = []string{"[rejected]", "non-fast-forward", "fetch first"}
+
+// rejectedPush is a git push refused because origin has another head: ErrPushRejected with git's text alone.
+type rejectedPush struct{ err error }
+
+// Error is the text of the git error.
+func (e rejectedPush) Error() string { return e.err.Error() }
+
+// Unwrap gives ErrPushRejected and the git error.
+func (e rejectedPush) Unwrap() []error { return []error{ErrPushRejected, e.err} }
+
+// pushError wraps err as a rejectedPush when git refused the push over another head on origin.
+func pushError(err error) error {
+	var ee *runtime.ExitError
+	if errors.As(err, &ee) &&
+		slices.ContainsFunc(rejectedMarkers, func(m string) bool { return strings.Contains(ee.StderrTail, m) }) {
+		return rejectedPush{err: err}
+	}
+	return err
+}
+
 // PushUnpushed pushes HEAD to branch without force when it holds commits that no origin ref has (SCENARIOS GH-100).
 func (g GitBranchWork) PushUnpushed(ctx context.Context, tree, branch string) (string, bool, error) {
 	if branch == "" {
@@ -138,6 +170,9 @@ func (g GitBranchWork) PushUnpushed(ctx context.Context, tree, branch string) (s
 	}
 	head = strings.TrimSpace(head)
 	if _, err := g.git(ctx, tree, "push", "--no-verify", "origin", head+":refs/heads/"+branch); err != nil {
+		if err = pushError(err); errors.Is(err, ErrPushRejected) {
+			return head, false, err
+		}
 		return "", false, err
 	}
 	return head, true, nil

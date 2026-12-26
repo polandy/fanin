@@ -176,8 +176,8 @@ func (s *Store) slotMetrics(ctx context.Context, d *MetricsData) error {
 			d.Capacity[c.Host] = c.Slots
 		}
 	}
-	busy, err := s.db.QueryContext(ctx, `SELECT host, COUNT(*) FROM run_facts WHERE host != '' AND started_at > 0 AND ended_at = 0
-		GROUP BY host`)
+	busy, err := s.db.QueryContext(ctx, `SELECT CASE host WHEN '' THEN ? ELSE host END AS counted, COUNT(*) FROM run_facts
+		WHERE started_at > 0 AND ended_at = 0 GROUP BY counted`, model.LocalHost)
 	if err != nil {
 		return fmt.Errorf("store: read the busy slots for the metrics: %w", err)
 	}

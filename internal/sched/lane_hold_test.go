@@ -46,6 +46,7 @@ func (h *harness) laneSkip(id model.TaskID) (sk model.Skip, found bool) {
 }
 
 func TestFixLaneHold(t *testing.T) {
+	parallel(t)
 	t.Run("CH-26_lane_tasks_gating_behind_a_ci_hold_take_no_slot_and_the_hold_fix_starts", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.seedLanePR("l1", model.TaskGating)

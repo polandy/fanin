@@ -2,7 +2,7 @@ package model
 
 import "slices"
 
-// StackEnd says how a stack relation ended; empty while it is active (SCENARIOS CH-85 to CH-87).
+// StackEnd says how a stack relation ended; empty while it is active (SCENARIOS CH-78).
 type StackEnd string
 
 // The ends of a stack relation.
@@ -18,8 +18,7 @@ const (
 // AllStackEnds lists every StackEnd.
 var AllStackEnds = []StackEnd{StackLanded, StackConflict, StackOrphaned}
 
-// EventStackChanged records a step of a task's stack relation; the kind attr names it, the head attr is the synced head
-// and the note attr, when set, goes to the task's next run (SCENARIOS CH-78 to CH-88).
+// EventStackChanged records a step of a task's stack relation, with the attrs kind, head and note (SCENARIOS CH-78).
 const EventStackChanged EventType = "stack_changed"
 
 // StackStep is the kind of a stack_changed event.
@@ -27,18 +26,17 @@ type StackStep string
 
 // The steps of a stack relation; the ends carry the name of their StackEnd.
 const (
-	StackStarted     StackStep = "started"
-	StackSynced      StackStep = "synced"
-	StackStepLanded  StackStep = StackStep(StackLanded)
-	StackStepClash   StackStep = StackStep(StackConflict)
-	StackStepOrphans StackStep = StackStep(StackOrphaned)
+	StackStarted      StackStep = "started"
+	StackSynced       StackStep = "synced"
+	StackStepLanded   StackStep = StackStep(StackLanded)
+	StackStepConflict StackStep = StackStep(StackConflict)
+	StackStepOrphaned StackStep = StackStep(StackOrphaned)
 )
 
 // AllStackSteps lists every StackStep.
-var AllStackSteps = []StackStep{StackStarted, StackSynced, StackStepLanded, StackStepClash, StackStepOrphans}
+var AllStackSteps = []StackStep{StackStarted, StackSynced, StackStepLanded, StackStepConflict, StackStepOrphaned}
 
-// RunStack is the relation of a run whose branch builds on the PR branch of a task that has not merged yet
-// (SCENARIOS CH-78, CH-88).
+// RunStack is the relation of a run whose branch builds on the PR branch of a task that has not merged yet.
 type RunStack struct {
 	RunID   RunID
 	TaskID  TaskID
@@ -61,7 +59,7 @@ type RunStack struct {
 // Behind reports whether the predecessor's head moved past the synced one.
 func (s RunStack) Behind() bool { return s.Head != s.Synced }
 
-// Text is the relation as fanin why and the snapshot show it (SCENARIOS CH-89).
+// Text is the relation in words for the owner.
 func (s RunStack) Text() string {
 	if s.Behind() {
 		return "behind " + string(s.On)
@@ -69,7 +67,7 @@ func (s RunStack) Text() string {
 	return "stacked on " + string(s.On) + ", in sync with " + ShortHead(s.Synced)
 }
 
-// withoutStackPartners drops from prs the task that id is stacked on and the one stacked on id (SCENARIOS CH-78).
+// withoutStackPartners drops from prs the task that id is stacked on and the one stacked on id (SCENARIOS CH-79).
 func withoutStackPartners(id TaskID, prs []OpenPR) []OpenPR {
 	var on TaskID
 	for _, o := range prs {
@@ -82,7 +80,7 @@ func withoutStackPartners(id TaskID, prs []OpenPR) []OpenPR {
 	})
 }
 
-// WithoutHolder returns prs without the PR of task on, which a task about to start stacked on it ignores (SCENARIOS CH-78).
+// WithoutHolder returns prs without the PR of task on, for a task about to start stacked on it (SCENARIOS CH-79).
 func WithoutHolder(prs []OpenPR, on TaskID) []OpenPR {
 	return slices.DeleteFunc(slices.Clone(prs), func(o OpenPR) bool { return o.Task == on })
 }

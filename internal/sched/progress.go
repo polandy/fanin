@@ -57,8 +57,6 @@ type progress struct {
 	// armed are all armed timers of each task, whatever their kind; open marks the open tasks (SCENARIOS WD-30).
 	armed map[model.TaskID][]store.Timer
 	open  map[model.TaskID]bool
-	// stacked are the runs with an active stack relation (SCENARIOS CH-84).
-	stacked map[model.RunID]bool
 }
 
 // reconcileAll repairs every open task of a scheduled project that has no driver and closes the timers and
@@ -83,6 +81,10 @@ func (s *Reconciler) reconcileAll(ctx context.Context) error {
 		}
 	}
 	s.logDeferral(ctx, now)
+	// Before reapWorkers: a salvage stops its run's worker itself before it reads the worktree.
+	if err := s.host.resumeSalvages(ctx); err != nil {
+		return err
+	}
 	if err := s.host.reapWorkers(ctx); err != nil {
 		return err
 	}
@@ -130,6 +132,7 @@ func (s *Reconciler) reconcileTasks(ctx context.Context, pr progress) (map[model
 		}
 	}
 	s.undriven.keep(open)
+	s.host.keepLogs(open)
 	return open, nil
 }
 
@@ -183,8 +186,7 @@ func (s *Reconciler) observeGates() {
 // readProgress reads the open tasks, their runs, the armed timers and the open questions.
 func (s *Reconciler) readProgress(ctx context.Context) (progress, error) {
 	pr := progress{runs: map[model.TaskID][]model.Run{}, timers: map[model.TaskID][]store.Timer{},
-		leased: map[model.TaskID]bool{}, armed: map[model.TaskID][]store.Timer{}, open: map[model.TaskID]bool{},
-		stacked: map[model.RunID]bool{}}
+		leased: map[model.TaskID]bool{}, armed: map[model.TaskID][]store.Timer{}, open: map[model.TaskID]bool{}}
 	var err error
 	if pr.tasks, err = s.d.Store.OpenTasks(ctx); err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the open tasks: %w", err)
@@ -213,15 +215,6 @@ func (s *Reconciler) readProgress(ctx context.Context) (progress, error) {
 	}
 	if pr.leases, err = s.d.Store.Leases(ctx); err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the leases: %w", err)
-	}
-	for _, p := range s.host.projectList() {
-		active, err := s.d.Store.ActiveStacks(ctx, p.Name)
-		if err != nil {
-			return pr, fmt.Errorf("sched: reconcile: %w", err)
-		}
-		for _, st := range active {
-			pr.stacked[st.RunID] = true
-		}
 	}
 	now := s.d.Clock.Now()
 	for _, l := range pr.leases {
@@ -296,7 +289,7 @@ func (s *Reconciler) reconcileGaps(ctx context.Context, p config.Project, t mode
 	if err := s.host.adoptLate(ctx, p, t, runs); err != nil {
 		return err
 	}
-	if err := s.host.adoptReportedLate(ctx, p, t, runs, asked); err != nil {
+	if moved, err := s.host.adoptReportedLate(ctx, p, t, runs, asked); moved || err != nil {
 		return err
 	}
 	g := s.gapsOf(t, runs, timers, asked, leased)

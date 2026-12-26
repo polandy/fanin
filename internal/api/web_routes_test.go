@@ -224,7 +224,7 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 // scripts/render/app-requests.test.js checks in a browser that they load and resolve their imports.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js", "/ui/now.js", "/ui/actions.js", "/ui/taskpage.js", "/ui/hosts.js", "/ui/evidence.js", "/ui/verify.js", "/ui/livestream.js", "/ui/app.js"} {
+	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js", "/ui/now.js", "/ui/actions.js", "/ui/taskpage.js", "/ui/hosts.js", "/ui/evidence.js", "/ui/verify.js", "/ui/livestream.js", "/ui/update.js", "/ui/app.js"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 text/javascript with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body))
@@ -254,8 +254,10 @@ func TestDP7_WebDrainNoticeIsTheCLIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), "'"+DrainNotice+"'") {
-		t.Errorf("web/app.js lacks the drain notice %q", DrainNotice)
+	for _, notice := range []string{DrainNotice, HoldNotice} {
+		if !strings.Contains(string(body), "'"+notice+"'") {
+			t.Errorf("web/app.js lacks the drain notice %q", notice)
+		}
 	}
 }
 

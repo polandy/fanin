@@ -5,10 +5,41 @@
   "type": "object",
   "$ref": "settings.schema.json#/$defs/settings",
   "unevaluatedProperties": false,
-  "required": ["path", "host", "forge", "max_parallel"],
+  "required": ["path", "forge", "max_parallel"],
   "properties": {
     "path": {"description": "absolute path of the clone on its host", "type": "string", "pattern": "^/"},
     "host": {"description": "local or a host of hosts.yaml", "$ref": "settings.schema.json#/$defs/name"},
+    "hosts": {"description": "the hosts the project may use, the first is its home; instead of host, which means a list of one", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "settings.schema.json#/$defs/name"}},
+    "host_paths": {
+      "description": "another clone or worktree dir on a listed host; a key left out is the project's own",
+      "type": "object",
+      "propertyNames": {"$ref": "settings.schema.json#/$defs/name"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "path": {"description": "absolute path of the clone on this host", "type": "string", "pattern": "^/"},
+          "worktree_dir": {"description": "absolute directory of the runs' worktrees on this host", "type": "string", "pattern": "^/"}
+        }
+      }
+    },
+    "needs": {"description": "labels every task of the project needs of a host", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "needs_rules": {
+      "description": "needs added for a task that carries a label",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "needs"],
+        "properties": {
+          "label": {"type": "string", "minLength": 1},
+          "needs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    },
+    "host_check": {"description": "shell command that proves the project's toolchain on a host; fanin doctor runs it with a 60s limit", "type": "string", "minLength": 1},
+    "rank": {"description": "order among projects that wait for the same host's free slot; top goes before normal, the default", "enum": ["top", "normal"]},
     "forge": {"description": "a forge of forges.yaml", "$ref": "settings.schema.json#/$defs/name"},
     "fallback": {"description": "worker kind used when worker_kind is unavailable", "$ref": "settings.schema.json#/$defs/name"},
     "quota_fallback": {
@@ -219,7 +250,7 @@
       "description": "the project's quality ladder: the CI mirror command, its report and the files only the owner may loosen (SCENARIOS QL-1)",
       "type": "object",
       "additionalProperties": false,
-      "required": ["mirror"],
+      "anyOf": [{"required": ["mirror"]}, {"required": ["guard_paths"], "properties": {"guard_paths": {"minItems": 1}}}],
       "properties": {
         "preset": {"description": "check presets the project's quality setup is built from", "type": "array", "uniqueItems": true, "items": {"enum": ["go", "web-ts", "php", "nix", "shell"]}},
         "mirror": {"description": "the one CI mirror command; the push hook and the gate run it with sh -c in the worktree", "type": "string", "minLength": 1},

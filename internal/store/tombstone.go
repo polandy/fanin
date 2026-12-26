@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -23,6 +24,8 @@ type Tombstone struct {
 	FinishedAt   time.Time
 	ArchivedAt   time.Time
 	File         string
+	// Origin is where the task came from; empty when it was archived before origins were recorded (SF-88).
+	Origin model.Origin
 }
 
 // Task is the tombstone as a task row: enough for waits, superseded_by chains and listings.
@@ -33,16 +36,17 @@ func (t Tombstone) Task() model.Task {
 }
 
 const tombstoneColumns = `id, project, title, state, pr, superseded_by, after_ids, created_at, finished_at,
-	archived_at, archive_file`
+	archived_at, archive_file, origin`
 
 func scanTombstone(sc scanner) (Tombstone, error) {
 	var (
 		t                         Tombstone
 		id, state, super, after   string
+		origin                    string
 		created, finished, stored int64
 	)
 	if err := sc.Scan(&id, &t.Project, &t.Title, &state, &t.PR, &super, &after, &created, &finished, &stored,
-		&t.File); err != nil {
+		&t.File, &origin); err != nil {
 		return Tombstone{}, err
 	}
 	st, err := model.ParseTaskState(state)
@@ -51,6 +55,12 @@ func scanTombstone(sc scanner) (Tombstone, error) {
 	}
 	if err := json.Unmarshal([]byte(after), &t.After); err != nil {
 		return Tombstone{}, corrupt("tombstone", id, err)
+	}
+	if t.Origin, err = model.ParseOrigin(origin); err != nil {
+		return Tombstone{}, corrupt("tombstone", id, err)
+	}
+	if t.Origin == model.OriginUnknown && strings.HasPrefix(t.Title, FollowUpTitle) {
+		t.Origin = model.OriginFollowUp
 	}
 	t.ID, t.State, t.SupersededBy = model.TaskID(id), st, model.TaskID(super)
 	t.CreatedAt, t.FinishedAt, t.ArchivedAt = fromDB(created), fromDB(finished), fromDB(stored)

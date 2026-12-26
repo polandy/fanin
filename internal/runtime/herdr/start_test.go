@@ -380,3 +380,36 @@ func TestSessionName(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS SP-39
+func TestStartTempDir(t *testing.T) {
+	withTemp := spec
+	withTemp.TempDir = `/srv/it's/fanin-run-1000/a1-run-1`
+	export := hd("pane", "run", pane, `set -gx TMPDIR '/srv/it\'s/fanin-run-1000/a1-run-1'; `+
+		`set -gx CLAUDE_CODE_TMPDIR '/srv/it\'s/fanin-run-1000/a1-run-1'`)
+
+	t.Run("SP-39_the_pane_exports_the_run_directory_before_claude_starts", func(t *testing.T) {
+		f := newFixture(t)
+		f.setup()
+		f.runner.Expect(export, testutil.Reply{})
+		f.runner.Expect(startArgv, testutil.Reply{})
+		f.runner.Expect(promptArgv, testutil.Reply{})
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
+		if _, _, err := f.start(t, withTemp); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+	})
+
+	t.Run("SP-39_a_refused_export_stops_the_start_and_names_the_directory", func(t *testing.T) {
+		f := newFixture(t)
+		f.setup()
+		f.runner.Expect(export, testutil.Reply{ExitCode: 1, Stderr: serverGone})
+		f.runner.Expect(closeArgv, testutil.Reply{})
+		_, _, err := f.start(t, withTemp)
+		if err == nil {
+			t.Fatal("Start = nil, want the refused export")
+		}
+		mustContain(t, err, withTemp.TempDir, serverGone)
+	})
+}

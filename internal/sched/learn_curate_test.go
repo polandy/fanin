@@ -279,6 +279,7 @@ func curatePR(id string) forge.PR {
 // TestCurateFoldsLessons: see SCENARIOS LR-19; the merge of a curate PR drops the lessons its body folds, and only
 // of a curate task.
 func TestCurateFoldsLessons(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name   string
 		labels []string

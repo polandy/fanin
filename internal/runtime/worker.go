@@ -70,7 +70,7 @@ type RunSpec struct {
 	Branch string
 	// Adopt says Branch is an existing pushed branch the run continues, not a new one.
 	Adopt bool
-	// From, when set, is the commit of origin/<FromBranch> a new Branch starts at in place of the base (SCENARIOS CH-78).
+	// From, when set, is the commit of origin/<FromBranch> a new Branch starts at in place of the base (SCENARIOS CH-81).
 	From, FromBranch string
 	// Agent is the slot's agent name; it carries no lane name (concept C-SLOTS).
 	Agent string
@@ -91,6 +91,8 @@ type RunSpec struct {
 	SkillDir string
 	// PathDir, when set, goes first on the pane's PATH before the agent starts.
 	PathDir string
+	// TempDir, when set, is the run's own temp directory on Host; the agent gets it as ClaudeTempEnv.
+	TempDir string
 	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.
 	Runtime string
 }
@@ -169,8 +171,12 @@ type RunEvent struct {
 	Reason StallReason
 	// Dialog is the question and its options on RunEventDialog, or DialogUnreadable.
 	Dialog string
-	// Options are the dialog's option labels in order, without their numbers; none when unreadable.
+	// Options are the dialog's option labels in order, without their numbers; none when no number answers it.
 	Options []string
+	// Screen is the dialog as the terminal shows it, set on RunEventDialog.
+	Screen string
+	// Repeat is set on RunEventDialog when the page was sent before and still shows (AW-71).
+	Repeat bool
 	// LastWords (input box and footer dropped) and Tail are set on RunEventIdle and RunEventStalled.
 	LastWords string
 	Tail      string

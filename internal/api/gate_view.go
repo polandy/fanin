@@ -18,6 +18,25 @@ type gateEntry struct {
 	facts gate.Facts
 }
 
+// gateLine is what the store holds of the gates and the merge lines.
+type gateLine struct {
+	// gates is the stored gate record of each open task that has one (SCENARIOS GH-84).
+	gates map[model.TaskID]model.GateRecord
+	// turns are the stored merge lines of every project (SCENARIOS MG-48).
+	turns []model.MergeTurn
+}
+
+// readGateFacts reads the stored gate records of the open tasks ids and the merge lines into f.
+func readGateFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapFacts) (err error) {
+	if f.gates, err = src.GateRecordsOf(ctx, ids); err != nil {
+		return fmt.Errorf("read the gate records of the open tasks: %w", err)
+	}
+	if f.turns, err = src.MergeTurns(ctx); err != nil {
+		return fmt.Errorf("read the merge lines of the open tasks: %w", err)
+	}
+	return nil
+}
+
 // setGates gives every gating task of snap its gate object: its stored gate reading with the undriven episode, the
 // go, the open question, the holds and the merge line the snapshot already holds, so it runs after setStages. A
 // project's CI history is read only for a task whose phase is CI runs (SCENARIOS GH-84, GH-85, GH-90).
@@ -31,7 +50,7 @@ func (s *Server) setGates(ctx context.Context, snap *wire.Snapshot, f snapFacts)
 		}
 		entries = append(entries, &gateEntry{task: t, facts: gateFacts(*t, f, snap.Questions, now)})
 	}
-	setTurns(entries, snap.Leases)
+	setTurns(entries, snap.Leases, f.turns)
 	usual := map[string]time.Duration{}
 	for _, e := range entries {
 		if gate.PhaseOf(e.facts) == model.GatePhaseCI {
@@ -78,43 +97,76 @@ func gateFacts(t wire.Task, f snapFacts, questions []wire.Question, now time.Tim
 	return facts
 }
 
-// setTurns gives each entry its merge turn: the task that holds its project's merge lease merges, the green tasks
-// with nothing else to wait on line up behind it by the start of their phase.
-func setTurns(entries []*gateEntry, leases []wire.Lease) {
+// setTurns gives each entry its merge turn: the task that holds its project's merge lease merges, behind it stand the
+// tasks of the stored merge line in its order, then the green tasks not in it yet by the start of their phase
+// (SCENARIOS MG-48).
+func setTurns(entries []*gateEntry, leases []wire.Lease, turns []model.MergeTurn) {
 	merging := map[string]wire.Lease{}
 	for _, l := range leases {
 		if l.Kind == string(model.LeaseMerge) {
 			merging[l.Project] = l
 		}
 	}
-	lines := map[string][]*gateEntry{}
+	byProject := map[string][]*gateEntry{}
 	for _, e := range entries {
 		if l, ok := merging[e.task.Project]; ok && l.TaskID == e.task.ID {
 			e.facts.Turn, e.facts.TurnSince = model.GateTurnMerging, l.TakenAt
 			continue
 		}
-		if gate.PhaseOf(e.facts) == model.GatePhaseMerging {
-			lines[e.task.Project] = append(lines[e.task.Project], e)
-		}
+		byProject[e.task.Project] = append(byProject[e.task.Project], e)
 	}
-	for project, line := range lines {
+	for project, es := range byProject {
+		line := storedLine(es, model.MergeLineOf(turns, project))
 		l, ok := merging[project]
-		lineUp(line, l.TaskID, ok)
+		lineUp(append(line, greenRest(es, line, turns)...), l.TaskID, ok)
 	}
 }
 
-// lineUp orders one project's merge line by the start of each phase and gives each its place behind ahead, the task
-// that holds the merge lease when merging is set.
-func lineUp(line []*gateEntry, ahead string, merging bool) {
-	slices.SortStableFunc(line, func(a, b *gateEntry) int {
+// storedLine is the entries of one project that stand in its merge line, in line order, each since it took the turn or
+// entered.
+func storedLine(entries []*gateEntry, line model.MergeLine) []*gateEntry {
+	var out []*gateEntry
+	for _, t := range line {
+		i := slices.IndexFunc(entries, func(e *gateEntry) bool { return e.task.ID == string(t.TaskID) })
+		if i < 0 {
+			continue
+		}
+		e := entries[i]
+		e.facts.TurnSince = t.EnteredAt
+		if t.HasTurn() {
+			e.facts.TurnSince = t.Since
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// greenRest is the entries with nothing else to wait on that are not in line, by the start of their phase; a task
+// parked in turns has no place.
+func greenRest(entries, line []*gateEntry, turns []model.MergeTurn) []*gateEntry {
+	var out []*gateEntry
+	for _, e := range entries {
+		parked := slices.ContainsFunc(turns, func(t model.MergeTurn) bool { return t.Parked && string(t.TaskID) == e.task.ID })
+		if !parked && !slices.Contains(line, e) && gate.PhaseOf(e.facts) == model.GatePhaseMerging {
+			e.facts.TurnSince = e.facts.ReadSince
+			out = append(out, e)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b *gateEntry) int {
 		return cmp.Or(a.facts.ReadSince.Compare(b.facts.ReadSince), cmp.Compare(a.task.ID, b.task.ID))
 	})
+	return out
+}
+
+// lineUp gives each entry of one project's ordered merge line its place behind ahead, the task that holds the merge
+// lease when merging is set.
+func lineUp(line []*gateEntry, ahead string, merging bool) {
 	pos := 1
 	if merging {
 		pos = 2
 	}
 	for _, e := range line {
-		e.facts.TurnSince, e.facts.Position = e.facts.ReadSince, pos
+		e.facts.Position = pos
 		if ahead == "" {
 			e.facts.Turn = model.GateTurnNext
 		} else {

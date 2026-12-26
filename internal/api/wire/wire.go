@@ -117,6 +117,8 @@ type Task struct {
 	PRURL string `json:"pr_url,omitempty"`
 	// FixOrigin is set by the task read on a fix task of a red base branch (SCENARIOS UI-30).
 	FixOrigin *FixOrigin `json:"fix_origin,omitempty"`
+	// FoundBy names who found the defect the task fixes; empty when unknown (SCENARIOS SF-100).
+	FoundBy string `json:"found_by,omitempty"`
 	// ForgeLinks and KnownSHAs are set by the task read only (SCENARIOS UI-29).
 	ForgeLinks *ForgeLinks `json:"forge_links,omitempty"`
 	KnownSHAs  []string    `json:"known_shas,omitempty"`
@@ -132,12 +134,12 @@ type Task struct {
 	Attention *Attention `json:"attention,omitempty"`
 	// Undriven is set while nothing drives the open task (SCENARIOS WD-30).
 	Undriven *Undriven `json:"undriven,omitempty"`
-	// Stack is set while the task's branch builds on another task's open PR (SCENARIOS CH-89).
-	Stack *Stack `json:"stack,omitempty"`
 	// Gate is what a gating task waits on; set on every gating task, nil on the others (SCENARIOS GH-84).
 	Gate *Gate `json:"gate,omitempty"`
 	// Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).
 	Editable bool `json:"editable,omitempty"`
+	// Links are the task's pull request, result and attachments; set by the task read only (SCENARIOS UT-9).
+	Links []Link `json:"links,omitempty"`
 }
 
 // Budget is the usage of one run; Effort is empty before the raise step.
@@ -254,6 +256,8 @@ type Question struct {
 	Answer     string    `json:"answer,omitempty"`
 	AnsweredAt time.Time `json:"answered_at,omitzero"`
 	AnsweredBy string    `json:"answered_by,omitempty"`
+	// Links are what an open question is about: its mockups and the task's pull request (SCENARIOS UT-9).
+	Links []Link `json:"links,omitempty"`
 }
 
 // Lock is a project lock. It is stale when its lease ran out or its holder is no open task or live run.
@@ -386,15 +390,4 @@ type TaskDetail struct {
 	Decisions []Decision `json:"decisions"`
 	// DecisionsSummary is the one-line summary of Decisions, e.g. "2 decided · in the spec · confirmed on merge #812"; empty without any.
 	DecisionsSummary string `json:"decisions_summary,omitempty"`
-}
-
-// Stack is the relation of a task whose branch builds on the open PR of another task (SCENARIOS CH-89).
-type Stack struct {
-	// On is the predecessor, PR its pull request.
-	On string `json:"on"`
-	PR int    `json:"pr"`
-	// Synced is the predecessor head the branch holds, Behind is true once the predecessor moved past it.
-	Synced string `json:"synced"`
-	Behind bool   `json:"behind"`
-	Text   string `json:"text"`
 }

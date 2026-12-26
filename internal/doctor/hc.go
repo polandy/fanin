@@ -17,39 +17,49 @@ const (
 	hcMinVersion = "0.1.22"
 )
 
-// hc checks hc's version and, for a remote host, that hc knows the host; a herdr project gets no row.
+// hc checks hc's version and, for each remote host of the project, that hc knows it; a herdr project gets no row.
 func (d *doctor) hc(ctx context.Context, p config.Project) {
 	if p.WorkerRuntime != config.WorkerRuntimeHC {
 		return
 	}
+	v, err := d.hcVersion(ctx)
+	if err != nil {
+		d.add(CheckHC, p.Name, err)
+		return
+	}
+	hosts := p.HostNames()
+	for _, host := range hosts {
+		subject := p.Name
+		if len(hosts) > 1 {
+			subject += "/" + host
+		}
+		if host == config.HostLocal {
+			d.add(CheckHC, subject, nil, "hc "+v+" on host "+host)
+			continue
+		}
+		if err := d.hcKnows(ctx, host); err != nil {
+			d.add(CheckHC, subject, err)
+			continue
+		}
+		d.add(CheckHC, subject, nil, "hc "+v+" reaches host "+host)
+	}
+}
+
+// hcVersion is the version of this host's hc, an error when it cannot run workers.
+func (d *doctor) hcVersion(ctx context.Context) (string, error) {
 	out, err := d.run(ctx, nil, hcProgram, "--version")
 	if err != nil {
-		d.add(CheckHC, p.Name, fmt.Errorf("hc version not read: %w; install hc %s or newer on this host", err, hcMinVersion))
-		return
+		return "", fmt.Errorf("hc version not read: %w; install hc %s or newer on this host", err, hcMinVersion)
 	}
 	v := strings.TrimPrefix(strings.TrimSpace(string(out)), hcProgram+" ")
 	have, ok := semver(v)
 	if !ok {
-		d.add(CheckHC, p.Name, fmt.Errorf("hc --version answered %q, not a version; install hc %s or newer", v, hcMinVersion))
-		return
+		return "", fmt.Errorf("hc --version answered %q, not a version; install hc %s or newer", v, hcMinVersion)
 	}
 	if want, _ := semver(hcMinVersion); slices.Compare(have, want) < 0 {
-		d.add(CheckHC, p.Name, fmt.Errorf("hc %s is older than %s; run hc update", v, hcMinVersion))
-		return
+		return "", fmt.Errorf("hc %s is older than %s; run hc update", v, hcMinVersion)
 	}
-	if err := d.onUnitPath(hcProgram); err != nil {
-		d.add(CheckHC, p.Name, err)
-		return
-	}
-	if p.Host == config.HostLocal {
-		d.add(CheckHC, p.Name, nil, "hc "+v+" on host "+p.Host)
-		return
-	}
-	if err := d.hcKnows(ctx, p.Host); err != nil {
-		d.add(CheckHC, p.Name, err)
-		return
-	}
-	d.add(CheckHC, p.Name, nil, "hc "+v+" reaches host "+p.Host)
+	return v, d.onUnitPath(hcProgram)
 }
 
 // hcKnows asks hc for its machines and reports a host it does not list.

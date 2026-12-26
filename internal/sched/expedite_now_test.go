@@ -20,6 +20,7 @@ func (h *harness) startNow(id model.TaskID) {
 
 // see SCENARIOS CH-63
 func TestExpediteStartNow(t *testing.T) {
+	parallel(t)
 	t.Run("CH-63_start_now_dispatches_before_a_higher_priority_queued_task", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].MaxParallel = 1

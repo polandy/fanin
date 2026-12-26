@@ -10,6 +10,9 @@ import (
 	"strings"
 )
 
+// CheckDaemonPath checks that fanind's tools resolve on the PATH of the fanind unit, not the shell's (HC-18).
+const CheckDaemonPath = "daemon-path"
+
 // daemonTools are the programs fanind runs itself; each must resolve on the PATH of its unit.
 var daemonTools = []string{"hc", "gh", "git", "claude"}
 

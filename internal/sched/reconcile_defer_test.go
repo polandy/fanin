@@ -38,6 +38,7 @@ func (h *harness) unreadTicks(limit time.Duration, done func(context.Context) bo
 
 // see SCENARIOS WD-8
 func TestReconcileDeferral(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_events_arriving_every_second_defer_the_pass_at_most_ReconcileMaxDefer", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.unchecked.Store(true)

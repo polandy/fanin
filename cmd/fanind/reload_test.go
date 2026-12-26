@@ -26,10 +26,16 @@ const projectGamma = "gamma"
 // startHUP starts fanind on dir with idle workers and a hangup channel the test feeds.
 func startHUP(t *testing.T, dir string) (*client.Client, chan os.Signal, func()) {
 	t.Helper()
+	return startHUPLogged(t, dir, &lockedBuffer{})
+}
+
+// startHUPLogged is startHUP with the daemon's log in logs.
+func startHUPLogged(t *testing.T, dir string, logs *lockedBuffer) (*client.Client, chan os.Signal, func()) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	hup := make(chan os.Signal, 1)
 	ready, done := make(chan string, 1), make(chan error, 1)
-	d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token}[k] }, logOut: &lockedBuffer{},
+	d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token}[k] }, logOut: logs,
 		clock: clock.NewManual(t0), probe: freeLocks{}, ready: func(addr string) { ready <- addr }, hangups: hup,
 		workers: func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 			return idleWorkers{}, idleWorkers{}

@@ -5,8 +5,8 @@ package config
 type Quality struct {
 	// Preset lists the check presets (go, web-ts, php, nix, shell) the project's setup is built from.
 	Preset []string `yaml:"preset,omitempty"`
-	// Mirror is the one CI mirror command the push hook and the gate run.
-	Mirror string `yaml:"mirror"`
+	// Mirror is the one CI mirror command the push hook and the gate run; empty keeps the project's verify steps.
+	Mirror string `yaml:"mirror,omitempty"`
 	// Report is the CI artifact name that holds quality-report.json.
 	Report string `yaml:"report,omitempty"`
 	// APIPaths are the globs of the project's API surface.

@@ -15,7 +15,7 @@ func (s *Scheduler) refuseGate(ctx context.Context, p config.Project, run model.
 		"pr", ref)
 	detail := GateNoStoredPRDetail + ref
 	delete(s.gates, run.TaskID)
-	return s.askOwnerWith(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
+	return s.askOwnerWith(ctx, p, run, model.StopOther, func(ctx context.Context, tx *store.Tx) (string, error) {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateRefused, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: detail})
 		return BlockedDetail + run.Worker.Agent + ": " + detail, err

@@ -56,6 +56,7 @@ func DerivePhase(task model.Task, loop store.LoopState, leases []store.Lease) mo
 // the gate wait; a task with none of them has a PR whose gate was not read yet. A merge lease alone is no merge in
 // flight: the loop's Merging carries it, so the stored phase gives Merging back exactly (SCENARIOS RP-52).
 func gatingPhase(loop store.LoopState, held map[model.LeaseKind]bool) model.TaskPhase {
+	verdictHead := loop.ReadyHead != "" || loop.AskedHead != ""
 	switch {
 	case loop.Merging:
 		return model.PhaseMerging
@@ -65,9 +66,9 @@ func gatingPhase(loop store.LoopState, held map[model.LeaseKind]bool) model.Task
 		return model.PhaseGateReady
 	case held[model.LeaseReview]:
 		return model.PhaseGateReview
-	case loop.ReadyHead != "" && loop.GoStands:
+	case verdictHead && loop.GoStands:
 		return model.PhaseGateReady
-	case loop.ReadyHead != "":
+	case verdictHead:
 		return model.PhaseWaitingGo
 	case loop.Gate != nil || loop.Phase != "" || loop.GoStands:
 		return model.PhaseGateWaitCI

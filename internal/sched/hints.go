@@ -17,19 +17,16 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// failLog reads the failed CI log into a digest for the fix nudge and feeds its failing tests to the suspect-test
-// table (GH-21); an unreadable log is warned about and the digest says so.
+// failLog is the digest of the failed CI log for the fix nudge; it feeds the failing tests to the suspect-test table
+// (GH-21). It may read the forge: never call it on the loop.
 func (s *Scheduler) failLog(ctx context.Context, p config.Project, run model.Run, pr int) failText {
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	raw, err := s.d.FailLog.FailedLog(ctx, p, pr)
-	if err != nil {
-		log.WarnContext(ctx, "sched: failed step log unreadable; nudging with a digest that says so", "pr", pr, "err", err)
-		return failText{Log: digest.Unreadable(err).Render(digest.MaxBytes)}
+	d := s.readCIDigest(ctx, p, run, pr)
+	if d.Unreadable != "" {
+		return failText{Log: d.Render(digest.MaxBytes)}
 	}
-	d := digest.Parse(raw)
 	notes, err := s.recordFailingTests(ctx, p, run, d)
 	if err != nil {
-		log.WarnContext(ctx, "sched: failing tests not recorded as suspects", "pr", pr, "err", err)
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: failing tests not recorded as suspects", "pr", pr, "err", err)
 	}
 	return failText{Log: notes + d.Render(digest.MaxBytes), Lint: d.Lint(cmp.Or(p.FixLintLines, digest.DefaultLintLines))}
 }
@@ -56,14 +53,10 @@ func (s *Scheduler) baseFailLog(ctx context.Context, p config.Project, sha strin
 // ciTitleTests is how many test names the title of a ci fix task carries.
 const ciTitleTests = 3
 
-// ciFixTask is the title and prompt of the fix task of the red base head sha: title, the names of the failing tests
-// and the digest of the head's failed run, then the fix guide; the cause is the digest's key and test names (empty
+// ciFixTask is the title and prompt of the fix task of a red base head: title, the names of the failing tests
+// and the digest d of the head's failed run, then the fix guide; the cause is the digest's key and test names (empty
 // key when no test is named, so a check name alone never matches, SCENARIOS CH-39).
-func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha string) (string, string, model.FixCause, error) {
-	d, err := s.baseFailLog(ctx, p, sha)
-	if err != nil {
-		return "", "", model.FixCause{}, err
-	}
+func ciFixTask(title string, d digest.Digest) (string, string, model.FixCause) {
 	cause := model.FixCause{}.WithTests(d.Tests()...)
 	if len(cause.Tests) > 0 {
 		cause.Key = d.Cause().Key()
@@ -75,7 +68,7 @@ func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha 
 	if d.Jobs != nil || d.Unreadable != "" {
 		text += "\n\n" + d.Render(digest.MaxBytes)
 	}
-	return title, text + CIFixGuide, cause, nil
+	return title, text + CIFixGuide, cause
 }
 
 // recordFailingTests reports each failing test of d once per task to the suspect-test table, which queues a fix
@@ -130,37 +123,49 @@ func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, ru
 	return notes.String(), nil
 }
 
-// mainResults reads each test's result on main, keyed by SuspectKey; a test whose result cannot be read is left out
-// and warned about, so it queues as before.
+// mainResults reads the tests' results on main, keyed by SuspectKey, once per verdict of run's task: the one check
+// the suspect-test path and the flaky triage share. Without a reader, or when the read fails (warned), a test is left
+// out, so it queues.
 func (s *Scheduler) mainResults(ctx context.Context, p config.Project, run model.Run, tests []string) map[string]MainTest {
 	if s.d.MainTests == nil {
 		return nil
 	}
-	out := make(map[string]MainTest, len(tests))
+	v := s.logs.current(run.TaskID)
+	v.reading.Lock()
+	defer v.reading.Unlock()
+	var keys, ask []string
 	for _, test := range tests {
 		key := model.SuspectKey(test)
-		if _, done := out[key]; done {
+		if slices.Contains(keys, key) {
 			continue
 		}
-		if res, ok := s.mainResult(ctx, p, run, key); ok {
-			out[key] = res
+		keys = append(keys, key)
+		if _, asked := v.mains[key]; !asked {
+			ask = append(ask, key)
+		}
+	}
+	if len(ask) > 0 {
+		res, err := s.d.MainTests.TestsOnMain(ctx, p, ask)
+		if err != nil {
+			s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, MainUnreadDetail, "tests", ask, "err", err)
+		}
+		if v.mains == nil {
+			v.mains = map[string]*MainTest{}
+		}
+		for _, key := range ask {
+			v.mains[key] = nil
+			if r, ok := res[key]; ok && err == nil {
+				v.mains[key] = &r
+			}
+		}
+	}
+	out := make(map[string]MainTest, len(keys))
+	for _, key := range keys {
+		if r := v.mains[key]; r != nil {
+			out[key] = *r
 		}
 	}
 	return out
-}
-
-// mainResult reads the result of the suspect test key on main: the one check the suspect-test path and the flaky
-// triage share. ok is false when no reader is wired or the result is unreadable (warned), so the caller queues.
-func (s *Scheduler) mainResult(ctx context.Context, p config.Project, run model.Run, key string) (MainTest, bool) {
-	if s.d.MainTests == nil {
-		return MainTest{}, false
-	}
-	res, err := s.d.MainTests.TestOnMain(ctx, p, key)
-	if err != nil {
-		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, MainUnreadDetail, "test", key, "err", err)
-		return MainTest{}, false
-	}
-	return res, true
 }
 
 // suspectEvent appends a suspect_test event of run's task with detail.

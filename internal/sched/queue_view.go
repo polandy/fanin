@@ -68,3 +68,21 @@ func sortPickOrder(ready []model.Task, overlap map[model.TaskID]bool) {
 			model.CompareRank(a, b))
 	})
 }
+
+// sameOrder is true when two reads of a project's tasks hold the same queued tasks with the same pick keys.
+func sameOrder(a, b []model.Task) bool {
+	return slices.EqualFunc(queuedOf(a), queuedOf(b), func(x, y model.Task) bool {
+		return model.CompareQueue(x, y) == 0 && x.FixLaneSeq == y.FixLaneSeq
+	})
+}
+
+// queuedOf returns the queued ones of tasks, in the same order.
+func queuedOf(tasks []model.Task) []model.Task {
+	var queued []model.Task
+	for _, t := range tasks {
+		if t.State == model.TaskQueued {
+			queued = append(queued, t)
+		}
+	}
+	return queued
+}

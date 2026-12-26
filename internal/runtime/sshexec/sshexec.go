@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +31,12 @@ const (
 	remoteShell = "sh"
 	// permMask keeps a written file's permission bits.
 	permMask = 0o7777
+	// ControlPersist is how long a control_master connection outlives its last call (RH-3).
+	ControlPersist = "10m"
+	// socketDir holds the control sockets under the state dir.
+	socketDir     = "ssh"
+	socketSuffix  = ".sock"
+	socketDirPerm = 0o700
 )
 
 // ErrHostUnreachable matches a call whose ssh could not reach the host (exit 255).
@@ -46,6 +54,13 @@ type Config struct {
 	Address string
 	// ConnectTimeout is ssh's ConnectTimeout; zero means ConnectTimeoutSeconds.
 	ConnectTimeout time.Duration
+	// ControlPath, when set, shares one ssh connection through this socket (RH-3).
+	ControlPath string
+}
+
+// ControlPath is the control socket of host under the state dir.
+func ControlPath(stateDir, host string) string {
+	return filepath.Join(stateDir, socketDir, host+socketSuffix)
 }
 
 // Runner runs commands on one host through a base runner.
@@ -76,6 +91,12 @@ func (r *Runner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, erro
 	timeout := cmd.Timeout
 	if timeout <= 0 {
 		timeout = limit(cmd.Argv)
+	}
+	if r.cfg.ControlPath != "" {
+		if err := os.MkdirAll(filepath.Dir(r.cfg.ControlPath), socketDirPerm); err != nil {
+			return runtime.Result{}, fmt.Errorf("sshexec: host %s: make the control socket directory: %w; fix the state "+
+				"directory or drop control_master in hosts.yaml", r.cfg.Name, err)
+		}
 	}
 	res, err := r.base.Run(ctx, runtime.Cmd{Argv: r.argv(cmd), Timeout: timeout, Stdin: cmd.Stdin})
 	var exit *runtime.ExitError
@@ -132,7 +153,12 @@ func (r *Runner) argv(cmd runtime.Cmd) []string {
 		}
 		line.WriteString(Quote(w))
 	}
-	return []string{Program, "-o", "BatchMode=yes", "-o", "ConnectTimeout=" + r.connect, r.cfg.Address, "--", line.String()}
+	argv := []string{Program, "-o", "BatchMode=yes", "-o", "ConnectTimeout=" + r.connect}
+	if r.cfg.ControlPath != "" {
+		argv = append(argv, "-o", "ControlMaster=auto", "-o", "ControlPath="+r.cfg.ControlPath,
+			"-o", "ControlPersist="+ControlPersist)
+	}
+	return append(argv, r.cfg.Address, "--", line.String())
 }
 
 func limit(argv []string) time.Duration {

@@ -33,7 +33,7 @@ type Tree struct {
 	Branch string
 	// Adopt checks out origin/<Branch> as the run's branch instead of creating it from the base (SCENARIOS SP-17).
 	Adopt bool
-	// From, when set, is the commit of origin/<FromBranch> a new branch starts at in place of the base (SCENARIOS CH-78).
+	// From, when set, is the commit of origin/<FromBranch> a new branch starts at in place of the base (SCENARIOS CH-81).
 	From, FromBranch string
 }
 

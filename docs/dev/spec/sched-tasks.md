@@ -44,6 +44,19 @@ nothing drives, a predecessor that is canceled, failed, parked or itself stuck).
   `git ls-files`; a file fanin or the machine put there, VF-57): no suspect test and no fix task. The path is named as
   fanin's own file in the log and the nudge; a PR task is nudged once (`nudge-verify-red`), a repeat pauses it with
   `paused <agent>: red path is untracked, fanin's own file, not a project test: <path>: <text>`.
+- Own red (BR-18; `internal/sched/own_red.go`): a `verify_red_outside_diff` report, or a `needs_decision` report that
+  names a `test`, is first checked for a red the task's own PR caused. All four must hold: the task is a PR task with
+  a PR and the report has no `widen_paths`; a check of the PR head is `failure`; every such check that exists on the
+  merge base (`git merge-base HEAD origin/<base>` in the run's worktree) is `success` there, and at least one exists
+  there (checks are matched by workflow and name; a required status nobody posted is not a job); the test's file (the
+  path before the first `:`) is inside `allowed_paths` (a task without them holds every file). The reads run off the
+  loop. It fails closed: an unreadable PR, worktree, merge base or check list, a pending check on either commit, or a
+  forge that cannot read the checks of a commit leaves the report to the rules below; a read error is logged.
+  An own red records no suspect test, queues no fix task and asks nothing: the run goes back to `working` with its
+  stall and timeout timers and gets `nudge-own-red` (fix it in this task, then `done_pr`), beside a `worker_nudged`
+  event `own red in scope: <checks>; head <sha>, merge base <sha>`; both carry the nudge kind `verify_red`. After
+  `OwnRedNudges` (1) such nudge the next own red moves the task to `needs_owner` with stop cause `own_red` and the
+  `resume` attribute, which the autopilot class `own_red` can answer.
 - `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
@@ -54,12 +67,30 @@ nothing drives, a predecessor that is canceled, failed, parked or itself stuck).
   task is the key's `fix_task`, so the waiter resumes when it merges (BR-6). A done or canceled task does not count.
   `VerifyRedNudges` (1) `nudge-verify-red` goes back to `working` with its stall and timeout timers and gets
   `nudge-verify-red` (finish, open the PR, the forge CI decides). The next such report of the task, or one from
-  an analysis task, pauses it with `paused <agent>: verify red outside the diff: <key>: <text>` and records
+  an analysis task, waits for the test's open fix task (below); without one it pauses the task with `paused <agent>: verify red outside the diff: <key>: <text>` and records
   that it waits on the key (`suspect_waits`, event `suspect_wait`, BR-6).
   When a task merges that is the `fix_task` of a key, each task still waiting on the key and still `paused` is
   queued again (`task_resumed` with `resumed: fix task <id> merged, <key> was red outside the diff`) and every wait
   on the key is dropped, so a second merge resumes nothing. A waiter the owner moved on is only forgotten. fanind
   does not read main's checks: the new run's own verify decides, and a still red key pauses it again (BR-5).
+- Fix wait (BR-15, BR-16; `internal/sched/fix_wait.go`): when a `verify_red_outside_diff` would pause the task and the
+  key's newest unfinished `fix_task` (`liveSuspectFix`, read in the transaction that records the report) exists,
+  `parkBehindFix` queues the task again through `parkAfter`, as the reserved number wait does (CH-71): the fix task joins its
+  `after` list, the run ends and one `task_resumed` with `FixWaitDetail` (`fix wait: `) names the key and the fix task.
+  Nobody is asked; the `after` wait drives the rest, and `fanin why` names the fix task. `parkBehindFix` refuses, and the
+  pause with its question stands, when (the earlier waits are read from the task's `task_resumed` events alone, with
+  `Store.TaskEventsOfType`; an open task's events are never pruned):
+  - a `task_resumed` of the task already holds a fix wait for that fix task;
+  - an earlier fix wait has the same key and one of its fix tasks merged: that fix did not clear the red, so the owner
+    decides even when a newer fix task is open;
+  - the fix task is the task itself or waits on it (`waitersOf`): through `after` and `superseded_by`, as a duplicate,
+    queued behind a ci hold the task lifts, or paused on a suspect test the task fixes.
+
+  The waiting task keeps its open PR, which would hold a fix task outside the fix lane back at `max_active_prs` or in a
+  serial project. So `joinFixLane` puts the awaited tasks and every unfinished task they wait after in the fix lane, in the
+  transaction that writes the wait (BR-17); a duplicate stays behind its lane task.
+
+  The key in the detail is cut to 120 characters, so the capped event detail keeps the fix task IDs it is read back from.
 
 ### Parked on a ci hold (SCENARIOS GH-49, GH-50)
 

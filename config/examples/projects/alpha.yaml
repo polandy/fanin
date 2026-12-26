@@ -14,3 +14,9 @@ verify:
   - name: test
     run: make test
     heavy: true
+# Companions of a Go change that pass while another started task holds them; a sibling _test.go needs no rule.
+scope_companions:
+  - {when: internal/config/**, allow: config/schema/**}
+  - {when: internal/config/**, allow: cmd/**/testdata/**}
+  - {when: cmd/**, allow: cmd/**/testdata/**}
+  - {when: internal/**, allow: cmd/**/*_integration_test.go}

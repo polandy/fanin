@@ -126,7 +126,7 @@ func (s *Reconciler) escalateLoop(ctx context.Context, p config.Project, t model
 	}
 	run := runs[len(runs)-1]
 	n := s.repairs[t.ID][slices.IndexFunc(s.repairs[t.ID], func(r store.Repair) bool { return r.Reason == reason })].N
-	err := s.host.askOwnerWith(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
+	err := s.host.askOwnerWith(ctx, p, run, model.StopWorker, func(ctx context.Context, tx *store.Tx) (string, error) {
 		detail := fmt.Sprintf(ReconcileLoopDetail, code, n)
 		if f := s.host.reviewFailsOf(t.ID); reason == ReconcileNoGate && f.n > 0 {
 			detail = fmt.Sprintf(ReconcileReviewDetail, f.n, f.head, gate.ReviewContext)
@@ -188,7 +188,7 @@ func (s *Reconciler) driveNoRun(ctx context.Context, p config.Project, t model.T
 		last = runs[len(runs)-1]
 	}
 	if limit := p.Budgets.MaxRunsPerTask; len(runs) >= limit && last.ID != "" {
-		return s.host.toOwner(ctx, p, last, model.TaskNeedsOwner, fmt.Sprintf("%s%s: %s; %s", BlockedDetail,
+		return s.host.toOwner(ctx, p, last, model.TaskNeedsOwner, model.StopBudget, fmt.Sprintf("%s%s: %s; %s", BlockedDetail,
 			last.Worker.Agent, ReconcileNoRun, runsUsed(len(runs), limit)))
 	}
 	return s.recordReconciled(ctx, p, t.ID, last.ID, ReconcileNoRun, func(ctx context.Context, tx *store.Tx) error {
@@ -206,7 +206,7 @@ func (s *Reconciler) drivePostMerge(ctx context.Context, p config.Project, t mod
 	if s.stepOf(t.ID, ReconcilePostMerge) == repairWait {
 		return nil
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := mergePR(t, runs)
 	if !ok || s.d.Gates == nil {
 		return s.postMergeRead(ctx, p, t.ID, forge.PR{State: forge.StateMerged}, nil)
 	}
@@ -257,7 +257,7 @@ func (s *Reconciler) postMergeRead(ctx context.Context, p config.Project, id mod
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcilePostMerge); err != nil || !ok {
 		return err
 	}
-	run, num, ok := gatedPR(runs)
+	run, num, ok := mergePR(t, runs)
 	if pr.State == forge.StateMerged || !ok {
 		if err := s.recordReconciled(ctx, p, id, run.ID, ReconcilePostMerge, nil); err != nil {
 			return err
@@ -278,7 +278,7 @@ func (s *Reconciler) driveMergeError(ctx context.Context, p config.Project, t mo
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileMergeError); err != nil || !ok {
 		return err
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(t, runs)
 	if !ok {
 		delete(s.host.mergeErrs(), t.ID)
 		if err := s.recordReconciled(ctx, p, t.ID, "", ReconcileMergeError, nil); err != nil {
@@ -360,7 +360,7 @@ func (s *Reconciler) repairNoGate(ctx context.Context, p config.Project, t model
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoGate); err != nil || !ok {
 		return err
 	}
-	if run, pr, ok := gatedPR(runs); ok {
+	if run, pr, ok := gatedPR(t, runs); ok {
 		if err := s.host.gateTurn(ctx, p, run, pr); err != nil {
 			if leaseRefused(err) {
 				return errRepairRefused

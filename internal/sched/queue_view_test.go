@@ -92,6 +92,7 @@ func TestQueueView(t *testing.T) {
 
 // The published order is the one nextTask starts: the harness starts the first entry.
 func TestQueueViewMatchesPicker(t *testing.T) {
+	parallel(t)
 	t.Run("CH-47_the_loop_publishes_slot_full_and_predecessor_waits", func(t *testing.T) {
 		h := newHarness(t, oneSlot())
 		h.start()

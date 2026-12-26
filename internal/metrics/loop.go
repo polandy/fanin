@@ -27,6 +27,7 @@ type Loop struct {
 	retries    map[string]int64
 	overBudget map[string]int64
 	exceeded   map[model.BudgetPhase]int64
+	held       map[model.BudgetHold]int64
 }
 
 // MergeRetry counts a merge step started again for reason (SCENARIOS MG-22, RP-27).
@@ -96,6 +97,29 @@ func (l *Loop) StateBudgetExceeded(phase model.BudgetPhase) int64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.exceeded[phase]
+}
+
+// BudgetHeld counts a budget check that did not count the budget because of why (SCENARIOS WD-34).
+func (l *Loop) BudgetHeld(why model.BudgetHold) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.held == nil {
+		l.held = map[model.BudgetHold]int64{}
+	}
+	l.held[why]++
+}
+
+// StateBudgetHeld is the number of budget checks held because of why since the process started.
+func (l *Loop) StateBudgetHeld(why model.BudgetHold) int64 {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.held[why]
 }
 
 // ReconcileLoop counts a repair of reason that kept failing and went to the owner.
@@ -276,6 +300,7 @@ type options struct {
 	dbSize     func() (store.Size, bool)
 	streams    *Streams
 	timings    *Timings
+	hosts      func() []HostLoad
 }
 
 // WithSuppressed adds fanin_events_suppressed_total, read from counts at each scrape (SCENARIOS SQ-22).

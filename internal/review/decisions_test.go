@@ -45,7 +45,8 @@ func TestReviewDecisionSpecOC52(t *testing.T) {
 		}
 		r.rr.Done()
 		first := promptOf(t, r.rr, 0)
-		for _, want := range []string{review.DecisionSpecHeader, "- " + decisionItem, "blocker", "already states it"} {
+		for _, want := range []string{review.DecisionSpecHeader, "- " + decisionItem, "must-fix blocker with the id `" + model.BlockerDecisionSpec,
+			"already states it"} {
 			if !strings.Contains(first, want) {
 				t.Errorf("prompt lacks %q:\n%s", want, first)
 			}
@@ -373,4 +374,28 @@ func TestReviewRecordedDecisionsOC68(t *testing.T) {
 			t.Errorf("IsSpecDoc(%q) = false, want a requirements document to count", requirementsMD)
 		}
 	})
+}
+
+// TestMissingDecisionsAW66 covers SCENARIOS AW-66: the rule the report and the review share.
+func TestMissingDecisionsAW66(t *testing.T) {
+	const linked = "Two policies: docs/dev/spec/owner.md"
+	files := []string{"docs/dev/spec/owner.md"}
+	tests := []struct {
+		name, body string
+		recorded   []string
+		want       []string
+	}{
+		{"AW-66_complete", "## Decisions (self)\n- " + linked + "\n", []string{recordedQ}, nil},
+		{"AW-66_nothing_decided", "## Summary\n", nil, nil},
+		{"AW-66_item_without_a_spec_link", "## Decisions (self)\n- Kept the name\n", nil, []string{"Kept the name"}},
+		{"AW-66_recorded_and_not_named", "## Summary\n", []string{recordedQ}, []string{"1 decisions recorded with " +
+			"fanin_decide, 0 named under Decisions (self); not found there (candidates): " + recordedQ}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if diff := cmp.Diff(tt.want, review.MissingDecisions(tt.body, tt.recorded, files)); diff != "" {
+				t.Errorf("MissingDecisions (-want +got):\n%s", diff)
+			}
+		})
+	}
 }

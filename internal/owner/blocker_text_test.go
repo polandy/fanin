@@ -15,7 +15,7 @@ func (e *env) askBlocker(t *testing.T) string {
 	var id string
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		id, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, RunID: runID, Project: proj,
+		id, err = tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID, Project: proj,
 			Kind: model.QuestionBlocker, AllowText: true, Question: "alpha: the review of PR #42 needs your decision",
 			Options: []model.Option{{Label: model.BlockerFix}, {Label: model.BlockerAccept}}})
 		return err

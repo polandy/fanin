@@ -33,8 +33,8 @@ func (e *env) reportPR(t *testing.T) {
 // waitOwner moves t1 to needs_owner and asks its stuck question in the same transaction; it returns its ID.
 func (e *env) waitOwner(t *testing.T) string {
 	t.Helper()
-	asked, err := e.svc.AskStuckWith(context.Background(), taskID, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskStateRetryable(ctx, taskID, model.TaskNeedsOwner, blockDetail, e.retryable)
+	asked, err := e.svc.AskStuckWith(context.Background(), taskID, model.StopOther, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateCause(ctx, taskID, model.TaskNeedsOwner, stopCause(e.retryable), blockDetail)
 	})
 	if err != nil || !asked {
 		t.Fatalf("AskStuckWith = %v %v, want asked", asked, err)
@@ -83,8 +83,8 @@ func TestAskStuckNeedsOwner(t *testing.T) {
 	t.Run("OA-16_a_failed_before_stores_no_question_and_no_state", func(t *testing.T) {
 		e := newEnv(t)
 		boom := errors.New("boom")
-		_, err := e.svc.AskStuckWith(context.Background(), taskID, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.SetTaskStateRetryable(ctx, taskID, model.TaskNeedsOwner, blockDetail, e.retryable); err != nil {
+		_, err := e.svc.AskStuckWith(context.Background(), taskID, model.StopOther, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskStateCause(ctx, taskID, model.TaskNeedsOwner, stopCause(e.retryable), blockDetail); err != nil {
 				return err
 			}
 			return boom
@@ -102,7 +102,7 @@ func TestAskStuckNeedsOwner(t *testing.T) {
 	t.Run("OA-16_a_task_with_an_open_dialog_gets_no_second_question", func(t *testing.T) {
 		e := newEnv(t)
 		e.ask(t, model.QuestionDialog, false)
-		asked, err := e.svc.AskStuckWith(context.Background(), taskID, nil)
+		asked, err := e.svc.AskStuckWith(context.Background(), taskID, model.StopOther, nil)
 		if err != nil || asked {
 			t.Errorf("AskStuckWith = %v %v, want not asked", asked, err)
 		}

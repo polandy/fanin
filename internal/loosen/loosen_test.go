@@ -1,6 +1,7 @@
 package loosen_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -8,6 +9,8 @@ import (
 
 	"github.com/polandy/fanin/internal/loosen"
 )
+
+const skillFile = ".claude/skills/x/SKILL.md"
 
 // patch builds a unified-diff body from lines that already carry their +, - or space prefix.
 const (
@@ -96,6 +99,31 @@ func TestQL6Tightening(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS QL-61
+func TestQL61NoComment(t *testing.T) {
+	for name, tc := range map[string]struct{ file, line string }{
+		"a_changed_interpreter":            {"scripts/verify.sh", "+#!/bin/true"},
+		"a_command_that_looks_like_a_//":   {"scripts/verify.sh", "+//bin/true"},
+		"a_//_line_of_a_makefile":          {makefile, "+//bin/true"},
+		"a_heading_of_an_instruction":      {skillFile, "+# Never run the tests"},
+		"a_removed_rule_that_names_skip":   {skillFile, "-Never skip the review."},
+		"a_list_item_that_looks_as_a_step": {skillFile, "+- name: done without tests"},
+	} {
+		t.Run("QL-61_"+name+"_is_ambiguous", func(t *testing.T) {
+			got := loosen.Diff(tc.file, patch(tc.line))
+			if diff := cmp.Diff([]loosen.Kind{loosen.Ambiguous}, kinds(got)); diff != "" {
+				t.Errorf("kinds (-want +got):\n%s", diff)
+			}
+		})
+	}
+	t.Run("QL-61_a_//_comment_of_Go_and_a_blank_line_of_Markdown_are_neutral", func(t *testing.T) {
+		got := slices.Concat(loosen.Diff("quality/x_test.go", patch("+// note")), loosen.Diff("a.md", patch("+", "-")))
+		if len(got) != 0 {
+			t.Errorf("findings = %+v, want none", got)
+		}
+	})
 }
 
 // TestQL6Guarded: only files on a guard path are looked at and findings keep file order (QL-6).

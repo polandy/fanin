@@ -1,6 +1,6 @@
 # ADR-0015: Serial merge under a project lock, with a re-gate
 
-Status: accepted
+Status: accepted, amended by [ADR-0035](0035-ordered-merge-turn.md) (the merge line in front of the lock)
 
 ## Context
 

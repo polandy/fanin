@@ -11,6 +11,7 @@ import (
 
 // see SCENARIOS CH-52
 func TestReservedSeriesInWorkerPrompt(t *testing.T) {
+	parallel(t)
 	specOf := func(t *testing.T, h *harness) string {
 		t.Helper()
 		var out string

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -28,17 +30,27 @@ type fakeGateHost struct {
 	rearmed  int
 	inflight map[string]leased
 	outages  map[model.TaskID]netOutage
+	// reportErr fails headReport.
+	reportErr error
+}
+
+func (f *fakeGateHost) headReport(_ context.Context, _ config.Project, run model.Run) (model.Run, error) {
+	return run, f.reportErr
 }
 
 func (f *fakeGateHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
-func (f *fakeGateHost) deferRateLimit(context.Context, config.Project, model.Run, string, error) (bool, error) {
+func (f *fakeGateHost) gateLeftScope(context.Context, config.Project, model.Run) (bool, error) {
 	return false, nil
 }
 
-func (f *fakeGateHost) askOwnerErr(_ context.Context, _ config.Project, _ model.Run, _ error, detail string) error {
+func (f *fakeGateHost) deferForge(context.Context, config.Project, model.Run, string, error) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeGateHost) askOwnerErr(_ context.Context, _ config.Project, _ model.Run, _ model.StopCause, _ error, detail string) error {
 	f.asked = append(f.asked, detail)
 	return nil
 }
@@ -50,6 +62,16 @@ func (f *fakeGateHost) hasLease(context.Context, model.TaskID, model.LeaseKind) 
 func (f *fakeGateHost) quotaDefersAgent(context.Context, config.Project, model.TaskID) (bool, error) {
 	return false, nil
 }
+
+func (f *fakeGateHost) rateHeld(context.Context, config.Project, model.Run, string) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeGateHost) startRateHold(context.Context, config.Project, model.Run, time.Time) error {
+	return nil
+}
+
+func (f *fakeGateHost) rateHoldEnd(config.Project) time.Time { return time.Time{} }
 
 func (f *fakeGateHost) reviewResultPath(model.Run, string) string { return "" }
 
@@ -198,6 +220,31 @@ func TestGateControlReview(t *testing.T) {
 			t.Errorf("review while its cancelled one drains = %v, want nil", err)
 		}
 	})
+	t.Run("OC-80_a_new_head_cancels_only_the_task_s_review_of_an_older_head", func(t *testing.T) {
+		g, host := newUnitGate(t, Deps{Reviewer: unitReviewer{}, Store: openStore(t)})
+		const oldHead = "old_head"
+		var cancelled []string
+		for token, l := range map[string]store.Lease{
+			oldHead:      {TaskID: "a1", Kind: model.LeaseReview, Subject: "h1"},
+			"new_head":   {TaskID: "a1", Kind: model.LeaseReview, Subject: "h2"},
+			"arbiter":    {TaskID: "a1", Kind: model.LeaseReview, Subject: arbiterSubject},
+			"gate_turn":  {TaskID: "a1", Kind: model.LeaseGate, Subject: "h1"},
+			"other_task": {TaskID: "b1", Kind: model.LeaseReview, Subject: "h1"},
+		} {
+			host.inflight[token] = leased{lease: l, cancel: func() { cancelled = append(cancelled, token) }}
+		}
+		parallelReviews := config.Project{Name: projAlpha, Gate: config.Gate{ReviewParallel: true}}
+		if err := g.endReviews(t.Context(), parallelReviews, "a1", "h2"); err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff([]string{oldHead}, cancelled); diff != "" {
+			t.Errorf("cancelled leases (-want +got):\n%s", diff)
+		}
+		if _, ok := host.inflight[oldHead]; ok || len(host.inflight) != 4 || g.reviewDrain["a1"] != oldHead {
+			t.Errorf("in flight %v, drain %q; want only the old head's review dropped and drained",
+				host.inflight, g.reviewDrain["a1"])
+		}
+	})
 	t.Run("WD-9_an_unwritable_re_gate_is_an_error_never_a_review", func(t *testing.T) {
 		g, host := newUnitGate(t, Deps{Reviewer: unitReviewer{}, Store: closedStore(t, clock.NewManual(epoch))})
 		if err := g.review(t.Context(), p, run, prNumber, "h1"); err == nil || host.expired != nil {
@@ -252,7 +299,7 @@ func TestGateControlArbiter(t *testing.T) {
 func TestGateControlReadGate(t *testing.T) {
 	t.Run("GH-23_an_unreadable_forge_is_an_error_never_a_verdict", func(t *testing.T) {
 		g, _ := newUnitGate(t, Deps{Gates: unitGates{}})
-		_, err := g.readGate(t.Context(), mergeJob{p: config.Project{Name: projAlpha}, pr: prNumber})
+		_, _, err := g.readGate(t.Context(), mergeJob{p: config.Project{Name: projAlpha}, pr: prNumber})
 		if !errors.Is(err, errUnitForge) {
 			t.Errorf("readGate = %v, want %v", err, errUnitForge)
 		}

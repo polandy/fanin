@@ -66,6 +66,7 @@ func (r *mergeRig) sharedHold() ([]model.Run, model.Hold) {
 }
 
 func TestSharedRed(t *testing.T) {
+	parallel(t)
 	t.Run("FX-3_three_PRs_red_on_one_cause_open_one_hold_one_fix_and_park_and_a_fourth_adds_no_fix", func(t *testing.T) {
 		r := sharedRig(t, &fakeFailLog{log: holdLog}, 4)
 		r.start()

@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -38,7 +40,8 @@ type arbiterCall struct {
 }
 
 // arbitrate runs the arbiter in the background under a review lease, outside the worker slots. An escalation that
-// the arbiter cannot rule on goes to the owner as it did without one (fail closed); a failed dispute is only logged.
+// the arbiter cannot rule on goes to the owner as it did without one (fail closed); a failed dispute reads the gate
+// again.
 func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.Run, call arbiterCall) error {
 	if held, err := s.hasLease(ctx, run.TaskID, model.LeaseReview); err != nil || held {
 		return err
@@ -93,7 +96,8 @@ func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.R
 	return nil
 }
 
-// arbiterFailed handles an arbiter run that gave no ruling: an escalation goes to the owner with the arbiter's error.
+// arbiterFailed handles an arbiter run that gave no ruling: an escalation goes to the owner with the arbiter's error,
+// a dispute leaves the task gating and arms a gate_retry due at once (SCENARIOS OC-37, OC-80).
 func (s *Scheduler) arbiterFailed(ctx context.Context, p config.Project, run model.Run, call arbiterCall,
 	cause error) error {
 	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: arbiter failed", "pr", call.pr, "err", cause)
@@ -101,9 +105,9 @@ func (s *Scheduler) arbiterFailed(ctx context.Context, p config.Project, run mod
 		return err
 	}
 	if !call.escalated {
-		return nil
+		return s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
 	}
-	return s.toOwner(ctx, p, run, model.TaskNeedsOwner, call.why+ArbiterFailedDetail+cause.Error())
+	return s.toOwner(ctx, p, run, model.TaskNeedsOwner, model.StopOther, call.why+ArbiterFailedDetail+cause.Error())
 }
 
 // arbiterRulings counts the arbiter's rulings on the task so far.
@@ -141,44 +145,64 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 		if err != nil {
 			return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
 		}
-		rung = arbiter.Next(arbiter.State{Rulings: n, Independent: res.Independent, OpenBlocking: len(open),
+		splits := slices.ContainsFunc(open[1:], func(b model.Blocker) bool { return b.Impact.Valid() })
+		rung = arbiter.Next(arbiter.State{Rulings: n, Independent: res.Independent && splits, OpenBlocking: len(open),
 			RunsLeft: len(runs) < p.Budgets.MaxRunsPerTask})
 	}
 	followUps := ap.Downgraded
 	if rung == arbiter.RungSplit {
 		for i := range ap.Ledger {
 			b := &ap.Ledger[i]
-			if b.Open() && b.Class.Blocking() && b.ID != open[0].ID {
+			if b.Open() && b.Class.Blocking() && b.ID != open[0].ID && b.Impact.Valid() {
 				b.Class = model.BlockerFollowUp
 				followUps = append(followUps, *b)
 			}
 		}
-		open = open[:1]
+		open = openBlocking(ap.Ledger)
 	}
 	detail := fmt.Sprintf("arbiter ruled %d (%s): %s", n, auth, rulingsLine(res))
+	var queued store.FollowUpTasks
 	save := func(ctx context.Context, tx *store.Tx, next string) error {
-		if _, err := tx.SaveBlockers(ctx, task, call.pr, ap.Ledger, followUps, prog); err != nil {
+		var err error
+		if queued, err = tx.SaveBlockers(ctx, task, call.pr, ap.Ledger, followUps, prog); err != nil {
 			return err
 		}
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventArbiterRuled, Project: p.Name, TaskID: task.ID,
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventArbiterRuled, Project: p.Name, TaskID: task.ID,
 			RunID: run.ID, Detail: detail + next})
 		return err
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	switch {
 	case len(ap.Ask) > 0 || rung == arbiter.RungPark && call.escalated && len(open) > 0:
-		return s.parkKeeping(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
+		if err := s.parkKeeping(ctx, p, run, model.StopBlocker, func(ctx context.Context, tx *store.Tx) (string, error) {
 			if err := save(ctx, tx, " -> park"); err != nil {
 				return "", err
 			}
 			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID,
-				Kind: model.QuestionBlocker, AllowText: true, Arbiter: true, Question: arbiterQuestion(p.Name, call.pr, ap, open, res),
+				Kind: model.QuestionBlocker, Cause: model.StopBlocker, AllowText: true, Arbiter: true, Question: arbiterQuestion(p.Name, call.pr, ap, open, res),
 				Options: blockerOptions, Recommended: recommendation(ap.Ask)})
 			return ArbiterParkedDetail + openIDs(ap.Ledger), err
-		})
+		}); err != nil {
+			return err
+		}
+		logFollowUps(ctx, log, call.pr, queued)
+		return nil
 	case rung == arbiter.RungPark:
 		log.InfoContext(ctx, "sched: arbiter ruled", "pr", call.pr, "detail", detail)
-		return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return save(ctx, tx, "") })
+		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := save(ctx, tx, ""); err != nil {
+				return err
+			}
+			// The task stays gating: a review that waited for this lease starts on the next read (OC-80).
+			_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerRetry,
+				DueAt: s.d.Clock.Now()})
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		logFollowUps(ctx, log, call.pr, queued)
+		return nil
 	}
 	if err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return save(ctx, tx, " -> "+string(rung))
@@ -186,6 +210,7 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 		return err
 	}
 	log.InfoContext(ctx, "sched: arbiter ruled", "pr", call.pr, "detail", detail, "rung", rung)
+	logFollowUps(ctx, log, call.pr, queued)
 	opts := handOpts{notes: []string{arbiterNote(ap.Ledger, open)}}
 	if s.canUpgrade(p, task) {
 		opts.upgrade = true
@@ -313,4 +338,11 @@ func (s *Scheduler) staleGate(ctx context.Context, run model.Run) (bool, error) 
 		return superseded, err
 	}
 	return s.leftGating(ctx, run.TaskID)
+}
+
+// cancelledReview reports whether endReviews cancels lease l: a review of task id on a head other than keep, "" for
+// all. The arbiter's lease is never one: its ruling reads the gate again itself (SCENARIOS OC-80).
+func cancelledReview(l store.Lease, id model.TaskID, keep string) bool {
+	return l.TaskID == id && l.Kind == model.LeaseReview && l.Subject != arbiterSubject &&
+		(keep == "" || l.Subject != keep)
 }

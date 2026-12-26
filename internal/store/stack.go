@@ -13,12 +13,12 @@ import (
 const stackColumns = `s.run_id, s.task_id, s.project, s.on_task, s.branch, s.pr, s.synced_head, s.head, s.told_head,
 	s.sent_back_head, s.done_head, s.ended`
 
-// SetRunStack stores the stack relation of a run, replacing its earlier state (SCENARIOS CH-78, CH-88).
+// SetRunStack stores the stack relation of a run, replacing its earlier state (SCENARIOS CH-78).
 func (t *Tx) SetRunStack(ctx context.Context, r model.RunStack) error {
 	if r.RunID == "" || r.TaskID == "" || r.Project == "" || r.On == "" || r.Branch == "" || r.PR <= 0 ||
 		r.Synced == "" || r.Head == "" {
-		return fmt.Errorf("%w: stack of run %q of task %q on %q (branch %q, PR %d, synced %q, head %q); set all of them",
-			ErrInvalid, r.RunID, r.TaskID, r.On, r.Branch, r.PR, r.Synced, r.Head)
+		return fmt.Errorf("%w: stack of run %q of task %q in project %q on %q (branch %q, PR %d, synced %q, head %q); "+
+			"set all of them", ErrInvalid, r.RunID, r.TaskID, r.Project, r.On, r.Branch, r.PR, r.Synced, r.Head)
 	}
 	if r.Ended != "" && !slices.Contains(model.AllStackEnds, r.Ended) {
 		return fmt.Errorf("%w: stack of run %q ended %q; use one of %v", ErrInvalid, r.RunID, r.Ended, model.AllStackEnds)
@@ -36,8 +36,8 @@ func (t *Tx) SetRunStack(ctx context.Context, r model.RunStack) error {
 	return nil
 }
 
-// CarryStack hands the active stack relation of the task's previous run to its new run; the caller creates the run in
-// the same transaction (SCENARIOS CH-88).
+// CarryStack hands the active stack relation of the task's previous run to its new run, with Done emptied; the caller
+// creates the run in the same transaction (SCENARIOS CH-78).
 func (t *Tx) CarryStack(ctx context.Context, run model.Run) error {
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO run_stacks (run_id, task_id, project, on_task, branch, pr,
 		synced_head, head, told_head, sent_back_head, done_head, ended, created_at)
@@ -50,8 +50,8 @@ func (t *Tx) CarryStack(ctx context.Context, run model.Run) error {
 	return nil
 }
 
-// ActiveStacks returns the active stack relations of project's open tasks, each of the task's newest run, by task ID
-// (SCENARIOS CH-79, CH-88).
+// ActiveStacks returns the active stack relations of project's tasks that are not done or canceled, each of the task's
+// newest run, by task ID (SCENARIOS CH-78).
 func (s *Store) ActiveStacks(ctx context.Context, project string) ([]model.RunStack, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+stackColumns+` FROM run_stacks s
 		JOIN runs r ON r.id = s.run_id JOIN tasks t ON t.id = s.task_id
@@ -74,12 +74,16 @@ func scanStack(sc scanner) (model.RunStack, error) {
 	err := sc.Scan(&run, &task, &r.Project, &on, &r.Branch, &r.PR, &r.Synced, &r.Head, &r.Told, &r.SentBack, &r.Done,
 		&ended)
 	r.RunID, r.TaskID, r.On, r.Ended = model.RunID(run), model.TaskID(task), model.TaskID(on), model.StackEnd(ended)
+	if err == nil && ended != "" && !slices.Contains(model.AllStackEnds, r.Ended) {
+		err = fmt.Errorf("%w: stack of run %q ended %q", ErrCorrupt, run, ended)
+	}
 	return r, err
 }
 
 // RunStack returns the stack relation of run id, active or ended; false when it has none.
 func (s *Store) RunStack(ctx context.Context, id model.RunID) (model.RunStack, bool, error) {
-	r, err := scanStack(s.db.QueryRowContext(ctx, `SELECT `+stackColumns+` FROM run_stacks s WHERE s.run_id = ?`, string(id)))
+	row := s.db.QueryRowContext(ctx, `SELECT `+stackColumns+` FROM run_stacks s WHERE s.run_id = ?`, string(id))
+	r, err := scanStack(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.RunStack{}, false, nil
 	}
@@ -87,24 +91,4 @@ func (s *Store) RunStack(ctx context.Context, id model.RunID) (model.RunStack, b
 		return model.RunStack{}, false, fmt.Errorf("store: read the stack of run %q: %w", id, err)
 	}
 	return r, true, nil
-}
-
-// StacksOf returns the active stack relations of the tasks ids, each of the task's newest run (SCENARIOS CH-89).
-func (s *Store) StacksOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.RunStack, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+stackColumns+` FROM run_stacks s JOIN runs r ON r.id = s.run_id
-		WHERE s.ended = '' AND r.number = (SELECT MAX(number) FROM runs WHERE task_id = s.task_id)`)
-	if err != nil {
-		return nil, fmt.Errorf("store: read the stacks of %d tasks: %w", len(ids), err)
-	}
-	all, err := scanAll(rows, scanStack)
-	if err != nil {
-		return nil, fmt.Errorf("store: read the stacks of %d tasks: %w", len(ids), err)
-	}
-	out := map[model.TaskID]model.RunStack{}
-	for _, r := range all {
-		if slices.Contains(ids, r.TaskID) {
-			out[r.TaskID] = r
-		}
-	}
-	return out, nil
 }

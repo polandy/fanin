@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -41,6 +42,7 @@ func (c *jumpClock) Armed() time.Time {
 
 // see SCENARIOS WD-8
 func TestLoopWake(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_the_pass_runs_when_the_clock_moves_while_the_loop_arms_its_wake", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		clk := &jumpClock{Manual: h.clk}
@@ -64,6 +66,108 @@ func TestLoopWake(t *testing.T) {
 			}
 		}
 	})
+	// closeOwn's order (CH-8): the driver already took the loop's latest wait, as onLoop's own until can, and the
+	// read after it fails, so until asks for a step nothing owes it while the loop parks.
+	t.Run("WD-8_until_wakes_a_parked_loop_whose_latest_wait_the_driver_took", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.quiet()
+		n, reads := h.waits.Load(), 0
+		h.until(func() bool { reads++; return reads > 1 })
+		if got := h.waits.Load() - n; got != 1 {
+			t.Errorf("loop waits = %d, want the one step until woke", got)
+		}
+	})
+	// The review's order: a step that posted no wake returns on wait k, the next one posts its wake while the loop is
+	// still between handing k over and going back to its select; that wake must outlive the handoff of k.
+	t.Run("WD-8_a_wake_posted_after_a_handoff_survives_it", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		var target atomic.Int64
+		held, release := make(chan struct{}), make(chan struct{})
+		h.handed = func(wait int64) {
+			if wait == target.Load() {
+				close(held)
+				<-release
+			}
+		}
+		h.start()
+		h.quiet()
+		target.Store(h.waits.Load() + 1)
+		h.posting.Add(1) // counted work on its way: the next step posts no wake of its own
+		h.postOff(t.Context(), func(context.Context) {})
+		h.settle()
+		<-held
+		woke := make(chan *pokeWake, 1)
+		h.woken = func() {
+			h.pokeMu.Lock()
+			defer h.pokeMu.Unlock()
+			select {
+			case woke <- h.poke:
+			default:
+			}
+		}
+		h.posted()
+		settled := make(chan struct{})
+		go func() { defer close(settled); h.settle() }()
+		p := <-woke
+		close(release)
+		<-p.settled
+		if !p.woke {
+			t.Errorf("the wake posted after the loop handed wait %d over was withdrawn before the loop took it", target.Load())
+			h.postOff(t.Context(), func(context.Context) {}) // the driver waits for a step nothing owes it: give it one
+		}
+		<-settled
+	})
+	// The wake settle posted is withdrawn at a wait another reader took: settle must post a fresh one, not wait on it.
+	t.Run("WD-8_settle_wakes_again_when_its_wake_is_withdrawn_at_a_wait_it_did_not_take", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.quiet()
+		var wakes int
+		h.woken = func() {
+			if wakes++; wakes == 1 {
+				<-h.waiting // another reader takes the wait the first wake stepped to
+			}
+		}
+		h.settle()
+		if wakes != 2 {
+			t.Errorf("wakes settle posted = %d, want a second one after its first was withdrawn at a wait it did not take", wakes)
+		}
+	})
+	t.Run("WD-8_settle_wakes_a_parked_loop_that_owes_no_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.quiet()
+		n := h.waits.Load()
+		h.settle()
+		if got := h.waits.Load() - n; got != 1 {
+			t.Errorf("loop waits = %d, want the one step settle woke", got)
+		}
+		if got := h.s.background.Load(); got != 0 {
+			t.Errorf("background = %d, want no wake left behind", got)
+		}
+	})
+	for _, c := range []struct {
+		name  string
+		drive func(h *harness)
+	}{
+		{"until", func(h *harness) { h.until(func() bool { return false }) }},
+		{"onLoopUntil", func(h *harness) { h.onLoopUntil(func() bool { return h.s.reconcileAt.IsZero() }) }},
+	} {
+		t.Run("WD-8_"+c.name+"_on_a_parked_loop_with_nothing_due_gives_up_with_the_test_name_and_the_loop_state", func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.start()
+			h.quiet()
+			var got string
+			h.onStuck = func(msg string) { got = msg }
+			c.drive(h)
+			for _, want := range []string{t.Name(), "the loop parked with nothing due", "loop at its latest wait: now="} {
+				if !strings.Contains(got, want) {
+					t.Errorf("give-up message = %q, want it to hold %q", got, want)
+				}
+			}
+		})
+	}
 	t.Run("WD-8_quiet_gives_up_at_once_while_a_failed_step_holds_the_loop", func(t *testing.T) {
 		h, run := measuredHarness(t, 100, 100, 100, 100, 100)
 		h.sql(`CREATE TRIGGER fault_over_budget BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = 'token_over_budget')

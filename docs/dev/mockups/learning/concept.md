@@ -1,6 +1,10 @@
 # Learning: fanin improves itself from its statistics
 
-Status: concept and mockup, nothing built. The owner approves the mockup before a task of the list below starts.
+Placed by the [target of the whole web UI](../ui-target/concept.md) (approved 2026-12-22): there is no Learning view; what the owner reads is the list "Changes, and whether they helped" of `#report`, and a learning that needs the owner is an Inbox item. Where this text names another place, tab, menu or word, the target wins.
+
+Status: concept and mockup; the Learning view is not built. The loop design (sections 1 to 3), the API sketch and the task list below are replaced by
+the [learning loop concept](../../concepts/learning-loop.md) of 2026-12-22, which is built on measured history. The
+Learning view (section 4) and the mockup stay the target of a later view.
 Mockup: [`index.html`](index.html) (one self-contained file, no external requests; desktop and phone, light and dark).
 Builds on the [stats spec](../../spec/stats.md) (facts, targets, markers, compare), the
 [quality spec](../../spec/quality.md) (review findings, lessons with decay, promotion to checks, guard), the

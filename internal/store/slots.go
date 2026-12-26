@@ -99,8 +99,13 @@ type slotPlan struct {
 // nothing to compute.
 func planSlots(ctx context.Context, q querier, p *statsPlan, seq int64) (*slotPlan, error) {
 	upTo, prevNs := p.newLast, p.mark.horizon
-	var horizonNs int64
-	if err := q.QueryRowContext(ctx, `SELECT COALESCE(MAX(at), 0) FROM events WHERE seq <= ?`, upTo).Scan(&horizonNs); err != nil {
+	// A stored horizon covers the events up to the watermark, so only later ones are read.
+	var from, horizonNs int64
+	if prevNs > 0 {
+		from = p.mark.last
+	}
+	if err := q.QueryRowContext(ctx, `SELECT COALESCE(MAX(at), 0) FROM events WHERE seq > ? AND seq <= ?`,
+		from, upTo).Scan(&horizonNs); err != nil {
 		return nil, fmt.Errorf("store: read the last event time: %w", err)
 	}
 	horizon := fromDB(max(prevNs, horizonNs))
@@ -150,9 +155,7 @@ func planSlots(ctx context.Context, q querier, p *statsPlan, seq int64) (*slotPl
 	var onHost []model.RunSpan
 	classes := make([]model.ClassSpan, 0, len(held))
 	for _, h := range held {
-		if h.host != "" {
-			onHost = append(onHost, model.RunSpan{Host: h.host, Start: h.Start, End: h.End})
-		}
+		onHost = append(onHost, model.RunSpan{Host: countedHost(h.host), Start: h.Start, End: h.End})
 		classes = append(classes, h.ClassSpan)
 	}
 	return &slotPlan{from: hourStart, horizon: horizon, hours: model.SlotHours(changes, onHost, live, hourStart, horizon),
@@ -229,8 +232,8 @@ func runSpans(ctx context.Context, q querier, from time.Time, written map[model.
 		task model.TaskID
 		span model.RunSpan
 	}
-	rows, err := q.QueryContext(ctx, `SELECT task_id, run_id, host, started_at, ended_at FROM run_facts WHERE host != ''
-		AND started_at > 0 AND (ended_at = 0 OR ended_at >= ?) ORDER BY started_at, run_id`, toDB(from))
+	rows, err := q.QueryContext(ctx, `SELECT task_id, run_id, host, started_at, ended_at FROM run_facts
+		WHERE started_at > 0 AND (ended_at = 0 OR ended_at >= ?) ORDER BY started_at, run_id`, toDB(from))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the runs for the slot hours: %w", err)
 	}
@@ -254,7 +257,7 @@ func runSpans(ctx context.Context, q querier, from time.Time, written map[model.
 	for _, d := range written {
 		for _, rf := range d.runs {
 			st, en := toDB(rf.StartedAt), toDB(rf.EndedAt)
-			if rf.Host != "" && st > 0 && endsFrom(en, toDB(from)) {
+			if st > 0 && endsFrom(en, toDB(from)) {
 				all = append(all, row{at: spanAt{st, string(rf.RunID)}, span: model.RunSpan{Host: rf.Host,
 					Start: fromDB(st), End: fromDB(en)}})
 			}
@@ -264,9 +267,13 @@ func runSpans(ctx context.Context, q querier, from time.Time, written map[model.
 	out := make([]model.RunSpan, len(all))
 	for i, r := range all {
 		out[i] = r.span
+		out[i].Host = countedHost(r.span.Host)
 	}
 	return out, nil
 }
+
+// countedHost is the host the slot measures count a run on.
+func countedHost(host string) string { return cmp.Or(host, model.LocalHost) }
 
 // heldSpan is a slot span with the host it was held on.
 type heldSpan struct {

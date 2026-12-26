@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -18,7 +19,8 @@ type Verifier interface {
 
 func init() { RegisterBuiltin(registerVerify) }
 
-// registerVerify serves POST /api/v1/runs/{id}/verify, which blocks until the steps end (SCENARIOS AW-17).
+// registerVerify serves POST /api/v1/runs/{id}/verify, which blocks until the steps end (SCENARIOS AW-17); the
+// verifier counts the run in the drain and refuses it there (RP-20, RP-53).
 func registerVerify(r *Registry) {
 	r.Add(Route{Pattern: "POST /api/v1/runs/{id}/verify", Auth: AuthRun, Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,14 +34,10 @@ func registerVerify(r *Registry) {
 				writeReportError(s, w, r, &reportBodyError{err: err})
 				return
 			}
-			end, err := s.cfg.Drain.BeginVerify(r.PathValue("id"))
-			if err != nil {
-				writeDraining(w)
-				return
-			}
-			defer end()
 			res, err := s.cfg.Verify.Run(r.Context(), model.RunID(r.PathValue("id")), bearer(r))
 			switch {
+			case errors.Is(err, drain.ErrDraining):
+				writeDraining(w)
 			case errors.Is(err, verify.ErrNotConfigured), errors.Is(err, verify.ErrNoWorktree):
 				WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 			case err != nil:

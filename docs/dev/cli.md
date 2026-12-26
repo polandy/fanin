@@ -21,6 +21,13 @@ To add one, create `cmd/fanin/cmd_<name>.go` with an `init()` that calls `regist
 (exit 1); exit codes are constants in `internal/cli`. A bad flag or unknown subcommand is a usage error before
 anything runs (PK-7). Use only the stdlib `flag` package.
 
+## After entries
+
+`fanin task add --after`, `fanin task edit --after` and the `|after=` segment of a `fanin task import` line take
+`<id>`, `<id>@started`, `<id>@merged` or `<id>@verified`. Add and edit send the entry as typed and the daemon parses it
+(`model.ParseAfterEntry`); an import parses it while reading the file (`intake.ChainRequests`), so a bad entry is a usage
+error before any request (CH-99, CH-100). The levels are in [intake](spec/intake.md#cli).
+
 ## Verify views
 
 `fanin verify status [project] [--json]` and `fanin verify show <task> [--json]` (`cmd/fanin/cmd_verify.go`) read the

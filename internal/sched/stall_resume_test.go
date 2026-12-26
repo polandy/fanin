@@ -106,6 +106,7 @@ func (h *harness) askedNotResumed(want int, why string) {
 }
 
 func TestStallAutoResume(t *testing.T) {
+	parallel(t)
 	t.Run("AW-60_a_stall_with_an_intact_worktree_is_resumed_once_by_fanind", func(t *testing.T) {
 		h, trees := stallHarness(t, testConfig())
 		h.start()
@@ -238,4 +239,20 @@ func TestGitTreeHead(t *testing.T) {
 			t.Error("Head of a detached worktree = nil error, want one")
 		}
 	})
+}
+
+// see SCENARIOS RH-22
+func TestRH22HeadCommitNamesTheCheckedOutCommit(t *testing.T) {
+	argv := []string{gitBin, "-C", treeA1, rhRevParse, "HEAD"}
+	r := testutil.NewRecordingRunner(t)
+	r.Expect(argv, testutil.Reply{Stdout: "c0ffee\n"})
+	r.Expect(argv, testutil.Reply{ExitCode: 128})
+	g := GitBranchWork{Runner: r}
+	if got, err := g.HeadCommit(t.Context(), treeA1); err != nil || got != "c0ffee" {
+		t.Errorf("HeadCommit = %q, %v; want c0ffee", got, err)
+	}
+	if _, err := g.HeadCommit(t.Context(), treeA1); err == nil {
+		t.Error("HeadCommit of an unreadable head = nil, want an error")
+	}
+	r.Done()
 }

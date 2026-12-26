@@ -55,6 +55,7 @@ func answerLabel(t *testing.T, svc *owner.Service, id model.TaskID, q model.Owne
 }
 
 func TestWallStopKeepsTheWork(t *testing.T) {
+	parallel(t)
 	t.Run("AW-51_a_pause_at_the_run_limit_saves_the_work_after_the_stop_and_then_asks", func(t *testing.T) {
 		h, bw, _ := wallStopHarness(t, commitParse)
 		bw.saved = wipHash

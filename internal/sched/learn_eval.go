@@ -22,8 +22,8 @@ const (
 	learnFollowQueue = "learn follow-up task queued"
 )
 
-// evaluateLearn judges the merged learn fixes and the lessons entries of every project whose window has passed and
-// queues a curate task where one is due.
+// evaluateLearn judges the merged learn fixes, check tasks and lessons entries of every project whose window has
+// passed and queues a curate task where one is due.
 // Evaluation is advisory: an unreadable store is logged and judged again next pass (SCENARIOS LR-11).
 func (s *Scheduler) evaluateLearn(ctx context.Context) {
 	for _, p := range s.projects {
@@ -34,6 +34,11 @@ func (s *Scheduler) evaluateLearn(ctx context.Context) {
 			}
 			if err := s.curate(ctx, p); err != nil {
 				log.WarnContext(ctx, "sched: curate trigger failed; checked again next pass", "err", err)
+			}
+		}
+		if p.Quality != nil {
+			if err := s.evaluateChecks(ctx, p); err != nil {
+				log.WarnContext(ctx, "sched: check evaluation failed; judged again next pass", "err", err)
 			}
 		}
 		if p.Lessons.MemoryChars > 0 {

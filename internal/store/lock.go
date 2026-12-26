@@ -70,7 +70,7 @@ func (s *Store) AcquireLock(ctx context.Context, req LockRequest) error {
 	if err := req.validate(); err != nil {
 		return err
 	}
-	return s.inTx(ctx, named("AcquireLock"), func(tx *sql.Tx) error {
+	return s.inTx(ctx, named("AcquireLock"), nil, func(tx *sql.Tx) error {
 		now := s.clock.Now()
 		var (
 			holder            string

@@ -24,6 +24,7 @@ func loopSched(t *testing.T, st *store.Store, clk clock.Clock) *Scheduler {
 
 // see SCENARIOS SP-18
 func TestRestartLoopState(t *testing.T) {
+	parallel(t)
 	t.Run("SP-18_the_review_head_and_a_standing_go_are_restored", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
 		h.addTask(ownerTask("a1"))

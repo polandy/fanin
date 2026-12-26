@@ -11,7 +11,8 @@
     {
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          packages = [
+          # macOS has no setsid, which scripts/test-checks.sh starts the process-kill cases with.
+          packages = pkgs.lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.util-linux ++ [
             pkgs.go_1_26
             pkgs.golangci-lint
             pkgs.govulncheck
