@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/storetest"
+	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -144,6 +145,32 @@ func TestRP60RefusedCallsAreRepeated(t *testing.T) {
 		if code, _ := runCall(t, url, "push", push); code != http.StatusOK ||
 			!cmp.Equal(rep.taken, []store.RepeatKind{store.RepeatPush}) {
 			t.Errorf("push = %d, taken %v; want 200 and the repeat taken", code, rep.taken)
+		}
+	})
+	t.Run("answered_with_a_refusal", func(t *testing.T) {
+		for _, c := range []struct {
+			name string
+			v    Verifier
+			p    Pusher
+			tool string
+			kind store.RepeatKind
+		}{
+			{"verify_not_configured", stubVerifier{err: verify.ErrNotConfigured}, nil, "verify", store.RepeatVerify},
+			{"push_refused", nil, stubPusher{err: faninmcp.ErrPushRefused}, "push", store.RepeatPush},
+			{"push_not_delivered", nil, stubPusher{err: faninmcp.ErrPushNotDelivered}, "push", store.RepeatPush},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				rep := &fakeRepeats{}
+				url := newRepeatServer(t, drain.New(), c.v, c.p, rep)
+				body := "{}"
+				if c.tool == "push" {
+					body = push
+				}
+				if code, _ := runCall(t, url, c.tool, body); code < 400 || code == http.StatusServiceUnavailable ||
+					!cmp.Equal(rep.taken, []store.RepeatKind{c.kind}) {
+					t.Errorf("%s = %d, taken %v; want its refusal and the repeat taken", c.tool, code, rep.taken)
+				}
+			})
 		}
 	})
 	t.Run("store_fails", func(t *testing.T) {

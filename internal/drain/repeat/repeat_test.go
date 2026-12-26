@@ -64,6 +64,8 @@ type fakePush struct {
 	got []faninmcp.Push
 	ans faninmcp.PushAnswer
 	err error
+	// during runs inside the push, e.g. to start a drain meanwhile.
+	during func()
 }
 
 func (f *fakePush) Push(_ context.Context, _ model.RunID, tok string, in faninmcp.Push) (faninmcp.PushAnswer, error) {
@@ -71,6 +73,9 @@ func (f *fakePush) Push(_ context.Context, _ model.RunID, tok string, in faninmc
 		return faninmcp.PushAnswer{}, errors.New("wrong token")
 	}
 	f.got = append(f.got, in)
+	if f.during != nil {
+		f.during()
+	}
 	return f.ans, f.err
 }
 
