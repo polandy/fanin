@@ -79,6 +79,11 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 				part(r.Project).Escapes = append(part(r.Project).Escapes, r)
 			}
 		}
+		for _, r := range d.Autonomy {
+			if sc.has(r.At) {
+				part(r.Project).Autonomy = append(part(r.Project).Autonomy, r)
+			}
+		}
 	case DimFoundBy:
 		for _, r := range d.Escapes {
 			if sc.has(r.At) {
@@ -109,7 +114,13 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 				part(r.Host).Slots = append(part(r.Host).Slots, r)
 			}
 		}
+	case DimLimit:
+		byAutonomy(m, by, d.Autonomy, sc, part)
 	case DimClass:
+		if m.autonomy() {
+			byAutonomy(m, by, d.Autonomy, sc, part)
+			break
+		}
 		from, to := sc.Span()
 		for _, c := range d.Classes {
 			if inHour(c.Hour, from, to) > 0 {
@@ -158,6 +169,16 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 	return out
 }
 
+// byAutonomy puts the rows of m in the scope into the part of their class or limit.
+func byAutonomy(m Measure, by Dimension, rows []AutonomyRow, sc Scope, part func(string) *Data) {
+	for _, r := range rows {
+		if r.Measure == m && sc.has(r.At) {
+			p := part(autonomyKey(r, by))
+			p.Autonomy = append(p.Autonomy, r)
+		}
+	}
+}
+
 // byKind is the mean queued seconds per kind over the started tasks that waited in that kind (SCENARIOS SF-34).
 func byKind(tasks []TaskFacts, sc Scope) []Group {
 	vals := map[string][]float64{}
@@ -198,6 +219,8 @@ func (m Measure) feeds(p Data) bool {
 		return len(p.Escapes) > 0 || len(p.Tasks) > 0
 	case m.arbiter():
 		return len(p.Arbiter) > 0
+	case m.autonomy():
+		return slices.ContainsFunc(p.Autonomy, func(r AutonomyRow) bool { return r.Measure == m })
 	}
 	return len(p.Slots) > 0
 }
@@ -263,6 +286,10 @@ func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
 		k := key{r.TaskID, r.Project}
 		part(k).Escapes = append(part(k).Escapes, r)
 	}
+	forEachAutonomy(d.Autonomy, func(r AutonomyRow) {
+		p := part(key{r.TaskID, r.Project})
+		p.Autonomy = append(p.Autonomy, r)
+	})
 	var out []Contribution
 	for k, p := range parts {
 		if v := Compute(m, *p, sc); v.Samples > 0 {

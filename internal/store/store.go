@@ -51,7 +51,8 @@ type Store struct {
 	// readOnly is set by ReadOnly; Backup reads it.
 	readOnly bool
 	// cost answers the aliases and prices the ledger books with; nil is an empty table.
-	cost func() model.CostTable
+	cost      func() model.CostTable
+	stopClass StopClassFunc
 
 	mu       sync.Mutex
 	released chan struct{}
@@ -82,6 +83,7 @@ type openConfig struct {
 	readOnly  bool
 	checkFile bool // see WithQuickCheck
 	cost      func() model.CostTable
+	stopClass StopClassFunc // see WithStopClass
 	writeHook func(n int, op string) error
 	readHook  func(query string) error
 	limits    openLimits
@@ -199,7 +201,10 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		maint = sql.OpenDB(mc)
 		maint.SetMaxOpenConns(1)
 	}
-	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, readerCache: readerCache, names: newEventNames(), clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
+	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache,
+		readerCache: readerCache, names: newEventNames(), clock: clk, readOnly: cfg.readOnly, cost: cfg.cost,
+		stopClass: cfg.stopClass, writeHook: cfg.writeHook, released: make(chan struct{}),
+		changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	s.freeSpace, s.log = cfg.backupDeps()
 	s.keepTail = cfg.keepTail
 	if err := s.init(ctx, path, migrations, cfg.readOnly, cfg.checkFile); err != nil {
