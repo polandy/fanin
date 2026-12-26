@@ -72,6 +72,6 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Source: owner. Test: `internal/allowrule/move_test.go`, `cmd/fanind/permission_test.go`. Mark: CHANGES (new).
 
 **PM-14**
-- Given: such a command whose path's parent directory resolves, on the worker's host, outside the two directories, cannot be resolved, or whose host does not answer; or an `mv` target that is a symlink to a directory outside.
-- Then: the form does not allow it. A symlink itself inside the worktree may be removed.
-- Source: owner. Test: `internal/allowrule/move_test.go`, `internal/permission/deadline_test.go`. Mark: CHANGES (new).
+- Given: such a command whose path's parent directory resolves, on the worker's host, outside the two directories, cannot be resolved, or whose host does not answer; or where a symlink to a directory, or one that does not resolve, is the source or destination, any parent component or the hook's `cwd` below a root, or anywhere in a tree that `rm -r` or `mv` names; the local and the remote resolver alike.
+- Then: the form does not allow it, so a person is asked. A symlink to a file may be removed or moved; links above the roots themselves do not count.
+- Source: owner. Test: `internal/allowrule/move_test.go`, `internal/allowrule/move_integration_test.go`, `internal/permission/deadline_test.go`. Mark: CHANGES (new).

@@ -954,7 +954,9 @@ A Claude worker's routine prompts (a tool, a command pattern, a path) are answer
 `permissions.allow` list, which fanind writes into the run's settings. fanind also approves a covered prompt itself
 and records a `permission_approved` event with the exact call. A prompt for claude's question tool `AskUserQuestion` gets no verdict and no permission question: its dialog reaches you as the worker's own question. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad, and one
 literal `rm [-f] <path>...`, `rm -r[f] <path>...` or `mv [-n|-f] <path> <path>` whose paths all lie inside the
-task's worktree or the run's temp directory, after resolving symlinks on the worker's host. `rm -r` of a
+task's worktree or the run's temp directory, after resolving symlinks on the worker's host; as soon as a symlink to
+a directory (or one that does not resolve) is the path, a directory on the way to it, or inside a moved or removed
+directory, you are asked instead. `rm -r` of a
 directory and `mv` of a directory are approved only after fanind has listed every file below it on the worker's
 host and none of them is refused; a listing that fails, is cut short or holds more than 10000 entries is not
 approved. An `mv`

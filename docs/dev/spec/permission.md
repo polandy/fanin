@@ -99,11 +99,16 @@ not have); a list that cannot be read, is missing on the base branch or does not
 
 Symlinks (PM-14): before deciding, fanind resolves the parent directory of every path, each path itself (so it
 knows which names a directory), and the two roots, on the run's host: `filepath.EvalSymlinks` for a local run, a `cd -P`/`pwd -P` script through the host's
-runner for a remote one. The checks above apply to the resolved parent joined with the last segment. A parent that
-does not resolve to a directory, a host that does not answer, or an answer of the wrong length refuses. An `mv`
-target that resolves to a directory must lie inside too, so `mv a link` with `link` pointing out is refused; a
-symlink itself inside the worktree may be removed, which removes only the link; the local listing of a symlinked
-directory holds nothing, the remote one lists its target, which only refuses more.
+runner for a remote one. As soon as a symlink to a directory is involved, a person is asked: it is not judged, the
+form refuses. A parent must resolve to exactly the resolved root joined with its path below the root, and a path that
+names a directory to itself, so a symlink to a directory as the source or destination of `rm` or `mv`, as any parent
+component below a root, or as the hook's `cwd` below a root refuses; a symlink that does not resolve refuses the same.
+A tree that `rm -r` or `mv` names refuses while it holds a symlink to a directory, or one that does not resolve, at
+any depth: the local listing fails on it, and the remote script prints a `link` line for it, which is no entry.
+Links above the roots themselves (`/tmp` on macOS) do not count: a path is taken below a root as given or as
+resolved. A symlink to a file may be removed or moved, which touches only the link. The resolve script keeps a
+trailing newline of a directory name (`pwd -P && echo x`), so a directory outside named like a root plus a newline
+gives an answer of the wrong length. A host that does not answer, or an answer of the wrong length, refuses.
 
 ## Matching
 
