@@ -28,7 +28,24 @@ func TestLR29LearnReadsSkipLearnTasks(t *testing.T) {
 	clk.Advance(time.Minute)
 	learnRed(t, s, "l1", 1, model.RedLint, "x")
 	learnRed(t, s, "a1", 2, model.RedLint, "y")
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for _, id := range []model.TaskID{"l1", "a1"} {
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerIntervened, Project: project, TaskID: id,
+				Attrs: model.Attrs{model.AttrKind: model.InterventionHoldAdd}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	from, to := t0, clk.Now()
+	ivs, err := s.LearnInterventions(ctx, project, from, to)
+	if err != nil || len(ivs) != 1 || ivs[0].TaskID != "a1" {
+		t.Errorf("LearnInterventions = %+v, %v; want a1 only", ivs, err)
+	}
+	hold := model.RedCause(model.InterventionHoldAdd)
+	if n, err := s.CauseCount(ctx, project, hold, from, to); err != nil || n != 1 {
+		t.Errorf("CauseCount of %s = %d, %v; want 1", hold, n, err)
+	}
 	reds, err := s.LearnReds(ctx, project, from, to)
 	if err != nil || len(reds) != 1 || reds[0].TaskID != "a1" {
 		t.Errorf("LearnReds = %+v, %v; want a1 only", reds, err)

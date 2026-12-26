@@ -415,3 +415,42 @@ func TestLR28AMergedRevertSendsOneNote(t *testing.T) {
 		t.Errorf("notes = %+v, want one for the merged revert", notes)
 	}
 }
+
+// TestLR9BeforeCountsReds: the row keeps the cause's reds, the task text the tasks (SCENARIOS LR-9).
+func TestLR9BeforeCountsReds(t *testing.T) {
+	parallel(t)
+	h := newHarness(t, learnConfig(testConfig()))
+	h.redsOfTasks("l", 3, model.RedLint)
+	h.appendEvents(learnRedOf(t, "l0", 40, model.RedLint))
+	h.start()
+	h.learnOn(h.s.projects[0], model.RedLint)
+	rows, tasks := h.learnRows(model.RedLint), h.learnTasks()
+	if len(rows) != 1 || rows[0].Count != 4 {
+		t.Errorf("rows = %+v, want one counting 4 reds", rows)
+	}
+	if len(tasks) != 1 || !strings.Contains(tasks[0].Prompt, "in 3 tasks") {
+		t.Errorf("learn tasks = %+v, want a text naming 3 tasks", tasks)
+	}
+}
+
+// TestLR28TheFixBeingJudgedOpensTheBreaker: its verdict is recorded and no follow-up queued (SCENARIOS LR-28).
+func TestLR28TheFixBeingJudgedOpensTheBreaker(t *testing.T) {
+	parallel(t)
+	h := newHarness(t, evalConfig())
+	h.learnRow("older", model.RedTest, model.LearnFix, "")
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetLearnVerdict(ctx, "older", model.VerdictIneffective, 0)
+	})
+	h.start()
+	h.fixHistory("fix", model.LearnFix, "", 12, 10)
+	h.evaluate()
+	if v, _ := h.verdictOf("fix"); v != model.VerdictIneffective {
+		t.Errorf("verdict = %q, want ineffective", v)
+	}
+	if got := h.learnRows(model.RedLint); len(got) != 1 {
+		t.Errorf("lint rows = %+v, want no follow-up", got)
+	}
+	if got := h.skips("breaker"); got != 1 {
+		t.Errorf("breaker logged %d times, want once:\n%s", got, h.logs.String())
+	}
+}
