@@ -32,6 +32,7 @@ const (
 	partFlaky        = "worker-flaky"
 	partScratch      = "worker-scratch"
 	partAsk          = "worker-ask"
+	partSize         = "worker-size"
 	partComments     = "worker-comments"
 	partHintPicked   = "worker-hint-picked"
 	partHintExplicit = "worker-hint-explicit"
@@ -80,7 +81,7 @@ func renderWorker(fsys fs.FS, f Facts, v Vars) (string, error) {
 	if v.Mirror != "" {
 		verify = partVerifyMirror
 	}
-	for _, part := range []string{verify, partReview, partNeverMerge, partFlaky, partScratch, partAsk, partComments} {
+	for _, part := range []string{verify, partReview, partNeverMerge, partFlaky, partScratch, partAsk, partSize, partComments} {
 		step(part)
 	}
 	para(partOwnerInput)

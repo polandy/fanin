@@ -23,3 +23,10 @@
 - Every worker prompt ends with the block `Standing rules of this project:` and the rules, after the template and
   before any handover; the rules are inserted as they are, never expanded. Nudges carry no block.
 - Source: —. Test: `internal/prompt/prompt_test.go`, `internal/sched/dispatch_test.go`. Mark: CHANGES (new).
+
+**WI-6**
+- The GitHub, Gitea and opencode worker prompts carry the size step once: a size limit stops unfinished work only;
+  finished, green work over it is reported as `done_pr` with a `## Size` section; unfinished work over it is
+  `blocked` (`needs_decision`) with a split. The analysis prompts and nudges do not carry it, and a task text with
+  a stop line leaves the step unchanged.
+- Source: —. Test: `internal/prompt/worker_test.go`. Mark: CHANGES (new).

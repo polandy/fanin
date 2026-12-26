@@ -51,6 +51,11 @@ new head (GH-60, GH-61). The worker prompt says to report `done_pr` once, when t
 
 The worker templates put the task hint line last before the status-line part, so the hint is the last thing a worker reads before the format line.
 
+The size step (`parts/worker-size.md`, WI-6) is a step of the GitHub, Gitea and opencode worker prompts, after the
+ask step, and in no analysis prompt or nudge. A size limit in the task text or the project's rules stops unfinished
+work only; finished work with green checks is reported as `done_pr` with a `## Size` section. Missing tests, open
+review findings or a red check count as unfinished. The text is the same whatever the task text says about size.
+
 ## Rendering
 
 `prompt.Render(name, Vars{Repo, Base, Hint, Worktree, Branch, Log, Handover})`:
