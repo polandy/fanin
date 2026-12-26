@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,9 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
+
+// ownerGoDetail is the detail of an owner_go event.
+const ownerGoDetail = "owner go: merge"
 
 // earlyGoRig is a PR rig whose a1 is gating on greenPR's head with a red review verdict and a pending gate read, no
 // ready verdict yet. guarded makes the PR loosen a guarded file.
@@ -123,12 +127,21 @@ func TestEarlyGoCoversNoOwnerFinding(t *testing.T) {
 		}
 	})
 	t.Run("MG-51_a_head_without_checks_waits_for_a_go_on_its_ready_verdict", func(t *testing.T) {
-		r := unchecked(t, false, model.Result{Kind: model.ResultPushed, Branch: headBranch})
+		r := giteaPushRig(t, newGiteaOpener(t, http.StatusOK, nil, []string{firstCommit}))
+		r.cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute), NociAfterPolls: 2, MaxPolls: 4}
+		r.m.greenHeads = func(int) []string { return []string{headSecond} }
+		r.f.answer(headed(noChecksPR(), headSecond))
+		r.start()
+		r.report(r.startPR("a1", ""), model.Result{Kind: model.ResultPushed, Branch: headBranch})
 		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
 		r.goFor(headSecond)
 		r.quiet()
 		r.noBackground()
-		r.advance(time.Minute)
+		r.noMerge()
+		for range 2 {
+			r.advance(time.Minute)
+			r.noBackground()
+		}
 		r.until(func() bool { return r.lastVerdict("a1").Ready })
 		r.quiet()
 		r.noBackground()
@@ -148,7 +161,7 @@ func (r *mergeRig) goFor(head string) {
 }
 
 func addGo(ctx context.Context, tx *store.Tx, head string) error {
-	ev := model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1", Detail: "owner go: merge"}
+	ev := model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1", Detail: ownerGoDetail}
 	if head != "" {
 		ev.Attrs = model.Attrs{model.AttrHead: head}
 	}

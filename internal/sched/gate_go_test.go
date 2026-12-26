@@ -558,7 +558,7 @@ func TestGatedGoMerges(t *testing.T) {
 		r.stop()
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1",
-				Detail: "owner go: merge", Attrs: model.Attrs{model.AttrHead: greenPR().HeadSHA}})
+				Detail: ownerGoDetail, Attrs: model.Attrs{model.AttrHead: greenPR().HeadSHA}})
 			return err
 		})
 		r.restartWith(func(*fakeRuntime) {})

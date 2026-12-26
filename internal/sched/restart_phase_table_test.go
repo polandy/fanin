@@ -288,7 +288,7 @@ func TestRP51GoWhileDownWithoutTheEventLog(t *testing.T) {
 		r.stop()
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1",
-				Detail: "owner go: merge", Attrs: model.Attrs{model.AttrHead: head}})
+				Detail: ownerGoDetail, Attrs: model.Attrs{model.AttrHead: head}})
 			return err
 		})
 		rawSQL(t, r.path, `UPDATE event_cursors SET seq = (SELECT MAX(seq) FROM events)`)
