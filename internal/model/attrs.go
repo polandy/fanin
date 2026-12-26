@@ -30,7 +30,7 @@ const (
 	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
-	// AttrClass is the StopClass of an auto_refused event.
+	// AttrClass is the StopClass of a question_asked, question_answered, auto_answered or auto_refused event.
 	AttrClass = "class"
 	// AttrEffort is the reasoning effort level an effort nudge raised the run to.
 	AttrEffort = "effort"
@@ -48,7 +48,8 @@ const (
 	AttrAdoptBranch = "adopt_branch"
 	// AttrAdoptPR is the number of that PR.
 	AttrAdoptPR = "adopt_pr"
-	// AttrQuestion is the ID of the question a question_asked event opened or an auto_refused event left open.
+	// AttrQuestion is the ID of the question a question_asked event opened, a question_answered event
+	// closed or an auto_refused event left open.
 	AttrQuestion = "question"
 	// AttrRule is the widening rule that refused a worker's scope question (SCENARIOS SC-46).
 	AttrRule = "rule"
@@ -291,12 +292,14 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
 	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact}), AttrQuestion: {},
-		AttrTaskRevision: {integer: true, zero: true}, AttrArbiter: {values: []string{AttrTrue}}},
+		AttrTaskRevision: {integer: true, zero: true}, AttrArbiter: {values: []string{AttrTrue}},
+		AttrClass: valueSet(AllStopClasses)},
 	EventQuestionAnswered: {
 		AttrKind:          valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
 		AttrAnsweredBy:    valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
 		AttrArbiterAgreed: {values: []string{AttrTrue, "false"}},
-		AttrCause:         {}, AttrAnswer: {}, AttrRule: {},
+		AttrCause:         {}, AttrAnswer: {}, AttrRule: {}, AttrClass: valueSet(AllStopClasses),
+		AttrQuestion: {},
 	},
 }
 

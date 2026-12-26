@@ -75,7 +75,7 @@ func idleWaits(events []Event) []idleWait {
 			if class == "" {
 				class = legacyQuestionClass(ev)
 			}
-			open = append(open, openQuestion{ev.At, class})
+			open = append(open, openQuestion{at: ev.At, class: class})
 		case EventQuestionAnswered:
 			var wait time.Duration
 			var real bool

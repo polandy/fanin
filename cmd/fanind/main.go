@@ -30,7 +30,6 @@ import (
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/milestone"
-	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/report"
@@ -176,7 +175,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		queueToken = d.getenv(cfg.QueueTokenEnv)
 	}
 	confirmToken := envValue(d.getenv, cfg.OwnerConfirmTokenEnv)
-	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithTailKeeper(runtail.Keeper(runtail.RunsDir(cfg.Store))), store.WithCost(func() model.CostTable { return live.Current().CostTable() }))
+	st, err := store.Open(ctx, cfg.Store, d.clock, storeOptions(cfg.Store, live)...)
 	if err != nil {
 		return fmt.Errorf("fanind: open the store %s: %w", cfg.Store, err)
 	}
@@ -302,6 +301,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	streams := &metrics.Streams{}
 	h, err := api.New(api.Config{Source: st.Reader(), OwnerToken: token, QueueToken: queueToken, ConfirmToken: confirmToken, Clock: d.clock, Logger: log, Registry: reg,
+		ClosesPRs: closesPRsOf(live),
+
 		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), HostLoads: hostLoadsOf(d.loads), HostIdle: watchedIdle(d.loads, parts.sched, d.checks, d.hosts.Health, d.drain), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Health: d.hosts.Health, Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: toolVerifier, Ask: workers.ask, Decide: workers.decide, Reserve: workers.reserve, PRImages: workers.prImages, Push: workers.push, Decisions: svc, Stats: statsRebuilder{st: st},
