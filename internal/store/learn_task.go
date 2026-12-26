@@ -261,10 +261,33 @@ func (t *Tx) DiagnosisRows(ctx context.Context) ([]model.LearnRow, error) {
 	return scanLearnTasks(rows, err, "")
 }
 
-// CauseProjects counts the distinct tasks per project behind the recurring cost key in (from, to], most first.
+// routeHits selects the cause hits of the route in (?1, ?2]: an answer counts only when the owner gave it.
+const routeHits = ` FROM cause_hits h LEFT JOIN events e ON e.seq = h.seq WHERE h.at > ?1 AND h.at <= ?2 AND h.key != ''
+	AND (h.key NOT LIKE 'answer:%' OR COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.answered_by') END, '') = ?3)`
+
+// RouteCauses counts the recurring costs of every project in (from, to] as the diagnosis route sees them: an
+// answer counts only when the owner gave it (SCENARIOS LR-25).
+func (s *Store) RouteCauses(ctx context.Context, from, to time.Time) ([]model.CauseCount, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT h.key, COUNT(DISTINCT h.task_id), COUNT(*)`+routeHits+` GROUP BY h.key ORDER BY h.key`,
+		toDB(from), toDB(to), string(model.AnswererOwner))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the recurring owner costs: %w", err)
+	}
+	out, err := scanAll(rows, func(sc scanner) (model.CauseCount, error) {
+		var c model.CauseCount
+		err := sc.Scan(&c.Key, &c.Tasks, &c.Events)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the recurring owner costs: %w", err)
+	}
+	return out, nil
+}
+
+// CauseProjects counts the distinct owner tasks per project behind the recurring cost key in (from, to], most first.
 func (s *Store) CauseProjects(ctx context.Context, key string, from, to time.Time) ([]model.CauseProject, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT project, COUNT(DISTINCT task_id) FROM cause_hits
-		WHERE key = ? AND at > ? AND at <= ? GROUP BY project ORDER BY 2 DESC, project`, key, toDB(from), toDB(to))
+	rows, err := s.db.QueryContext(ctx, `SELECT h.project, COUNT(DISTINCT h.task_id)`+routeHits+` AND h.key = ?4
+		GROUP BY h.project ORDER BY 2 DESC, h.project`, toDB(from), toDB(to), string(model.AnswererOwner), key)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the projects of the recurring cost %q: %w", key, err)
 	}
@@ -279,27 +302,28 @@ func (s *Store) CauseProjects(ctx context.Context, key string, from, to time.Tim
 	return out, nil
 }
 
-// CauseEvents reads the newest limit events behind the recurring cost key in (from, to], newest first.
+// CauseEvents reads the newest limit owner events behind the recurring cost key in (from, to], newest first: the
+// question text of an answer, the command of an owner_intervened kind.
 func (s *Store) CauseEvents(ctx context.Context, key string, from, to time.Time,
 	limit int) ([]model.CauseEvent, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT h.task_id, h.at, COALESCE(e.detail, ''),
-		COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.kind') END, '')
-		FROM cause_hits h LEFT JOIN events e ON e.seq = h.seq
-		WHERE h.key = ? AND h.at > ? AND h.at <= ? ORDER BY h.seq DESC LIMIT ?`, key, toDB(from), toDB(to), limit)
+		COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.kind') END, ''),
+		COALESCE((SELECT q.question FROM owner_questions q WHERE json_valid(e.attrs)
+			AND q.id = json_extract(e.attrs, '$.question')), '')`+routeHits+` AND h.key = ?4
+		ORDER BY h.seq DESC LIMIT ?5`, toDB(from), toDB(to), string(model.AnswererOwner), key, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the events of the recurring cost %q: %w", key, err)
 	}
+	owner := model.IsOwnerCause(key)
 	out, err := scanAll(rows, func(sc scanner) (model.CauseEvent, error) {
 		var (
-			c      model.CauseEvent
-			id     string
-			at     int64
-			detail string
-			kind   string
+			c                    model.CauseEvent
+			id, detail, kind, qs string
+			at                   int64
 		)
-		err := sc.Scan(&id, &at, &detail, &kind)
-		c.TaskID, c.At, c.Text = model.TaskID(id), fromDB(at), detail
-		if kind != "" {
+		err := sc.Scan(&id, &at, &detail, &kind, &qs)
+		c.TaskID, c.At, c.Text = model.TaskID(id), fromDB(at), cmp.Or(qs, detail)
+		if owner && kind != "" {
 			c.Text = model.InterventionCommand(kind)
 		}
 		return c, err

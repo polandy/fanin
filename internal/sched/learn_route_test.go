@@ -24,7 +24,7 @@ const (
 	routeKeyB = "answer:stuck:other-way"
 	// The query fragments of the route reads.
 	qDiagnosisRows = "WHERE l.kind = ?"
-	qCauseHits     = "FROM cause_hits WHERE at >"
+	qCauseHits     = "FROM cause_hits h LEFT JOIN events e"
 )
 
 // routeRig is a scheduler on its own store with the fix project set and a captured log.
@@ -54,7 +54,7 @@ func (r *routeRig) answers(n int, cause, answer string, labels ...string) {
 func (r *routeRig) answersBy(by model.Answerer, n int, cause, answer string, labels ...string) {
 	r.t.Helper()
 	for i := range n {
-		id := model.TaskID(fmt.Sprintf("%s-%s-%d", cause, answer, i))
+		id := model.TaskID(fmt.Sprintf("%s-%s-%s-%d", by, cause, answer, i))
 		err := r.st.Transition(r.t.Context(), func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "x", Shape: model.ShapePR,
 				Labels: labels}); err != nil {
@@ -307,6 +307,8 @@ func TestLR25RouteFaults(t *testing.T) {
 		nth        int
 	}{
 		{"LR-25_unreadable_counts", qCauseHits, 1},
+		{"LR-25_unreadable_projects", qCauseHits, 2},
+		{"LR-25_unreadable_events", qCauseHits, 3},
 		{"LR-25_unreadable_diagnosis_rows", qDiagnosisRows, 1},
 		{"LR-25_unreadable_rows_in_the_transaction", qDiagnosisRows, 2},
 		{"LR-25_unreadable_task_count", qNextTaskID, 1},
@@ -344,7 +346,8 @@ func TestLR25RouteEvents(t *testing.T) {
 					return err
 				}
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQuestionAnswered, Project: projAlpha, TaskID: id,
-					Attrs: model.Attrs{model.AttrCause: "stuck", model.AttrAnswer: "retry-gate"}})
+					Attrs: model.Attrs{model.AttrCause: "stuck", model.AttrAnswer: "retry-gate",
+						model.AttrAnsweredBy: string(model.AnswererOwner)}})
 				return err
 			})
 		}
@@ -353,7 +356,8 @@ func TestLR25RouteEvents(t *testing.T) {
 		}
 		h.onLoop(func(ctx context.Context) {
 			ev := model.Event{Type: model.EventQuestionAnswered, Project: projAlpha, TaskID: "a9",
-				Attrs: model.Attrs{model.AttrCause: "stuck", model.AttrAnswer: "retry-gate"}}
+				Attrs: model.Attrs{model.AttrCause: "stuck", model.AttrAnswer: "retry-gate",
+					model.AttrAnsweredBy: string(model.AnswererOwner)}}
 			if err := h.s.onStoreEvent(ctx, ev); err != nil {
 				t.Error(err)
 			}

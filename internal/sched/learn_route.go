@@ -46,7 +46,7 @@ func (s *Scheduler) routeDiagnosis(ctx context.Context, fix string) error {
 		return nil
 	}
 	from := now.Add(-window)
-	stats, err := s.d.Store.StatsCauses(ctx, "", from, now)
+	stats, err := s.d.Store.RouteCauses(ctx, from, now)
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (s *Scheduler) routeDiagnosis(ctx context.Context, fix string) error {
 	if err != nil {
 		return err
 	}
-	counts := slices.DeleteFunc(slices.Clone(stats.Counts), func(c model.CauseCount) bool {
+	counts := slices.DeleteFunc(slices.Clone(stats), func(c model.CauseCount) bool {
 		return c.Tasks < learn.RouteThreshold || !learn.RouteSignal(c.Key)
 	})
 	slices.SortFunc(counts, func(a, b model.CauseCount) int {

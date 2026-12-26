@@ -58,11 +58,11 @@ evaluates again. The queued task still goes through the normal gate, review and 
 With `operator.fix_project` set (a project that must exist, LR-24) the owner's recurring work has one more route, for
 costs that no project's red causes show. Without the key nothing below runs and LR-10 is unchanged.
 
-- **Signals.** The rows of `Store.StatsCauses` over all projects for the `lessons.window` of the fix project, kept to
+- **Signals.** The rows of `Store.RouteCauses` (the cause hits of `StatsCauses`, answers kept to those the owner gave) over all projects for the `lessons.window` of the fix project, kept to
   `owner:<kind>` with kind `task_scope_add`, `task_resume`, `task_cancel_replace`, `hold_lift`, `hold_fix` or
   `answer_off_recommendation`, and `answer:<cause>:<answer>` whose cause is none of `mockup`, `plan`, `milestone`,
   `permission`, `gated`, `learn`. `task_expedite` and `hold_add` are the owner's priorities and never a signal. The lists
-  are constants in `internal/learn` (`RouteSignal`). Tasks labelled `learn` or `learn-fix` count nowhere.
+  are constants in `internal/learn` (`RouteSignal`). Answers given by fanin itself or typed in a worker pane are no owner cost and count nowhere in the route, in its tasks per project or in its evidence; `fanin stats causes` still counts them. Tasks labelled `learn` or `learn-fix` count nowhere.
 - **Trigger.** After each `owner_intervened` event and each `question_answered` event that carries `answer`. A key is
   eligible at `learn.RouteThreshold` (10) distinct tasks when none of its rows is open and none ended or merged within one
   window; of the eligible keys the one with the most tasks is taken, ties to the key that sorts first (LR-25). The counts
