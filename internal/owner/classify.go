@@ -11,6 +11,8 @@ import (
 type ClassProject struct {
 	// GuardPaths are the project's quality.guard_paths.
 	GuardPaths []string
+	// SharedPaths are the project's scope_shared_paths, which no widening may loosen (SCENARIOS SC-35).
+	SharedPaths []string
 }
 
 // Classification is the row of the class table a stop falls in (docs/dev/spec/autopilot.md).
@@ -122,7 +124,7 @@ func ownerClass(q model.OwnerQuestion, task model.Task, p ClassProject) (model.S
 	if class, ok := neverPicked[q.Kind][recommended(q)]; ok {
 		return class, true
 	}
-	if q.Kind == model.QuestionScope && !safeToWiden(q.WidenPaths, p.GuardPaths) {
+	if q.Kind == model.QuestionScope && !safeToWiden(q.WidenPaths, p) {
 		return model.StopClassGuard, true
 	}
 	return "", false
@@ -140,9 +142,10 @@ func classifyStuck(cause model.StopCause, state model.TaskState) Classification 
 	return ownerOnly(model.StopClassOther)
 }
 
-// safeToWiden is the path part of the SC-4 rule: exact files, none protected or a guard path.
-func safeToWiden(paths, guard []string) bool {
-	return len(paths) > 0 && len(scope.Protected(guard, paths)) == 0 &&
+// safeToWiden is the path part of the SC-4 rule: exact files, none protected, a guard path or shared.
+func safeToWiden(paths []string, p ClassProject) bool {
+	return len(paths) > 0 && len(scope.Protected(p.GuardPaths, paths)) == 0 &&
+		len(scope.Held(p.SharedPaths, paths)) == 0 &&
 		!slices.ContainsFunc(paths, func(p string) bool { return !scope.ExactFile(p) })
 }
 
