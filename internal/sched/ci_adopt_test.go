@@ -157,6 +157,20 @@ func TestCIHoldAdoptsAFix(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-8_a_task_of_another_project_is_no_fix_candidate", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		for _, project := range []string{projAlpha, projBash} {
+			task := ownerTask(model.TaskID("t-" + project))
+			task.Project = project
+			r.addTask(task)
+		}
+		r.start()
+		got, err := r.s.openFixCandidates(t.Context(), projAlpha)
+		if err != nil || len(got) != 1 || got[0].Project != projAlpha {
+			t.Errorf("openFixCandidates = %+v, %v, want only the task of %s", got, err, projAlpha)
+		}
+	})
+
 	t.Run("MG-8_an_unreadable_workflow_path_queues_an_own_fix_task", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}

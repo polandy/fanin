@@ -394,7 +394,7 @@ owner like an unreadable base, with no hold. The hold stores the base head SHA i
 asks `CIFixes.Merged` for the fix task's PR: a merged PR lifts the hold (`fix PR merged #<n>`) through the same
 `liftBecause`, which cancels every unstarted `fix red CI on …` task of the project and nudges the live workers.
 
-`CIFixes.RedJobs` reads the workflow file of each failing check from its run (`forge.RunWorkflows`, each run once); a
+`CIFixes.RedJobs` reads the workflow file of each failing check from its run (`RunWorkflow` of the forge client, each run once); a
 check without a readable run has none, which is logged (`CIWorkflowUnreadLog`) and is no error. `touchesJob` then wants
 that very file, by its path or by the old path of a rename, or a file outside the workflow directories whose name is a
 whole word of the check's name, at least `minFixName` characters long and not in `genericNames`.

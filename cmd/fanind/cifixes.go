@@ -12,11 +12,20 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/sched"
 )
 
 // workflowDirs hold the CI job definitions; a file there counts only by the path of the failed run (SCENARIOS MG-8).
 var workflowDirs = []string{forge.WorkflowDir, ".gitea/workflows/"}
+
+// runWorkflows is what a forge offers that knows which workflow file a CI run ran.
+type runWorkflows interface {
+	// RunWorkflow returns the repo path of the workflow file of run id; a run without one is forge.ErrUnreadable.
+	RunWorkflow(ctx context.Context, repo string, id int64) (string, error)
+}
+
+var _ runWorkflows = (*github.Client)(nil)
 
 // minFixName is the shortest file name, without its extension, that can name a failing check.
 const minFixName = 4
@@ -37,7 +46,7 @@ func (f *forges) RedJobs(ctx context.Context, p config.Project, red []forge.Chec
 	if err != nil {
 		return jobs, err
 	}
-	rw, ok := client.(forge.RunWorkflows)
+	rw, ok := client.(runWorkflows)
 	if !ok {
 		return jobs, nil
 	}

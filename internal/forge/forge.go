@@ -329,12 +329,6 @@ type FailLogs interface {
 	FailedLog(ctx context.Context, repo, sha string, max int) (string, error)
 }
 
-// RunWorkflows reads which workflow file a CI run ran (SCENARIOS MG-8).
-type RunWorkflows interface {
-	// RunWorkflow returns the repo path of the workflow file of run id; a run without one is ErrUnreadable.
-	RunWorkflow(ctx context.Context, repo string, id int64) (string, error)
-}
-
 // CommitChecks reads the checks on one commit, such as the review of a PR head the branch has moved past (see
 // SCENARIOS OC-3).
 type CommitChecks interface {

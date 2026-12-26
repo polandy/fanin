@@ -8,8 +8,6 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 )
 
-var _ forge.RunWorkflows = (*Client)(nil)
-
 const (
 	jqRunPath = ".path"
 	jqNull    = "null"
