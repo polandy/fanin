@@ -255,10 +255,11 @@ was asked for (`model.OwnerQuestion.Head`, column `owner_questions.head`), the h
 are `Go` (`model.GatedGo`) and `Leave it`; `Leave it` only acknowledges it.
 
 `Go` is the owner's go for that head: `owner.Service` records the answer and appends `owner_go` with the attr `head`
-in one transaction (`answerGatedGo`). Before it does, it reads the task's known heads (`Tx.PRHeads`: `gated_head`, the
+in one transaction (`answerGatedGo`). Before it does, it reads the task's known heads (`Tx.CurrentPR`: `gated_head`, the
 head of the last gate turn, and the head of the newest gate verdict); when either is set and is not the question's
 head, the answer is refused with `owner.ErrHeadMoved` (which also wraps `ErrNotReady`, 409), nothing is recorded and
-the question stays open. The scheduler binds a go that names a head to that head (`goHead`) instead of the ready
+the question stays open. A `Go` on a guard loosening or an owner path, or on a head without a ready verdict, is refused
+too: that go needs the confirm session ([owner](owner.md#confirmation-of-go-and-cancel), OA-107). The scheduler binds a go that names a head to that head (`goHead`) instead of the ready
 head, and drops it, starting no merge, when the task's gated head is already another one; the re-gate under the merge
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
 `owner_go` too. `fanin go` names no head and binds to the asked head, else the ready head (MG-12).
@@ -336,6 +337,17 @@ starts instead of a new question (MG-39). Any other head the go was not carried 
 draft drops it and asks. A red that only the owner releases does not carry the draft mark, so for such a draft the
 re-gate under the lock refuses the merge and the next gate turn asks. Both draft cases end the go with a `go_ended`
 event (`the PR is a draft`, MG-43).
+
+A go covers the owner findings of its head (a guard loosening, an owner path, no CI) only when it was given on a verdict
+ready for the go on that same head (MG-51, `early_go.go`). The store records that
+with the `owner_go` as `task_loop.go_covers` (`DecisionFacts.GoCovers`), so a restart changes nothing; a fact that cannot
+be read is an error, and a go from before migration 0128 covers nothing. An earlier go still binds to its head and merges it when the gate has no owner finding and gave no verdict since the go. Its
+re-gate under the lock reads the guards and owner paths (`GuardGo` is off); a finding there takes a normal gate turn, which
+ends the go with a `go_ended` event and asks for the head.
+
+Such an earlier go lasts only until the gate's next verdict (MG-52, `goShort`): when a verdict was recorded after it, a
+green answer that needs a go ends it with a `go_ended` event instead of merging. `settleGo` never carries it to the head
+of a base merge, whether a verdict followed it or not.
 
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the

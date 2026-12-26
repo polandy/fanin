@@ -356,6 +356,16 @@ func (r *mergeRig) owner() *owner.Service {
 	return owner.New(r.st, owner.NoDeliverer{}, slog.New(slog.DiscardHandler))
 }
 
+// sessionGo gives the owner's go for id through a confirmation approved in the confirm session.
+func (r *mergeRig) sessionGo(ctx context.Context, id model.TaskID) error {
+	r.t.Helper()
+	c, err := r.owner().RequestGo(ctx, id, model.ConfirmAsk{Origin: model.ConfirmOriginWeb})
+	if err != nil {
+		return err
+	}
+	return r.owner().Approve(ctx, c.ID, model.ConfirmBySession)
+}
+
 // armGateTimer arms a gate poll timer of id that is due now.
 func (r *mergeRig) armGateTimer(id model.TaskID) {
 	r.t.Helper()
@@ -1338,7 +1348,7 @@ func TestMergeAfterBlockedReport(t *testing.T) {
 		r.start()
 		r.blockedNext(r.readyPR())
 		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
-		if _, err := r.owner().Answer(t.Context(), "a1", "1", owner.Ref{}); err != nil {
+		if err := r.sessionGo(t.Context(), "a1"); err != nil {
 			t.Fatal(err)
 		}
 		r.until(r.taskIn("a1", model.TaskDone))

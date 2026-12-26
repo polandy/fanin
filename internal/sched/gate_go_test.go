@@ -91,6 +91,9 @@ func TestGuardLooseningNeedsGo(t *testing.T) {
 		if !v.Ready || v.State != model.VerdictGreen || !strings.Contains(v.Summary, guardedMakefile) {
 			t.Errorf("verdict = %+v, want ready, green and naming %s", v, guardedMakefile)
 		}
+		if v.Reason != model.ReasonGuardedPath {
+			t.Errorf("verdict reason = %q, want %q: the confirm session is asked for on it (OA-107)", v.Reason, model.ReasonGuardedPath)
+		}
 		if got := r.task("a1").State; got != model.TaskGating {
 			t.Errorf("a1 = %s, want gating: go releases only a gating task", got)
 		}
@@ -99,6 +102,9 @@ func TestGuardLooseningNeedsGo(t *testing.T) {
 		if q.TaskID != "a1" || !strings.Contains(q.Question, prRef) ||
 			!strings.Contains(q.Question, guardedMakefile) {
 			t.Errorf("question = %+v, want one for a1 naming PR %s and %s", q, prRef, guardedMakefile)
+		}
+		if !strings.Contains(q.Options[0].Description, "confirm session") {
+			t.Errorf("Go option = %q, want it to name the confirm session (OA-107)", q.Options[0].Description)
 		}
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
@@ -514,18 +520,11 @@ func TestOwnerGoHead(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MG-34
+// see SCENARIOS MG-34, OA-107
 func TestGatedGoMerges(t *testing.T) {
 	parallel(t)
 	merges := []string{merged42, hooked42}
-	answerGo := func(r *mergeRig) {
-		r.t.Helper()
-		if _, err := r.owner().Answer(r.t.Context(), "a1", "1", owner.Ref{}); err != nil {
-			r.t.Fatal(err)
-		}
-	}
-	readyAsked := func(t *testing.T) *mergeRig {
-		t.Helper()
+	t.Run("OA-107_the_Go_answer_on_an_owner_path_is_refused_and_the_session_go_merges_that_head", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.f.files = []string{guardedMakefile}
@@ -537,11 +536,15 @@ func TestGatedGoMerges(t *testing.T) {
 		if q := r.gatedQuestions()[0]; q.Head != greenPR().HeadSHA {
 			t.Fatalf("question head = %q, want the ready head %s", q.Head, greenPR().HeadSHA)
 		}
-		return r
-	}
-	t.Run("MG-34_the_Go_answer_merges_the_head_it_was_asked_for", func(t *testing.T) {
-		r := readyAsked(t)
-		answerGo(r)
+		if _, err := r.owner().Answer(t.Context(), "a1", "1", owner.Ref{}); !errors.Is(err, owner.ErrConfirmSession) {
+			t.Fatalf("Answer Go = %v, want ErrConfirmSession", err)
+		}
+		if n := len(r.gatedQuestions()); n != 1 || len(r.log.all()) != 0 {
+			t.Fatalf("after the refusal: %d questions, merges %v; want the question open and no merge", n, r.log.all())
+		}
+		if err := r.sessionGo(t.Context(), "a1"); err != nil {
+			t.Fatal(err)
+		}
 		r.until(r.taskIn("a1", model.TaskDone))
 		if diff := cmp.Diff(merges, r.log.all()); diff != "" {
 			t.Errorf("merges (-want +got):\n%s", diff)
@@ -555,7 +558,7 @@ func TestGatedGoMerges(t *testing.T) {
 		r.stop()
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1",
-				Detail: "owner go: merge", Attrs: model.Attrs{model.AttrHead: greenPR().HeadSHA}})
+				Detail: ownerGoDetail, Attrs: model.Attrs{model.AttrHead: greenPR().HeadSHA}})
 			return err
 		})
 		r.restartWith(func(*fakeRuntime) {})

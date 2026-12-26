@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -459,7 +460,10 @@ func TestReaperAndReviewsShareTheWorktreePath(t *testing.T) {
 		r.start()
 		r.await(held.in)
 		r.report(r.startPR("a1", ""), donePR)
-		r.until(func() bool { return len(r.leases()) == 1 })
+		// The gate read holds a lease of its own first, so only the review's lease says the review began to wait.
+		r.until(func() bool {
+			return slices.ContainsFunc(r.leases(), func(l store.Lease) bool { return l.Kind == model.LeaseReview })
+		})
 		r.quiet()
 		if n := len(stuck.in); n != 0 {
 			t.Errorf("reviews during the removal = %d, want none", n)

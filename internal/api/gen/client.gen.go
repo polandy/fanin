@@ -3845,7 +3845,7 @@ type ClientInterface interface {
 
 	// PostConfirmationsIdApprove Approve a pending go or cancel
 	//
-	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
+	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-106); 403 for a go that needs the web UI's confirm session (OA-107). Nothing is applied on a 409 or 403.
 	//
 	// Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
 	PostConfirmationsIdApprove(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4975,7 +4975,7 @@ func (c *Client) PostConfirmationsSession(ctx context.Context, body PostConfirma
 
 // PostConfirmationsIdApprove Approve a pending go or cancel
 //
-// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
+// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-106); 403 for a go that needs the web UI's confirm session (OA-107). Nothing is applied on a 409 or 403.
 //
 // Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
 func (c *Client) PostConfirmationsIdApprove(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12824,7 +12824,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
 	//
-	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
+	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-106); 403 for a go that needs the web UI's confirm session (OA-107). Nothing is applied on a 409 or 403.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -14179,6 +14179,8 @@ type PostConfirmationsIdApproveResponse struct {
 	JSON200 *Ack
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Error401
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error403
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *Error404
 	// JSON409 the response for an HTTP 409 `application/json` response
@@ -14197,6 +14199,11 @@ func (r PostConfirmationsIdApproveResponse) GetJSON200() *Ack {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r PostConfirmationsIdApproveResponse) GetJSON401() *Error401 {
 	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PostConfirmationsIdApproveResponse) GetJSON403() *Error403 {
+	return r.JSON403
 }
 
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
@@ -18806,6 +18813,8 @@ type PostTasksIdAnswerResponse struct {
 	JSON200 *Ack
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error403
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *Error404
 	// JSON409 the response for an HTTP 409 `application/json` response
@@ -18824,6 +18833,11 @@ func (r PostTasksIdAnswerResponse) GetJSON200() *Ack {
 // GetJSON400 returns the response for an HTTP 400 `application/json` response
 func (r PostTasksIdAnswerResponse) GetJSON400() *Error400 {
 	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PostTasksIdAnswerResponse) GetJSON403() *Error403 {
+	return r.JSON403
 }
 
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
@@ -20659,7 +20673,7 @@ func (c *ClientWithResponses) PostConfirmationsSessionWithResponse(ctx context.C
 
 // PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
 //
-// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
+// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-106); 403 for a go that needs the web UI's confirm session (OA-107). Nothing is applied on a 409 or 403.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -22845,6 +22859,13 @@ func ParsePostConfirmationsIdApproveResponse(rsp *http.Response) (*PostConfirmat
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error403
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Error404
@@ -26344,6 +26365,13 @@ func ParsePostTasksIdAnswerResponse(rsp *http.Response) (*PostTasksIdAnswerRespo
 			return nil, err
 		}
 		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error403
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Error404

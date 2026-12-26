@@ -17,7 +17,6 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/owner"
 )
 
 // The heads of the go tests: the go is for goH0, fanind's catch-ups give goM1 and then goM2.
@@ -189,10 +188,10 @@ func (g *goRig) step(done func() bool) {
 	g.t.Fatalf("a1 = %s after %d gate reads; detail %q", g.task("a1").State, reads, g.lastDetail("a1"))
 }
 
-// answerGo answers the open question with Go.
+// answerGo gives the go for the head of the open question.
 func (g *goRig) answerGo() {
 	g.t.Helper()
-	if _, err := g.owner().Answer(g.t.Context(), "a1", "1", owner.Ref{}); err != nil {
+	if err := g.sessionGo(g.t.Context(), "a1"); err != nil {
 		g.t.Fatal(err)
 	}
 }

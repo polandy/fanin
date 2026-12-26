@@ -1,6 +1,7 @@
 package owner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -65,20 +66,28 @@ func goHeadTx(ctx context.Context, tx *store.Tx, id model.TaskID, head string) e
 }
 
 // answerGatedGo records the Go answer to gated question q and gives the go for the PR head q was asked for; a head
-// that moved since is ErrHeadMoved and records nothing, as the gate of the new head decides again (MG-34).
+// that moved since is ErrHeadMoved and records nothing, as the gate of the new head decides again (MG-34). A head that
+// needs the confirm session is ErrConfirmSession and the question stays open (SCENARIOS OA-107).
 func (s *Service) answerGatedGo(ctx context.Context, q model.OwnerQuestion, d Delivery) error {
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		cur, err := tx.CurrentPR(ctx, q.TaskID)
+		if err != nil {
+			return err
+		}
 		if q.Head != "" {
-			gated, verdict, err := tx.PRHeads(ctx, q.TaskID)
-			if err != nil {
-				return err
-			}
-			for _, cur := range []string{gated, verdict} {
-				if cur != "" && cur != q.Head {
+			for _, now := range []string{cur.Gated, cur.Verdict} {
+				if now != "" && now != q.Head {
 					return fmt.Errorf("%w (%w): the question was asked for head %s, the PR is now at %s; fanin gates "+
-						"the new head and asks again when it is green", ErrHeadMoved, ErrNotReady, q.Head, cur)
+						"the new head and asks again when it is green", ErrHeadMoved, ErrNotReady, q.Head, now)
 				}
 			}
+		}
+		if _, err := checkGo(ctx, tx, q.TaskID); err != nil {
+			return err
+		}
+		if why := sessionReason(cur, cmp.Or(q.Head, cur.Verdict)); why != "" {
+			return fmt.Errorf("%w: %s; nothing was recorded and the question stays open, run `fanin go %s` and approve it "+
+				"from the confirm page of the web UI in a signed-in confirm session", ErrConfirmSession, why, q.TaskID)
 		}
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
 			return err

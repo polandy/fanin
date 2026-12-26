@@ -34,6 +34,7 @@ var errDiskGone = errors.New("disk gone")
 // confirmEnv serves the owner channel with a confirm token; task t1 of alpha waits in gating.
 type confirmEnv struct {
 	st      *store.Store
+	own     *owner.Service
 	clk     *clock.Manual
 	url     string
 	failing atomic.Bool
@@ -50,8 +51,9 @@ func newConfirmEnv(t *testing.T, token string) *confirmEnv {
 	})
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
+	e.own = owner.New(e.st, &recordingDeliverer{}, nil)
 	h, err := New(Config{Source: e.st, OwnerToken: ownerToken, ConfirmToken: token, QueueToken: queueToken, Clock: e.clk,
-		Registry: reg, Projects: fixed(configured), Owner: owner.New(e.st, &recordingDeliverer{}, nil)})
+		Registry: reg, Projects: fixed(configured), Owner: e.own})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -65,7 +67,10 @@ func newConfirmEnv(t *testing.T, token string) *confirmEnv {
 		if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
 			return err
 		}
-		return tx.SetTaskState(ctx, "t1", model.TaskGating, "")
+		if err := tx.SetTaskState(ctx, "t1", model.TaskGating, ""); err != nil {
+			return err
+		}
+		return readyVerdict(ctx, tx, headSeen, "")
 	}); err != nil {
 		t.Fatal(err)
 	}

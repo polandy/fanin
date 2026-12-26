@@ -23,6 +23,9 @@ func (e *env) gatedAt(t *testing.T, gated string) {
 		if err := tx.SetTaskState(ctx, taskID, model.TaskGating, "gated"); err != nil {
 			return err
 		}
+		if err := verdictAt(ctx, tx, askedHead, ""); err != nil {
+			return err
+		}
 		return tx.SetLoopState(ctx, store.LoopState{TaskID: taskID, GatedHead: gated})
 	}); err != nil {
 		t.Fatal(err)
@@ -105,6 +108,34 @@ func TestGatedGoHead(t *testing.T) {
 			t.Errorf("owner_go heads = %v, want none", got)
 		}
 	})
+	for name, v := range map[string]model.GateVerdict{
+		"an_owner_path":        {State: model.VerdictGreen, Ready: true, PR: goPR, Head: askedHead, Reason: model.ReasonGuardedPath},
+		"a_green_not_ready":    {State: model.VerdictGreen, PR: goPR, Head: askedHead},
+		"a_red_head":           {State: model.VerdictRed, PR: goPR, Head: askedHead, Reason: model.ReasonCIRed},
+		"a_verdict_of_no_head": {State: model.VerdictGreen, Ready: true, PR: goPR},
+	} {
+		t.Run("OA-107_the_Go_answer_is_refused_for_"+name, func(t *testing.T) {
+			e := newEnv(t)
+			e.gatedAt(t, askedHead)
+			e.verdict(t, v)
+			_, err := e.svc.Answer(context.Background(), taskID, "1", Ref{})
+			if !errors.Is(err, ErrConfirmSession) || !strings.Contains(err.Error(), "fanin go "+string(taskID)) {
+				t.Fatalf("Answer = %v, want ErrConfirmSession naming fanin go", err)
+			}
+			if got := e.goHeads(t); len(got) != 0 {
+				t.Errorf("owner_go heads = %v, want none", got)
+			}
+			if n := len(e.openOf(t, taskID)); n != 1 {
+				t.Errorf("open questions = %d, want the gated question still open", n)
+			}
+			if err := e.svc.Approve(context.Background(), e.goOn(t).ID, model.ConfirmBySession); err != nil {
+				t.Fatalf("Approve by the session: %v", err)
+			}
+			if got := e.goHeads(t); len(got) != 1 || got[0] != askedHead {
+				t.Errorf("owner_go heads = %v, want one for %s", got, askedHead)
+			}
+		})
+	}
 	t.Run("MG-34_leave_it_stays_an_acknowledgement", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatedAt(t, movedHead)

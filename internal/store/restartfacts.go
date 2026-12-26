@@ -67,8 +67,11 @@ func (t *Tx) noteRestartFact(ctx context.Context, ev model.Event, seq int64) err
 		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET arbiter_rulings = arbiter_rulings + 1 WHERE task_id = ?`,
 			ev.TaskID)
 	case model.EventOwnerGo:
-		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET go_seq = ?, owner_go_head = ? WHERE task_id = ?`, seq,
-			ev.Attrs[model.AttrHead], ev.TaskID)
+		head := ev.Attrs[model.AttrHead]
+		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET go_seq = ?, owner_go_head = ?,
+			go_covers = COALESCE(json_extract(NULLIF(verdict_attrs, ''), '$.`+model.AttrReady+`') = ?
+				AND (? = '' OR json_extract(NULLIF(verdict_attrs, ''), '$.`+model.AttrHead+`') = ?), 0) WHERE task_id = ?`,
+			seq, head, model.AttrTrue, head, head, ev.TaskID)
 	case model.EventMerged:
 		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET merged_head = ?, hook_starts = 0, hook_status = '',
 			hook_detail = '' WHERE task_id = ?`, ev.Attrs[model.AttrHead], ev.TaskID)

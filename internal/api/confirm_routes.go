@@ -166,13 +166,23 @@ func decideHandler(detail string, run func(Owner, *http.Request, string) error) 
 	}
 }
 
+// confirmedBy is how the guard let approval r in: a request without a bearer passed on the confirm cookie alone.
+func confirmedBy(r *http.Request) model.ConfirmBy {
+	if _, bearer := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix); bearer {
+		return model.ConfirmByToken
+	}
+	return model.ConfirmBySession
+}
+
 func registerConfirm(r *Registry) {
 	r.Add(Route{Pattern: "POST /api/v1/tasks/{id}/go", StartsWork: true, Handler: requestGoHandler})
 	r.Add(Route{Pattern: "POST /api/v1/tasks/{id}/cancel", Handler: requestCancelHandler})
 	r.Add(Route{Pattern: "GET /api/v1/confirmations", Handler: listConfirmationsHandler})
 	r.Add(Route{Pattern: "POST " + ConfirmSessionPath, Handler: confirmSessionHandler})
 	r.Add(Route{Pattern: "POST /api/v1/confirmations/{id}/approve", Auth: AuthConfirm, StartsWork: true,
-		Handler: decideHandler(detailApproved, func(o Owner, r *http.Request, id string) error { return o.Approve(r.Context(), id) })})
+		Handler: decideHandler(detailApproved, func(o Owner, r *http.Request, id string) error {
+			return o.Approve(r.Context(), id, confirmedBy(r))
+		})})
 	r.Add(Route{Pattern: "POST /api/v1/confirmations/{id}/deny", Auth: AuthConfirm,
 		Handler: decideHandler(detailDenied, func(o Owner, r *http.Request, id string) error { return o.Deny(r.Context(), id) })})
 }

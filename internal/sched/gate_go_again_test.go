@@ -10,7 +10,6 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/owner"
 )
 
 // unknownPR is greenPR whose mergeable state the forge has not computed yet, as right after another merge.
@@ -41,7 +40,7 @@ func goPendingRig(t *testing.T) *mergeRig {
 	r.readyPR()
 	r.until(func() bool { return len(r.gatedQuestions()) == 1 })
 	r.ghostLock()
-	if _, err := r.owner().Answer(t.Context(), "a1", "1", owner.Ref{}); err != nil {
+	if err := r.sessionGo(t.Context(), "a1"); err != nil {
 		t.Fatal(err)
 	}
 	r.await(r.waits)

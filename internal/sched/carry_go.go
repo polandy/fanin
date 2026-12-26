@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,10 +26,12 @@ func (s *MergeQueue) madeMerge(id model.TaskID, commit string) {
 // goEnd is why an owner's go does not cover a new head.
 type goEnd string
 
-// goCover is what the owner was asked about: the owner findings the gate had on head.
+// goCover is what the owner was asked about: the owner findings the gate had on head, and whether its go needs the
+// confirm session.
 type goCover struct {
 	head     string
 	findings []string
+	session  bool
 }
 
 // forgetGo drops the go of task id and what its question asked about.
@@ -75,6 +78,10 @@ func (s *Scheduler) settleGo(ctx context.Context, p config.Project, run model.Ru
 	if from == "" || head == "" || from == head {
 		return next(ctx)
 	}
+	short, err := s.goShort(ctx, id, from, res)
+	if err != nil {
+		return err
+	}
 	made := slices.Clone(s.made[id])
 	return s.aside(ctx, p, run, func(ctx context.Context) asideEnd {
 		why := s.goCrosses(ctx, p, run, from, head, made)
@@ -82,22 +89,29 @@ func (s *Scheduler) settleGo(ctx context.Context, p config.Project, run model.Ru
 			if !live {
 				return nil
 			}
-			if why == "" && !s.goAgain[id] {
-				why = "the merge it was for was given up"
-			}
-			if why == "" {
-				why = s.uncovered(id, from, res)
-			}
-			if why == "" {
-				if err := s.carryGo(ctx, p, run, from, head); err != nil {
-					return err
-				}
-			} else if err := s.endGo(ctx, p, run, head, why); err != nil {
+			why = cmp.Or(why, s.givenUp(id), s.uncovered(id, from, res), short)
+			if err := s.moveGo(ctx, p, run, from, head, why); err != nil {
 				return err
 			}
 			return next(ctx)
 		}
 	})
+}
+
+// givenUp is why the go of task id ends when no merge is to run on it any more, "" while one is.
+func (s *MergeQueue) givenUp(id model.TaskID) goEnd {
+	if s.goAgain[id] {
+		return ""
+	}
+	return "the merge it was for was given up"
+}
+
+// moveGo carries the go of run's task from from to head, or ends it when why says it does not cover head.
+func (s *Scheduler) moveGo(ctx context.Context, p config.Project, run model.Run, from, head string, why goEnd) error {
+	if why != "" {
+		return s.endGo(ctx, p, run, head, why)
+	}
+	return s.carryGo(ctx, p, run, from, head)
 }
 
 // goCrosses walks from head to back to from and returns "" when every commit between is a pure base merge fanind

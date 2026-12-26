@@ -17,7 +17,7 @@ var ErrNotPending = errors.New("store: confirmation is not pending")
 
 // confirmationCols is the column list confirmations are read with; scanConfirmation reads it.
 const confirmationCols = `id, action, task_id, requested_at, expires_at, status, reason, replacement, cascade, closed_reason,
-	requested_by, approves_now, reminded_at, dismissed_at`
+	requested_by, approves_now, reminded_at, dismissed_at, pr, head`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -29,7 +29,7 @@ func scanConfirmation(r rowScanner) (model.Confirmation, error) {
 		reminded, dismissed sql.NullInt64
 	)
 	if err := r.Scan(&id, &action, &task, &req, &exp, &state, &c.Reason, &c.Replacement, &casc, &c.ClosedReason,
-		&c.RequestedBy, &c.ApprovesNow, &reminded, &dismissed); err != nil {
+		&c.RequestedBy, &c.ApprovesNow, &reminded, &dismissed, &c.PR, &c.Head); err != nil {
 		return model.Confirmation{}, err
 	}
 	c.ID = model.ConfirmationPrefix + strconv.FormatInt(id, 10)
@@ -50,14 +50,16 @@ func confirmationRow(id string) (int64, error) {
 
 // AddConfirmation stores c as pending until its expiry, now plus ConfirmationTTL, and appends
 // confirmation_requested on its task. The same request while one is pending returns that one unchanged, with
-// Created false (SCENARIOS OA-68, UT-1). An empty origin is stored as api.
+// Created false (SCENARIOS OA-68, UT-1); a go for another PR head is another request (OA-106). An empty origin is
+// stored as api.
 func (t *Tx) AddConfirmation(ctx context.Context, c model.Confirmation) (model.Confirmation, error) {
 	if c.Action != model.ConfirmGo && c.Action != model.ConfirmCancel {
 		return model.Confirmation{}, fmt.Errorf("%w: confirmation action %q; use go or cancel", ErrInvalid, c.Action)
 	}
 	row := t.tx.QueryRowContext(ctx, `SELECT `+confirmationCols+` FROM confirmations WHERE status = 'pending'
-		AND expires_at > ? AND action = ? AND task_id = ? AND reason = ? AND replacement = ? AND cascade = ?`,
-		toDB(t.now), string(c.Action), string(c.Task), c.Reason, string(c.Replacement), c.Cascade)
+		AND expires_at > ? AND action = ? AND task_id = ? AND reason = ? AND replacement = ? AND cascade = ?
+		AND pr = ? AND head = ?`,
+		toDB(t.now), string(c.Action), string(c.Task), c.Reason, string(c.Replacement), c.Cascade, c.PR, c.Head)
 	switch same, err := scanConfirmation(row); {
 	case err == nil:
 		return same, nil
@@ -73,8 +75,9 @@ func (t *Tx) AddConfirmation(ctx context.Context, c model.Confirmation) (model.C
 	}
 	expires := t.now.Add(model.ConfirmationTTL)
 	res, err := t.tx.ExecContext(ctx, `INSERT INTO confirmations (action, task_id, requested_at, expires_at, status, reason,
-		replacement, cascade, requested_by, approves_now) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`, string(c.Action), string(c.Task), toDB(t.now),
-		toDB(expires), c.Reason, string(c.Replacement), c.Cascade, string(c.RequestedBy), c.ApprovesNow)
+		replacement, cascade, requested_by, approves_now, pr, head) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`,
+		string(c.Action), string(c.Task), toDB(t.now), toDB(expires), c.Reason, string(c.Replacement), c.Cascade,
+		string(c.RequestedBy), c.ApprovesNow, c.PR, c.Head)
 	if err != nil {
 		return model.Confirmation{}, fmt.Errorf("store: add a confirmation for %s: %w", c.Task, err)
 	}

@@ -99,9 +99,9 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 
 | Call | Effect |
 |---|---|
-| `Go(task)` | the task must be in `gating`, else `ErrNotReady`; logs `owner_go` (SCENARIOS OA-6). The `Go` answer to a `gated` question does the same bound to the question's head, refused with `ErrHeadMoved` once that head moved (MG-34). The API no longer calls it on the owner token: it runs when an `Approve` applies a go ([Confirmation](#confirmation-of-go-and-cancel)) |
+| `Go(task)` | the task must be in `gating`, else `ErrNotReady`; logs `owner_go` (SCENARIOS OA-6). The `Go` answer to a `gated` question does the same bound to the question's head, refused with `ErrHeadMoved` once that head moved (MG-34) and with `ErrConfirmSession` for a head that needs the confirm session (OA-107). The API no longer calls it on the owner token: it runs when an `Approve` applies a go ([Confirmation](#confirmation-of-go-and-cancel)) |
 | `RequestGo(task, ask)`, `RequestCancel(task, replacement, reason, cascade, ask)` | check the go or cancel as `Go` or `CancelWith` would (the same `ErrNotReady`, `ErrNotCancellable`, `ErrBadReplacement`, `store.ErrNotFound`) and store a pending confirmation; the task does not change (OA-68) |
-| `Approve(id)`, `Deny(id)`, `Confirmations(status)` | see [Confirmation](#confirmation-of-go-and-cancel) |
+| `Approve(id, by)`, `Deny(id)`, `Confirmations(status)` | see [Confirmation](#confirmation-of-go-and-cancel) |
 | `Cancel(task, reason)` | ends an open task `canceled`: its open run is `canceled`, its open questions are answered with the cancel, and `task_cancelled` with the reason (default `DefaultCancelReason`) is logged last. A `done`, `post_merge` or `canceled` task is `ErrNotCancellable`. The scheduler then closes the worker's pane, frees a merge lock the task left and drops a go still waiting for the lock (SCENARIOS OA-8). A replacement also becomes the task's `superseded_by` through `SupersedeTx`; a title never names one, so without it each dependent drops its wait on the canceled task, with a decision record and `task_released` (actor `fanind`: `fanin dropped the wait for <id>: it was cancelled without a replacement`), and is asked nothing (OA-22, OA-47, OA-49). The dependents are the queued tasks of any project whose wait ends in the task (`Tx.OpenWaits`, XP-40 to XP-43); one that cannot be read fails the cancel (XP-48). A replacement is of the task's own project and closes no circle over all projects; a moved wait keeps its level (XP-42, XP-45, XP-46). `CancelCascade` / `CancelWith(..., cascade)` also cancels the queued dependents recursively with the same reason; a cascade with a replacement is `ErrBadReplacement`. `CancelEffects(task, replacement, cascade)` gives the effect line for the owner's approval and changes nothing: `3 tasks no longer wait for it and can start: quill-4 (quill), harbor-7 (harbor), fanin-13`, `Cancelled together with the 3 tasks that wait for it: ...` (the whole cascade) or `3 tasks wait for <replacement> instead: ...`; a task of another project carries its project, and no waiter gives no line. No confirmation carries the line yet (UT-16) |
 | `Supersede(old, by, reason)` | sets `old.superseded_by` to `by` and logs `task_superseded` (`<old> superseded by <by>[: <reason>]`, with the actor), then logs `task_edited` on each queued task of any project whose wait moved (actor `fanind`: `fanin moved the wait from <old> to <by>: <old> was replaced`; a cancel with a replacement logs it too) and closes the open stuck questions of the queued tasks that are no longer stranded, in `old`'s project and in every project of such a waiter (XP-44, XP-47). `old` must be failed or canceled, `by` another, not canceled task of its project, and neither the chain nor the waits of all projects, backlog included, may cycle (XP-46, XP-46a; a circle that only lies behind `by` was there before and refuses nothing, XP-46c); else `ErrBadReplacement` naming the rule, and nothing changes. `SupersedeTx` is the same inside a transaction, shared by cancel and intake (`--replaces`). While `by` is open it also inherits through `Tx.InheritFix` what made `old` a fix: the fix lane at `old`'s place (the earlier `fix_lane_seq`) with its fix cause, the `fix_task` of the suspect tests and active ci holds, the lane duplicates, and `old`'s priority when it ranks higher (OA-63). When `old` has a `task_expedited` event and `by` got the fix lane, `by` gets one too (`<original detail> from <old>`, attr `inherited_from`; `start_now` and its suffix are not carried, and an inherited detail names only the direct predecessor; no owner touch or steering), and the `task_superseded` detail gains `; <by> inherited the expedite of <old>` before the rank note (OA-103). A queued or paused `by` also takes `old`'s rank (`Tx.SetTaskRank`), so tasks ranked behind `old` stay behind `by`; the `task_superseded` detail ends with `; inherited rank <n>`, or with a note that `old` has no rank (rank 0) and `by` keeps its append place (OA-67). Stuck checks and release resolve each wait through the chain (OA-48, CH-17) |
 | `ResumeTask(task, reason)` | queues a `paused`, `needs_owner` or `failed` task again: its open run ends `canceled` and its open questions are answered with the resume, and `task_resumed` with `resumed by the owner: <reason>` (`RunID`: the run it ended, if any) is logged last. Any other state is `ErrNotResumable` (SCENARIOS OA-11) |
@@ -170,13 +170,38 @@ other commands stay immediate.
   `pending` with `expires_at = now + model.ConfirmationTTL` (15 minutes, on the store's injected clock) and append
   `confirmation_requested` on the task. The same request while one is pending returns that row. A request the command
   would refuse is refused the same way (409/404) and stores nothing.
+- **Head of a go** (OA-106): `RequestGo` also stores the PR and the full head commit fanind knows now
+  (`Tx.CurrentPR`: the head the scheduler last gated, else the latest verdict's head, and that verdict's PR). A task
+  without a known PR and head is `ErrHeadUnknown` (409) and stores nothing, and so is one whose gated head and latest
+  verdict head differ: the gate still reads the new head, and the go is asked for after its verdict. A go for another head is another request,
+  a new row. Approve reads `Tx.CurrentPR` again inside its transaction, the store's facts and no forge call: a gated or
+  verdict head that differs from the stored one, or another PR, closes the row `denied` and is `ErrHeadMoved`, naming
+  both short heads; neither head known is `ErrHeadUnknown`, also closing the row. Both wrap `ErrNotReady` (409). The
+  applied `owner_go` carries the stored head, so the scheduler merges no other head on it (MG-34).
+- **Owner-path go** (OA-107): when the latest verdict of the task, read on the server in the approve transaction, has
+  the reason `guarded_path` (gate cause `owner`: an owner path of QL-16 or a loosened guard of QL-6; `needsGo` records
+  it on the ready-for-go verdict), the go needs the web UI's signed-in confirm session (`model.ConfirmBySession`, the
+  confirm cookie without a bearer). The bare confirm token (`model.ConfirmByToken`) is `ErrConfirmSession` (403,
+  naming the session); the row stays `pending`, so the owner approves the same head from the confirm page. The gate
+  reads the owner paths only of a head that is otherwise green, so before the ready verdict nobody knows whether the go
+  needs the session, and the token also needs the latest verdict to be ready for the go on the stored head: before that it is the same
+  `ErrConfirmSession`, the row stays `pending`, and the token works once the ready verdict is there. A moved or unknown
+  head and a task out of `gating` are checked first and close the row whoever approves. Cancels and every other go stay
+  confirmable by the token. `Approve(id, by)` takes `by` from the route's authentication, never from
+  the request body. A go the session approves before the ready verdict binds the head but covers no owner finding: the
+  owner is asked again when the head turns out to have one (MG-51), and it ends when the gate gives a verdict after it
+  or the head changes (MG-52, [sched-merge](sched-merge.md)).
+- **The `Go` answer of a gated question** (OA-107) carries only the owner token, so it is refused with the same
+  `ErrConfirmSession` (403) when the latest verdict is `guarded_path` or is not ready for the go on the question's head
+  (`sessionReason`, shared with Approve, read in the answer's transaction). Nothing is recorded and the question stays
+  open; the error names `fanin go <task>` and the confirm session. The `Go` option of such a question says so too.
 - **Approve** (OA-68, OA-70, OA-71, OA-72): one store transaction reads the row and applies it. A row that is not
   `pending` is `ErrConfirmClosed`; a row at or past `expires_at` is closed `expired` and is `ErrConfirmExpired`; a task
   that no longer passes the command's check closes the row `denied` (`closed_reason` names the check) and returns the
   command's own error (`ErrNotReady`, `ErrNotCancellable`, `ErrBadReplacement`). Otherwise the row closes `approved` and
   the go (`owner_go`) or cancel (`task_cancelled`, with the stored reason, replacement and cascade) runs in the same
   transaction, so a crash leaves either both or neither. Every close appends `confirmation_closed` (`<id> <status>: <why>`).
-  Approving twice therefore applies once.
+  Approving twice therefore applies once; a failed write of the approve leaves the row pending and no effect (OA-108).
 - **Deny** closes a pending row `denied`, applying nothing.
 - Pending rows are store rows: they survive a restart (OA-74). A pending row past its expiry reads as `expired`.
 - **Callers** (OA-76..OA-79): `fanin go` and `fanin task cancel` print the pending id; `fanin confirm <id>` and

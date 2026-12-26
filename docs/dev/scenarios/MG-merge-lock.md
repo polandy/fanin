@@ -421,6 +421,7 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: its `Go` answer gives the owner's go for that head (`owner_go` with attr `head`); the merge merges only that
   head. A `Go` while the task's gated head or newest verdict head is another one is refused (`ErrHeadMoved`), records
   nothing and leaves the question open; a stored go whose head the scheduler already moved past starts no merge.
+  A head that needs the confirm session refuses the `Go` answer (OA-107).
   `Leave it` stays an acknowledgement. A go answered while fanind is down keeps its head after the start.
   A re-read of the gate that is pending keeps the go (MG-39).
 - Source: fanin-905. Test: `internal/sched/merge_queue_test.go`, `internal/owner/gated_go_test.go`, `internal/sched/gate_go_test.go`. Mark: NEW.
@@ -636,3 +637,23 @@ These scenarios cover how merges are serialised and what happens after one.
   merges straight away, an analysis PR on its go too.
 - Source: guard checks of PR #968. Test: `internal/sched/merge_decided_test.go`, `internal/sched/go_review_test.go`, `internal/sched/merge_queue_test.go`,
   `internal/store/merge_turn_test.go`. Mark: NEW.
+
+**MG-51**
+- Given: an owner's go for head H given before H has a verdict that is ready for the go (a red verdict, or a gate read
+  still pending), and a PR that loosens a guard, changes an owner path or has no CI.
+- Then: the go stays bound to H but covers no owner finding: once H is green nothing merges, the go ends (`go_ended`
+  `go for <H> ended: it was given before the head was ready for the go, so it covers no owner finding`) and the owner is
+  asked once for H (a head without CI waits ready for the go as in GT-8); a go on that ready verdict merges H. The same holds after a restart and when the re-gate of the early
+  go itself finds H green. A PR without an owner finding merges on the early go without a question.
+- Source: guard check of PR #1020. Test: `internal/sched/early_go_test.go`,
+  `internal/store/confirmation_head_test.go`. Mark: NEW.
+
+**MG-52**
+- Given: an owner's go for head H given before H has a verdict that is ready for the go, and a verdict of the gate after
+  that go, for example a red review of H.
+- Then: the go ends with the next green verdict that needs a go, also for a PR without an owner finding: nothing merges,
+  `go_ended` says `go for <H> ended: it was given before the head was ready for the go, and the gate gave a verdict since`,
+  and the PR waits for a new go. A go given on the ready verdict of H stays valid as in MG-39 and MG-43.
+- Such a go is never carried over a base merge fanind made, also when the gate gave no verdict since the go: `go_ended`
+  then ends with `so it is not carried to another head`, and the new head waits for a new go.
+- Source: owner round on PR #1020. Test: `internal/sched/early_go_test.go`. Mark: NEW.

@@ -67,6 +67,15 @@ const (
 	AttrApprovesNow = "approves_now"
 )
 
+// ConfirmBy is how an approval proved the confirm token: the bearer itself or the web UI's confirm session.
+type ConfirmBy string
+
+// The ways an approval comes in (SCENARIOS OA-107).
+const (
+	ConfirmByToken   ConfirmBy = "token"
+	ConfirmBySession ConfirmBy = "session"
+)
+
 // ConfirmationPrefix starts the id of every confirmation.
 const ConfirmationPrefix = "cf-"
 
@@ -91,6 +100,9 @@ type Confirmation struct {
 	// RemindedAt and DismissedAt are zero until the reminder went out or the owner dismissed the expired row.
 	RemindedAt  time.Time
 	DismissedAt time.Time
+	// PR and Head are the PR and its full head commit a go was asked for; zero for a cancel (SCENARIOS OA-106).
+	PR   int
+	Head string
 	// Created says the request stored this row; only AddConfirmation sets it, it is never stored.
 	Created bool
 }

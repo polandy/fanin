@@ -362,6 +362,15 @@ and answer 410.
   agent's or worker's environment. Unset, they print the fix (`export FANIN_CONFIRM_TOKEN=…`), exit 2 and send nothing.
   `--confirm` on `go` and `task cancel` asks and approves in one command; when the approval fails the confirmation
   stays pending and the command names its id.
+- A go is bound to the PR head fanind knew when you asked: a push before you confirm refuses the go (both short heads
+  are named) and ends that confirmation; ask again for the new head. A go cannot be asked before the gate read the PR.
+  A PR that changes owner paths or loosens a guard (cause `owner`) is released only from the web UI's confirm page in
+  a signed-in confirm session: `fanin confirm` with the confirm token is refused with a message naming the session,
+  and the confirmation stays pending for the web UI. The answer `Go` to the PR's question is refused too. `fanin confirm` is refused the same way while the PR is not ready
+  for the go yet (checks still running or red): confirm again once it is ready, or approve it in the confirm session.
+  A go approved that early merges the PR only when it changes no owner path, loosens no guard and has CI, and when the
+  gate gives no other verdict (such as a red review) after it and the head stays the same, also when fanind
+  merged the base in; otherwise it ends, and the PR waits for a new go once it is green.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
@@ -802,7 +811,9 @@ the hold. If it reports `nothing` instead, the next PR that is green on every ga
 lifts when main reads green. If main stays red after that merge, the hold stays and holds the next merge.
 
 A green PR that needs your go (a guard loosening, a release, `merge.policy: go`) waits in `gating` as ready for go and
-raises one question naming the PR and the finding; `fanin go <task>`, or the answer `Go`, merges it. The question is
+raises one question naming the PR and the finding; `fanin go <task>` and its confirmation merge it. The answer `Go` does
+the same only when the PR loosens no guard, changes no owner path and is ready for the go; otherwise it is refused, the
+question stays open, and you approve the go in the web UI's signed-in confirm session. The question is
 for the PR head it was asked about: a `Go` after the head moved is refused, and fanind gates the new head and asks
 again once it is green.
 

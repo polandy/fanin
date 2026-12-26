@@ -349,7 +349,7 @@ func TestConfirmationOriginMigration(t *testing.T) {
 			t.Fatalf("open before the migration: %v", err)
 		}
 		if _, err := old.db.ExecContext(ctx, `INSERT INTO confirmations (action, task_id, requested_at, expires_at, status)
-			VALUES ('go', 't1', ?, ?, 'pending')`, toDB(t0), toDB(t0.Add(model.ConfirmationTTL))); err != nil {
+			VALUES ('cancel', 't1', ?, ?, 'pending')`, toDB(t0), toDB(t0.Add(model.ConfirmationTTL))); err != nil {
 			t.Fatal(err)
 		}
 		if err := old.Close(); err != nil {
@@ -360,7 +360,7 @@ func TestConfirmationOriginMigration(t *testing.T) {
 			t.Fatalf("open with the migration: %v", err)
 		}
 		closeOnCleanup(t, s)
-		want := model.Confirmation{ID: "cf-1", Action: model.ConfirmGo, Task: "t1", RequestedAt: t0,
+		want := model.Confirmation{ID: "cf-1", Action: model.ConfirmCancel, Task: "t1", RequestedAt: t0,
 			ExpiresAt: t0.Add(model.ConfirmationTTL), Status: model.ConfirmPending, RequestedBy: model.ConfirmOriginAPI}
 		if diff := cmp.Diff(want, readConfirmation(t, s, "cf-1")); diff != "" {
 			t.Errorf("migrated row (-want +got):\n%s", diff)

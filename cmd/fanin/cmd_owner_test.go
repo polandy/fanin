@@ -219,7 +219,10 @@ func TestGoHoldPauseCommands(t *testing.T) {
 			t.Fatalf("answer: exit %d %s", code, errOut)
 		}
 		err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetTaskState(ctx, "a1", model.TaskGating, "")
+			if err := tx.SetTaskState(ctx, "a1", model.TaskGating, ""); err != nil {
+				return err
+			}
+			return readyAt(ctx, tx, "a1")
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -734,4 +737,16 @@ func TestTaskExpediteCommand(t *testing.T) {
 			}
 		}
 	})
+}
+
+// readyAt records a green ready verdict of PR 7 at a fixed head on task id, so a go can be asked for it.
+func readyAt(ctx context.Context, tx *store.Tx, id model.TaskID) error {
+	v := model.GateVerdict{State: model.VerdictGreen, Ready: true, PR: 7, Head: "aaaaaaa1111111111111111111111111111111111",
+		Summary: "waits for your go"}
+	detail, attrs, err := v.Record()
+	if err != nil {
+		return err
+	}
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: id, Detail: detail, Attrs: attrs})
+	return err
 }
