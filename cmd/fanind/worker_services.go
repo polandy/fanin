@@ -31,7 +31,7 @@ func workerServices(live config.Source, reports *report.Service, svc *owner.Serv
 		w   workerSvcs
 		err error
 	)
-	if w.ask, err = ask.New(ask.Deps{Runs: reports, Questions: svc, Log: log}); err != nil {
+	if w.ask, err = ask.New(ask.Deps{Runs: reports, Questions: svc, Config: live, Log: log}); err != nil {
 		return workerSvcs{}, err
 	}
 	if w.decide, err = decide.New(decide.Deps{Runs: reports, Store: st, Log: log}); err != nil {

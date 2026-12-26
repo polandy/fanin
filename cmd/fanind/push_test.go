@@ -100,7 +100,7 @@ func (f *fakePushVerify) Run(context.Context, model.RunID, string) (faninmcp.Ver
 
 // see SCENARIOS RH-22
 func TestRH22PushGuard(t *testing.T) {
-	const tree = "/srv/worktrees/alpha-t1"
+	const tree, hintNote = "/srv/worktrees/alpha-t1", "outside allowed_paths: README.md"
 	pass := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	notGreen := func(o faninmcp.Outcome, step string) faninmcp.VerifyResult {
 		return faninmcp.VerifyResult{Outcome: o, Step: step, Detail: "why " + string(o)}
@@ -112,9 +112,14 @@ func TestRH22PushGuard(t *testing.T) {
 		verify   fakePushVerify
 		refused  bool
 		mention  string
+		note     string
 		verified int
 	}{
 		{name: "pass", verify: fakePushVerify{res: pass}, verified: 1},
+		{name: "SC-57_files_outside_a_hint", verify: fakePushVerify{res: faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass,
+			Note: hintNote}}, note: hintNote, verified: 1},
+		{name: "SC-57_files_outside_a_hint_without_steps", verify: fakePushVerify{res: faninmcp.VerifyResult{Note: hintNote},
+			err: verify.ErrNotConfigured}, note: hintNote, verified: 1},
 		{name: "fail", verify: fakePushVerify{res: notGreen(faninmcp.OutcomeFail, "test")}, refused: true,
 			mention: "verify fail at step test", verified: 1},
 		{name: "timeout", verify: fakePushVerify{res: notGreen(faninmcp.OutcomeTimeout, "test")}, refused: true,
@@ -141,7 +146,7 @@ func TestRH22PushGuard(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
 			r.Expect(mergecheck.Argv(tree, mergecheck.All, "HEAD"), testutil.Reply{Err: tc.merge})
 			v := tc.verify
-			err := pushGuard{runner: r, verify: &v}.Check(t.Context(), config.Project{Name: project, Host: tc.host}, "r1",
+			note, err := pushGuard{runner: r, verify: &v}.Check(t.Context(), config.Project{Name: project, Host: tc.host}, "r1",
 				"run-secret", tree)
 			r.Done()
 			if tc.refused != errors.Is(err, faninmcp.ErrPushRefused) || (!tc.refused && err != nil) {
@@ -150,6 +155,9 @@ func TestRH22PushGuard(t *testing.T) {
 			if tc.refused && (!strings.Contains(err.Error(), tc.mention) ||
 				!strings.HasSuffix(err.Error(), "fix it and call fanin_push again")) {
 				t.Errorf("RH-22: message %q, want it to name %q and end with the way on", err, tc.mention)
+			}
+			if note != tc.note {
+				t.Errorf("SC-57: note = %q, want %q", note, tc.note)
 			}
 			if v.calls != tc.verified {
 				t.Errorf("RH-22: verify ran %d times, want %d", v.calls, tc.verified)

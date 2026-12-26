@@ -525,7 +525,7 @@ func TestVerifyScopeGD10(t *testing.T) {
 	})
 	t.Run("SC-18_unreadable_patch_diff_is_an_error_not_a_verdict", func(t *testing.T) {
 		for name, reply := range map[string]testutil.Reply{
-			"git fails":      {Stderr: "fatal: bad revision", ExitCode: 128},
+			"git fails":      {Stderr: badRevision, ExitCode: 128},
 			"no diff header": {Stdout: "garbage\n"},
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -541,9 +541,9 @@ func TestVerifyScopeGD10(t *testing.T) {
 	})
 	t.Run("GD-10_widened_scope_lets_the_same_diff_through", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
-		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00"})
+		r.Expect(scopeDiff, testutil.Reply{Stdout: hintDiff})
 		r.Expect(scopePatch("docs/y.md"), testutil.Reply{})
-		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00"})
+		r.Expect(scopeDiff, testutil.Reply{Stdout: hintDiff})
 		r.Expect(sh("make lint"), testutil.Reply{})
 		runs := scopedRuns("internal/a/")
 		s := scopedService(t, r, runs, lint)
@@ -577,7 +577,7 @@ func TestVerifyScopeGD10(t *testing.T) {
 	})
 	t.Run("GD-10_unreadable_diff_is_an_error_not_a_verdict", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
-		r.Expect(scopeDiff, testutil.Reply{Stderr: "fatal: bad revision", ExitCode: 128})
+		r.Expect(scopeDiff, testutil.Reply{Stderr: badRevision, ExitCode: 128})
 		_, err := scopedService(t, r, scopedRuns("cmd/"), lint).Run(ctx, "r1", testToken)
 		if err == nil {
 			t.Fatal("Run succeeded on an unreadable diff, want an error")

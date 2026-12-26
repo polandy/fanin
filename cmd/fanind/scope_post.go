@@ -11,8 +11,10 @@ import (
 	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // gitCatFile checks that the judged head is in the origin dir before its tree is read.
@@ -100,8 +102,9 @@ func (f *forges) scopeFacts(ctx context.Context, p config.Project, task model.Ta
 	}
 	home := f.home(p)
 	facts := scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt, Guard: guard, Shared: p.ScopeSharedPaths,
-		Read: func(path string) ([]byte, error) { return os.ReadFile(filepath.Join(home.Path, path)) },
-		List: func(dir string) ([]string, error) { return scope.ListDir(filepath.Join(home.Path, dir)) }}
+		Advisory: p.ScopeAdvises(task),
+		Read:     func(path string) ([]byte, error) { return os.ReadFile(filepath.Join(home.Path, path)) },
+		List:     func(dir string) ([]string, error) { return scope.ListDir(filepath.Join(home.Path, dir)) }}
 	if isRemote(home) {
 		dir, err := f.originDir(p)
 		if err != nil {
@@ -112,4 +115,37 @@ func (f *forges) scopeFacts(ctx context.Context, p config.Project, task model.Ta
 		facts.List = func(dir string) ([]string, error) { return base.List(ctx, dir) }
 	}
 	return facts, nil
+}
+
+// outsideScope is what the review of head of PR pr of task id gets on files outside a scope that is only a hint, read from the
+// forge; a task with a fence gets nothing and an unreadable file list is an error (SCENARIOS SC-62).
+func (f *forges) outsideScope(ctx context.Context, st *store.Store, p config.Project, id model.TaskID, files scope.Files,
+	repo string, pr int, head string) (review.OutsideScope, error) {
+	if p.ScopeMode != config.ScopeAdvise {
+		return review.OutsideScope{}, nil
+	}
+	if st == nil {
+		return review.OutsideScope{}, fmt.Errorf("fanind: no store to read task %s for the review of PR #%d; pass the "+
+			"daemon's store to the reviewer", id, pr)
+	}
+	task, err := st.Task(ctx, id)
+	if err != nil {
+		return review.OutsideScope{}, fmt.Errorf("fanind: task %s for the review of PR #%d: %w", id, pr, err)
+	}
+	if !p.ScopeAdvises(task) {
+		return review.OutsideScope{}, nil
+	}
+	facts, err := f.scopeFacts(ctx, p, task)
+	if err != nil {
+		return review.OutsideScope{}, fmt.Errorf("fanind: scope of %s for the review of PR #%d: %w", id, pr, err)
+	}
+	if facts, err = f.renumberFacts(ctx, p, pr, head, task, facts); err != nil {
+		return review.OutsideScope{}, fmt.Errorf("fanind: scope of %s for the review of PR #%d: %w", id, pr, err)
+	}
+	area, err := scope.AreaOf(ctx, files, repo, pr, facts)
+	if err != nil {
+		return review.OutsideScope{}, fmt.Errorf("fanind: files outside the scope of %s for the review of PR #%d: %w",
+			id, pr, err)
+	}
+	return review.OutsideScope{Files: area.Outside, Task: task.Prompt}, nil
 }
