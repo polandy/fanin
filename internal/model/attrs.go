@@ -140,33 +140,6 @@ const ReviewFailed ReviewVerdict = "failed"
 // AllReviewResults lists every verdict of a review_result.
 var AllReviewResults = []ReviewVerdict{ReviewReady, ReviewNotReady, ReviewFailed}
 
-// NudgeKind is the kind of a worker_nudged event.
-type NudgeKind string
-
-// The nudge kinds.
-const (
-	NudgeKindFix       NudgeKind = "fix"
-	NudgeKindReview    NudgeKind = "review"
-	NudgeKindStall     NudgeKind = "stall"
-	NudgeKindContinue  NudgeKind = "continue"
-	NudgeKindVerifyRed NudgeKind = "verify_red"
-	NudgeKindConflict  NudgeKind = "conflict"
-	NudgeKindSecure    NudgeKind = "secure"
-	NudgeKindRegate    NudgeKind = "regate"
-	NudgeKindCIFixed   NudgeKind = "ci_fixed"
-	NudgeKindPushed    NudgeKind = "pushed"
-	NudgeKindLate      NudgeKind = "late"
-	NudgeKindCompact   NudgeKind = "compact"
-	NudgeKindDiagnosis NudgeKind = "diagnosis"
-	NudgeKindClash     NudgeKind = "clash"
-	NudgeKindScope     NudgeKind = "scope"
-	NudgeKindVerify    NudgeKind = "verify"
-	NudgeKindEffort    NudgeKind = "effort"
-	// NudgeKindQuota resumes a run the model's usage limit held (SCENARIOS GH-67).
-	NudgeKindQuota     NudgeKind = "quota"
-	NudgeKindHeadMoved NudgeKind = "head_moved"
-)
-
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue, NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
 	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort, NudgeKindHeadMoved, NudgeKindNoPush}
@@ -213,25 +186,6 @@ const (
 var AllRolloverReasons = []RolloverReason{RolloverTokenBudget, RolloverContextFull, RolloverFixBudget,
 	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost, RolloverClash,
 	RolloverCacheCold}
-
-// QuestionClass says whether a question needed the owner's decision.
-type QuestionClass string
-
-// The question classes.
-const (
-	// QuestionReal is a question whose answer decides something.
-	QuestionReal QuestionClass = "real"
-	// QuestionArtefact is a question that only reports a state and takes an acknowledgement.
-	QuestionArtefact QuestionClass = "artefact"
-)
-
-// Class is the class of a question of kind k: the stalled and parked kinds only ask for an acknowledgement.
-func (k QuestionKind) Class() QuestionClass {
-	if k == QuestionStalled || k == QuestionParked || k == QuestionLearn || k == QuestionBudget {
-		return QuestionArtefact
-	}
-	return QuestionReal
-}
 
 // Answerer is who answered a question, in the attrs vocabulary.
 type Answerer string
