@@ -1,0 +1,112 @@
+package sched
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+)
+
+const (
+	ownerFinding = "the rate limit guard got looser; add the failure test"
+	backHead     = "head2"
+)
+
+// gatedBackRig is a guard-loosening PR task a1 whose green PR waits for the go with its gated question open.
+func gatedBackRig(t *testing.T, cfg config.Config) (*mergeRig, model.Run, *owner.Service) {
+	t.Helper()
+	r := prRig(t, cfg)
+	svc := r.withOwner()
+	r.f.files = []string{guardedMakefile}
+	r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
+	r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
+	r.start()
+	run := r.startPR("a1", "")
+	r.withContext(run.ID, bigContext)
+	r.report(run, donePR)
+	r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+	return r, run, svc
+}
+
+// sendBack answers the open gated question of a1 with Send it back and ownerFinding.
+func (r *mergeRig) sendBack(svc *owner.Service) {
+	r.t.Helper()
+	if _, err := svc.AnswerText(r.ctx(), "a1", "3", ownerFinding, owner.Ref{}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// see SCENARIOS MG-51
+func TestGatedSendBackResumesWorker(t *testing.T) {
+	parallel(t)
+	t.Run("MG-51_the_gated_question_offers_send_it_back_as_a_free_text_option", func(t *testing.T) {
+		r, _, _ := gatedBackRig(t, mergeConfig())
+		q := r.gatedQuestions()[0]
+		if len(q.Options) != 3 || q.Options[2].Label != model.GatedSendBack || !q.Options[2].FreeText ||
+			q.Options[0].Label != model.GatedGo || q.Recommended != 0 {
+			t.Errorf("options = %+v, want Go (recommended), Leave it and a free-text %q", q.Options, model.GatedSendBack)
+		}
+	})
+	t.Run("MG-51_send_it_back_resumes_the_worker_with_the_owner_finding_and_merges_nothing", func(t *testing.T) {
+		r, run, svc := gatedBackRig(t, mergeConfig())
+		r.sendBack(svc)
+		text := r.backAtWork(run, 1)
+		if !strings.Contains(text, ownerFinding) || !strings.Contains(text, OwnerFindingLead) {
+			t.Errorf("nudge = %q, want the owner's finding %q", text, ownerFinding)
+		}
+		r.noMerge()
+		if n := len(r.gatedQuestions()); n != 0 {
+			t.Errorf("open gated questions = %d, want none", n)
+		}
+		if n := len(r.events("a1", model.EventOwnerGo)); n != 0 {
+			t.Errorf("owner_go events = %d, want none: sending back is no go", n)
+		}
+	})
+	t.Run("MG-51_the_new_head_is_gated_in_the_normal_way_and_asks_again", func(t *testing.T) {
+		r, run, svc := gatedBackRig(t, mergeConfig())
+		r.sendBack(svc)
+		r.backAtWork(run, 1)
+		r.f.answer(headed(greenPR(), backHead))
+		r.report(run, donePR)
+		r.until(func() bool { qs := r.gatedQuestions(); return len(qs) == 1 && qs[0].Head == backHead })
+		r.noMerge()
+	})
+	t.Run("MG-51_a_cold_worker_is_handed_over_to_a_fresh_run_with_the_owner_finding", func(t *testing.T) {
+		r, run, svc := gatedBackRig(t, coldConfig())
+		r.noBackground()
+		r.advance(pastTTL)
+		r.sendBack(svc)
+		fresh := RunID("a1", 2)
+		r.until(r.runIn(fresh, model.RunWorking))
+		if got := r.run(run.ID).State; got != model.RunRolledOver {
+			t.Errorf("run 1 = %s, want rolled_over", got)
+		}
+		starts := r.rt.starts()
+		if got := starts[len(starts)-1].Prompt; !strings.Contains(got, ownerFinding) {
+			t.Errorf("fresh run prompt = %q, want the owner's finding", got)
+		}
+		r.noMerge()
+	})
+}
+
+// see SCENARIOS MG-52
+func TestSentBackHeadNeverMerges(t *testing.T) {
+	parallel(t)
+	t.Run("MG-52_a_done_pr_on_the_head_the_owner_sent_back_goes_to_the_owner_and_merges_nothing", func(t *testing.T) {
+		r, run, svc := gatedBackRig(t, mergeConfig())
+		r.sendBack(svc)
+		r.backAtWork(run, 1)
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.noMerge()
+		if n := len(r.gatedQuestions()); n != 0 {
+			t.Errorf("open gated questions = %d, want none for the sent back head", n)
+		}
+		if err := svc.Go(r.ctx(), "a1"); err == nil {
+			t.Error("Go on the sent back head = nil, want it refused")
+		}
+	})
+}
