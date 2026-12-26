@@ -146,7 +146,7 @@ test('UI-R42 the task shows asks you in the Needs you band, and the drawer and t
     const body = page.locator('#drawer .body');
     await body.locator('.cf-card').waitFor();
     assert.strictEqual(await body.evaluate((b) => b.firstElementChild.classList.contains('cf-card')), true);
-    assert.match(await body.locator('.cf-card').innerText(), /Cancel c1\?[\s\S]*Approve[\s\S]*Deny/);
+    assert.match(await body.locator('.cf-card').innerText(), /Cancel c1\?[\s\S]*Cancelled alone\. The 4 tasks that wait for it stay in the queue\.[\s\S]*Approve[\s\S]*Deny/);
     await page.goto(page.url().replace(/#.*$/, '#task/c1'));
     await page.waitForSelector('#taskpage[data-ready] .cf-card');
     const order = await page.evaluate(() => [...document.querySelectorAll('#taskpage .cf-card, #taskpage .now')].map((n) => n.className));
@@ -311,6 +311,7 @@ test('UI-T1 a go names the pull request', async (t) => {
     assert.strictEqual(await heading(withPR.page), 'Merge p #61?');
     const got = await rows(withPR.page);
     assert.strictEqual(got.Action, 'Merge');
+    assert.strictEqual(got.Task, 'g1 Task g1');
     assert.match(got.Effect, /^Pull request p #61 merges /);
     assert.deepStrictEqual(await metas(withPR.page), ['No task is cancelled or replaced']);
   } finally { await withPR.context.close(); }
