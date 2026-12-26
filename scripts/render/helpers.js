@@ -284,7 +284,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       // state.deployMain() answers {status, body}; none is the daemon without self_deploy, a 404.
       state.deployMainReads++;
       const a = state.deployMain && state.deployMain();
-      if (a) json(res, a.status, a.body); else json(res, 404, apiError('not_found', 'self-deploy is off: set self_deploy in fanin.yaml'));
+      if (a) json(res, a.status, a.body); else json(res, 404, apiError('not_found', 'self-deploy is off: set self_deploy in fanin.yaml and restart fanind'));
     } else if (req.method === 'GET' && req.url.split('?')[0] === '/api/v1/decisions') {
       // state.decisions are the log's rows (any order); GET filters them like the daemon and pages them newest first. A
       // state.decisionsAnswer() that returns {status, body} replaces the answer.
