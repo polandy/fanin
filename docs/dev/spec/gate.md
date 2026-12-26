@@ -830,7 +830,7 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   --abort` runs only on a conflict of the merge this call started (exit code 1 with `MERGE_HEAD`); a merge git refused
   is checked again and is `InUse` when work appeared meanwhile. The reset after a failed merge check (PH-17) is `git
   reset --keep`, which never drops an uncommitted change. On `InUse` the scheduler asks the runtime's newest event of
-  the run's worker (`watch.working`): working, answered in its pane, held by its own background work, or a status not
+  the run's worker (`watch.worksInTree`): working, answered in its pane, held by its own background work, or a status not
   read or lost is at work; idle, quiet, in a dialog or gone is not, so a reported worker idle in its pane ends the
   wait. At work: no question, and hygiene waits behind a timer of `gate.RetryInterval`, looking only at the worker
   until it stops. The timer is `head_retry` for a reported head and `gate_retry` for the catch-up before a review or
