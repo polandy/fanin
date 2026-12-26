@@ -149,7 +149,7 @@ func TestGoNeedsApproval(t *testing.T) {
 		if err := json.Unmarshal(r.Body, &got); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{"action", "created", "danger", "dependents", "effects", "expires_at", "id", "project", keyTask,
+		if d := cmp.Diff([]string{"action", "created", "danger", "dependents", "effects", "expires_at", "id", keyProject, keyTask,
 			"task_title", "title", "verb"}, sortedKeys(got)); d != "" {
 			t.Errorf("answer keys (-want +got):\n%s", d)
 		}

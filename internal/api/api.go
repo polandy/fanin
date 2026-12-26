@@ -52,13 +52,6 @@ type Fleet interface {
 	Hosts(ctx context.Context) ([]wire.Host, error)
 }
 
-// ProjectPlacement is where a project runs and how many runs it may have at once.
-type ProjectPlacement struct {
-	Project     string
-	Host        string
-	MaxParallel int
-}
-
 // KindResolver returns the effective worker kind and its runtime for a task of project; both are empty when the
 // project or the kind is unknown.
 type KindResolver func(project, taskKind string) (kind, runtime string)
@@ -244,14 +237,6 @@ func (s *Server) Projects() []string {
 		return nil
 	}
 	return s.cfg.Projects()
-}
-
-// placement is every configured project's host and max_parallel, none without the Placement function.
-func (s *Server) placement() []ProjectPlacement {
-	if s.cfg.Placement == nil {
-		return nil
-	}
-	return s.cfg.Placement()
 }
 
 // Metrics returns the metrics handler, nil when none is configured.

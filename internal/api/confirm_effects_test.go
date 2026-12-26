@@ -23,6 +23,13 @@ const (
 	wordsTask    = model.TaskID("quill-1")
 	wordsTitle   = "Add export"
 	wordsBase    = "main"
+	secondTitle  = "second"
+	verbMerge41  = "Merge #41"
+	askMerge41   = "Merge quill #41?"
+	verbCancel   = "Cancel task"
+	askCancel    = "Cancel quill-1?"
+	askReplace   = "Cancel quill-1 and replace it with quill-9?"
+	nothingWaits = "Nothing waits for it."
 )
 
 func wordsWaiters(n int) []waiter {
@@ -64,15 +71,15 @@ func TestConfirmWords(t *testing.T) {
 		want   confirmText
 	}{
 		{"UT-16 a go with a pull request and two dependents", goC, task(41), wordsWaiters(2), false, confirmText{
-			Title: "Merge quill #41?", Verb: "Merge #41", Effects: []string{
+			Title: askMerge41, Verb: verbMerge41, Effects: []string{
 				"Pull request quill #41 merges into main.", "2 tasks that wait for it can start.", none}}},
 		{"UT-16 a go without a pull request", goC, task(0), nil, false, confirmText{
 			Title: "Merge quill-1?", Verb: "Merge", Effects: []string{"quill-1 merges.", none}}},
 		{"UT-16 a go counts only the tasks that wait for it directly", goC, task(41), chain, false, confirmText{
-			Title: "Merge quill #41?", Verb: "Merge #41", Effects: []string{
+			Title: askMerge41, Verb: verbMerge41, Effects: []string{
 				"Pull request quill #41 merges into main.", "1 task that waits for it can start.", none}}},
 		{"UT-16 a go whose base branch is not read yet", goC, noBase, nil, false, confirmText{
-			Title: "Merge quill #41?", Verb: "Merge #41", Effects: []string{
+			Title: askMerge41, Verb: verbMerge41, Effects: []string{
 				"Pull request quill #41 merges into its base branch.", none}}},
 		{"UT-16 a cascade cancel of a running task with a pull request and five dependents", cascade, asking,
 			wordsWaiters(5), true, confirmText{Title: "Cancel quill-1 and the 5 tasks that wait for it?",
@@ -80,37 +87,37 @@ func TestConfirmWords(t *testing.T) {
 					"Its pull request #41 is closed; its branch is kept.", "Its open questions are closed.",
 					"The 5 tasks that wait for it are cancelled too."}}},
 		{"UT-16 a replacement cancel with and without dependents: with", replace, task(0), wordsWaiters(2), false,
-			confirmText{Title: "Cancel quill-1 and replace it with quill-9?", Verb: "Cancel task", Danger: true,
+			confirmText{Title: askReplace, Verb: verbCancel, Danger: true,
 				Effects: []string{cancelled,
 					"quill-9 takes its place: the 2 tasks that wait for it wait for quill-9 instead."}}},
 		{"UT-16 a replacement cancel with and without dependents: without", replace, task(0), nil, false,
-			confirmText{Title: "Cancel quill-1 and replace it with quill-9?", Verb: "Cancel task", Danger: true,
+			confirmText{Title: askReplace, Verb: verbCancel, Danger: true,
 				Effects: []string{cancelled, "quill-9 takes its place. Nothing waits for it."}}},
 		{"UT-16 a plain cancel with and without dependents: with", cancel, task(0), wordsWaiters(3), false,
-			confirmText{Title: "Cancel quill-1?", Verb: "Cancel task", Danger: true, Effects: []string{cancelled,
+			confirmText{Title: askCancel, Verb: verbCancel, Danger: true, Effects: []string{cancelled,
 				"The 3 tasks that wait for it stay in the queue and no longer wait for it."}}},
 		{"UT-16 a plain cancel with and without dependents: without", cancel, task(0), nil, false,
-			confirmText{Title: "Cancel quill-1?", Verb: "Cancel task", Danger: true,
-				Effects: []string{cancelled, "Nothing waits for it."}}},
-		{"UT-16 singular forms: plain", cancel, task(0), wordsWaiters(1), false, confirmText{Title: "Cancel quill-1?",
-			Verb: "Cancel task", Danger: true, Effects: []string{cancelled,
+			confirmText{Title: askCancel, Verb: verbCancel, Danger: true,
+				Effects: []string{cancelled, nothingWaits}}},
+		{"UT-16 singular forms: plain", cancel, task(0), wordsWaiters(1), false, confirmText{Title: askCancel,
+			Verb: verbCancel, Danger: true, Effects: []string{cancelled,
 				"The 1 task that waits for it stays in the queue and no longer waits for it."}}},
 		{"UT-16 singular forms: cascade", cascade, task(0), wordsWaiters(1), false, confirmText{
 			Title: "Cancel quill-1 and the 1 task that waits for it?", Verb: "Cancel 2 tasks", Danger: true,
 			Effects: []string{cancelled, "The 1 task that waits for it is cancelled too."}}},
 		{"UT-16 singular forms: replacement", replace, task(0), wordsWaiters(1), false, confirmText{
-			Title: "Cancel quill-1 and replace it with quill-9?", Verb: "Cancel task", Danger: true,
+			Title: askReplace, Verb: verbCancel, Danger: true,
 			Effects: []string{cancelled,
 				"quill-9 takes its place: the 1 task that waits for it waits for quill-9 instead."}}},
 		{"UT-16 a cascade without dependents reads as a plain cancel", cascade, task(0), nil, false, confirmText{
-			Title: "Cancel quill-1?", Verb: "Cancel task", Danger: true,
-			Effects: []string{cancelled, "Nothing waits for it."}}},
+			Title: askCancel, Verb: verbCancel, Danger: true,
+			Effects: []string{cancelled, nothingWaits}}},
 		{"UT-16 a queued task has no worker line and no pull request line", cancel, task(0), nil, false, confirmText{
-			Title: "Cancel quill-1?", Verb: "Cancel task", Danger: true,
-			Effects: []string{cancelled, "Nothing waits for it."}}},
+			Title: askCancel, Verb: verbCancel, Danger: true,
+			Effects: []string{cancelled, nothingWaits}}},
 		{"UT-16 a pull request the cancel leaves open has no line", cancel, kept, nil, false, confirmText{
-			Title: "Cancel quill-1?", Verb: "Cancel task", Danger: true,
-			Effects: []string{cancelled, "Nothing waits for it."}}},
+			Title: askCancel, Verb: verbCancel, Danger: true,
+			Effects: []string{cancelled, nothingWaits}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if diff := cmp.Diff(tc.want, confirmWords(tc.c, tc.task, tc.deps, tc.hasRun)); diff != "" {
@@ -129,9 +136,9 @@ func (e *confirmEnv) seedWaiters(t *testing.T) {
 	}
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 		for _, task := range []model.Task{
-			{ID: "t2", Project: projAlpha, Title: "second", After: []model.TaskID{"t1"}},
+			{ID: "t2", Project: projAlpha, Title: secondTitle, After: []model.TaskID{"t1"}},
 			{ID: "t3", Project: projAlpha, Title: "third", After: []model.TaskID{"t2"}},
-			{ID: "w1", Project: "beta", Title: "far", After: []model.TaskID{"t1"}},
+			{ID: "w1", Project: projBeta, Title: "far", After: []model.TaskID{"t1"}},
 		} {
 			task.Shape = model.ShapePR
 			e.clk.Advance(1)
@@ -167,8 +174,8 @@ func TestConfirmationsCarryTheirEffects(t *testing.T) {
 			Title: "Cancel t1 and the 3 tasks that wait for it?", Verb: "Cancel 4 tasks", Danger: true,
 			Effects: []string{"t1 (build) is cancelled.", "Its worker is stopped.",
 				"Its pull request #41 is closed; its branch is kept.", "The 3 tasks that wait for it are cancelled too."},
-			Dependents: []wire.ConfirmationDependent{{ID: "t2", Title: "second", Project: projAlpha},
-				{ID: "t3", Title: "third", Project: projAlpha}, {ID: "w1", Title: "far", Project: "beta"}}}
+			Dependents: []wire.ConfirmationDependent{{ID: "t2", Title: secondTitle, Project: projAlpha},
+				{ID: "t3", Title: "third", Project: projAlpha}, {ID: "w1", Title: "far", Project: projBeta}}}
 		answer := asked
 		answer.Created = nil
 		if diff := cmp.Diff(want, answer); diff != "" {
@@ -196,7 +203,7 @@ func TestConfirmationsCarryTheirEffects(t *testing.T) {
 			for _, task := range []model.Task{
 				{ID: "c1", Project: projAlpha, Title: "loop"},
 				{ID: "c2", Project: projAlpha, Title: "back"},
-				{ID: "t2", Project: projAlpha, Title: "second", After: []model.TaskID{"t1"}},
+				{ID: "t2", Project: projAlpha, Title: secondTitle, After: []model.TaskID{"t1"}},
 				{ID: "t4", Project: projAlpha, Title: "lost", After: []model.TaskID{"c1"}},
 			} {
 				task.Shape = model.ShapePR
@@ -220,7 +227,7 @@ func TestConfirmationsCarryTheirEffects(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RequestGo: %v", err)
 		}
-		want := []wire.ConfirmationDependent{{ID: "t2", Title: "second", Project: projAlpha}}
+		want := []wire.ConfirmationDependent{{ID: "t2", Title: secondTitle, Project: projAlpha}}
 		if diff := cmp.Diff(want, got.Dependents); diff != "" {
 			t.Errorf("dependents (-want +got):\n%s", diff)
 		}

@@ -33,7 +33,7 @@ type ConfirmationDependent struct {
 	Project string `json:"project"`
 }
 
-// ConfirmSession is the answer of GET /api/v1/confirmations/session: whether this browser may approve (SCENARIOS UT-17).
+// ConfirmSession is the answer of GET /api/v1/confirmations/session: may this browser approve (SCENARIOS UT-17).
 type ConfirmSession struct {
 	Unlocked bool       `json:"unlocked"`
 	Until    *time.Time `json:"until,omitempty"`

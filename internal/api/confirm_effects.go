@@ -152,7 +152,7 @@ func (s *Server) confirmationDTOs(ctx context.Context, cs []model.Confirmation) 
 // readConfirmFacts reads the open tasks and who waits for whom, a superseded task standing for its replacement.
 func (s *Server) readConfirmFacts(ctx context.Context) (confirmFacts, error) {
 	src := s.Source()
-	f := confirmFacts{open: map[model.TaskID]model.Task{}, waiters: map[model.TaskID][]model.TaskID{}}
+	f := confirmFacts{open: map[model.TaskID]model.Task{}}
 	var err error
 	if f.ordered, err = src.OpenTasks(ctx); err != nil {
 		return f, fmt.Errorf("read the open tasks: %w", err)
@@ -163,7 +163,13 @@ func (s *Server) readConfirmFacts(ctx context.Context) (confirmFacts, error) {
 	for _, t := range f.ordered {
 		f.open[t.ID] = t
 	}
-	seen := map[model.TaskID]model.Task{}
+	f.waiters, err = s.waitGraph(ctx, f)
+	return f, err
+}
+
+// waitGraph lists, per task, the open tasks that wait for it.
+func (s *Server) waitGraph(ctx context.Context, f confirmFacts) (map[model.TaskID][]model.TaskID, error) {
+	waiters, seen := map[model.TaskID][]model.TaskID{}, map[model.TaskID]model.Task{}
 	lookup := func(id model.TaskID) (model.Task, error) {
 		if t, ok := f.open[id]; ok {
 			return t, nil
@@ -171,7 +177,7 @@ func (s *Server) readConfirmFacts(ctx context.Context) (confirmFacts, error) {
 		if t, ok := seen[id]; ok {
 			return t, nil
 		}
-		t, err := src.TaskRef(ctx, id)
+		t, err := s.Source().TaskRef(ctx, id)
 		if err == nil {
 			seen[id] = t
 		}
@@ -186,14 +192,14 @@ func (s *Server) readConfirmFacts(ctx context.Context) (confirmFacts, error) {
 				continue
 			}
 			if err != nil {
-				return f, fmt.Errorf("wait of task %q on %q: %w", t.ID, a, err)
+				return nil, fmt.Errorf("wait of task %q on %q: %w", t.ID, a, err)
 			}
-			if !slices.Contains(f.waiters[end.ID], t.ID) {
-				f.waiters[end.ID] = append(f.waiters[end.ID], t.ID)
+			if !slices.Contains(waiters[end.ID], t.ID) {
+				waiters[end.ID] = append(waiters[end.ID], t.ID)
 			}
 		}
 	}
-	return f, nil
+	return waiters, nil
 }
 
 // waitersOf is the open tasks that wait for id directly or through others, oldest first.
