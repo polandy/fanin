@@ -554,3 +554,48 @@
   target and status.
 - Source: owner task fanin-1679. Test: `internal/model/stats_targets_test.go`, `internal/config/stats_test.go`,
   `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (new).
+
+**SF-100**
+- A task added with `--found-by acceptance` (or `found_by` of `POST /api/v1/tasks`) stores it and the task read shows
+  it; `--found-by` needs no `--fix-for`, and `--fix-for` without `--found-by` stays allowed with an empty value.
+- Source: owner task fanin-1558. Test: `internal/intake/found_by_test.go`, `internal/store/found_by_test.go`,
+  `internal/api/found_by_test.go`, `cmd/fanin/cmd_task_found_by_test.go`. Mark: CHANGES (new).
+
+**SF-101**
+- An unknown `found_by` is refused at intake and the message lists the six values `ci_main`, `gate_other`,
+  `review_follow_up`, `acceptance`, `owner` and `production`; nothing is queued.
+- Source: owner task fanin-1558. Test: `internal/intake/found_by_test.go`, `internal/model/stats_escapes_test.go`,
+  `cmd/fanin/cmd_task_found_by_test.go`. Mark: CHANGES (new).
+
+**SF-102**
+- The fix task fanind queues for a ci hold of a red base branch carries `found_by` `ci_main`; the held task carries
+  none.
+- Source: owner task fanin-1558. Test: `internal/sched/found_by_test.go`. Mark: CHANGES (new).
+
+**SF-103**
+- A follow-up task queued from a review blocker of class follow-up carries `found_by` `review_follow_up`; the
+  reviewed task carries none.
+- Source: owner task fanin-1558. Test: `internal/store/found_by_test.go`. Mark: CHANGES (new).
+
+**SF-104**
+- `escaped_defects` counts the tasks with a non-empty `found_by` created in the window, breaks down `by=found_by` and
+  by project and drills down to the tasks. The stats answers carry `covered_from`, the instant the column started,
+  when the window starts before it; tasks older than the column have no value and count nowhere.
+- Source: owner task fanin-1558. Test: `internal/model/stats_escapes_test.go`, `internal/store/found_by_test.go`,
+  `internal/api/found_by_test.go`. Mark: CHANGES (new).
+
+**SF-105**
+- `escapes_per_100_merges` is `escaped_defects` times 100 over the merges of the window; a window without a merge
+  has no value (not zero), and the metric has no drill-down.
+- Source: owner task fanin-1558. Test: `internal/model/stats_escapes_test.go`. Mark: CHANGES (new).
+
+**SF-106**
+- An unreadable `tasks` table is an error of the stats read and a 500 of the stats routes, never a count of zero.
+- Source: owner task fanin-1558. Test: `internal/store/found_by_test.go`, `internal/api/found_by_test.go`.
+  Mark: CHANGES (new).
+
+**SF-107**
+- The suspect fix task fanind queues for a test it does not lay on the PR's diff (named by `verify_red_outside_diff`,
+  named by the CI digest and not green on the base, or a red triaged as flaky that is not green on the base) carries
+  `found_by` `gate_other`; the PR's own task carries none.
+- Source: owner task fanin-1558. Test: `internal/sched/found_by_test.go`. Mark: CHANGES (new).

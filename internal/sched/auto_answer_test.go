@@ -4,15 +4,19 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // autoGrace is the grace period of the auto answer in these tests.
@@ -23,10 +27,16 @@ func autoHarness(t *testing.T, on bool) *harness {
 	t.Helper()
 	cfg := testConfig()
 	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
-	cfg.Projects[0].AutoAnswer = on
+	cfg.Projects[0].AutoAnswer = nil
 	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
 	h := newHarness(t, cfg)
-	h.withOwner()
+	svc := h.withOwner()
+	if !on {
+		ask := owner.PolicyAsk
+		if err := svc.SetAutonomy(t.Context(), projAlpha, owner.AutonomyChange{Policy: &ask}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	h.start()
 	return h
 }
@@ -223,6 +233,59 @@ func TestAutoAnswerUnreadableSettingAU25(t *testing.T) {
 	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
 }
 
+func TestAutoAnswerUnreadableSettingOfAHeldProjectAU25(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.retryableQuestion(ownerTask("a1"))
+	var at, kept time.Time
+	var err error
+	h.onLoop(func(context.Context) { h.s.errHold[projAlpha] = h.clk.Now().Add(2 * autoGrace) })
+	h.clk.Advance(autoGrace)
+	h.onLoop(func(ctx context.Context) {
+		err = h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
+				Value: "sometimes"})
+		})
+		if err != nil {
+			return
+		}
+		at = h.clk.Now().Add(time.Second)
+		h.s.errHold[projAlpha] = at
+		err = h.s.autoAnswerDue(ctx)
+		kept = h.s.errHold[projAlpha]
+		// The policy reads again, but the hold stands: the due question waits for the retry.
+		err = errors.Join(err, h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
+				Value: "autopilot"})
+		}), h.s.autoAnswerDue(ctx))
+	})
+	if err != nil || !kept.Equal(at) {
+		t.Errorf("autoAnswerDue = %v, retry at %s; want no error and the retry kept at %s", err, kept, at)
+	}
+	if logs := h.logs.String(); !strings.Contains(logs, "the autonomy policy does not read") {
+		t.Errorf("the log lacks the unreadable policy:\n%s", logs)
+	}
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Errorf("auto_answered = %q, open = %d while held; want the question left open", got, h.questionsOf("a1"))
+	}
+}
+
+func TestAutoAnswerEntryNotTakenOverAU22(t *testing.T) {
+	parallel(t)
+	cfg := testConfig()
+	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+	cfg.Projects[0].AutoAnswer = &config.MovedKey{Value: false}
+	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+	h := newHarness(t, cfg)
+	h.withOwner()
+	h.start()
+	h.retryableQuestion(ownerTask("a1"))
+	h.advance(2 * autoGrace)
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Fatalf("auto_answered = %q, open = %d; want the question left open", got, h.questionsOf("a1"))
+	}
+}
+
 // limitNotes counts the notes about a limit that was hit.
 func (h *harness) limitNotes() int {
 	n := 0
@@ -347,4 +410,69 @@ func TestAutoAnswerStoredLimitAU8(t *testing.T) {
 			t.Errorf("auto_answered = %q, open = %d; want no new answer and the question", got, h.questionsOf("a1"))
 		}
 	})
+}
+
+// askAfterOffer switches the project to ask between the scheduler's offer and the answer.
+type askAfterOffer struct {
+	*owner.Service
+	armed *atomic.Bool
+}
+
+func (a askAfterOffer) Autonomy(ctx context.Context, project string) (owner.Autonomy, bool, error) {
+	if a.armed.CompareAndSwap(true, false) {
+		ask := owner.PolicyAsk
+		if err := a.SetAutonomy(ctx, project, owner.AutonomyChange{Policy: &ask}); err != nil {
+			return owner.Autonomy{}, false, err
+		}
+	}
+	return a.Service.Autonomy(ctx, project)
+}
+
+func TestAU5PolicyAskBetweenOfferAndAnswer(t *testing.T) {
+	parallel(t)
+	cfg := testConfig()
+	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+	cfg.Projects[0].AutoAnswer = nil
+	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+	h := newHarness(t, cfg)
+	svc := h.withOwner()
+	armed := &atomic.Bool{}
+	h.questions = askAfterOffer{Service: svc, armed: armed}
+	h.start()
+	h.retryableQuestion(ownerTask("a1"))
+	armed.Store(true)
+	h.advance(autoGrace)
+	h.until(func() bool { return !armed.Load() })
+	h.quiet()
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Fatalf("auto_answered = %v, want the question left open under ask", got)
+	}
+	autopilot := owner.PolicyAutopilot
+	if err := svc.SetAutonomy(t.Context(), projAlpha, owner.AutonomyChange{Policy: &autopilot}); err != nil {
+		t.Fatal(err)
+	}
+	h.advance(autoGrace)
+	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+}
+
+// see SCENARIOS AU-5
+func TestAU5WorkerDecideUnderAsk(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, false)
+	h.addTask(ownerTask("a1"))
+	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	run := h.run(RunID("a1", 1))
+	svc, err := decide.New(decide.Deps{Runs: report.New(h.st, h.clk, nil), Store: h.st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.Decide(t.Context(), run.ID, string(run.Token), faninmcp.Decide{Question: "parse or scan?", Chosen: 1,
+		Why: "matches the package", Routine: true, Options: []faninmcp.AskOption{{Label: "parse"}, {Label: "scan"}}})
+	if err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	d, err := h.st.Decision(t.Context(), res.DecisionID)
+	if err != nil || d.State != model.DecisionPending || d.TaskID != "a1" {
+		t.Errorf("decision = %+v (%v), want a pending one of a1", d, err)
+	}
 }

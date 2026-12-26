@@ -89,7 +89,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `oidc.allowed_subjects` | list of strings | none | `sub` values that may sign in |
 | `oidc.allowed_emails` | list of strings | none | verified `email` values that may sign in; at least one of the two lists is required (rule `oidc`) |
 | `local_labels` | list of label names | none | what this host offers, as `hosts.<name>.labels` does for a remote one ([placement](placement.md#labels)); live |
-| `local_max_workers` | int >= 1 | sum of `max_parallel` of the projects on `local` | how many workers may live on this host, as `hosts.<name>.max_workers` for a remote one ([placement](placement.md#the-rule)); live |
+| `local_max_workers` | int >= 1 | sum of `max_parallel` of the projects on `local` | how many workers that hold a slot may live on this host ([placement](placement.md#the-keeper)), as `hosts.<name>.max_workers` for a remote one ([placement](placement.md#the-rule)); live |
 | `placement.load` | `off`, `observe`, `enforce` | `off` | what the load of a host does to a start there ([placement](placement.md#the-modes)); live |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 
@@ -244,7 +244,7 @@ Settings, in a project file or under `defaults`:
 | `scope_companions` | list of `{when, allow}` globs | none | a file matching `allow` that another started task holds is widened into when the task owns a file matching `when`; an `allow` that can reach a workflow, CI guard, protected, `quality.guard_paths` or owner-path-list path is an error (`config.ErrCompanion`) ([gate](gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38), SC-37) |
 | `scope_mode` | `enforce`, `advise` | `enforce` | `advise` makes a task's `allowed_paths` a hint for lane, order and review: a file outside refuses no push, does not turn `fanin/scope` red and raises no question, except a fixed protected path and a loosened shared path (SC-65); learn, webhook and verify-maintain tasks keep the fence; read only from fanind's config ([gate](gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64), SC-57) |
 | `scope_auto_widen` | bool | `true` | fanind adds exact files outside a task's `allowed_paths` itself when `scope.CheckWiden` passes; off, every widening is a scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-4, SC-5) |
-| `auto_answer` | bool | `true` | fanind answers a routine `stuck` question (`resume`, `retry gate`) with its recommendation after `auto_answer_grace` (OA-23, OA-25) |
+| `auto_answer` | any | none | moved key: never refuses a start, marked `(no effect)` by `config effective`; taken over once into the [autonomy policy](autopilot.md#the-moved-key-auto_answer) (AU-22) |
 | `auto_answer_grace` | duration | `5m` | how long such a question waits for the owner first (OA-23) |
 | `lessons.window` | duration | `168h` | how far back the red gate verdicts are counted for the worker checklist ([prompt](prompt.md#lessons), RC-2) |
 | `lessons.max` | 0–8 | `5` | most red causes the checklist names; `0` turns it off (RC-2, RC-5) |

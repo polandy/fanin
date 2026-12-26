@@ -58,16 +58,26 @@ normal one shows no rank.
 
 ### When a host is full
 
-With `placement.load: enforce` a task about to start (a new one, or one that continues an earlier run) waits while its host is full or has sent no usable load reading. `fanin why
-<task>` says which: `task t12 waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room.`, or
-`host A has given no load reading for 2 min.` The task stays queued: no picker runs, no run is written, and no stalled
+With `placement.load: enforce` a task about to start (a new one, or one that continues an earlier run) waits while its
+host is full or has sent no usable load reading. `fanin why <task>` says which: `task t12 waits: host A is full (load
+3.1 per core for 2 min, limit 1.0). It starts when host A has room.`, or `host A has given no load reading for 2 min.`
+The task stays queued: no picker runs, no run is written, and no stalled
 question is raised; it starts by itself once the host has room again.
 
 A host is full when one measure is over its limit: the live workers at `max_workers`, a disk below 10 GiB or 5 % free,
-less than 4 GiB or 10 % memory available (macOS also at pressure `warn`), a load of 1.0 per core, or swap being written
-at over 1 MiB/s twice in a row. It has room again only after two readings in a row (60 s) under the lower limits. Each
-start of the last 3 min counts as 2 cores and 4 GiB on top of the reading, so an idle 16-core host takes 7 starts at once
-and then waits a little.
+less than 4 GiB or 10 % memory available (macOS also at pressure `warn`), a load of 1.0 per core in four readings in a
+row (about 90 s; one test run that fills every core for a moment does not), or swap being written at over 1 MiB/s twice
+in a row. The live workers are the runs that work: a run whose task is gating, paused, waits for you or is after its
+merge does not count. It has room again only after two readings in a row (60 s) under the lower limits. Each start of
+the last 3 min counts as 2 cores and 4 GiB on top of the reading, so an idle 16-core host takes 7 starts at once and
+then waits a little.
+
+A start also waits on a host that still has room when the newest reading plus that charge (2 cores for each start of the
+last 3 min and 2 for this one) reaches 1.0 per core: one high reading does not make the host full, but it holds the next
+ordinary start. `fanin status` and the Hosts view then still show the host with room, while `fanin why <task>` names the
+newest reading plus that charge, without a time: a 16-core host that reads 1.2 per core with no start in the last 3 min
+shows `host A is full (load 1.3 per core, limit 1.0)`. The start goes ahead at the
+next reading whose charge stays under 1.0.
 
 - The fix lane, `high` tasks and your start now still start on a host that is full by its load or memory, one per host
   every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
@@ -91,9 +101,8 @@ tasks, and names the one cause that holds the most of them back: the task at the
 does, in the words of `fanin why`. Start there: `fanin why t-1`. Without a root task the line names the wait itself, such
 as `5 of them wait: project paused.`; `nothing holds them, yet none starts` means the scheduler leaves a ready task alone,
 which `fanind` also logs as a warning. A host that is not up, full or unknown by load (with `observe` or `enforce`), or
-at `max_workers` gets no such line. The load counts every live run, so with `observe` or `enforce` runs that gate or
-wait can make a host read full, and then it gets no line either. Nor does any host while a drain or a deploy drain holds
-every start, or one that no `loop: fanin` project lists any more. The line only reports: `fanind` starts, asks and
+at `max_workers` gets no such line. Its workers are the same runs that hold a slot, so runs that gate or wait for you
+never make it full. Nor does any host get the line while a drain or a deploy drain holds every start, or one that no `loop: fanin` project lists any more. The line only reports: `fanind` starts, asks and
 changes nothing because of it. The same state is in the `host_idle` events and the metric `fanin_host_idle_places`.
 
 A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
@@ -252,6 +261,7 @@ fanin task cancel t1 --replacement t7                               # tasks that
 fanin task cancel t1 --reason "obsolete" --confirm                  # ask and approve at once ($FANIN_CONFIRM_TOKEN)
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
 fanin task add --accept-warnings --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
+fanin task add --accept-warnings --project alpha --task "fix the login" --found-by production # who found the defect
 fanin task resume t1 --note "the stub is the cause" # also hand the next run a note (once, in its prompt)
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
@@ -477,12 +487,20 @@ and answer 410.
   (a permission prompt and the dialog it opened) takes the answer for the newest only; answering the dialog closes
   the permission question too.
 - On a `loop: fanin` project a worker's dialog (a permission prompt, a question with numbered options) becomes an
-  open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog fanind cannot
-  read only sends a note: answer it in the pane. An answer typed in the pane, or a result the worker reports,
+  open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog with
+  several questions asks you one after the other, and fanind submits it once all have their answer. A page no single
+  number answers (a multi-select, or one fanind cannot read) shows you its screen text: answer it in the pane; the
+  options of that question press nothing, and it is asked again while the worker still waits. An answer typed in the pane, or a result the worker reports,
   closes the open question.
 - `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--fix-for <task|pr|hold>`, `--after <id>` and `--allow <path>` (both repeatable). An
   unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
   usage error (exit 2) and queues nothing.
+- `task add --found-by <who>` records who found the defect the task fixes: `ci_main` (red on the base after a merge),
+  `gate_other` (red outside the diff of another PR), `review_follow_up`, `acceptance`, `owner` or `production`. It needs
+  no `--fix-for`; another value is a usage error naming the six. fanind sets it itself on the fix task of a ci hold
+  (`ci_main`), on the fix of a test red outside the diff (`gate_other`) and on a review follow-up
+  (`review_follow_up`). The task read shows it, and the stats count those tasks as `escaped_defects` and
+  `escapes_per_100_merges`.
 - A task should be complete when it is created, so `task add`, `task import`, the web form and the MCP tools refuse
   a task text with findings and name each with its fix: no `--allow`, a short text, no line naming tests or docs, no
   `Recommended model:` line, an `--after` task that is done or canceled, an allowed path whose parent directory does
@@ -578,11 +596,15 @@ The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per
 global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
 The settings live in fanin's database, not in a config file.
 
-**Partly enforced:** `answers_per_task` and `resumes_per_task` bound what fanind answers by itself. The policy,
-`new_tasks_per_run` and `merges_per_run` are stored and shown only: whether fanind answers at all still follows
-`auto_answer` of the project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
-answers no question of the affected project until you set the value again. Widening a worker's scope
-(`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
+The policy decides what fanin does with a routine stuck question: under `autopilot` it answers it with its
+recommendation after `auto_answer_grace` and records each answer as a [decision](#autonomy-decisions), under `ask` it
+leaves every question to you (a worker still records its routine choices). If a stored setting cannot be
+read, `fanin autonomy` reports the scope and key, and fanin answers no question of the affected project until you set
+the value again. `answers_per_task` and
+`resumes_per_task` bound what fanind answers by itself; `new_tasks_per_run` and `merges_per_run` are stored and shown,
+**not yet enforced**. Widening a worker's scope (`scope_auto_widen`) does not read
+these settings and goes on. No project may be named `global`. The former `auto_answer` config key is
+[taken over once](configuration.md#moved-keys).
 
 ## A task that waits for another project
 
@@ -966,7 +988,7 @@ no open question. A question whose task is no longer stuck (it ended done, or th
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
 
 A resume or retry-gate question that nobody answers within `auto_answer_grace` (5 minutes) is answered by fanind
-with that recommendation and logged as `auto-answered <task>: <option>` (`auto_answer`, default on). Cancel,
+with that recommendation and logged as `auto-answered <task>: <option>` (policy `autopilot`, the default). Cancel,
 release, mark done, a failed task with a cause no retry clears, a task labelled `release`, `high-impact`, `secrets`,
 `deletion` or `deploy`, every other kind of question and a stop past a limit stay with you.
 
@@ -976,6 +998,11 @@ The limits on what fanind answers by itself for one task:
   run ([settings](#autonomy-policy-and-limits)).
 - Per kind of stop: twice for a transient failure or a red gate, once for each other kind.
 - A resume that led to the same stop is not tried again.
+
+<a id="autonomy-decisions"></a>Each such answer is also a decision by `fanind` (`fanin decision list`, the task's
+**Decisions** section): the question, the option taken and why, such as `routine: transient, 1 of 2`. The task's merge
+confirms it, and a task that ends without a merge voids it. `fanin decision overturn` works as for a worker's decision.
+An automatic resume of a lost worker (`auto_resumed`) answers no question and records no decision.
 
 At a limit the question stays open, its text names the limit (for example `fanin resumed this task 2 times; the next
 one is yours`) and you get one high-priority note.
@@ -1233,7 +1260,7 @@ refused when the worker reports.
 ## Web UI
 
 Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), go and cancel confirmations, PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. With `placement.load` observe or enforce each host card has a chip (*Has room*, *Full*, *Settling*, *No reading*, *Unreachable*), the
-reason in words ("Full: load 3.1 per core, limit 1.0"), the load, memory, disk and workers each next to its limit, the tasks
+reason in words ("Full: load 3.1 per core for 2 min, limit 1.0"), the load, memory, disk and workers each next to its limit, the tasks
 the host holds ("Holds 4 tasks since 14:02"; in observe mode "Would hold ...") and the age of the reading. *No reading* is never
 room: the host has sent nothing usable, and with `enforce` ordinary tasks do not start there. With `enforce` the Queue view shows the chip "host A full" on a task the host holds; a top-ranked project shows "top" in the Projects view on every screen size. With `placement.load: off` none of
 this shows. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.

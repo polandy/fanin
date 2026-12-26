@@ -1,6 +1,7 @@
 # Autopilot spec
 
-Status: spec of record; only the [stop causes](#stop-causes) and the [class table](#classes) are implemented
+Status: spec of record; only the [stop causes](#stop-causes), the [class table](#classes), the decision of each
+auto answer and the policy `ask` are implemented
 ([ADR-0029](../adr/0029-autopilot-is-the-default.md)). Its requirements are AU-1 to AU-40; each moves into
 [`scenarios.md`](../scenarios.md) (area `AU`) with the PR that implements it, together with its test.
 Concept, views and the task list: [concept](../mockups/autopilot/concept.md); mockup:
@@ -117,10 +118,13 @@ same transaction, appends `auto_answered` (attrs `class`, `stop_cause`, `option`
 `DecidedBy: fanind`: the question, its options, the option taken, why (`routine: <class>, <n> of <limit>`), state
 `pending`; like a worker decision, the task's merge confirms it and an end without a merge voids it (OA-96, OA-97).
 Confirm and Overturn work as for a worker decision (OA-42 to OA-44): an overturn sends the correction to the live
-worker or queues a follow-up task (AU-3, AU-4).
+worker or queues a follow-up task (AU-3, AU-4). `<n>` counts this answer among those of the class on the task (`worker`: per
+cause), `<limit>` is the class's per-task number below. A command that fails rolls the whole transaction back, and a
+question closed as stale stores none. `auto_resumed` (AW-50, AW-60) answers no question and stores no decision.
 
 Under `ask` fanin answers nothing: `AutoAnswer` refuses every question with the reason `policy ask`, which is today's
-`auto_answer: false` (OA-26). The worker rule is not part of the policy: a worker records routine choices with
+`auto_answer: false` (OA-26), and writes nothing, no `auto_refused` either. It reads the stored policy itself, so a
+change after the scheduler offered a question counts, and the question is offered again under `autopilot`. The worker rule is not part of the policy: a worker records routine choices with
 `fanin_decide` under either policy, and `fanin_ask` refuses a question without an owner-only class (AU-5).
 
 ### Worker classes
@@ -228,8 +232,7 @@ digest:
 ```
 
 - The policy and the limits have no config key: they live in the store ([Owner settings](#owner-settings)).
-- `auto_answer` stays readable until the task that takes it over, which defines how it maps to the stored policy.
-  `auto_answer_grace` stays.
+- `auto_answer` is a [moved key](#the-moved-key-auto_answer). `auto_answer_grace` stays a config key.
 - `digest` applies from the next digest.
 
 ### Owner settings
@@ -250,9 +253,8 @@ A limit is an integer of at least 1: there is no "unlimited". An unreadable sett
 value that does not parse) is an error that names scope and key: the read gives no values and `AutoAnswer` leaves the
 question open until it reads again (fail closed, AU-25); the scheduler holds that project for the retry delay and tries
 again. Scope widening (`scope_auto_widen`) does not read the settings and goes on. No project may be named `global`,
-the scope of the global setting. Until the task that takes `auto_answer` over, the scheduler decides by `auto_answer`
-whether fanin answers at all. `answers_per_task` and `resumes_per_task` are enforced; the stored policy and the
-per-run limits are recorded and shown, and not yet enforced.
+the scope of the global setting. The scheduler answers by the policy in effect. `answers_per_task` and
+`resumes_per_task` are enforced; the per-run limits are recorded and shown, and not yet enforced.
 
 | Command | Effect |
 |---|---|
@@ -274,6 +276,31 @@ header shows the pill "Away"; the policy is one sentence on the project page ("f
 Inbox line "Why it is yours" instead of a reason chip, and a limit that was hit is an Inbox item; the digest is the
 block "What happened without you" of `#report`; fanin's decisions are entries of `#report/log`.
 
+### The moved key `auto_answer`
+
+fanin does not read `auto_answer` as a setting: any value loads. It is taken over once per installation (AU-22). At a
+start, after the store is open and before the scheduler starts, one transaction writes each written entry as the
+project's policy (`false` is `ask`, `true` is `autopilot`), a `false` under `defaults` as the global `ask`, one
+`autonomy_set` per row written and the mark `auto_answer_taken_over` (scope `global`). A stored policy stays, and
+`true` writes nothing over a global `ask`: the owner's own setting wins. A stored setting that does not parse stops
+no start: only the policy rows are read, and `true` writes nothing over an unreadable global policy. The take-over is
+all or nothing: one value that is neither `true` nor `false` writes no row and no mark, records
+`auto_answer_rejected` with an error line, and the start goes on; the next start tries again. A reload takes nothing
+over.
+
+One thing outlives the take-over: a project whose entry is not `true` and that has no stored policy of its own is
+treated as `ask`. So neither a refused take-over nor a project added or renamed later turns a written `false` into
+answers. `fanin autonomy` shows the stored settings, not that fallback.
+
+`config validate`, `doctor`, the start and a reload say the entry has no effect and can be deleted only once the mark
+is stored and the value is `true` or the project has a stored policy. Else they say it still counts and must be kept;
+`validate` and `doctor` read the store for this, and a store that does not read, as before the first start, counts.
+
+## Decisions (self)
+
+- `AutoAnswer` learns the policy `ask` from the stored settings it reads anyway, not from a value the scheduler passes:
+  [routine](#routine-fanin-decides-by-the-recommendation-and-records-it).
+
 ## Requirements
 
 Each becomes a scenario with a deterministic test (manual clock, real SQLite, no sleeps). "Never" rows are the
@@ -281,8 +308,6 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 
 | ID | Requirement |
 |---|---|
-| AU-3 | For every routine class: the answer is the named option, the command runs, `auto_answered` carries class and cause, a `fanind` decision is stored, all in one transaction. A failed command leaves the question open and stores no decision |
-| AU-5 | `policy: ask` refuses every class; a worker's `fanin_decide` still records |
 | AU-6 | `fanin_ask` accepts `guard` and `rework`; `fanin_decide` text and prompt no longer list costly rework; golden files |
 | AU-11 | `new_tasks_per_run` hit: no task is created, one `limit` question lists what waits, a second trigger opens no second question |
 | AU-12 | `merges_per_run` hit: the green PR stays `gating` with reason `merge limit`, nothing merges, one `limit` question |
@@ -294,8 +319,6 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-18 | The digest note has the four counts and exactly one link; no task text |
 | AU-19 | An empty window sends nothing unless `when_empty`; away ending sends one digest over the away period |
 | AU-20 | A failed digest send is `notify_failed`; a restart neither repeats nor skips a digest |
-| AU-21 | Config: an `autonomy` key is an unknown key, an error naming key, value and fix |
-| AU-22 | `auto_answer: false` is taken over as policy `ask`, with a warning |
 | AU-26 | A mockup, plan or milestone question is never answered by fanin and its dependents stay queued, under either policy and with `merge.policy: auto` |
 | AU-27 | A release PR and a guard-loosening PR wait for the go under `autopilot` |
 | AU-28 | A paused project is never resumed by fanin except at the owner's own `resume_at` |

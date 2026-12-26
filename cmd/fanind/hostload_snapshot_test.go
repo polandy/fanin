@@ -15,7 +15,7 @@ import (
 // see SCENARIOS UI-38: a full host gives its state, sentence, numbers with limits and the tasks it would hold.
 func TestUI38SnapshotOfAFullHost(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
-	r.reads(49.6)
+	r.reads(49.6, 49.6, 49.6, 49.6)
 	r.start("t1", hostload.ClassOrdinary)
 	held := r.clk.Now()
 	r.clk.Advance(time.Second)
@@ -24,7 +24,7 @@ func TestUI38SnapshotOfAFullHost(t *testing.T) {
 	if !ok {
 		t.Fatal("Snapshot ok = false, want a block in observe mode")
 	}
-	if got.State != string(model.HostLoadFull) || got.Mode != string(config.PlacementObserve) || got.Measure != string(model.HostMeasureLoad) || got.Sentence != "Full: load 3.1 per core, limit 1.0" {
+	if got.State != string(model.HostLoadFull) || got.Mode != string(config.PlacementObserve) || got.Measure != string(model.HostMeasureLoad) || got.Sentence != "Full: load 3.1 per core for 2 min, limit 1.0" {
 		t.Errorf("verdict = %q %q %q %q", got.State, got.Mode, got.Measure, got.Sentence)
 	}
 	if d := cmp.Diff([]string{"t1", "t2"}, got.HeldTasks); d != "" {
@@ -44,7 +44,7 @@ func TestUI38SnapshotOfAFullHost(t *testing.T) {
 // see SCENARIOS UI-38: a held task that is admitted or not asked again for a settling time is no longer held.
 func TestUI38HeldTasksLeave(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
-	r.reads(busy)
+	r.fill()
 	if _, err := r.place("t1", hostload.ClassOrdinary); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestUI38HeldTasksLeave(t *testing.T) {
 	if len(got.HeldTasks) != 0 || got.HeldSince != nil {
 		t.Errorf("held = %v since %v, want none after a settling time", got.HeldTasks, got.HeldSince)
 	}
-	r.reads(busy)
+	r.fill()
 	if _, err := r.place("t2", hostload.ClassOrdinary); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestUI39SnapshotWithoutAReading(t *testing.T) {
 // see SCENARIOS UI-40: with placement.load off there is no block.
 func TestUI40SnapshotOffHasNoBlock(t *testing.T) {
 	r := newLoadRig(t, config.PlacementOff)
-	r.reads(busy)
+	r.fill()
 	if got, ok := r.k.Snapshot(loadHost); ok {
 		t.Errorf("Snapshot = %+v, want none while off", got)
 	}
@@ -119,7 +119,7 @@ func TestUI38SentenceByMeasure(t *testing.T) {
 // see SCENARIOS UI-38: the snapshot names the mode in force, so enforce lists the tasks it holds.
 func TestUI38TheSnapshotNamesTheMode(t *testing.T) {
 	r := newLoadRig(t, config.PlacementEnforce)
-	r.reads(busy)
+	r.fill()
 	r.start("t1", hostload.ClassOrdinary)
 	got, ok := r.k.Snapshot(loadHost)
 	if !ok || got.Mode != string(config.PlacementEnforce) || len(got.HeldTasks) != 1 {
@@ -130,7 +130,7 @@ func TestUI38TheSnapshotNamesTheMode(t *testing.T) {
 // see SCENARIOS UI-38: a host with room lists no held task, and a task asked for another host leaves the first one's list.
 func TestUI38RoomHostHoldsNothingAndAMovedTaskLeaves(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
-	r.reads(busy)
+	r.fill()
 	if _, err := r.place("t1", hostload.ClassOrdinary); err != nil {
 		t.Fatal(err)
 	}
