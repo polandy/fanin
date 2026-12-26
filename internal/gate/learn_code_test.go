@@ -27,7 +27,7 @@ func learnPRTarget() gate.Target {
 	return tg
 }
 
-func change(status, path, from string) forge.FileChange {
+func fileChange(status, path, from string) forge.FileChange {
 	return forge.FileChange{Status: status, Path: path, From: from}
 }
 
@@ -38,11 +38,11 @@ func TestLearnModifiesCode(t *testing.T) {
 		c    []forge.FileChange
 		want string
 	}{
-		{"LR-24_a_modified_script", []forge.FileChange{change("modified", "scripts/run.sh", "")}, "scripts/run.sh"},
-		{"LR-24_a_deleted_test", []forge.FileChange{change("removed", "internal/a_test.go", "")}, "internal/a_test.go"},
-		{"LR-24_a_renamed_script", []forge.FileChange{change("renamed", "scripts/b.sh", "scripts/a.sh")}, "scripts/a.sh"},
-		{"LR-24_a_script_renamed_to_md", []forge.FileChange{change("renamed", "docs/a.md", "scripts/a.sh")}, "scripts/a.sh"},
-		{"LR-24_an_unknown_status_is_not_an_add", []forge.FileChange{change("changed", "x.go", "")}, "x.go"},
+		{"LR-24_a_modified_script", []forge.FileChange{fileChange("modified", "scripts/run.sh", "")}, "scripts/run.sh"},
+		{"LR-24_a_deleted_test", []forge.FileChange{fileChange("removed", "internal/a_test.go", "")}, "internal/a_test.go"},
+		{"LR-24_a_renamed_script", []forge.FileChange{fileChange("renamed", "scripts/b.sh", "scripts/a.sh")}, "scripts/a.sh"},
+		{"LR-24_a_script_renamed_to_md", []forge.FileChange{fileChange("renamed", "docs/a.md", "scripts/a.sh")}, "scripts/a.sh"},
+		{"LR-24_an_unknown_status_is_not_an_add", []forge.FileChange{fileChange("changed", "x.go", "")}, "x.go"},
 	}
 	for _, tc := range red {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,15 +58,15 @@ func TestLearnModifiesCode(t *testing.T) {
 	}
 	t.Run("LR-24_added_files_and_edited_markdown_pass", func(t *testing.T) {
 		f := &changeForge{fakeForge: answer(openPR()), changes: []forge.FileChange{
-			change("added", "internal/new_test.go", ""), change("added", "scripts/lint/x.sh", ""),
-			change("modified", "CLAUDE.md", ""), change("renamed", "docs/b.md", "docs/a.md")}}
+			fileChange("added", "internal/new_test.go", ""), fileChange("added", "scripts/lint/x.sh", ""),
+			fileChange("modified", "CLAUDE.md", ""), fileChange("renamed", "docs/b.md", "docs/a.md")}}
 		res, err := gate.Read(context.Background(), f, learnPRTarget())
 		if err != nil || res.Verdict != gate.Green {
 			t.Errorf("Read = %+v, %v; want GREEN", res, err)
 		}
 	})
 	t.Run("LR-24_a_PR_without_the_label_is_not_checked", func(t *testing.T) {
-		f := &changeForge{fakeForge: answer(openPR()), changes: []forge.FileChange{change("modified", "a.sh", "")}}
+		f := &changeForge{fakeForge: answer(openPR()), changes: []forge.FileChange{fileChange("modified", "a.sh", "")}}
 		res, err := gate.Read(context.Background(), f, githubTarget())
 		if err != nil || res.Verdict != gate.Green {
 			t.Errorf("Read = %+v, %v; want GREEN", res, err)
@@ -86,7 +86,7 @@ func TestLearnModifiesCode(t *testing.T) {
 	t.Run("LR-24_a_curate_PR_without_row_is_checked_by_label", func(t *testing.T) {
 		tg := learnPRTarget()
 		tg.Learned = ""
-		f := &changeForge{fakeForge: answer(openPR()), changes: []forge.FileChange{change("modified", "a.sh", "")}}
+		f := &changeForge{fakeForge: answer(openPR()), changes: []forge.FileChange{fileChange("modified", "a.sh", "")}}
 		if res, err := gate.Read(context.Background(), f, tg); err != nil || res.Cause != gate.CauseLearnModifiesCode {
 			t.Errorf("Read = %+v, %v; want RED", res, err)
 		}

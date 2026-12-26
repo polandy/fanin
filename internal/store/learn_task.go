@@ -136,6 +136,20 @@ func (s *Store) PRLearnCause(ctx context.Context, project string, pr int) (model
 	return model.RedCause(cause), nil
 }
 
+// PRLearnLabelled reports whether the open task whose PR is pr carries the learn label, with or without a learn row
+// (SCENARIOS LR-24).
+func (s *Store) PRLearnLabelled(ctx context.Context, project string, pr int) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks t WHERE t.project = ? AND t.labels LIKE ?
+		AND t.state NOT IN (?, ?, ?) AND (t.pr = ? OR EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id
+		AND json_valid(r.result) AND json_extract(r.result, '$.PR') = ?))`, project, `%"`+model.LabelLearn+`"%`,
+		string(model.TaskDone), string(model.TaskCanceled), string(model.TaskFailed), pr, pr).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("store: read the label of the task of %s PR #%d: %w", project, pr, err)
+	}
+	return n > 0, nil
+}
+
 // RedEvidence returns the newest n red verdicts of project with cause in (from, to], newest first, each with its
 // task, PR and the verdict's cause and summary text (SCENARIOS LR-4).
 func (s *Store) RedEvidence(ctx context.Context, project string, cause model.RedCause, from, to time.Time,

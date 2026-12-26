@@ -43,10 +43,14 @@ func (l Learn) On() bool {
 	return len(l.AllowedPaths) > 0
 }
 
-// learnGuards are the paths a learn task never reaches: the workflow directories, the CI guard paths, secrets and
-// the project's quality.guard_paths.
+// learnToolGuards are the build, lint, worker-settings and review files a learn task never reaches (LR-24).
+var learnToolGuards = []string{"Makefile", ".golangci*", ".claude/settings*.json", ".claude/hooks/",
+	".claude/skills/pr-review/", ".claude/overlay/pr-review.md", "shared/claude/"}
+
+// learnGuards are the paths a learn task never reaches: the workflow directories, the CI guard paths, the tool
+// guards, secrets and the project's quality.guard_paths.
 func learnGuards(q *Quality) []string {
-	out := slices.Concat(pathglob.WorkflowDirs, pathglob.CIGuardPaths, []string{SecretsDir})
+	out := slices.Concat(pathglob.WorkflowDirs, pathglob.CIGuardPaths, learnToolGuards, []string{SecretsDir})
 	if q != nil {
 		out = append(out, q.GuardPaths...)
 	}
@@ -62,7 +66,8 @@ func (l Learn) validate(file string, q *Quality) error {
 		for _, g := range learnGuards(q) {
 			if pathglob.Match(e, probe(g)) || pathglob.Match(g, probe(e)) {
 				return fmt.Errorf("%w: %s: learn.allowed_paths entry %q reaches %q; a learn task never touches "+
-					"workflows, CI guards, guard_paths or secrets, so name narrower paths", ErrLearnPath, file, e, g)
+					"workflows, CI guards, build or lint config, worker settings, the review skill, guard_paths or secrets, so name "+
+					"narrower paths (a skill is .claude/skills/<skill>/)", ErrLearnPath, file, e, g)
 			}
 		}
 	}

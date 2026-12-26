@@ -9,6 +9,8 @@ import (
 type FileChange struct {
 	Path string
 	From string
+	// Status is the forge's file status ("added", "modified", "removed", "renamed", ...), as listed.
+	Status string
 }
 
 // CompleteFiles is what a forge offers to list the changed files of a pull request whose diff it refuses for its size
@@ -35,7 +37,7 @@ func ToFileChanges(listed []ListedFile, count int) ([]FileChange, error) {
 	}
 	out := make([]FileChange, 0, len(listed))
 	for _, f := range listed {
-		c := FileChange{Path: f.Filename}
+		c := FileChange{Path: f.Filename, Status: f.Status}
 		if f.Status == statusRenamed {
 			c.From = f.Previous
 		}
