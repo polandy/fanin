@@ -617,3 +617,13 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   drain, kills a running step; that step stores no pass and runs again.
 - Source: incident 2026-12-24 (nine heavy steps ended `signal: killed` when the caller's request was canceled, and
   their work was lost). Test: `internal/verify/passed_test.go`. Mark: NEW.
+
+**AW-70**
+- Given: earlier runs of a task asked worker questions (tool, dialog, transcript, scope) that got answers, one with a
+  note; fanind's own questions (stuck, parked) were answered too; one question is still open or too long.
+- Then: the handover's section `Answers of the owner` lists the worker questions with answer and note, oldest first
+  from all earlier runs, and says an answered question is settled; fanind's questions, questions fanin closed and
+  open ones stay out; every text is cut at 400 runes; with none the section says `No answers recorded.`; an unreadable
+  store fails the handover.
+- Source: stella-66, 2026-12-26 (run 3 asked again what run 2 had been answered). Test:
+  `internal/sched/handover_answers_test.go`, `internal/prompt/handover_test.go`. Mark: NEW.

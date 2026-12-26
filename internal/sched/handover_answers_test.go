@@ -67,7 +67,7 @@ func TestHandoverAnswers(t *testing.T) {
 		}
 		first, second := strings.Index(got, "805 lines: one PR or split? → One PR"), strings.Index(got,
 			"repair the branch? → I push it (note: keep the tests apart)")
-		if first < 0 || second < first || !strings.Contains(got, section) || !strings.Contains(got, "not asked again") {
+		if first < 0 || second < first || !strings.Contains(got, section) || !strings.Contains(got, "do not ask it again") {
 			t.Errorf("handover lacks the two answers oldest first, the note and the settled rule:\n%s", got)
 		}
 	})

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
@@ -40,6 +41,8 @@ const (
 	HandoverErrors = store.RunErrorsKept
 	// HandoverTailLines is how many lines of the spent run's tail a handover keeps.
 	HandoverTailLines = model.RunTailLines
+	// HandoverAnswerMax is how many runes of a question, an answer or a note an answers line keeps.
+	HandoverAnswerMax = 400
 )
 
 // RolledOverDetail leads the detail of a run that was replaced by a fresh one.
@@ -61,6 +64,9 @@ const (
 	checkLine = "%s: %s"
 	// failedStep renders the verify step that failed last.
 	failedStep = "verify step `%s`: %s"
+	// answerLine and answerNote render an answered question and the note that came with its answer.
+	answerLine = "%s → %s"
+	answerNote = " (note: %s)"
 	// shortSHA is how many characters of a head the PR section shows.
 	shortSHA = 7
 )
@@ -224,7 +230,11 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 	if err != nil {
 		return prompt.Handover{}, fmt.Errorf("sched: read the facts of %s: %w", run.ID, err)
 	}
-	h := prompt.Handover{FromRun: run.Number, Reason: reason, Branch: run.Branch, State: rf.Progress,
+	answers, err := s.handoverAnswers(ctx, run.TaskID)
+	if err != nil {
+		return prompt.Handover{}, err
+	}
+	h := prompt.Handover{Answers: answers, FromRun: run.Number, Reason: reason, Branch: run.Branch, State: rf.Progress,
 		Tail: lastLines(s.readTail(ctx, run), HandoverTailLines)}
 	if f.FailedOutcome != "" {
 		h.FailedStep = fmt.Sprintf(failedStep, f.FailedStep, f.FailedOutcome)
@@ -247,6 +257,48 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 		h.Open = append(h.Open, openUnpushed)
 	}
 	return h, nil
+}
+
+// handoverAnswers lists the answers to the worker questions of the task's runs, oldest first, with the note that
+// came with each (SCENARIOS AW-70); an unreadable store fails the handover.
+func (s *Scheduler) handoverAnswers(ctx context.Context, id model.TaskID) ([]string, error) {
+	qs, err := s.d.Store.TaskQuestions(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the questions of %s: %w", id, err)
+	}
+	notes, err := s.d.Store.TaskEventsOfType(ctx, id, model.EventOwnerNote)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the owner notes of %s: %w", id, err)
+	}
+	var out []string
+	for _, q := range qs {
+		if !workerQuestion(q.Kind) || q.AnsweredAt.IsZero() || q.AnsweredBy == model.AnsweredByFanin {
+			continue
+		}
+		line := fmt.Sprintf(answerLine, cut(q.Question), cut(q.Answer))
+		for _, n := range notes {
+			if n.At.Equal(q.AnsweredAt) {
+				line += fmt.Sprintf(answerNote, cut(n.Detail))
+			}
+		}
+		out = append(out, line)
+	}
+	return out, nil
+}
+
+// workerQuestion reports whether kind is a question a worker asked, not one of fanind's own.
+func workerQuestion(kind model.QuestionKind) bool {
+	return slices.Contains([]model.QuestionKind{model.QuestionTranscript, model.QuestionDialog, model.QuestionTool,
+		model.QuestionScope}, kind)
+}
+
+// cut puts text on one line and keeps at most HandoverAnswerMax runes of it.
+func cut(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if r := []rune(text); len(r) > HandoverAnswerMax {
+		return string(r[:HandoverAnswerMax]) + "…"
+	}
+	return text
 }
 
 // launch writes the run's files and starts its worker in the background; a failure fails the run (SP-8). A

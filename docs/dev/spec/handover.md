@@ -1,7 +1,7 @@
 # Handover spec
 
 Status: implemented in `internal/prompt` (`Handover.Markdown`) and `internal/sched` (`handOver`).
-Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, AW-35 to AW-38, AW-64, the C-BUDGET row.
+Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, AW-35 to AW-38, AW-64, AW-70, the C-BUDGET row.
 
 A run that has spent a budget is not nudged on and on. The scheduler ends it `rolled_over` and starts a fresh run
 of the same task. The fresh run's prompt is the task's worker prompt with the same hint, followed by the handover
@@ -93,6 +93,13 @@ not start over.
 - <The run was blocked: <question>>
 - <The run was asked to push its commits and did not report; check for unpushed commits first.>
 
+### Answers of the owner
+
+<These questions were asked by earlier runs of this task and answered. An answered question is settled: do not ask it
+again, act on the answer.>
+
+- <question> → <answer> (note: <note>)
+
 ### Branch
 
 `<branch>`
@@ -151,6 +158,13 @@ verify step `<step>`: <fail|timeout>
   record its newest `progress` detail (`progress` on its `runs` row), else its last report.
 - **Open** lists the PR of a `done_pr` report, the question of a `blocked` report, and a note on unpushed commits
   once the run got `NUDGE_SECURE`.
+- **Answers of the owner** lists, oldest first and from all earlier runs of the task, each answered question of a
+  worker (kinds `transcript`, `dialog`, `tool`, `scope`) with its answer and, when the answer came with a note for the
+  next run (`owner_note` event of the same transaction), the note. fanind's own questions (stuck, parked, gated, ...)
+  and questions fanin closed itself stay out; an answer is listed whether or not it reached its run. A question,
+  answer or note is put on one line and cut at `HandoverAnswerMax` (400) runes with `…`. The section says that an
+  answered question is settled; without an answer it says `No answers recorded.` An unreadable store fails the
+  handover like the other facts of the task (AW-70).
 - **Branch** is the run's branch: the one stored on the run, else the branch of its first report, else the
   prepared worktree's branch. Without one,
   the section tells the worker to find it with `git branch` and `git worktree list`.
