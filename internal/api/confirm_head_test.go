@@ -65,7 +65,7 @@ func (e *confirmEnv) goCount(t *testing.T) int {
 }
 
 // see SCENARIOS OA-106, OA-107
-func TestOA105OA106ApproveRoutes(t *testing.T) {
+func TestOA106OA107ApproveRoutes(t *testing.T) {
 	ctx := context.Background()
 	for _, session := range []bool{false, true} {
 		by := map[bool]string{false: "token", true: "session"}[session]
@@ -125,6 +125,24 @@ func TestOA105OA106ApproveRoutes(t *testing.T) {
 		}
 		if n := e.goCount(t); n != 1 {
 			t.Errorf("owner_go events = %d, want 1", n)
+		}
+	})
+	t.Run("OA-107_the_Go_answer_of_an_owner_path_question_is_403", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		e.write(t, func(ctx context.Context, tx *store.Tx) error {
+			return readyVerdict(ctx, tx, headSeen, model.ReasonGuardedPath)
+		})
+		if _, err := e.own.AskNote(ctx, model.OwnerQuestion{Cause: model.StopGuard, TaskID: "t1", Project: projAlpha,
+			Kind: model.QuestionGated, Question: "PR #7 waits for your go", Head: headSeen,
+			Options: []model.Option{{Label: model.GatedGo}, {Label: "Leave it"}}}); err != nil {
+			t.Fatal(err)
+		}
+		r := e.send(t, "/api/v1/tasks/t1/answer", ownerToken, `{"answer":"1"}`, "")
+		if r.StatusCode != http.StatusForbidden || !strings.Contains(string(r.Body), "session") {
+			t.Fatalf("answer Go by the owner token = %d %s, want 403 naming the session", r.StatusCode, r.Body)
+		}
+		if n := e.goCount(t); n != 0 {
+			t.Errorf("owner_go events = %d, want 0", n)
 		}
 	})
 }

@@ -103,6 +103,9 @@ func TestGuardLooseningNeedsGo(t *testing.T) {
 			!strings.Contains(q.Question, guardedMakefile) {
 			t.Errorf("question = %+v, want one for a1 naming PR %s and %s", q, prRef, guardedMakefile)
 		}
+		if !strings.Contains(q.Options[0].Description, "confirm session") {
+			t.Errorf("Go option = %q, want it to name the confirm session (OA-107)", q.Options[0].Description)
+		}
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 		if n := len(r.gatedQuestions()); n != 0 {

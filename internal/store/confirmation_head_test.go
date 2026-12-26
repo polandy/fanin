@@ -19,7 +19,7 @@ const (
 )
 
 // see SCENARIOS OA-109
-func TestOA108OpenGoWithoutAHeadEndsAsStale(t *testing.T) {
+func TestOA109OpenGoWithoutAHeadEndsAsStale(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	before := fstest.MapFS{}

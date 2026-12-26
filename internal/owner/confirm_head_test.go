@@ -93,7 +93,7 @@ func (e *env) confirmationIn(t *testing.T, status model.ConfirmStatus, id string
 }
 
 // see SCENARIOS OA-106
-func TestOA105GoBindsToTheHead(t *testing.T) {
+func TestOA106GoBindsToTheHead(t *testing.T) {
 	ctx := context.Background()
 	t.Run("OA-106_the_confirmation_stores_the_pr_and_the_full_head", func(t *testing.T) {
 		e := newEnv(t)
@@ -192,6 +192,23 @@ func TestOA105GoBindsToTheHead(t *testing.T) {
 			t.Errorf("pending = %+v %v, want none", got, err)
 		}
 	})
+	t.Run("OA-106_a_request_while_the_gate_reads_a_newer_head_stores_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatingAt(t, fullHeadA, "")
+		e.pushed(t, fullHeadB)
+		_, err := e.svc.RequestGo(ctx, taskID, apiAsk)
+		if !errors.Is(err, ErrHeadUnknown) || !errors.Is(err, ErrNotReady) ||
+			!strings.Contains(err.Error(), model.ShortHead(fullHeadA)) || !strings.Contains(err.Error(), model.ShortHead(fullHeadB)) {
+			t.Fatalf("RequestGo = %v, want ErrHeadUnknown naming both heads", err)
+		}
+		if got, err := e.svc.Confirmations(ctx, model.ConfirmPending); err != nil || len(got) != 0 {
+			t.Errorf("pending = %+v %v, want none", got, err)
+		}
+		e.verdict(t, model.GateVerdict{State: model.VerdictGreen, Ready: true, PR: goPR, Head: fullHeadB})
+		if c := e.goOn(t); c.Head != fullHeadB {
+			t.Errorf("head after the new verdict = %q, want %s", c.Head, fullHeadB)
+		}
+	})
 	t.Run("OA-106_a_go_for_a_new_head_is_a_new_confirmation", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, "")
@@ -209,7 +226,7 @@ func TestOA105GoBindsToTheHead(t *testing.T) {
 }
 
 // see SCENARIOS OA-107
-func TestOA106OwnerPathGoNeedsTheSession(t *testing.T) {
+func TestOA107OwnerPathGoNeedsTheSession(t *testing.T) {
 	ctx := context.Background()
 	t.Run("OA-107_the_confirm_token_is_refused_and_the_session_accepted_on_the_same_head", func(t *testing.T) {
 		e := newEnv(t)
@@ -289,7 +306,7 @@ func TestOA106OwnerPathGoNeedsTheSession(t *testing.T) {
 }
 
 // see SCENARIOS OA-108
-func TestOA107ConfirmAndEffectAreOneWrite(t *testing.T) {
+func TestOA108ConfirmAndEffectAreOneWrite(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
 	var failing atomic.Bool
