@@ -252,6 +252,7 @@ fanin task cancel t1 --replacement t7                               # tasks that
 fanin task cancel t1 --reason "obsolete" --confirm                  # ask and approve at once ($FANIN_CONFIRM_TOKEN)
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
 fanin task add --accept-warnings --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
+fanin task add --accept-warnings --project alpha --task "fix the login" --found-by production # who found the defect
 fanin task resume t1 --note "the stub is the cause" # also hand the next run a note (once, in its prompt)
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
@@ -477,12 +478,20 @@ and answer 410.
   (a permission prompt and the dialog it opened) takes the answer for the newest only; answering the dialog closes
   the permission question too.
 - On a `loop: fanin` project a worker's dialog (a permission prompt, a question with numbered options) becomes an
-  open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog fanind cannot
-  read only sends a note: answer it in the pane. An answer typed in the pane, or a result the worker reports,
+  open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog with
+  several questions asks you one after the other, and fanind submits it once all have their answer. A page no single
+  number answers (a multi-select, or one fanind cannot read) shows you its screen text: answer it in the pane; the
+  options of that question press nothing, and it is asked again while the worker still waits. An answer typed in the pane, or a result the worker reports,
   closes the open question.
 - `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--fix-for <task|pr|hold>`, `--after <id>` and `--allow <path>` (both repeatable). An
   unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
   usage error (exit 2) and queues nothing.
+- `task add --found-by <who>` records who found the defect the task fixes: `ci_main` (red on the base after a merge),
+  `gate_other` (red outside the diff of another PR), `review_follow_up`, `acceptance`, `owner` or `production`. It needs
+  no `--fix-for`; another value is a usage error naming the six. fanind sets it itself on the fix task of a ci hold
+  (`ci_main`), on the fix of a test red outside the diff (`gate_other`) and on a review follow-up
+  (`review_follow_up`). The task read shows it, and the stats count those tasks as `escaped_defects` and
+  `escapes_per_100_merges`.
 - A task should be complete when it is created, so `task add`, `task import`, the web form and the MCP tools refuse
   a task text with findings and name each with its fix: no `--allow`, a short text, no line naming tests or docs, no
   `Recommended model:` line, an `--after` task that is done or canceled, an allowed path whose parent directory does
@@ -578,11 +587,14 @@ The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per
 global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
 The settings live in fanin's database, not in a config file.
 
-**Partly enforced:** `answers_per_task` and `resumes_per_task` bound what fanind answers by itself. The policy,
-`new_tasks_per_run` and `merges_per_run` are stored and shown only: whether fanind answers at all still follows
-`auto_answer` of the project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
-answers no question of the affected project until you set the value again. Widening a worker's scope
-(`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
+The policy decides what fanin does with a routine stuck question: under `autopilot` it answers it with its
+recommendation after `auto_answer_grace`, under `ask` it leaves every question to you. If a stored setting cannot be
+read, `fanin autonomy` reports the scope and key, and fanin answers no question of the affected project until you set
+the value again. `answers_per_task` and
+`resumes_per_task` bound what fanind answers by itself; `new_tasks_per_run` and `merges_per_run` are stored and shown,
+**not yet enforced**. Widening a worker's scope (`scope_auto_widen`) does not read
+these settings and goes on. No project may be named `global`. The former `auto_answer` config key is
+[taken over once](configuration.md#moved-keys).
 
 ## A task that waits for another project
 
@@ -966,7 +978,7 @@ no open question. A question whose task is no longer stuck (it ended done, or th
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
 
 A resume or retry-gate question that nobody answers within `auto_answer_grace` (5 minutes) is answered by fanind
-with that recommendation and logged as `auto-answered <task>: <option>` (`auto_answer`, default on). Cancel,
+with that recommendation and logged as `auto-answered <task>: <option>` (policy `autopilot`, the default). Cancel,
 release, mark done, a failed task with a cause no retry clears, a task labelled `release`, `high-impact`, `secrets`,
 `deletion` or `deploy`, every other kind of question and a stop past a limit stay with you.
 

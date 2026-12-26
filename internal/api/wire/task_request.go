@@ -24,6 +24,9 @@ type TaskRequest struct {
 	Upgrade bool     `json:"upgrade,omitempty"`
 	// FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).
 	FixFor string `json:"fix_for,omitempty"`
+	// FoundBy names who found the defect the task fixes: ci_main, gate_other, review_follow_up, acceptance, owner or
+	// production; empty when unknown (SCENARIOS SF-100).
+	FoundBy string `json:"found_by,omitempty"`
 	// Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-39).
 	Force bool `json:"force,omitempty"`
 	// Backlog files the task in the backlog instead of the queue (SCENARIOS CH-13).

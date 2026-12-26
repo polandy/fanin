@@ -42,6 +42,30 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
   of another cause is answered.
 - Source: —. Test: `internal/owner/limits_test.go`. Mark: CHANGES (new).
 
+**AU-21**
+- There is no `autonomy` config key, under `defaults` or a project: a written one is an unknown key, an error that
+  names it, and the config does not load.
+- Source: owner 2026-12-22 (one home per setting). Test: `internal/config/autonomy_test.go`. Mark: CHANGES (new).
+
+**AU-22**
+- `auto_answer` is a moved key: it loads whatever it holds, and a change of it is no change at a reload. `config
+  validate`, `doctor`, the start and a reload say `the auto_answer entry of project <name> has no effect and can be
+  deleted: the autonomy policy is kept in fanin ('fanin autonomy')` only once the take-over mark is stored and the
+  value is `true` or the project has a stored policy; else they say it `still counts and must be kept`, also when the
+  store does not read. `config effective` marks it `(no effect)`.
+- At the first start fanind takes the entries over in one transaction: `false` becomes the project's policy `ask`,
+  `true` `autopilot`, a `false` under `defaults` the global `ask`, one `autonomy_set` per row written, and a mark
+  (`auto_answer_taken_over`). A stored policy stays, and `true` writes nothing over a global `ask`. With the mark, a
+  start takes nothing and a reload never does.
+- One value that is neither `true` nor `false` writes no row and no mark, records `auto_answer_rejected` and an error
+  line naming the project, the value and the two ways out, and the start goes on.
+- A project whose entry is not `true` and that has no stored policy of its own is treated as `ask`, before and after
+  the take-over: also one added or renamed later.
+- The scheduler answers by the stored policy in effect: under `ask`, or while it does not read, fanin offers no
+  question.
+- Source: owner 2026-12-22. Test: `internal/config/autonomy_test.go`, `internal/owner/autonomy_takeover_test.go`,
+  `internal/sched/auto_answer_test.go`, `cmd/fanind/autonomy_takeover_test.go`, `cmd/fanin/moved_key_test.go`. Mark: CHANGES (new).
+
 **AU-23**
 - A project's policy and limits are, key by key, its own row, else the global row, else the built-in value
   (`autopilot`, 4, 2, 10, 30); `GET /settings` gives them per project with `own`. `SetAutonomy` stores the named keys

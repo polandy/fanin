@@ -132,22 +132,20 @@ func TestDialogToOwner(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-9_an_unreadable_dialog_only_notes_the_owner", func(t *testing.T) {
+	t.Run("AW-9_AW-70_an_unreadable_dialog_is_asked_with_one_note", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: runtime.DialogUnreadable})
-		if qs := h.openQuestions(); len(qs) != 0 {
-			t.Errorf("open questions = %+v, want none", qs)
+		if qs := h.openQuestions(); len(qs) != 1 || !qs[0].PaneOnly() {
+			t.Errorf("open questions = %+v, want one for the pane", qs)
 		}
-		notes := h.nt.sent()
-		if len(notes) != 1 || !strings.Contains(notes[0].Text, runtime.DialogUnreadable) ||
-			!strings.Contains(notes[0].Text, run.Worker.Agent) {
-			t.Errorf("notes = %+v, want one naming the agent and the unreadable dialog", notes)
+		if notes := h.nt.sent(); len(notes) != 1 || !strings.Contains(notes[0].Text, runtime.DialogUnreadable) {
+			t.Errorf("notes = %+v, want one with the unreadable dialog", notes)
 		}
-		if got := h.task("a1").State; got != model.TaskRunning {
-			t.Errorf("task = %s, want still %s", got, model.TaskRunning)
+		if got := h.task("a1").State; got != model.TaskNeedsOwner {
+			t.Errorf("task = %s, want %s", got, model.TaskNeedsOwner)
 		}
 	})
 
