@@ -77,6 +77,7 @@ func TestEarlyGoCoversNoOwnerFinding(t *testing.T) {
 	mergesOnANewGo := func(t *testing.T, r *mergeRig) {
 		t.Helper()
 		r.asksOnce()
+		r.endedEarly("it was given before the head was ready for the go, so it covers no owner finding")
 		r.approveGo()
 		r.until(r.taskIn("a1", model.TaskDone))
 		if diff := cmp.Diff(merges, r.log.all()); diff != "" {
@@ -172,17 +173,34 @@ func (r *mergeRig) redAfterGo() {
 	})
 }
 
-// endedEarly checks that the early go ended once, naming the later verdict, and was carried nowhere.
-func (r *mergeRig) endedEarly() {
+// laterVerdict is the go_ended reason of an early go that a verdict followed.
+const laterVerdict = "it was given before the head was ready for the go, and the gate gave a verdict since"
+
+// endedEarly checks that the early go ended once because of why and was carried nowhere.
+func (r *mergeRig) endedEarly(why string) {
 	r.t.Helper()
-	want := []string{"go for " + greenPR().HeadSHA + " ended: it was given before the head was ready for the go, " +
-		"and the gate gave a verdict since"}
+	want := []string{"go for " + greenPR().HeadSHA + " ended: " + why}
 	if diff := cmp.Diff(want, r.events("a1", model.EventGoEnded)); diff != "" {
 		r.t.Errorf("go_ended (-want +got):\n%s", diff)
 	}
 	if got := r.events("a1", model.EventGoCarried); len(got) != 0 {
 		r.t.Errorf("go_carried = %q, want none", got)
 	}
+}
+
+// greenMerge has fanind merge the base into a1's head, reads the merge green and checks that it only waits for the go.
+func (r *mergeRig) greenMerge() {
+	r.t.Helper()
+	bw := &pureBranches{parents: map[string]string{goM1: greenPR().HeadSHA}}
+	r.onLoop(func(context.Context) {
+		r.s.d.Branches = bw
+		r.s.madeMerge("a1", goM1)
+	})
+	r.f.answer(headed(greenPR(), goM1))
+	r.advance(time.Minute)
+	r.until(func() bool { v := r.lastVerdict("a1"); return v.Ready && v.Head == goM1 })
+	r.noBackground()
+	r.noMerge()
 }
 
 // see SCENARIOS MG-52
@@ -196,7 +214,7 @@ func TestEarlyGoEndsWithTheNextVerdict(t *testing.T) {
 		r.until(func() bool { return r.lastVerdict("a1").Ready })
 		r.noBackground()
 		r.noMerge()
-		r.endedEarly()
+		r.endedEarly(laterVerdict)
 		r.approveGo()
 		r.until(r.taskIn("a1", model.TaskDone))
 		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
@@ -206,17 +224,25 @@ func TestEarlyGoEndsWithTheNextVerdict(t *testing.T) {
 	t.Run("MG-52_an_early_go_is_not_carried_over_a_base_merge_after_a_red", func(t *testing.T) {
 		r := earlyGoRig(t, false)
 		r.redAfterGo()
-		bw := &pureBranches{parents: map[string]string{goM1: greenPR().HeadSHA}}
-		r.onLoop(func(context.Context) {
-			r.s.d.Branches = bw
-			r.s.madeMerge("a1", goM1)
-		})
-		r.f.answer(headed(greenPR(), goM1))
-		r.advance(time.Minute)
-		r.until(func() bool { v := r.lastVerdict("a1"); return v.Ready && v.Head == goM1 })
+		r.greenMerge()
+		r.endedEarly(laterVerdict)
+	})
+	t.Run("MG-52_an_early_go_is_not_carried_over_a_base_merge_without_a_verdict_since", func(t *testing.T) {
+		r := earlyGoRig(t, false)
+		verdicts := len(r.events("a1", model.EventGateVerdict))
+		r.approveGo()
+		r.quiet()
 		r.noBackground()
-		r.noMerge()
-		r.endedEarly()
+		if n := len(r.events("a1", model.EventGateVerdict)); n != verdicts {
+			t.Fatalf("gate verdicts = %d, want still %d: none since the go", n, verdicts)
+		}
+		r.greenMerge()
+		r.endedEarly("it was given before the head was ready for the go, so it is not carried to another head")
+		r.approveGo()
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges after the go on the ready verdict (-want +got):\n%s", diff)
+		}
 	})
 }
 
