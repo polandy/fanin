@@ -70,15 +70,9 @@ func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits, sharedPat
 		guard = s.guardPaths(task.Project)
 	}
 	c := Classify(q, task, ClassProject{GuardPaths: guard, SharedPaths: sharedPaths})
-	why := autoRefusal(q, c)
-	var hit limitRefusal
-	if why == "" {
-		if hit, err = s.limitOn(ctx, q, c.Class, l); err != nil {
-			return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
-		}
-		if hit.limit != "" {
-			why = fmt.Sprintf(limitWhy, hit.limit)
-		}
+	why, hit, err := s.refusalOf(ctx, q, task, c, l)
+	if err != nil {
+		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 	}
 	if why != "" {
 		if err := s.recordRefusal(ctx, q, task.Project, c.Class, why, hit); err != nil {
@@ -100,18 +94,34 @@ func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits, sharedPat
 		Text: recommended(q)})
 }
 
-// limitOn is the limit fanin's answer to q of class would hit, if any.
-func (s *Service) limitOn(ctx context.Context, q model.OwnerQuestion, class model.StopClass,
-	l Limits) (limitRefusal, error) {
-	done, err := countSelfHelp(ctx, s.store, q.TaskID, class, q.Cause)
+// refusalOf says why fanin leaves q of task to the owner, with the limit it hit, if one; an empty why means it may
+// answer.
+func (s *Service) refusalOf(ctx context.Context, q model.OwnerQuestion, task model.Task, c Classification,
+	l Limits) (string, limitRefusal, error) {
+	why := autoRefusal(q, c)
+	if why == "" && q.Kind == model.QuestionBlocker {
+		var err error
+		if why, err = s.unqueueable(ctx, task); err != nil {
+			return "", limitRefusal{}, err
+		}
+	}
+	if why != "" {
+		return why, limitRefusal{}, nil
+	}
+	done, err := countSelfHelp(ctx, s.store, q.TaskID, c.Class, q.Cause)
 	if err != nil {
-		return limitRefusal{}, err
+		return "", limitRefusal{}, err
 	}
-	hit := limitHit(l, done, class, q.Cause, recommended(q))
-	if hit.limit != "" || q.Kind != model.QuestionBlocker {
-		return hit, nil
+	hit := limitHit(l, done, c.Class, q.Cause, recommended(q))
+	if hit.limit == "" && q.Kind == model.QuestionBlocker {
+		if hit, err = s.blockerLimit(ctx, q); err != nil {
+			return "", limitRefusal{}, err
+		}
 	}
-	return s.blockerLimit(ctx, q)
+	if hit.limit != "" {
+		why = fmt.Sprintf(limitWhy, hit.limit)
+	}
+	return why, hit, nil
 }
 
 // applyAuto runs the command of fanin's answer d to q by the question's kind.

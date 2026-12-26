@@ -20,7 +20,7 @@ const openUndecided = "fanin resumed this task: take the option your blocked rep
 
 // openBlockerFix is the handover note of a run fanin queued by answering a blocker question.
 const openBlockerFix = "fanin answered the review's blocker question with \"" + model.BlockerFix + "\": fix " +
-	"those blockers on this branch and report done_pr."
+	"the blockers it names on this branch and report done_pr. The question was:\n"
 
 // autoAnswerDue answers the open stuck, blocker and parked questions of projects with the policy on whose grace period
 // has passed; a question fanin must not answer is left open and not offered again (SCENARIOS OA-23, OA-25).
@@ -147,9 +147,27 @@ func (s *Scheduler) noteUndecided(ctx context.Context, run model.Run, h *prompt.
 	case model.StopClassUndecided:
 		h.Open = append(h.Open, openUndecided)
 	case model.StopClassBlocker:
-		h.Open = append(h.Open, openBlockerFix)
+		text, err := s.answeredBlockerText(ctx, run)
+		if err != nil {
+			return err
+		}
+		h.Open = append(h.Open, openBlockerFix+text)
 	}
 	return nil
+}
+
+// answeredBlockerText is the text of the newest blocker question of run fanin answered; it names the blockers.
+func (s *Scheduler) answeredBlockerText(ctx context.Context, run model.Run) (string, error) {
+	qs, err := s.d.Store.TaskQuestions(ctx, run.TaskID)
+	if err != nil {
+		return "", fmt.Errorf("sched: read the questions of %s: %w", run.TaskID, err)
+	}
+	for _, q := range slices.Backward(qs) {
+		if q.Kind == model.QuestionBlocker && q.RunID == run.ID && q.AnsweredBy == model.AnsweredByFanin {
+			return q.Question, nil
+		}
+	}
+	return "", nil
 }
 
 // nextAutoAnswer returns the earliest grace-period end of an open question fanin may answer, or the zero time.

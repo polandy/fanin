@@ -1015,7 +1015,8 @@ period. A task waiting on a hold or a fix is skipped: the lift moves it on.
 Under the same policy and grace period fanind also answers:
 
 - a review's blocker question with `Fix it in this PR`, never `Accept as it is`: the task is queued again and a fresh
-  run fixes the blockers. Each blocker is answered once; if the review brings it back, the question is yours.
+  run fixes the blockers. fanind answers each blocker once: it never answers a later question that names it again,
+  whether the review, a stall or the round cap raised it.
 - a parked question with its recommendation (`Keep waiting`, or queue the parked fix task), once per task.
 
 A scope question that names a `scope_shared_paths` file is always yours.
@@ -1023,8 +1024,10 @@ A scope question that names a `scope_shared_paths` file is always yours.
 The limits on what fanind answers by itself for one task:
 
 - `answers_per_task` (4) answers and automatic resumes in all, and `resumes_per_task` (2) of them that start a new
-  run ([settings](#autonomy-policy-and-limits)).
-- Per kind of stop: twice for a transient failure or a red gate, once for each other kind.
+  run ([settings](#autonomy-policy-and-limits)). Blocker and unpark answers count among the answers but not against
+  `resumes_per_task`, though they start a new run.
+- Per kind of stop: twice for a transient failure or a red gate, once per blocker for a review blocker (so up to
+  `answers_per_task` blocker answers on one task), once for each other kind.
 - A resume that led to the same stop is not tried again.
 
 <a id="autonomy-decisions"></a>Each such answer is also a decision by `fanind` (`fanin decision list`, the task's

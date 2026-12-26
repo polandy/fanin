@@ -19,6 +19,9 @@ const BlockerFixDetail = "queued again to fix the review's blockers"
 // sameBlockerText is the limit a blocker answered before adds to its question.
 const sameBlockerText = "fanin answered this blocker before; the next answer is yours"
 
+// unqueueableWhy is why a blocker answer cannot queue its task.
+const unqueueableWhy = "is %s with %d more open questions"
+
 // blockerLine is a line of a blocker question that names one blocker.
 var blockerLine = regexp.MustCompile(`^([^\s:]+): `)
 
@@ -52,6 +55,25 @@ func (s *Service) blockerLimit(ctx context.Context, q model.OwnerQuestion) (limi
 	return limitRefusal{}, nil
 }
 
+// unqueueable says why fanin cannot queue task for a blocker fix; empty means it can. The blocker question itself is
+// one of the open ones.
+func (s *Service) unqueueable(ctx context.Context, task model.Task) (string, error) {
+	qs, err := s.store.TaskQuestions(ctx, task.ID)
+	if err != nil {
+		return "", fmt.Errorf("owner: read the questions of %s: %w", task.ID, err)
+	}
+	open := 0
+	for _, q := range qs {
+		if q.AnsweredAt.IsZero() {
+			open++
+		}
+	}
+	if task.State != model.TaskPaused || open > 1 {
+		return fmt.Sprintf(unqueueableWhy, task.State, open-1), nil
+	}
+	return "", nil
+}
+
 // answerBlocker records fanin's answer to the blocker question q of a paused task and queues it for a fresh run: the
 // scheduler acts on the owner's blocker answer only.
 func (s *Service) answerBlocker(ctx context.Context, q model.OwnerQuestion, d Delivery, reason string) error {
@@ -68,7 +90,7 @@ func (s *Service) answerBlocker(ctx context.Context, q model.OwnerQuestion, d De
 			return err
 		}
 		if task.State != model.TaskPaused || len(open) > 0 {
-			return fmt.Errorf("%w: task %q is %s with %d more open questions", ErrAutoRefused, task.ID, task.State, len(open))
+			return fmt.Errorf("%w: task %q "+unqueueableWhy, ErrAutoRefused, task.ID, task.State, len(open))
 		}
 		if err := queueForFix(ctx, tx, task, withReason(BlockerFixDetail, reason)); err != nil {
 			return err

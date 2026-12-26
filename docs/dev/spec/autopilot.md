@@ -111,7 +111,7 @@ with the option named here, only when the question recommends it.
 | `own_red` | CI stays red on the task's own tests (GH-53) | `resume` with the failed-log digest | 1 |
 | `gate` | a `needs_owner` task whose latest run reported `done_pr` and whose gate could not be read or posted | `retry gate` | 2 |
 | `scope` | a scope question whose paths pass the SC-4 rule | `Widen allowed_paths` (exists as fanind's own widening; the worker's scope question joins it) | the SC-4 caps |
-| `blocker` | a review's owner-decision blocker (OC-29) | `Fix it in this PR`, never `Accept as it is` ([below](#blocker-and-parked-answers)) | 1 per blocker |
+| `blocker` | a review's owner-decision blocker (OC-29) or an arbiter's park after a round cap or stall (OC-36) | `Fix it in this PR`, never `Accept as it is` ([below](#blocker-and-parked-answers)) | 1 per blocker |
 | `parked` | a `parked` question (CH-8) | its recommendation: `Keep waiting`, or queue the parked fix-lane task | 1 |
 | `pane` | a worker's dialog or transcript question, which carries no class | never an option. fanin sends one fixed text (`nudge-decide`: take your recommendation and record it with `fanin_decide`; use `fanin_ask` for the owner-only classes) as a prompt, or into the dialog's free-text option | 1 per run; a dialog without a free-text option waits |
 | `failed` | a `failed` task whose cause is `worker` or `transient` | `resume` | 1 |
@@ -138,7 +138,8 @@ fanind's own widening (`scope_auto_widen`, not this policy).
   That detail is no owner resume, so no fresh review of the unchanged head comes first (OC-64), and the next run's
   handover says to fix the blockers. It does not count against `resumes_per_task`; one answer per blocker,
   `answers_per_task` and the run budget bound it. A task that is no longer `paused`, or has another open question,
-  keeps the blocker question open.
+  keeps the blocker question open and records `auto_refused`. The next run's handover quotes the question, which names
+  the blockers.
 - "Per blocker" reads the lines `<id>: ...` of the question after its first line. An ID that an earlier `fanind`
   decision of the task names, or a question that names none, is refused with `limit=class`.
 
