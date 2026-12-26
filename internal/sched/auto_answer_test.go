@@ -723,6 +723,7 @@ func TestAU27GoQuestionsWait(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := tc.rig(t)
+			r.cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
 			autopilot := owner.PolicyAutopilot
 			if err := r.withOwner().SetAutonomy(t.Context(), projAlpha,
 				owner.AutonomyChange{Policy: &autopilot}); err != nil {
