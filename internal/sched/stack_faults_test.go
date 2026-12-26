@@ -86,7 +86,7 @@ func TestStackPredecessorMovedOn(t *testing.T) {
 		})
 	}
 	gone := st
-	gone.On = "missing"
+	gone.On = "no-such-task"
 	if err := write(gone); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("CH-117: an unknown predecessor = %v, want %v", err, store.ErrNotFound)
 	}
