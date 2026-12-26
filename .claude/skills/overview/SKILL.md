@@ -16,7 +16,7 @@ Answer in this order, skipping empty sections:
 
 1. **Needs you**: each open question (task, question text, numbered options, the recommended one) with the command
    that answers it: `fanin answer <task> --question <id> --revision <task_revision> <n>`. Then each task ready for
-   go with `fanin go <task>`, each pending go or cancel confirmation (`snapshot.confirmations`) with the owner's
+   go with `fanin go <task>`, each pending go or cancel confirmation (`snapshot.confirmations` with `status: pending`) with the owner's
    `fanin confirm <id>` / `fanin deny <id>`, and each hold with `fanin hold lift <hold id>`.
 2. **Blocked or failed**: tasks in `needs_owner`, `paused`, `failed` or `stranded`, with the matching
    `fanin task resume <task> --reason ...` or `fanin task release <task> ...`.
