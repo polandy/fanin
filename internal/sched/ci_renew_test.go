@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -299,6 +300,55 @@ func TestRenewCIFixFaults(t *testing.T) {
 		r.fixIs(want[0])
 		if got := r.ciFixTasks(); !slices.Equal(got, want) {
 			t.Errorf("ci fix tasks = %v, want %v", got, want)
+		}
+	})
+	t.Run("MG-8_a_red_head_whose_own_fix_task_ended_gets_no_second_one", func(t *testing.T) {
+		r, h := setup(t)
+		p := alphaProject(t, r.cfg)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			id, err := newCIFix(ctx, tx, p, CIFixTitle+baseMain, digest.Digest{}, redBase())
+			if err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, id, model.TaskCanceled, "gone")
+		})
+		if out, readErr, err := call(r, h); out != renewNone || readErr != nil || err != nil {
+			t.Errorf("renewCIFix = %v, %v, %v, want none, so the owner is asked", out, readErr, err)
+		}
+		r.fixIs("f1")
+		if got := r.ciFixTasks(); len(got) != 1 {
+			t.Errorf("ci fix tasks = %v, want no second one", got)
+		}
+	})
+	for _, table := range []string{"tasks", "fix_causes"} {
+		t.Run("MG-8_an_unwritable_"+table+"_row_queues_no_fix_task", func(t *testing.T) {
+			r, h := setup(t)
+			r.fault(table, "INSERT")
+			if out, _, err := call(r, h); out != renewNone || err == nil {
+				t.Errorf("renewCIFix = %v, %v, want an error", out, err)
+			}
+			r.clearFault(table, "INSERT")
+			r.fixIs("f1")
+		})
+	}
+	t.Run("MG-8_a_missing_fix_task_is_an_error_and_not_a_lost_one", func(t *testing.T) {
+		r, _ := setup(t)
+		lost, readErr, err := r.s.fixLost(t.Context(), alphaProject(t, r.cfg), missingTask)
+		if lost || readErr != nil || !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("fixLost = %v, %v, %v, want ErrNotFound", lost, readErr, err)
+		}
+	})
+	t.Run("MG-8_a_nothing_whose_run_moved_on_or_is_missing_ends_no_task", func(t *testing.T) {
+		r, _ := setup(t)
+		p := alphaProject(t, r.cfg)
+		if err := r.s.adoptedNothingEnd(t.Context(), p, r.run(RunID("f1", 1)), textNoDefect); err != nil {
+			t.Errorf("adoptedNothingEnd of a working run = %v, want nil", err)
+		}
+		if got := r.task("f1").State; got != model.TaskRunning {
+			t.Errorf("f1 = %s, want it still running", got)
+		}
+		if err := r.s.adoptedNothingEnd(t.Context(), p, model.Run{ID: "x-1"}, textNoDefect); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("adoptedNothingEnd of a missing run = %v, want ErrNotFound", err)
 		}
 	})
 	t.Run("MG-8_a_run_of_the_red_head_still_going_waits_for_its_log", func(t *testing.T) {

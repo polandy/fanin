@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/sched"
 )
@@ -234,6 +235,26 @@ func TestRedJobs(t *testing.T) {
 		got, err := fs.RedJobs(ctx, p, red[:1])
 		if diff := cmp.Diff([]sched.RedJob{{Check: "lint"}}, got); err != nil || diff != "" {
 			t.Errorf("RedJobs err %v (-want +got):\n%s", err, diff)
+		}
+	})
+}
+
+func TestCIFixesOfAnUnknownProject(t *testing.T) {
+	ctx := context.Background()
+	fs, _ := assetRig(t, &prForge{}, 0)
+	p := config.Project{Name: "nobody"}
+	t.Run("MG-8_red_jobs_keep_their_names_beside_the_error", func(t *testing.T) {
+		got, err := fs.RedJobs(ctx, p, []forge.Check{{Name: "lint", RunID: 1}})
+		if diff := cmp.Diff([]sched.RedJob{{Check: "lint"}}, got); err == nil || diff != "" {
+			t.Errorf("RedJobs err %v, want an error (-want +got):\n%s", err, diff)
+		}
+	})
+	t.Run("MG-8_no_verdict_on_a_PR", func(t *testing.T) {
+		if got, err := fs.Broken(ctx, p, 7); got || err == nil {
+			t.Errorf("Broken = %v, %v, want an error", got, err)
+		}
+		if got, err := fs.FixesRed(ctx, p, 7, []sched.RedJob{{Check: "lint"}}); got || err == nil {
+			t.Errorf("FixesRed = %v, %v, want an error", got, err)
 		}
 	})
 }
