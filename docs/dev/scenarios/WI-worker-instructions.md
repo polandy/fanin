@@ -25,8 +25,10 @@
 - Source: —. Test: `internal/prompt/prompt_test.go`, `internal/sched/dispatch_test.go`. Mark: CHANGES (new).
 
 **WI-6**
-- The GitHub, Gitea and opencode worker prompts carry the size step once: a size limit stops unfinished work only;
-  finished, green work over it is reported as `done_pr` with a `## Size` section; unfinished work over it is
-  `blocked` (`needs_decision`) with a split. The analysis prompts and nudges do not carry it, and a task text with
-  a stop line leaves the step unchanged.
+- The GitHub, Gitea and opencode worker prompts carry the size step once: a size limit stops unfinished work only.
+  GitHub: finished, green work over it is reported as `done_pr` with a `## Size` section in the PR description;
+  unfinished work is `blocked` (`needs_decision`) with a split. Gitea and opencode name only what those workers can
+  do: the `## Size` section goes in the first commit's body, unfinished work is pushed (Gitea) or committed
+  (opencode) and ends `BLOCKED: <reason>` with a split; neither names `done_pr`, a PR description or, for opencode,
+  a push. The analysis prompts and nudges do not carry the step, and a task text with a stop line leaves it unchanged.
 - Source: —. Test: `internal/prompt/worker_test.go`. Mark: CHANGES (new).

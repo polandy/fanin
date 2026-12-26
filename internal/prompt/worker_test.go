@@ -271,6 +271,18 @@ const sizeStepOC = sizeBase +
 // sizeSteps is the size step each worker prompt carries: only the GitHub worker opens a PR and reports.
 var sizeSteps = map[Name]string{Worker: sizeStep, WorkerGitea: sizeStepGitea, WorkerOC: sizeStepOC}
 
+// sizeLine returns the line of a prompt that holds the size step.
+func sizeLine(t *testing.T, prompt string) string {
+	t.Helper()
+	for _, l := range strings.Split(prompt, "\n") {
+		if strings.Contains(l, "A size limit in the task text") {
+			return l
+		}
+	}
+	t.Fatalf("prompt has no size step")
+	return ""
+}
+
 // TestSizeStep covers WI-6: each worker prompt carries its size step once, and no other prompt does.
 func TestSizeStep(t *testing.T) {
 	t.Run("WI-6_the_three_worker_prompts_carry_the_size_step_once", func(t *testing.T) {
@@ -287,7 +299,7 @@ func TestSizeStep(t *testing.T) {
 	})
 	t.Run("WI-6_gitea_and_opencode_name_no_action_they_lack", func(t *testing.T) {
 		for _, n := range []Name{WorkerGitea, WorkerOC} {
-			out := mustRender(t, n, vars)
+			out := sizeLine(t, mustRender(t, n, vars))
 			if !strings.Contains(out, "first commit") {
 				t.Fatalf("%s prompt lacks the size step", n)
 			}
@@ -297,7 +309,7 @@ func TestSizeStep(t *testing.T) {
 				}
 			}
 		}
-		if out := mustRender(t, WorkerOC, vars); strings.Contains(out, "push what you have") {
+		if out := sizeLine(t, mustRender(t, WorkerOC, vars)); strings.Contains(out, "push what you have") {
 			t.Errorf("opencode prompt tells a worker without network to push")
 		}
 	})

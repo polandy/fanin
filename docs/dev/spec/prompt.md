@@ -51,10 +51,17 @@ new head (GH-60, GH-61). The worker prompt says to report `done_pr` once, when t
 
 The worker templates put the task hint line last before the status-line part, so the hint is the last thing a worker reads before the format line.
 
-The size step (`parts/worker-size.md`, WI-6) is a step of the GitHub, Gitea and opencode worker prompts, after the
-ask step, and in no analysis prompt or nudge. A size limit in the task text or the project's rules stops unfinished
-work only; finished work with green checks is reported as `done_pr` with a `## Size` section. Missing tests, open
-review findings or a red check count as unfinished. The text is the same whatever the task text says about size.
+The size step (WI-6) is in the GitHub, Gitea and opencode worker prompts and in no analysis prompt or nudge. A size
+limit in the task text or the project's rules stops unfinished work only; the text is the same whatever the task
+text says about size. Work is finished only with its checks green: missing tests, open review findings or a red
+check are unfinished. Each prompt names only what its worker can do:
+
+- GitHub (`parts/worker-size.md`, after the ask step): finished work is reported as `done_pr` with a `## Size`
+  section in the PR description; unfinished work is pushed and reported `blocked` (`needs_decision`) with a split.
+- Gitea (`parts/worker-size-gitea.md`, step 6): the `## Size` section goes in the first commit's body, which
+  becomes the PR description; unfinished work is pushed and ends `BLOCKED: <reason>` with a split.
+- opencode (`parts/worker-size-oc.md`, step 10): as Gitea, but unfinished work is only committed, since the
+  sandbox has no push.
 
 ## Rendering
 
