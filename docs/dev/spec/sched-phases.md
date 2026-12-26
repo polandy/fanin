@@ -49,7 +49,7 @@ read a value one flush old within the step and a store read per check. Each one 
   `filesReads`, `slotWaits`, `drainHeld`, `mergeErr`, `prReading`, `stuckReads`, `policyRefused`, `syncs`, `scopeChecked`,
   `unreported`, `hookResults`, `nudgedReview`, `descReview`, `descOnly`, `accepting`, `catchingUp`, `reviewDrain`,
   `verified`, `verifyFails`, `verifyOut`, `verifyWaits`, `quiet`, `ciReading`, `ciUnread`, `releaseReading`,
-  `sharedReds`, `outageReading`, `baseReading`, `baseUnread`, `autoRefused`, `gateSince`, `sweepErr`, `stalled`,
+  `sharedReds`, `fixUnknown`, `outageReading`, `baseReading`, `baseUnread`, `autoRefused`, `gateSince`, `sweepErr`, `stalled`,
   `stallCause`, `deadlocked`, `fixBlocked`;
 - a cache rebuilt after a start: `saved` (the loop rows), `cursors` and `savedCursors` (the event
   cursors), `stopped` (`Store.Stopped`), `changed` (the PR files, read from the forge again).
