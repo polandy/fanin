@@ -294,7 +294,7 @@ func optionsFor(kind model.QuestionKind) []model.Option {
 // widenFor is the widen_paths a question of kind needs.
 func widenFor(kind model.QuestionKind) []string {
 	if kind == model.QuestionScope {
-		return []string{"docs/dev/**"}
+		return []string{guardedMakefile}
 	}
 	return nil
 }
