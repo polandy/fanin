@@ -871,3 +871,20 @@ func TestAU3StaleBlockerQuestionStaysOpenAfterALaterStop(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS OC-80
+func TestOC80EndingReviewsLeavesOtherLeases(t *testing.T) {
+	parallel(t)
+	const token = "other-lease"
+	kept := leased{lease: store.Lease{TaskID: "a2"}}
+	host := &fakeGateHost{inflight: map[string]leased{token: kept}}
+	gc := newGateControl(&Deps{}, host)
+	cfg := testConfig().Projects[0]
+	cfg.Gate.ReviewParallel = true
+	if err := gc.endReviews(t.Context(), cfg, "a1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := host.inflight[token]; !ok || len(gc.reviewDrain) != 0 {
+		t.Errorf("leases = %v, drain = %v, want the other task's lease untouched", host.inflight, gc.reviewDrain)
+	}
+}

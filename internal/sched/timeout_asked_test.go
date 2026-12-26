@@ -23,7 +23,7 @@ func timedOutAsked(t *testing.T, ask ask) (*harness, *owner.Service, model.Owner
 	ask(h, svc, run)
 	h.advance(workerTimeout)
 	h.until(h.runIn(run.ID, model.RunTimedOut))
-	h.quiet()
+	h.noBackground()
 	return h, svc, h.stuckQuestion("a1")
 }
 
