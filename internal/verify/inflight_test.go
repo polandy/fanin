@@ -34,6 +34,56 @@ func (c *countingFlight) BeginVerify(run string) (func(), error) {
 	return func() { c.ended++ }, nil
 }
 
+func (c *countingFlight) Cut() <-chan struct{} { return nil }
+
+// killedRunner is a step whose process runs until its context ends, as the runtime kills it then.
+type killedRunner struct {
+	started chan struct{}
+	gone    chan struct{}
+	calls   int
+}
+
+func (k *killedRunner) Run(ctx context.Context, _ runtime.Cmd) (runtime.Result, error) {
+	k.calls++
+	close(k.started)
+	<-ctx.Done()
+	close(k.gone)
+	return runtime.Result{}, ctx.Err()
+}
+
+// see SCENARIOS RP-59: the hold's limit stops the running step: its process is gone, the call answers
+// drain.ErrInterrupted, no later step starts and no outcome is recorded, so nothing counts as a verify failure.
+func TestRP59CutStopsTheStep(t *testing.T) {
+	runs := runsOf(map[model.RunID]string{flightRun: projAlpha})
+	k := &killedRunner{started: make(chan struct{}), gone: make(chan struct{})}
+	clk := clock.NewManual(time.Unix(0, 0))
+	ds := drain.New().WithHoldLimit(clk, func() time.Duration { return time.Minute })
+	s := newService(t, k, clk, runs, project(projAlpha, "", lint, unit))
+	s.d.InFlight = ds
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Run(t.Context(), flightRun, testToken)
+		done <- err
+	}()
+	<-k.started
+	ds.Start()
+	clk.Advance(time.Minute)
+	if !ds.CutHold(clk.Now()) {
+		t.Fatal("the hold was not cut")
+	}
+	<-k.gone
+	if err := <-done; !errors.Is(err, drain.ErrInterrupted) {
+		t.Fatalf("Run = %v, want drain.ErrInterrupted", err)
+	}
+	<-ds.VerifyIdle()
+	if k.calls != 1 {
+		t.Errorf("steps run = %d, want 1: no step starts after the cut", k.calls)
+	}
+	if diff := cmp.Diff([]string{flightRun + " " + ProgressPrefix + lint.Name}, runs.notes); diff != "" {
+		t.Errorf("progress notes (-want +got): want only the step note\n%s", diff)
+	}
+}
+
 // lateRunner is a step whose process runs until the test releases it, whatever its caller does.
 type lateRunner struct{ started, release chan struct{} }
 
@@ -137,4 +187,33 @@ func TestVerifyInFlight(t *testing.T) {
 			t.Errorf("Run = %v, want drain.ErrDraining", err)
 		}
 	})
+}
+
+// see SCENARIOS RP-59: a heavy step that waits for the host lease when the limit cuts the hold stops waiting and runs
+// nothing.
+func TestRP59CutEndsTheLeaseWait(t *testing.T) {
+	runs := runsOf(map[model.RunID]string{flightRun: projAlpha})
+	clk := &signalClock{Manual: clock.NewManual(time.Unix(0, 0)), armed: make(chan time.Duration, 1)}
+	ds := drain.New().WithHoldLimit(clk.Manual, func() time.Duration { return time.Minute })
+	s := newService(t, testutil.NewRecordingRunner(t), clk, runs, project(projAlpha, "", unit))
+	s.d.InFlight = ds
+	release, err := s.d.Leases.Take(t.Context(), clk, "", "other", testTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Run(t.Context(), flightRun, testToken)
+		done <- err
+	}()
+	<-clk.armed
+	ds.Start()
+	clk.Advance(time.Minute)
+	if !ds.CutHold(clk.Now()) {
+		t.Fatal("the hold was not cut")
+	}
+	if err := <-done; !errors.Is(err, drain.ErrInterrupted) {
+		t.Fatalf("Run = %v, want drain.ErrInterrupted", err)
+	}
 }
