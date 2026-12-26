@@ -288,6 +288,23 @@ for a clash, never a failure and never a question.
 - The worker prompt adds `SeriesWaitInstruction` to the reserve block: commit, push, report `blocked` with reason
   `verify_red_outside_diff`, never ask.
 
+## Archived fix tasks (BR-19)
+
+`suspect_tests`, `suspect_waits` and the `after` waits keep a task's id after retention moved the task to
+`task_tombstones` ([store](store.md#archive)). The scheduler reads such an id with `TaskRef`, live row or tombstone:
+
+- `queueSuspectFix` (`fixEnded`): an archived fix task is finished, so the namings since it count as after any finished
+  one. An id in neither table counts as finished too and is logged once per process as a warning (`FixUnknownLog`).
+- `joinFixLane`: an archived predecessor of the fix task has ended and joins no lane.
+- `resumeTestWaiters`: the wait of an archived waiter is dropped and the other waiters move on.
+- `waitedOnFix`: an archived fix task that ended `done` has merged, so the same red after it asks the owner; an
+  unknown one has not.
+
+Any other store error stays an error. A fix task of an active hold is never archived, so the hold readers use the live
+row; `LaneMatch` reads `fix_causes` only for tasks it listed from `tasks`, and `FixedSuspects` reads no task.
+
+A row that is missing while the start resumes a task stops only that task ([restart](sched-restart.md), BR-20).
+
 ## Open
 
 - The permission mode is not set where the spawn writes the run's settings (`internal/sched/files.go` only writes the
