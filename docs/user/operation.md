@@ -605,7 +605,7 @@ The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per
 global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
 The settings live in fanin's database, not in a config file.
 
-The policy decides what fanin does with a routine stuck question: under `autopilot` it answers it with its
+The policy decides what fanin does with a routine stuck, review blocker or parked question: under `autopilot` it answers it with its
 recommendation after `auto_answer_grace` and records each answer as a [decision](#autonomy-decisions), under `ask` it
 leaves every question to you (a worker still records its routine choices). If a stored setting cannot be
 read, `fanin autonomy` reports the scope and key, and fanin answers no question of the affected project until you set
@@ -1010,15 +1010,27 @@ recommendation fits the kind of stop:
 A paused, blocked or failed task that nothing waits on and that has no PR usually recommends `cancel`, a failed task
 whose worker was lost included: it stays with you. A run resumed after a `needs_decision` report is told to take its
 own recommendation and record it. Cancel, release, mark done, a failed task of any other cause, a task labelled
-`release`, `high-impact`, `secrets`, `deletion` or `deploy`, every other kind of question and a stop past a limit stay
-with you; a stuck question left to you for one of these reasons is logged once as `auto_refused` after the grace
+`release`, `high-impact`, `secrets`, `deletion` or `deploy`, every other kind of question but the two below and a stop
+past a limit stay with you; a question left to you for one of these reasons is logged once as `auto_refused` after the grace
 period. A task waiting on a hold or a fix is skipped: the lift moves it on.
+
+Under the same policy and grace period fanind also answers:
+
+- a review's blocker question with `Fix it in this PR`, never `Accept as it is`: the task is queued again and a fresh
+  run fixes the blockers. fanind answers each blocker once: it never answers a later question that names it again,
+  whether the review, a stall or the round cap raised it. It answers only while the task's last stop is a blocker's:
+  a question left open from before a later stop (spent budget, any other cause) stays yours.
+- a parked question with its recommendation (`Keep waiting`, or queue the parked fix task), once per task.
+
+A scope question that names a `scope_shared_paths` file is always yours.
 
 The limits on what fanind answers by itself for one task:
 
 - `answers_per_task` (4) answers and automatic resumes in all, and `resumes_per_task` (2) of them that start a new
-  run ([settings](#autonomy-policy-and-limits)).
-- Per kind of stop: twice for a transient failure or a red gate, once for each other kind.
+  run ([settings](#autonomy-policy-and-limits)). Blocker and unpark answers count among the answers but not against
+  `resumes_per_task`, though they start a new run.
+- Per kind of stop: twice for a transient failure or a red gate, once per blocker for a review blocker (so up to
+  `answers_per_task` blocker answers on one task), once for each other kind.
 - A resume that led to the same stop is not tried again.
 
 <a id="autonomy-decisions"></a>Each such answer is also a decision by `fanind` (`fanin decision list`, the task's
@@ -1055,6 +1067,10 @@ Agent names longer than herdr's 32 characters are shortened to a prefix plus a h
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.
 
 ### A timeout while a task waits for you
+
+The time a run waits for your answer to its own question (`fanin_ask`, a scope or permission question, a dialog)
+does not count against its `worker_max_wall`, unless the worker went on working meanwhile. Once you answer, the run
+has the rest of its wall time left, as before it asked.
 
 When the run of a needs-owner task reaches `worker_timeout` or `worker_max_wall`, only the run ends. The task stays
 needs-owner, whatever runs it has left: nothing is handed over, paused or failed, and no fresh run starts before you

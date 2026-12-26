@@ -34,13 +34,13 @@ func (s *Timers) fireTimeout(ctx context.Context, p config.Project, t store.Time
 	limit := p.WorkerTimeout.Std()
 	now := s.d.Clock.Now()
 	log := s.logFor(p.Name, task.ID, run.ID)
-	credit, err := s.host.wallCredit(ctx, run)
+	credit, asking, err := s.host.wallCredit(ctx, run)
 	if err != nil {
 		return err
 	}
 	wall := run.StartedAt.Add(p.WorkerMaxWall.Std() + credit)
 	walled := !wall.After(now)
-	if s.d.Drain.Draining() {
+	if asking || s.d.Drain.Draining() {
 		wall = later(wall, now.Add(SlotRepoll)) // the limit moves with the clock
 	}
 	if due := act.Add(limit); due.After(now) {
