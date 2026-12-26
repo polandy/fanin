@@ -8,7 +8,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -227,7 +226,7 @@ func TestOwnerWaitGoInTakenLane(t *testing.T) {
 		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
 		r.addTask(laneScoped("a2", laneCore, "docs/**"))
 		r.mustStart("a2")
-		if _, err := r.owner().Answer(r.t.Context(), "a1", "1", owner.Ref{}); err != nil {
+		if err := r.sessionGo(r.t.Context(), "a1"); err != nil {
 			t.Fatal(err)
 		}
 		r.until(r.taskIn("a1", model.TaskDone))
