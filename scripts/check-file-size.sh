@@ -19,7 +19,7 @@ while IFS= read -r f; do
   if [ -f "$exceptions" ] && grep -qxF "$f" <(grep -vE '^[[:space:]]*(#|$)' "$exceptions"); then
     continue
   fi
-  echo "check-file-size: $f has $lines lines (limit $max); split it or list it in $exceptions" >&2
+  echo "check-file-size: $f has $lines lines (limit $max): move one concept into its own file in the same package; do not join lines; the exception list may not grow" >&2
   fail=1
 done < <(find "${dirs[@]}" -name '*.go' -not -name '*_test.go' 2>/dev/null | sort)
 exit "$fail"

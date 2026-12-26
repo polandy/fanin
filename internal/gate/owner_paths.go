@@ -134,7 +134,7 @@ func ParseOwnerList(body []byte) (OwnerList, error) {
 
 // exemptShared drops from matched the exact shared paths whose patch only tightens them (loosen.Ratchet through
 // scope.DropTightened). It fails closed: a forge without diffs, a patch that is missing, truncated, binary or of a
-// moved, new or deleted file keeps the path (SCENARIOS QL-58).
+// moved, new or deleted file keeps the path (SCENARIOS QL-59).
 func exemptShared(ctx context.Context, r Reader, t Target, matched []string) ([]string, error) {
 	shared := slices.DeleteFunc(slices.Clone(matched), func(p string) bool {
 		return p == t.OwnerPathsFile || !slices.Contains(t.SharedPaths, p)
@@ -189,7 +189,7 @@ func wholePatch(ctx context.Context, fr forge.FileReader, t Target, p string, pa
 var valueLine = regexp.MustCompile(`^(\s*"[^"]*"\s*:\s*)-?\d+(?:\.\d+)?(,?)\s*$`)
 
 // valueEdits reports whether every added line of patch swaps the number of a removed value line with the same key in
-// its hunk, so a number in an ID or a key is never read as a limit; a patch of removals alone passes (SCENARIOS QL-58).
+// its hunk, so a number in an ID or a key is never read as a limit; a patch of removals alone passes (SCENARIOS QL-59).
 func valueEdits(patch string) bool {
 	var removed []string
 	for line := range strings.Lines(patch) {

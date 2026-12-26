@@ -328,7 +328,14 @@ and answer 410.
   holder's starts beside it, and an overlapping one shows `paths overlap <task>`; with `serial_parallel: lanes` one
   task per lane holds it, the highest-priority ready task of a free lane starts, and a task of a busy lane shows
   `waits on <task>: lane <name> busy` (see Lanes below); with `serial_parallel: optimistic` any task starts while fewer
-  than `max_parallel` tasks hold the project, and the next one shows `<n> tasks hold it, max_parallel reached`. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
+  than `max_parallel` tasks hold the project, and the next one shows `<n> tasks hold it, max_parallel reached`. With
+  any `serial_parallel` mode, a holder whose next step is yours (`needs_owner`, `paused` for your answer, or a PR that
+  waits for your go or failed the guarded-path check) frees its lane, its place and its fix lane slot and keeps only
+  the files its PR changes (its `allowed_paths` until fanind has read them; shared ratchet files never count): a task
+  whose `allowed_paths` may touch one of them, or that has none, shows `waits on <task>: it waits for the owner and
+  holds <file>` (short `reserved by <task>`), and every other task starts. At `max_parked_prs` such holders no new
+  ordinary task starts (`<n> tasks wait for the owner, max_parked_prs is <m>`) and you get one question naming them;
+  after your go the PR merges even when another task now runs in its lane. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
   predecessor, an open question, a hold, a pause): `fanin overview` lists them in a `waiting as planned (n)` and a
   `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You get one question only for a
@@ -578,7 +585,8 @@ and answer 410.
   A task that waits for your answer without a green gate frees its lane, and so does one whose merge fanind gave up
   (its question names the merge error), also with a green gate: the next task of the lane starts, the waiting
   task keeps its branch and PR, and a task you resume is the next one in the lane. A green PR that waits for your
-  `go` keeps its lane. With more than `max_parked_prs` tasks waiting for you, each keeps its lane.
+  `go` frees its lane too, until you give the go; a go fanind carries over its own catch-up merge keeps the lane until
+  the PR merges, and a go that ends frees it again. At `max_parked_prs` tasks waiting for you no ordinary task starts.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 
@@ -989,9 +997,21 @@ no open question. A question whose task is no longer stuck (it ended done, or th
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
 
 A resume or retry-gate question that nobody answers within `auto_answer_grace` (5 minutes) is answered by fanind
-with that recommendation and logged as `auto-answered <task>: <option>` (policy `autopilot`, the default). Cancel,
-release, mark done, a failed task with a cause no retry clears, a task labelled `release`, `high-impact`, `secrets`,
-`deletion` or `deploy`, every other kind of question and a stop past a limit stay with you.
+with that recommendation and logged as `auto-answered <task>: <option>` (policy `autopilot`, the default), if the
+recommendation fits the kind of stop:
+
+- a failed forge read (`resume` or `retry gate`);
+- an unreadable gate (`retry gate` only);
+- a spent run budget, a lost or stalled worker, a blocked run that needs a decision or has a broken environment, a
+  red run of the task's own tests, and a failed task whose worker was lost or whose read failed (`resume` only). So a
+  `needs_owner` task with a PR, which usually recommends `retry gate`, stays with you for these.
+
+A paused, blocked or failed task that nothing waits on and that has no PR usually recommends `cancel`, a failed task
+whose worker was lost included: it stays with you. A run resumed after a `needs_decision` report is told to take its
+own recommendation and record it. Cancel, release, mark done, a failed task of any other cause, a task labelled
+`release`, `high-impact`, `secrets`, `deletion` or `deploy`, every other kind of question and a stop past a limit stay
+with you; a stuck question left to you for one of these reasons is logged once as `auto_refused` after the grace
+period. A task waiting on a hold or a fix is skipped: the lift moves it on.
 
 The limits on what fanind answers by itself for one task:
 
