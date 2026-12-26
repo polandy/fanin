@@ -24,7 +24,17 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
   decision, as does a stale question. An overturn after the merge queues a follow-up task.
 - The scheduler offers the stuck question of every routine class once `auto_answer_grace` has passed. After an
   `undecided` resume the next run's handover says, once, to take the blocked report's recommendation.
-- Source: —. Test: `internal/owner/auto_decision_test.go`, `internal/sched/auto_answer_test.go`, `internal/sched/handover_autopilot_test.go`, `internal/owner/auto_test.go`. Mark: CHANGES (new).
+- A `blocker` question that recommends `Fix it in this PR` is answered once per blocker: the paused task is queued for a
+  fresh run whose handover says to fix the blockers. The same blocker ID again, or no ID, is refused; a new ID is
+  answered. A `parked` question takes its recommendation once per task: `Keep waiting` moves nothing, `Unpark` queues
+  the fix task. A failed command leaves either open with no decision.
+- A `blocker` question left from an earlier stop, on a task whose last stop's cause is not `blocker`, is refused: it
+  stays open and no run starts.
+- A `parked` question of a task with another open question (`secret`, `mockup`, `permission`, gated or any other), or
+  stopped with an owner-only cause or `other`, is refused: both stay open and the task does not restart.
+- Source: —. Test: `internal/owner/auto_decision_test.go`, `internal/owner/auto_blocker_test.go`,
+  `internal/sched/auto_answer_test.go`, `internal/sched/auto_scope_shared_test.go`,
+  `internal/sched/handover_autopilot_test.go`, `internal/owner/auto_test.go`. Mark: CHANGES (new).
 
 **AU-4**
 - A routine row whose question recommends another option than the row's is refused.
@@ -121,12 +131,14 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
 
 **AU-31**
 - `scope`: a scope question whose paths fail the path part of the SC-4 rule (a guard path, a forge workflow
-  directory or another protected file, a glob, no path) is of class `guard` and waits.
-- Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
+  directory or another protected file, a glob, no path) or that names a `scope_shared_paths` file (SC-35) is of class
+  `guard` and waits.
+- Source: —. Test: `internal/owner/classify_test.go`, `internal/owner/auto_blocker_test.go`,
+  `internal/sched/auto_scope_shared_test.go`. Mark: CHANGES (new).
 
 **AU-32**
-- `blocker`: a question that recommends `Accept as it is` is refused.
-- Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
+- `blocker`: a question that recommends `Accept as it is` is refused: it stays open and no command runs.
+- Source: —. Test: `internal/owner/classify_test.go`, `internal/owner/auto_blocker_test.go`. Mark: CHANGES (new).
 
 **AU-33**
 - A `failed` task with another cause than `worker` or `transient`, such as `env`, waits; one with either of these
