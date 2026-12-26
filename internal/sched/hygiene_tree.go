@@ -62,3 +62,21 @@ func (w *watch) worksInTree(now time.Time) bool {
 	return w.last.Type == runtime.RunEventWorking || w.last.Type == runtime.RunEventAnsweredInPane ||
 		w.heldInBackground(now)
 }
+
+// treeUnread retries a hygiene whose worktree status could not be read behind a timer of kind, and asks the owner once
+// the outage bound is spent (SCENARIOS PH-24).
+func (s *Scheduler) treeUnread(ctx context.Context, p config.Project, run model.Run, ref, kind string, cause error) error {
+	retried, err := s.retryHygieneOutage(ctx, p, run, ref, kind, cause)
+	if retried {
+		return err
+	}
+	return s.askOwner(ctx, p, run, model.StopGate, HygieneFailedDetail+ref+": "+err.Error())
+}
+
+// hygieneRead reports whether the hygiene of id ended without an error and then forgets its outage.
+func (s *Scheduler) hygieneRead(id model.TaskID, err error) bool {
+	if err == nil {
+		delete(s.hygieneDown, id)
+	}
+	return err == nil
+}

@@ -55,16 +55,10 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
-			tidied := err == nil
-			if tidied {
-				delete(s.hygieneDown, run.TaskID)
-			}
+			tidied := s.hygieneRead(run.TaskID, err)
 			switch {
 			case errors.Is(err, hygiene.ErrStatus):
-				var retried bool
-				if retried, err = s.retryHygieneOutage(ctx, p, run, ref, gate.TimerRetry, err); !retried {
-					err = s.askOwner(ctx, p, run, model.StopGate, HygieneFailedDetail+ref+": "+err.Error())
-				}
+				err = s.treeUnread(ctx, p, run, ref, gate.TimerRetry, err)
 			case err != nil:
 				err = s.catchUpFailed(ctx, p, run, ref, head, err)
 			case rep.InUse != nil:
