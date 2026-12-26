@@ -26,7 +26,7 @@ func (s *GateControl) goCovers(ctx context.Context, id model.TaskID) (bool, erro
 }
 
 // goShort is why the newest go of task id does not reach the green answer res: it was not given on a verdict ready for
-// the go on its head, and res has an owner finding or a verdict followed the go; "" when it does (SCENARIOS MG-51, MG-52).
+// the go on its head, and res has an owner finding or a verdict followed the go; "" when it does (SCENARIOS MG-52).
 func (s *GateControl) goShort(ctx context.Context, id model.TaskID, res gate.Result) (goEnd, error) {
 	f, err := s.d.Store.DecisionFacts(ctx, id)
 	if err != nil {
