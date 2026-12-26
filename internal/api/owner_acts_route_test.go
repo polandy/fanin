@@ -22,6 +22,8 @@ import (
 const (
 	pathOwnerActs = "/api/v1/owner/acts"
 	actsOwner     = "anna"
+	changedT1     = "You changed the order: t1."
+	failEvents    = "events"
 )
 
 // newActsEnv is a server with tasks t1 (with PR 7) and t2 (without one) of alpha.
@@ -66,7 +68,9 @@ func (e *env) acts(t *testing.T, query string) wire.OwnerActs {
 	return got
 }
 
-func actTexts(a wire.OwnerActs) []string { return ids(a.Acts, func(x wire.OwnerAct) string { return x.Text }) }
+func actTexts(a wire.OwnerActs) []string {
+	return ids(a.Acts, func(x wire.OwnerAct) string { return x.Text })
+}
 
 // closeCancel stores a cancel confirmation of t1 and closes it with status and why, as actor.
 func (e *env) closeCancel(t *testing.T, actor string, status model.ConfirmStatus, why string) {
@@ -101,16 +105,16 @@ func TestUT14OwnerActSentences(t *testing.T) {
 		{"answered", answered(model.AnswererOwner, "owner answer for t1: yes: go"), `You answered "yes: go" for t1.`},
 		{"long answer", answered(model.AnswererOwner, "owner answer for r1: "+long),
 			`You answered "` + strings.Repeat("ä", 60) + `" for t1.`},
-		{"paused", model.Event{Type: model.EventProjectPaused}, "You paused alpha."},
+		{"pause", model.Event{Type: model.EventProjectPaused}, "You paused alpha."},
 		{"resumed project", model.Event{Type: model.EventProjectResumed}, "You resumed alpha."},
 		{"hold lifted", model.Event{Type: model.EventHoldLifted}, "You lifted the merge stop of alpha."},
 		{"resumed task", on(model.EventTaskResumed, "t1"), "You resumed t1."},
 		{"released", on(model.EventTaskReleased, "t1"), "You released t1."},
 		{"repaired", model.Event{Type: model.EventDriven, TaskID: "t1",
 			Attrs: model.Attrs{model.AttrDriver: string(model.DriverRepair)}}, "You repaired t1."},
-		{"moved", on(model.EventTaskMoved, "t1"), "You changed the order: t1."},
-		{"prioritized", on(model.EventTaskPrioritized, "t1"), "You changed the order: t1."},
-		{"expedited", on(model.EventTaskExpedited, "t1"), "You changed the order: t1."},
+		{"moved", on(model.EventTaskMoved, "t1"), changedT1},
+		{"prioritized", on(model.EventTaskPrioritized, "t1"), changedT1},
+		{"expedited", on(model.EventTaskExpedited, "t1"), changedT1},
 	} {
 		t.Run("UT-14 one act per listed event type with its sentence: "+tc.name, func(t *testing.T) {
 			e := newActsEnv(t)
@@ -261,18 +265,18 @@ func TestUT14Paging(t *testing.T) {
 	t.Run("UT-14 limit 0, 101 and before=x are 400", func(t *testing.T) {
 		e := newActsEnv(t)
 		for query, parts := range map[string][]string{
-			"limit=0":   {"limit", "0", "100"},
-			"limit=101": {"limit", "101", "100"},
-			"limit=x":   {"limit", "x", "100"},
-			"before=x":  {"before", "x", ">= 0"},
-			"before=-1": {"before", "-1", ">= 0"},
+			"limit=0":   {paramLimit, "0", "100"},
+			"limit=101": {paramLimit, "101", "100"},
+			"limit=x":   {paramLimit, "x", "100"},
+			"before=x":  {paramBefore, "x", ">= 0"},
+			"before=-1": {paramBefore, "-1", ">= 0"},
 		} {
 			wantBad(t, e.get(t, pathOwnerActs+"?"+query, nil, nil), parts...)
 		}
 	})
 	t.Run("UT-14 the queue token is 401", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
-		for _, token := range []string{queueToken, "run-secret", ""} {
+		for _, token := range []string{queueToken, liveRunToken, ""} {
 			if r := doGet(t, e.url+pathOwnerActs, token); r != http.StatusUnauthorized {
 				t.Errorf("token %q = %d, want 401", token, r)
 			}
@@ -309,14 +313,14 @@ type failingActs struct {
 }
 
 func (f failingActs) OwnerActEvents(ctx context.Context, types []model.EventType, before int64, limit int) ([]model.Event, error) {
-	if f.failAt == "events" {
+	if f.failAt == failEvents {
 		return nil, errActsUnreadable
 	}
 	return f.Store.OwnerActEvents(ctx, types, before, limit)
 }
 
 func (f failingActs) TaskRef(ctx context.Context, id model.TaskID) (model.Task, error) {
-	if f.failAt == "task" {
+	if f.failAt == keyTask {
 		return model.Task{}, errActsUnreadable
 	}
 	return f.Store.TaskRef(ctx, id)
@@ -327,12 +331,12 @@ func TestUT14FailClosed(t *testing.T) {
 		name, failAt string
 		ev           model.Event
 	}{
-		{"the event read", "events", model.Event{Type: model.EventOwnerGo}},
-		{"the task of a go", "task", model.Event{Type: model.EventOwnerGo}},
+		{"the event read", failEvents, model.Event{Type: model.EventOwnerGo}},
+		{"the task of a go", keyTask, model.Event{Type: model.EventOwnerGo}},
 		{"a close without a status", "", model.Event{Type: model.EventConfirmationClosed, Detail: "cf-1"}},
 		{"a close of an unknown confirmation", "", model.Event{Type: model.EventConfirmationClosed,
 			Detail: "cf-99 denied: denied"}},
-		{"an answer without its lead", "", model.Event{Type: model.EventQuestionAnswered, Detail: "yes",
+		{"an answer without its lead", "", model.Event{Type: model.EventQuestionAnswered, Detail: decisionYes,
 			Attrs: model.Attrs{model.AttrAnsweredBy: string(model.AnswererOwner)}}},
 	} {
 		t.Run("UT-14 an unreadable event read is a 500: "+tc.name, func(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const fixturePath = "../testdata/render/fixture.json"
@@ -799,5 +800,28 @@ func TestUIR17_FixtureServesDecisions(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
 		t.Error("overturn on the fixture answered 200; it keeps its decisions as they are")
+	}
+}
+
+// see SCENARIOS UT-14: the fixture serves the owner actors' events, newest first, and its confirmations by id.
+func TestUT14_FixtureOwnerActReads(t *testing.T) {
+	ctx := context.Background()
+	fx := loadTestFixture(t)
+	fx.Events = []model.Event{
+		{Seq: 1, Type: model.EventTaskReleased, Actor: "anna"},
+		{Seq: 2, Type: model.EventTaskReleased, Actor: model.ActorQueue},
+		{Seq: 3, Type: model.EventTaskReleased, Actor: "anna"},
+	}
+	fx.Confirmations = []model.Confirmation{{ID: "cf-1", Action: model.ConfirmGo}}
+	src := fx.Source()
+	evs, err := src.OwnerActEvents(ctx, []model.EventType{model.EventTaskReleased}, 3, 10)
+	if err != nil || len(evs) != 1 || evs[0].Seq != 1 {
+		t.Errorf("OwnerActEvents = %+v, %v; want event 1", evs, err)
+	}
+	if c, err := src.ConfirmationByID(ctx, "cf-1"); err != nil || c.Action != model.ConfirmGo {
+		t.Errorf("ConfirmationByID = %+v, %v; want the go", c, err)
+	}
+	if _, err := src.ConfirmationByID(ctx, "cf-2"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown id = %v, want ErrNotFound", err)
 	}
 }

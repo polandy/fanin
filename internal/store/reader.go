@@ -35,6 +35,10 @@ type Reader interface {
 	OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error)
 	// Confirmations lists the go and cancel confirmations with a status, newest first.
 	Confirmations(ctx context.Context, status model.ConfirmStatus) ([]model.Confirmation, error)
+	// ConfirmationByID reads one confirmation as stored; a missing one is ErrNotFound.
+	ConfirmationByID(ctx context.Context, id string) (model.Confirmation, error)
+	// OwnerActEvents returns the events of types that an owner actor appended below before, newest first (UT-14).
+	OwnerActEvents(ctx context.Context, types []model.EventType, before int64, limit int) ([]model.Event, error)
 	// Question reads one owner question, open or closed; a missing one is ErrNotFound.
 	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
 	// TaskQuestions returns every question of a task, open or answered, oldest first.

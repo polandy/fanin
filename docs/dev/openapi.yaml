@@ -805,6 +805,42 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/owner/acts:
+    get:
+      summary: What the owner decided, newest first
+      description: >-
+        One act per event of an owner actor (not empty, not the queue token, not fanind) of a listed type, with its
+        sentence (SCENARIOS UT-14). next_before is the event sequence to pass as before for the older acts.
+      operationId: get_owner_acts
+      x-fanin-auth: read
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Acts per page, 1 to 100, default 20; anything else is 400.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: before
+          in: query
+          required: false
+          description: Only acts of events below this sequence; 0 starts at the newest.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerActs'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/events/log:
     get:
       summary: A JSON page of the event log
@@ -6405,6 +6441,33 @@ components:
         notice:
           type: string
           description: Says why the page size differs from the asked one.
+    OwnerAct:
+      type: object
+      description: OwnerAct is one thing the owner decided, in one sentence (UT-14).
+      required: [at, text]
+      properties:
+        at:
+          type: string
+          format: date-time
+        text:
+          type: string
+        task:
+          type: string
+        project:
+          type: string
+    OwnerActs:
+      type: object
+      description: 'OwnerActs is the answer of GET /api/v1/owner/acts: the acts, newest first.'
+      required: [acts]
+      properties:
+        acts:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerAct'
+        next_before:
+          type: integer
+          format: int64
+          description: The event sequence of the last act served; present only when older acts exist.
     Runs:
       type: object
       description: >-
