@@ -17,18 +17,24 @@ func TestRunEnded(t *testing.T) {
 		name       string
 		run        model.RunID
 		runState   model.RunState
-		taskState  model.TaskState
+		taskPath   []model.TaskState
 		wantReason string
 	}{
 		{name: "VF-64_a_working_run_is_live", run: "r2"},
 		{name: "VF-64_a_reported_run_of_a_gating_task_is_live", run: "r2", runState: model.RunReported,
-			taskState: model.TaskGating},
+			taskPath: []model.TaskState{model.TaskRunning, model.TaskGating}},
 		{name: "VF-64_a_rolled_over_run_ended", run: "r1", wantReason: "run rolled_over"},
 		{name: "VF-64_a_failed_run_ended", run: "r2", runState: model.RunFailed, wantReason: "run failed"},
 		{name: "VF-64_a_merged_task_ends_its_run", run: "r2", runState: model.RunReported,
-			taskState: model.TaskPostMerge, wantReason: "task post_merge"},
-		{name: "VF-64_a_canceled_task_ends_its_run", run: "r2", taskState: model.TaskCanceled,
+			taskPath:   []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskPostMerge},
+			wantReason: "task post_merge"},
+		{name: "VF-64_a_canceled_task_ends_its_run", run: "r2", taskPath: []model.TaskState{model.TaskCanceled},
 			wantReason: "run canceled"},
+		{name: "VF-64_a_failed_task_ends_its_reported_run", run: "r2", runState: model.RunReported,
+			taskPath:   []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskFailed},
+			wantReason: "task failed"},
+		{name: "VF-64_a_done_task_ends_its_reported_run", run: "r2", runState: model.RunReported,
+			taskPath: []model.TaskState{model.TaskRunning, model.TaskDone}, wantReason: "run canceled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
@@ -38,16 +44,10 @@ func TestRunEnded(t *testing.T) {
 						return err
 					}
 				}
-				if tc.taskState == model.TaskPostMerge || tc.taskState == model.TaskGating {
-					if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, "test"); err != nil {
+				for _, s := range tc.taskPath {
+					if err := tx.SetTaskState(ctx, "t1", s, "test"); err != nil {
 						return err
 					}
-					if err := tx.SetTaskState(ctx, "t1", model.TaskGating, "test"); err != nil {
-						return err
-					}
-				}
-				if tc.taskState != "" && tc.taskState != model.TaskGating {
-					return tx.SetTaskState(ctx, "t1", tc.taskState, "test")
 				}
 				return nil
 			}); err != nil {

@@ -48,17 +48,20 @@ func (b *lockedBuffer) String() string {
 
 // hostRunner fakes a host: a wrapped step runs until the test releases it or the kill script ends its group.
 type hostRunner struct {
-	mu      sync.Mutex
-	started chan string
-	steps   map[string]chan struct{} // pgid file of each running step -> closed when its group is killed
-	release map[string]chan struct{} // step text -> closed by the test to end the step
-	killErr error
-	kills   chan error
+	mu       sync.Mutex
+	started  chan string
+	steps    map[string]chan struct{} // pgid file of each running step -> closed when its group is killed
+	release  map[string]chan struct{} // step text -> closed by the test to end the step
+	killErr  error
+	kills    chan error
+	timeout  bool // a wrapped step ends on its limit at once
+	cleans   chan error
+	cleanErr error
 }
 
 func newHostRunner() *hostRunner {
 	return &hostRunner{started: make(chan string, 8), steps: map[string]chan struct{}{},
-		release: map[string]chan struct{}{}, kills: make(chan error, 8)}
+		release: map[string]chan struct{}{}, kills: make(chan error, 8), cleans: make(chan error, 8)}
 }
 
 // releaseCh is the channel that ends the step with text step.
@@ -93,12 +96,23 @@ func (h *hostRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, er
 		h.mu.Unlock()
 		h.kills <- err
 		return runtime.Result{}, err
+	case cleanScript:
+		h.mu.Lock()
+		err := h.cleanErr
+		h.mu.Unlock()
+		h.cleans <- err
+		return runtime.Result{}, err
 	case wrapScript:
 		killed := make(chan struct{})
 		h.mu.Lock()
 		h.steps[cmd.Argv[4]] = killed
+		timeout := h.timeout
 		h.mu.Unlock()
 		step := cmd.Argv[len(cmd.Argv)-1]
+		if timeout {
+			h.started <- step
+			return runtime.Result{}, runtime.ErrTimeout
+		}
 		release := h.releaseCh(step)
 		h.started <- step
 		select {
@@ -388,4 +402,47 @@ func testKillFails(t *testing.T) {
 	}
 	close(e.h.releaseCh(heavyB.Run))
 	wantPass(t, <-second)
+}
+
+// TestVerifyEndsWatchStops covers SCENARIOS VF-64: the run-end watch ends once the service's stop closes after the
+// drain, not before.
+func TestVerifyEndsWatchStops(t *testing.T) {
+	stop := make(chan struct{})
+	e := NewEnds(func(context.Context, model.RunID) (string, bool, error) { return "", false, nil }, newBell().changed,
+		NewLeases(), nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.Watch(t.Context(), stop)
+	}()
+	close(stop)
+	<-done
+}
+
+// TestVerifyStepFilesRemoved covers SCENARIOS VF-66: a watched step stopped by its limit leaves no group file; a
+// removal that fails is logged and the step's answer stays the timeout.
+func TestVerifyStepFilesRemoved(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{name: "VF-66_a_timed_out_step_has_its_files_removed"},
+		{name: "VF-66_a_failed_removal_is_logged", err: errors.New("rm: read-only file system")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEndEnv(t)
+			e.h.timeout, e.h.cleanErr = true, tc.err
+			first := e.start(t, "r1")
+			<-e.h.started
+			if err := <-e.h.cleans; !errors.Is(err, tc.err) {
+				t.Fatalf("clean = %v, want %v", err, tc.err)
+			}
+			if a := <-first; a.err != nil || a.res.Outcome != faninmcp.OutcomeTimeout {
+				t.Errorf("Run = %+v, %v; want the timeout", a.res, a.err)
+			}
+			if logged := strings.Contains(e.log.String(), CannotCleanLog); logged != (tc.err != nil) {
+				t.Errorf("log = %q; want %q logged only for a failed removal", e.log.String(), CannotCleanLog)
+			}
+		})
+	}
 }
