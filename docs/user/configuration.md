@@ -666,7 +666,25 @@ disabled, an exception added, a check step removed, or any change fanin cannot t
 them in the repo file `gate.owner_paths_file` names. Renaming a file counts as changing it under its old path: moving
 a file out of `guard_paths` or out of a listed path waits for your go too.
 
-That list may have a checkable part, which the line `[checkable]` starts:
+Some files are protected in every project, also without a `quality` block or `gate.owner_paths_file`, and no setting
+turns this off:
+
+- A task's PR that changes, adds, deletes or renames a file under `.github/workflows/`, `.gitea/workflows/`,
+  `.forgejo/workflows/` or `secrets/`, or the owner-path list file, always waits for your go.
+- A task's PR that touches `Makefile`, `.golangci*`, `scripts/verify*`, `scripts/ci*`, `scripts/check-*` or `.claude/`
+  waits for your go only when the change loosens something or fanin cannot tell; a tightening or a comment passes. Moving
+  such a file away always waits. The feature maps `.claude/skills/verify-*/features/*.md` count as docs. Any changed text
+  in other Markdown under `.claude/` waits, because agents follow it.
+
+The forge does not show the diff of a very large PR (on GitHub above 300 files or 20,000 lines). fanin then goes by the
+list of changed files: the PR waits for your go when it touches any of these files, a `guard_paths` file or a listed
+owner path. It also waits when it changes only test files and Markdown docs, because fanin could not check whether it just
+loosens test timing. Any other such PR merges as usual.
+
+The worker is told at its push which files these are and to put them into a PR of their own. PRs a dependency bot opens
+belong to no task and merge as before.
+
+The owner-path list may have a checkable part, which the line `[checkable]` starts:
 
 ```text
 internal/permission/
@@ -920,7 +938,7 @@ Settings, in a project file or under `defaults`:
 | `merge.conflict_runs` | int | `2` | fresh runs (0–10) of a task whose merge the forge refused because the PR no longer merges cleanly; then the owner is asked, recommending `resume` |
 | `merge.moved_rounds` | int | `3` | consecutive merges (1–10) the forge refuses because the PR head moved after the gate; each gates the new head again on its own, the last asks you |
 | `merge.retry_attempts` | int | `3` | retries (0–10) of an expired pre-go check or merge and of a store error in the merge, after 1, 2, 4 min…; then the owner is asked |
-| `merge.policy` | `auto` \| `go` | `auto` | `auto` (the default for every project) merges a green PR on its own, except a release PR (release-please branch or `merge.release_branches`) and a guard-loosening PR, which always wait for your go; `go` leaves every PR ready (keep it for production infrastructure without a real-variables merge check), with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
+| `merge.policy` | `auto` \| `go` | `auto` | `auto` (the default for every project) merges a green PR on its own, except a release PR (release-please branch or `merge.release_branches`), a guard-loosening PR and one that changes a [protected file](#quality), which always wait for your go; `go` leaves every PR ready (keep it for production infrastructure without a real-variables merge check), with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
 | `merge.auto_paths` | list of globs | none | under `merge.policy: go`, a PR whose changed files all match these globs merges without the go (for example `[docs/, "*.md"]`); a trailing `/` holds the whole directory, `**` spans directories. An unreadable file list asks the owner and merges nothing |
 | `merge.trailers` | list of strings | none | `Key: Value` lines that end every squash commit body, for example `["Merged-By: fanind"]` |
 | `merge.release_freeze` | `off` \| `auto` | `off` | `auto`: your go on a release PR also opens a `release` hold on it, so every other merge of the project waits until that PR is merged or closed (see Holds and pauses in the operation guide) |

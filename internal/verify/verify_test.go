@@ -442,11 +442,11 @@ func TestVerifyMirror(t *testing.T) {
 }
 
 // scopeDiff is the git call that lists the branch's changed paths against its merge base with the base branch.
-var scopeDiff = []string{"git", "diff", "--name-only", "--no-renames", "-z", "origin/main...HEAD"}
+var scopeDiff = []string{gitProgram, gitDiff, gitNameOnly, "--no-renames", "-z", baseRange}
 
 // scopePatch is the git call that reads the hunks of the paths outside the scope.
 func scopePatch(paths ...string) []string {
-	return slices.Concat([]string{"git", "diff", "--no-renames", "-U0", "origin/main...HEAD", "--"}, paths,
+	return slices.Concat([]string{gitProgram, gitDiff, "--no-renames", "-U0", baseRange, "--"}, paths,
 		scope.RegistryFiles())
 }
 
@@ -697,7 +697,7 @@ var (
 	// renameDiff is the git call that lists the branch's changes with git's renames at its default similarity.
 	renameDiff = []string{"git", "diff", "-M", "--name-status", "-z", "origin/main...HEAD"}
 	// headLookup is the git call that looks the old file up in the tree of the judged head.
-	headLookup = []string{"git", "ls-tree", "-z", "--name-only", gitHead, "--", adrOld}
+	headLookup = []string{"git", "ls-tree", "-z", gitNameOnly, gitHead, "--", adrOld}
 	addedADR   = "diff --git a/" + adrNew + " b/" + adrNew + "\nnew file mode 100644\nindex 0..1\n--- /dev/null\n+++ b/" +
 		adrNew + "\n@@ -0,0 +1 @@\n+# 0028\n"
 	errClosed = errors.New("store closed")

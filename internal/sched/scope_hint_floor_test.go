@@ -29,7 +29,7 @@ func TestScopeHintProtected(t *testing.T) {
 		}
 		r.noMerge()
 	})
-	t.Run("SC-65_the_owner_widens_and_the_PR_merges", func(t *testing.T) {
+	t.Run("SC-65_the_owner_widens_and_the_PR_merges_on_the_go", func(t *testing.T) {
 		r, _ := hintRig(t, hintConfig(), mixed)
 		r.start()
 		r.report(r.startScoped("a1", widenBase), donePR)
@@ -37,6 +37,9 @@ func TestScopeHintProtected(t *testing.T) {
 		if _, err := r.questions.(*owner.Service).Answer(t.Context(), "a1", "1", owner.Ref{QuestionID: q.ID}); err != nil {
 			t.Fatal(err)
 		}
+		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+		r.noMerge()
+		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 	})
 	t.Run("SC-65_a_blocked_report_asks_about_the_protected_file_alone", func(t *testing.T) {

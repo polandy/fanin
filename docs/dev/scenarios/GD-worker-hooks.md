@@ -132,3 +132,12 @@
   a diff or a file that cannot be read deny the push with the cause (fail closed).
 - Source: owner task fanin-1610. Test: `internal/review/pushorder_exempt_test.go`,
   `internal/review/pushorder_integration_test.go`, `internal/guard/guard_test.go`. Mark: CHANGES (new).
+
+**GD-17**
+- Given: a worker pushes (`git push` or `fanin_push`) a branch whose diff holds files the gate holds for the owner in
+  every project (QL-63); its task may have no `allowed_paths` and its project no `verify` steps.
+- Then: the push goes through, and the worker is told which files need the owner's go and to put them into a PR of their
+  own, after the names of files outside an advisory scope (SC-57), if any. Without such a file nothing is said. A diff that
+  cannot be read is said, never left out.
+- Source: owner task fanin-1745. Test: `internal/verify/hint_test.go`, `internal/guard/guard_test.go`,
+  `cmd/fanind/push_test.go`. Mark: CHANGES (new).
