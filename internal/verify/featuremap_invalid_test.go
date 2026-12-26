@@ -17,14 +17,17 @@ import (
 	"github.com/polandy/fanin/internal/verify/featuremap"
 )
 
-const loginFeature = ".claude/skills/" + vSkill + "/features/login.md"
+const (
+	loginFeature = ".claude/skills/" + vSkill + "/features/login.md"
+	worktreeAdd  = "worktree add"
+)
 
 // invalidMapRunner is the rig's runner that rewrites login.md into a file with too many paths after the checkout.
 type invalidMapRunner struct{ *fakeRunner }
 
 func (w invalidMapRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
 	res, err := w.fakeRunner.Run(ctx, cmd)
-	if err != nil || cmd.Argv[0] == claudeBin || len(cmd.Argv) < 5 || cmd.Argv[3] != "worktree" || cmd.Argv[4] != "add" {
+	if err != nil || cmd.Argv[0] == claudeBin || len(cmd.Argv) < 5 || strings.Join(cmd.Argv[3:5], " ") != worktreeAdd {
 		return res, err
 	}
 	var b strings.Builder
