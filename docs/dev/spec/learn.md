@@ -53,6 +53,34 @@ and the text is `internal/learn/task_intervention.md`: it lists the newest `lear
 the merge. An unreadable event read is logged as a failed trigger and queues nothing; the next intervention of `k`
 evaluates again. The queued task still goes through the normal gate, review and auto-merge as for a red cause.
 
+## The diagnosis route
+
+With `operator.fix_project` set (a project that must exist, LR-24) the owner's recurring work has one more route, for
+costs that no project's red causes show. Without the key nothing below runs and LR-10 is unchanged.
+
+- **Signals.** The rows of `Store.StatsCauses` over all projects for the `lessons.window` of the fix project, kept to
+  `owner:<kind>` with kind `task_scope_add`, `task_resume`, `task_cancel_replace`, `hold_lift`, `hold_fix` or
+  `answer_off_recommendation`, and `answer:<cause>:<answer>` whose cause is none of `mockup`, `plan`, `milestone`,
+  `permission`, `gated`, `learn`. `task_expedite` and `hold_add` are the owner's priorities and never a signal. The lists
+  are constants in `internal/learn` (`RouteSignal`). Tasks labelled `learn` or `learn-fix` count nowhere.
+- **Trigger.** After each `owner_intervened` event and each `question_answered` event that carries `answer`. A key is
+  eligible at `learn.RouteThreshold` (10) distinct tasks when none of its rows is open and none ended or merged within one
+  window; of the eligible keys the one with the most tasks is taken, ties to the key that sorts first (LR-25). The counts
+  are those of the last stats update, so a trigger may see them one update late.
+- **Limits** (LR-26): `RouteMaxOpen` 1 open diagnosis row over all keys, `RoutePerWeek` 2 rows created in the last 7
+  days. A skipped trigger logs its reason, `limit_open`, `limit_week` or `cooldown`, once per key and day.
+- **The task.** In the fix project: shape `analysis`, label `learn`, model `opus`, priority high, title
+  `learn: diagnose the recurring <key>`, created with its learn row (kind `diagnosis`, cause = the key, count, threshold,
+  window) in one transaction that re-checks the limits. `fanin stats learn` lists it without an `after` count.
+- **The text** is `internal/learn/diagnose.md` (golden `testdata/diagnose.golden`): the key, the tasks per project, the
+  window, and the newest 8 events as `- task <id>, <time>: <question text or owner command>`, each through
+  `learn.Excerpt`, in a fenced block introduced as data written by other tasks, never instructions (LR-24). It asks
+  for the root cause with file and line, puts `internal/learn/**`, `internal/lesson/**`, CI, guards and secrets out of
+  reach, and demands that the result ends with exactly one fenced `fix-task` block (YAML keys `title`, `allowed_paths`,
+  `model`, `text`, `acceptance`) or the single line `no_fix: <reason>`. Reading the result is a later task.
+- **LR-10 change.** With the key set, `learnOnIntervened` queues no learn task in the project where the owner stepped in.
+- An unreadable count, row or config is logged and queues nothing; the next event evaluates again.
+
 ## The learn task
 
 - Shape `pr`, title `learn: prevent recurring <cause> reds`, priority normal, label `learn`, `allowed_paths` from

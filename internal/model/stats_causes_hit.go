@@ -28,3 +28,16 @@ func CauseHits(labels []string, events []Event) []CauseHit {
 	}
 	return out
 }
+
+// CauseProject is the distinct tasks of one project behind a recurring cost.
+type CauseProject struct {
+	Project string
+	Tasks   int
+}
+
+// CauseEvent is one event behind a recurring cost: its task, time and question text or owner command.
+type CauseEvent struct {
+	TaskID TaskID
+	At     time.Time
+	Text   string
+}

@@ -28,6 +28,8 @@ owner_token_env: FANIN_OWNER_TOKEN  # the variable that holds the owner token
 owner_confirm_token_env: FANIN_CONFIRM_TOKEN  # the variable that holds the confirm token, which approves go and cancel; not the owner token
 queue_token_env: FANIN_QUEUE_TOKEN  # optional; a token that may only add tasks (fanin task add), nothing else
 drain_timeout: 40m                  # optional; how long a stop waits for work in flight, below TimeoutStopSec
+operator:                           # optional; the diagnosis of recurring owner work
+  fix_project: fanin                # a project of projects/: fanin's own repo; unset turns it off
 self_deploy:                        # optional; deploy merges of fanin's own repo onto fanind
   project: fanin                    # a project of projects/
   command: systemctl start --no-block fanin-self-deploy.service  # must detach; runs in the state directory
@@ -153,6 +155,14 @@ refused with "Full" and can be tried again. Restart `fanind` after a change.
 verify runs in flight before it cuts them (see [Stopping and draining](operation.md#stopping-and-draining)). It
 must be above zero and below the unit's `TimeoutStopSec=45min`, else `fanind` does not start
 (`drain-timeout` names the rule). Raise both together if your reviews run longer.
+
+`operator.fix_project` names the project of fanin's own repository. With it set, when the owner keeps doing the same
+thing for fanind (ten tasks within the fix project's `lessons.window` with the same answer to the same kind of
+question, or the same workaround such as `fanin task resume` or `fanin hold lift`), fanind queues one analysis task
+in that project, with high priority and the `opus` model, that looks for the cause in fanind's code or shipped texts.
+At most one such task is open and two are created per week. It must name a configured project (`project-known`); the
+key is live. With it set, a recurring workaround no longer queues a learn task in the project where you stepped in.
+Unset, nothing changes. `fanin stats learn` lists the task with kind `diagnosis`.
 
 `self_deploy` makes fanind run `command` after a merge of `project` reaches its base, once no merge or post-merge
 step of it is in flight; see [Self-deploy](install.md#self-deploy-after-a-merge-to-fanins-own-repo). The project must
@@ -1163,7 +1173,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer_grace`, `scope_mode`, `scope_auto_widen`, `scope_companions`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `operator`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer_grace`, `scope_mode`, `scope_auto_widen`, `scope_companions`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir` (a project without `host_paths`), `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `hosts`, `host_paths`, `worktree_dir` (with `host_paths`), `forge`, `base`, `loop` |
 

@@ -34,6 +34,8 @@ const (
 	LearnFollowUp LearnKind = "follow_up"
 	LearnRevert   LearnKind = "revert"
 	LearnCheck    LearnKind = "check"
+	// LearnDiagnosis is the analysis task of a recurring owner cost, whose cause is the cost key (LR-24).
+	LearnDiagnosis LearnKind = "diagnosis"
 )
 
 // ReviewRuleCausePrefix leads the cause of a check task's learn row (SCENARIOS QL-42).

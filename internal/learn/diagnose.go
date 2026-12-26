@@ -23,6 +23,8 @@ const (
 	RouteWeek = 7 * 24 * time.Hour
 	// MaxDiagnoseEvents is the newest events a diagnosis text quotes.
 	MaxDiagnoseEvents = 8
+	// DiagnoseModel is the model of a diagnosis task.
+	DiagnoseModel = "opus"
 )
 
 // The reasons a skipped route trigger logs.
@@ -64,27 +66,14 @@ func DiagnoseTitle(key string) string { return "learn: diagnose the recurring " 
 //go:embed diagnose.md
 var diagnoseTemplate string
 
-// ProjectTasks is the distinct tasks of one project behind a key.
-type ProjectTasks struct {
-	Project string
-	Tasks   int
-}
-
-// DiagnoseEvent is one event of the key: its task, time and question text or owner command.
-type DiagnoseEvent struct {
-	TaskID model.TaskID
-	At     time.Time
-	Text   string
-}
-
 // DiagnoseVars fill the diagnosis template; Events are newest first.
 type DiagnoseVars struct {
 	Key       string
 	Count     int
 	Threshold int
 	Window    time.Duration
-	Projects  []ProjectTasks
-	Events    []DiagnoseEvent
+	Projects  []model.CauseProject
+	Events    []model.CauseEvent
 }
 
 // DiagnoseText renders the diagnosis task text and counts the excerpts left out as secret-like (SCENARIOS LR-24).
@@ -114,4 +103,37 @@ func DiagnoseText(v DiagnoseVars) (string, int) {
 		"{{THRESHOLD}}", strconv.Itoa(v.Threshold), "{{WINDOW}}", Span(v.Window), "{{PROJECTS}}",
 		strings.Join(projects, ", "), "{{DROPPED}}", note, "{{EVIDENCE}}", strings.Join(lines, "\n")).
 		Replace(diagnoseTemplate), dropped
+}
+
+// RouteOwn is why the rows of key forbid a new diagnosis at now: SkipOpen for a row that has not ended, SkipCooldown
+// for one that ended or merged within window, "" when none does (SCENARIOS LR-25).
+func RouteOwn(rows []model.LearnRow, key string, now time.Time, window time.Duration) string {
+	own := slices.DeleteFunc(slices.Clone(rows), func(r model.LearnRow) bool { return string(r.Cause) != key })
+	switch st, _ := Decide(own, now, window); st {
+	case Open:
+		return SkipOpen
+	case Cooldown:
+		return SkipCooldown
+	}
+	return ""
+}
+
+// RouteLimit is the limit that stops any new diagnosis at now over all keys: SkipOpen or SkipWeek, "" when none.
+func RouteLimit(rows []model.LearnRow, now time.Time) string {
+	open, week := 0, 0
+	for _, r := range rows {
+		if !r.State.Terminal() && r.State != model.TaskFailed {
+			open++
+		}
+		if r.CreatedAt.After(now.Add(-RouteWeek)) {
+			week++
+		}
+	}
+	switch {
+	case open >= RouteMaxOpen:
+		return SkipOpen
+	case week >= RoutePerWeek:
+		return SkipWeek
+	}
+	return ""
 }

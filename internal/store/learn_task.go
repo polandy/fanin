@@ -22,7 +22,7 @@ const learnTaskSelect = `SELECT l.task_id, l.project, l.cause, l.count, l.thresh
 // CreateLearn records the learn row of a task created in the same transaction (SCENARIOS LR-1).
 func (t *Tx) CreateLearn(ctx context.Context, l model.LearnTask) error {
 	_, rule := model.ReviewRuleOf(l.Cause)
-	if l.TaskID == "" || l.Project == "" || !rule && !l.Cause.LearnCause() {
+	if l.TaskID == "" || l.Project == "" || l.Cause == "" || l.Kind != model.LearnDiagnosis && !rule && !l.Cause.LearnCause() {
 		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause, an owner workaround kind or a review rule",
 			ErrInvalid, l.TaskID, l.Project, l.Cause)
 	}
@@ -61,7 +61,7 @@ func (s *Store) LearnRows(ctx context.Context, project string, now time.Time) ([
 		return nil, err
 	}
 	for i, l := range out {
-		if !l.Merged() {
+		if !l.Merged() || l.Kind == model.LearnDiagnosis {
 			continue
 		}
 		to := l.MergedAt.Add(l.Window)
@@ -244,4 +244,66 @@ func lastLabeled(ctx context.Context, q querier, project, label string) (model.T
 		return model.Task{}, false, fmt.Errorf("store: read the newest %s task of %s: %w", label, project, err)
 	}
 	return task, true, nil
+}
+
+// DiagnosisRows reads the diagnosis learn rows of every project, oldest first (SCENARIOS LR-25).
+func (s *Store) DiagnosisRows(ctx context.Context) ([]model.LearnRow, error) {
+	rows, err := s.db.QueryContext(ctx, learnTaskSelect+` WHERE l.kind = ? ORDER BY l.created_at, l.task_id`,
+		string(model.LearnDiagnosis))
+	return scanLearnTasks(rows, err, "")
+}
+
+// DiagnosisRows reads the diagnosis learn rows of every project inside the transaction, oldest first.
+func (t *Tx) DiagnosisRows(ctx context.Context) ([]model.LearnRow, error) {
+	rows, err := t.tx.QueryContext(ctx, learnTaskSelect+` WHERE l.kind = ? ORDER BY l.created_at, l.task_id`,
+		string(model.LearnDiagnosis))
+	return scanLearnTasks(rows, err, "")
+}
+
+// CauseProjects counts the distinct tasks per project behind the recurring cost key in (from, to], most first.
+func (s *Store) CauseProjects(ctx context.Context, key string, from, to time.Time) ([]model.CauseProject, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT project, COUNT(DISTINCT task_id) FROM cause_hits
+		WHERE key = ? AND at > ? AND at <= ? GROUP BY project ORDER BY 2 DESC, project`, key, toDB(from), toDB(to))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the projects of the recurring cost %q: %w", key, err)
+	}
+	out, err := scanAll(rows, func(sc scanner) (model.CauseProject, error) {
+		var c model.CauseProject
+		err := sc.Scan(&c.Project, &c.Tasks)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the projects of the recurring cost %q: %w", key, err)
+	}
+	return out, nil
+}
+
+// CauseEvents reads the newest limit events behind the recurring cost key in (from, to], newest first.
+func (s *Store) CauseEvents(ctx context.Context, key string, from, to time.Time, limit int) ([]model.CauseEvent, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT h.task_id, h.at, COALESCE(e.detail, ''),
+		COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.kind') END, '')
+		FROM cause_hits h LEFT JOIN events e ON e.seq = h.seq
+		WHERE h.key = ? AND h.at > ? AND h.at <= ? ORDER BY h.seq DESC LIMIT ?`, key, toDB(from), toDB(to), limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the events of the recurring cost %q: %w", key, err)
+	}
+	out, err := scanAll(rows, func(sc scanner) (model.CauseEvent, error) {
+		var (
+			c      model.CauseEvent
+			id     string
+			at     int64
+			detail string
+			kind   string
+		)
+		err := sc.Scan(&id, &at, &detail, &kind)
+		c.TaskID, c.At, c.Text = model.TaskID(id), fromDB(at), detail
+		if kind != "" {
+			c.Text = model.InterventionCommand(kind)
+		}
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the events of the recurring cost %q: %w", key, err)
+	}
+	return out, nil
 }

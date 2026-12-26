@@ -23,6 +23,8 @@ type Scheduler struct {
 	cursor       int64
 	cursors      map[string]int64
 	savedCursors map[string]int64
+	// routeLogged is the day each skipped diagnosis key and reason was last logged.
+	routeLogged map[string]string
 	// errHold is each project a failed step holds until.
 	errHold map[string]time.Time
 	watched map[model.RunID]*watch

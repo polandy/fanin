@@ -187,3 +187,26 @@ A red cause that keeps coming back in one project becomes one learn task through
 - Then: its key is lowercase, each run outside `a-z0-9` is `-`, outer `-` are trimmed, it is at most 40 bytes without a
   trailing `-`, and an empty key is `unkeyed`; stored events keep their keys.
 - Test: `internal/review/rulekey_test.go` (`TestLRRuleKeyNormalise`). Mark: NEW.
+
+**LR-24**
+- Given: `operator.fix_project` unset, set to a project, or set to an unknown name; a diagnosis text.
+- Then: unset turns the route off; an unknown name is a config error naming `/operator/fix_project`, the value and
+  `project-known`; the text matches the golden, quotes at most 8 events through `learn.Excerpt` in a fenced block
+  introduced as data, drops and counts a secret-looking excerpt, and no line can close the fence; only the owner kinds
+  and answer causes of the signal lists are signals.
+- Test: `internal/config/operator_test.go`, `internal/learn/diagnose_test.go`. Mark: NEW.
+
+**LR-25**
+- Given: `operator.fix_project` set and a key with ten distinct tasks in the window.
+- Then: after an `owner_intervened` or `question_answered` event with `answer` one analysis task (model `opus`, high
+  priority, label `learn`, title `learn: diagnose the recurring <key>`) and its diagnosis learn row are created in the
+  fix project in one transaction; nine tasks, a priority kind, an excluded answer cause, tasks labelled `learn` and an
+  unset key queue none; of two eligible keys the larger is taken; an unreadable count or row queues nothing and is
+  logged; with the key set `learnOnIntervened` queues no learn task in the project of the event.
+- Test: `internal/sched/learn_route_test.go`, `internal/store/learn_route_test.go`. Mark: NEW.
+
+**LR-26**
+- Given: eligible key while a diagnosis row is open, two were created in the last 7 days, or the key's own row ended
+  or merged within one window.
+- Then: nothing is queued and the reason `limit_open`, `limit_week` or `cooldown` is logged once per key and day.
+- Test: `internal/sched/learn_route_test.go` (`TestLR26RouteLimits`). Mark: NEW.

@@ -15,8 +15,8 @@ import (
 func diagnoseVars() DiagnoseVars {
 	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	return DiagnoseVars{Key: "answer:stuck:retry-gate", Count: 12, Threshold: RouteThreshold, Window: 14 * 24 * time.Hour,
-		Projects: []ProjectTasks{{"alpha", 8}, {"beta", 4}},
-		Events: []DiagnoseEvent{
+		Projects: []model.CauseProject{{Project: "alpha", Tasks: 8}, {Project: "beta", Tasks: 4}},
+		Events: []model.CauseEvent{
 			{TaskID: "alpha-3", At: at, Text: "owner answer for stuck: retry-gate"},
 			{TaskID: "beta-1", At: at.Add(-time.Hour), Text: "owner answer for stuck: retry-gate"}}}
 }
@@ -45,7 +45,7 @@ func TestLR24DiagnoseGolden(t *testing.T) {
 func TestLR24DiagnoseEvidence(t *testing.T) {
 	t.Run("LR-24_a_secret_looking_excerpt_is_dropped_and_counted", func(t *testing.T) {
 		v := diagnoseVars()
-		v.Events = append(v.Events, DiagnoseEvent{TaskID: "alpha-9", At: v.Events[0].At,
+		v.Events = append(v.Events, model.CauseEvent{TaskID: "alpha-9", At: v.Events[0].At,
 			Text: "token Zk9sQWJDMTIzNDU2Nzg5MGFiY2RlZkdISUpLTE1O"})
 		text, dropped := DiagnoseText(v)
 		if dropped != 1 || strings.Contains(text, "alpha-9") || !strings.Contains(text, "1 excerpt(s)") {
@@ -71,7 +71,7 @@ func TestLR24DiagnoseEvidence(t *testing.T) {
 		v := diagnoseVars()
 		v.Events = nil
 		for range 12 {
-			v.Events = append(v.Events, DiagnoseEvent{TaskID: "alpha-1", At: time.Unix(0, 0).UTC(), Text: "x"})
+			v.Events = append(v.Events, model.CauseEvent{TaskID: "alpha-1", At: time.Unix(0, 0).UTC(), Text: "x"})
 		}
 		text, _ := DiagnoseText(v)
 		if got := strings.Count(text, "\n- task "); got != MaxDiagnoseEvents {
@@ -82,17 +82,17 @@ func TestLR24DiagnoseEvidence(t *testing.T) {
 
 func TestLR24RouteSignal(t *testing.T) {
 	for key, want := range map[string]bool{
-		"owner:" + model.InterventionTaskScopeAdd:              true,
-		"owner:" + model.InterventionHoldLift:                  true,
-		"owner:" + model.InterventionAnswerOffRecommendation:   true,
-		"owner:" + model.InterventionTaskExpedite:              false,
-		"owner:" + model.InterventionHoldAdd:                   false,
-		"answer:stuck:retry-gate":                              true,
-		"answer:mockup:approve":                                false,
-		"answer:learn:turn-learning-off":                       false,
-		"answer:none:yes":                                      true,
-		"red:lint":                                             false,
-		"answer:gated:go":                                      false,
+		"owner:" + model.InterventionTaskScopeAdd:            true,
+		"owner:" + model.InterventionHoldLift:                true,
+		"owner:" + model.InterventionAnswerOffRecommendation: true,
+		"owner:" + model.InterventionTaskExpedite:            false,
+		"owner:" + model.InterventionHoldAdd:                 false,
+		"answer:stuck:retry-gate":                            true,
+		"answer:mockup:approve":                              false,
+		"answer:learn:turn-learning-off":                     false,
+		"answer:none:yes":                                    true,
+		"red:lint":                                           false,
+		"answer:gated:go":                                    false,
 	} {
 		t.Run("LR-24_"+key, func(t *testing.T) {
 			if got := RouteSignal(key); got != want {

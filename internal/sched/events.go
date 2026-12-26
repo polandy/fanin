@@ -295,6 +295,9 @@ func (s *Scheduler) applyStoreEvent(ctx context.Context, ev model.Event) error {
 			return err
 		}
 		s.reask(ctx, ev.TaskID)
+		if ev.Attrs[model.AttrAnswer] != "" {
+			s.learnRoute(ctx)
+		}
 		return s.scopeAnswered(ctx, p, ev)
 	case model.EventGateRetried:
 		if err := s.finishAnalysis(ctx, p, ev); err != nil {

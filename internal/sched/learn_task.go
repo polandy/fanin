@@ -39,14 +39,16 @@ func (s *Scheduler) ownerEvent(ctx context.Context, p config.Project, ev model.E
 		return s.ownerGo(ctx, p, ev.TaskID, ev.Attrs[model.AttrHead])
 	}
 	s.learnOnIntervened(ctx, p, ev.Attrs[model.AttrKind])
+	s.learnRoute(ctx)
 	return nil
 }
 
 // learnOnIntervened evaluates the learn trigger of p and the owner workaround kind after an owner_intervened event;
-// learning is advisory, so an unreadable store is logged and queues nothing (SCENARIOS LR-10).
+// learning is advisory, so an unreadable store is logged and queues nothing; with operator.fix_project set the
+// diagnosis route takes over and no learn task is queued in p (SCENARIOS LR-10, LR-25).
 func (s *Scheduler) learnOnIntervened(ctx context.Context, p config.Project, kind string) {
 	cause := model.RedCause(kind)
-	if !cause.Intervention() || !p.Learn.On() {
+	if !cause.Intervention() || !p.Learn.On() || s.d.Config.Operator.FixProject != "" {
 		return
 	}
 	if err := s.learn(ctx, p, cause); err != nil {

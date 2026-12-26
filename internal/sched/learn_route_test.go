@@ -245,8 +245,8 @@ func TestLR26RouteLimits(t *testing.T) {
 	})
 	t.Run("LR-26_the_third_task_of_a_week_logs_limit_week", func(t *testing.T) {
 		r := newRouteRig(t, routeFix)
-		r.diagnosis("old-1", "owner:hold_fix", model.TaskDone)
-		r.diagnosis("old-2", "owner:task_resume", model.TaskDone)
+		r.diagnosis("old-1", "owner:hold_fix", model.TaskCanceled)
+		r.diagnosis("old-2", "owner:task_resume", model.TaskCanceled)
 		r.clk.Advance(routeDay)
 		r.answers(10, "stuck", "retry-gate")
 		r.route()
@@ -261,7 +261,7 @@ func TestLR26RouteLimits(t *testing.T) {
 	})
 	t.Run("LR-26_a_key_that_ended_yesterday_logs_cooldown_once_a_day", func(t *testing.T) {
 		r := newRouteRig(t, routeFix)
-		r.diagnosis("done-1", routeKeyA, model.TaskDone)
+		r.diagnosis("done-1", routeKeyA, model.TaskCanceled)
 		r.clk.Advance(routeDay)
 		r.answers(10, "stuck", "retry-gate")
 		r.route()
@@ -314,6 +314,7 @@ func TestLR25RouteEvents(t *testing.T) {
 	t.Run("LR-25_an_answered_event_runs_the_route", func(t *testing.T) {
 		cfg := learnConfig(testConfig())
 		cfg.Operator.FixProject = projBash
+		cfg.Projects[1].Lessons.Window = config.Duration(14 * routeDay)
 		h := newHarness(t, cfg)
 		h.start()
 		for i := range 10 {
@@ -345,6 +346,7 @@ func TestLR25RouteEvents(t *testing.T) {
 	t.Run("LR-25_an_answer_without_an_option_does_not_run_the_route", func(t *testing.T) {
 		cfg := learnConfig(testConfig())
 		cfg.Operator.FixProject = projBash
+		cfg.Projects[1].Lessons.Window = config.Duration(14 * routeDay)
 		h := newHarness(t, cfg)
 		h.start()
 		h.onLoop(func(ctx context.Context) {
@@ -360,6 +362,7 @@ func TestLR25RouteEvents(t *testing.T) {
 	t.Run("LR-25_an_owner_intervened_event_runs_the_route_and_no_learn_task_in_the_project", func(t *testing.T) {
 		cfg := learnConfig(testConfig())
 		cfg.Operator.FixProject = projBash
+		cfg.Projects[1].Lessons.Window = config.Duration(14 * routeDay)
 		h := newHarness(t, cfg)
 		h.interventions(10, model.InterventionTaskResume)
 		if _, err := h.st.UpdateStats(t.Context()); err != nil {

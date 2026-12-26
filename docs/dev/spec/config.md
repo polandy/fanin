@@ -78,6 +78,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `forge_calls.min_spacing` | duration | `250ms` | least time between two `gh` call starts (GH-98); restart-only |
 | `forge_calls.secondary_retries` | integer ≥ 1 | `3` | retries of a call that hit a secondary rate limit before it surfaces like a primary limit (GH-96, GH-97); restart-only |
 | `forge_calls.pr_view_ttl` | duration | `10s` | how long a PR view is reused; files, commits and diff are kept per head (GH-99); restart-only |
+| `operator.fix_project` | project name | none | fanind's own project; with it set the diagnosis route queues one analysis task there for a recurring owner cost and `learnOnIntervened` queues no learn task (LR-24 to LR-26, [learn](learn.md#the-diagnosis-route)); an unknown project is refused (`project-known`); live |
 | `self_deploy.project` | project name | none | fanind's own project; a merge of it triggers `command` ([daemon](daemon.md#self-deploy-trigger-internalselfdeploy-scenarios-dp-8-to-dp-12)); an unknown project is refused (`project-known`) |
 | `self_deploy.command` | string, required with `project` | none | run through `sh -c` in the state directory with `FANIN_STATE_DIR`; must detach the deploy |
 | `self_deploy.retry_after` | duration > 0 | `20m` | the wait after a failed deploy before the next trigger |
