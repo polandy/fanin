@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -216,6 +218,31 @@ func TestGateControlReview(t *testing.T) {
 		g.reviewDrain["a1"] = "tok"
 		if err := g.review(t.Context(), p, run, prNumber, "h1"); err != nil {
 			t.Errorf("review while its cancelled one drains = %v, want nil", err)
+		}
+	})
+	t.Run("OC-80_a_new_head_cancels_only_the_task_s_review_of_an_older_head", func(t *testing.T) {
+		g, host := newUnitGate(t, Deps{Reviewer: unitReviewer{}, Store: openStore(t)})
+		const oldHead = "old_head"
+		var cancelled []string
+		for token, l := range map[string]store.Lease{
+			oldHead:      {TaskID: "a1", Kind: model.LeaseReview, Subject: "h1"},
+			"new_head":   {TaskID: "a1", Kind: model.LeaseReview, Subject: "h2"},
+			"arbiter":    {TaskID: "a1", Kind: model.LeaseReview, Subject: arbiterSubject},
+			"gate_turn":  {TaskID: "a1", Kind: model.LeaseGate, Subject: "h1"},
+			"other_task": {TaskID: "b1", Kind: model.LeaseReview, Subject: "h1"},
+		} {
+			host.inflight[token] = leased{lease: l, cancel: func() { cancelled = append(cancelled, token) }}
+		}
+		parallelReviews := config.Project{Name: projAlpha, Gate: config.Gate{ReviewParallel: true}}
+		if err := g.endReviews(t.Context(), parallelReviews, "a1", "h2"); err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff([]string{oldHead}, cancelled); diff != "" {
+			t.Errorf("cancelled leases (-want +got):\n%s", diff)
+		}
+		if _, ok := host.inflight[oldHead]; ok || len(host.inflight) != 4 || g.reviewDrain["a1"] != oldHead {
+			t.Errorf("in flight %v, drain %q; want only the old head's review dropped and drained",
+				host.inflight, g.reviewDrain["a1"])
 		}
 	})
 	t.Run("WD-9_an_unwritable_re_gate_is_an_error_never_a_review", func(t *testing.T) {
