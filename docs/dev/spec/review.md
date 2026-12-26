@@ -548,8 +548,10 @@ blocker, names an unknown one, downgrades a critical one or confirms without a t
   move there is no split), then a fresh worker; otherwise the PR parks (`TaskPaused`) and the owner gets a `blocker` question with the confirmed points,
   the acceptance tests and a recommendation. Each ruling resets the stall count. The owner's answer to that question
   is handled as for an owner-decision blocker (OC-50); an accepted blocker never reaches the arbiter again.
-- **Fail closed.** An arbiter that fails or answers unreadably is no verdict: the stall detail gets the error and the
-  task goes to `needs_owner`.
+- **Fail closed.** An arbiter that fails or answers unreadably is no verdict: on an escalation the stall detail gets
+  the error and the task goes to `needs_owner`; on a dispute the task stays gating and the gate reads again at once.
+- **The gate goes on.** A ruling that neither hands over, parks nor asks only stores the ledger and arms a
+  `gate_retry` due at once, so a head that waited for the arbiter's lease gets its review (OC-80).
 
 ## The opencode review (SCENARIOS OC-4)
 
