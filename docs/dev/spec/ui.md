@@ -862,7 +862,8 @@ This is the one place for the rule; the other documents refer to it.
 - Built (UT-16): `confirmations[]` carries `project`, `task_title`, `pr`, `title`, `effects[]`, `dependents[]`
   (`{id, title, project}`), `verb` and `danger`
   ([owner](owner.md#confirmation-of-go-and-cancel)). Not built: `confirmations[]` gains `requested_at`,
-  `requested_by` (`web`, `cli`, `mcp`, `api`) and `status` (`pending`, `expired`). The snapshot lists the pending ones and, for 24 hours after `expires_at`
+  `requested_by` (`web`, `cli`, `mcp`, `api`) and `status` (`pending`, `expired`). The snapshot lists the pending ones and, for 24 hours after
+  `expires_at`
   (`model.ConfirmationShown`), each expired one that was not dismissed and has no newer confirmation of the same
   action and task. `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
 - Built (UT-3): the requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer
@@ -874,8 +875,8 @@ This is the one place for the rule; the other documents refer to it.
   "Replaced by: no task"; "Cancelled and replaced" with the replacement and "Nothing waits for it, so no other task
   is cancelled" or "<n> tasks wait for <replacement> instead"; "Cancelled alone. The <n> tasks that wait for it stay
   in the queue."; "Cancelled. Nothing waits for it." Effect of a merge: "Pull request <project> #<n> merges" and "No
-  task is cancelled or replaced". The page words these itself until the daemon serves `effects` (UT-16); from then on
-  it draws `effects`, the first as the sentence and the others as a list. The countdown is "expires in <m:ss>", repainted every second from `expires_at` on
+  task is cancelled or replaced". The page still words these itself. Not built: it draws the daemon's `effects`
+  (UT-16), the first as the sentence and the others as a list. The countdown is "expires in <m:ss>", repainted every second from `expires_at` on
   the page clock, and never below 0:00.
 - **Push.** A request without `approves_now` sends one high-priority note at once, and every request sends a reminder
   five minutes before it expires (`model.ConfirmReminderLead`) while it is still pending. The texts are in
