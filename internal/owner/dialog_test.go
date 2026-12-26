@@ -40,7 +40,7 @@ func TestAskDialogPages(t *testing.T) {
 	}
 	t.Run("OA-105_the_marked_option_is_recommended", func(t *testing.T) {
 		e := newEnv(t)
-		id, err := e.svc.AskDialog(t.Context(), Dialog{TaskID: taskID, RunID: runID, Text: "Size?",
+		id, err := e.svc.AskDialog(t.Context(), Dialog{TaskID: taskID, RunID: runID, Text: sizeAsked,
 			Options: []string{"Small", "Large " + model.RecommendedMark, "Type something else"}})
 		if err != nil {
 			t.Fatal(err)
@@ -57,6 +57,9 @@ func TestAskDialogPages(t *testing.T) {
 		}
 	})
 }
+
+// sizeAsked is the text of a later dialog page.
+const sizeAsked = "Size?"
 
 // lockedOut reports whether a goroutine waits for a mutex inside AskDialog.
 func lockedOut() bool {
@@ -80,7 +83,7 @@ func TestAskDialogDuringADelivery(t *testing.T) {
 	asked := make(chan error, 1)
 	e.del.during = func() {
 		safego.Go(t.Context(), slog.Default(), func(ctx context.Context) {
-			_, err := e.svc.AskDialog(ctx, Dialog{TaskID: taskID, RunID: runID, Text: "Size?", Options: yesNo()})
+			_, err := e.svc.AskDialog(ctx, Dialog{TaskID: taskID, RunID: runID, Text: sizeAsked, Options: yesNo()})
 			asked <- err
 		})
 		for !lockedOut() && len(asked) == 0 {
@@ -104,7 +107,7 @@ func TestAskDialogDuringADelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(open) != 1 || open[0].Question != "Size?" {
+	if len(open) != 1 || open[0].Question != sizeAsked {
 		t.Errorf("OA-105 open questions = %+v, want the next page's", open)
 	}
 }

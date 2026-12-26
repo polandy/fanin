@@ -76,7 +76,8 @@ func TestParsePage(t *testing.T) {
 }
 
 func TestPageAtTheWindowEdge(t *testing.T) {
-	below := strings.Count(sizePage[strings.Index(sizePage, "  ❯ 1."):], "\n")
+	_, options, _ := strings.Cut(sizePage, "  ❯ 1.")
+	below := strings.Count(options, "\n")
 	for first := DialogLines - 4; first <= DialogLines+2; first++ {
 		pad := strings.Repeat("       more\n", first-below-1)
 		p := ParsePage(strings.Replace(sizePage, "       Large\n", "       Large\n"+pad, 1))
