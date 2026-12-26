@@ -21,6 +21,12 @@ import (
 )
 
 const (
+	mergeSHA   = "abc\n"
+	wtWord     = "worktree"
+	headCaller = "head"
+)
+
+const (
 	useTree   = "/r/alpha-a1"
 	remoteOf  = "origin/" + headBranch
 	remoteMin = "origin/" + baseMain
@@ -37,12 +43,12 @@ func (g gitHygiene) Tidy(ctx context.Context, p config.Project, _ model.Task, he
 }
 
 func (g gitHygiene) on(rep testutil.Reply, args ...string) {
-	g.git.Expect(append([]string{"git", "-C", useTree}, args...), rep)
+	g.git.Expect(append([]string{gitBin, "-C", useTree}, args...), rep)
 }
 
 // read scripts the reads before any merge: the worktree, the fetch and by how many commits the branch is behind.
 func (g gitHygiene) read(behind string) {
-	g.git.Expect([]string{"git", "-C", pathAlpha, "worktree", "list", "--porcelain"},
+	g.git.Expect([]string{gitBin, "-C", pathAlpha, wtWord, "list", "--porcelain"},
 		testutil.Reply{Stdout: "worktree " + useTree + "\nbranch refs/heads/" + headBranch + "\n"})
 	g.on(testutil.Reply{}, "fetch", "origin", baseMain, headBranch)
 	g.on(testutil.Reply{Stdout: behind + "\n"}, "rev-list", "--count", remoteOf+".."+remoteMin)
@@ -60,7 +66,7 @@ func (g gitHygiene) mergeHead(rep testutil.Reply) {
 func (g gitHygiene) dirty() {
 	g.read("1")
 	g.status(testutil.Reply{Stdout: "M  a.go\nM  docs/b.md\n"})
-	g.mergeHead(testutil.Reply{Stdout: "abc\n"})
+	g.mergeHead(testutil.Reply{Stdout: mergeSHA})
 }
 
 // merges scripts a clean tree whose base is merged and pushed.
@@ -95,7 +101,7 @@ func treeConfig() config.Config {
 
 func treeCallers() []treeCaller {
 	return []treeCaller{
-		{"head", TimerHeadRetry, func(t *testing.T, _ gitHygiene) *mergeRig {
+		{headCaller, TimerHeadRetry, func(t *testing.T, _ gitHygiene) *mergeRig {
 			return prRig(t, treeConfig(), greenPR())
 		}, func(gitHygiene) {}},
 		{"catch_up", gate.TimerRetry, func(t *testing.T, g gitHygiene) *mergeRig {
@@ -170,7 +176,7 @@ func TestPRHygieneTreeInUse(t *testing.T) {
 			q := r.stuckQuestion("a1")
 			r.noBackground()
 			g.git.Done()
-			for _, want := range []string{HygieneFailedDetail + "#42: ", owner.DirtyTreeMarker, useTree, "a.go", "docs/b.md",
+			for _, want := range []string{HygieneFailedDetail + "#42: ", owner.DirtyTreeMarker, useTree, fileA, "docs/b.md",
 				"merge in progress"} {
 				if !strings.Contains(q.Question, want) {
 					t.Errorf("question = %q, want it to name %q", q.Question, want)

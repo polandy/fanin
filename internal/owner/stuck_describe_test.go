@@ -13,6 +13,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const dirtyFile = "a.go"
+
 const lastID = model.TaskID("t3")
 
 // chain adds t2 queued after t1 and t3 queued after t2, so two open tasks wait on t1.
@@ -92,7 +94,7 @@ func TestStuckOptionsExplainThemselves(t *testing.T) {
 		}, StuckRetryGate, nil},
 		{"PH-22_a_dirty_worktree_recommends_retry_gate_and_says_what_to_do_first", func(t *testing.T, e *env) model.OwnerQuestion {
 			e.reportPR(t)
-			e.to(t, DirtyTreeDetail("/srv/alpha-t1", []string{"a.go"}, true), model.TaskNeedsOwner)
+			e.to(t, DirtyTreeDetail("/srv/alpha-t1", []string{dirtyFile}, true), model.TaskNeedsOwner)
 			return e.asked(t, taskID)
 		}, StuckRetryGate, func(t *testing.T, q model.OwnerQuestion) {
 			if got := optionOf(t, q, StuckRetryGate).Description; got != DescRetryGateDirty {
@@ -192,7 +194,7 @@ func TestDirtyTreeDetail(t *testing.T) {
 		want    string
 	}{
 		{"PH-22_files", []string{"a.go", "b.go"}, false, "uncommitted changes in a.go, b.go;"},
-		{"PH-22_files_and_a_merge", []string{"a.go"}, true, "uncommitted changes in a.go and a merge in progress;"},
+		{"PH-22_files_and_a_merge", []string{dirtyFile}, true, "uncommitted changes in a.go and a merge in progress;"},
 		{"PH-22_a_merge_alone", nil, true, "/srv/x has a merge in progress;"},
 		{"PH-22_a_long_list_is_cut", many, false, "9, 10 and 2 more;"},
 	} {

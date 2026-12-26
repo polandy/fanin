@@ -12,6 +12,9 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+// mergeSHA is the MERGE_HEAD a merge in progress answers.
+const mergeSHA = "abc\n"
+
 // see SCENARIOS PH-21 to PH-24
 func TestTidyTreeInUse(t *testing.T) {
 	behind := func(r *testutil.RecordingRunner) {
@@ -24,7 +27,7 @@ func TestTidyTreeInUse(t *testing.T) {
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{ExitCode: code, Stderr: "refused"})
 	}
-	merging := testutil.Reply{Stdout: "abc\n"}
+	merging := testutil.Reply{Stdout: mergeSHA}
 	// Every case ends with the last scripted call: a merge, abort or reset after it is an unscripted call.
 	for _, tc := range []struct {
 		name   string
@@ -34,7 +37,7 @@ func TestTidyTreeInUse(t *testing.T) {
 		{"PH-21_changed_files_stop_hygiene_before_any_merge", func(r *testutil.RecordingRunner) {
 			r.Expect(statusOf(tree), testutil.Reply{Stdout: " M a.go\nR  old.go -> new.go\nUU docs/b.md\n"})
 			r.Expect(mergeHeadOf(tree), testutil.Reply{ExitCode: 1})
-		}, hygiene.InUse{Dir: tree, Files: []string{"a.go", "old.go -> new.go", "docs/b.md"}}},
+		}, hygiene.InUse{Dir: tree, Files: []string{source, "old.go -> new.go", "docs/b.md"}}},
 		{"PH-23_a_merge_in_progress_with_no_changed_file_is_never_aborted", func(r *testutil.RecordingRunner) {
 			r.Expect(statusOf(tree), testutil.Reply{})
 			r.Expect(mergeHeadOf(tree), merging)
@@ -43,13 +46,13 @@ func TestTidyTreeInUse(t *testing.T) {
 			mergeRefused(r, 128)
 			r.Expect(statusOf(tree), testutil.Reply{Stdout: "M  a.go\n"})
 			r.Expect(mergeHeadOf(tree), merging)
-		}, hygiene.InUse{Dir: tree, Files: []string{"a.go"}, Merging: true}},
+		}, hygiene.InUse{Dir: tree, Files: []string{source}, Merging: true}},
 		{"PH-21_a_file_the_worker_changed_after_the_check_is_the_tree_in_use", func(r *testutil.RecordingRunner) {
 			mergeRefused(r, 1)
 			r.Expect(mergeHeadOf(tree), testutil.Reply{ExitCode: 1})
 			r.Expect(statusOf(tree), testutil.Reply{Stdout: " M a.go\n"})
 			r.Expect(mergeHeadOf(tree), testutil.Reply{ExitCode: 1})
-		}, hygiene.InUse{Dir: tree, Files: []string{"a.go"}}},
+		}, hygiene.InUse{Dir: tree, Files: []string{source}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
