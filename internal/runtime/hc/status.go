@@ -26,7 +26,7 @@ func (o *observer) status(ctx context.Context, l line) error {
 			o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventWorking})
 		}
 	case StatusBlocked:
-		return o.blocked(ctx, l.root)
+		return o.blocked(ctx, l.root, !l.snapshot)
 	case StatusDone, StatusIdle:
 		if l.children > 0 || o.phase == phaseIdle || o.phase == phaseBG {
 			return nil
@@ -46,33 +46,80 @@ func (o *observer) status(ctx context.Context, l line) error {
 	return nil
 }
 
-// blocked emits each new dialog once; a question's options come from its msg, others' from the screen (HC-10, HC-11).
-func (o *observer) blocked(ctx context.Context, rec record) error {
+// blocked opens a dialog, or takes the next one of a terminal that stays blocked; fresh says claude reported it just
+// now, so its msg is newer than the screen (HC-10, HC-11, HC-26).
+func (o *observer) blocked(ctx context.Context, rec record, fresh bool) error {
 	key := rec.Kind + "\x00" + rec.Msg
 	if o.phase == phaseBlocked && key == o.blockKey {
 		return nil
 	}
-	ev := runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: limit(rec.Msg)}
-	if rec.Kind == BlockQuestion {
-		ev.Options = questionOptions(rec.Msg)
-	} else {
-		text, err := o.read(ctx)
-		if err != nil {
-			return err
-		}
-		if _, opts, ok := screen.ParseDialog(text); ok && len(opts) > 0 {
-			ev.Options = opts
-		} else {
+	text, err := o.read(ctx)
+	if err != nil {
+		return err
+	}
+	if o.move(ctx, phaseBlocked) {
+		o.dialog = runtime.DialogCheck{}
+	}
+	o.blockKey, o.block = key, rec
+	return o.page(ctx, text, fresh)
+}
+
+// look reads a dialog that still blocks the terminal, once fanin's last input had time to show (HC-26, AW-71).
+func (o *observer) look(ctx context.Context) error {
+	text, err := o.read(ctx)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(text) == "" || o.r.promptedSince(o.h, o.r.clock.Now().Add(-runtime.DialogSettle)) {
+		return nil
+	}
+	return o.page(ctx, text, false)
+}
+
+// page reports the dialog page in text, or submits a last page whose questions all have their answer.
+func (o *observer) page(ctx context.Context, text string, fresh bool) error {
+	key, p, ev := o.asked(text, fresh)
+	ev, submit := o.dialog.Look(key, p.Final, ev)
+	if !submit && ev.Type == "" {
+		return nil
+	}
+	if !submit {
+		o.waitSince = o.r.clock.Now()
+		o.emit(ctx, ev)
+		return nil
+	}
+	if !o.r.promptedSince(o.h, o.waitSince) {
+		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventAnsweredInPane})
+	}
+	return o.r.Press(ctx, o.h, runtime.KeySubmit)
+}
+
+// asked is the open dialog's page, its key and its event: claude's msg names the first question with its full labels,
+// the screen every later page and the options of a permission.
+func (o *observer) asked(text string, fresh bool) (string, screen.Page, runtime.RunEvent) {
+	p := screen.ParsePage(text)
+	ev := runtime.DialogEvent(p)
+	msg := strings.TrimSpace(o.block.Msg)
+	if o.block.Kind != BlockQuestion {
+		p.Final = false
+		if len(ev.Options) == 0 {
 			ev.Dialog = runtime.DialogUnreadable
+			return o.blockKey + screen.UnreadableKey, p, ev
 		}
+		if msg != "" {
+			ev.Dialog = limit(o.block.Msg)
+		}
+		return o.blockKey, p, ev
 	}
-	if ev.Dialog == "" {
-		ev.Dialog = runtime.DialogUnreadable
+	if inMsg := p.AskedIn(o.block.Msg); (inMsg && p.Multi) || (!inMsg && !fresh) || msg == "" {
+		return p.Key, p, ev
 	}
-	o.move(ctx, phaseBlocked)
-	o.blockKey = key
-	o.emit(ctx, ev)
-	return nil
+	p.Final = false
+	ev.Dialog, ev.Options = limit(o.block.Msg), questionOptions(o.block.Msg)
+	if len(ev.Options) == 0 && p.Answerable() && p.AskedIn(o.block.Msg) {
+		ev.Options = p.Options
+	}
+	return o.blockKey, p, ev
 }
 
 func limit(s string) string {
@@ -229,10 +276,13 @@ func (o *observer) shellStall(ctx context.Context, text string) {
 		LastWords: screen.LastWords(text), Tail: text})
 }
 
-// tick runs the heartbeat checks: the quiet stall, the footer recheck and fanin's unconfirmed input (HC-12, HC-13, AW-8).
+// tick runs the heartbeat checks: an open dialog, the quiet stall, the footer recheck and fanin's unconfirmed input
+// (HC-12, HC-13, HC-26, AW-8).
 func (o *observer) tick(ctx context.Context) error {
 	quiet := time.Duration(o.r.cfg.StallSlices) * o.r.cfg.StallSlice
 	switch {
+	case o.phase == phaseBlocked:
+		return o.look(ctx)
 	case o.phase == phaseWorking && o.span(o.activityBeat) >= quiet:
 		o.activityBeat = o.beat
 		text, err := o.read(ctx)

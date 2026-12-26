@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -17,9 +17,6 @@ import (
 
 // ErrNoWorker is an owner answer whose question names no live run to deliver to.
 var ErrNoWorker = errors.New("sched: no live worker for the answer")
-
-// unreadableNote is the note on a dialog the owner can only answer in the pane (SCENARIOS AW-9).
-const unreadableNote = "%s shows a dialog fanin cannot answer (dialog: %s); answer it in the pane"
 
 // Questions takes dialogs and pane answers and asks plan revisions and stuck tasks; *owner.Service is the real one.
 type Questions interface {
@@ -63,7 +60,8 @@ type OwnerDelivery struct {
 
 // Deliver sends d to the worker of its question's run; a question without a live run is ErrNoWorker. A plan
 // or stalled question has no worker: the scheduler reads its recorded answer once the task is queued again
-// (SCENARIOS PL-4, WD-13). A tool answer reaches the worker as its fanin_ask result, so nothing is typed (SCENARIOS AW-24).
+// (SCENARIOS PL-4, WD-13). A tool answer reaches the worker as its fanin_ask result, so nothing is typed (SCENARIOS AW-24),
+// and the answer to a question about the pane presses no key (AW-70).
 func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	q := d.Question
 	if q.Kind == model.QuestionPlan || q.Kind == model.QuestionStalled || q.Kind == model.QuestionParked ||
@@ -83,7 +81,7 @@ func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 		return fmt.Errorf("%w: run %s of question %q is %s; cancel the task or answer a newer question",
 			ErrNoWorker, run.ID, q.ID, run.State)
 	}
-	if q.Kind.AnswerInResult() {
+	if q.Kind.AnswerInResult() || q.PaneOnly() {
 		return nil
 	}
 	h := handle(q.Project, run)
@@ -111,13 +109,11 @@ func (s *Scheduler) payOwner(ctx context.Context, w *watch) error {
 	var err error
 	switch ev.Type {
 	case runtime.RunEventDialog:
-		if len(ev.Options) > 0 {
-			_, err = s.d.Owner.AskDialog(ctx, owner.Dialog{TaskID: w.run.TaskID, RunID: w.run.ID, Text: ev.Dialog,
-				Options: ev.Options})
-		}
-		if len(ev.Options) == 0 || errors.Is(err, model.ErrInvalidQuestion) {
-			err = nil
-			s.noteDialog(ctx, w, ev.Dialog)
+		d := owner.Dialog{TaskID: w.run.TaskID, RunID: w.run.ID, Text: ev.Dialog, Options: ev.Options, Screen: ev.Screen}
+		_, err = s.d.Owner.AskDialog(ctx, d)
+		if errors.Is(err, model.ErrInvalidQuestion) && len(d.Options) > 0 {
+			d.Options = nil
+			_, err = s.d.Owner.AskDialog(ctx, d)
 		}
 	case runtime.RunEventAnsweredInPane:
 		_, err = s.d.Owner.AnsweredInPane(ctx, w.run.ID)
@@ -129,13 +125,30 @@ func (s *Scheduler) payOwner(ctx context.Context, w *watch) error {
 	return nil
 }
 
-// noteDialog tells the owner about a dialog that has no question; a failed note is logged.
-func (s *Scheduler) noteDialog(ctx context.Context, w *watch, dialog string) {
-	log := s.logFor(w.project, w.run.TaskID, w.run.ID)
-	n := notify.Note{Project: w.project, TaskID: w.run.TaskID, Text: fmt.Sprintf(unreadableNote, w.run.Worker.Agent, dialog)}
-	if err := s.d.Notify.Notify(ctx, n); err != nil {
-		log.ErrorContext(ctx, "sched: dialog note failed", "agent", w.run.Worker.Agent, "err", err)
+// onDialog hands the dialog ev of w to the owner; a repeat only when it needs its question again (AW-9, AW-71).
+func (s *Scheduler) onDialog(ctx context.Context, w *watch, ev runtime.RunEvent) error {
+	if ev.Repeat {
+		if s.d.Owner == nil {
+			return nil
+		}
+		if ask, err := s.unasked(ctx, w, ev); err != nil || !ask {
+			return err
+		}
 	}
+	w.owed = &ev
+	return s.payOwner(ctx, w)
+}
+
+// unasked reports whether the repeated dialog ev of w needs its question again: the task has no open one, and no
+// answer of the run came after the terminal was read (AW-71).
+func (s *Scheduler) unasked(ctx context.Context, w *watch, ev runtime.RunEvent) (bool, error) {
+	qs, err := s.d.Store.TaskQuestions(ctx, w.run.TaskID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the questions of task %s: %w", w.run.TaskID, err)
+	}
+	return !slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool {
+		return q.AnsweredAt.IsZero() || (q.RunID == w.run.ID && !q.AnsweredAt.Before(ev.At))
+	}), nil
 }
 
 // payOwed retries what a watch still owes the owner channel.
