@@ -348,8 +348,9 @@ hosts:
   host-a: {address: host-a.example.com, max_workers: 6}
 ```
 
-`max_workers` and `local_max_workers` (at least 1) count the live workers of all projects on a host; without them the limit
-is the sum of `max_parallel` of the projects that may use it. All three keys are live on `fanin reload`.
+`max_workers` and `local_max_workers` (at least 1) count the live workers of all projects on a host: the runs that work.
+A run whose task is gating, paused, waits for you or is after its merge does not count. Without them the limit is the
+sum of `max_parallel` of the projects that may use it. All three keys are live on `fanin reload`.
 
 ```yaml
 forges:

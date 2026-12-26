@@ -1,6 +1,7 @@
 # Autopilot spec
 
-Status: spec of record; only the [stop causes](#stop-causes) and the [class table](#classes) are implemented
+Status: spec of record; only the [stop causes](#stop-causes), the [class table](#classes), the decision of each
+auto answer and the policy `ask` are implemented
 ([ADR-0029](../adr/0029-autopilot-is-the-default.md)). Its requirements are AU-1 to AU-40; each moves into
 [`scenarios.md`](../scenarios.md) (area `AU`) with the PR that implements it, together with its test.
 Concept, views and the task list: [concept](../mockups/autopilot/concept.md); mockup:
@@ -117,10 +118,13 @@ same transaction, appends `auto_answered` (attrs `class`, `stop_cause`, `option`
 `DecidedBy: fanind`: the question, its options, the option taken, why (`routine: <class>, <n> of <limit>`), state
 `pending`; like a worker decision, the task's merge confirms it and an end without a merge voids it (OA-96, OA-97).
 Confirm and Overturn work as for a worker decision (OA-42 to OA-44): an overturn sends the correction to the live
-worker or queues a follow-up task (AU-3, AU-4).
+worker or queues a follow-up task (AU-3, AU-4). `<n>` counts this answer among those of the class on the task (`worker`: per
+cause), `<limit>` is the class's per-task number below. A command that fails rolls the whole transaction back, and a
+question closed as stale stores none. `auto_resumed` (AW-50, AW-60) answers no question and stores no decision.
 
 Under `ask` fanin answers nothing: `AutoAnswer` refuses every question with the reason `policy ask`, which is today's
-`auto_answer: false` (OA-26). The worker rule is not part of the policy: a worker records routine choices with
+`auto_answer: false` (OA-26), and writes nothing, no `auto_refused` either. It reads the stored policy itself, so a
+change after the scheduler offered a question counts, and the question is offered again under `autopilot`. The worker rule is not part of the policy: a worker records routine choices with
 `fanin_decide` under either policy, and `fanin_ask` refuses a question without an owner-only class (AU-5).
 
 ### Worker classes
@@ -292,6 +296,11 @@ answers. `fanin autonomy` shows the stored settings, not that fallback.
 is stored and the value is `true` or the project has a stored policy. Else they say it still counts and must be kept;
 `validate` and `doctor` read the store for this, and a store that does not read, as before the first start, counts.
 
+## Decisions (self)
+
+- `AutoAnswer` learns the policy `ask` from the stored settings it reads anyway, not from a value the scheduler passes:
+  [routine](#routine-fanin-decides-by-the-recommendation-and-records-it).
+
 ## Requirements
 
 Each becomes a scenario with a deterministic test (manual clock, real SQLite, no sleeps). "Never" rows are the
@@ -299,8 +308,6 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 
 | ID | Requirement |
 |---|---|
-| AU-3 | For every routine class: the answer is the named option, the command runs, `auto_answered` carries class and cause, a `fanind` decision is stored, all in one transaction. A failed command leaves the question open and stores no decision |
-| AU-5 | `policy: ask` refuses every class; a worker's `fanin_decide` still records |
 | AU-6 | `fanin_ask` accepts `guard` and `rework`; `fanin_decide` text and prompt no longer list costly rework; golden files |
 | AU-11 | `new_tasks_per_run` hit: no task is created, one `limit` question lists what waits, a second trigger opens no second question |
 | AU-12 | `merges_per_run` hit: the green PR stays `gating` with reason `merge limit`, nothing merges, one `limit` question |
