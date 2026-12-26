@@ -752,6 +752,40 @@ func TestUIR42_FixtureConfirmationsByStatus(t *testing.T) {
 	}
 }
 
+// see SCENARIOS UT-4: the fixture source shows the pending confirmations and the expired ones of the last day.
+func TestUT4_FixtureShownConfirmations(t *testing.T) {
+	fx := loadTestFixture(t)
+	now := fx.Clock().Now()
+	row := func(id string, action model.ConfirmAction, task model.TaskID, expires time.Duration, st model.ConfirmStatus) model.Confirmation {
+		return model.Confirmation{ID: id, Action: action, Task: task, ExpiresAt: now.Add(expires), Status: st}
+	}
+	dismissed := row("cf-4", model.ConfirmGo, "d", -time.Minute, model.ConfirmExpired)
+	dismissed.DismissedAt = now
+	fx.Confirmations = []model.Confirmation{
+		row("cf-1", model.ConfirmGo, "a", -time.Hour, model.ConfirmPending),
+		row("cf-2", model.ConfirmGo, "b", -time.Minute, model.ConfirmExpired),
+		row("cf-3", model.ConfirmGo, "c", -model.ConfirmationShown, model.ConfirmExpired),
+		dismissed,
+		row("cf-5", model.ConfirmGo, "e", -time.Minute, model.ConfirmExpired),
+		row("cf-6", model.ConfirmGo, "e", time.Hour, model.ConfirmApproved),
+		row("cf-7", model.ConfirmGo, "f", -time.Minute, model.ConfirmDenied),
+		row("cf-8", model.ConfirmCancel, "b", time.Hour, model.ConfirmPending),
+		row("cf-9", model.ConfirmCancel, "a", time.Minute, model.ConfirmPending),
+	}
+	cs, err := fx.Source().ShownConfirmations(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range cs {
+		got = append(got, c.ID+" "+string(c.Status))
+	}
+	want := []string{"cf-9 pending", "cf-8 pending", "cf-2 expired", "cf-1 expired"}
+	if !slices.Equal(got, want) {
+		t.Errorf("shown = %v, want %v", got, want)
+	}
+}
+
 // see SCENARIOS UI-R17, AC-35, AC-36: the fixture serves its decisions as the log and on the task read, and keeps them read-only.
 func TestUIR17_FixtureServesDecisions(t *testing.T) {
 	fx := loadTestFixture(t)
