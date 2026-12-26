@@ -436,6 +436,40 @@ func TestHostList(t *testing.T) {
 }
 
 // TestLocalList covers PM-13: a local tree is listed below its root; a missing root or one over the limit refuses.
+// nonASCIINames are names a case-insensitive file system may fold onto an ASCII one, one per kind.
+var nonASCIINames = map[string]string{"long_s": "check-ſ", "sharp_s": "straße", "ligature": "ﬁle", "zero_width": "a\u200bb"}
+
+// TestMovesNonASCIIName covers PM-13: a tree that holds a name with a non-ASCII character is refused, locally and
+// through the host listing, since a case-insensitive host may fold it onto a guarded name; a plain tree stays allowed.
+func TestMovesNonASCIIName(t *testing.T) {
+	for kind, name := range nonASCIINames {
+		t.Run("PM-13_"+kind, func(t *testing.T) {
+			tr := newTree(t)
+			if err := os.MkdirAll(filepath.Join(tr.wt, "uni"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(tr.wt, "uni", name), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if !Moves(t.Context(), bashTool, "rm -r other", tr.places(), Local) {
+				t.Fatal("rm -r other refused; the rig allows no plain tree")
+			}
+			for _, cmd := range []string{"rm -r uni", "mv uni fresh"} {
+				if Moves(t.Context(), bashTool, cmd, tr.places(), Local) {
+					t.Errorf("%q allowed with %q in the tree", cmd, name)
+				}
+			}
+			if _, err := LocalList(t.Context(), tr.wt+"/uni", 2); !errors.Is(err, ErrNonASCII) {
+				t.Errorf("LocalList err = %v, want ErrNonASCII", err)
+			}
+			r := &hostRunner{out: "./" + name + "\n{end}\n"}
+			if _, err := HostList(r)(t.Context(), "/srv/wt/uni", 2); !errors.Is(err, ErrNonASCII) {
+				t.Errorf("HostList err = %v, want ErrNonASCII", err)
+			}
+		})
+	}
+}
+
 func TestLocalList(t *testing.T) {
 	tr := newTree(t)
 	got, err := LocalList(t.Context(), tr.wt+"/nested", 2)
