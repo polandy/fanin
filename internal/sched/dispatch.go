@@ -376,10 +376,7 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
-		run, err = writeRun(ctx, tx, task, hostName(p), slot, hint, branch, choice)
-		if err == nil {
-			err = writeStack(ctx, tx, run, stack)
-		}
+		run, err = writeRunStacked(ctx, tx, task, hostName(p), slot, hint, branch, choice, stack)
 		return err
 	})
 	if editedSinceRead(ctx, log, err) || stackMoved(ctx, log, err) {

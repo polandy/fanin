@@ -293,3 +293,13 @@ review; %[6]s
 `, "`"+base+"`", st.On, st.PR, "`"+st.Branch+"`", "`"+model.ShortHead(st.Synced)+"`", touched,
 		"`git fetch origin "+st.Branch+" && git merge origin/"+st.Branch+"`", "`pushed`")
 }
+
+// writeRunStacked is writeRun followed by the relation the run starts with.
+func writeRunStacked(ctx context.Context, tx *store.Tx, task model.Task, host string, slot int, hint, branch string,
+	choice config.ModelChoice, st model.RunStack) (model.Run, error) {
+	run, err := writeRun(ctx, tx, task, host, slot, hint, branch, choice)
+	if err != nil {
+		return model.Run{}, err
+	}
+	return run, writeStack(ctx, tx, run, st)
+}
