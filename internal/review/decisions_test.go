@@ -431,16 +431,24 @@ func TestMissingDecisionsRejectedLinkOC52(t *testing.T) {
 		unchanged = "dev-docs/prd-addendum/3.31-excursions.md"
 		plainMD   = "notes/todo.md"
 	)
-	files := []string{changed, plainMD}
+	files := []string{changed, plainMD, "README.md", "docs/dev/spec/review.md"}
+	const (
+		readmeSpec = "docs/dev/spec/README.md"
+		shortLink  = "spec/review.md"
+	)
 	tests := []struct {
 		name, item string
 		want       []string
 	}{
 		{"accepted", "Kept it: " + changed, nil},
 		{"unchanged", "Kept it: " + unchanged, []string{"Kept it: " + unchanged +
-			" [not accepted: " + unchanged + " (not changed in this PR)]"}},
+			" [not accepted: " + unchanged + " (not changed in this PR; link the full repo path of a changed file)]"}},
 		{"not_a_spec", "Kept it: " + plainMD, []string{"Kept it: " + plainMD +
 			" [not accepted: " + plainMD + " (not a spec document)]"}},
+		{"readme_in_spec_folder", "Kept it: " + readmeSpec, []string{"Kept it: " + readmeSpec +
+			" [not accepted: " + readmeSpec + " (not changed in this PR; link the full repo path of a changed file)]"}},
+		{"short_link", "Kept it: " + shortLink, []string{"Kept it: " + shortLink +
+			" [not accepted: " + shortLink + " (not changed in this PR; link the full repo path of a changed file)]"}},
 		{"no_link", "Kept it", []string{"Kept it"}},
 	}
 	for _, tt := range tests {

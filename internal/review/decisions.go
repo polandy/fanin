@@ -75,13 +75,14 @@ func IsSpecDoc(file string) bool {
 // mdPathRe finds the Markdown paths a decision links.
 var mdPathRe = regexp.MustCompile(`[A-Za-z0-9_./\-]+\.md\b`)
 
-// rejectedLinks names each Markdown path the decision links that no changed spec document accounts for, and why.
-func rejectedLinks(decision string, files []string) string {
+// rejectedLinks names each Markdown path the decision links that no changed spec document accounts for, and why;
+// the reason follows from the linked path alone.
+func rejectedLinks(decision string) string {
 	var out []string
 	for _, p := range mdPathRe.FindAllString(decision, -1) {
 		reason := "not a spec document"
-		if !slices.ContainsFunc(files, func(f string) bool { return strings.Contains(p, f) }) {
-			reason = "not changed in this PR"
+		if IsSpecDoc(p) {
+			reason = "not changed in this PR; link the full repo path of a changed file"
 		}
 		out = append(out, p+" ("+reason+")")
 	}
@@ -115,7 +116,8 @@ func undocumented(decisions, files []string) []string {
 		case linked && sameSpecRe.MatchString(d):
 		default:
 			linked = false
-			out = append(out, d+rejectedLinks(d, files))
+			suffix := rejectedLinks(d)
+			out = append(out, oneLine(d, max(TextLimit-len([]rune(suffix)), 0))+suffix)
 		}
 	}
 	return out

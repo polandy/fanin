@@ -408,8 +408,9 @@ decision and links the spec section it changed.
   level; each list item (`-`, `*`, `+`, `1.` or `1)`) is one decision, indented lines continue it.
 - A spec or concept document is a Markdown file below a directory one of whose words (split at `-`, `_` and `.`) is `docs`, `doc`, `spec` or `specs` (`dev-docs`, `ui-spec`; not `mydocs`, `inspect`), or one whose
   name contains `spec`, `concept` or `requirements`.
-- Each decision on the list names the Markdown paths it links that were not accepted and why (`not changed in this PR` or
-  `not a spec document`); a decision without a link is listed as is.
+- Each decision on the list names the Markdown paths it links that were not accepted and why (`not changed in this PR`, asking for the full
+  repo path, or
+  `not a spec document`; the reason follows from the path alone); a decision without a link is listed as is.
 - An item that says `no spec impact: <reason>` (any case, a non-empty reason) is a decision that changes nothing a spec
   states; it passes without a spec change, and whether the reason holds is the reviewer's judgement (OC-68).
 - The run's recorded decisions (SCENARIOS OC-68): fanind reads the task's `fanin_decide` decisions that are not

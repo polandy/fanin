@@ -456,11 +456,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-52**
 - Given: a PR body whose `Decisions (self)` section lists decisions, and the PR's files.
-- Then: a decision whose text names no spec or concept document the PR changes (Markdown below a folder with `docs`, `doc`, `spec`
-  or `specs` as a word split at `-`, `_`, `.`, such as `dev-docs` or `ui-spec`, not `mydocs`, or named `*spec*`/`*concept*`) is listed in the prompt under `Decisions without a spec change` as the
+- Then: a decision whose text names no spec or concept document the PR changes (Markdown below a folder with `docs`, `doc`,
+  `spec` or `specs` as a word split at `-`, `_`, `.`, such as `dev-docs` or `ui-spec`, not `mydocs`, or named
+  `*spec*`/`*concept*`) is listed in the prompt under `Decisions without a spec change` as the
   blocker `fanind-decision-spec`, fanind's own requirement next to the blocking rule (OC-73); a ready comment becomes not ready with an open must-fix blocker `fanind-decision-spec` that names them
   (no retry, never `review.ErrUnreadable`, so no broken-gate hold). A decision that links only a spec the PR does
-  not change stays a blocker. A decision that links a
+  not change stays a blocker; the list names each rejected linked path with its reason (`not changed in this PR`,
+  asking for the full repo path, or `not a spec document`). A decision that links a
   changed spec document adds nothing, a body without the section reads no files, and an unreadable file list posts
   nothing. A decision saying "same spec" or "same section" right after a linked one counts as linked.
 - Then (visibility): fanind posts a follow-up comment with the blocker (ID, summary, acceptance, the decisions) that
