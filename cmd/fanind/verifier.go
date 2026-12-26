@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/review"
@@ -13,10 +14,29 @@ import (
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
+	"github.com/polandy/fanin/internal/verifyinit"
+	"github.com/polandy/fanin/internal/verifyview"
 )
 
 // loopVerifyEnds cancels the fanin_verify tiers of ended runs (SCENARIOS VF-64).
 const loopVerifyEnds = "verify-ends"
+
+// verifyServices starts the verify-maintain loop and returns the verify_init and verify view services (VF-29).
+func verifyServices(ctx context.Context, cfg config.Source, st *store.Store, d deps, in *intake.Service, fg *forges,
+	log *slog.Logger) (*verifyinit.Service, *verifyview.Service, error) {
+	vinit, err := newVerifyInit(cfg, st, d, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := startVerifyMaintain(ctx, cfg, st, d, in, fg, log); err != nil {
+		return nil, nil, err
+	}
+	vviews, err := newVerifyViews(cfg, st, d)
+	if err != nil {
+		return nil, nil, err
+	}
+	return vinit, vviews, nil
+}
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
 func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {

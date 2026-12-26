@@ -260,14 +260,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
-	vinit, err := newVerifyInit(live, st, d, in)
-	if err != nil {
-		return err
-	}
-	if err := startVerifyMaintain(ctx, live, st, d, in, parts.forges, log); err != nil {
-		return err
-	}
-	vviews, err := newVerifyViews(live, st, d)
+	vinit, vviews, err := verifyServices(ctx, live, st, d, in, parts.forges, log)
 	if err != nil {
 		return err
 	}
