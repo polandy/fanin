@@ -63,6 +63,7 @@ func TestGateReaderWrappersKeepOptionalForgeInterfaces(t *testing.T) {
 			}
 		})
 	}
+	forwardTheCompleteFiles(t)
 }
 
 // mergeBaseFake is a forge that offers the merge base on top of fakeForge.
@@ -86,6 +87,36 @@ func TestGateReaderWrappersForwardTheMergeBase(t *testing.T) {
 		})
 		t.Run("QL-6_"+name+"_over_a_forge_without_it_is_unreadable", func(t *testing.T) {
 			_, err := wrap(struct{ gate.Reader }{&fakeForge{}}).MergeBase(t.Context(), "o/r", 7, "abc")
+			if !errors.Is(err, gate.ErrUnreadable) {
+				t.Errorf("err = %v, want ErrUnreadable", err)
+			}
+		})
+	}
+}
+
+// completeFilesFake is a forge that offers the complete file list on top of fakeForge.
+type completeFilesFake struct{ *fakeForge }
+
+func (completeFilesFake) CompleteFiles(context.Context, string, int) ([]forge.FileChange, error) {
+	return []forge.FileChange{{Path: "b", From: "a"}}, nil
+}
+
+// forwardTheCompleteFiles runs the complete file list cases of both wrappers (SCENARIOS QL-64).
+func forwardTheCompleteFiles(t *testing.T) {
+	t.Helper()
+	wrappers := map[string]func(gate.Reader) forge.CompleteFiles{
+		"ciTap":      func(r gate.Reader) forge.CompleteFiles { return &ciTap{Reader: r} },
+		"headReader": func(r gate.Reader) forge.CompleteFiles { return &headReader{Reader: r} },
+	}
+	for name, wrap := range wrappers {
+		t.Run("QL-64_"+name+"_forwards_the_complete_file_list", func(t *testing.T) {
+			got, err := wrap(completeFilesFake{&fakeForge{}}).CompleteFiles(t.Context(), "o/r", 7)
+			if err != nil || len(got) != 1 || got[0].From != "a" {
+				t.Errorf("CompleteFiles = %v, %v; want the forge's list", got, err)
+			}
+		})
+		t.Run("QL-64_"+name+"_over_a_forge_without_it_is_unreadable", func(t *testing.T) {
+			_, err := wrap(struct{ gate.Reader }{&fakeForge{}}).CompleteFiles(t.Context(), "o/r", 7)
 			if !errors.Is(err, gate.ErrUnreadable) {
 				t.Errorf("err = %v, want ErrUnreadable", err)
 			}

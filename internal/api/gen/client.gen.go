@@ -1437,6 +1437,14 @@ type LessonsProject struct {
 	Project string         `json:"project"`
 }
 
+// Link Link is one typed link of a task or a question.
+type Link struct {
+	// Kind Kind is pull_request, result, mockup or file.
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+	Url   string `json:"url"`
+}
+
 // LiveEnd LiveEnd closes the live view of a run that ended.
 type LiveEnd struct {
 	RunId string `json:"run_id"`
@@ -1708,9 +1716,12 @@ type Question struct {
 	AskedAt    time.Time  `json:"asked_at"`
 	Id         string     `json:"id"`
 	Kind       string     `json:"kind"`
-	Options    []Option   `json:"options"`
-	Project    string     `json:"project"`
-	Question   string     `json:"question"`
+
+	// Links Links are what an open question is about: its mockups and the task's pull request (SCENARIOS UT-9).
+	Links    *[]Link  `json:"links,omitempty"`
+	Options  []Option `json:"options"`
+	Project  string   `json:"project"`
+	Question string   `json:"question"`
 
 	// Recommended Recommended is the number of the recommended option, counted from 1 like an answer's option number.
 	Recommended int    `json:"recommended"`
@@ -2679,6 +2690,9 @@ type Task struct {
 
 	// Lane Lane is the task's lane in a serial_parallel lanes project; empty elsewhere (SCENARIOS CH-64).
 	Lane *string `json:"lane,omitempty"`
+
+	// Links Links are the task's pull request, result and attachments; set by the task read only (SCENARIOS UT-9).
+	Links *[]Link `json:"links,omitempty"`
 
 	// Milestone Milestone is the milestone the task belongs to and Size its size class; empty when unset (SCENARIOS MS-4).
 	Milestone *string `json:"milestone,omitempty"`

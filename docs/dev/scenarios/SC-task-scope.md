@@ -595,6 +595,13 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   not the project lists the path itself.
 - Then: it stays held as under `enforce`: `fanin_verify` and the push guard refuse the push, `fanin/scope` is red, and fanind
   widens nothing and asks the owner, naming only the held files. `fanin_ask` asks with those files alone. A question on one stays
-  open when the mode changes to `advise` ([spec](../spec/gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64)).
+  open when the mode changes to `advise` ([spec](../spec/gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64)). A widening
+  is no go: the gate still holds the PR as in QL-60 and QL-61.
 - Source: guard check of PR #1009. Test: `internal/scope/area_test.go`, `internal/verify/scope_hint_test.go`,
   `internal/ask/hint_test.go`, `internal/sched/scope_hint_floor_test.go`. Mark: NEW.
+
+**SC-66**
+- Given: a file on the gate's fixed protected paths (QL-60, QL-61).
+- Then: no automatic widening takes it, on a refused push and on a worker's scope question alike, in every project. The
+  gate and the widening rule read one list, so an entry added there counts for both.
+- Source: owner task fanin-1745. Test: `internal/scope/widen_test.go`. Mark: CHANGES (new).

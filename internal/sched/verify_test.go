@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/pathglob"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
@@ -366,6 +367,9 @@ func TestVerifySkillBroken(t *testing.T) {
 		}
 		if diff := cmp.Diff([]string{".claude/skills/" + testVerifySkill + "/**"}, m.AllowedPaths); diff != "" {
 			t.Errorf("allowed_paths (-want +got):\n%s", diff)
+		}
+		if want := fmt.Sprintf("at most %d paths or globs", pathglob.MaxPaths); !strings.Contains(m.Prompt, want) {
+			t.Errorf("maintenance prompt lacks %q:\n%s", want, m.Prompt)
 		}
 		r.advance(gate.RetryInterval)
 		r.advance(gate.WatchInterval)

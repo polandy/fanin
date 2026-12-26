@@ -91,7 +91,10 @@ type fakePushVerify struct {
 	res   faninmcp.VerifyResult
 	err   error
 	calls int
+	hint  string
 }
+
+func (f *fakePushVerify) OwnerHint(context.Context, model.RunID, string) string { return f.hint }
 
 func (f *fakePushVerify) Run(context.Context, model.RunID, string) (faninmcp.VerifyResult, error) {
 	f.calls++
@@ -100,7 +103,7 @@ func (f *fakePushVerify) Run(context.Context, model.RunID, string) (faninmcp.Ver
 
 // see SCENARIOS RH-22
 func TestRH22PushGuard(t *testing.T) {
-	const tree, hintNote = "/srv/worktrees/alpha-t1", "outside allowed_paths: README.md"
+	const tree, hintNote, goHint = "/srv/worktrees/alpha-t1", "outside allowed_paths: README.md", "Makefile needs the go"
 	pass := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	notGreen := func(o faninmcp.Outcome, step string) faninmcp.VerifyResult {
 		return faninmcp.VerifyResult{Outcome: o, Step: step, Detail: "why " + string(o)}
@@ -120,6 +123,9 @@ func TestRH22PushGuard(t *testing.T) {
 			Note: hintNote}}, note: hintNote, verified: 1},
 		{name: "SC-57_files_outside_a_hint_without_steps", verify: fakePushVerify{res: faninmcp.VerifyResult{Note: hintNote},
 			err: verify.ErrNotConfigured}, note: hintNote, verified: 1},
+		{name: "GD-17_files_that_need_the_go", verify: fakePushVerify{res: pass, hint: goHint}, note: goHint, verified: 1},
+		{name: "GD-17_both_notes_without_steps", verify: fakePushVerify{res: faninmcp.VerifyResult{Note: hintNote}, hint: goHint,
+			err: verify.ErrNotConfigured}, note: hintNote + "\n" + goHint, verified: 1},
 		{name: "fail", verify: fakePushVerify{res: notGreen(faninmcp.OutcomeFail, "test")}, refused: true,
 			mention: "verify fail at step test", verified: 1},
 		{name: "timeout", verify: fakePushVerify{res: notGreen(faninmcp.OutcomeTimeout, "test")}, refused: true,
