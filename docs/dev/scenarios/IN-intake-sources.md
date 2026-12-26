@@ -200,3 +200,11 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 - Then: every refused line is named and none is queued; a second import of a good file skips the existing ids.
 - Source: owner task fanin-1103. Test: `internal/intake/lint_test.go`, `cmd/fanin/cmd_task_lint_test.go`.
   Mark: CHANGES (new).
+
+**IN-30**
+- Given: a task text that needs an open task X (IN-6), and `--after X@started` (also an import line's `after=`, an
+  edit, `--check`).
+- Then: refused with `ErrInvalid` naming X and `@started`: the wait ends when X starts, not when it is on main; use
+  `--after X`. A plain, `@merged` or `@verified` wait queues; the strictest of two waits on X counts. A text that names
+  nobody may wait with `@started`. The same rule holds for a task of another project (XP-4).
+- Source: owner task fanin-1714. Test: `internal/intake/after_text_test.go`. Mark: CHANGES (new).

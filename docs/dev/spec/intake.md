@@ -44,7 +44,9 @@ task detail still carries the whole first line, for a cut title with or without 
   plan or decision), or its project has no `post_merge_hook`. These are refused because such a task would never start.
 - A task text that says it needs another task ("Needs <title> on main", "after <id>"; `model.NamedPredecessors`) and
   names (by ID or whole title of at least two words, never a fragment or a single word) an open task of the project that `After` lacks is `ErrInvalid`, naming the task and `--after` (IN-6). Import
-  goes through the same check.
+  goes through the same check. A wait at `@started` does not cover such a task, as the new task would start before
+  the named one is on main: only a plain, `@merged` or `@verified` wait does, and the refusal names the level (IN-30).
+  `TaskRequest.covers` decides this for the add, edit, import and other-project checks.
 - `intake.Queue` also refuses a text that names, after such a phrase, the ID of an open task of another configured
   project that `After` lacks (`<id> (project <p>)`, XP-4). Titles match only within one project. `task edit` does not
   run this check, because it cannot add such a wait.
