@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/polandy/fanin/internal/pathglob"
 )
@@ -37,6 +38,19 @@ var ErrResolve = errors.New("allowrule: cannot resolve paths")
 
 // ErrList is a directory listing that gave no usable answer.
 var ErrList = errors.New("allowrule: cannot list the directory")
+
+// ErrNonASCII is a listed name with a non-ASCII character, which a case-insensitive host may fold onto another name.
+var ErrNonASCII = errors.New("allowrule: a name below the directory holds a non-ASCII character")
+
+// asciiNames refuses entries of dir with a non-ASCII character.
+func asciiNames(dir string, entries []string) error {
+	for _, e := range entries {
+		if strings.ContainsFunc(e, func(r rune) bool { return r > unicode.MaxASCII }) {
+			return fmt.Errorf("%w: %q in %s; a person decides, or rename it to ASCII", ErrNonASCII, e, dir)
+		}
+	}
+	return nil
+}
 
 // Places are the directories a move or delete may touch: the task's worktree and the run's temp directory, either
 // empty when the run has none, the hook's working directory for relative paths, and the guarded globs of the worktree.
@@ -352,6 +366,9 @@ func LocalList(_ context.Context, dir string, limit int) (Listing, error) {
 	})
 	if err != nil {
 		return Listing{}, fmt.Errorf("%w: %s: %w", ErrList, dir, err)
+	}
+	if err := asciiNames(dir, out.Entries); err != nil {
+		return Listing{}, err
 	}
 	return out, nil
 }

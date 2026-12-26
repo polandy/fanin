@@ -88,7 +88,10 @@ judged by its files: fanind lists every entry below it on the run's host (`filep
 host's runner) and checks each entry, below the source and below the `mv` destination, as above; so `rm -r scripts`
 is refused for `scripts/check-*`, `rm -r sub` for `**/CHANGELOG*` only while `sub` holds such a file, and a
 directory holding a nested `.git` is refused. A listing that fails, holds a line that is no entry, or has more than
-`allowrule.MaxTreeEntries` (10000) entries refuses. The remote script prints a fresh random end mark only after
+`allowrule.MaxTreeEntries` (10000) entries refuses. A listing with a name that holds a non-ASCII character
+(`allowrule.ErrNonASCII`) refuses too, locally and remotely: a case-insensitive file system such as macOS's may treat
+a long s, sharp s, ligature or invisible character as another name, so such a name is never compared with the
+guarded globs; there is no folding table. The remote script prints a fresh random end mark only after
 `find` succeeded, and fanind requires it as the last line, so a `find` that is killed or cut short reads as a failed
 listing, never as an empty or complete one. A plain `rm` is checked by its own path. Guarded are
 `pathglob.WorkflowDirs`, `CIGuardPaths`, `ProtectedPaths`, `VerifyScripts`, `scope.SecretLike` (`.env*`, `*.key`,

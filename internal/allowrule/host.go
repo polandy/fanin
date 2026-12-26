@@ -60,6 +60,9 @@ func HostList(r runtime.Runner) List {
 		if len(out.Entries) > limit {
 			return Listing{}, fmt.Errorf("%w %s: the worker host answered more than %d entries", ErrList, dir, limit)
 		}
+		if err := asciiNames(dir, out.Entries); err != nil {
+			return Listing{}, err
+		}
 		return out, nil
 	}
 }

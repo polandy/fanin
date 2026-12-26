@@ -961,8 +961,8 @@ task's worktree or the run's temp directory, after resolving symlinks on the wor
 a directory (or one that does not resolve) is the path, a directory on the way to it, or inside a moved or removed
 directory, you are asked instead. `rm -r` of a
 directory and `mv` of a directory are approved only after fanind has listed every file below it on the worker's
-host and none of them is refused; a listing that fails, is cut short or holds more than 10000 entries is not
-approved. An `mv` asks you as soon as its destination is an existing directory, its source is a symlink of
+host and none of them is refused; a listing that fails, is cut short, holds more than 10000 entries or holds a
+name with a non-ASCII character (macOS may treat it as another name) is not approved. An `mv` asks you as soon as its destination is an existing directory, its source is a symlink of
 any kind (also one to a file), or its source is a directory that holds a symlink of any kind; a plain file, or a
 directory without symlinks, moved to a new path is approved. `.git`, the roots themselves, guarded and owner paths,
 secret-like files (`.env*`, `*.key`, `*.pem` and the like) and anything in a `.claude/` directory at any depth, release files and lockfiles (`CHANGELOG*`, the release-please manifest, `package-lock.json` and the other lockfiles
