@@ -54,6 +54,9 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 	if q.Arbiter {
 		attrs[model.AttrArbiter] = model.AttrTrue
 	}
+	if t.stopClass != nil {
+		attrs[model.AttrClass] = string(t.stopClass(q, task))
+	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventQuestionAsked, Project: task.Project, TaskID: q.TaskID, RunID: q.RunID, Detail: q.Question,
 		Attrs: attrs,
@@ -100,6 +103,13 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 		model.AttrCause: string(q.Kind)}
 	if a, ok := answerAttr(q, answer, by); ok {
 		attrs[model.AttrAnswer] = a
+	}
+	class, err := t.askedClass(ctx, q.TaskID, id)
+	if err != nil {
+		return err
+	}
+	if class != "" {
+		attrs[model.AttrClass] = class
 	}
 	rule, err := t.refusedRule(ctx, q)
 	if err != nil {

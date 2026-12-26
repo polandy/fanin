@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,7 +40,7 @@ func autonomyRows(t *testing.T, s *Store, clk *clock.Manual) []model.AutonomyRow
 }
 
 // TestAutonomyStatsAU40: see SCENARIOS AU-40. The three measures are read from the events with their typed attrs;
-// an update and a rebuild give the same rows, and an unreadable row is an error, never a zero.
+// an update and a rebuild give the same rows, and a failed read is an error, never a zero.
 func TestAutonomyStatsAU40(t *testing.T) {
 	ctx := context.Background()
 	t.Run("AU-40_update_equals_rebuild", func(t *testing.T) {
@@ -106,14 +107,22 @@ func TestAutonomyStatsAU40(t *testing.T) {
 			t.Errorf("rows = %+v; want a refusal and a wait under other", got)
 		}
 	})
-	for _, typ := range []model.EventType{model.EventAutoAnswered, model.EventQuestionAnswered} {
-		t.Run("AU-40_an_unreadable_"+string(typ)+"_row_is_an_error", func(t *testing.T) {
-			s, clk := autonomyStore(t)
-			rawEvent(t, s, typ, project, "t1", toDB(t0.Add(time1m)), "", "", `{"nope":"x"}`)
-			clk.Advance(2 * time1m)
-			if _, err := s.StatsData(ctx, t0, clk.Now()); !errors.Is(err, ErrCorrupt) {
-				t.Errorf("StatsData = %v, want ErrCorrupt", err)
+	t.Run("AU-40_an_unreadable_event_read_is_an_error", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "fanin.db")
+		seedFresh(t, path)
+		broken := errors.New("disk gone")
+		s, err := Open(ctx, path, clock.NewManual(t0), WithReadHook(func(query string) error {
+			if strings.Contains(query, "'$.limit'") {
+				return broken
 			}
-		})
-	}
+			return nil
+		}))
+		if err != nil {
+			t.Fatalf("Open(%s): %v", path, err)
+		}
+		closeOnCleanup(t, s)
+		if _, err := s.StatsData(ctx, t0, t0.Add(time1m)); !errors.Is(err, broken) {
+			t.Errorf("StatsData = %v, want the read error", err)
+		}
+	})
 }

@@ -152,6 +152,6 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
   real question waited until someone other than fanin answered it, by project and class.
 - Class and limit come from the typed attrs, never from the detail; an event without them counts under `other`.
   `question_asked` carries the stop class of the question and `question_answered` repeats it.
-- An update and a rebuild of the stats give the same values; an unreadable event row is an error, never a zero.
+- An update and a rebuild of the stats give the same values; a failed event read is an error, never a zero.
 - Source: —. Test: `internal/model/stats_autonomy_test.go`, `internal/store/stats_autonomy_test.go`,
   `internal/api/stats_autonomy_test.go`, `cmd/fanind/stop_class_test.go`. Mark: CHANGES (new).

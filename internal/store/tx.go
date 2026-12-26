@@ -19,6 +19,8 @@ type Tx struct {
 	actor string
 	// cost is the alias and price table at the start of the transition.
 	cost model.CostTable
+	// stopClass is Store.stopClass; nil stamps none.
+	stopClass StopClassFunc
 	// written lists the event types appended, for the write hook's op.
 	written []string
 	// quiet marks a Quiet transaction: it signals no change and appends no event.
@@ -51,7 +53,7 @@ func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx 
 		if before, err = totalChanges(ctx, tx); err != nil {
 			return err
 		}
-		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), budget: s.budget,
+		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), stopClass: s.stopClass, budget: s.budget,
 			phaser: s.phaser(), names: s.names}
 		if err := fn(ctx, t); err != nil {
 			return err
