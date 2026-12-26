@@ -7,6 +7,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// see SCENARIOS AU-3
 func TestAU3UndecidedHandover(t *testing.T) {
 	parallel(t)
 	for _, tc := range []struct {

@@ -979,9 +979,16 @@ no open question. A question whose task is no longer stuck (it ended done, or th
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
 
 A resume or retry-gate question that nobody answers within `auto_answer_grace` (5 minutes) is answered by fanind
-with that recommendation and logged as `auto-answered <task>: <option>` (policy `autopilot`, the default). Cancel,
-release, mark done, a failed task with a cause no retry clears, a task labelled `release`, `high-impact`, `secrets`,
-`deletion` or `deploy`, every other kind of question and a stop past a limit stay with you.
+with that recommendation and logged as `auto-answered <task>: <option>` (policy `autopilot`, the default). That
+covers the routine stops: a failed forge read, a spent run budget, a lost or stalled worker, a blocked run that
+needs a decision or has a broken environment, a red run of the task's own tests, an unreadable gate, and a failed
+task whose worker was lost or whose read failed. A run resumed after a `needs_decision` report is told to take its
+own recommendation and record it. The question must recommend `resume` or `retry gate`: a paused or blocked task
+that nothing waits on and that has no PR usually recommends `cancel`, and then stays with you. Cancel, release, mark
+done, a failed task of any other cause, a task labelled `release`, `high-impact`, `secrets`, `deletion` or `deploy`,
+every other kind of question and a stop past a limit stay with you; a `resume` or `retry gate` question you are left
+with for one of these reasons is logged once as `auto_refused` after the grace period. A task waiting on a hold or a
+fix is skipped: the lift moves it on.
 
 The limits on what fanind answers by itself for one task:
 

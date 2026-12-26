@@ -22,7 +22,9 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
   carries class and cause, and a `pending` decision by `fanind` holds the question, its options, the option taken and
   `routine: <class>, <n> of <limit>`, all in one transaction. A failed command leaves the question open and stores no
   decision, as does a stale question. An overturn after the merge queues a follow-up task.
-- Source: —. Test: `internal/owner/auto_decision_test.go`. Mark: CHANGES (new).
+- The scheduler offers the stuck question of every routine class once `auto_answer_grace` has passed. After an
+  `undecided` resume the next run's handover says, once, to take the blocked report's recommendation.
+- Source: —. Test: `internal/owner/auto_decision_test.go`, `internal/sched/auto_answer_test.go`, `internal/sched/handover_autopilot_test.go`, `internal/owner/auto_test.go`. Mark: CHANGES (new).
 
 **AU-4**
 - A routine row whose question recommends another option than the row's is refused.
@@ -43,12 +45,12 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
 - `answers_per_task` answers of a task, or a class's constant of answers of that class (`worker` per cause): the next
   stop is refused, the question stays open and names the limit, `auto_refused` has `limit=answers_per_task` or
   `limit=class`, and one high-priority note goes out.
-- Source: —. Test: `internal/owner/limits_test.go`. Mark: CHANGES (new).
+- Source: —. Test: `internal/owner/limits_test.go`, `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
 
 **AU-9**
 - `resumes_per_task` resumes of a task: a further `resume` is refused the same way with `limit=resumes_per_task` and
   no run starts; a retry gate is not held by this limit.
-- Source: —. Test: `internal/owner/limits_test.go`. Mark: CHANGES (new).
+- Source: —. Test: `internal/owner/limits_test.go`, `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
 
 **AU-10**
 - The newest self-help that started a run had the stop's cause: a `resume` is refused with `limit=same_cause`; a stop
@@ -78,6 +80,24 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
   question.
 - Source: owner 2026-12-22. Test: `internal/config/autonomy_test.go`, `internal/owner/autonomy_takeover_test.go`,
   `internal/sched/auto_answer_test.go`, `cmd/fanind/autonomy_takeover_test.go`, `cmd/fanin/moved_key_test.go`. Mark: CHANGES (new).
+
+**AU-26**
+- A mockup, plan or milestone question is never answered by fanin and its dependents stay queued, under either policy
+  and with `merge.policy: auto`.
+- Source: —. Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
+
+**AU-27**
+- A release PR and a guard-loosening PR wait for the go under `autopilot`.
+- Source: —. Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
+
+**AU-28**
+- A paused project is never resumed by fanin except at the owner's own `resume_at`; a `stalled` question stays open.
+- Source: —. Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
+
+**AU-33**
+- A `failed` task is resumed when its cause is `worker` or `transient`; one of another cause, such as `env`, stays
+  open.
+- Source: —. Test: `internal/sched/auto_answer_test.go`, `internal/owner/auto_test.go`. Mark: CHANGES (new).
 
 **AU-23**
 - A project's policy and limits are, key by key, its own row, else the global row, else the built-in value

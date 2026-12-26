@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -30,6 +31,7 @@ func autoHarness(t *testing.T, on bool) *harness {
 	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
 	cfg.Projects[0].AutoAnswer = nil
 	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+	cfg.Projects[0].MaxParallel = 8
 	h := newHarness(t, cfg)
 	svc := h.withOwner()
 	if !on {
@@ -201,6 +203,8 @@ func TestAutoRefusalUnreadableTask(t *testing.T) {
 		var err error
 		h.onLoop(func(ctx context.Context) {
 			clear(h.s.autoRefused)
+			// The loop's own failed pass may hold the project by now.
+			delete(h.s.errHold, projAlpha)
 			err = h.s.autoAnswerDue(ctx)
 		})
 		if err == nil || !strings.Contains(err.Error(), "auto-answer question") {
@@ -509,6 +513,7 @@ func (h *harness) stuckOn(task model.Task, state model.TaskState, cause model.St
 	return h.stuckQuestion(task.ID)
 }
 
+// see SCENARIOS AU-3
 func TestAU3SchedulerAnswersEveryStuckClass(t *testing.T) {
 	parallel(t)
 	for _, tc := range []struct {
@@ -573,6 +578,7 @@ func (h *harness) refusedOnce(id model.TaskID) {
 	}
 }
 
+// see SCENARIOS AU-8
 func TestAU8RefusedNotOfferedAgain(t *testing.T) {
 	parallel(t)
 	h := autoHarness(t, true)
@@ -580,6 +586,7 @@ func TestAU8RefusedNotOfferedAgain(t *testing.T) {
 	h.refusedOnce("a1")
 }
 
+// see SCENARIOS AU-9
 func TestAU9ResumedByFaninCountsTowardTheLimit(t *testing.T) {
 	parallel(t)
 	h := autoHarness(t, true)
@@ -603,6 +610,7 @@ func TestAU9ResumedByFaninCountsTowardTheLimit(t *testing.T) {
 	h.refusedOnce("a1")
 }
 
+// see SCENARIOS AU-33
 func TestAU33FailedOtherCauseWaits(t *testing.T) {
 	parallel(t)
 	h := autoHarness(t, true)
@@ -619,6 +627,7 @@ func TestAU33FailedOtherCauseWaits(t *testing.T) {
 	}
 }
 
+// see SCENARIOS OA-50
 func TestOA50HeldTaskSkipped(t *testing.T) {
 	parallel(t)
 	h := autoHarness(t, true)
@@ -655,6 +664,7 @@ func (h *harness) awaitingApproval(id model.TaskID, kind model.QuestionKind, cau
 	})
 }
 
+// see SCENARIOS AU-26
 func TestAU26OwnerKindsNeverAnswered(t *testing.T) {
 	parallel(t)
 	kinds := []model.QuestionKind{model.QuestionMockup, model.QuestionPlan, model.QuestionMilestone}
@@ -692,39 +702,51 @@ func TestAU26OwnerKindsNeverAnswered(t *testing.T) {
 	}
 }
 
+// see SCENARIOS AU-27
 func TestAU27GoQuestionsWait(t *testing.T) {
 	parallel(t)
-	for name, rig := range map[string]func(t *testing.T) *mergeRig{
-		"release_PR": func(t *testing.T) *mergeRig { return releaseRig(t, config.MergePolicyAuto, nil) },
-		"guard_loosening": func(t *testing.T) *mergeRig {
+	for _, tc := range []struct {
+		name string
+		// asked is the number of go questions: a release PR waits as ready for go without one.
+		asked int
+		rig   func(t *testing.T) *mergeRig
+	}{
+		{"release_PR", 0, func(t *testing.T) *mergeRig { return releaseRig(t, config.MergePolicyAuto, nil) }},
+		{"guard_loosening", 1, func(t *testing.T) *mergeRig {
 			r := prRig(t, mergeConfig())
 			r.f.files = []string{guardedMakefile}
 			r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
 			r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
 			return r
-		},
+		}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			r := rig(t)
+		t.Run(tc.name, func(t *testing.T) {
+			r := tc.rig(t)
 			autopilot := owner.PolicyAutopilot
 			if err := r.withOwner().SetAutonomy(t.Context(), projAlpha,
 				owner.AutonomyChange{Policy: &autopilot}); err != nil {
 				t.Fatal(err)
 			}
 			r.start()
-			r.report(r.startPR("a1", ""), donePR)
-			r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+			// Asked first: once a1 holds the one active PR, no further task starts.
 			r.retryableQuestion(ownerTask("a2"))
+			r.report(r.startPR("a1", ""), donePR)
+			r.until(r.hasEvent("a1", model.EventGateVerdict))
+			r.until(func() bool { return len(r.gatedQuestions()) == tc.asked })
 			r.advance(time.Hour)
 			r.until(r.hasEvent("a2", model.EventAutoAnswered))
 			r.noMerge()
-			if got := r.gatedQuestions(); len(got) != 1 || len(r.events("a1", model.EventAutoAnswered)) != 0 {
-				t.Errorf("go questions = %+v, want the one of a1 still open", got)
+			if got := r.task("a1").State; got != model.TaskGating {
+				t.Errorf("a1 = %s, want it still gating", got)
+			}
+			if got := r.gatedQuestions(); len(got) != tc.asked || len(r.events("a1", model.EventAutoAnswered)) != 0 {
+				t.Errorf("go questions = %+v, want %d still open", got, tc.asked)
 			}
 		})
 	}
 }
 
+// see SCENARIOS AU-28
 func TestAU28PausedProjectNotResumed(t *testing.T) {
 	parallel(t)
 	const span = 2 * time.Hour
@@ -736,15 +758,16 @@ func TestAU28PausedProjectNotResumed(t *testing.T) {
 			return err
 		}
 		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionStalled,
-			Cause: model.StopProject, Question: "continue?", Options: []model.Option{{Label: "wait"}}})
+			Cause: model.StopProject, Question: "continue?",
+			Options: []model.Option{{Label: "continue"}, {Label: "pause project"}}})
 		return err
 	})
 	paused := func() bool {
-		p, err := h.st.Paused(t.Context(), projAlpha)
+		ps, err := h.st.PausedProjects(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		return p
+		return slices.Contains(ps, projAlpha)
 	}
 	h.advance(autoGrace)
 	h.until(h.hasEvent("a1", model.EventAutoAnswered))
