@@ -1,7 +1,7 @@
 'use strict';
 // SCENARIOS UI-R42, UI-R43: a pending go or cancel confirmation is an owner item of the web UI (Needs you count and
 // tile, the review between go PRs and holds, the "asks you" pill, the card on the task page and in the drawer) with
-// Approve and Deny, in a real browser at 1440x900 and 390x844 against a stub daemon.
+// Approve and Deny (UI-T1: the card names action, task, effect and a ticking countdown), in a real browser at 1440x900 and 390x844 against a stub daemon.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
@@ -27,7 +27,7 @@ function fixture(state) {
     H.task('r1', 'p', 'running', { created_at: H.at(8) }),
   ];
   return H.snapshotOf({
-    tasks,
+    tasks: tasks.concat(state.extra || []),
     questions: [H.question('q1', 'a-q', { question: 'Which table?', asked_at: H.at(1) })],
     holds: [{ id: 'h1', project: 'p', kind: 'merge', reason: 'hook broke', since: H.at(0) }],
     confirmations: state.confirmations,
@@ -37,8 +37,8 @@ function fixture(state) {
 const cancelC1 = () => ({ id: 'cf-1', action: 'cancel', task: 'c1', expires_at: inMin(12) });
 
 // setup serves fixture(state) and answers each command with answer(entry, state), else 200.
-async function setup(t, viewport, hash, { answer = null, confirmations = [cancelC1()], ctx = {} } = {}) {
-  const state = { confirmations };
+async function setup(t, viewport, hash, { answer = null, confirmations = [cancelC1()], extra = [], ctx = {} } = {}) {
+  const state = { confirmations, extra };
   const daemon = await H.startDaemon({ snapshot: () => fixture(state), command: answer ? (e) => answer(e, state) : null });
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
@@ -60,11 +60,11 @@ test('UI-R42 at 1440x900 the confirmation counts in Needs you and is a review it
       kinds.push(await page.locator('#review .rcard .rmeta .pill').innerText());
       await page.locator('#review .rnext').click();
     }
-    assert.deepStrictEqual(kinds, ['Question', 'Ready for go', 'Confirm', 'Hold']);
+    assert.deepStrictEqual(kinds, ['Question', 'Ready for go', 'Approval', 'Hold']);
     await page.locator('#review .rprev').click();
     await page.locator('#review .rprev').click();
     const card = page.locator('#review .rcard');
-    assert.match(await card.innerText(), /Cancel task c1: 4 open tasks wait on it/);
+    assert.match(await card.innerText(), /Cancel c1\?[\s\S]*Cancelled alone\. The 4 tasks that wait for it stay in the queue\./);
     const approve = page.locator('#review .rmain button.cf-approve');
     const deny = page.locator('#review .rmain button.cf-deny');
     assert.match(await approve.innerText(), /^Approve/);
@@ -82,7 +82,7 @@ test('UI-R42 key 1 approves: the request carries no Authorization header', async
   });
   try {
     await page.waitForSelector('#pipe[data-ready]');
-    await H.reviewTo(page, 'Cancel task c1');
+    await H.reviewTo(page, 'Cancel c1?');
     daemon.posts.length = 0;
     const sent = page.waitForResponse((r) => r.url().endsWith('/approve'));
     await page.keyboard.press('1');
@@ -146,7 +146,7 @@ test('UI-R42 the task shows asks you in the Needs you band, and the drawer and t
     const body = page.locator('#drawer .body');
     await body.locator('.cf-card').waitFor();
     assert.strictEqual(await body.evaluate((b) => b.firstElementChild.classList.contains('cf-card')), true);
-    assert.match(await body.locator('.cf-card').innerText(), /Cancel task c1: 4 open tasks wait on it[\s\S]*Approve[\s\S]*Deny/);
+    assert.match(await body.locator('.cf-card').innerText(), /Cancel c1\?[\s\S]*Cancelled alone\. The 4 tasks that wait for it stay in the queue\.[\s\S]*Approve[\s\S]*Deny/);
     await page.goto(page.url().replace(/#.*$/, '#task/c1'));
     await page.waitForSelector('#taskpage[data-ready] .cf-card');
     const order = await page.evaluate(() => [...document.querySelectorAll('#taskpage .cf-card, #taskpage .now')].map((n) => n.className));
@@ -163,7 +163,7 @@ test('UI-R42 at 390x844 the Needs you tile counts it and the review buttons are 
     await page.goto(page.url().replace(/#.*$/, '#needs'));
     await page.locator('#review .rcard').waitFor();
     const card = page.locator('#review .rcard');
-    for (let i = 0; i < 8 && !(await card.innerText()).includes('Cancel task c1'); i++) await page.locator('#review .rnext').click();
+    for (let i = 0; i < 8 && !(await card.innerText()).includes('Cancel c1?'); i++) await page.locator('#review .rnext').click();
     for (const sel of ['button.cf-approve', 'button.cf-deny']) {
       const box = await page.locator('#review ' + sel).boundingBox();
       assert.ok(box && box.height >= 52, sel + ' height ' + (box && box.height));
@@ -189,7 +189,7 @@ test('UI-R43 Go on the task page requests the go and the card with Approve and D
     await go.click();
     await page.waitForSelector('#taskpage .cf-card');
     assert.deepStrictEqual(urls(daemon), ['/api/v1/tasks/g1/go']);
-    assert.match(await page.locator('#taskpage .cf-card').innerText(), /Go for task g1: PR #61 merges[\s\S]*Approve[\s\S]*Deny/);
+    assert.match(await page.locator('#taskpage .cf-card').innerText(), /Merge p #61\?[\s\S]*Approve[\s\S]*Deny/);
     assert.deepStrictEqual(errors, []);
   } finally { await context.close(); }
 });
@@ -213,7 +213,248 @@ test('UI-R43 Cancel task in the drawer of a running task requests the cancel and
     await cancel.click();
     await page.waitForSelector('#drawer .cf-card');
     assert.deepStrictEqual(urls(daemon), ['/api/v1/tasks/r1/cancel']);
-    assert.match(await page.locator('#drawer .cf-card').innerText(), /Cancel task r1/);
+    assert.match(await page.locator('#drawer .cf-card').innerText(), /Cancel r1\?/);
     assert.deepStrictEqual(errors, []);
   } finally { await context.close(); }
+});
+
+// The UI-T1 cases run on the test's clock: the page is paused at NOW, one minute after T0.
+const T0 = Date.parse('2026-12-26T12:00:00Z');
+const NOW = T0 + 60000;
+const fromNow = (ms) => new Date(NOW + ms).toISOString();
+const confirmation = (extra = {}) => ({ id: 'cf-1', action: 'cancel', task: 'c1', expires_at: fromNow(12 * 60000), ...extra });
+const CARD = '#taskpage .cf-card';
+
+// card opens the task page of task with one confirmation on the paused clock.
+async function card(t, c, { viewport = DESKTOP, hash = '#task/' + c.task, extra = [], ...ctx } = {}) {
+  const opened = await setup(t, viewport, hash, { confirmations: [c], extra, ctx: { clock: T0, ...ctx } });
+  await opened.page.clock.pauseAt(NOW);
+  return opened;
+}
+
+// rows are the card's definition list, label to text.
+const rows = (page, sel = CARD) => page.locator(sel + ' dl').evaluate((dl) => Object.fromEntries(
+  [...dl.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling.innerText.replace(/\s+/g, ' ').trim()])));
+const heading = (page, sel = CARD) => page.locator(sel + ' .cf-title').innerText();
+const items = (page) => page.locator(CARD + ' li').allInnerTexts();
+const metas = (page) => page.locator(CARD + ' .cf-meta').allInnerTexts();
+
+test('UI-T1 a cascade cancel names action, task, title, the dependents and Replaced by: no task', async (t) => {
+  const { page, context, errors } = await card(t, confirmation({ cascade: true }));
+  try {
+    assert.match(await page.locator(CARD + ' h3').textContent(), /^Approval$/);
+    assert.strictEqual(await heading(page), 'Cancel c1 and the 4 tasks that wait for it?');
+    const got = await rows(page);
+    assert.deepStrictEqual(Object.keys(got), ['Action', 'Task', 'Effect']);
+    assert.strictEqual(got.Action, 'Cancel');
+    assert.strictEqual(got.Task, 'c1 Task c1');
+    assert.match(got.Effect, /^Cancelled together with the 4 tasks that wait for it /);
+    assert.deepStrictEqual((await items(page)).map((x) => x.replace(/\s+/g, ' ')).sort(), ['w1 Task w1', 'w2 Task w2', 'w3 Task w3', 'w4 Task w4']);
+    assert.deepStrictEqual(await metas(page), ['Replaced by: no task']);
+    assert.strictEqual(await page.locator(CARD + ' dl a[href="#task/c1"]').innerText(), 'c1');
+    assert.strictEqual(await page.locator(CARD + ' dl dd b').innerText(), 'Cancel');
+    assert.deepStrictEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('UI-T1 a cascade cancel lists at most five dependents, and one dependent is singular', async (t) => {
+  const extra = [5, 6, 7].map((n) => H.task('w' + n, 'p', 'queued', { after: ['c1'] }));
+  const many = await card(t, confirmation({ cascade: true }), { extra });
+  try {
+    assert.strictEqual((await items(many.page)).length, 5);
+    assert.match((await rows(many.page)).Effect, /and 2 more/);
+  } finally { await many.context.close(); }
+  const one = await card(t, confirmation({ task: 'w3', cascade: true, reason: 'superseded' }));
+  try {
+    assert.strictEqual(await heading(one.page), 'Cancel w3 and the 1 task that waits for it?');
+    assert.match((await rows(one.page)).Effect, /^Cancelled together with the 1 task that waits for it /);
+    assert.deepStrictEqual(await metas(one.page), ['Replaced by: no task', 'superseded']);
+  } finally { await one.context.close(); }
+});
+
+test('UI-T1 a replacement cancel names the replacement', async (t) => {
+  const free = await card(t, confirmation({ task: 'r1', replacement: 'g1' }));
+  try {
+    assert.strictEqual(await heading(free.page), 'Cancel r1 and replace it with g1?');
+    assert.match((await rows(free.page)).Effect, /^Cancelled and replaced /);
+    assert.deepStrictEqual((await items(free.page)).map((x) => x.replace(/\s+/g, ' ')), ['g1 Task g1']);
+    assert.deepStrictEqual(await metas(free.page), ['Nothing waits for it, so no other task is cancelled']);
+  } finally { await free.context.close(); }
+  const many = await card(t, confirmation({ replacement: 'g1' }));
+  try {
+    assert.deepStrictEqual(await metas(many.page), ['4 tasks wait for g1 instead']);
+  } finally { await many.context.close(); }
+  const one = await card(t, confirmation({ task: 'w3', replacement: 'gone-1' }));
+  try {
+    assert.deepStrictEqual(await items(one.page), ['gone-1']);
+    assert.deepStrictEqual(await metas(one.page), ['1 task waits for gone-1 instead']);
+  } finally { await one.context.close(); }
+});
+
+test('UI-T1 a plain cancel says whether tasks wait for it', async (t) => {
+  for (const [c, want] of [
+    [confirmation({ task: 'r1' }), 'Cancelled. Nothing waits for it.'],
+    [confirmation({ task: 'r1', cascade: true }), 'Cancelled. Nothing waits for it.'],
+    [confirmation({ task: 'w3' }), 'Cancelled alone. The 1 task that waits for it stays in the queue.'],
+  ]) {
+    const { page, context } = await card(t, c);
+    try {
+      assert.strictEqual((await rows(page)).Effect, want);
+      assert.strictEqual(await heading(page), 'Cancel ' + c.task + '?');
+    } finally { await context.close(); }
+  }
+});
+
+test('UI-T1 a go names the pull request', async (t) => {
+  const withPR = await card(t, confirmation({ action: 'go', task: 'g1' }));
+  try {
+    assert.strictEqual(await heading(withPR.page), 'Merge p #61?');
+    const got = await rows(withPR.page);
+    assert.strictEqual(got.Action, 'Merge');
+    assert.strictEqual(got.Task, 'g1 Task g1');
+    assert.match(got.Effect, /^Pull request p #61 merges /);
+    assert.deepStrictEqual(await metas(withPR.page), ['No task is cancelled or replaced']);
+  } finally { await withPR.context.close(); }
+  const without = await card(t, confirmation({ action: 'go', task: 'r1' }));
+  try {
+    assert.strictEqual(await heading(without.page), 'Merge r1?');
+    assert.match((await rows(without.page)).Effect, /^It merges /);
+  } finally { await without.context.close(); }
+});
+
+test("UI-T1 an assistant's request says who asked", async (t) => {
+  const asked = new Date(T0 - 9 * 60000).toISOString(); // 9m at the first paint, before the pause
+  for (const [by, who] of [['mcp', 'an assistant (owner MCP)'], ['web', 'you, in the web UI'], ['cli', 'you, on the command line'], ['api', 'the API']]) {
+    const { page, context } = await card(t, confirmation({ requested_by: by, requested_at: asked }));
+    try {
+      assert.strictEqual((await rows(page))['Asked by'], 'Asked 9m ago by ' + who + '.');
+    } finally { await context.close(); }
+  }
+  const { page, context } = await card(t, confirmation());
+  try {
+    assert.deepStrictEqual(Object.keys(await rows(page)), ['Action', 'Task', 'Effect']);
+  } finally { await context.close(); }
+});
+
+test('UI-T1 the countdown ticks every second and turns red below 2 minutes', async (t) => {
+  const { page, context, errors } = await card(t, confirmation({ expires_at: fromNow(122000) }));
+  try {
+    const pill = page.locator(CARD + ' [data-exp]');
+    const colour = () => pill.evaluate((p) => getComputedStyle(p).color);
+    assert.strictEqual(await pill.getAttribute('data-exp'), String(NOW + 122000));
+    assert.strictEqual(await pill.innerText(), 'expires in 2:02');
+    const amber = await colour();
+    await page.clock.runFor(1000);
+    assert.strictEqual(await pill.innerText(), 'expires in 2:01');
+    await page.clock.runFor(1000);
+    assert.strictEqual(await pill.innerText(), 'expires in 2:00');
+    assert.strictEqual(await colour(), amber);
+    await page.clock.runFor(1000);
+    assert.strictEqual(await pill.innerText(), 'expires in 1:59');
+    assert.strictEqual(await colour(), 'rgb(180, 35, 42)');
+    assert.deepStrictEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('UI-T1 at 0:00 Approve and Deny are off and no request is sent', async (t) => {
+  const { daemon, page, context, errors } = await card(t, confirmation({ expires_at: fromNow(2000) }));
+  try {
+    const approve = page.locator(CARD + ' button.cf-approve');
+    const deny = page.locator(CARD + ' button.cf-deny');
+    assert.strictEqual(await approve.isEnabled(), true);
+    await page.clock.runFor(3000);
+    assert.strictEqual(await page.locator(CARD + ' [data-exp]').innerText(), 'expired');
+    assert.strictEqual(await approve.isDisabled(), true);
+    assert.strictEqual(await deny.isDisabled(), true);
+    await approve.evaluate((b) => b.click());
+    await deny.evaluate((b) => b.click());
+    await page.evaluate(() => fetch('/api/v1/snapshot').then((r) => r.text()));
+    assert.strictEqual(daemon.posts.length, 0);
+    assert.deepStrictEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('UI-T1 a click after the expiry but before the next tick sends nothing', async (t) => {
+  const { daemon, page, context } = await card(t, confirmation({ expires_at: fromNow(60000) }));
+  try {
+    await page.clock.setSystemTime(NOW + 61000);
+    await page.locator(CARD + ' button.cf-approve').click();
+    assert.strictEqual(await page.locator(CARD + ' [data-exp]').innerText(), 'expired');
+    await page.evaluate(() => fetch('/api/v1/snapshot').then((r) => r.text()));
+    assert.strictEqual(daemon.posts.length, 0);
+  } finally { await context.close(); }
+});
+
+test('UI-T1 a button that expired while the view was stale stays off after the thaw', async (t) => {
+  const { daemon, page, context } = await card(t, confirmation({ expires_at: fromNow(90000) }));
+  try {
+    const approve = page.locator(CARD + ' button.cf-approve');
+    await page.locator('#live.on').waitFor();
+    daemon.state.eventsStatus = 503;
+    daemon.state.snapshotStatus = 503;
+    daemon.dropStreams();
+    await page.locator('#live:not(.on)').waitFor();
+    await page.clock.runFor(70000);
+    await page.locator('#band:not([hidden])').waitFor();
+    assert.match(await approve.getAttribute('title'), /reconnecting/);
+    await page.clock.runFor(30000);
+    assert.strictEqual(await page.locator(CARD + ' [data-exp]').innerText(), 'expired');
+    daemon.state.eventsStatus = 200;
+    daemon.state.snapshotStatus = 200;
+    await page.evaluate(async () => (await import('/app.js')).refresh());
+    await page.locator('#band').waitFor({ state: 'hidden' });
+    assert.strictEqual(await approve.isDisabled(), true);
+    assert.strictEqual(await approve.getAttribute('title'), null);
+  } finally { await context.close(); }
+});
+
+test('UI-T1 a confirmation whose task is not in the snapshot shows the id alone', async (t) => {
+  const { page, context, errors } = await card(t, confirmation({ task: 'gone-9' }), { hash: '#needs' });
+  try {
+    const sel = '#review .cf';
+    for (let i = 0; i < 8 && !(await page.locator('#review .rcard').innerText()).includes('Cancel gone-9?'); i++) await page.locator('#review .rnext').click();
+    assert.strictEqual(await heading(page, sel), 'Cancel gone-9?');
+    assert.strictEqual((await rows(page, sel)).Task, 'gone-9');
+    assert.strictEqual(await page.locator('#review .rh h2').innerText(), 'gone-9 · cancelled');
+    assert.deepStrictEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('UI-T1 the sentence of a confirmation is id, title and the first effect', async (t) => {
+  const { page, context } = await card(t, confirmation({ action: 'go', task: 'g1' }));
+  try {
+    const got = await page.evaluate(async (list) => {
+      const { confirmSentence } = await import('/confirmcard.js');
+      return list.map(confirmSentence);
+    }, [{ action: 'go', task: 'g1' }, { action: 'cancel', task: 'c1' }, { action: 'cancel', task: 'c1', cascade: true }]);
+    assert.deepStrictEqual(got, ['g1 · Task g1 · pull request p #61 merges', 'c1 · Task c1 · cancelled alone',
+      'c1 · Task c1 · cancelled together with the 4 tasks that wait for it']);
+  } finally { await context.close(); }
+});
+
+test('UI-T1 no sideways scroll at 320, 390 and 1440 px, light and dark', async (t) => {
+  const long = 'Retention-' + 'x'.repeat(60); // unbroken, drawn by the card only
+  const extra = [H.task('retention-policy-rollout-phase-two', 'p', 'queued', { title: 'Retention rules: move every table to the new schedule', after: ['c1'] })];
+  for (const [width, height] of [[320, 700], [360, 800], [390, 844], [1194, 834], [1440, 900]]) {
+    for (const colorScheme of ['light', 'dark']) {
+      for (const hash of ['#task/c1', '#needs']) {
+        const { page, context } = await card(t, confirmation({ cascade: true, requested_by: 'mcp', requested_at: fromNow(-60000), reason: long }),
+          { viewport: { width, height }, hash, extra, colorScheme });
+        try {
+          if (hash === '#needs') {
+            for (let i = 0; i < 8 && !(await page.locator('#review .rcard').innerText()).includes('Cancel c1'); i++) await page.locator('#review .rnext').click();
+          }
+          await page.locator('.cf dl').waitFor();
+          const bad = await page.evaluate(() => {
+            const w = document.documentElement.clientWidth;
+            const out = [...document.querySelectorAll('.cf, .cf *')].filter((n) => n.getBoundingClientRect().right > w + 0.5).map((n) => n.tagName + '.' + n.className);
+            if (document.documentElement.scrollWidth <= w) return out;
+            const wide = [...document.querySelectorAll('body *')].filter((n) => n.getBoundingClientRect().right > w + 0.5).map((n) => n.outerHTML.slice(0, 120));
+            return out.concat('page scrolls', wide);
+          });
+          assert.deepStrictEqual(bad, [], hash + ' ' + width + ' ' + colorScheme);
+        } finally { await context.close(); }
+      }
+    }
+  }
 });

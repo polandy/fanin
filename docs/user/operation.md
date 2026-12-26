@@ -1360,10 +1360,17 @@ A project with a `verify_run` block shows a "verify" chip on its board lane (the
 ### Approving go and cancel in the web UI
 
 Go and Cancel task in the web UI ask like `fanin go` and `fanin task cancel`: the task then shows the pill "asks you",
-sits in the Needs you column and counts in "Needs you". The Needs you review lists the confirmation as "Confirm" with
-what will happen ("Cancel task t1: 4 open tasks wait on it") and the buttons Approve (key 1) and Deny (key 2); the task
-page and the drawer show the same card at the top. An expired or answered confirmation disappears with the next
-refresh; answering one that is no longer pending shows the daemon's message.
+sits in the Needs you column and counts in "Needs you". The Needs you review lists the confirmation as "Approval" with
+the buttons Approve (key 1) and Deny (key 2); the task page and the drawer show the same card at the top. The card asks
+about the action ("Cancel t1?") and has these rows:
+
+- **Action**: "Merge" or "Cancel".
+- **Task**: the task id, which links to its page, and its title.
+- **Effect**: which pull request merges, or which tasks are cancelled, replaced or keep waiting, with the cancel's reason.
+- **Asked by**: how long ago and from where it was asked; shown only when the daemon says so.
+
+The countdown "expires in m:ss" turns red below 2 minutes. At "expired" the buttons are off. An expired or answered
+confirmation disappears with the next refresh; answering one that is no longer pending shows the daemon's message.
 
 The first Approve or Deny in a browser asks for the confirm token (the value of `owner_confirm_token_env`). fanind
 checks it and sets its own cookie for approvals only (`fanin_confirm`: HttpOnly, SameSite=Strict, `Secure` over HTTPS,
