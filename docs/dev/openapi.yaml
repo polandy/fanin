@@ -5167,6 +5167,19 @@ components:
         truncated:
           type: boolean
           description: 'Truncated says older lines were cut to the byte cap.'
+    Link:
+      type: object
+      description: >-
+        Link is one typed link of a task or a question.
+      required: [kind, label, url]
+      properties:
+        kind:
+          type: string
+          description: 'Kind is pull_request, result, mockup or file.'
+        label:
+          type: string
+        url:
+          type: string
     Lock:
       type: object
       description: >-
@@ -5655,6 +5668,11 @@ components:
           format: date-time
         answered_by:
           type: string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/Link'
+          description: 'Links are what an open question is about: its mockups and the task''s pull request (SCENARIOS UT-9).'
     Questions:
       type: object
       description: >-
@@ -6103,6 +6121,11 @@ components:
         editable:
           type: boolean
           description: 'Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/Link'
+          description: 'Links are the task''s pull request, result and attachments; set by the task read only (SCENARIOS UT-9).'
     TaskDetail:
       type: object
       description: >-
