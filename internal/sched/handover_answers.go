@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 )
 
 const (
@@ -30,7 +31,8 @@ func (s *Scheduler) handoverAnswers(ctx context.Context, id model.TaskID) ([]str
 	}
 	var out []string
 	for _, q := range qs {
-		if !workerQuestion(q.Kind) || q.AnsweredAt.IsZero() || q.AnsweredBy == model.AnsweredByFanin {
+		if !workerQuestion(q) || q.AnsweredAt.IsZero() || q.AnsweredBy == model.AnsweredByFanin ||
+			q.Answer == owner.AnsweredInPaneAnswer {
 			continue
 		}
 		line := fmt.Sprintf(answerLine, cut(q.Question), cut(q.Answer))
@@ -44,10 +46,11 @@ func (s *Scheduler) handoverAnswers(ctx context.Context, id model.TaskID) ([]str
 	return out, nil
 }
 
-// workerQuestion reports whether kind is a question a worker asked, not one of fanind's own.
-func workerQuestion(kind model.QuestionKind) bool {
+// workerQuestion reports whether q is a question a worker asked: not one of fanind's own (a tool question with the
+// cause worker is its unknown-status question), and not a pane-only dialog, whose answer reaches no worker.
+func workerQuestion(q model.OwnerQuestion) bool {
 	return slices.Contains([]model.QuestionKind{model.QuestionTranscript, model.QuestionDialog, model.QuestionTool,
-		model.QuestionScope}, kind)
+		model.QuestionScope}, q.Kind) && q.Cause != model.StopWorker && !q.PaneOnly()
 }
 
 // cut puts text on one line and keeps at most HandoverAnswerMax runes of it.

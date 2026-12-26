@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -20,10 +21,20 @@ const (
 // seedAnswer asks a question of task a1 as kind and answers it by who; a non-empty note follows in the same transaction.
 func (h *harness) seedAnswer(run model.RunID, kind model.QuestionKind, question, answer, note string, by model.AnsweredBy) {
 	h.t.Helper()
+	h.seedQuestion(run, model.OwnerQuestion{Kind: kind, Question: question, Options: []model.Option{{Label: answerYes},
+		{Label: answerNo}}}, answer, note, by)
+}
+
+// seedQuestion asks q of task a1 and answers it as seedAnswer does.
+func (h *harness) seedQuestion(run model.RunID, q model.OwnerQuestion, answer, note string, by model.AnsweredBy) {
+	h.t.Helper()
 	h.clk.Advance(time.Second)
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		id, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run, Kind: kind,
-			Project: projAlpha, Question: question, Options: []model.Option{{Label: answerYes}, {Label: answerNo}}})
+		q.TaskID, q.RunID, q.Project = "a1", run, projAlpha
+		if q.Cause == "" {
+			q.Cause = model.StopOther
+		}
+		id, err := tx.AskQuestion(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -93,6 +104,29 @@ func TestHandoverAnswers(t *testing.T) {
 			if strings.Contains(got, bad) {
 				t.Errorf("handover holds %q:\n%s", bad, got)
 			}
+		}
+	})
+	t.Run("AW-72_a_pane_answer_and_fanind_unknown_status_question_are_not_settled_answers", func(t *testing.T) {
+		h := answersHarness(t)
+		run := RunID("a1", 1)
+		h.seedAnswer(run, model.QuestionDialog, "closed by the report", owner.AnsweredInPaneAnswer, "", model.AnsweredByPane)
+		h.seedQuestion(run, model.OwnerQuestion{Kind: model.QuestionDialog, Question: "pane only?", Options: []model.Option{
+			{Label: model.PaneAnswered}, {Label: model.PaneLookAgain}}}, model.PaneAnswered, "", model.AnsweredByOwner)
+		h.seedQuestion(run, model.OwnerQuestion{Kind: model.QuestionTool, Cause: model.StopWorker, Question: "status unknown?",
+			Options: []model.Option{{Label: unknownKeepWaiting}, {Label: unknownCheckPane}}}, unknownKeepWaiting, "",
+			model.AnsweredByOwner)
+		h.seedAnswer(run, model.QuestionTool, "real one", "yes", "", model.AnsweredByOwner)
+		got, err := h.handoverOf()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, bad := range []string{"closed by the report", "pane only?", "status unknown?"} {
+			if strings.Contains(got, bad) {
+				t.Errorf("handover lists %q:\n%s", bad, got)
+			}
+		}
+		if !strings.Contains(got, "real one → yes") {
+			t.Errorf("handover lacks the real answer:\n%s", got)
 		}
 	})
 	t.Run("AW-72_a_long_question_answer_and_note_are_cut_at_the_limit", func(t *testing.T) {

@@ -160,8 +160,10 @@ verify step `<step>`: <fail|timeout>
   once the run got `NUDGE_SECURE`.
 - **Answers of the owner** lists, oldest first and from all earlier runs of the task, each answered question of a
   worker (kinds `transcript`, `dialog`, `tool`, `scope`) with its answer and, when the answer came with a note for the
-  next run (`owner_note` event of the same transaction), the note. fanind's own questions (stuck, parked, gated, ...)
-  and questions fanin closed itself stay out; an answer is listed whether or not it reached its run. A question,
+  next run (`owner_note` event of the same transaction), the note. fanind's own questions (stuck, parked, gated, the
+  unknown-status question of a worker, ...), questions fanin closed itself, a question closed with `answered in the
+  pane` (no answer was recorded) and a pane-only dialog stay out. fanind's own scope question stays in: the owner's
+  widen or leave decision binds later runs. An answer is listed whether or not it reached its run. A question,
   answer or note is put on one line and cut at `HandoverAnswerMax` (400) runes with `…`. The section says that an
   answered question is settled; without an answer it says `No answers recorded.` An unreadable store fails the
   handover like the other facts of the task (AW-72).
