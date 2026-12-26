@@ -263,8 +263,8 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		}
 		if rc.Status != runCompleted {
 			started, err := parseTime(rc.StartedAt, false)
-			return forge.Check{Name: rc.Name, CheckRun: true, Workflow: rc.Workflow, State: forge.CheckPending, UpdatedAt: started, StartedAt: started,
-				RunID: runID(rc.DetailsURL), Queued: rc.Status != runInProgress}, err
+			return forge.Check{Name: rc.Name, CheckRun: true, Workflow: rc.Workflow, State: forge.CheckPending,
+				UpdatedAt: started, StartedAt: started, RunID: runID(rc.DetailsURL), Queued: rc.Status != runInProgress}, err
 		}
 		state, ok := conclusionStates[rc.Conclusion]
 		if !ok {
@@ -278,8 +278,8 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		if err != nil {
 			return forge.Check{}, fmt.Errorf("check run %q startedAt: %w", rc.Name, err)
 		}
-		return forge.Check{Name: rc.Name, CheckRun: true, Workflow: rc.Workflow, State: state, UpdatedAt: done, StartedAt: started,
-			RunID: runID(rc.DetailsURL)}, nil
+		return forge.Check{Name: rc.Name, CheckRun: true, Workflow: rc.Workflow, State: state,
+			UpdatedAt: done, StartedAt: started, RunID: runID(rc.DetailsURL)}, nil
 	case typeStatusContext:
 		state, ok := contextStates[rc.State]
 		if rc.Context == "" || !ok {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -26,12 +27,12 @@ type firstAnswer struct {
 	unparsed bool
 }
 
-// readFirsts returns what the retry builds on when the comments bodies of the first try gave no verdict: the blockers
+// readFirsts returns what the retry builds on when the comments of the first try gave no verdict: the blockers
 // of all of them.
-func readFirsts(ctx context.Context, req Request, bodies []string) firstAnswer {
+func readFirsts(ctx context.Context, req Request, comments []forge.Comment) firstAnswer {
 	var out firstAnswer
-	for _, body := range bodies {
-		one := readFirst(ctx, req, body)
+	for _, c := range comments {
+		one := readFirst(ctx, req, c.Body)
 		out = firstAnswer{blockers: out.merge(ctx, req, one.blockers), unparsed: out.unparsed || one.unparsed}
 	}
 	return out

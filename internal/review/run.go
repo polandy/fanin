@@ -45,67 +45,71 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		}
 		posted := ownComments(before, after, login, mark)
 		if len(posted) == 0 && try == MaxTries {
-			if unread != nil {
-				return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, unread)
+			if unread == nil {
+				unread = fmt.Errorf("%w: %s %d on %s posted or edited no comment as %s with the marker of its run; check "+
+					"that gh is authenticated for the review run", ErrNoComment, r.cfg.Skill, req.Number, req.Repo, login)
 			}
-			return res, fmt.Errorf("%w: %s %d on %s posted or edited no comment as %s with the marker of its run in %d "+
-				"tries; check that gh is authenticated for the review run", ErrNoComment, r.cfg.Skill, req.Number,
-				req.Repo, login, try)
+			return res, triesError(req, try, unread)
 		}
 		if len(posted) == 0 {
 			note = noCommentCorrection()
 			continue
 		}
-		body := posted[0].Body
-		verdict, text, err := Parse(body)
-		if len(posted) > 1 {
-			err = unreadableError{reason: fmt.Sprintf(reasonManyComments, len(posted))}
-		}
+		err = r.accept(ctx, req, posted, ev, first, &res)
 		if err == nil {
-			logPreamble(ctx, req, body)
-			res.Findings, err = ParseFindings(body)
-		}
-		if err == nil {
-			res.Blockers, err = readBlockers(ctx, req, body, verdict, first)
-		}
-		if err == nil {
-			err = uninspected(body, ev.files)
-		}
-		if err == nil {
-			err = unreported(body, ev.shots)
-		}
-		if err == nil {
-			if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
-				verdict, res.Blockers = v, bl
-				raised := bl[len(bl)-1]
-				res.Own, res.OwnMissing = &raised, ev.undocumented
-				res.StatusText = oneLine(raised.Summary, DescriptionLimit)
-				add := " " + oneLine(blockerLine(raised), TextLimit/2)
-				text = oneLine(text, TextLimit-len([]rune(add))) + add
-			}
-		}
-		if err == nil {
-			own := body
-			if res.Own != nil {
-				own = BlockerComment(*res.Own, res.OwnMissing)
-			}
-			err = r.texts.keep(req.Project, req.Number, pr.HeadSHA, own)
-		}
-		if err == nil {
-			res.Verdict, res.CommentURL, res.Text = verdict, posted[0].URL, oneLine(text, TextLimit)
 			return res, nil
 		}
 		var ue unreadableError
 		if try == MaxTries || !errors.As(err, &ue) {
-			return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, err)
+			return res, triesError(req, try, err)
 		}
-		bodies := make([]string, len(posted))
-		for i, c := range posted {
-			bodies[i] = c.Body
-		}
-		unread, first = err, readFirsts(ctx, req, bodies)
+		unread, first = err, readFirsts(ctx, req, posted)
 		note = correction(ue.reason) + first.note()
 	}
+}
+
+func triesError(req Request, try int, err error) error {
+	return fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, err)
+}
+
+// accept reads the verdict from the run's one comment into res and keeps its text; an unreadableError gets a retry.
+func (r *Reviewer) accept(ctx context.Context, req Request, posted []forge.Comment, ev evidence, first firstAnswer,
+	res *Result) error {
+	if len(posted) > 1 {
+		return unreadableError{reason: fmt.Sprintf(reasonManyComments, len(posted))}
+	}
+	body := posted[0].Body
+	verdict, text, err := Parse(body)
+	if err != nil {
+		return err
+	}
+	logPreamble(ctx, req, body)
+	if res.Findings, err = ParseFindings(body); err != nil {
+		return err
+	}
+	if res.Blockers, err = readBlockers(ctx, req, body, verdict, first); err != nil {
+		return err
+	}
+	if err := uninspected(body, ev.files); err != nil {
+		return err
+	}
+	if err := unreported(body, ev.shots); err != nil {
+		return err
+	}
+	if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
+		verdict, res.Blockers = v, bl
+		own := bl[len(bl)-1]
+		res.Own, res.OwnMissing = &own, ev.undocumented
+		res.StatusText = oneLine(own.Summary, DescriptionLimit)
+		add := " " + oneLine(blockerLine(own), TextLimit/2)
+		text = oneLine(text, TextLimit-len([]rune(add))) + add
+		body = BlockerComment(own, ev.undocumented)
+	}
+	if err := r.texts.keep(req.Project, req.Number, res.HeadSHA, body); err != nil {
+		return err
+	}
+	res.Verdict, res.CommentURL, res.Text = verdict, posted[0].URL, oneLine(text, TextLimit)
+	return nil
 }
 
 func runError(req Request, err error) error {
