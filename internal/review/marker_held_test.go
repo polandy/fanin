@@ -63,6 +63,23 @@ func TestUnmarkedOwnCommentOnlyHoldsOC82(t *testing.T) {
 		"OC-82_a_review_whose_text_says_not_ready_holds": {
 			first: comment(9, "## PR quality review\n\nThis PR is not ready."), markAt: 1, second: readyBody, want: review.NotReady,
 			prompt: noReadyNote},
+		"OC-82_a_not_ready_below_a_fence_that_never_closes_holds": {
+			first:  comment(9, "## PR quality review\n\n```fanin-findings\n[]\n\nMerge readiness: Not ready"),
+			markAt: 1, second: readyBody, want: review.NotReady, prompt: noReadyNote},
+		"OC-82_a_not_ready_below_an_open_fence_after_a_ready_holds": {
+			first:  comment(9, noBlockBody+"\n\n```fanin-findings\n[]\n\nMerge readiness: Not ready"),
+			markAt: 1, second: readyBody, want: review.NotReady, prompt: noReadyNote},
+		"OC-82_a_review_that_is_not_yet_ready_holds": {
+			first:  comment(9, "## PR quality review\n\nCorrection: x.go:3 loses data. This PR is not yet ready."),
+			markAt: 1, second: readyBody, want: review.NotReady, prompt: noReadyNote},
+		"OC-82_a_review_with_an_unknown_verdict_holds": {
+			first:  comment(9, "## PR quality review\n\nMerge readiness: blocked"),
+			markAt: 1, second: readyBody, want: review.NotReady, prompt: noReadyNote},
+		"OC-82_a_review_without_a_verdict_holds": {
+			first:  comment(9, "## PR quality review\n\nDo not merge."),
+			markAt: 1, second: readyBody, want: review.NotReady, prompt: noReadyNote},
+		"OC-82_a_second_ready_without_the_marker_holds_nothing": {
+			first: comment(9, readyBody), markAt: 1, second: readyBody, want: review.Ready},
 		"OC-82_a_quoted_verdict_with_a_reply_holds_nothing": {
 			first: comment(9, "> Verdict: Not ready\n\nFixed the not ready part."), markAt: 1, second: readyBody, want: review.Ready},
 		"OC-82_a_plain_comment_without_marker_holds_nothing": {

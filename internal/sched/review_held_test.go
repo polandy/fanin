@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const (
@@ -215,6 +216,53 @@ func TestNotReadyOutlivesAFailedReviewOC85(t *testing.T) {
 			}
 			if n := r.failures()(); n != tc.calls {
 				t.Errorf("failed review calls = %d, want %d", n, tc.calls)
+			}
+		})
+	}
+}
+
+// heldBare is a not ready review that names no blocker.
+const heldBare = "## PR quality review\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Not ready"
+
+// see SCENARIOS OC-85
+func TestHeldNotReadyIsNoRoundOC85(t *testing.T) {
+	parallel(t)
+	for name, body := range map[string]string{"with_a_blocker": heldNot, "without_a_blocker": heldBare} {
+		t.Run("OC-85_a_held_not_ready_"+name+"_is_no_round_and_no_acceptance_covers_it", func(t *testing.T) {
+			r := prRig(t, mergeConfig(), noReviewPR(heldHead))
+			rv := newRealReviewer(t, r, []heldTry{{unmarked: []string{body}}, {}}, 0)
+			r.start()
+			run, task := r.startPR("a1", ""), r.task("a1")
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				var l []model.Blocker
+				for _, id := range []string{"B1", "fanind-not-ready"} {
+					b := openBlocker(id, model.BlockerMustFix)
+					b.Status = model.BlockerAccepted
+					l = append(l, b)
+				}
+				_, err := tx.SaveBlockers(ctx, task, prNumber, l, nil, model.BlockerProgress{Rounds: 1})
+				return err
+			})
+			r.report(run, donePR)
+			r.until(func() bool {
+				return len(r.events("a1", model.EventWorkerNudged)) > 0 || len(rv.accepted()) > 0 || r.taskIn("a1", model.TaskDone)()
+			})
+			if got := rv.accepted(); len(got) != 0 {
+				t.Errorf("accepted heads = %v, want none: the acceptance is older than the not ready", got)
+			}
+			if got := rv.posted(); len(got) != 1 || got[0] != forge.StatusFailure {
+				t.Errorf("posted statuses = %v, want one failure", got)
+			}
+			l, prog, err := r.st.BlockerLedger(t.Context(), projAlpha, prNumber)
+			if err != nil || len(l) != 3 || !l[2].Open() || !l[2].InFixDiff {
+				t.Errorf("ledger = %+v, %v; want one new open blocker", l, err)
+			}
+			if prog.Rounds != 1 {
+				t.Errorf("rounds = %d, want the 1 of before: a held review is no round", prog.Rounds)
+			}
+			evs, err := r.st.TaskEventsOfType(t.Context(), "a1", model.EventReviewResult)
+			if err != nil || len(evs) != 1 || evs[0].Attrs["held"] != model.AttrTrue {
+				t.Errorf("review results = %+v, %v; want one marked as held", evs, err)
 			}
 		})
 	}

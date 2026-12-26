@@ -2,6 +2,7 @@ package review_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/ledger"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -39,6 +42,41 @@ func TestNotReadyOfAnEarlierCallOC85(t *testing.T) {
 		}
 		if p := promptOf(t, rr, 0); !strings.Contains(p, firstBlocker) {
 			t.Errorf("the first prompt lacks the blocker of the earlier call:\n%s", p)
+		}
+	})
+	t.Run("OC-85_a_not_ready_that_was_read_stays_when_its_comment_is_gone", func(t *testing.T) {
+		for name, after := range map[string][]forge.Comment{"deleted": nil, "edited_to_ready": {comment(9, readyBody+"\n\n")}} {
+			s, _ := againOn(t, review.Texts(t.TempDir()), nil, notReadyBody, 1)
+			s.forge.postErr = forge.ErrNetwork
+			if _, err := s.reviewer().Review(context.Background(), request()); !errors.Is(err, forge.ErrNetwork) {
+				t.Fatalf("%s: err = %v, want the failed status post", name, err)
+			}
+			s, rr := againOn(t, s.texts, after, readyBody, 2)
+			got, err := s.reviewer().Review(context.Background(), request())
+			if err != nil || got.Verdict != review.NotReady {
+				t.Errorf("%s: Review = %+v, %v; want not ready", name, got, err)
+			}
+			if p := promptOf(t, rr, 0); !strings.Contains(p, firstBlocker) {
+				t.Errorf("%s: the first prompt lacks the blocker that was read:\n%s", name, p)
+			}
+		}
+	})
+	t.Run("OC-85_a_not_ready_read_before_the_review_was_cancelled_stays", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Err: context.Canceled})
+		f := newForge(nil, []forge.Comment{old})
+		f.noMarks = true
+		s := newSetup(rr, f)
+		s.texts = review.Texts(t.TempDir())
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		s.runner = cancelOn{Runner: s.runner, cancel: cancel, prompt: firstBlocker}
+		if _, err := s.reviewer().Review(ctx, request()); err == nil {
+			t.Fatal("the cancelled review gave no error")
+		}
+		s, _ = againOn(t, s.texts, nil, readyBody, 2)
+		if got, err := s.reviewer().Review(context.Background(), request()); err != nil || got.Verdict != review.NotReady {
+			t.Errorf("Review = %+v, %v; want not ready", got, err)
 		}
 	})
 	t.Run("OC-85_a_plain_comment_since_the_earlier_call_holds_nothing", func(t *testing.T) {
@@ -75,8 +113,15 @@ func TestNotReadyOfAnEarlierCallOC85(t *testing.T) {
 		texts := review.Texts(t.TempDir())
 		writeStart(t, texts, `{"head":"`+newSHA+`","comments":[]}`)
 		s, _ := againOn(t, texts, []forge.Comment{old}, readyBody, 1)
+		other := strings.Replace(startFile(texts), headSHA, newSHA, 1)
+		if err := os.Rename(startFile(texts), other); err != nil {
+			t.Fatal(err)
+		}
 		if got, err := s.reviewer().Review(context.Background(), request()); err != nil || got.Verdict != review.Ready {
 			t.Errorf("Review = %+v, %v; want ready", got, err)
+		}
+		if _, err := os.Stat(other); err != nil {
+			t.Errorf("the memory of the other head is gone: %v", err)
 		}
 	})
 	t.Run("OC-85_an_unreadable_memory_starts_no_run", func(t *testing.T) {
@@ -114,6 +159,66 @@ func TestNotReadyOfAnEarlierCallOC85(t *testing.T) {
 	})
 }
 
+// see SCENARIOS OC-85, OC-16, OC-24
+func TestReviewAfterAHeldOneIsFullOC85(t *testing.T) {
+	const newInOld = `{"id":"M1","class":"must-fix","impact":"wrong-behaviour","summary":"s","evidence":"old.go:9",` +
+		`"acceptance":"a","status":"open"}`
+	texts := review.Texts(t.TempDir())
+	rr := testutil.NewRecordingRunner(t)
+	scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Err: runtime.ErrTimeout})
+	f := newForge(nil, []forge.Comment{comment(8, notReadyBody)})
+	f.noMarks = true
+	s := newSetup(rr, f)
+	s.texts = texts
+	held, err := s.reviewer().Review(context.Background(), request())
+	if err != nil || held.Verdict != review.NotReady || len(held.Blockers) != 1 {
+		t.Fatalf("Review = %+v, %v; want a held not ready", held, err)
+	}
+
+	b := held.Blockers[0]
+	answer, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := strings.Replace(string(answer), `"status":"open"`, `"status":"done"`, 1)
+	body := "## PR quality review\n\n```fanin-findings\n[]\n```\n\n```fanin-blockers\n[" + done + "," + newInOld +
+		"]\n```\n\nMerge readiness: Not ready"
+	s, rr = againOn(t, texts, nil, body, 1)
+	req := request()
+	req.Since, req.Ledger = parentSHA, []model.Blocker{b}
+	got, err := s.reviewer().Review(context.Background(), req)
+	if err != nil || got.Verdict != review.NotReady {
+		t.Fatalf("Review = %+v, %v; want not ready", got, err)
+	}
+	p := promptOf(t, rr, 0)
+	for _, bad := range []string{incrementalMark, "not the whole PR", "A new blocker is allowed only if"} {
+		if strings.Contains(p, bad) {
+			t.Errorf("the prompt after a held review has %q:\n%s", bad, p)
+		}
+	}
+	if !strings.Contains(p, b.ID) {
+		t.Errorf("the prompt lacks the held blocker %s", b.ID)
+	}
+	o := ledger.Apply([]model.Blocker{b}, model.BlockerProgress{Rounds: 1}, got.Blockers)
+	if len(o.Demoted) != 0 {
+		t.Errorf("demoted = %v, want none: no finished review covered that code", o.Demoted)
+	}
+}
+
+// cancelOn cancels the review at the claude run whose prompt holds prompt.
+type cancelOn struct {
+	runtime.Runner
+	cancel context.CancelFunc
+	prompt string
+}
+
+func (c cancelOn) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	if cmd.Argv[0] == claudeBin && strings.Contains(string(cmd.Stdin), c.prompt) {
+		c.cancel()
+	}
+	return c.Runner.Run(ctx, cmd)
+}
+
 // onStatus is a fakeForge that calls then before it takes a status.
 type onStatus struct {
 	*fakeForge
@@ -142,7 +247,7 @@ func againOn(t *testing.T, texts review.Texts, thread []forge.Comment, own strin
 }
 
 func startFile(texts review.Texts) string {
-	return filepath.Join(string(texts), project, strconv.Itoa(number)+".start.json")
+	return filepath.Join(string(texts), project, strconv.Itoa(number)+"."+headSHA+".start.json")
 }
 
 func writeStart(t *testing.T, texts review.Texts, raw string) {
