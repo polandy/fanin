@@ -108,8 +108,8 @@ func TestUnmarkedOwnCommentOnlyHoldsOC82(t *testing.T) {
 }
 
 // followUpOf is a ready review whose one blocker is a follow-up with status.
-func followUpOf(status string) string {
-	b := strings.NewReplacer(`"must-fix"`, `"follow-up"`, `"open"`, `"`+status+`"`, `"B1"`, `"B7"`).Replace(openBlocker)
+func followUpOf(status model.BlockerStatus) string {
+	b := strings.NewReplacer(`"must-fix"`, `"follow-up"`, `"open"`, `"`+string(status)+`"`, `"B1"`, `"B7"`).Replace(openBlocker)
 	return strings.Replace(readyBody, "Merge readiness", "```fanin-blockers\n["+b+"]\n```\n\nMerge readiness", 1)
 }
 
@@ -134,9 +134,9 @@ func TestUntrustedCommentQueuesNoFollowUpOC82(t *testing.T) {
 		verdict  review.Verdict
 		standing int
 	}{
-		"OC-82_an_open_follow_up_without_the_marker":  {unmarked(followUpOf("open")), readyBody, 1, review.Ready, 0},
-		"OC-82_a_done_follow_up_without_the_marker":   {unmarked(followUpOf("done")), readyBody, 1, review.Ready, 0},
-		"OC-82_a_follow_up_under_a_copied_marker":     {copied(followUpOf("open")), readyBody, 2, review.Ready, 0},
+		"OC-82_an_open_follow_up_without_the_marker":  {unmarked(followUpOf(model.BlockerOpen)), readyBody, 1, review.Ready, 0},
+		"OC-82_a_done_follow_up_without_the_marker":   {unmarked(followUpOf(model.BlockerDone)), readyBody, 1, review.Ready, 0},
+		"OC-82_a_follow_up_under_a_copied_marker":     {copied(followUpOf(model.BlockerOpen)), readyBody, 2, review.Ready, 0},
 		"OC-82_a_late_must_fix_without_the_marker":    {unmarked(notReadyBody), notReadyBody, 1, review.NotReady, 1},
 		"OC-82_a_late_must_fix_under_a_copied_marker": {copied(notReadyBody), notReadyBody, 2, review.NotReady, 1},
 	} {
