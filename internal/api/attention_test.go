@@ -36,20 +36,20 @@ func TestUIR13StageAndAttention(t *testing.T) {
 		{
 			name: "UI-37 a pending go confirmation comes before the go", task: wire.Task{ID: "a", State: string(model.TaskGating),
 				GateVerdict: &wire.GateVerdict{Ready: true, Summary: "GREEN fix"}}, stage: wire.StageOwner,
-			snap: wire.Snapshot{Confirmations: []wire.Confirmation{{ID: "cf-1", Action: string(model.ConfirmGo), Task: "a"}}},
+			snap: wire.Snapshot{Confirmations: []wire.Confirmation{{ID: "cf-1", Action: string(model.ConfirmGo), Task: "a", Status: string(model.ConfirmPending)}}},
 			want: &wire.Attention{Kind: wire.AttentionConfirm, Owner: true, Reason: "go waits for your confirmation cf-1"},
 		},
 		{
 			name: "UI-37 a pending cancel confirmation comes before a question", task: wire.Task{ID: "a", State: string(model.TaskRunning)},
 			stage: wire.StageOwner,
-			snap: wire.Snapshot{Confirmations: []wire.Confirmation{{ID: "cf-2", Action: string(model.ConfirmCancel), Task: "a"}},
+			snap: wire.Snapshot{Confirmations: []wire.Confirmation{{ID: "cf-2", Action: string(model.ConfirmCancel), Task: "a", Status: string(model.ConfirmPending)}},
 				Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
 			want: &wire.Attention{Kind: wire.AttentionConfirm, Owner: true, Reason: "cancel waits for your confirmation cf-2"},
 		},
 		{
 			name: "UI-37 another task's confirmation changes nothing", task: wire.Task{ID: "a", State: string(model.TaskRunning)},
 			stage: wire.StageRunning,
-			snap:  wire.Snapshot{Confirmations: []wire.Confirmation{{ID: "cf-3", Action: string(model.ConfirmGo), Task: "b"}}},
+			snap:  wire.Snapshot{Confirmations: []wire.Confirmation{{ID: "cf-3", Action: string(model.ConfirmGo), Task: "b", Status: string(model.ConfirmPending)}}},
 		},
 		{
 			name: "an open question comes first", task: wire.Task{ID: "a", State: string(model.TaskNeedsOwner)}, stage: wire.StageOwner,

@@ -158,23 +158,6 @@ func (s *source) OpenQuestions(context.Context) ([]model.OwnerQuestion, error) {
 	return slices.Clone(s.f.Questions), nil
 }
 
-// Confirmations lists the fixture's confirmations with status; a pending one past its expiry counts as expired.
-func (s *source) Confirmations(_ context.Context, status model.ConfirmStatus) ([]model.Confirmation, error) {
-	now := s.f.clock.Now()
-	var out []model.Confirmation
-	for _, c := range s.f.Confirmations {
-		st := c.Status
-		if st == model.ConfirmPending && !now.Before(c.ExpiresAt) {
-			st = model.ConfirmExpired
-		}
-		if st == status {
-			c.Status = st
-			out = append(out, c)
-		}
-	}
-	return out, nil
-}
-
 func (s *source) Question(_ context.Context, id string) (model.OwnerQuestion, error) {
 	for _, q := range s.f.Questions {
 		if q.ID == id {

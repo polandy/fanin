@@ -92,6 +92,10 @@ type Scheduler struct {
 	bots           botHoldState // the auto-merges of bot PRs held by a ci or release hold (MG-38)
 	// ownRed is each run whose reported red is being compared with its merge base (BR-18).
 	ownRed map[model.RunID]ownRedReport
+	// reserveGaps is each run whose reported red waits for the read of its branch's gap (CH-117).
+	reserveGaps map[model.RunID]model.Result
+	// fixUnknown marks the fix tasks already warned about as neither live nor archived (BR-19).
+	fixUnknown map[model.TaskID]bool
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
@@ -143,7 +147,11 @@ func New(d Deps) (*Scheduler, error) {
 		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, scopeOwed: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, asides: map[model.TaskID]uint64{}, saved: map[model.TaskID]store.LoopState{},
-		releaseReading: map[string]bool{}, ownRed: map[model.RunID]ownRedReport{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
+		releaseReading: map[string]bool{}, ownRed: map[model.RunID]ownRedReport{},
+		reserveGaps:   map[model.RunID]model.Result{},
+		fixUnknown:    map[model.TaskID]bool{},
+		outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
+		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, hostOwes: map[model.RunID]hostOwed{}, reaper: newReaperState()}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)

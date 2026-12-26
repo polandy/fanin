@@ -8,5 +8,6 @@
 .deploy-chip.behind, .deploy-chip.draining, .deploy-chip.pending { color: var(--warn); }
 .deploy-chip.red { color: var(--s-failed); background: var(--s-failed-bg); }
 .deploy-pending li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.deploy-title { min-width: 0; overflow-wrap: anywhere; }
 .deploy-pending li:first-child { border-top: 0; }
 @media (max-width: 480px) { .deploy-row { grid-template-columns: minmax(0, 1fr); } }
