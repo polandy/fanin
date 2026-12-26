@@ -325,7 +325,7 @@ replaced verified wait is read too. An unreadable read fails the request (XP-19b
 missing task, a loop, more than 16 replacements) is not one on another project and keeps the answer. Where such a chain
 is behind the other project's task, that task reads as in the queue (XP-19c).
 
-## Owner lists of the board (SCENARIOS BR-19)
+## Owner lists of the board (SCENARIOS BR-21)
 
 `board.waiting` and `board.ready` are what the owner acts on. For a gating task `model.AwaitsOwner`
 ([admission](sched-admission.md#whoever-waits-for-the-owner-holds-only-its-own-files-ch-110-to-ch-114-ch-116)) is the

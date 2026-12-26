@@ -70,19 +70,19 @@ func TestWaitingOfClass(t *testing.T) {
 			in.Skips["a2"] = Skip{Kind: SkipActivePR, Wait: OpenPR{Task: "a1", PR: 7}}
 			return in
 		}, WaitStuck},
-		{"BR-19_CH-112_behind_the_reservation_of_an_owner_waiting_holder_is_stuck", queued("a2"), func() WaitInput {
+		{"BR-21_CH-112_behind_the_reservation_of_an_owner_waiting_holder_is_stuck", queued("a2"), func() WaitInput {
 			in := waitIn(queued("a2"))
 			in.Skips["a2"] = Skip{Kind: SkipActivePR, Live: true, Serial: true, Reserved: "src/a.go",
 				Wait: OpenPR{Task: "a1", PR: 7, AwaitsOwner: true}}
 			return in
 		}, WaitStuck},
-		{"BR-19_behind_a_holder_that_waits_for_the_owner_is_stuck", queued("a2"), func() WaitInput {
+		{"BR-21_behind_a_holder_that_waits_for_the_owner_is_stuck", queued("a2"), func() WaitInput {
 			in := waitIn(queued("a2"))
 			in.Skips["a2"] = Skip{Kind: SkipActivePR, Live: true, Serial: true, Lane: "ui",
 				Wait: OpenPR{Task: "a1", PR: 7, AwaitsOwner: true}}
 			return in
 		}, WaitStuck},
-		{"BR-19_behind_a_lane_holder_that_merges_by_itself_is_planned", queued("a2"), func() WaitInput {
+		{"BR-21_behind_a_lane_holder_that_merges_by_itself_is_planned", queued("a2"), func() WaitInput {
 			in := waitIn(queued("a2"))
 			in.Skips["a2"] = Skip{Kind: SkipActivePR, Live: true, Serial: true, Lane: "ui", Wait: OpenPR{Task: "a1", PR: 7}}
 			return in

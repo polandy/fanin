@@ -103,7 +103,7 @@ func ownerEntries(b wire.BoardProject, id string) (waiting []wire.BoardTask, rea
 	return waiting, ready
 }
 
-// see SCENARIOS BR-19, CH-110: the board lists a holder on an owner list exactly when model.AwaitsOwner names it,
+// see SCENARIOS BR-21, CH-110: the board lists a holder on an owner list exactly when model.AwaitsOwner names it,
 // once, with what the owner does.
 func TestBoardListsWhomAwaitsOwnerNames(t *testing.T) {
 	ready := model.GateVerdict{State: model.VerdictGreen, Ready: true}
@@ -193,7 +193,7 @@ func TestBoardListsWhomAwaitsOwnerNames(t *testing.T) {
 		{name: "a_merge_behind_a_hold_is_on_no_owner_list", seed: verdict(green, mergeHold)},
 		{name: "a_pr_ready_for_the_go_behind_a_hold_is_still_ready", list: listReady, seed: verdict(ready, mergeHold)},
 	} {
-		t.Run("BR-19_"+tc.name, func(t *testing.T) {
+		t.Run("BR-21_"+tc.name, func(t *testing.T) {
 			e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = lanesInfo })
 			seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, Lane: "ui"})
 			if tc.seed != nil {
@@ -237,7 +237,7 @@ func TestBoardListsWhomAwaitsOwnerNames(t *testing.T) {
 	}
 }
 
-// see SCENARIOS BR-19, UI-7: a ready verdict newer than a go that names no head is ready again, with no carried go
+// see SCENARIOS BR-21, UI-7: a ready verdict newer than a go that names no head is ready again, with no carried go
 // for its head.
 func TestBoardReadyAgainAfterAGoWithoutAHead(t *testing.T) {
 	e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = lanesInfo })
@@ -254,7 +254,7 @@ func TestBoardReadyAgainAfterAGoWithoutAHead(t *testing.T) {
 	}
 }
 
-// see SCENARIOS BR-19, CH-112: a task behind the reservation of a holder that waits for the owner is stuck, and that
+// see SCENARIOS BR-21, CH-112: a task behind the reservation of a holder that waits for the owner is stuck, and that
 // holder is on an owner list.
 func TestBoardStuckBehindAnOwnerWaitingHolder(t *testing.T) {
 	seed := func(t *testing.T, then func(context.Context, *store.Tx) error) wire.Snapshot {
@@ -273,7 +273,7 @@ func TestBoardStuckBehindAnOwnerWaitingHolder(t *testing.T) {
 		}
 		return b.Next[i]
 	}
-	t.Run("BR-19_CH-112_a_task_behind_a_reservation_is_stuck_and_its_holder_is_ready_for_the_go", func(t *testing.T) {
+	t.Run("BR-21_CH-112_a_task_behind_a_reservation_is_stuck_and_its_holder_is_ready_for_the_go", func(t *testing.T) {
 		snap := seed(t, readyForGo)
 		w := waitingOf(t, snap, "a2")
 		if want := model.ReservedBy("a1", heldPaths); w == nil || w.Text != want || w.WaitKind != string(model.WaitStuck) {
@@ -288,7 +288,7 @@ func TestBoardStuckBehindAnOwnerWaitingHolder(t *testing.T) {
 			t.Errorf("a1 = waiting %+v, ready %+v, want it once under ready", waiting, ready)
 		}
 	})
-	t.Run("BR-19_a_task_behind_a_holder_with_a_standing_go_stays_planned", func(t *testing.T) {
+	t.Run("BR-21_a_task_behind_a_holder_with_a_standing_go_stays_planned", func(t *testing.T) {
 		snap := seed(t, func(ctx context.Context, tx *store.Tx) error {
 			if err := a1Event(ctx, tx, model.EventOwnerGo, model.Attrs{model.AttrHead: "h1"}); err != nil {
 				return err
@@ -319,11 +319,11 @@ func (noQuestions) TaskQuestions(context.Context, model.TaskID) ([]model.OwnerQu
 	return nil, errStore
 }
 
-// see SCENARIOS BR-19: a fact of a holder the board cannot read is an error that names the task or a listed reason,
+// see SCENARIOS BR-21: a fact of a holder the board cannot read is an error that names the task or a listed reason,
 // never "not waiting".
 func TestBoardOwnerWaitFailsClosed(t *testing.T) {
 	gating := wire.Task{ID: "a1", Project: projAlpha, State: string(model.TaskGating)}
-	t.Run("BR-19_an_unreadable_question_fails_the_board_and_the_snapshot_naming_the_task", func(t *testing.T) {
+	t.Run("BR-21_an_unreadable_question_fails_the_board_and_the_snapshot_naming_the_task", func(t *testing.T) {
 		var src noQuestions
 		e := newEnvConfig(t, func(c *Config) {
 			c.ProjectInfo = lanesInfo
@@ -345,7 +345,7 @@ func TestBoardOwnerWaitFailsClosed(t *testing.T) {
 			t.Errorf("ownerStepOf = %v, want an error that names a1", err)
 		}
 	})
-	t.Run("BR-19_an_unreadable_go_event_fails_the_board_and_the_snapshot_naming_the_task", func(t *testing.T) {
+	t.Run("BR-21_an_unreadable_go_event_fails_the_board_and_the_snapshot_naming_the_task", func(t *testing.T) {
 		var src noEvents
 		e := newEnvConfig(t, func(c *Config) {
 			c.ProjectInfo = lanesInfo
@@ -362,14 +362,14 @@ func TestBoardOwnerWaitFailsClosed(t *testing.T) {
 			t.Errorf("readGate = %v, want an error that names a1", err)
 		}
 	})
-	t.Run("BR-19_an_unreadable_verdict_is_an_error_that_names_the_task", func(t *testing.T) {
+	t.Run("BR-21_an_unreadable_verdict_is_an_error_that_names_the_task", func(t *testing.T) {
 		events := []model.Event{{Seq: 3, Type: model.EventGateVerdict, TaskID: "a1", Detail: badVerdict}}
 		step, err := ownerStepOf(context.Background(), nil, gating, events, "")
 		if err == nil || !strings.Contains(err.Error(), `"a1"`) || step.awaits {
 			t.Errorf("ownerStepOf = %+v, %v, want an error that names a1", step, err)
 		}
 	})
-	t.Run("BR-19_UI-11_a_gating_task_with_an_unreadable_verdict_is_listed_as_waiting", func(t *testing.T) {
+	t.Run("BR-21_UI-11_a_gating_task_with_an_unreadable_verdict_is_listed_as_waiting", func(t *testing.T) {
 		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = lanesInfo })
 		seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, Lane: "ui"})
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {

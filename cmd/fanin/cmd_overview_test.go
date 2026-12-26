@@ -114,7 +114,7 @@ func TestOverview(t *testing.T) {
 		}
 	})
 
-	t.Run("BR-19_a_task_behind_an_owner_waiting_holder_is_stuck_and_the_holder_is_ready_for_go", func(t *testing.T) {
+	t.Run("BR-21_a_task_behind_an_owner_waiting_holder_is_stuck_and_the_holder_is_ready_for_go", func(t *testing.T) {
 		url := serveSnapshot(t, overviewSnapshot())
 		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projAlpha)
 		planned, rest, _ := strings.Cut(out, "stuck (2):")

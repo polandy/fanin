@@ -162,6 +162,21 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   `cmd/fanind/forge_base_checks_test.go`, `internal/prompt/own_red_test.go`. Mark: CHANGES (new).
 
 **BR-19**
+- Given: a test red outside the diff whose last fix task is archived (only in `task_tombstones`), reported live or
+  taken again at the start.
+- Then: the archived fix task counts as finished: the report is handled as after any finished one (BR-2). A fix task in
+  neither table counts the same and is logged once as a warning. An archived predecessor of a fix task, an archived
+  waiter and an archived fix task the task once waited for count as ended too. Any other store error stays an error.
+- Source: owner task fanin-1801. Test: `internal/sched/suspect_archived_test.go`. Mark: CHANGES (new).
+
+**BR-20**
+- Given: fanind starts and one task cannot be resumed because the store does not find a row it needs.
+- Then: only that task stops: it is paused with `not resumed after the restart: <error>` and the owner is asked; a
+  merged one goes to `needs_owner`. The other tasks and projects start. A store that cannot be read still stops the
+  scheduler.
+- Source: owner task fanin-1801. Test: `internal/sched/suspect_archived_test.go`. Mark: CHANGES (new).
+
+**BR-21**
 - Given: a `serial_parallel` project, a holder whose next step is the owner's by `model.AwaitsOwner` (CH-110), and a
   queued task refused behind it (the reservation of CH-112).
 - Then: the queued task has the wait class `stuck`, never `planned`, in the queue view, `fanin status`, `fanin why`

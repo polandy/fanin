@@ -87,9 +87,29 @@ if [[ -s "$terms" ]]; then
 fi
 hits=$(sed '/^$/d' <<<"$hits")
 
+# Says per hit commit whether it is in HEAD or on which other branches it is.
+name_branches() {
+  local c rc branches scope=(refs/remotes)
+  [[ -n $allrefs ]] && scope=(refs/heads refs/remotes)
+  while IFS= read -r c; do
+    git merge-base --is-ancestor "$c" HEAD
+    rc=$?
+    if [[ $rc -eq 0 ]]; then
+      echo "$c is in your branch: replace the value and rewrite that commit; a later commit does not remove it from the history" >&2
+    elif [[ $rc -eq 1 ]]; then
+      branches=$(git for-each-ref --contains "$c" --format='%(refname:short)' "${scope[@]}") || die "git for-each-ref failed"
+      branches=$(paste -sd, - <<<"$branches")
+      echo "$c is not in your branch, it is on: ${branches:-no known branch}; do not edit or rerun: report blocked and name the branch" >&2
+    else
+      die "git merge-base failed for $c"
+    fi
+  done < <(cut -d: -f1 <<<"$hits" | awk '!seen[$0]++')
+}
+
 if [[ -n "$hits" ]]; then
   echo "private data found ($mode):" >&2
   echo "$hits" >&2
+  [[ $mode == history ]] && name_branches
   exit 1
 fi
 echo "no private data found ($mode)"

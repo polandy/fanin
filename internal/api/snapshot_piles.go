@@ -158,7 +158,7 @@ func ownerWaitOf(f snapFacts, g goFacts, t model.Task, o model.OpenPR, undriven 
 	return w, true
 }
 
-// The owner steps of a board entry (SCENARIOS BR-19).
+// The owner steps of a board entry (SCENARIOS BR-21).
 const (
 	// goStep is the go a gating holder waits for and goForHead names its head.
 	goStep    = "give the go"
@@ -178,7 +178,7 @@ type ownerStep struct {
 
 // ownerStepOf asks model.AwaitsOwner about gating task t from its events and its open gated question asked. A ready
 // verdict newer than its newest go, given or carried, that names no head is the owner's again (SCENARIOS UI-7). An
-// unreadable question or verdict is an error that names the task (SCENARIOS BR-19, CH-110).
+// unreadable question or verdict is an error that names the task (SCENARIOS BR-21, CH-110).
 func ownerStepOf(ctx context.Context, src Source, t wire.Task, events []model.Event, asked string) (ownerStep, error) {
 	if t.State != string(model.TaskGating) {
 		return ownerStep{}, nil

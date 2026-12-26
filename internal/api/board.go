@@ -248,7 +248,7 @@ type gateRead struct {
 }
 
 // readGate reads the gate of task t from its events; whether the owner is next is model.AwaitsOwner's answer, asked
-// names the task's open gated question (SCENARIOS BR-19).
+// names the task's open gated question (SCENARIOS BR-21).
 func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run, asked string) (gateRead, error) {
 	events, err := src.Events(ctx, model.TaskID(t.ID))
 	if err != nil {

@@ -56,9 +56,9 @@ type BoardProject struct {
 	// Next are the queued tasks that have not started.
 	Next []BoardTask `json:"next"`
 	// Waiting are the tasks that wait on the owner: needs_owner, paused or failed, and a gating one whose next step is
-	// the owner's but not a plain go (SCENARIOS BR-19).
+	// the owner's but not a plain go (SCENARIOS BR-21).
 	Waiting []BoardTask `json:"waiting"`
-	// Ready are the gating tasks whose current gate verdict is ready for a go the owner still owes (SCENARIOS BR-19).
+	// Ready are the gating tasks whose current gate verdict is ready for a go the owner still owes (SCENARIOS BR-21).
 	Ready []BoardReady `json:"ready"`
 	// Holds are the project's active CI and merge holds; each can be lifted.
 	Holds []Hold `json:"holds"`

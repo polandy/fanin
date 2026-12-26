@@ -4069,12 +4069,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BoardTask'
-          description: 'Waiting are the tasks that wait on the owner: needs_owner, paused or failed, and a gating one whose next step is the owner''s but not a plain go (SCENARIOS BR-19).'
+          description: 'Waiting are the tasks that wait on the owner: needs_owner, paused or failed, and a gating one whose next step is the owner''s but not a plain go (SCENARIOS BR-21).'
         ready:
           type: array
           items:
             $ref: '#/components/schemas/BoardReady'
-          description: 'Ready are the gating tasks whose current gate verdict is ready for a go the owner still owes (SCENARIOS BR-19).'
+          description: 'Ready are the gating tasks whose current gate verdict is ready for a go the owner still owes (SCENARIOS BR-21).'
         holds:
           type: array
           items:
@@ -4616,10 +4616,13 @@ components:
       type: object
       description: >-
         PendingTask is a merged task that is not deployed yet, with its merge commit and its runs that are not over.
-      required: [task, commit, live_runs]
+      required: [task, title, commit, live_runs]
       properties:
         task:
           type: string
+        title:
+          type: string
+          description: 'Title is the task''s title, also of an archived task; empty when the task is not known.'
         commit:
           type: string
         live_runs:
