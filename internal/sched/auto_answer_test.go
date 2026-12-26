@@ -4,15 +4,19 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // autoGrace is the grace period of the auto answer in these tests.
@@ -406,4 +410,69 @@ func TestAutoAnswerStoredLimitAU8(t *testing.T) {
 			t.Errorf("auto_answered = %q, open = %d; want no new answer and the question", got, h.questionsOf("a1"))
 		}
 	})
+}
+
+// askAfterOffer switches the project to ask between the scheduler's offer and the answer.
+type askAfterOffer struct {
+	*owner.Service
+	armed *atomic.Bool
+}
+
+func (a askAfterOffer) Autonomy(ctx context.Context, project string) (owner.Autonomy, bool, error) {
+	if a.armed.CompareAndSwap(true, false) {
+		ask := owner.PolicyAsk
+		if err := a.SetAutonomy(ctx, project, owner.AutonomyChange{Policy: &ask}); err != nil {
+			return owner.Autonomy{}, false, err
+		}
+	}
+	return a.Service.Autonomy(ctx, project)
+}
+
+func TestAU5PolicyAskBetweenOfferAndAnswer(t *testing.T) {
+	parallel(t)
+	cfg := testConfig()
+	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+	cfg.Projects[0].AutoAnswer = nil
+	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+	h := newHarness(t, cfg)
+	svc := h.withOwner()
+	armed := &atomic.Bool{}
+	h.questions = askAfterOffer{Service: svc, armed: armed}
+	h.start()
+	h.retryableQuestion(ownerTask("a1"))
+	armed.Store(true)
+	h.advance(autoGrace)
+	h.until(func() bool { return !armed.Load() })
+	h.quiet()
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Fatalf("auto_answered = %v, want the question left open under ask", got)
+	}
+	autopilot := owner.PolicyAutopilot
+	if err := svc.SetAutonomy(t.Context(), projAlpha, owner.AutonomyChange{Policy: &autopilot}); err != nil {
+		t.Fatal(err)
+	}
+	h.advance(autoGrace)
+	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+}
+
+// see SCENARIOS AU-5
+func TestAU5WorkerDecideUnderAsk(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, false)
+	h.addTask(model.Task{ID: "a1", Project: projAlpha, Title: "one"})
+	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	run := h.run(RunID("a1", 1))
+	svc, err := decide.New(decide.Deps{Runs: report.New(h.st, h.clk, nil), Store: h.st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.Decide(t.Context(), run.ID, string(run.Token), faninmcp.Decide{Question: "parse or read?", Chosen: 1,
+		Why: "matches the package", Routine: true, Options: []faninmcp.AskOption{{Label: "parse"}, {Label: "read"}}})
+	if err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	d, err := h.st.Decision(t.Context(), res.DecisionID)
+	if err != nil || d.State != model.DecisionPending || d.TaskID != "a1" {
+		t.Errorf("decision = %+v (%v), want a pending one of a1", d, err)
+	}
 }
