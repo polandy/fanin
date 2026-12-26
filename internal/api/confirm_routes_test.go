@@ -150,7 +150,7 @@ func TestGoNeedsApproval(t *testing.T) {
 		if err := json.Unmarshal(r.Body, &got); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{"action", "created", "expires_at", "id", "requested_at", "requested_by", "status", keyTask}, sortedKeys(got)); d != "" {
+		if d := cmp.Diff([]string{"action", "created", "expires_at", "id", "requested_at", "requested_by", keyStatus, keyTask}, sortedKeys(got)); d != "" {
 			t.Errorf("answer keys (-want +got):\n%s", d)
 		}
 	})
@@ -581,9 +581,9 @@ func TestSnapshotShowsExpiredConfirmations(t *testing.T) {
 		later := t0.Add(expired)
 		want := []wire.Confirmation{
 			{ID: cancelID, Action: "cancel", Task: "t1", ExpiresAt: later.Add(model.ConfirmationTTL), RequestedAt: later,
-				RequestedBy: "web", Status: "pending", Reason: owner.DefaultCancelReason},
+				RequestedBy: string(model.ConfirmOriginWeb), Status: string(model.ConfirmPending), Reason: owner.DefaultCancelReason},
 			{ID: goID, Action: "go", Task: "t1", ExpiresAt: t0.Add(model.ConfirmationTTL), RequestedAt: t0,
-				RequestedBy: "web", Status: "expired"},
+				RequestedBy: string(model.ConfirmOriginWeb), Status: string(model.ConfirmExpired)},
 		}
 		if diff := cmp.Diff(want, snap.Confirmations); diff != "" {
 			t.Errorf("confirmations (-want +got):\n%s", diff)
@@ -595,7 +595,7 @@ func TestSnapshotShowsExpiredConfirmations(t *testing.T) {
 		e.ask(t, goPath)
 		e.clk.Advance(expired)
 		snap, rows := e.shown(t)
-		if rows["t1 go"].Status != "expired" {
+		if rows["t1 go"].Status != string(model.ConfirmExpired) {
 			t.Fatalf("confirmations = %+v, want the expired go", snap.Confirmations)
 		}
 		if task := taskOf(t, snap.Tasks, "t1"); task.Attention != nil || task.Stage == wire.StageOwner {
@@ -653,7 +653,7 @@ func TestSnapshotShowsExpiredConfirmations(t *testing.T) {
 		}
 		later := t0.Add(expired)
 		want := []wire.Confirmation{{ID: id, Action: "cancel", Task: "t1", ExpiresAt: later.Add(model.ConfirmationTTL),
-			RequestedAt: later, RequestedBy: "web", Status: "pending",
+			RequestedAt: later, RequestedBy: string(model.ConfirmOriginWeb), Status: string(model.ConfirmPending),
 			Reason: owner.DefaultCancelReason}}
 		if diff := cmp.Diff(want, list.Confirmations); diff != "" {
 			t.Errorf("pending list (-want +got):\n%s", diff)

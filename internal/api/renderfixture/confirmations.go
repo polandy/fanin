@@ -39,7 +39,8 @@ func (s *source) ShownConfirmations(_ context.Context, now time.Time) ([]model.C
 		asked := slices.ContainsFunc(s.f.Confirmations[i+1:], func(n model.Confirmation) bool {
 			return n.Action == c.Action && n.Task == c.Task
 		})
-		if asked || c.ExpiresAt.After(now) || !c.ExpiresAt.After(now.Add(-model.ConfirmationShown)) || !c.DismissedAt.IsZero() {
+		old := !c.ExpiresAt.After(now.Add(-model.ConfirmationShown))
+		if asked || old || c.ExpiresAt.After(now) || !c.DismissedAt.IsZero() {
 			continue
 		}
 		c.Status = model.ConfirmExpired
