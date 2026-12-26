@@ -286,6 +286,15 @@ func TestSnapshotLaneOfGoWaitingHolder(t *testing.T) {
 			seed: func(ctx context.Context, tx *store.Tx) error {
 				return goEvents(ctx, tx, model.EventGoCarried, model.EventGoEnded)
 			}},
+		{name: "CH-110_a_pr_whose_go_a_resume_dropped_frees_its_lane",
+			seed: func(ctx context.Context, tx *store.Tx) error {
+				for _, typ := range []model.EventType{model.EventOwnerGo, model.EventTaskResumed} {
+					if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "a1"}); err != nil {
+						return err
+					}
+				}
+				return nil
+			}},
 		{name: "CH-110_a_pr_whose_go_was_given_keeps_its_lane", want: busy,
 			seed: func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1",
@@ -316,7 +325,7 @@ func TestSnapshotLaneOfGoWaitingHolder(t *testing.T) {
 
 // see SCENARIOS CH-110: go events the board cannot read keep the holder's lane, never a wait for the owner.
 func TestSnapshotUnreadGoEventsKeepTheLane(t *testing.T) {
-	for _, typ := range []model.EventType{model.EventGoCarried, model.EventGoEnded} {
+	for _, typ := range []model.EventType{model.EventGoCarried, model.EventGoEnded, model.EventTaskResumed} {
 		t.Run("CH-110_unreadable_"+string(typ)+"_keeps_the_lane", func(t *testing.T) {
 			b := brokenSource{latestOf: typ}
 			e := newEnvConfig(t, func(c *Config) {

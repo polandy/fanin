@@ -315,4 +315,19 @@ func TestOwnerWaitCarriedGo(t *testing.T) {
 			Attrs: model.Attrs{model.AttrFrom: goHead, model.AttrHead: goHead}})
 		h.mustStart("a2")
 	})
+	t.Run("CH-110_a_go_a_resume_dropped_frees_the_lane_of_a_pr_ready_for_go_again", func(t *testing.T) {
+		h := coreHarness(t)
+		h.seedHolder(laneScoped("a1", laneCore, "internal/core/**"), model.TaskGating)
+		h.taskEvent(model.Event{Type: model.EventOwnerGo, TaskID: "a1"})
+		h.taskEvent(model.Event{Type: model.EventTaskResumed, TaskID: "a1", Detail: "merge given up, resumed"})
+		detail, attrs, err := model.GateVerdict{State: model.VerdictGreen, Ready: true, PR: heldPR, Head: goHead,
+			Summary: "ready for a new go"}.Record()
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.taskEvent(model.Event{Type: model.EventGateVerdict, TaskID: "a1", Detail: detail, Attrs: attrs})
+		h.addTask(laneScoped("a2", laneCore, "docs/**"))
+		h.start()
+		h.mustStart("a2")
+	})
 }

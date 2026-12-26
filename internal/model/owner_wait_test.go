@@ -33,6 +33,7 @@ func TestAwaitsOwnerKinds(t *testing.T) {
 	givenFor := func(h string) Event { return Event{Seq: 2, Type: EventOwnerGo, Attrs: Attrs{AttrHead: h}} }
 	carried := Event{Seq: 3, Type: EventGoCarried, Attrs: Attrs{AttrFrom: older, AttrHead: head}}
 	ended := Event{Seq: 4, Type: EventGoEnded, Attrs: Attrs{AttrFrom: head}}
+	resumed := Event{Seq: 4, Type: EventTaskResumed}
 	regated := ready
 	regated.Seq = 5
 	for _, c := range []struct {
@@ -59,6 +60,10 @@ func TestAwaitsOwnerKinds(t *testing.T) {
 			in: OwnerWait{State: TaskGating, Verdict: regated, Go: givenFor(older)}, want: true},
 		{name: "gating_ready_again_after_the_go_ended",
 			in: OwnerWait{State: TaskGating, Verdict: regated, Go: given, Ended: ended}, want: true},
+		{name: "gating_ready_again_after_a_resume_dropped_the_go",
+			in: OwnerWait{State: TaskGating, Verdict: regated, Go: given, Resumed: resumed}, want: true},
+		{name: "gating_ready_again_with_a_go_given_after_the_resume",
+			in: OwnerWait{State: TaskGating, Verdict: regated, Go: given, Resumed: Event{Seq: 1, Type: EventTaskResumed}}},
 		{name: "gating_ready_again_after_a_go_carried_and_ended",
 			in:   OwnerWait{State: TaskGating, Verdict: regated, Go: givenFor(older), Carried: carried, Ended: ended},
 			want: true},
