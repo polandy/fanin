@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -44,4 +45,33 @@ func (g GitUnpushed) Unpushed(ctx context.Context, p config.Project, branch stri
 		}
 	}
 	return out, nil
+}
+
+// TreeAhead is what a worktree holds past a pushed head: whether it has no uncommitted files and how many commits
+// of its HEAD the head lacks.
+type TreeAhead struct {
+	Clean   bool
+	Commits int
+}
+
+// AheadReaders read a worktree against a pushed head; an optional part of a BranchWork (SCENARIOS GH-117).
+type AheadReaders interface {
+	Ahead(ctx context.Context, tree, head string) (TreeAhead, error)
+}
+
+// Ahead reads whether tree has uncommitted files and counts the commits of its HEAD that head lacks.
+func (g GitBranchWork) Ahead(ctx context.Context, tree, head string) (TreeAhead, error) {
+	status, err := g.git(ctx, tree, "status", "--porcelain")
+	if err != nil {
+		return TreeAhead{}, err
+	}
+	out, err := g.git(ctx, tree, "rev-list", "--count", head+"..HEAD", "--")
+	if err != nil {
+		return TreeAhead{}, err
+	}
+	n, convErr := strconv.Atoi(strings.TrimSpace(out))
+	if convErr != nil {
+		return TreeAhead{}, fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
+	}
+	return TreeAhead{Clean: strings.TrimSpace(status) == "", Commits: n}, nil
 }
