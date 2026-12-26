@@ -1,4 +1,5 @@
 import { el } from './app.js';
+import { linkButtons } from './links.js';
 // One confirmation and one answer pattern for every view (docs/dev/spec/ui.md "Confirmation and answers").
 
 const CONFIRM_MS = 4000;
@@ -131,5 +132,6 @@ export function answerUI(q, send) {
     if (text && await send(text)) setDraft(q.id, '');
   } }, el('textarea', { name: 'text', rows: '2', 'data-qid': q.id, placeholder: 'Free-text answer', 'aria-label': 'Free-text answer',
     value: drafts.get(q.id) || '', oninput: (ev) => setDraft(q.id, ev.target.value) }), el('button', { type: 'submit', 'data-act': true }, 'Send')) : null;
-  return { nodes: [el('div', { class: 'options' }, opts), free], send: sendBtn };
+  const links = linkButtons(q.links, { primaryMockup: q.kind === 'mockup' ? q.id : '' });
+  return { nodes: [links, el('div', { class: 'options' }, opts), free], send: sendBtn };
 }
