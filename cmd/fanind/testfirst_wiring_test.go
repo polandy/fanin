@@ -53,6 +53,7 @@ func TestFaninVerifyChecksTheTestFirstOrderVF63(t *testing.T) {
 		{name: "VF-63_the_push_paths_run_no_order_check", forge: "gh"},
 		{name: "GD-14_a_project_on_another_forge_is_not_held_up", forge: "gt", tool: true},
 		{name: "GD-14_a_project_without_a_forge_is_not_held_up", tool: true},
+		{name: "VF-63_skip_paths_that_leave_a_file_out_still_fail_the_tool", forge: "gh", skip: []string{"docs/**"}, tool: true, wantStep: verify.StepTestFirst},
 		{name: "GD-14_a_change_of_skip_paths_only_is_not_held_up", forge: "gh", skip: []string{"Makefile", "tests/**"}, tool: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

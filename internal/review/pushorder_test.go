@@ -57,6 +57,9 @@ func TestPushOrderGD13(t *testing.T) {
 			if tt.files != nil {
 				rr.Expect(filesArgv, *tt.files)
 			}
+			if tt.want != nil {
+				rr.Expect(trailerArgv, testutil.Reply{})
+			}
 			got, err := review.PushOrder(context.Background(), rr, review.Request{Project: project, Dir: repoDir,
 				Head: headSHA}, baseBranch, tt.skip)
 			if (err != nil) != tt.fails {

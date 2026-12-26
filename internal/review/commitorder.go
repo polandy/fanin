@@ -218,14 +218,16 @@ func (r *Reviewer) orderCommits(ctx context.Context, req Request, base, head str
 type BrokenOrder struct {
 	Commit string
 	Files  []string
+	// Note says why the commit's Test-First trailer does not exempt it, empty without a trailer.
+	Note string
 }
 
 // FileList is the files of the commit on one line, cut like the prompt's list.
 func (b BrokenOrder) FileList() string { return fileList(b.Files) }
 
-// PushOrder computes the test-first order of req.Head above base in req.Dir as a review of that head would, before
-// any PR exists (SCENARIOS GD-13); nil is an order that is not broken or a change of skipPaths only, which gets no
-// review.
+// PushOrder computes the test-first order of req.Head above base in req.Dir before any PR exists (SCENARIOS GD-13) as
+// a review of that head would, but exempts single commits only: those withoutProved proves a pure move (GD-16). nil is
+// an order that is not broken or a change of skipPaths only, which gets no review.
 func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base string, skipPaths []string) (*BrokenOrder,
 	error) {
 	if err := validateSkip(req.Project, skipPaths); err != nil {
@@ -240,16 +242,41 @@ func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base str
 		return nil, nil
 	}
 	if len(skipPaths) > 0 {
-		out, err := r.gitOut(ctx, req.Dir, "diff", "--name-only", "-z", remote+"/"+base+"..."+req.Head)
-		if err != nil {
-			return nil, fmt.Errorf("review: the changed files of %s for review_skip_paths: %w", short(req.Head), err)
-		}
-		if LowRisk(skipPaths, strings.FieldsFunc(out, func(c rune) bool { return c == 0 })) {
-			return nil, nil
+		only, err := r.skipPathsOnly(ctx, req, base, skipPaths)
+		if err != nil || only {
+			return nil, err
 		}
 	}
-	c := commits[firstOf(commits, kindSource)]
-	return &BrokenOrder{Commit: short(c.sha), Files: c.files}, nil
+	kept, note, err := r.withoutProved(ctx, req.Dir, base, req.Head, commits)
+	if err != nil {
+		return nil, err
+	}
+	if verdict, _ := orderVerdict(kept); verdict != orderBroken {
+		return nil, nil
+	}
+	c := kept[firstOf(kept, kindSource)]
+	return &BrokenOrder{Commit: short(c.sha), Files: c.files, Note: note}, nil
+}
+
+// SkipPathsOnly reports whether req.Head changes files of skipPaths only above base: a change the review does not
+// read, whatever its commit order. Unlike a nil PushOrder it is never true for a history of proved pure moves.
+func SkipPathsOnly(ctx context.Context, runner runtime.Runner, req Request, base string, skipPaths []string) (bool,
+	error) {
+	if err := validateSkip(req.Project, skipPaths); err != nil {
+		return false, err
+	}
+	if len(skipPaths) == 0 {
+		return false, nil
+	}
+	return (&Reviewer{runner: runner}).skipPathsOnly(ctx, req, base, skipPaths)
+}
+
+func (r *Reviewer) skipPathsOnly(ctx context.Context, req Request, base string, skipPaths []string) (bool, error) {
+	out, err := r.gitOut(ctx, req.Dir, "diff", "--name-only", "-z", remote+"/"+base+"..."+req.Head)
+	if err != nil {
+		return false, fmt.Errorf("review: the changed files of %s for review_skip_paths: %w", short(req.Head), err)
+	}
+	return LowRisk(skipPaths, strings.FieldsFunc(out, func(c rune) bool { return c == 0 })), nil
 }
 
 // fileList joins files, at most maxCommitFiles of them, and counts the rest.

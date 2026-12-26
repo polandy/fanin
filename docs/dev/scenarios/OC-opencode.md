@@ -689,3 +689,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
   review left is taken over by the next one.
 - Source: as OC-76. Test: `internal/review/instructions_test.go`, `internal/review/instructions_integration_test.go`.
   Mark: CHANGES (new).
+
+**OC-81**
+- Given: a PR with the trailer of OC-74 whose `.go` file adds or removes the unaliased import `m/errs`, whose package is
+  declared as `error`, and holds `error.Error(e)` at the merge base or the head, in a declaration that moves or not.
+- Then: the order stays `broken`: `<file> changes an import and holds a selector on error, a Go built-in that an
+  imported package may be named like`. A selector on an identifier the file declares (`len.x` with a parameter `len`)
+  and a file that changes no import are judged as in OC-74 and OC-75.
+- Source: owner task fanin-1713. Test: `internal/review/orderexempt_builtin_test.go`. Mark: CHANGES (new).

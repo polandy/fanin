@@ -237,7 +237,7 @@ The prompt keeps what fanind read itself apart from what the worker says:
   `nolint`, `eslint`, `@ts-`, `prettier-`, `shellcheck`, `noqa`, `type:`, `!`, `fanin`, `exempt`, `istanbul`, `v8`,
   `c8` or `biome`. Test files count as before. fanind reads diffs only when the order is `broken` after the helper
   packages, commit by commit up to the first source file with a real change; a diff it cannot read is an error and
-  posts nothing. **Test-First trailer** (OC-74, OC-75): a `broken` order becomes `exempt` (the fact passes) only when
+  posts nothing. **Test-First trailer** (OC-74, OC-75, OC-81): a `broken` order becomes `exempt` (the fact passes) only when
   fanind proves the line `Test-First: none (pure move)` in column 0 of the message of a first-parent non-merge commit
   of the PR (`git log --reverse --first-parent --no-merges origin/<base>..<head>`, read only for a broken order). The
   proof is part of `review.TestFirst`, so `fanin_verify`'s check before the push (VF-63) passes the same exempt order. An
@@ -245,14 +245,19 @@ The prompt keeps what fanind read itself apart from what the worker says:
   several commits carry a trailer, the oldest `pure move` one is proved. Any other reason (`config only` too) stays
   `broken` with `reason "<text>" is not accepted; use pure move, or commit the failing test first`, and a line not of
   the form `none (<reason>)` with `the trailer "Test-First: ..." is not accepted`. The proof reads only git: the merge
-  base (`git merge-base`), the diff of the head against it (`git diff --find-renames --unified=0`) and the touched
+  base (`git merge-base`), the diff of the head against it (`git diff --find-renames --unified=0` with the options that
+  pin every `diff.*` key of the git config: no external diff, textconv, prefix, algorithm, relative path, submodule
+  format or inter-hunk context, so a config key never changes what is read; a hunk line that is no change, such as a
+  context line, is refused) and the touched
   `.go` files at both revisions (`git cat-file`); a failed read is an error and posts nothing. It is one closed list,
   checked in full before it answers proved; anything else, and anything the parser cannot decide, is refused:
   - Every changed source file is a `.go` file and no test: a test file that changes in any way, a renamed one too,
     fails with `test file <file> changes`, any other source file with `<file> changes, and a pure move changes Go
     files only` (`package.json`, `.github/actions/*/action.yml`, a migration). Files that are no source (docs) do
     not count. A file git quotes fails (`a file with a path git quotes changes`), and so does a mode or binary
-    change.
+    change, a new or deleted file whose mode is not `100644` or `100755` (a symlink, a gitlink) included. Every git
+    read of the proof runs with `--no-replace-objects`, so a local replace ref of a blob, tree or commit changes
+    nothing it reads.
   - All changed `.go` files lie in one directory (`the move spans more than one directory: ...`) and declare the same
     package at both revisions (`<file> declares package t, not x`). A rename goes to the same directory (`<old> is
     renamed to <new>, another directory`) and keeps the build of its name: the `_GOOS`/`_GOARCH` suffix and the
@@ -279,6 +284,12 @@ The prompt keeps what fanind read itself apart from what the worker says:
   - An import changes only when a declaration moves (`<file> changes imports while no declaration moves`), and never
     when its name is a Go built-in (`<file> changes the import "m/error", whose name error is a Go built-in`; the name
     is the alias, or the path's last element, also without a `/vN`, `.vN` or `go-` part).
+  - The path need not show the declared package name (package `error` in `m/errs`), so a file that changes an import
+    may hold no selector on a Go built-in at either revision, in a declaration that moves or not (`<file> changes an
+    import and holds a selector on error, a Go built-in that an imported package may be named like`, OC-81). An
+    identifier the file declares itself, such as a parameter `len`, does not count; one declared in another file of
+    the package does. An import changes when its line is in the diff, so also when it only moves within the file or
+    its file is added or deleted. A file that changes no import is not held to this rule.
   - A file that receives a declaration holds every import, alias and path, that the declaration may use in its source:
     each import whose name is the base of a selector the source file does not resolve (`<file> lacks the import
     "m/rand" that "func A() int { return rand.N() }" uses`).
@@ -287,7 +298,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
   merge base. A trailer fanind cannot prove stays `broken` with `the trailer of <sha> says pure move, but <what
   failed>`. A docs-only PR needs no trailer: it is `not applicable`. `scripts/check-test-first.sh` accepts the same
   line, in column 0, without proving it, names a refused reason (or says a line is not of the form `Test-First: none
-  (<reason>)`) and still checks the order; the push guard (GD-13) does not read the trailer. An unreadable or empty history is
+  (<reason>)`) and still checks the order; the push guard proves each commit with a trailer
+  on its own ([guard](guard.md), GD-16). An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
   `model.FactTestFirst`, pass unless `broken`, so also for `exempt`), and `Reviewer.Facts` recomputes it on the PR's current head without a
   run (OC-63). The push guard checks the same order at a worker's push and refuses a broken one ([guard](guard.md),
