@@ -53,8 +53,11 @@ func TestAU3BlockerFixStartsAFreshRun(t *testing.T) {
 	r.until(r.taskIn("a1", model.TaskPaused))
 	r.advance(autoGrace)
 	r.until(func() bool { return len(r.events("a1", model.EventAutoAnswered)) == 1 })
-	if got := r.promptOfRun(2); !strings.Contains(got, openBlockerFix) {
-		t.Errorf("prompt of run 2 lacks %q:\n%s", openBlockerFix, got)
+	got := r.promptOfRun(2)
+	for _, want := range []string{openBlockerFix, "B1: fix B1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt of run 2 lacks %q:\n%s", want, got)
+		}
 	}
 }
 

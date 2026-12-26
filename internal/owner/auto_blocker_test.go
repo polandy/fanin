@@ -125,16 +125,36 @@ func TestAU3BlockerWithoutIDsRefused(t *testing.T) {
 }
 
 // see SCENARIOS AU-3
-func TestAU3BlockerOfAMovedTaskStaysOpen(t *testing.T) {
-	e := newEnv(t)
-	qid := e.blockerAsk(t, 0, "B1")
-	e.to(t, "", model.TaskRunning)
-	if err := e.autoAnswer(qid); !errors.Is(err, ErrAutoRefused) {
-		t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
-	}
-	e.assertOpen(t, qid)
-	if ds := e.taskDecisions(t); len(ds) != 0 {
-		t.Errorf("decisions = %+v, want none", ds)
+func TestAU3BlockerThatCannotBeQueuedIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, e *env)
+	}{
+		{"a_moved_task", func(t *testing.T, e *env) { e.to(t, "", model.TaskRunning) }},
+		{"another_open_question", func(t *testing.T, e *env) {
+			e.edit(t, func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj, Kind: model.QuestionStalled,
+					Cause: model.StopOther, Question: "alpha: the loop stalled",
+					Options: []model.Option{{Label: "Ok"}, {Label: "Later"}}})
+				return err
+			})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			qid := e.blockerAsk(t, 0, "B1")
+			tc.change(t, e)
+			if err := e.autoAnswer(qid); !errors.Is(err, ErrAutoRefused) {
+				t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
+			}
+			e.assertOpen(t, qid)
+			if d := cmp.Diff([]string{string(model.StopClassBlocker)}, e.refusedClasses(t)); d != "" {
+				t.Errorf("auto_refused classes (-want +got):\n%s", d)
+			}
+			if ds := e.taskDecisions(t); len(ds) != 0 {
+				t.Errorf("decisions = %+v, want none", ds)
+			}
+		})
 	}
 }
 
