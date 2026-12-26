@@ -338,14 +338,22 @@ any file below the skill's `features/` directory (the map is one unit: a duplica
   verify error. The review steps below cover a head that `required_for` exempts from verify.
 
 - The prompt gets the part **Invalid feature map (computed by fanind, verified)** with the changed files and the load
-  error, and the order to name it as the open must-fix blocker `fanind-feature-map` with the impact
+  error, and the order to name it as the open must-fix blocker with fanind's ID (below) and the impact
   `wrong-behaviour` and mark the PR not ready; the review of the rest runs as usual. The upkeep list is left out.
-- Whatever the comment says, fanind adds its own open must-fix blocker `fanind-feature-map` (`review.FeatureMapBlockerID`)
-  and makes the verdict not ready. It replaces a blocker of that ID the reviewer wrote, so its text is always
-  fanind's: the summary is the load error, which names the file, the reason and the limit (for example
-  `22 entries; give at most 20 paths or globs`). The reviewer's other blockers stay. A ready comment never
-  overrides it, so nothing merges with an invalid feature map. It is no unreadable review and opens no broken-gate
-  hold; the gate sends it to the worker like any red verdict.
+- Whatever the comment says, fanind adds its own open must-fix blocker (`review.FeatureMapBlocker`) and makes the
+  verdict not ready. Its ID is `fanind-feature-map-` and the first 8 hex digits of the SHA-256 of the load error, so the
+  same invalid map keeps one ID across heads and rounds, and a different one gets a new ID. It replaces a blocker of
+  that ID the reviewer wrote, so its text is always fanind's: the summary is the load error, which names the file, the
+  reason and the limit (for example `22 entries; give at most 20 paths or globs`). The reviewer's other blockers
+  stay. A ready comment never overrides it, so nothing merges with an invalid feature map. It is no unreadable review
+  and opens no broken-gate hold; the gate sends it to the worker like any red verdict.
+- fanind's own blockers are never demoted to a follow-up. They carry a `RuleQuote` that quotes fanind's rule (VF-64
+  here, OC-52 for `fanind-decision-spec`), so the ledger admits them as late blockers in any round (OC-26). Without
+  it, a blocker first raised in round 2 would become a follow-up, and an owner decision accepted earlier would then pass
+  the PR (OC-50). For the decision blocker, fanind also stamps the quote on an entry the reviewer wrote under that ID,
+  as long as fanind's own list of decisions without a spec change is not empty. An owner's or arbiter's acceptance
+  stays on the ID it was given, so it covers only the invalid map whose load error it saw. A different invalid map on
+  a later head is a new open blocker and blocks again.
 - fanind's own blockers of one review (this one and `fanind-decision-spec`, OC-52) travel together in `Result.Own`:
   one follow-up comment carries them and the review's other open blockers except follow-ups, so the worker's nudge,
   which reads the newest review comment, has all of them. The status names their summaries joined, cut to 140
@@ -514,6 +522,8 @@ outside the PR, a `follow-up` with its impact.
   ledger and queues no task (OC-28). A ledger stored without the field stays readable.
 - A new blocker after round 1 may carry `in_fix_diff` or `rule_quote`; the late-findings rule admits a new blocker
   only if it lies in the fix diff, is critical or quotes a project rule, else it becomes a follow-up and keeps its impact.
+  fanind's own blockers (`fanind-decision-spec`, `fanind-feature-map-*`) always carry fanind's `rule_quote`, so the
+  rule never demotes them (VF-64).
 - **Delta review.** `Request.Ledger` (the ledger fanind stored for the PR) makes the prompt a delta review: the
   ledger, the worker's report with its per-blocker answers and `git diff <since>..<head>`; the reviewer sets each
   open blocker `done` or `open` and must name all of them, keeping ID, class, summary and acceptance but giving the

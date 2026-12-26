@@ -417,11 +417,15 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Given: a project with `verify_run` and a PR that changes a file of the verify skill's `features/` directory, while
   the feature map on its head does not parse or is invalid (for example 22 entries under `paths`, the limit is 20,
   or a duplicate name).
-- Then: the review runs and ends not ready with fanind's own open must-fix blocker `fanind-feature-map`, whose summary
+- Then: the review runs and ends not ready with fanind's own open must-fix blocker `fanind-feature-map-<hash of the
+  load error>`, which the ledger never demotes in any round (its rule quote), and whose summary
   names the file, the reason and the limit, also when the reviewer's comment is ready; the reviewer's own blockers
   stay, and an entry of that ID the reviewer wrote is replaced by fanind's. A follow-up comment carries fanind's
   blockers and the review's other open ones, so the worker gets it like every other blocker. The gate is red, no
-  broken gate is counted and no stop hold is set; a review that fails every attempt still sets one (GH-20).
+  broken gate is counted and no stop hold is set; a review that fails every attempt still sets one (GH-20). First
+  raised in round 2 after the owner accepted an owner-decision blocker, it stays open and must-fix: no success is
+  posted and nothing merges. An acceptance of it covers only that load error; a different invalid map on a later
+  head is a new open blocker.
 - And: the verify run before the review ends `fail` without an agent, its reason the load error and its status
   failure `fail: invalid feature map`, so the worker is nudged and no stop hold is set; an invalid map the PR does not
   change, or an unreadable file list beside it, stays an error.

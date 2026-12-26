@@ -2,6 +2,8 @@ package review
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -18,10 +20,15 @@ const (
 	FeatureMapHeader = "Feature map upkeep (computed by fanind, verified)"
 	// FeatureMapInvalidHeader heads the evidence part on an invalid feature map the PR changes (SCENARIOS VF-64).
 	FeatureMapInvalidHeader = "Invalid feature map (computed by fanind, verified)"
-	// FeatureMapBlockerID is the stable ID of the blocker fanind raises for an invalid feature map the PR changes.
-	FeatureMapBlockerID = "fanind-feature-map"
-	skillsDir           = ".claude/skills"
-	featuresDir         = "features"
+	// FeatureMapBlockerPrefix leads the ID of the blocker fanind raises for an invalid feature map the PR changes;
+	// a hash of the load error follows, so an acceptance covers only that one invalid map.
+	FeatureMapBlockerPrefix = "fanind-feature-map-"
+	// featureMapRule is the rule quote of fanind's feature map blocker, so the ledger admits it in any round.
+	featureMapRule = "fanind requires a feature map that loads: every feature file of the verify skill passes " +
+		"featuremap.Load (SCENARIOS VF-64)"
+	featureMapHashLen = 8
+	skillsDir         = ".claude/skills"
+	featuresDir       = "features"
 )
 
 // invalidMap is a feature map on the PR head that does not parse or is invalid while the PR changes its files.
@@ -98,23 +105,29 @@ func inDir(files []string, dir string) []string {
 func writeInvalidMap(b *strings.Builder, m *invalidMap) {
 	fmt.Fprintf(b, "\n## %s\n\nThis PR changes %s, and the feature map in %s does not load on the head: %s\n",
 		FeatureMapInvalidHeader, oneLine(strings.Join(m.changed, ", "), TextLimit), m.dir, oneLine(m.err.Error(), TextLimit))
-	b.WriteString("Name it in the verdict comment as one open must-fix blocker with the id `" + FeatureMapBlockerID +
+	b.WriteString("Name it in the verdict comment as one open must-fix blocker with the id `" + m.blocker().ID +
 		"` and the impact `" + string(model.ImpactWrongBehaviour) + "`, and mark the PR not ready: fanind requires a " +
 		"valid feature map itself and replaces your entry with its own text. Review the rest of the PR as usual. " +
 		"Fanind computed this; do not recompute it.\n")
 }
 
-// blocker is fanind's own must-fix blocker for m: it names the file, the reason and the limit from the load error.
-func (m *invalidMap) blocker() model.Blocker {
+func (m *invalidMap) blocker() model.Blocker { return FeatureMapBlocker(m.dir, m.changed, m.err) }
+
+// FeatureMapBlocker is fanind's own must-fix blocker for the feature map in dir that failed to load with err while the
+// PR changes the files changed. It names the file, the reason and the limit from err, its ID hashes err, and its rule
+// quote keeps the ledger from demoting it in any round (SCENARIOS VF-64).
+func FeatureMapBlocker(dir string, changed []string, err error) model.Blocker {
+	sum := sha256.Sum256([]byte(err.Error()))
 	return model.Blocker{
-		ID:      FeatureMapBlockerID,
+		ID:      FeatureMapBlockerPrefix + hex.EncodeToString(sum[:])[:featureMapHashLen],
 		Class:   model.BlockerMustFix,
 		Impact:  model.ImpactWrongBehaviour,
-		Summary: oneLine("the feature map does not load on the PR head: "+m.err.Error(), TextLimit),
-		Evidence: oneLine("fanind loaded "+m.dir+" on the PR head; this PR changes "+strings.Join(m.changed, ", "),
+		Summary: oneLine("the feature map does not load on the PR head: "+err.Error(), TextLimit),
+		Evidence: oneLine("fanind loaded "+dir+" on the PR head; this PR changes "+strings.Join(changed, ", "),
 			TextLimit),
-		Acceptance: "every feature file in " + m.dir + " loads: frontmatter with only name and paths, a unique name, " +
+		Acceptance: "every feature file in " + dir + " loads: frontmatter with only name and paths, a unique name, " +
 			"and paths within the limit the summary names",
-		Status: model.BlockerOpen,
+		Status:    model.BlockerOpen,
+		RuleQuote: featureMapRule,
 	}
 }

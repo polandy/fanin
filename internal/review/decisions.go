@@ -211,9 +211,14 @@ func unspecified(verdict Verdict, blockers []model.Blocker, missing []string) (V
 			"names fewer decisions than the run recorded with fanin_decide",
 		Acceptance: "each recorded decision is named under Decisions (self) and links a spec or concept document " +
 			"the PR changes or says \"no spec impact: <reason>\"; a non-decision note moves out of Decisions (self)",
-		Status: model.BlockerOpen,
+		Status:    model.BlockerOpen,
+		RuleQuote: decisionRule,
 	})
 }
+
+// decisionRule is the rule quote of fanind's decision blocker, so the ledger admits it in any round.
+const decisionRule = "each recorded decision is named under Decisions (self) and links a spec change of the PR " +
+	"(SCENARIOS OC-52)"
 
 // raiseOwn adds fanind's own blockers to a parsed review: the decision blocker turns a ready verdict into not ready
 // (OC-52), the feature map blocker makes any verdict not ready (VF-64). Each replaces a blocker of its ID; the
@@ -222,6 +227,11 @@ func raiseOwn(res *Result, verdict Verdict, text string, ev evidence) (Verdict, 
 	if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
 		verdict, res.Blockers = v, bl
 		res.Own, res.OwnMissing = append(res.Own, bl[len(bl)-1]), ev.undocumented
+	}
+	for i, b := range res.Blockers {
+		if len(ev.undocumented) > 0 && b.ID == decisionBlockerID && b.RuleQuote == "" {
+			res.Blockers[i].RuleQuote = decisionRule
+		}
 	}
 	if ev.invalidMap != nil {
 		b := ev.invalidMap.blocker()
