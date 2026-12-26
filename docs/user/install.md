@@ -204,7 +204,8 @@ as patterns; disable force push.
 reviewed head without conflicts gets `fanin/review` without a new run; `ci` still has to pass on it. fanin takes a review
 only from the comment its own review run posts: comments of anyone else, or of an app, never count. A
 "not ready" review comment that the review's own GitHub login posts by other means while a review runs is never the verdict, but
-it holds the PR back. The names `fanin/...` are
+it holds the PR back. A "not ready" stays on a commit even when the review run then fails: push a fix, or let the next review
+clear its blockers. The names `fanin/...` are
 fanin's own: a workflow job or app check named so keeps the PR red until you rename it. After an upgrade from a version
 without this rule, open PRs with a ready review are reviewed once more. `fanin doctor` reads the classic rule
 only, so a ruleset shows as a `FAIL` row. To enforce `--allow` scopes, add `fanin/scope` as a required check too;

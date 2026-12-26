@@ -54,7 +54,8 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 5. Read the comments again. The one comment that is new or changed against the baseline and is
    [the run's own](#whose-comment-is-the-review-scenarios-oc-82-to-oc-84) is the review. None
    gets one retry with the correction note `you posted no review comment` (OC-14); none again is
-   `review.ErrNoComment`. The retry shares `review.MaxTries` with the verdict retry below.
+   `review.ErrNoComment`. The retry shares `review.MaxTries` with the verdict retry below. Such an error, or
+   `review.ErrUnreadable`, ends the call only while no not ready answer stands (OC-85).
 6. Parse the verdict and post `fanin/review` on the head SHA the worktree had: `success` with `ready: verdict of the review run's own answer`, or
    `failure` with `not ready: see the review comment`. The target URL is the comment.
 7. Remove the worktree with `git worktree remove --force`, also on error and on a cancelled context.
@@ -81,7 +82,7 @@ review run. So a comment is the verdict only when all of these hold (`internal/r
 - **Marker:** it carries the marker line `<!-- fanin-review-run: <random> -->`. Each try gets a new random marker, only
   in its prompt. The marker appears in no log and no error text, and fanind strips it before it reads the comment.
 - **One only:** exactly one comment carries it. The marker is public once the reviewer has posted, so a second one may
-  be a copy: that is no verdict, but one retry with a new marker, then `review.ErrUnreadable`. The standing
+  be a copy: that is no verdict, but one retry with a new marker, then the call fails. The standing
   blockers of all these comments count as the first answer.
 
 Every comment of another login or of an app is ignored.
@@ -91,13 +92,31 @@ Every comment of another login or of an app is ignored.
 never the verdict, but its standing blockers count as part of the first answer, and so does a `Not ready` that names none
 (`holdUnmarked` in `internal/review/retry.go`). [The correction retry can only add](#the-blocking-rule-scenarios-oc-73)
 to them: the retry prompt names them, a marked `Ready` of this or the next try is unreadable while one stands, and fanind
-logs each such comment (`review.UnmarkedHeld`). A comment that is no review and has no blocker block holds nothing.
+logs each such comment (`review.UnmarkedHeld`). A comment is not ready when its verdict says so. Without a readable verdict it is when an unquoted line gives it under
+`Verdict` or `Merge readiness`, or when it has the review header and the words "not ready" (`saysNotReady`). Any other
+comment without a blocker block holds nothing.
 Its other blockers, a `follow-up` or a `done` one, are dropped. A standing one counts as `in_fix_diff`, so a later round
 does not turn it into a follow-up task; only an arbiter ruling can. The same holds for the blockers of several comments
 that all carry the marker, as any of them may be a copy. Cost: whoever has the review's login can block a PR's review run this way, never pass it.
 
 Limit: whoever has the review's login can still edit the reviewer's comment between its post and the end of the run, or
 delete it and post a copy with the marker and another verdict.
+
+**A not ready answer outlives a failed call** (OC-85, `internal/review/hold.go`). No retry on a head may turn a not ready
+into a ready one, so what stands at the end of a call does not depend on whether the call worked:
+
+- When the call ends in an error (no marked comment, an unreadable one, several, a timeout, a quota notice) while a not
+  ready answer or an open blocker stands, fanind posts `fanin/review` `failure` and returns a not ready review instead of
+  the error. Its blockers are the standing ones, each `in_fix_diff`. A not ready without a readable open blocker, marked or
+  not, becomes the must-fix blocker `fanind-not-ready`, whose evidence is the comment's link. The kept text lists these
+  blockers. The cause is logged (`review.HeldPosted`).
+- The call may fail before that: the first run times out after its comment, or a comment read, the status post or fanind
+  itself fails. So the first call on a head keeps the comments it started from in
+  `state/reviews/<project>/<pr>.start.json`. A later call on that head holds every not ready of the review login that is new
+  or edited since, as an unmarked one, and its first prompt names the blockers. A file that cannot be read is an error that
+  names it, and no run starts.
+- A posted verdict removes the file: the blockers are in the ledger then, and a later review of the same head, such as
+  one after an edit of the PR text, must set each `done` or `open`. A new head replaces the file.
 
 **No review is read back from the PR.** When a run gives its verdict, fanind keeps the comment's text, without the marker, in
 `state/reviews/<project>/<pr>.json` next to the store (`review.Texts`), replacing that of the round before, and only
@@ -163,13 +182,14 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
 
 - **Kinds.** Each kind is a `model.BlockerImpact` (`model.AllBlockingImpacts`, `Blocks()`). An open `must-fix`,
   `critical` or `description` blocker names one as its `impact`. One without a kind, or with an unknown one, makes the
-  comment unreadable: one retry asks for the kind, then `review.ErrUnreadable`. fanind never turns such a review into
-  a ready one.
+  comment unreadable: one retry asks for the kind, then fanind posts not ready with the blocker as it is
+  ([a not ready answer outlives a failed call](#whose-comment-is-the-review-scenarios-oc-82-to-oc-84)). It never turns such
+  a review into a ready one.
 - **The correction retry can only add.** Whatever made the first answer unreadable, its blockers are the base of the
   result (`firstAnswer.merge` in `internal/review/retry.go`), also when it was unreadable for lack of
   [the run's marker](#whose-comment-is-the-review-scenarios-oc-82-to-oc-84). Nothing makes an open one minor, `done`, a `follow-up` or
-  absent. If it still has no kind, the review is `review.ErrUnreadable`; a reviewer who thinks the finding is minor
-  says so in the next full review.
+  absent. If it still has no kind, fanind posts not ready with it; a reviewer who thinks the finding is minor
+  says so in the next full review, on a new head.
 - **Never weaker than either answer.** A blocker both answers list is merged field by field (`strongest`), and each
   field takes the stronger value:
   - `status`: `open` wins over `done`.
@@ -186,7 +206,8 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
   that is open in either answer is open, also when the first set a ledger blocker `done`. A ready verdict with an open
   blocker in the result is unreadable. The open blockers of the first answer are logged, and so are those the second
   left out or closed; the correction note gives each and says all this.
-- **A first block that does not parse** has no blockers to build on. When that answer was not ready, or has no readable
+- **A first answer without a readable open blocker** has none to build on: its block is missing, does not parse, or lists
+  only follow-ups and done ones. When that answer was not ready, or its block does not parse and it has no readable
   verdict, a ready retry is unreadable; a not ready retry is read as it stands.
 - **Exempt from the kind:** an `owner-decision` blocker, a blocker the stored ledger already knows (it may predate the
   kinds), a `done` one, and `fanind-decision-spec`, a requirement fanind checks itself (OC-52).

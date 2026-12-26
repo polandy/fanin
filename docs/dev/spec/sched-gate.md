@@ -388,7 +388,7 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   a new review runs later. The opencode review reads once.
 - Before the run starts, a `gate_retry` due after 60 s is armed, so a run cut short by a restart starts again.
 - A posted verdict arms a `gate_retry` due at once: the gate reads the PR again and sees the new status.
-- A failed run posts nothing, logs `sched: fanin review failed, the next gate tick runs it again` with the error and
+- A failed run without a standing not ready answer (OC-85) posts nothing, logs `sched: fanin review failed, the next gate tick runs it again` with the error and
   arms a `gate_retry` due after 60 s; that read starts the review again. The task stays gating, nobody is nudged.
 - Failed runs are counted per head (`ReviewAttempts`, 3): no comment, an unreadable verdict, a timeout or any other
   error; a forge network failure is not counted (above). The third failure on one head logs
