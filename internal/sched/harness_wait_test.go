@@ -146,6 +146,9 @@ func (h *harness) checkQueries(fn func(context.Context)) int64 {
 	return n
 }
 
+// progressQueries are the store queries of one progress check of a store with one task that reads no table twice for itself.
+const progressQueries = 13
+
 // see SCENARIOS WD-8, RP-48
 func TestProgressCheckReadsAChangedStore(t *testing.T) {
 	parallel(t)
@@ -162,6 +165,9 @@ func TestProgressCheckReadsAChangedStore(t *testing.T) {
 		})
 		if unchanged == 0 || unchanged >= written {
 			t.Errorf("queries of the check = %d on an unchanged store and %d after a write, want fewer without the write", unchanged, written)
+		}
+		if written > progressQueries {
+			t.Errorf("queries of the check after a write = %d, want at most %d: the phase rows hold the tasks and leases", written, progressQueries)
 		}
 	})
 
