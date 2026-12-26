@@ -101,7 +101,7 @@ func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, ru
 				}
 				continue
 			}
-			fix, err := queueSuspectFix(ctx, tx, p, run, key, text, d.Cause().Key())
+			fix, err := s.queueSuspectFix(ctx, tx, p, run, key, text, d.Cause().Key())
 			if err != nil {
 				return err
 			}

@@ -47,7 +47,7 @@ func (s *Scheduler) suspectRed(ctx context.Context, p config.Project, task model
 	var live []model.TaskID
 	now := s.d.Clock.Now()
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if fix, err = queueSuspectFix(ctx, tx, p, run, key, "", ""); err != nil {
+		if fix, err = s.queueSuspectFix(ctx, tx, p, run, key, "", ""); err != nil {
 			return err
 		}
 		if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: p.Name, Test: key, TaskID: run.TaskID,
