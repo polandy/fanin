@@ -306,7 +306,7 @@ func (t *Tx) SetRunStateAttrs(ctx context.Context, id model.RunID, to model.RunS
 		return fmt.Errorf("store: set state of run %q: %w", id, err)
 	}
 	if to.Terminal() {
-		if err := t.closeRunToolQuestions(ctx, id, to); err != nil {
+		if err := t.endRunRows(ctx, id, to); err != nil {
 			return err
 		}
 	}

@@ -110,6 +110,9 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 			return err
 		}
 	}
+	if err := s.refuseWhileRepeat(ctx, id, token, res); err != nil {
+		return err
+	}
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, _, err := s.current(ctx, tx, id, token)
 		if errors.Is(err, ErrStaleRun) {

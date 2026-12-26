@@ -124,6 +124,8 @@ type tier struct {
 	env   []string
 	owner string
 	st    treeState
+	// cut closes when the drain stops this tier (SCENARIOS RP-59).
+	cut <-chan struct{}
 }
 
 // key is step's pass on the state the tier read last.

@@ -34,6 +34,10 @@ const (
 	loopPRClose = "prclose"
 	// loopVerifyMaintain queues the verify-maintain tasks (SCENARIOS VF-29).
 	loopVerifyMaintain = "verify-maintain"
+	// loopVerifyHold cuts each verify hold at self_deploy.verify_hold_max (SCENARIOS RP-59).
+	loopVerifyHold = "verify-hold"
+	// loopRepeat runs the calls a drain refused once after the start (SCENARIOS RP-60).
+	loopRepeat = "repeat"
 )
 
 // loops starts fanind's long-lived loops. One that panics or ends on an error stops fanind through stop and stays

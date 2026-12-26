@@ -162,7 +162,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	live := config.NewLive(cfg)
 	log := cfg.Logger(d.logOut)
-	d.secrets, d.drain, d.quota = childSecrets(cfg), drain.New().WithLog(log), &quota.Backoff{}
+	d.secrets, d.drain, d.quota = childSecrets(cfg), drain.New().WithLog(log).WithHoldLimit(d.clock,
+		func() time.Duration { return live.Current().VerifyHoldMax() }), &quota.Backoff{}
 	d.reap, d.book, d.forgeLimiter = sched.NewReapTrigger(), verify.NewBook(), newForgeLimiter(cfg, d.clock)
 	d.verifyStop = make(chan struct{})
 	d.loops, d.checks = newLoops(cancel, log), hostChecksOf(live, log, &d)
@@ -291,6 +292,10 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
+	repeats, err := newRepeats(st, toolVerifier, workers.push, parts.workers, log, d)
+	if err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	proxy, err := trustedProxy(cfg, d.getenv)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
@@ -305,6 +310,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: toolVerifier, Ask: workers.ask, Decide: workers.decide, Reserve: workers.reserve, PRImages: workers.prImages, Push: workers.push, Decisions: svc, Stats: statsRebuilder{st: st},
 		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Learn: st, Causes: st, Lessons: st, Formal: st, FormalCoverage: formalCoverage{cfg: live, runner: runnerOf(d)}, StatsMarkers: st, StatsTargets: statsTargetsOf(live), StatsCost: statsCostOf(live), UsageReadings: usageOf(parts.sched), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithHosts(d.loads.Metrics), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
+		Repeats:    repeats,
 		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), Streams: streams,
 		Screens: parts.screens, MaxLiveViewers: cfg.API.LiveViewers,
 		PRLinks: prLinks(live), ForgeLinks: forgeLinks(live, parts.forges.repo), MainChecks: mainChecksOf(live, parts.forges), TrustedProxy: proxy, OIDC: oidc, Queue: queuesOf(parts.sched), Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits, ModelLimits: d.modelLimits, Archive: archiveOpener(st, cfg.Store),
@@ -321,6 +327,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	d.hosts.Start(ctx, tunnels)
 	defer d.hosts.Stop()
 	defer startHostLoops(ctx, d)()
+	startRepeats(ctx, repeats, log, d)
 	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); close(d.verifyStop); d.hosts.Stop(); tunnels.Stop() })
 }
 
@@ -333,27 +340,6 @@ func fanin(cfg config.Config) map[string]bool {
 		}
 	}
 	return out
-}
-
-// startShadow imports dir once, then keeps importing it until the returned stop, which waits for the loop; the
-// projects with loop: fanin are skipped.
-func startShadow(ctx context.Context, dir string, cfg config.Config, st *store.Store, log *slog.Logger,
-	d deps) (func(), error) {
-	im := shadow.New(dir, st, d.clock, log)
-	im.Skip = fanin(cfg)
-	if d.probe != nil {
-		im.Probe = d.probe
-	}
-	if err := im.Import(ctx); err != nil {
-		return nil, fmt.Errorf("fanind: first shadow import: %w; fix the state directory or drop --shadow", err)
-	}
-	loopCtx, cancel := context.WithCancel(ctx)
-	done := d.loops.Go(loopCtx, loopShadow, im.Run)
-	log.Info("fanind: shadow import running", "dir", dir, "interval", shadow.Interval)
-	return func() {
-		cancel()
-		<-done
-	}, nil
 }
 
 // serve runs the API on ln until ctx ends, keeps serving it through drain, then cancels open requests (event

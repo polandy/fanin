@@ -1,11 +1,15 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // DrainNotice is what fanin drain, the drain's Ack and the web UI say while fanind drains (SCENARIOS DP-7).
@@ -72,6 +76,44 @@ func drainSection(d *drain.State) wire.Drain {
 // writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-20).
 func writeDraining(w http.ResponseWriter) {
 	WriteError(w, http.StatusServiceUnavailable, wire.CodeDraining, drain.ErrDraining.Error())
+}
+
+// Repeats stores a verify or push the drain refused or cut and gives the worker's 503 text; Taken drops it once the
+// worker made the call again itself (internal/drain/repeat).
+type Repeats interface {
+	Hold(ctx context.Context, id model.RunID, token string, kind store.RepeatKind, push *faninmcp.Push,
+		cause error) (string, error)
+	Taken(ctx context.Context, id model.RunID, kind store.RepeatKind) error
+}
+
+// writeRefused answers a verify or push the drain refused or cut: 503 whose text says fanind runs it again after
+// the restart, or the plain drain text when nothing could be stored (SCENARIOS RP-60).
+func (s *Server) writeRefused(w http.ResponseWriter, r *http.Request, kind store.RepeatKind, push *faninmcp.Push,
+	cause error) {
+	if s.cfg.Repeats == nil {
+		writeDraining(w)
+		return
+	}
+	text, err := s.cfg.Repeats.Hold(context.WithoutCancel(r.Context()), model.RunID(r.PathValue("id")), bearer(r),
+		kind, push, cause)
+	if err != nil {
+		s.Logger().WarnContext(r.Context(), "api: cannot store the repeat of a refused call", "run_id",
+			r.PathValue("id"), "kind", string(kind), "err", err)
+		writeDraining(w)
+		return
+	}
+	WriteError(w, http.StatusServiceUnavailable, wire.CodeDraining, text)
+}
+
+// taken drops the stored repeat of kind: the worker made the call itself (SCENARIOS RP-60).
+func (s *Server) taken(r *http.Request, kind store.RepeatKind) {
+	if s.cfg.Repeats == nil {
+		return
+	}
+	if err := s.cfg.Repeats.Taken(context.WithoutCancel(r.Context()), model.RunID(r.PathValue("id")), kind); err != nil {
+		s.Logger().WarnContext(r.Context(), "api: cannot drop the repeat of a call", "run_id", r.PathValue("id"),
+			"kind", string(kind), "err", err)
+	}
 }
 
 // refuseInDrain answers 503 instead of next in the full drain (SCENARIOS RP-20, RP-53).

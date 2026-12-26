@@ -393,7 +393,7 @@ again, no second worker is started, no second run exists.
 **RP-54**
 - Given: the verify hold (RP-53).
 - Then: when the last verify run in flight ends (pass, fail, timeout, busy, or its caller hung up and its process ended),
-  the hold becomes the full drain with no gap a verify run could start in: one `drain_started`, a new lease is refused
+  or the hold reaches `self_deploy.verify_hold_max` (RP-59), the hold becomes the full drain with no gap a verify run could start in: one `drain_started`, a new lease is refused
   with `sched: draining, background work not started` (RP-16), `drain.stage` is `draining`, and `fanin deploy ready`
   passes once nothing is in flight.
 - Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`,
@@ -407,17 +407,57 @@ again, no second worker is started, no second run exists.
 **RP-56**
 - Given: the push guard hook, whose verify tier runs outside the verify route.
 - Then: a `git push` in the hold or the full drain is denied with the drain's text and runs no step; a guard tier in
-  flight when the drain starts keeps the hold until its step ended, and is not killed by the restart.
+  flight when the drain starts keeps the hold until its step ended or the hold's limit stopped it (RP-59), and is not
+  killed by the restart.
 - Source: owner hotfix, 2026-12-24. Test: `internal/guard/drain_test.go`. Mark: NEW.
 
 **RP-57**
 - Given: the verify hold.
-- Then: `fanin drain --cancel` ends it and verify runs are taken again. A stop turns it into the full drain at once; a
+- Then: `fanin drain --cancel` ends it and verify runs are taken again; the runs in flight are kept, the limit stops
+  none of them (RP-59). A stop turns it into the full drain at once; a
   cancel after that is refused, as fanind is stopping.
-- Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/sched/drain_hold_test.go`.
-  Mark: NEW.
+- Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/drain/holdmax_test.go`,
+  `internal/sched/drain_hold_test.go`. Mark: NEW.
 
 **RP-58**
 - Given: a terminal blocked on a dialog page whose task has no open question when fanind stops.
 - Then: after the start the page the screen shows is asked exactly once, with one note.
 - Source: owner task fanin-1750. Test: `internal/sched/dialog_pages_test.go`. Mark: NEW.
+
+**RP-59**
+- Given: the verify hold (RP-53) with one or several verify runs in flight, and `self_deploy.verify_hold_max` (default
+  5m, also without `self_deploy`; a value that is no duration above zero fails validation).
+- Then: once the hold has lasted that long on the injected clock, each run in flight is stopped as interrupted by the
+  deploy: its step's process is killed, a heavy step stops waiting for the host lease, no later step starts, the call
+  answers `drain.ErrInterrupted` and no outcome is recorded, so it is never a failed verify, a verify failure or a fix
+  round. The hold becomes the full drain at once, logged with the runs it stopped, and the restart follows. A
+  `fanin drain --cancel` inside the hold keeps the runs; a verify after a later cancel is not stopped.
+- Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold). Test: `internal/drain/holdmax_test.go`,
+  `internal/verify/inflight_test.go`, `internal/config/selfdeploy_test.go`. Mark: NEW.
+
+**RP-60**
+- Given: a `fanin_verify` or `fanin_push` that the hold or the full drain refused, or whose verify the limit stopped.
+- Then: fanind stores it with the head of the run's worktree (a push with its branch, title and body) and answers 503
+  `draining` with a text that names the head, says fanind runs it again by itself once after the restart and sends the
+  result to the pane, and tells the worker not to call it again in a loop nor to report blocked for it; a head that
+  cannot be read stores nothing and keeps the plain drain text. After the restart fanind runs each stored call once
+  with the run's token, through the same verify service and push guard as the routes, and sends the result, refusal
+  or error into the worker's pane. A head that moved drops the call with no run and no message. A worker that makes
+  the call again itself and gets an answer takes it over: the stored call is dropped.
+- Source: owner task fanin-1770. Test: `internal/drain/repeat/repeat_test.go`, `internal/api/repeat_route_test.go`,
+  `internal/verify/head_test.go`, `internal/store/repeat_test.go`, `cmd/fanind/repeat_test.go`. Mark: NEW.
+
+**RP-61**
+- Given: a stored repeat of a run (RP-60).
+- Then: a `blocked` report of that run with reason `env_broken` or `verify_red_outside_diff` is refused with 409 and
+  the text that fanind repeats the call; nothing is recorded. `needs_secret` and `needs_decision` are taken, and once
+  the repeat is gone the blocked report is taken too.
+- Source: owner task fanin-1770. Test: `internal/report/repeat_test.go`. Mark: NEW.
+
+**RP-62**
+- Given: stored repeats (RP-60) and a restart that crashes or fails, so the old build starts again on the same store.
+- Then: the repeats survive and run once on the next start. A repeat that was started when the process died is not run
+  a second time; the worker is told to call the tool again. A fanind that drains again keeps the repeat for the next
+  restart. A run that ended, before the replay or while its call ran, gets nothing, and ending the run or its task
+  deletes its repeats.
+- Source: owner task fanin-1770. Test: `internal/drain/repeat/repeat_test.go`, `internal/store/repeat_test.go`. Mark: NEW.
