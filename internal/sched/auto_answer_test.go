@@ -147,6 +147,7 @@ func (h *harness) retryableQuestion(task model.Task) model.OwnerQuestion {
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	h.quiet() // a rig without a grace has answered it by now
 	return h.stuckQuestion(task.ID)
 }
 
