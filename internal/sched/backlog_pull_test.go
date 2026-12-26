@@ -3,6 +3,7 @@ package sched
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -376,6 +377,13 @@ func TestBacklogPullChecks(t *testing.T) {
 	})
 }
 
+// unreadView is a host whose project view cannot be read.
+type unreadView struct{ admissionHost }
+
+func (unreadView) view(context.Context, config.Project) (projectView, error) {
+	return projectView{}, errStoreFault
+}
+
 // see SCENARIOS CH-120
 func TestBacklogPullFaults(t *testing.T) {
 	parallel(t)
@@ -427,6 +435,31 @@ func TestBacklogPullFaults(t *testing.T) {
 		h.parkedStill("f1")
 		h.sql(`DROP TRIGGER fault_pull`)
 		h.pulled("f1")
+	})
+	t.Run("CH-120_a_host_that_cannot_answer_pulls_nothing", func(t *testing.T) {
+		cfg := usageConfig()
+		h, u := usageHarness(t, cfg)
+		u.set(kindCC, reading(0, epoch.Add(planReset), 0, epoch.Add(7*24*time.Hour)), nil)
+		h.addTask(parkedFix("f1"))
+		h.start()
+		h.onLoop(func(ctx context.Context) {
+			p := h.alpha()
+			p.BacklogPull = config.BacklogPullFixes
+			noQuota, noView := h.s.Admission, h.s.Admission
+			noQuota.host, noView.host = struct{ admissionHost }{h.s}, unreadView{h.s}
+			if id, err := noQuota.pullable(ctx, p); id != "" || err != nil {
+				t.Errorf("pullable on a host without the quota answer = %q, %v, want nothing", id, err)
+			}
+			if id, err := noView.pullable(ctx, p); id != "" || !errors.Is(err, errStoreFault) {
+				t.Errorf("pullable on an unreadable view = %q, %v, want %v", id, err, errStoreFault)
+			}
+			wrong := h.task("f1")
+			wrong.OwnerModel = "no-such-model"
+			if room, err := h.s.pullRunway(ctx, p, wrong); room || err != nil {
+				t.Errorf("pullRunway with a refused model = %t, %v, want no room", room, err)
+			}
+		})
+		h.parkedStill("f1")
 	})
 	t.Run("CH-120_a_restart_between_the_move_and_the_start_leaves_an_ordinary_queued_task", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
