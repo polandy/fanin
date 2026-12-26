@@ -34,6 +34,9 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 			return mergeEnd{}, res.Head, false // the go was for this head of a Gitea PR without CI (GT-8, MG-20)
 		case res.Verdict == gate.Pending:
 			return mergeEnd{pending: true}, "", true
+		case res.Cause == gate.CauseOwner && j.goHead != "" && j.shape == model.ShapePR:
+			// The go does not cover the finding (MG-51): the gate turn asks for one that does.
+			return mergeEnd{pending: true}, "", true
 		}
 		return mergeEnd{red: &res}, "", true
 	}

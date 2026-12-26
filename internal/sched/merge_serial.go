@@ -332,9 +332,6 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		err = s.host.gateOutran(ctx, j.p, j.run, j.pr, end.red.Head)
 	case end.red != nil && (s.host.verifiable(j.run.TaskID, *end.red) || s.host.reviewable(j.run.TaskID, *end.red)):
 		err = s.host.goBackground(ctx, j, *end.red)
-	case end.red != nil && end.red.Cause == gate.CauseOwner && j.goHead != "" && j.shape == model.ShapePR:
-		// The go does not cover the finding (MG-51): the gate turn asks for one that does.
-		err = s.gateAnew(ctx, j, false)
 	case end.red != nil && j.shape == model.ShapePR:
 		s.goAgain[j.run.TaskID] = true
 		err = s.host.redPR(ctx, j.p, j.run, j.pr, *end.red)
