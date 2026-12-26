@@ -1,5 +1,5 @@
 // Package guard enforces the worker rules that Claude Code's hooks can check before a command runs and when a
-// session starts (docs/dev/spec/worker-contract.md, SCENARIOS GD-1 to GD-15).
+// session starts (docs/dev/spec/worker-contract.md, SCENARIOS GD-1 to GD-16).
 package guard
 
 import (
@@ -380,7 +380,12 @@ func (s *Service) Start(ctx context.Context, id model.RunID, token string) (fani
 }
 
 func (s *Service) git(ctx context.Context, dir string, args ...string) (string, error) {
-	res, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{gitBin}, args...), Dir: dir, Timeout: gitTimeout})
+	return gitIn(ctx, s.d.Runner, dir, args...)
+}
+
+// gitIn runs git in dir through r and returns its output.
+func gitIn(ctx context.Context, r runtime.Runner, dir string, args ...string) (string, error) {
+	res, err := r.Run(ctx, runtime.Cmd{Argv: append([]string{gitBin}, args...), Dir: dir, Timeout: gitTimeout})
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}

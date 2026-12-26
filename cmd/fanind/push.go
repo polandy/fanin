@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/guard"
 	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/mirror"
 	"github.com/polandy/fanin/internal/model"
@@ -34,13 +35,17 @@ type pushVerifier interface {
 
 // pushGuard is fanin_push's sched.PushGuard: the checks of a worker's git push (RH-22).
 type pushGuard struct {
+	live   config.Source
 	runner runtime.Runner
 	verify pushVerifier
 }
 
-// Check runs the merge check where the worktree is, then the verify tier, which checks the scope first; it returns the
-// tier's note and the files that need the owner's go (SCENARIOS SC-57, GD-17).
-func (g pushGuard) Check(ctx context.Context, _ config.Project, id model.RunID, token, tree string) (string, error) {
+// Check runs the test-first order check and the merge check where the worktree is, then the verify tier, which checks
+// the scope first; it returns the tier's note and the files that need the owner's go (SCENARIOS SC-57, GD-17).
+func (g pushGuard) Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) (string, error) {
+	if err := (guard.Order{Runner: g.runner, Config: g.live}).PushTool(ctx, p, id, tree); err != nil {
+		return "", fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
+	}
 	if err := mergecheck.Check(ctx, g.runner, tree, mergecheck.All); err != nil {
 		return "", fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
 	}

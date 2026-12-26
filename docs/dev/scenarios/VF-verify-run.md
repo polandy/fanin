@@ -402,7 +402,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   configured step, also for a project without steps. A test commit before the source change, docs only, or no
   commit above the base passes and the steps run; a broken order on a pushed branch passes with a warning logged; a
   history that cannot be read is an error with no outcome recorded. A project that is not on a GitHub forge, and a
-  change of `review_skip_paths` only, pass (GD-14). The push hook and `fanin_push` run no such check, and a run a
+  change of `review_skip_paths` only, pass (GD-14). The push hook and `fanin_push` run the check of GD-13 instead, and a run a
   drain refuses reads no history. The review and the check give the same fact for the same history: the push guard's
   per-commit exemption of a proved pure move (GD-16) does not pass a history here, also with `review_skip_paths` set
   that do not cover every changed file.

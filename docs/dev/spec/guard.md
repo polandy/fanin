@@ -42,9 +42,14 @@ counts, so a push that only adds commits to a broken, already pushed history is 
   commit (at most 30), and the fix:
 
       fanin: push denied, the test-first order is broken: commit <sha> changes source before any test-only commit; its files: <files>
-      Fix: put the failing tests in a commit of their own before it; only a commit that is a pure move needs none, with the line `Test-First: none (pure move)` in its own message, which fanind proves from its diff; a rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the rewrite:
+      Fix: put the failing tests in a commit of their own before it; only a commit that is a pure move needs none, with the line `Test-First: none (pure move)` in its own message, which fanind proves from its diff; fanin_push refuses the same commits. A rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the rewrite:
       git push --force-with-lease origin <branch>
 
+- `fanin_push` (RH-22) refuses the same commits: `sched.PushGuard` runs the same check (`guard.Order`) first, before the
+  merge check, on the head of the run's worktree, over ssh for a run on a worker host. Projects, exemptions, commit,
+  files and fix are the same as for `git push`; only the way on differs, since `fanin_push` never forces. A local run
+  with a pushed branch gets the `--force-with-lease` command. A remote run, which is denied `git push`, rewrites the
+  commits it has not pushed yet; when the commit is already pushed it reports `blocked` with reason `needs_decision`.
 - Exempt (GD-16): only a commit that is a proved pure move. When the order is broken, the first commit that changes
   source is left out if its own message holds the line `Test-First: none (pure move)` in column 0 and the review's proof
   (`provePureMove`, the closed list in [review](review.md), OC-74, OC-75) holds for the diff of that commit against its
@@ -63,10 +68,10 @@ counts, so a push that only adds commits to a broken, already pushed history is 
   changes nothing) pass. So does a branch whose changed files (`git diff --name-only -z origin/<base>...<head>`) all
   match `review_skip_paths`, since such a PR gets no review (OC-17).
 - An order that cannot be computed (unreadable branch, head, commits, messages, changed files or files of a pure move,
-  a `review_skip_paths` pattern that is no pattern, a forge that is not configured) denies the push with the cause
-  (fail closed). An unreadable import graph keeps the strict order, as in the review.
-- Limits: the hook runs before the command, so a commit or rewrite chained with the push in one command is not seen,
-  and `fanin_push` does not run this check; the review states the order for those heads. An owner waiver of the order
+  a `review_skip_paths` pattern that is no pattern, a forge that is not configured) or a host that
+  cannot be reached denies the push with the cause (fail closed). An unreadable import graph keeps the strict order, as in the review.
+- Limits: the hook runs before the command, so a commit or rewrite chained with the push in one command is not seen;
+  the review states the order for such a head. An owner waiver of the order
   is free text that only the review reads, so it does not lift this check. A comment-only commit after a proved move that carries the
   trailer is refused: the proof holds for a pure move only, and a changed comment is a changed line it does not accept.
   This is a limit, not a gap to loosen; give such a change a commit of its own without the trailer.
