@@ -404,7 +404,7 @@ and answer 410.
   without `post_merge_hook`, a task that ends without a merge (an analysis, a plan) or an archived task.
   `task add` also refuses a wait that ends in an archived canceled task without a replacement: it is never met.
 - `--after ID@started` only orders two tasks: the new one may start as soon as `ID` has started, without waiting for its
-  merge. Use it for "do these in this order", and plain `ID` when the task needs the other one's result. While `ID` is
+  merge. Use it for "do these in this order", and plain `ID` when the task needs the other one's result: a text that says it needs `ID` on main is refused with `@started`. While `ID` is
   queued, in the backlog or paused before its first run, the status shows `after ID (waits for its start)`. Once `ID`
   has started, fanind drops the wait and logs `task_released`, so `task list` no longer shows it, and it does not come back when
   `ID` is queued again. On an `ID` that has already started the wait is met at once and not stored.
@@ -627,7 +627,8 @@ and `--after fanin-12@started` waits only until fanin has started that task. Whi
 shows, for example, `waits for fanin-12 in fanin: in the queue`.
 
 A task text that names the ID of another project's open task after "needs", "after", "requires", "depends on",
-"blocked by" or "predecessor" is refused until you give the wait with `--after`. A title of another project's task
+"blocked by" or "predecessor" is refused until you give the wait with `--after ID` (or `ID@merged`, `ID@verified`); `ID@started` is refused too, as it
+does not wait for the merge. A title of another project's task
 is not matched. An approved plan's tasks still wait only on their own project.
 
 Not yet:

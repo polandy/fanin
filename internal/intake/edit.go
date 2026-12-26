@@ -155,7 +155,7 @@ func (s *Service) edited(ctx context.Context, tx *store.Tx, task model.Task, r E
 	if err := checkAfter(ctx, tx, task, next.After); err != nil {
 		return next, err
 	}
-	if next.Prompt != cur.Prompt || !slices.Equal(next.After, cur.After) {
+	if next.Prompt != cur.Prompt || r.After != nil {
 		if err := refuseNamedPredecessor(ctx, tx, req, next.Prompt); err != nil {
 			return next, err
 		}
