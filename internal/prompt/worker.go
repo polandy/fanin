@@ -81,7 +81,8 @@ func renderWorker(fsys fs.FS, f Facts, v Vars) (string, error) {
 	if v.Mirror != "" {
 		verify = partVerifyMirror
 	}
-	for _, part := range []string{verify, partReview, partNeverMerge, partFlaky, partScratch, partAsk, partSize, partComments} {
+	rules := []string{verify, partReview, partNeverMerge, partFlaky, partScratch, partAsk, partSize, partComments}
+	for _, part := range rules {
 		step(part)
 	}
 	para(partOwnerInput)
