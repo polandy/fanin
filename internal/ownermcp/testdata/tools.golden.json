@@ -28,7 +28,7 @@
           "type": "string"
         },
         "text": {
-          "description": "text for a free-text option: typed into a dialog's (Type something.), or the note of a gated question's Send it back; answer may name that option or stay empty",
+          "description": "text to type into a dialog's free-text option (Type something.); answer may name that option or stay empty",
           "type": "string"
         }
       },

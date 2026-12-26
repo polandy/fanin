@@ -104,11 +104,18 @@ type ReleaseInput struct {
 	Reason    string `json:"reason,omitempty" jsonschema:"why, for the log"`
 }
 
+// answerDescription is the description of fanin_answer.
+const answerDescription = "Answer the open question of a task. An option number must name one of the question's " +
+	"options; text goes with a free-text option: a dialog's (Type something.), or a gated question's Send it back, " +
+	"which needs it; an invalid answer is refused with the options and nothing is sent. Pass question_id and revision " +
+	"(task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left " +
+	"behind by the task is refused as stale."
+
 // AnswerInput is the input of fanin_answer.
 type AnswerInput struct {
 	Task   string `json:"task" jsonschema:"task id of the open question"`
 	Answer string `json:"answer,omitempty" jsonschema:"option number 1-9, or free text when the question allows text"`
-	Text   string `json:"text,omitempty" jsonschema:"text for a free-text option: typed into a dialog's (Type something.), or the note of a gated question's Send it back; answer may name that option or stay empty"`
+	Text   string `json:"text,omitempty" jsonschema:"text to type into a dialog's free-text option (Type something.); answer may name that option or stay empty"`
 	// QuestionID and Revision come from fanin_questions; a question answered or replaced since is refused.
 	QuestionID string `json:"question_id,omitempty" jsonschema:"id of the question you answer, from fanin_questions"`
 	Revision   int64  `json:"revision,omitempty" jsonschema:"task_revision of that question, from fanin_questions"`
@@ -139,7 +146,7 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 	}, "Open questions"), s.questions)
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolAnswer,
-		Description: "Answer the open question of a task. An option number must name one of the question's options; text goes with a free-text option: a dialog's (Type something.), or a gated question's Send it back, which needs it; an invalid answer is refused with the options and nothing is sent. Pass question_id and revision (task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left behind by the task is refused as stale.",
+		Description: answerDescription,
 	}, "Answer a question", false, false), s.answer)
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolGo,

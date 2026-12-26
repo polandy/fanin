@@ -28,7 +28,8 @@ func answerFlags(req *wire.AnswerRequest) (fs *flag.FlagSet, note *string) {
 	fs = flag.NewFlagSet("answer", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&req.QuestionID, "question", "", "id of the question the answer is for")
-	fs.StringVar(&req.Text, "text", "", "text for a free-text option: a dialog's, or the note of a gated question's Send it back")
+	fs.StringVar(&req.Text, "text", "",
+		"text for a free-text option: a dialog's, or the note of a gated question's Send it back")
 	fs.Int64Var(&req.Revision, "revision", 0, "task revision the question was read at")
 	return fs, fs.String("note", "", noteFlagHelp)
 }

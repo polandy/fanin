@@ -164,7 +164,9 @@ func TestMG51AnswerPassesSendItBackWithItsText(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "option 3: Send it back: add the test"})
+		if err := json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "option 3: Send it back: add the test"}); err != nil {
+			t.Error(err)
+		}
 	}))
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)

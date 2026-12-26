@@ -16,7 +16,7 @@ const (
 	gatedGoHint = "the go for this PR head; the PR merges, a moved head is refused"
 	gatedLeave  = "Leave it"
 	gatedLeaveH = "no change; the PR stays in ready for go"
-	gatedBackH  = "send the worker your text as a finding; this head never merges, the new head is gated and reviewed again"
+	gatedBackH  = "send the worker your text as a finding; this head never merges, its new head is gated and reviewed"
 	// DraftNote ends the verdict and the question of a green PR that is still a draft.
 	DraftNote = "the PR is a draft; mark it ready on the forge, then fanin go"
 )
