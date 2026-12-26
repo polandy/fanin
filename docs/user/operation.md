@@ -1078,6 +1078,10 @@ herdr refuses as invalid is not retried, and the tab of a failed spawn is closed
 
 ### A timeout while a task waits for you
 
+The time a run waits for your answer to its own question (`fanin_ask`, a scope or permission question, a dialog)
+does not count against its `worker_max_wall`, unless the worker went on working meanwhile. Once you answer, the run
+has the rest of its wall time left, as before it asked.
+
 When the run of a needs-owner task reaches `worker_timeout` or `worker_max_wall`, only the run ends. The task stays
 needs-owner, whatever runs it has left: nothing is handed over, paused or failed, and no fresh run starts before you
 answer. Your question stays open:
@@ -1610,7 +1614,11 @@ that cannot be read is an error. The push hook's own check below is unchanged.
 In a project on a GitHub forge the hook also checks the test-first order of the whole branch before a `git push` of
 the task branch. It denies the push when the first commit that changes source has no test-only commit before it, also
 when that commit was pushed earlier; the denial names the commit and its files. The worker puts the failing tests in a
-commit of their own before it and pushes the rewritten branch with `git push --force-with-lease origin <branch>`. An
+commit of their own before it and pushes the rewritten branch with `git push --force-with-lease origin <branch>`. The
+only exemption is a commit that is a pure move (whole Go declarations moved unchanged within one package): it carries the
+line `Test-First: none (pure move)` in its own message, and fanind proves it from the diff of that commit. The other
+commits of the branch still need their test first, `chore(deps)` and `ci` commits too, and the denial says why a
+`Test-First` line does not count. An
 order that cannot be computed (an unreadable history, an invalid `review_skip_paths` pattern, a forge missing from
 `forges.yaml`) denies the push too and names the cause: fix that and push again. Docs-only and tests-only branches,
 changes of `review_skip_paths` only, and pushes of other branches, tags or deletions are not held up. `fanin_push`

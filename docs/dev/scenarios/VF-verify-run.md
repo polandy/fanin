@@ -403,7 +403,9 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   commit above the base passes and the steps run; a broken order on a pushed branch passes with a warning logged; a
   history that cannot be read is an error with no outcome recorded. A project that is not on a GitHub forge, and a
   change of `review_skip_paths` only, pass (GD-14). The push hook and `fanin_push` run no such check, and a run a
-  drain refuses reads no history. The review and the check give the same fact for the same history.
+  drain refuses reads no history. The review and the check give the same fact for the same history: the push guard's
+  per-commit exemption of a proved pure move (GD-16) does not pass a history here, also with `review_skip_paths` set
+  that do not cover every changed file.
 - Source: `internal/review/commitorder.go`, `internal/verify/testfirst.go`, `cmd/fanind/verifier.go`.
   Test: `internal/verify/testfirst_test.go`, `cmd/fanind/testfirst_wiring_test.go`,
-  `internal/review/testfirst_test.go`. Mark: CHANGES (new).
+  `internal/review/testfirst_test.go`, `internal/review/skiponly_test.go`. Mark: CHANGES (new).

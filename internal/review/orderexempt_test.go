@@ -31,20 +31,29 @@ const (
 )
 
 var (
-	trailerArgv   = git("log", "--reverse", "--first-parent", "--no-merges", "--format=\x1e%H%n%B", "origin/main.."+headSHA)
-	mergeBaseArgv = git("merge-base", "origin/main", headSHA)
-	prDiffArgv    = git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--unified=0",
-		mergeBase, headSHA)
+	trailerArgv   = git(noReplace, "log", "-z", "--reverse", "--first-parent", "--no-merges", "--format=%H%n%B", "origin/main.."+headSHA)
+	mergeBaseArgv = git(noReplace, "merge-base", "origin/main", headSHA)
+	prDiffArgv    = git(append(diffFlags(), mergeBase, headSHA)...)
 )
+
+// noReplace keeps a local replace ref from changing what the proof reads (GD-16).
+const noReplace = "--no-replace-objects"
+
+// diffFlags is the diff of the proof, which no git config key changes (GD-16).
+func diffFlags() []string {
+	return []string{noReplace, gitDiff, "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
+		"--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=0",
+		"--inter-hunk-context=0"}
+}
 
 // git is the argv of a git query in the fixture repo.
 func git(args ...string) []string { return append([]string{gitBin, "-C", repoDir}, args...) }
 
-func blobArgv(rev, file string) []string { return git("cat-file", "blob", rev+":"+file) }
+func blobArgv(rev, file string) []string { return git(noReplace, "cat-file", "blob", rev+":"+file) }
 
 // trailerOf is the trailer log of one commit whose message carries the lines.
 func trailerOf(lines ...string) testutil.Reply {
-	return testutil.Reply{Stdout: "\x1e" + moveSHA + "\nrefactor: move\n\n" + strings.Join(lines, "\n") + "\n"}
+	return testutil.Reply{Stdout: moveSHA + "\nrefactor: move\n\n" + strings.Join(lines, "\n") + "\n\x00"}
 }
 
 // fileDiff is one file of a -U0 diff: a header line block, then one hunk per old and new side.
@@ -250,8 +259,8 @@ func TestOrderExemptOC74(t *testing.T) {
 	})
 	t.Run("OC-74_the_oldest_accepted_trailer_of_several_commits_is_proved", func(t *testing.T) {
 		const moveSHA2 = "2222222222222222"
-		log := testutil.Reply{Stdout: "\x1e" + moveSHA + "\nfix: a\n\nTest-First: none (config only)\n" +
-			"\x1e" + moveSHA2 + "\nrefactor: b\n\nTest-First: none (pure move)\n"}
+		log := testutil.Reply{Stdout: moveSHA + "\nfix: a\n\nTest-First: none (config only)\n\x00" +
+			moveSHA2 + "\nrefactor: b\n\nTest-First: none (pure move)\n\x00"}
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), log,
 			diffReads(moveDiff(movedA, yAfter), blob(mergeBase, srcFile, lines(xBefore)),
 				xAfterRead, blob(headSHA, yFile, lines(yAfter)))...)

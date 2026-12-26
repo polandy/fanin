@@ -884,6 +884,7 @@ func newOrderRig(t *testing.T, commits ...orderCommit) orderRig {
 	r.configure(nil)
 	r.git.out[keyVerifyHead], r.git.out[keyVerifyOwn] = orderHead+"\n", orderHead+"\n"
 	r.git.out[r.logKey()] = orderLog(commits...)
+	r.git.out[r.messagesKey()] = ""
 	for _, c := range commits {
 		r.git.out[r.packagesKey(c.sha)] = "package x\n"
 		r.git.out[r.showKey(c.sha)] = "diff --git a/x.go b/x.go\n@@ -1 +1 @@\n-a := 1\n+a := 2\n"
@@ -901,6 +902,10 @@ func (r orderRig) configure(skip []string) {
 func (r orderRig) logKey() string {
 	return "-C " + r.tree + " log --reverse --first-parent --diff-merges=off --name-only --format=\x1e%H origin/main.." +
 		orderHead
+}
+
+func (r orderRig) messagesKey() string {
+	return "-C " + r.tree + " --no-replace-objects log -z --reverse --first-parent --no-merges --format=%H%n%B origin/main.." + orderHead
 }
 
 func (r orderRig) filesKey() string {
@@ -1024,6 +1029,52 @@ func TestPushOrderNotNeeded(t *testing.T) {
 	}
 }
 
+// pureMove makes the only commit of r a rename of orderSource with a pure move trailer.
+func (r orderRig) pureMove() (diffKey string) {
+	const from, content = "internal/x/w.go", "package x\n\nfunc A() {}\n"
+	r.git.out[r.messagesKey()] = sourceSHA + "\nrefactor: x\n\nTest-First: none (pure move)\n\x00"
+	diffKey = "-C " + r.tree + " --no-replace-objects diff --no-color --no-ext-diff --no-textconv --no-relative --submodule=short --diff-algorithm=myers " +
+		"--src-prefix=a/ --dst-prefix=b/ --find-renames --unified=0 --inter-hunk-context=0 " + sourceSHA +
+		"^ " + sourceSHA
+	r.git.out[diffKey] = "diff --git a/" + from + " b/" + orderSource + "\nsimilarity index 100%\nrename from " + from +
+		"\nrename to " + orderSource + "\n"
+	r.git.out["-C "+r.tree+" --no-replace-objects cat-file blob "+sourceSHA+"^:"+from] = content
+	r.git.out["-C "+r.tree+" --no-replace-objects cat-file blob "+sourceSHA+":"+orderSource] = content
+	return diffKey
+}
+
+// TestPushOrderPureMove covers SCENARIOS GD-16: only a commit proved to be a pure move is left out of the order.
+func TestPushOrderPureMove(t *testing.T) {
+	source := orderCommit{sourceSHA, []string{orderSource}}
+	t.Run("GD-16_a_proved_pure_move_goes_on_to_verify", func(t *testing.T) {
+		r := newOrderRig(t, source)
+		r.pureMove()
+		r.wantPassed(t, r.command(t, pushOwn), true)
+	})
+	t.Run("GD-16_an_unproved_commit_beside_it_is_refused", func(t *testing.T) {
+		r := newOrderRig(t, source, orderCommit{secondSHA, []string{orderSource}})
+		r.pureMove()
+		r.wantRefused(t, r.command(t, pushOwn), secondSHA[:12], "Test-First: none (pure move)")
+	})
+	t.Run("GD-16_a_free_reason_is_refused_with_the_cause", func(t *testing.T) {
+		r := newOrderRig(t, source)
+		r.git.out[r.messagesKey()] = sourceSHA + "\nrefactor: x\n\nTest-First: none (pure refactor)\n\x00"
+		r.wantRefused(t, r.command(t, pushOwn), sourceSHA[:12], `reason "pure refactor" is not accepted`)
+	})
+	for _, subject := range []string{"chore(deps): bump x", "ci: cache"} {
+		t.Run("GD-16_a_code_change_is_refused_as_"+subject, func(t *testing.T) {
+			r := newOrderRig(t, source)
+			r.git.out[r.messagesKey()] = sourceSHA + "\n" + subject + "\n\x00"
+			r.wantRefused(t, r.command(t, pushOwn), sourceSHA[:12], orderSource)
+		})
+	}
+	t.Run("GD-16_an_unreadable_diff_is_refused_with_the_cause", func(t *testing.T) {
+		r := newOrderRig(t, source)
+		r.git.errs[r.pureMove()] = errors.New(readFailure)
+		r.wantRefused(t, r.command(t, pushOwn), "cannot check the test-first order", readFailure)
+	})
+}
+
 func TestPushOrderUnreadable(t *testing.T) {
 	broken := orderCommit{sourceSHA, []string{orderSource}}
 	boom := errors.New(readFailure)
@@ -1034,6 +1085,7 @@ func TestPushOrderUnreadable(t *testing.T) {
 	}{
 		{"history", func(r orderRig) { r.git.errs[r.logKey()] = boom }, readFailure},
 		{"pushed_head", func(r orderRig) { r.git.errs[keyVerifyOwn] = boom }, readFailure},
+		{"messages", func(r orderRig) { r.git.errs[r.messagesKey()] = boom }, readFailure},
 		{"diff_of_a_commit", func(r orderRig) { r.git.errs[r.showKey(sourceSHA)] = boom }, readFailure},
 		{"current_branch", func(r orderRig) {
 			r.runs.task.Branch = ""

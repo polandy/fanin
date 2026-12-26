@@ -527,7 +527,7 @@ func TestVerifyHoldEvents(t *testing.T) {
 		r.s.startDrain(t.Context())
 		r.cancelDrain()
 		r.h.clk.Advance(time.Hour)
-		got, err := r.s.wallCredit(t.Context(), model.Run{StartedAt: epoch})
+		got, _, err := r.s.wallCredit(t.Context(), model.Run{StartedAt: epoch})
 		if err != nil || got != 0 {
 			t.Errorf("wallCredit = %v, %v; want 0, the drain ended at once", got, err)
 		}
