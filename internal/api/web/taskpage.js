@@ -8,6 +8,7 @@ import { API, RETRY_MS, defaultView, el, needSignIn, newestQuestion, route, snap
 import { captureState, restoreState } from './shell.js';
 import { editHistory, editPanel } from './taskedit.js';
 import { fixOrigin, prChip, prState } from './prchip.js';
+import { linkButtons } from './links.js';
 import { linkSegments, refHref, shortSha } from './forgelinks.js';
 import { closeLive, liveButton, liveRefresh, liveTaskId } from './live.js';
 import { queueHref, queuePick } from './queueview.js';
@@ -295,6 +296,19 @@ function tpPick(open) {
   return p ? el('a', { class: 'tp-pick', href: queueHref(p.project), title: 'fanind tries it as number ' + p.position + ' of its project' }, 'pick #' + p.position) : null;
 }
 
+// tpPlainLinks is the result and attachment links that task.links does not already hold as buttons.
+function tpPlainLinks(t) {
+  const have = new Set((t.links || []).map((l) => l.url));
+  const plain = (url, text) => (url && !have.has(url) ? el('a', { href: url, target: '_blank', rel: 'noopener' }, text) : null);
+  return [plain(t.result_url, 'Result'), ...(t.attachments || []).map((a) => plain(a.url, a.name))];
+}
+
+// tpLinkRow is the row "Links" under the page header, or null without links.
+function tpLinkRow(t) {
+  const row = linkButtons(t.links);
+  return row ? el('div', { class: 'tp-links' }, el('span', { class: 'muted' }, 'Links'), row) : null;
+}
+
 function tpBody(d, ev, vf) {
   const open = snapIndex().taskById.get(d.task.id);
   if (open) setPipeTasks(Pipeline.layout(snap).byId);
@@ -306,8 +320,8 @@ function tpBody(d, ev, vf) {
         prChip(t.pr_url || !d.task.pr_url ? t : { ...t, pr_url: d.task.pr_url }), t.pr ? el('span', { class: 'pr-state muted' }, prState(t)) : null),
       el('h2', { class: 'tp-title', tabindex: '-1' }, d.task.title || t.id),
       el('p', { class: 'tp-meta muted' }, ...tpJoin([tpPick(open), t.shape, t.model, tpBranchLink(d.task, t.branch), t.pr ? tpPRLink(d.task, t.pr) : null, tpHeadLink(d.task),
-      d.task.result_url ? el('a', { href: d.task.result_url, target: '_blank', rel: 'noopener' }, 'Result') : null,
-      ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))])),
+      ...tpPlainLinks(d.task)])),
+      tpLinkRow(d.task),
       fixOrigin(d.task)),
     open && confirmationOf(t.id) ? confirmCard(confirmationOf(t.id)) : null,
     open ? pipeStages(t, verifyStageState(ev)) : null,
