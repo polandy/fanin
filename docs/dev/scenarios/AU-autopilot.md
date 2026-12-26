@@ -28,6 +28,8 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
   fresh run whose handover says to fix the blockers. The same blocker ID again, or no ID, is refused; a new ID is
   answered. A `parked` question takes its recommendation once per task: `Keep waiting` moves nothing, `Unpark` queues
   the fix task. A failed command leaves either open with no decision.
+- A `blocker` question left from an earlier stop, on a task whose last stop's cause is not `blocker`, is refused: it
+  stays open and no run starts.
 - A `parked` question of a task with another open question (`secret`, `mockup`, `permission`, gated or any other), or
   stopped with an owner-only cause or `other`, is refused: both stay open and the task does not restart.
 - Source: —. Test: `internal/owner/auto_decision_test.go`, `internal/owner/auto_blocker_test.go`,

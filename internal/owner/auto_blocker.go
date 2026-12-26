@@ -68,8 +68,21 @@ func (s *Service) unqueueable(ctx context.Context, task model.Task) (string, err
 			open++
 		}
 	}
-	if task.State != model.TaskPaused || open > 1 {
-		return fmt.Sprintf(unqueueableWhy, task.State, open-1), nil
+	return blockerRefusal(ctx, s.store, task, open-1)
+}
+
+// blockerRefusal says why fanin must not queue task for a blocker fix, beside others more open questions. A question
+// left from an earlier stop outlives it, so the last stop must be the blocker's. Empty means it may.
+func blockerRefusal(ctx context.Context, events eventReader, task model.Task, others int) (string, error) {
+	if task.State != model.TaskPaused || others > 0 {
+		return fmt.Sprintf(unqueueableWhy, task.State, others), nil
+	}
+	cause, err := lastStopCause(ctx, events, task.ID)
+	if err != nil {
+		return "", err
+	}
+	if cause != model.StopBlocker {
+		return fmt.Sprintf("last stopped with cause %q, not on a blocker", cause), nil
 	}
 	return "", nil
 }
@@ -89,8 +102,12 @@ func (s *Service) answerBlocker(ctx context.Context, q model.OwnerQuestion, d De
 		if err != nil {
 			return err
 		}
-		if task.State != model.TaskPaused || len(open) > 0 {
-			return fmt.Errorf("%w: task %q "+unqueueableWhy, ErrAutoRefused, task.ID, task.State, len(open))
+		why, err := blockerRefusal(ctx, tx, task, len(open))
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return fmt.Errorf("%w: task %q %s", ErrAutoRefused, task.ID, why)
 		}
 		if err := queueForFix(ctx, tx, task, withReason(BlockerFixDetail, reason)); err != nil {
 			return err

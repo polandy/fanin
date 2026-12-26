@@ -139,9 +139,10 @@ fanind's own widening (`scope_auto_widen`, not this policy).
   it cancels the kept run, queues the task and appends `task_resumed` with `queued again to fix the review's blockers`.
   That detail is no owner resume, so no fresh review of the unchanged head comes first (OC-64), and the next run's
   handover says to fix the blockers. It does not count against `resumes_per_task`; one answer per blocker,
-  `answers_per_task` and the run budget bound it. A task that is no longer `paused`, or has another open question,
-  keeps the blocker question open and records `auto_refused`. The next run's handover quotes the question, which names
-  the blockers.
+  `answers_per_task` and the run budget bound it. A task that is no longer `paused`, has another open question, or
+  whose last stop's cause is not `blocker` (the question is left from an earlier stop) keeps the blocker question open
+  and records `auto_refused`; this is checked in the answer's transaction too. The next run's handover quotes the
+  question, which names the blockers.
 - "Per blocker" reads the lines `<id>: ...` of the question after its first line. An ID that an earlier `fanind`
   decision of the task names, or a question that names none, is refused with `limit=class`.
 

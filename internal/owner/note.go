@@ -93,21 +93,28 @@ func parkedRefusal(ctx context.Context, events eventReader, task model.Task, qs 
 	if !slices.Contains(parkedStates, task.State) {
 		return "", nil
 	}
-	evs, err := typedEvents(ctx, events, task.ID, model.EventTaskState)
+	cause, err := lastStopCause(ctx, events, task.ID)
 	if err != nil {
 		return "", err
-	}
-	var cause model.StopCause
-	if len(evs) > 0 {
-		if cause, _, err = model.StopCauseOf(evs[len(evs)-1].Attrs); err != nil {
-			return "", fmt.Errorf("owner: the cause of the last stop of %s: %w", task.ID, err)
-		}
 	}
 	// A stop with no cause or cause other is the owner's (AU-1).
 	if _, owners := causeClasses[cause]; owners || cause == "" || cause == model.StopOther {
 		return fmt.Sprintf("stopped for the owner (cause %q)", cause), nil
 	}
 	return "", nil
+}
+
+// lastStopCause is the cause the task's last state change recorded; empty when it recorded none.
+func lastStopCause(ctx context.Context, events eventReader, id model.TaskID) (model.StopCause, error) {
+	evs, err := typedEvents(ctx, events, id, model.EventTaskState)
+	if err != nil || len(evs) == 0 {
+		return "", err
+	}
+	cause, _, err := model.StopCauseOf(evs[len(evs)-1].Attrs)
+	if err != nil {
+		return "", fmt.Errorf("owner: the cause of the last stop of %s: %w", id, err)
+	}
+	return cause, nil
 }
 
 // answerParked records the answer to a parked question; any option but Keep waiting queues a parked fix-lane

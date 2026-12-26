@@ -244,8 +244,8 @@ func TestAU3FailedCommandLeavesTheQuestionOpen(t *testing.T) {
 		name string
 		ask  func(t *testing.T, e *env) string
 	}{
-		{"blocker", func(t *testing.T, e *env) string { return e.blockerAsk(t, 0, "B1") }},
-		{"parked", func(t *testing.T, e *env) string { return e.parkedAsk(t, 0) }},
+		{string(model.QuestionBlocker), func(t *testing.T, e *env) string { return e.blockerAsk(t, 0, "B1") }},
+		{string(model.QuestionParked), func(t *testing.T, e *env) string { return e.parkedAsk(t, 0) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -403,11 +403,11 @@ func TestAU3StopIsCheckedInTheAnswersTransaction(t *testing.T) {
 		ask    func(t *testing.T, e *env) string
 		answer func(e *env, q model.OwnerQuestion) error
 	}{
-		{"blocker", func(t *testing.T, e *env) string { return e.blockerAsk(t, 0, "B1") },
+		{string(model.QuestionBlocker), func(t *testing.T, e *env) string { return e.blockerAsk(t, 0, "B1") },
 			func(e *env, q model.OwnerQuestion) error {
 				return e.svc.answerBlocker(context.Background(), q, Delivery{Text: model.BlockerFix}, "test")
 			}},
-		{"parked", func(t *testing.T, e *env) string { return e.parkedAsk(t, 0) },
+		{string(model.QuestionParked), func(t *testing.T, e *env) string { return e.parkedAsk(t, 0) },
 			func(e *env, q model.OwnerQuestion) error {
 				_, err := e.svc.answerParked(context.Background(), q, Delivery{Text: unparkLabel},
 					model.AnsweredByFanin, "test")

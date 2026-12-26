@@ -1018,7 +1018,8 @@ Under the same policy and grace period fanind also answers:
 
 - a review's blocker question with `Fix it in this PR`, never `Accept as it is`: the task is queued again and a fresh
   run fixes the blockers. fanind answers each blocker once: it never answers a later question that names it again,
-  whether the review, a stall or the round cap raised it.
+  whether the review, a stall or the round cap raised it. It answers only while the task's last stop is a blocker's:
+  a question left open from before a later stop (spent budget, any other cause) stays yours.
 - a parked question with its recommendation (`Keep waiting`, or queue the parked fix task), once per task.
 
 A scope question that names a `scope_shared_paths` file is always yours.
