@@ -44,9 +44,7 @@ type Questions interface {
 	ClosePark(ctx context.Context, task model.TaskID) error
 	// CloseGated closes the open gated questions of a task whose PR merged or got the go (MG-15, MG-16).
 	CloseGated(ctx context.Context, task model.TaskID) error
-	// AskNoteWith is AskNote that first runs before in the same transaction (WD-28); CloseBudget closes its
-	// budget questions once the task made progress.
-	AskNoteWith(ctx context.Context, q model.OwnerQuestion, before func(ctx context.Context, tx *store.Tx) error) (string, error)
+	// CloseBudget closes the budget questions an older version asked (WD-42).
 	CloseBudget(ctx context.Context, task model.TaskID) error
 }
 
