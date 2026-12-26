@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -540,4 +541,146 @@ func TestConfirmAsker(t *testing.T) {
 				t.Errorf("state = %s, want gating", got)
 			}
 		})
+}
+
+// shown reads the snapshot's confirmations by task and action.
+func (e *confirmEnv) shown(t *testing.T) (wire.Snapshot, map[string]wire.Confirmation) {
+	t.Helper()
+	snap, err := e.owner().Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]wire.Confirmation{}
+	for _, c := range snap.Confirmations {
+		out[c.Task+" "+c.Action] = c
+	}
+	return snap, out
+}
+
+// ask posts a go or cancel from the web UI and returns the confirmation id.
+func (e *confirmEnv) ask(t *testing.T, path string) string {
+	t.Helper()
+	status, failed, out := e.postRaw(t, path, `{"origin":"web"}`)
+	id, _ := out["id"].(string)
+	if status != http.StatusAccepted || id == "" {
+		t.Fatalf("ask %s = %d %+v %v, want 202 with an id", path, status, failed, out)
+	}
+	return id
+}
+
+// see SCENARIOS UT-4
+func TestSnapshotShowsExpiredConfirmations(t *testing.T) {
+	expired := model.ConfirmationTTL + time.Minute
+
+	t.Run("UT-4 the snapshot lists a pending row and an expired row with requested_at, requested_by and status", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		goID := e.ask(t, goPath)
+		e.clk.Advance(expired)
+		cancelID := e.ask(t, cancelPath)
+		snap, _ := e.shown(t)
+		later := t0.Add(expired)
+		want := []wire.Confirmation{
+			{ID: cancelID, Action: "cancel", Task: "t1", ExpiresAt: later.Add(model.ConfirmationTTL), RequestedAt: later,
+				RequestedBy: "web", Status: "pending"},
+			{ID: goID, Action: "go", Task: "t1", ExpiresAt: t0.Add(model.ConfirmationTTL), RequestedAt: t0,
+				RequestedBy: "web", Status: "expired"},
+		}
+		if diff := cmp.Diff(want, snap.Confirmations); diff != "" {
+			t.Errorf("confirmations (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("UT-4 an expired row gives no confirm attention, a pending row does", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		e.ask(t, goPath)
+		e.clk.Advance(expired)
+		snap, rows := e.shown(t)
+		if rows["t1 go"].Status != "expired" {
+			t.Fatalf("confirmations = %+v, want the expired go", snap.Confirmations)
+		}
+		if task := taskOf(t, snap.Tasks, "t1"); task.Attention != nil || task.Stage == wire.StageOwner {
+			t.Errorf("t1 attention %+v stage %q, want none outside the owner stage", task.Attention, task.Stage)
+		}
+		id := e.ask(t, cancelPath)
+		snap, _ = e.shown(t)
+		task := taskOf(t, snap.Tasks, "t1")
+		if task.Attention == nil || task.Attention.Kind != wire.AttentionConfirm || !strings.HasSuffix(task.Attention.Reason, id) {
+			t.Errorf("t1 attention = %+v, want confirm for %s", task.Attention, id)
+		}
+	})
+
+	t.Run("UT-4 with two pending rows the attention names the newest", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		e.ask(t, goPath)
+		e.clk.Advance(time.Minute)
+		id := e.ask(t, cancelPath)
+		snap, _ := e.shown(t)
+		if a := taskOf(t, snap.Tasks, "t1").Attention; a == nil || !strings.HasSuffix(a.Reason, id) {
+			t.Errorf("t1 attention = %+v, want the newest %s", a, id)
+		}
+	})
+
+	t.Run("UT-4 after 24 h and after a newer request the expired row is gone", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		old := e.ask(t, goPath)
+		e.clk.Advance(expired)
+		if _, rows := e.shown(t); rows["t1 go"].ID != old {
+			t.Fatalf("confirmations = %+v, want the expired %s", rows, old)
+		}
+		newer := e.ask(t, goPath)
+		if snap, _ := e.shown(t); len(snap.Confirmations) != 1 || snap.Confirmations[0].ID != newer {
+			t.Errorf("confirmations = %+v, want only the newer %s", snap.Confirmations, newer)
+		}
+		e.clk.Advance(model.ConfirmationTTL + model.ConfirmationShown - time.Minute)
+		if _, rows := e.shown(t); rows["t1 go"].ID != newer {
+			t.Fatalf("confirmations = %+v, want %s just inside 24 h", rows, newer)
+		}
+		cancel := e.ask(t, cancelPath)
+		e.clk.Advance(time.Minute)
+		if snap, _ := e.shown(t); len(snap.Confirmations) != 1 || snap.Confirmations[0].ID != cancel {
+			t.Errorf("confirmations = %+v, want only the pending %s at 24 h", snap.Confirmations, cancel)
+		}
+	})
+
+	t.Run("UT-4 the pending list holds no expired row", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		e.ask(t, goPath)
+		e.clk.Advance(expired)
+		id := e.ask(t, cancelPath)
+		list, err := e.owner().Confirmations(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		later := t0.Add(expired)
+		want := []wire.Confirmation{{ID: id, Action: "cancel", Task: "t1", ExpiresAt: later.Add(model.ConfirmationTTL),
+			RequestedAt: later, RequestedBy: "web", Status: "pending"}}
+		if diff := cmp.Diff(want, list.Confirmations); diff != "" {
+			t.Errorf("pending list (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("UT-4 an unreadable confirmations read fails the snapshot with 500", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		reg := NewRegistry()
+		RegisterBuiltins(reg)
+		h, err := New(Config{Source: unreadableShown{e.st}, OwnerToken: ownerToken, QueueToken: queueToken, Clock: e.clk,
+			Registry: reg, Projects: fixed(configured)})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		srv := httptest.NewServer(h)
+		t.Cleanup(srv.Close)
+		_, err = client.New(srv.URL, ownerToken, nil).Snapshot(context.Background())
+		var apiErr *client.Error
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusInternalServerError {
+			t.Errorf("snapshot error = %v, want a 500", err)
+		}
+	})
+}
+
+// unreadableShown is a store whose shown confirmations cannot be read.
+type unreadableShown struct{ *store.Store }
+
+func (unreadableShown) ShownConfirmations(context.Context, time.Time) ([]model.Confirmation, error) {
+	return nil, errDiskGone
 }
