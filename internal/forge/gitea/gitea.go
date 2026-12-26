@@ -144,7 +144,7 @@ func (c *Client) send(ctx context.Context, op string, cl call) error {
 		return c.statusError(op, resp.StatusCode, data)
 	}
 	if len(data) > MaxBody {
-		return fmt.Errorf("%w: %s: answer exceeds %d bytes", forge.ErrUnreadable, op, MaxBody)
+		return fmt.Errorf("%w: %w: %s: answer exceeds %d bytes", forge.ErrUnreadable, forge.ErrTooLarge, op, MaxBody)
 	}
 	if cl.text != nil {
 		*cl.text = string(data)

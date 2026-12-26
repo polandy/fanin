@@ -67,7 +67,7 @@ func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result,
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
-	patches, err := guardPatches(ctx, r, t)
+	patches, err := readPatches(ctx, r, t, "the check of the protected paths")
 	if err != nil {
 		return Result{}, err
 	}
@@ -83,21 +83,6 @@ func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result,
 		return Result{}, err
 	}
 	return fixed.join(owned).join(loosened).result(res, t.GuardCleared), nil
-}
-
-// guardPatches reads the PR's diff.
-func guardPatches(ctx context.Context, r Reader, t Target) ([]forge.FilePatch, error) {
-	pr, ok := r.(forge.Patches)
-	if !ok {
-		return nil, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which the check of the "+
-			"protected paths needs",
-			ErrUnreadable, t.Repo)
-	}
-	patches, err := pr.Patches(ctx, t.Repo, t.Number)
-	if err != nil {
-		return nil, fmt.Errorf("%w: diff of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
-	}
-	return patches, nil
 }
 
 // notRegular says why list cannot be judged by its content, empty when it can: a forge read follows a symlink to a

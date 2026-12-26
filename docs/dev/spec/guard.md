@@ -56,10 +56,10 @@ counts, so a push that only adds commits to a broken, already pushed history is 
 ## Files that need the owner's go (GD-16)
 
 A push that passes every check above goes through and may carry a note: the files of the branch the gate will hold for
-the owner in every project ([fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-57-to-ql-60-sc-57) and the
+the owner in every project ([fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-57) and the
 owner-path list file), with the advice to put them into a PR of their own so the rest merges without waiting.
 
-- `verify.Service.OwnerHint` reads `git diff -M origin/<base>...HEAD` in the run's worktree and asks
+- `verify.Service.OwnerHint` reads `git diff -M` (with fixed `a/` and `b/` prefixes, whatever the repo's git config says) of `origin/<base>...HEAD` in the run's worktree and asks
   `gate.ProtectedNeedingGo`, the gate's own rule. It also runs for a task without `allowed_paths` and a project without
   `verify` steps. Files only `quality.guard_paths` or the owner-path list names are not in the note.
 - `git push`: the guard answers with `HookAnswer.Context`, which the hook prints as `additionalContext` of `PreToolUse`

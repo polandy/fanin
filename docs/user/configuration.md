@@ -672,6 +672,10 @@ turns this off:
   such a file away always waits. The feature maps `.claude/skills/verify-*/features/*.md` count as docs. Any changed text
   in other Markdown under `.claude/` waits, because agents follow it.
 
+The forge does not show the diff of a very large PR (on GitHub above 300 files or 20,000 lines). fanin then goes by the
+list of changed files: the PR waits for your go when it touches any of these files, a `guard_paths` file or a listed
+owner path, and merges as usual when it does not.
+
 The worker is told at its push which files these are and to put them into a PR of their own. PRs a dependency bot opens
 belong to no task and merge as before.
 

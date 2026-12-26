@@ -2,9 +2,7 @@ package gate
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/timingfix"
 )
 
@@ -29,14 +27,9 @@ func timingCheck(t Target, res Result) bool {
 // timingGuard turns res RED with CauseTimingFix when the PR's diff only loosens test timing; an unreadable diff is
 // an error wrapping ErrUnreadable, never a pass.
 func timingGuard(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
-	pr, ok := r.(forge.Patches)
-	if !ok {
-		return Result{}, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which the timing check needs",
-			ErrUnreadable, t.Repo)
-	}
-	patches, err := pr.Patches(ctx, t.Repo, t.Number)
+	patches, err := readPatches(ctx, r, t, "the timing check")
 	if err != nil {
-		return Result{}, fmt.Errorf("%w: diff of %s#%d for the timing check: %w", ErrUnreadable, t.Repo, t.Number, err)
+		return Result{}, err
 	}
 	in := make([]timingfix.Patch, 0, len(patches))
 	for _, p := range patches {

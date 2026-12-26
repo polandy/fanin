@@ -51,7 +51,7 @@ func (s *Service) ownerFiles(ctx context.Context, id model.RunID, token string) 
 		return nil, err
 	}
 	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-c", "core.quotePath=false", gitDiff, "-M",
-		remote + "/" + p.Base + "...HEAD"}, Dir: tree, Timeout: scopeDiffTimeout})
+		"--src-prefix=a/", "--dst-prefix=b/", remote + "/" + p.Base + "...HEAD"}, Dir: tree, Timeout: scopeDiffTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("verify: project %q: read the diff against %s/%s: %w", p.Name, remote, p.Base, err)
 	}

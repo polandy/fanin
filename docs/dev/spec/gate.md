@@ -492,7 +492,7 @@ changes nothing. The cap of `scope.MaxPaths` entries is not per round.
   this answer as fanind's pick with the widened paths, not as a close (SC-56, [worker contract](worker-contract.md#ask)).
   `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
   `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, with the gate's
-  [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-60-sc-57) among them (SC-57), a glob or directory
+  [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-57) among them (SC-57), a glob or directory
   counting when it may cover one (`scope.Overlaps`). An exact feature map file (`scope.FeatureMapGlob`, `.claude/skills/verify-<project>/features/*.md`), which a project's review rules require to be kept up to date, is a doc file and not protected, on a refused push and on a scope question alike; every other file under `.claude/` stays protected (SC-33). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
   never answered. A scope question fanind raised itself after a refusal (`sched.ScopeAskText`,
@@ -645,7 +645,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Fixed protected paths (SCENARIOS QL-57 to QL-60, SC-57)
+## Fixed protected paths (SCENARIOS QL-57 to QL-61, SC-57)
 
 Every project has these, whether or not it sets `quality.guard_paths` or `gate.owner_paths_file` and whether or not the
 task has `allowed_paths`. The list is code (`internal/pathglob`), so no config, PR or task removes an entry; a project
@@ -668,6 +668,11 @@ The project's owner-path list file itself is held on every change too ([owner pa
 - Fail closed: a file list or diff that cannot be read, a forge without diffs and a guarded file the diff does not show
   are errors wrapping `ErrUnreadable`. A guarded file without hunks, one that is or was a symlink or submodule, and one
   renamed onto a guarded path (the diff hides the content it brings) are ambiguous changes, so they need the go.
+- A diff the forge refuses for its size (`forge.ErrTooLarge`: GitHub above 300 files or 20,000 lines, Gitea above
+  `gitea.MaxBody`) is replaced by the complete file list (`forge.CompleteFiles`, [forge](forge.md#a-diff-that-is-too-large-scenarios-ql-61)),
+  old names of renames included, as patches without hunks. A PR without a protected or guarded file and off the owner
+  paths passes; one with such a file is RED for the owner's go, never the second check's. A list that cannot be read,
+  is empty or may be cut is an error wrapping `ErrUnreadable` (QL-61).
 - The second guard check keeps its rules ([below](#what-the-second-guard-check-may-clear-scenarios-ql-55-ql-56)): a file
   of the first list is the owner's alone; of the second list, only an ambiguous change of `Makefile` or `.golangci*` is
   checkable.
@@ -720,7 +725,7 @@ deny pushes, and the config code and schema that switch any of these.
 `Target.GuardCleared` is the head the second guard check ([guard-check](guard-check.md)) cleared, empty for none.
 Nothing sets it yet, so nothing passes that did not pass before; fanin's own list already names the paths of that
 code. For a green PR without a go the gate evaluates both guard settings, `gate.owner_paths_file` and
-`quality.guard_paths`, together with the [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-60-sc-57),
+`quality.guard_paths`, together with the [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-57),
 joins their reasons and decides in this order. "Guarded by either setting" includes the fixed paths:
 
 1. The owner's alone, never `Result.Checkable`: a file of the first part of the list or the list itself; a list that is
@@ -761,11 +766,12 @@ head reads nothing. The diff is timing-only when all of these hold:
 - at least one timing line is added, so removing a sleep is never flagged.
 
 Any other added or removed line (a new assertion, an emitted signal) counts as a seam and the gate stays as it was;
-so does a test file without hunks (binary or too large), which cannot be judged. A timing-only diff is RED with cause
+so does a test file without hunks (binary, or every file of a diff the forge refuses for its size, QL-61), which
+cannot be judged. A timing-only diff is RED with cause
 `timing_fix` (event reason `timing_fix`, red cause `test`), the head, its first five timing lines as `<file>: <line>`
 and `gate.TimingFixReason`. The scheduler treats it like a CI red: a `nudge-fix` round naming the reasons, no owner
 question. The check runs before the owner-path and guard checks, so the worker fixes the diff before the owner is
-asked for a go. A forge without `Patches` or a diff read that fails is an error wrapping `ErrUnreadable`, never a pass.
+asked for a go. A forge without `Patches` or any other diff read that fails is an error wrapping `ErrUnreadable`, never a pass.
 
 The review prompt and every prompt that fixes a failing test carry the same rule (`prompt.TimingRule`, QL-40): the
 `nudge-fix` round, the ci hold fix task (`CIFixGuide`), the suspect-test fix task (`SuspectFixGuide`) and the flaky
