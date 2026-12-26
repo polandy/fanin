@@ -34,7 +34,7 @@ var waitingKinds = []model.QuestionKind{model.QuestionTool, model.QuestionScope,
 	model.QuestionTranscript, model.QuestionPermission}
 
 // askedSpans reads when run waited for the answer to its own questions; one still open ends now and sets open. A
-// question the run worked through gives none: a progress event before its end, or, while open, a later heartbeat.
+// question the run worked through, with a progress event after it and before its end, gives none.
 func (s *Scheduler) askedSpans(ctx context.Context, run model.Run) (spans []span, open bool, err error) {
 	qs, err := s.d.Store.TaskQuestions(ctx, run.TaskID)
 	if err != nil {
@@ -51,18 +51,14 @@ func (s *Scheduler) askedSpans(ctx context.Context, run model.Run) (spans []span
 	if err != nil {
 		return nil, false, fmt.Errorf("sched: read the progress of run %s for the wall time: %w", run.ID, err)
 	}
-	seen, beat, err := s.d.Store.LastSeen(ctx, run.ID)
-	if err != nil {
-		return nil, false, fmt.Errorf("sched: read the heartbeats of run %s for the wall time: %w", run.ID, err)
-	}
 	for _, q := range qs {
 		sp, live := span{q.AskedAt, q.AnsweredAt}, q.AnsweredAt.IsZero()
 		if live {
 			sp.to = s.d.Clock.Now()
 		}
-		if (live && beat && seen.After(q.AskedAt)) || slices.ContainsFunc(evs, func(ev model.Event) bool {
+		if slices.ContainsFunc(evs, func(ev model.Event) bool {
 			return ev.RunID == run.ID && !strings.HasPrefix(ev.Detail, model.ProgressStallSparedPrefix) &&
-				ev.At.After(sp.from) && ev.At.Before(sp.to)
+				ev.At.After(sp.from) && (live || ev.At.Before(sp.to))
 		}) {
 			continue
 		}

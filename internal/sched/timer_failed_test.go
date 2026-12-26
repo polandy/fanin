@@ -222,7 +222,7 @@ func askToolWorkOn(h *harness, svc *owner.Service, run model.Run) {
 	h.t.Helper()
 	askTool(h, svc, run)
 	h.advance(time.Minute)
-	h.beat(run, model.ProgressHook)
+	h.progress(run)
 }
 
 func askDialog(h *harness, svc *owner.Service, run model.Run) {

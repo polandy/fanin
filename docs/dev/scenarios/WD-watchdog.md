@@ -502,9 +502,11 @@ These scenarios cover how a hung loop is detected and killed.
   plus the 5 hours, not before and not later. With several open questions the wait lasts until the last answer; time
   that a drain (WD-39) or the model quota (GH-65) covers as well counts once. A question still open ends now, and the
   timer looks again by the moved limit at the latest (`SlotRepoll` at the earliest); a restart of fanind keeps the
-  credit. A question of an earlier run of the task, fanind's own unknown-status question and a question the run
-  worked through (a progress event before the answer, or a heartbeat while it is open) credit nothing.
+  credit, also when the worker repeats its ask and its hook beats. A question of an earlier run of the task, fanind's
+  own unknown-status question, a question of another kind (`stuck`, ...) and a question the run worked through (a
+  progress event after it and before the answer, not a `stall spared` one; heartbeats never decide) credit nothing.
   `worker_timeout`, the runs budget and the `wall time spent` reason stay as they are.
 - Source: owner task fanin-1764 (two runs answered after five hours were paused minutes after the answer with
   `wall time spent`, having worked under half an hour). Test: `internal/sched/wall_asked_test.go`
-  (`TestWallAskedCredit`), `internal/sched/timer_failed_test.go` (`TestTimeoutWhileOwnerAsked`). Mark: NEW.
+  (`TestWallAskedCredit`, `TestWallAskedKinds`, `TestWallAskedCreditFaults`), `internal/sched/timer_failed_test.go`
+  (`TestTimeoutWhileOwnerAsked`). Mark: NEW.

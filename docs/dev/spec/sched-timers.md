@@ -116,8 +116,10 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
     `transcript` and `permission`; fanind's own unknown-status question (`tool` with cause `worker`) does not, nor
     does a question of an earlier run of the task.
   - A question the run worked through gives no credit: the run has a progress event (not a `stall spared` one)
-    after the question and before its answer, or, while the question is still open, a heartbeat (`heartbeat` or
-    `hook_progress`) after it. Beats keep only their newest time, so they decide only while the question is open.
+    after the question and before its answer (until now while it is open): a `fanin_progress` note or a verify step,
+    which a worker blocked in `fanin_ask` or on a dialog never sends. Heartbeats (`heartbeat`, `hook_progress`) never
+    decide: a beat does not name its tool, and the worker that repeats its `fanin_ask` after a restart of fanind
+    (the ask waits on the same open question) sends a hook beat while it still waits.
   - While a question of the run is open the limit moves with the clock, as in a drain: the timer looks again after
     `SlotRepoll` at the earliest and by the moved limit at the latest, then computes the limit again from the
     answer, so the answer needs no arm of its own and a run is neither ended early nor left without its timer.

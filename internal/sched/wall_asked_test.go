@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // askedRig is a wallRig whose run asks the owner through the owner service.
@@ -108,6 +109,7 @@ func TestWallAskedCredit(t *testing.T) {
 			q := r.asks(askedText)
 			r.to(time.Hour)
 			r.restart(5 * time.Minute)
+			r.beat(r.run, model.ProgressHook) // the hook beat of the ask the worker repeats after the restart
 			r.to(2 * time.Hour)
 			r.alive(r.run)
 			r.answer(q)
@@ -121,7 +123,16 @@ func TestWallAskedCredit(t *testing.T) {
 			r.to(time.Hour)
 			r.answer(q)
 		}, wallMax},
-		{"a_question_of_another_kind_credits_nothing", func(r *askedRig) {
+		{"a_stall_spared_progress_is_no_work", func(r *askedRig) {
+			r.work()
+			r.to(10 * time.Minute)
+			q := r.asks(askedText)
+			r.to(20 * time.Minute)
+			r.beat(r.run, model.ProgressStallSparedPrefix+string(BusyToolCall))
+			r.to(time.Hour)
+			r.answer(q)
+		}, wallMax + 50*time.Minute},
+		{"fanind_s_unknown_status_question_credits_nothing", func(r *askedRig) {
 			r.work()
 			r.to(10 * time.Minute)
 			id, err := r.svc.AskRun(r.t.Context(), model.OwnerQuestion{Cause: model.StopWorker, TaskID: "a1",
@@ -207,7 +218,6 @@ func TestWallAskedCreditFaults(t *testing.T) {
 	}{
 		{"questions", "FROM " + tableQuestions + " WHERE task_id", 0},
 		{"progress", taskEventsQuery, 3},
-		{"heartbeats", "FROM telemetry_beat", 0},
 	} {
 		t.Run("WD-43_unreadable_"+tc.name+"_are_an_error_not_a_spent_wall", func(t *testing.T) {
 			h, q := queryFaulted(t, wallConfig())
@@ -226,4 +236,65 @@ func TestWallAskedCreditFaults(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS WD-43
+func TestWallAskedKinds(t *testing.T) {
+	parallel(t)
+	for _, tc := range []struct {
+		kind  model.QuestionKind
+		cause model.StopCause
+		want  time.Duration
+	}{
+		{model.QuestionTool, model.StopOther, 30 * time.Minute},
+		{model.QuestionScope, model.StopScope, 30 * time.Minute},
+		{model.QuestionDialog, model.StopOther, 30 * time.Minute},
+		{model.QuestionTranscript, model.StopOther, 30 * time.Minute},
+		{model.QuestionPermission, model.StopOther, 30 * time.Minute},
+		{model.QuestionTool, model.StopWorker, 0},
+		{model.QuestionStuck, model.StopWorker, 0},
+	} {
+		t.Run(fmt.Sprintf("WD-43_a_%s_question_of_cause_%s_credits_%s", tc.kind, tc.cause, tc.want), func(t *testing.T) {
+			r := newAskedRig(t, 3)
+			r.work()
+			r.to(10 * time.Minute)
+			var id string
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				var err error
+				id, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a1", RunID: r.run.ID, Kind: tc.kind,
+					Cause: tc.cause, Question: askedText, WidenPaths: widenFor(tc.kind), Options: optionsFor(tc.kind)})
+				return err
+			})
+			r.to(40 * time.Minute)
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				err := tx.AnswerQuestion(ctx, id, askedOptions[0], model.AnsweredByOwner)
+				if errors.Is(err, store.ErrNotFound) {
+					return nil // fanind closed it already, as it does a stuck question of a working task
+				}
+				return err
+			})
+			var got time.Duration
+			var err error
+			r.onLoop(func(ctx context.Context) { got, _, err = r.s.wallCredit(ctx, r.run) })
+			if err != nil || got != tc.want {
+				t.Errorf("wallCredit = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// optionsFor is the options a question of kind needs.
+func optionsFor(kind model.QuestionKind) []model.Option {
+	if kind == model.QuestionScope {
+		return []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}
+	}
+	return []model.Option{{Label: askedOptions[0]}, {Label: askedOptions[1]}}
+}
+
+// widenFor is the widen_paths a question of kind needs.
+func widenFor(kind model.QuestionKind) []string {
+	if kind == model.QuestionScope {
+		return []string{"docs/dev/**"}
+	}
+	return nil
 }
