@@ -117,23 +117,9 @@ func blockedCause(reason model.BlockedReason) model.StopCause {
 // queueSuspectFix creates key's fix task, with digestText of the failed log when one is at hand, on the SuspectRepeats-th naming without a live one; it returns its ID or empty. An open task naming the test, or a lane task that fixes the same test or file is returned instead of a second task (SCENARIOS CH-39); causeKey is the digest cause key or "".
 func (s *Scheduler) queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run model.Run,
 	key, digestText, causeKey string) (model.TaskID, error) {
-	rows, err := tx.SuspectTests(ctx, p.Name, key)
-	if err != nil {
+	since, live, err := s.namingsSinceFix(ctx, tx, p.Name, key)
+	if err != nil || live || len(since)+1 < SuspectRepeats {
 		return "", err
-	}
-	since := rows
-	for i := len(rows) - 1; i >= 0; i-- {
-		if rows[i].FixTask == "" {
-			continue
-		}
-		if ended, err := s.fixEnded(ctx, tx, p.Name, rows[i].FixTask); err != nil || !ended {
-			return "", err
-		}
-		since = rows[i+1:]
-		break
-	}
-	if len(since)+1 < SuspectRepeats {
-		return "", nil
 	}
 	var tasks []string
 	for _, r := range since {
@@ -174,6 +160,22 @@ func (s *Scheduler) queueSuspectFix(ctx context.Context, tx *store.Tx, p config.
 		return "", err
 	}
 	return id, nil
+}
+
+// namingsSinceFix reads the reports of test key since its last fix task; live says that task is not finished.
+func (s *Scheduler) namingsSinceFix(ctx context.Context, tx *store.Tx, project, key string) (since []model.SuspectTest,
+	live bool, err error) {
+	rows, err := tx.SuspectTests(ctx, project, key)
+	if err != nil {
+		return nil, false, err
+	}
+	for i, r := range slices.Backward(rows) {
+		if r.FixTask != "" {
+			ended, err := s.fixEnded(ctx, tx, project, r.FixTask)
+			return rows[i+1:], !ended, err
+		}
+	}
+	return rows, false, nil
 }
 
 // fixEnded reports whether fix task id of project is finished, as an archived one is; an id in neither task table

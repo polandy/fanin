@@ -79,7 +79,7 @@ func (s *Reconciler) stopResumed(ctx context.Context, p config.Project, id model
 	if t.State == model.TaskPostMerge {
 		state = model.TaskNeedsOwner
 	}
-	if t.State.CanTransition(state) != nil {
+	if movable := t.State.CanTransition(state) == nil; !movable {
 		return nil
 	}
 	runs, err := s.d.Store.Runs(ctx, id)
