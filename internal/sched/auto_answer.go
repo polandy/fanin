@@ -87,7 +87,8 @@ func (s *Scheduler) answerWithinLimits(ctx context.Context, p config.Project, qu
 }
 
 // autoPolicy reports whether fanin may answer q, of owner.AutoKinds and not yet refused, of project p; policies keeps
-// what this pass read. An unreadable setting answers nothing and holds the project for the retry delay (SCENARIOS AU-25).
+// what this pass read. An unreadable setting answers nothing and holds the project for the retry delay
+// (SCENARIOS AU-25).
 func (s *Scheduler) autoPolicy(ctx context.Context, p config.Project, q model.OwnerQuestion,
 	policies map[string]bool) (bool, error) {
 	if !slices.Contains(owner.AutoKinds, q.Kind) || s.autoRefused[q.ID] {
