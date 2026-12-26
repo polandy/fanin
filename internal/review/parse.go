@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -144,18 +143,6 @@ func verdictOf(lower string) Verdict {
 		return Ready
 	}
 	return ""
-}
-
-// LatestText returns the canonical text of the newest comment that parses as a review, whole: the Blockers section
-// leads, then the Findings, then the rest and the verdict line.
-func LatestText(comments []forge.Comment) (string, error) {
-	for i := len(comments) - 1; i >= 0; i-- {
-		if _, text, err := Parse(comments[i].Body); err == nil {
-			return blockersFirst(text), nil
-		}
-	}
-	return "", fmt.Errorf("%w: none of %d comments has the ## %s header and a verdict; the nudge uses the gate's reasons",
-		ErrUnreadable, len(comments), CommentMark)
 }
 
 // OpenBlockers returns the Blockers section of a review text on one line, cut to TextLimit characters, or "" when it has none.

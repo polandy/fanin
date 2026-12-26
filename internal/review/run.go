@@ -43,8 +43,8 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if err != nil {
 			return res, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
 		}
-		own := ownComments(before, after, login, mark)
-		if len(own) == 0 && try == MaxTries {
+		posted := ownComments(before, after, login, mark)
+		if len(posted) == 0 && try == MaxTries {
 			if unread != nil {
 				return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, unread)
 			}
@@ -52,14 +52,14 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 				"tries; check that gh is authenticated for the review run", ErrNoComment, r.cfg.Skill, req.Number,
 				req.Repo, login, try)
 		}
-		if len(own) == 0 {
+		if len(posted) == 0 {
 			note = noCommentCorrection()
 			continue
 		}
-		body := own[0].Body
+		body := posted[0].Body
 		verdict, text, err := Parse(body)
-		if len(own) > 1 {
-			err = unreadableError{reason: fmt.Sprintf(reasonManyComments, len(own))}
+		if len(posted) > 1 {
+			err = unreadableError{reason: fmt.Sprintf(reasonManyComments, len(posted))}
 		}
 		if err == nil {
 			logPreamble(ctx, req, body)
@@ -85,15 +85,22 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			}
 		}
 		if err == nil {
-			res.Verdict, res.CommentURL, res.Text = verdict, own[0].URL, oneLine(text, TextLimit)
+			own := body
+			if res.Own != nil {
+				own = BlockerComment(*res.Own, res.OwnMissing)
+			}
+			err = r.texts.keep(req.Project, req.Number, pr.HeadSHA, own)
+		}
+		if err == nil {
+			res.Verdict, res.CommentURL, res.Text = verdict, posted[0].URL, oneLine(text, TextLimit)
 			return res, nil
 		}
 		var ue unreadableError
 		if try == MaxTries || !errors.As(err, &ue) {
 			return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, err)
 		}
-		bodies := make([]string, len(own))
-		for i, c := range own {
+		bodies := make([]string, len(posted))
+		for i, c := range posted {
 			bodies[i] = c.Body
 		}
 		unread, first = err, readFirsts(ctx, req, bodies)

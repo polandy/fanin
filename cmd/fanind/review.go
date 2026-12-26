@@ -33,6 +33,9 @@ type reviews struct {
 	log   *slog.Logger
 }
 
+// reviewTextsDir is the directory below the state directory that keeps the newest review text of each PR.
+const reviewTextsDir = "reviews"
+
 // treeReleaser removes a registered resource through the reaper's removal; sched.Remover is the real one.
 type treeReleaser interface {
 	Release(ctx context.Context, p config.Project, kind model.ResourceKind, locator string) error
@@ -86,7 +89,8 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 		return sched.ReviewOutcome{}, err
 	}
 	req.Repo, req.Head, req.Since, req.TempDir = repo, head, since, tmp
-	res, err := review.New(r.rt, r.runner, f, r.events, cfg, review.WithClock(r.clock)).Review(ctx, req)
+	res, err := review.New(r.rt, r.runner, f, r.events, cfg, review.WithClock(r.clock),
+		review.WithTexts(r.forges.texts)).Review(ctx, req)
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}

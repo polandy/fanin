@@ -181,6 +181,7 @@ type Reviewer struct {
 	cfg    Config
 	http   HTTPDoer
 	clock  clock.Clock
+	texts  Texts
 }
 
 // New returns a Reviewer; Review checks cfg.
@@ -233,7 +234,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 			return r.carry(ctx, req, pr, reviewed)
 		}
 	}
-	inc, err := r.incremental(ctx, req, pr, before)
+	inc, err := r.incremental(ctx, req, pr)
 	if err != nil {
 		return Result{}, err
 	}
