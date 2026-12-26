@@ -1175,3 +1175,10 @@
   action and the task, and lists Action, Task, Effect and, when the confirmation names who asked, Asked by. At 0:00
   Approve and Deny are off and nothing is sent. Nothing scrolls sideways from 320 to 1440 px, light and dark.
 - Source: owner task fanin-1239. Test: `scripts/render/confirmflow.test.js`. Mark: CHANGES (new).
+
+**UI-T32**
+- Given: the task page of a running task, one that waits for the owner and a failed one, at 320 and 390 px, light and dark.
+- Then: the six steps are one row of equal segments, each a label over a 4 px line: past in the ok colour with a tick, the
+  current one in the running colour and bold, amber while the task waits for the owner, red with "✗" for a failed task,
+  ahead in the muted line colour. Nothing scrolls sideways. The pipeline drawer's bar is unchanged.
+- Source: owner task fanin-1240. Test: `scripts/render/taskpage.test.js`. Mark: CHANGES (new).

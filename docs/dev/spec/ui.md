@@ -1133,7 +1133,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UI-T29 | Offline banner, action controls off, the connection word | N13a |
 | UI-T30 | Read error card, skeletons, the unknown-route page | N13b |
 | UI-T31 | Every target route is in the overflow, axe and shot lists | N13c |
-| UI-T32 | The task page's step bar on the phone | N14 |
 | UI-T33 | "What happened without you" | changed task |
 | UI-T34 | "What would make it faster" and `#report/causes` | changed task |
 | UI-T35 | Settings under System, the Away pill, the policy sentence | changed task |
@@ -1295,7 +1294,7 @@ closed).
 | TV-4 | API: `gate_verdict.checks[]` and review round | Opus | Gate and forge reads; an unreadable check must stay an error |
 | TV-5 | UI: page end reserves tab bar plus safe area | Sonnet | One CSS rule and its render test |
 | TV-6 | UI: head (meta line, clamped title, state sentence); chips row and warning line go | Sonnet | Markup and CSS from the mockup |
-| TV-7 | UI: five-step bar without layout shift; verify leaves the bar | Sonnet | `drawerStage` already gives the step |
+| TV-7 | UI: five-step bar without layout shift; verify leaves the bar (until then the page's bar has six steps, each a label over a 4 px line: past green with a tick, current blue, amber while it waits for the owner, red with ✗ when failed, also while the task waits for the owner; UI-T32) | Sonnet | `drawerStage` already gives the step |
 | TV-8 | UI: sections list with summaries and chevrons; empty sections hidden | Sonnet | Rearranges existing blocks |
 | TV-9 | UI: Details section; raw error, ids, runs, context, tokens, verdict, build move there | Sonnet | Moves existing output |
 | TV-10 | UI: owner card, select then send everywhere, effect lines, button names the choice; UI-R07 answers updated | Opus | Changes the one answer pattern of task page, drawer and review; drafts and live re-render must survive |
