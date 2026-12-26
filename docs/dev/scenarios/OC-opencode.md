@@ -162,8 +162,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-80**
 - Given: a gating PR task whose worker disputed a blocker, so the arbiter rules on the Not ready review in the
   task's `review` lease, and a new head with green CI and no `fanin/review` (the base moved, or a gate retry) is
-  gated meanwhile.
-- Then: no review starts while the arbiter rules (`ReviewLeaseWaits` is logged); a ruling that leaves the task gating,
+  gated meanwhile, also through the head watch with `gate.review_parallel`.
+- Then: the new head never cancels the arbiter; no review starts while it rules (`ReviewLeaseWaits` is logged); a
+  ruling that leaves the task gating,
   or a dispute arbiter that fails, arms a `gate_retry` due at once and the new head is reviewed once. The task never
   stays in gating without a driver (WD-30).
 - Source: owner task fanin-1760 (fanin-1698, PR #985: twice undriven in the catch-up phase). Test:

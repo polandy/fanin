@@ -345,7 +345,8 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
 [`review.md`](review.md)) in the background:
 
 - One run per task at a time; a gate read while it runs, or while the arbiter rules in the same lease, starts none
-  and logs `ReviewLeaseWaits`; the lease's end reads the gate again (OC-80). The run takes no worker slot.
+  (the catch-up before the review logs `ReviewLeaseWaits`); the lease's end reads the gate again (OC-80). The run
+  takes no worker slot.
 - Before the run starts, fanind catches the branch up (OC-21): with `Deps.Hygiene` set it merges `origin/<base>` into a
   behind branch and pushes it, in the background. A merge is a new head, so no review starts for the old one
   (`ReviewCatchUp`); a `gate_retry` due at once reads the PR, waits for CI on the merged head and reviews it. A
@@ -355,7 +356,8 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   gate turn that waits for CI on a head without a `fanin/review` status and not yet reviewed starts the run at once,
   and CI is waited for in parallel. GREEN needs both on the same head; a red check nudges `nudge-fix`, review
   blockers while CI runs nudge `nudge-review` (the gate's RED, GH-46), a red check and blockers of one head one
-  nudge (GH-17). A nudge back to work, or a new head gated (GH-39), cancels the running review: its lease ends,
+  nudge (GH-17). A nudge back to work, or a new head gated (GH-39), cancels the running review, never the arbiter
+  (OC-80): its lease ends,
   its ctx is cancelled (`ReviewCancelled`), and its late result finds no lease and is dropped (`LeaseStaleLog`,
   GH-45, GH-47). No new review of the task starts until that result is back; then a gating task gets a
   `gate_retry` due at once, which reviews the current head. `false` keeps the serial order below (GH-48).

@@ -40,7 +40,8 @@ type arbiterCall struct {
 }
 
 // arbitrate runs the arbiter in the background under a review lease, outside the worker slots. An escalation that
-// the arbiter cannot rule on goes to the owner as it did without one (fail closed); a failed dispute is only logged.
+// the arbiter cannot rule on goes to the owner as it did without one (fail closed); a failed dispute reads the gate
+// again.
 func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.Run, call arbiterCall) error {
 	if held, err := s.hasLease(ctx, run.TaskID, model.LeaseReview); err != nil || held {
 		return err
@@ -95,7 +96,8 @@ func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.R
 	return nil
 }
 
-// arbiterFailed handles an arbiter run that gave no ruling: an escalation goes to the owner with the arbiter's error.
+// arbiterFailed handles an arbiter run that gave no ruling: an escalation goes to the owner with the arbiter's error,
+// a dispute leaves the task gating and arms a gate_retry due at once (SCENARIOS OC-37, OC-80).
 func (s *Scheduler) arbiterFailed(ctx context.Context, p config.Project, run model.Run, call arbiterCall,
 	cause error) error {
 	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: arbiter failed", "pr", call.pr, "err", cause)
@@ -336,4 +338,11 @@ func (s *Scheduler) staleGate(ctx context.Context, run model.Run) (bool, error) 
 		return superseded, err
 	}
 	return s.leftGating(ctx, run.TaskID)
+}
+
+// cancelledReview reports whether endReviews cancels lease l: a review of task id on a head other than keep, "" for
+// all. The arbiter's lease is never one: its ruling reads the gate again itself (SCENARIOS OC-80).
+func cancelledReview(l store.Lease, id model.TaskID, keep string) bool {
+	return l.TaskID == id && l.Kind == model.LeaseReview && l.Subject != arbiterSubject &&
+		(keep == "" || l.Subject != keep)
 }

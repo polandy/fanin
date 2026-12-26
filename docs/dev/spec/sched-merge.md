@@ -472,6 +472,9 @@ The gate turn, a go's re-gate (`goReview`) and a parallel gate turn (`reviewEarl
   at once, which reviews the head: a posted or failed review (OC-14), an arbiter ruling that only stores the ledger
   (no handover, no park, no question) and a dispute ruling that fails. A ruling that hands over, parks or asks leaves
   the run, the pause or the question as the driver.
+- A new head gated or a nudge back to work while the arbiter rules never cancels it (`endReviews` skips the lease of
+  subject `arbiter`): with `gate.review_parallel` a cancelled arbiter would leave the review drain set with nothing to
+  clear it, and its ruling would be dropped. The new head waits for the lease, and the ruling's `gate_retry` reviews it.
 - `review` itself: a quota backoff or a forge rate hold arms a `gate_retry` at its end (GH-66, GH-95); a cancelled
   review that is still on its way back re-gates when it returns (GH-47).
 
