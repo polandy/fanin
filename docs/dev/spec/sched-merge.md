@@ -396,8 +396,11 @@ asks `CIFixes.Merged` for the fix task's PR: a merged PR lifts the hold (`fix PR
 
 `CIFixes.RedJobs` reads the workflow file of each failing check from its run (`RunWorkflow` of the forge client, each run once); a
 check without a readable run has none, which is logged (`CIWorkflowUnreadLog`) and is no error. `touchesJob` then wants
-that very file, by its path or by the old path of a rename, or a file outside the workflow directories whose name is a
-whole word of the check's name, at least `minFixName` characters long and not in `genericNames`.
+that very file, or a file outside the workflow directories, not named like the red workflow file, whose name is a whole
+word of the check's name, at least `minFixName` characters long and not in `genericNames`. The changed files are `Files` of
+the forge client ([compare list](forge.md#changed-files-of-a-github-pull-request-scenarios-sc-55)), which name a renamed
+file by its new path only, so a PR that renames the red workflow gets no adoption and the hold queues its own fix task.
+From `maxFixFiles` (300) files on, `Files` may answer from the pull request's own list, so such a PR is no fix either.
 
 `setCIHold` marks a task it did not queue with a `suspect_test` event that carries the `hold_id`. While that event is
 newer than the hold's last `hold_set` on the task, the task counts as adopted (`adoptedFix`); `hold fix` ends that.

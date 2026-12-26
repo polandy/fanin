@@ -30,6 +30,10 @@ var _ runWorkflows = (*github.Client)(nil)
 // minFixName is the shortest file name, without its extension, that can name a failing check.
 const minFixName = 4
 
+// maxFixFiles is the file count from which Files may answer from the pull request's own list, which can be of an old
+// base (SCENARIOS SC-55); such a PR is no fix.
+const maxFixFiles = 300
+
 // genericNames are file names too common to tie a file to a check whose name holds the same word.
 var genericNames = []string{"action", "build", "check", "checks", "common", "config", "coverage", "deploy", "docs",
 	"index", "integration", "lint", "main", "package", "release", "server", "setup", "test", "tests", "unit", "utils",
@@ -89,12 +93,15 @@ func (f *forges) FixesRed(ctx context.Context, p config.Project, pr int, red []s
 			return false, nil
 		}
 	}
-	changes, err := changesOf(ctx, client, repo, pr)
+	files, err := client.Files(ctx, repo, pr)
 	if err != nil {
 		return false, err
 	}
+	if len(files) >= maxFixFiles {
+		return false, nil
+	}
 	for _, job := range red {
-		if !slices.ContainsFunc(changes, func(c forge.FileChange) bool { return touchesJob(c, job) }) {
+		if !slices.ContainsFunc(files, func(file string) bool { return touchesJob(file, job) }) {
 			return false, nil
 		}
 	}
@@ -131,35 +138,17 @@ func (f *forges) prOf(ctx context.Context, p config.Project, pr int) (forge.Forg
 	return client, repo, view, err
 }
 
-// changesOf lists the files of PR pr with the old path of a renamed one; a list the forge cut has the new paths only.
-func changesOf(ctx context.Context, client forge.Forge, repo string, pr int) ([]forge.FileChange, error) {
-	if cf, ok := client.(forge.CompleteFiles); ok {
-		changes, err := cf.CompleteFiles(ctx, repo, pr)
-		if !errors.Is(err, forge.ErrUnreadable) {
-			return changes, err
-		}
+// touchesJob reports whether the changed file touches failing job: its workflow file, or a file outside the workflow
+// directories, not one of the workflow's own name, whose name is a whole word of the check's name.
+func touchesJob(file string, job sched.RedJob) bool {
+	base := path.Base(file)
+	if job.Workflow != "" && (file == job.Workflow || base == path.Base(job.Workflow)) {
+		return file == job.Workflow
 	}
-	files, err := client.Files(ctx, repo, pr)
-	if err != nil {
-		return nil, err
-	}
-	changes := make([]forge.FileChange, len(files))
-	for i, name := range files {
-		changes[i].Path = name
-	}
-	return changes, nil
-}
-
-// touchesJob reports whether change c touches failing job: its workflow file, also one c renames, or a file outside
-// the workflow directories whose name is a whole word of the check's name.
-func touchesJob(c forge.FileChange, job sched.RedJob) bool {
-	if job.Workflow != "" && (c.Path == job.Workflow || c.From == job.Workflow) {
-		return true
-	}
-	if slices.ContainsFunc(workflowDirs, func(d string) bool { return strings.HasPrefix(c.Path, d) }) {
+	if slices.ContainsFunc(workflowDirs, func(d string) bool { return strings.HasPrefix(file, d) }) {
 		return false
 	}
-	name := strings.ToLower(strings.TrimSuffix(path.Base(c.Path), path.Ext(c.Path)))
+	name := strings.ToLower(strings.TrimSuffix(base, path.Ext(base)))
 	return len(name) >= minFixName && !slices.Contains(genericNames, name) && holdsWord(strings.ToLower(job.Check), name)
 }
 

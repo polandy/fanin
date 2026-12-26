@@ -108,8 +108,10 @@ These scenarios cover how merges are serialised and what happens after one.
     `fix red CI on …` (a fix task of an earlier hold), else the first unfinished task whose open PR has no failed
     or cancelled check (pending checks still gate) and whose diff touches every failing job. An unreadable PR is no verdict: the
     merge goes to the owner and no hold opens.
-  - A diff touches a failing job when it changes, renames or deletes the workflow file of the job's failed run, or a
-    file outside the workflow directories whose name is a whole word of the check's name. A name of fewer than 4
+  - A diff touches a failing job when it changes or deletes the workflow file of the job's failed run, or a file outside
+    the workflow directories whose name is a whole word of the check's name. The diff is the compare list of SC-55, by
+    its new paths only; a PR of 300 or more files, whose list may be of an old base, is no fix. A PR that renames the red workflow, or moves it out of
+    its directory, is therefore no fix: the hold stays and queues its own fix task. A name of fewer than 4
     characters or a generic one (`test`, `build`, `main`, `index`, `lint`, `release`, …) never matches. When the
     workflow is unknown (an unreadable run, a commit status, Gitea), a workflow change does not count. A PR that
     changes one of two red workflows is no fix. In doubt the hold queues its own fix task.
