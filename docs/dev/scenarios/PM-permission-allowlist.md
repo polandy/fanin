@@ -63,7 +63,7 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 
 **PM-12**
 - Given: a Bash prompt `rm [-f] <path>...`, `rm -r[f] <path>...` or `mv [-n|-f] <path> <path>`, nothing before or after it, with every path strictly inside the task's worktree or the run's temp directory.
-- Then: fanind allows it at once and records `permission_approved`. For `rm -r` of a directory and `mv` of a directory, fanind first lists every entry below it on the worker's host and allows the form only when each entry, below the source and below the `mv` destination, passes the PM-13 checks; a failed listing, one without the end mark the host prints after a `find` that succeeded, or one over 10000 entries is refused. An `mv` into an existing directory is checked at the path it lands on. Relative paths are taken from the hook's `cwd`, which the hook sends from protocol 7.
+- Then: fanind allows it at once and records `permission_approved`. For `rm -r` of a directory and `mv` of a directory, fanind first lists every entry below it on the worker's host and allows the form only when each entry, below the source and below the `mv` destination, passes the PM-13 checks; a failed listing, one without the end mark the host prints after a `find` that succeeded, or one over 10000 entries is refused. An `mv` into an existing directory is checked at the path it lands on. Relative paths are taken from the hook's `cwd`, which the hook sends from protocol 7; a `cwd` that is not one literal path word (a space, quote or backslash) refuses them before anything reaches the worker host.
 - Source: owner. Test: `internal/allowrule/move_test.go`, `internal/permission/deadline_test.go`, `pkg/faninmcp/hook_test.go`. Mark: CHANGES (new).
 
 **PM-13**
