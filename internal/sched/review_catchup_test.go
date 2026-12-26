@@ -113,11 +113,12 @@ func TestFaninReviewCatchUp(t *testing.T) {
 const disputeB1 = "B1: disputed: the rule does not apply"
 
 // disputeRig is the arbiter rig of OC-34 with its reviewer and a branch that is never behind: every review is Not
-// ready with an open B1.
-func disputeRig(t *testing.T, ar *fakeArbiter) (*mergeRig, *fakeReviewer) {
+// ready with an open B1; parallel sets gate.review_parallel.
+func disputeRig(t *testing.T, ar *fakeArbiter, parallel bool) (*mergeRig, *fakeReviewer) {
 	t.Helper()
 	cfg := mergeConfig()
 	p := &cfg.Projects[0]
+	p.Gate.ReviewParallel = parallel
 	p.Arbiter = "recommend"
 	p.Budgets.MaxRunsPerTask = 4
 	p.Budgets.FixRoundsPerRun = 6
@@ -130,14 +131,18 @@ func disputeRig(t *testing.T, ar *fakeArbiter) (*mergeRig, *fakeReviewer) {
 }
 
 // gatedWhileRuling reports h2 with a dispute of B1, so the arbiter rules on h2's review and holds the task's review
-// lease, then moves the PR to head, green and without a review, and waits until a gate read of head is done.
-func (r *mergeRig) gatedWhileRuling(run model.Run, head string) {
+// lease, then moves the PR to head, green and without a review, and waits until a gate read of head is done; watch
+// hands the move to the head watch as the webhook does.
+func (r *mergeRig) gatedWhileRuling(run model.Run, head string, watch bool) {
 	r.t.Helper()
 	r.blockerRound(run, 1)
 	r.f.answer(noReviewPR("h2"))
 	r.report(run, model.Result{Kind: model.ResultDonePR, PR: 42, Text: disputeB1})
 	r.until(r.logged("sched: arbiter started"))
 	r.f.answer(noReviewPR(head))
+	if watch {
+		r.headSeen(projAlpha, headBranch)
+	}
 	for range 10 {
 		if r.readHead(run.TaskID) == head {
 			break
@@ -167,21 +172,24 @@ func (r *mergeRig) readHead(id model.TaskID) string {
 func TestReviewAfterArbiterLease(t *testing.T) {
 	parallel(t)
 	cases := []struct {
-		name string
-		ar   *fakeArbiter
+		name            string
+		ar              *fakeArbiter
+		parallel, watch bool
 	}{
 		{"OC-80_a_head_gated_while_the_dispute_arbiter_rules_is_reviewed_after_a_ruling_that_keeps_it_gating",
-			&fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}},
+			&fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}, false, false},
 		{"OC-80_a_head_gated_while_the_dispute_arbiter_runs_is_reviewed_after_the_arbiter_failed",
-			&fakeArbiter{err: errors.New("arbiter down")}},
+			&fakeArbiter{err: errors.New("arbiter down")}, false, false},
+		{"OC-80_with_review_parallel_a_head_watch_move_keeps_the_arbiter_and_the_new_head_is_reviewed_after_the_ruling",
+			&fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}, true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.ar.wait = make(chan struct{})
-			r, rv := disputeRig(t, tc.ar)
+			r, rv := disputeRig(t, tc.ar, tc.parallel)
 			r.start()
 			run := r.startPR("a1", "")
-			r.gatedWhileRuling(run, "h3")
+			r.gatedWhileRuling(run, "h3", tc.watch)
 			if got := rv.reviewed(); slices.Contains(got, "h3") {
 				t.Fatalf("reviewed heads = %v, want no review of h3 while the arbiter holds the review lease", got)
 			}
