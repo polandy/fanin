@@ -599,7 +599,7 @@ fanin's store only; the two file keys are taken over once at the first start and
 - **Effect** (AS-73): the scheduler holds the new value when the command answers, with no config reload. A lowered
   limit stops no worker and fills no slot above it; a raised one starts queued tasks at the next scheduler step (CR-6,
   CR-7, on the effective value).
-- **Undo** (AS-74): the answer of a set holds the previous value and source. Undo is the same route with `if_value`
+- **Undo** (AS-74): the answer of a set holds the previous value. Undo is the same route with `if_value`
   set to the value the set left: a `PUT` of the value before.
   It is refused with 409 when the value changed since; a second undo meets that refusal. The UI offers it on the card
   and in Settings.
