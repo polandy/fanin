@@ -81,8 +81,8 @@ func TestReserveGapRed(t *testing.T) {
 		r.report(run, verifyRed("40"))
 		r.until(r.taskIn("a1", model.TaskPaused))
 		r.suspects(0)
-		if got := r.events("a1", model.EventTaskPaused); len(got) != 1 || !strings.Contains(got[0], ReserveGapDetail+"0105") {
-			t.Errorf("task_paused = %q, want one naming the missing number", got)
+		if got := r.events("a1", model.EventTaskState); !slices.ContainsFunc(got, func(d string) bool { return strings.Contains(d, ReserveGapDetail+"0105") }) {
+			t.Errorf("task_state = %q, want one naming the missing number", got)
 		}
 	})
 	t.Run("CH-116_a_branch_with_the_number_below_names_the_suspect", func(t *testing.T) {

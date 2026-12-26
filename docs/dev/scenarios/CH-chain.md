@@ -981,3 +981,12 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   hold (ID and reason), the predecessor or suspect-test fix (ID and title), its PR (number and title), else the owner.
 - Source: owner task fanin-1701 (2026-12-25). Test: `internal/sched/parked_once_test.go`,
   `internal/sched/pileup_test.go`. Mark: CHANGES (new).
+
+**CH-116**
+- Given: a project with `reserve_numbers: true`, a PR task that holds a number of a gapless series, no lower holders
+  (CH-71), and a branch that lacks the number right below its own; it reports `verify_red_outside_diff`.
+- Then: no suspect test and no fix task; the run goes back to `working` with one `nudge-reserve-gap` naming the number.
+  A second such report with the gap pauses the task. With the number on the branch, or an unreadable base or worktree
+  (logged), the report is handled as BR-2.
+- Source: owner task fanin-1777. Test: `internal/sched/reserve_gap_test.go`, `internal/prompt/own_red_test.go`. Mark:
+  CHANGES (new).
