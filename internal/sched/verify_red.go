@@ -71,9 +71,10 @@ func (s *Scheduler) suspectRed(ctx context.Context, p config.Project, task model
 			return err
 		}
 		detail := PausedDetail + run.Worker.Agent + ": " + verifyRedDetail + key + ": " + res.Text
-		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, model.StopOther, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
-			return detail, tx.AddSuspectWait(ctx, p.Name, key, run.TaskID)
-		})
+		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, model.StopOther, nil,
+			func(ctx context.Context, tx *store.Tx) (string, error) {
+				return detail, tx.AddSuspectWait(ctx, p.Name, key, run.TaskID)
+			})
 		return err
 	}
 	run.State = model.RunWorking
@@ -103,8 +104,8 @@ func (s *Scheduler) untracked(ctx context.Context, p config.Project, task model.
 // fix task, the path is named as fanin's own file; the worker is nudged once, then the owner is told.
 func (s *Scheduler) faninFileRed(ctx context.Context, p config.Project, run model.Run, path, text string,
 	nudge bool) error {
-	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: red path is untracked, fanin's own file; no project task",
-		"path", path)
+	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx,
+		"sched: red path is untracked, fanin's own file; no project task", "path", path)
 	if !nudge {
 		detail := PausedDetail + run.Worker.Agent + ": " + faninFileDetail + path + ": " + text
 		return s.toOwner(ctx, p, run, model.TaskPaused, model.StopOther, detail)
