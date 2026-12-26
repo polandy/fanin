@@ -38,7 +38,7 @@ var (
 
 // diffFlags is the diff of the proof, which no git config key changes (GD-16).
 func diffFlags() []string {
-	return []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
+	return []string{gitDiff, "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
 		"--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=0",
 		"--inter-hunk-context=0"}
 }

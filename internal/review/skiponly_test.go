@@ -8,6 +8,8 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+const docsGlob = "docs/**"
+
 // TestSkipPathsOnlyVF63 covers SCENARIOS VF-63: only a change that review_skip_paths cover whole is "a change of
 // skip paths only", never an order the push guard exempts commit by commit.
 func TestSkipPathsOnlyVF63(t *testing.T) {
@@ -19,10 +21,10 @@ func TestSkipPathsOnlyVF63(t *testing.T) {
 		want  bool
 		fails bool
 	}{
-		{name: "every_file_is_covered", reply: testutil.Reply{Stdout: "docs/a.md\x00docs/b/c.md\x00"}, skip: []string{"docs/**"}, want: true},
-		{name: "one_file_is_not_covered", reply: testutil.Reply{Stdout: "docs/a.md\x00internal/x/x.go\x00"}, skip: []string{"docs/**"}},
-		{name: "no_skip_paths", reply: testutil.Reply{Stdout: "docs/a.md\x00"}},
-		{name: "an_unreadable_diff_is_an_error", reply: gitFailure, skip: []string{"docs/**"}, fails: true},
+		{name: "every_file_is_covered", reply: testutil.Reply{Stdout: docOne + "\x00docs/b/c.md\x00"}, skip: []string{docsGlob}, want: true},
+		{name: "one_file_is_not_covered", reply: testutil.Reply{Stdout: docOne + "\x00internal/x/x.go\x00"}, skip: []string{docsGlob}},
+		{name: "no_skip_paths", reply: testutil.Reply{Stdout: docOne + "\x00"}},
+		{name: "an_unreadable_diff_is_an_error", reply: gitFailure, skip: []string{docsGlob}, fails: true},
 	} {
 		t.Run("VF-63_"+tt.name, func(t *testing.T) {
 			rr := testutil.NewRecordingRunner(t)

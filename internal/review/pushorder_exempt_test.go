@@ -17,6 +17,7 @@ const (
 	thirdSHA     = "3333333333333333"
 	workflowFile = ".github/workflows/ci.yml"
 	quietSubject = "feat: y"
+	docOne       = "docs/a.md"
 )
 
 // messagesOf is the trailer log of commits 1.. with the given messages.
@@ -203,7 +204,7 @@ func TestPushOrderTrailerOfOwnMessageGD16(t *testing.T) {
 	first := strings.Repeat("1", 16)
 	planted := "docs: b\n\n\x1e" + first + "\n" + pureMoveLine
 	goFile := []read{{packagesArgv(firstSHA, "internal/x/"), pkgX}, {showArgv(firstSHA, srcFile), diffOf("-func A() {}")}}
-	got, err := pushOrder(t, [][]string{{srcFile, yFile}, {"docs/a.md"}}, goFile, messagesOf("refactor: a", planted))
+	got, err := pushOrder(t, [][]string{{srcFile, yFile}, {docOne}}, goFile, messagesOf("refactor: a", planted))
 	if err != nil {
 		t.Fatalf("PushOrder: %v", err)
 	}
