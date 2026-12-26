@@ -3,6 +3,7 @@ package review_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -220,5 +221,22 @@ func TestReviewOC3BaseMergeFailures(t *testing.T) {
 				t.Errorf("posted %+v, want only the parent's review", f.posted())
 			}
 		})
+	}
+}
+
+// see SCENARIOS GH-114
+func TestImpostorIsEvidenceGH114(t *testing.T) {
+	rr := testutil.NewRecordingRunner(t)
+	scriptOK(rr, testutil.Reply{Stdout: okJSON})
+	f := newForge(nil, []forge.Comment{comment(9, readyBody)})
+	f.ci = []forge.Check{{Name: gate.ReviewContext, State: forge.CheckSuccess, UpdatedAt: start},
+		{Name: gate.ReviewContext, CheckRun: true, State: forge.CheckPending, UpdatedAt: start}}
+	if _, err := newSetup(rr, f).reviewer().Review(context.Background(), request()); err != nil {
+		t.Fatalf("Review: %v", err)
+	}
+	prompt := promptOf(t, rr, 0)
+	run, status := "- "+gate.ReviewContext+": "+string(forge.CheckPending), "- "+gate.ReviewContext+": "+string(forge.CheckSuccess)
+	if !strings.Contains(prompt, run) || strings.Contains(prompt, status) {
+		t.Errorf("GH-114: want the check run listed and fanind's own status left out:\n%s", prompt)
 	}
 }

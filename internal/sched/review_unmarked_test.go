@@ -1,6 +1,8 @@
 package sched
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,7 +11,9 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // withReview is a PR at head whose fanin/review status is ready with desc.
@@ -39,6 +43,32 @@ func TestUnmarkedReviewRunsAgainOC84(t *testing.T) {
 			t.Errorf("nudges = %q, want none", n)
 		}
 	})
+	t.Run("OC-84_a_gate_read_from_before_the_second_review_ended_starts_no_third", func(t *testing.T) {
+		r, rv := reviewRig(t, mergeConfig(), withReview(headFirst, "ready"), greenAt(headFirst))
+		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
+		r.start()
+		run := r.startPR("a1", "")
+		r.onLoop(func(context.Context) { r.s.reviewed["a1"] = headFirst })
+		r.report(run, donePR)
+		r.await(rv.held)
+		read, release := r.f.holdRead(func(pr forge.PR) bool { return !hasReview(pr) })
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.gateTurn(ctx, r.alpha(), run, prNumber); err != nil {
+				t.Error(err)
+			}
+		})
+		r.await(read)
+		close(rv.hold)
+		r.until(func() bool { return len(r.events("a1", model.EventReviewPosted)) == 1 })
+		release()
+		r.until(r.taskIn("a1", model.TaskDone))
+		if logs := r.logs.String(); !strings.Contains(logs, ReviewOutran) {
+			t.Errorf("log lacks %q:\n%s", ReviewOutran, logs)
+		}
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+	})
 }
 
 // see SCENARIOS GH-114
@@ -64,4 +94,30 @@ func TestImpostorInTheSchedulerGH114(t *testing.T) {
 			t.Errorf("failed (-want +got):\n%s", diff)
 		}
 	})
+}
+
+// see SCENARIOS GH-109, GH-114
+func TestImpostorIsAnOpenCheckGH114(t *testing.T) {
+	head := greenAt(headFirst)
+	head.Checks = append([]forge.Check{{Name: gate.ReviewContext, CheckRun: true, State: forge.CheckSuccess}}, head.Checks...)
+	r := prRig(t, mergeConfig(), head)
+	r.start()
+	run := r.startPR("a1", "")
+	name := gate.ReviewContext + gate.ImpostorNote
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		detail, attrs, err := model.GateVerdict{Gate: string(forge.KindGitHub), State: model.VerdictRed, PR: prNumber,
+			Head: headFirst, Red: []string{name}, Reason: model.ReasonCIRed, Description: review.Fingerprint(head)}.Record()
+		if err != nil {
+			return err
+		}
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1", RunID: run.ID,
+			Detail: detail, Attrs: attrs})
+		return err
+	})
+	var open []string
+	var err error
+	r.onLoop(func(ctx context.Context) { open, err = r.s.openChecks(ctx, r.alpha(), run, head) })
+	if diff := cmp.Diff([]string{name}, open); err != nil || diff != "" {
+		t.Errorf("GH-114: open checks: %v (-want +got):\n%s", err, diff)
+	}
 }

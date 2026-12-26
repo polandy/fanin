@@ -10,6 +10,8 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/ledger"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
@@ -103,4 +105,60 @@ func TestUnmarkedOwnCommentOnlyHoldsOC82(t *testing.T) {
 			t.Errorf("Review = %q, %v; want the corrected ready, as before", got.Verdict, err)
 		}
 	})
+}
+
+// followUpOf is a ready review whose one blocker is a follow-up with status.
+func followUpOf(status string) string {
+	b := strings.NewReplacer(`"must-fix"`, `"follow-up"`, `"open"`, `"`+status+`"`, `"B1"`, `"B7"`).Replace(openBlocker)
+	return strings.Replace(readyBody, "Merge readiness", "```fanin-blockers\n["+b+"]\n```\n\nMerge readiness", 1)
+}
+
+// see SCENARIOS OC-82
+func TestUntrustedCommentQueuesNoFollowUpOC82(t *testing.T) {
+	copied := func(body string) func(string) []forge.Comment {
+		var first string
+		return func(m string) []forge.Comment {
+			if first == "" {
+				first = m
+			}
+			return []forge.Comment{comment(20, strings.Replace(body, "\n", "\n"+first+"\n", 1))}
+		}
+	}
+	unmarked := func(body string) func(string) []forge.Comment {
+		return func(string) []forge.Comment { return []forge.Comment{comment(20, body)} }
+	}
+	for name, tc := range map[string]struct {
+		late     func(string) []forge.Comment
+		own      string // the reviewer's marked comment
+		tries    int
+		verdict  review.Verdict
+		standing int
+	}{
+		"OC-82_an_open_follow_up_without_the_marker":  {unmarked(followUpOf("open")), readyBody, 1, review.Ready, 0},
+		"OC-82_a_done_follow_up_without_the_marker":   {unmarked(followUpOf("done")), readyBody, 1, review.Ready, 0},
+		"OC-82_a_follow_up_under_a_copied_marker":     {copied(followUpOf("open")), readyBody, 2, review.Ready, 0},
+		"OC-82_a_late_must_fix_without_the_marker":    {unmarked(notReadyBody), notReadyBody, 1, review.NotReady, 1},
+		"OC-82_a_late_must_fix_under_a_copied_marker": {copied(notReadyBody), notReadyBody, 2, review.NotReady, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rr := testutil.NewRecordingRunner(t)
+			replies := []testutil.Reply{{Stdout: okJSON}}
+			posts := [][]forge.Comment{nil, {comment(9, tc.own)}}
+			if tc.tries == 2 {
+				replies, posts = append(replies, replies[0]), append(posts, []forge.Comment{comment(9, tc.own+"\n")})
+			}
+			scriptOK(rr, replies...)
+			f := newForge(posts...)
+			got, err := newSetup(rr, f).reviewerOn(markedLate{f, tc.late}).Review(context.Background(), request())
+			if err != nil || got.Verdict != tc.verdict {
+				t.Fatalf("Review = %q, %v; want %q", got.Verdict, err, tc.verdict)
+			}
+			rr.Done()
+			out := ledger.Apply(nil, model.BlockerProgress{Rounds: 1}, got.Blockers)
+			if len(out.FollowUps) != 0 || len(out.Ledger) != tc.standing {
+				t.Errorf("follow-ups = %+v, ledger = %+v; want no follow-up and %d blockers", out.FollowUps, out.Ledger,
+					tc.standing)
+			}
+		})
+	}
 }
