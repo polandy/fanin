@@ -179,9 +179,13 @@ func TestMovesPlaces(t *testing.T) {
 		if err := os.Symlink(tr.wt, alias); err != nil {
 			t.Fatal(err)
 		}
+		real, err := filepath.EvalSymlinks(tr.wt)
+		if err != nil {
+			t.Fatal(err)
+		}
 		pl := tr.places()
 		pl.Worktree, pl.Cwd = alias, alias
-		if !Moves(ctx, bashTool, "rm "+tr.wt+"/a.txt", pl, Local) {
+		if !Moves(ctx, bashTool, "rm "+real+"/a.txt", pl, Local) || !Moves(ctx, bashTool, "rm a.txt", pl, Local) {
 			t.Error("the real path of a symlinked worktree was refused")
 		}
 	})

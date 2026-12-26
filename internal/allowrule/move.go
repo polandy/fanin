@@ -2,7 +2,6 @@ package allowrule
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,11 +9,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/pathglob"
-	"github.com/polandy/fanin/internal/runtime"
 )
 
 // The commands and options of the move and delete forms (SCENARIOS PM-12, PM-13).
@@ -68,9 +65,6 @@ type Host struct {
 // Local is fanind's own host.
 var Local = Host{Resolve: LocalResolve, List: LocalList}
 
-// OnHost is a remote worker host reached through its runner.
-func OnHost(r runtime.Runner) Host { return Host{Resolve: HostResolve(r), List: HostList(r)} }
-
 // IsMove reports whether a Bash command starts with the rm or mv word, so a move form may apply.
 func IsMove(input string) bool {
 	word, _, _ := strings.Cut(input, " ")
@@ -100,43 +94,60 @@ func Moves(ctx context.Context, tool, input string, pl Places, host Host) bool {
 	if err != nil || len(real) != len(ask) {
 		return false
 	}
-	m := mover{wt: real[0], scratch: real[1], guarded: anyClass(pl.Guarded)}
+	m := mover{wt: real[0], scratch: real[1], lexWt: pl.Worktree, lexScratch: pl.Scratch, guarded: anyClass(pl.Guarded)}
 	at, dirs, ok := m.place(ask[2:], real[2:])
 	if !ok {
 		return false
 	}
 	if mv {
 		final := at[1]
-		if dirs[1] != "" {
-			final = filepath.Join(dirs[1], filepath.Base(at[0]))
+		if dirs[1] {
+			final = filepath.Join(at[1], filepath.Base(at[0]))
 		}
-		return m.placed(final) && (dirs[0] == "" || m.treeClear(ctx, host, at[0], final))
+		return m.placed(final) && (!dirs[0] || m.treeClear(ctx, host, at[0], final))
 	}
 	if !strings.HasPrefix(input, cmdRm+" -r") {
 		return true
 	}
 	for i, p := range at {
-		if dirs[i] != "" && !m.treeClear(ctx, host, p) {
+		if dirs[i] && !m.treeClear(ctx, host, p) {
 			return false
 		}
 	}
 	return true
 }
 
-// place takes the asked parent and path pairs with their resolved answers to where each path is and, when it names a
-// directory, that directory's real path; a parent that does not resolve or a path not placed refuses.
-func (m mover) place(ask, real []string) (at, dirs []string, ok bool) {
+// place takes the asked parent and path pairs with their resolved answers to where each path is and whether it names
+// a directory. A parent must resolve to exactly where it lies below its root and a directory path to itself, so a
+// symlink to a directory as the path or as any component below a root refuses, as does a path not placed.
+func (m mover) place(ask, real []string) (at []string, dirs []bool, ok bool) {
 	for i := 0; i < len(ask); i += 2 {
-		if real[i] == "" {
+		parent, ok := m.under(ask[i])
+		if !ok || real[i] != parent {
 			return nil, nil, false
 		}
-		p := filepath.Join(real[i], filepath.Base(ask[i+1]))
-		if !m.placed(p) {
+		p := filepath.Join(parent, filepath.Base(ask[i+1]))
+		if !m.placed(p) || real[i+1] != "" && real[i+1] != p {
 			return nil, nil, false
 		}
-		at, dirs = append(at, p), append(dirs, real[i+1])
+		at, dirs = append(at, p), append(dirs, real[i+1] != "")
 	}
 	return at, dirs, true
+}
+
+// under is p, at or below a root as given or as resolved, moved below the resolved root.
+func (m mover) under(p string) (string, bool) {
+	for _, r := range [][2]string{{m.lexWt, m.wt}, {m.lexScratch, m.scratch}} {
+		for _, base := range r {
+			if r[1] == "" || base == "" {
+				continue
+			}
+			if rel, err := filepath.Rel(base, p); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+				return filepath.Join(r[1], rel), true
+			}
+		}
+	}
+	return "", false
 }
 
 // treeClear reports whether every entry below dir on the host, taken below each of roots, is placed.
@@ -194,10 +205,11 @@ func absPath(word, cwd string) (string, bool) {
 	return filepath.Join(cwd, word), true
 }
 
-// mover holds the resolved roots and the guarded globs of one decision.
+// mover holds the resolved roots, the roots as given and the guarded globs of one decision.
 type mover struct {
-	wt, scratch string
-	guarded     []string
+	wt, scratch       string
+	lexWt, lexScratch string
+	guarded           []string
 }
 
 // placed reports whether p lies strictly inside wt or scratch, not at or below .git and, in wt, clear of the guarded
@@ -280,6 +292,9 @@ func LocalResolve(_ context.Context, paths []string) ([]string, error) {
 		}
 		fi, err := os.Stat(p)
 		if errors.Is(err, fs.ErrNotExist) {
+			if _, lerr := os.Lstat(p); lerr == nil {
+				return nil, fmt.Errorf("%w: %s is a symlink that does not resolve", ErrResolve, p)
+			}
 			continue
 		}
 		if err != nil {
@@ -295,10 +310,11 @@ func LocalResolve(_ context.Context, paths []string) ([]string, error) {
 	return out, nil
 }
 
-// LocalList lists a directory on fanind's own host without following a symlink below it.
+// LocalList lists a directory on fanind's own host; a symlink below it to a directory, or one that does not resolve,
+// is an error.
 func LocalList(_ context.Context, dir string, limit int) ([]string, error) {
 	var out []string
-	err := filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -308,6 +324,11 @@ func LocalList(_ context.Context, dir string, limit int) ([]string, error) {
 		if len(out) == limit {
 			return fmt.Errorf("more than %d entries", limit)
 		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			if fi, err := os.Stat(p); err != nil || fi.IsDir() {
+				return fmt.Errorf("%s is a symlink to a directory or does not resolve", p)
+			}
+		}
 		rel, err := filepath.Rel(dir, p)
 		out = append(out, filepath.ToSlash(rel))
 		return err
@@ -316,67 +337,4 @@ func LocalList(_ context.Context, dir string, limit int) ([]string, error) {
 		return nil, fmt.Errorf("%w: %s: %w", ErrList, dir, err)
 	}
 	return out, nil
-}
-
-// listScript prints every entry below $1, find's errors included, then the end mark $3 only when find succeeded, at
-// most $2 lines; a find killed or cut short by head prints no end mark.
-const listScript = `cd -P -- "$1" || exit 1; { find . -mindepth 1 2>&1 && printf '%s\n' "$3"; } | head -n "$2"`
-
-// listEnd starts the end mark; a fresh random tail per listing keeps a file name from forging it.
-const listEnd = "fanin-list-end-"
-
-// HostList lists a directory on a remote worker host through its runner; a line that is no entry, or an answer
-// without the end mark as its last line, is an error.
-func HostList(r runtime.Runner) List {
-	return func(ctx context.Context, dir string, limit int) ([]string, error) {
-		mark := listEnd + rand.Text()
-		res, err := r.Run(ctx, runtime.Cmd{Argv: []string{"sh", "-c", listScript, "sh", dir, strconv.Itoa(limit + 2), mark},
-			Timeout: runtime.ToolTimeout})
-		if err != nil {
-			return nil, fmt.Errorf("%w %s on the worker host: %w", ErrList, dir, err)
-		}
-		body, ok := strings.CutSuffix(string(res.Stdout), mark+"\n")
-		if !ok || body != "" && !strings.HasSuffix(body, "\n") {
-			return nil, fmt.Errorf("%w %s: the worker host answered no end mark, so find did not finish", ErrList, dir)
-		}
-		if body == "" {
-			return nil, nil
-		}
-		lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
-		if len(lines) > limit {
-			return nil, fmt.Errorf("%w %s: the worker host answered more than %d entries", ErrList, dir, limit)
-		}
-		for i, l := range lines {
-			if lines[i], ok = strings.CutPrefix(l, "./"); !ok {
-				return nil, fmt.Errorf("%w %s: the worker host answered %q", ErrList, dir, l)
-			}
-		}
-		return lines, nil
-	}
-}
-
-// resolveScript prints, per argument, the real path of the directory it names or an empty line.
-const resolveScript = `for p do if [ -n "$p" ] && [ -d "$p" ]; then d=$(cd -P -- "$p" && pwd -P) || exit 1; ` +
-	`printf '%s\n' "$d"; else printf '\n'; fi; done`
-
-// HostResolve resolves paths on a remote worker host through its runner; no answer, or a short one, is an error.
-func HostResolve(r runtime.Runner) Resolve {
-	return func(ctx context.Context, paths []string) ([]string, error) {
-		res, err := r.Run(ctx, runtime.Cmd{Argv: append([]string{"sh", "-c", resolveScript, "sh"}, paths...),
-			Timeout: runtime.ToolTimeout})
-		if err != nil {
-			return nil, fmt.Errorf("%w on the worker host: %w", ErrResolve, err)
-		}
-		out, ok := strings.CutSuffix(string(res.Stdout), "\n")
-		lines := strings.Split(out, "\n")
-		if !ok || len(lines) != len(paths) {
-			return nil, fmt.Errorf("%w: the worker host answered %d lines for %d paths", ErrResolve, len(lines), len(paths))
-		}
-		for _, l := range lines {
-			if l != "" && !filepath.IsAbs(l) {
-				return nil, fmt.Errorf("%w: the worker host answered %q, no absolute path", ErrResolve, l)
-			}
-		}
-		return lines, nil
-	}
 }
