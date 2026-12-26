@@ -450,3 +450,39 @@ func FuzzMoves(f *testing.F) {
 		}
 	})
 }
+
+// TestMovesUncleanCwd covers PM-14: a hook cwd that is no literal path word, such as one with a backslash and a quote
+// that a fish login shell would end the quoted word at, is refused before anything reaches the worker host.
+func TestMovesUncleanCwd(t *testing.T) {
+	const wt, scratch = "/srv/fanin", "/srv/fanin-run"
+	for _, cwd := range []string{wt + `/x\'; id; echo '`, wt + `/a\\b`, wt + "/a b"} {
+		t.Run("PM-14_"+cwd, func(t *testing.T) {
+			r := &hostRunner{out: wt + "\n" + scratch + "\n" + wt + "\n\n"}
+			pl := Places{Cwd: cwd, Worktree: wt, Scratch: scratch}
+			if Moves(t.Context(), bashTool, "rm a.txt", pl, OnHost(r)) {
+				t.Errorf("rm a.txt allowed with cwd %q", cwd)
+			}
+			if r.argv != nil {
+				t.Errorf("the host was asked with cwd %q: %q", cwd, r.argv)
+			}
+		})
+	}
+}
+
+// TestMovesDestinationRoot covers PM-13: an mv is judged where it lands, a file moved into a directory by its new path
+// and a directory by each entry below the destination, so a guarded glob that meets only the destination refuses.
+func TestMovesDestinationRoot(t *testing.T) {
+	tr := newTree(t)
+	pl := tr.places()
+	pl.Guarded = []string{"sub/a.txt", "moved/d.txt"}
+	for _, cmd := range []string{"mv a.txt other", "mv other elsewhere"} {
+		if !Moves(t.Context(), bashTool, cmd, pl, Local) {
+			t.Errorf("%q refused; its destination meets no guarded glob", cmd)
+		}
+	}
+	for _, cmd := range []string{"mv a.txt sub", "mv other moved", "mv -n other " + tr.wt + "/moved"} {
+		if Moves(t.Context(), bashTool, cmd, pl, Local) {
+			t.Errorf("PM-13: %q allowed, want it refused for %q", cmd, pl.Guarded)
+		}
+	}
+}
