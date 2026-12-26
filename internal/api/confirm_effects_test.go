@@ -169,7 +169,7 @@ func TestConfirmationsCarryTheirEffects(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RequestCancel: %v", err)
 		}
-		want := wire.Confirmation{ID: asked.ID, Action: "cancel", Task: "t1", ExpiresAt: asked.ExpiresAt,
+		want := wire.Confirmation{ID: asked.ID, Action: string(model.ConfirmCancel), Task: "t1", ExpiresAt: asked.ExpiresAt,
 			RequestedAt: asked.RequestedAt, RequestedBy: string(model.ConfirmOriginAPI), Status: string(model.ConfirmPending),
 			Reason: owner.DefaultCancelReason, Cascade: true, Project: projAlpha, TaskTitle: confirmTitle, PR: 41,
 			Title: "Cancel t1 and the 3 tasks that wait for it?", Verb: "Cancel 4 tasks", Danger: true,
@@ -341,7 +341,7 @@ func TestConfirmationGoCountsFreedWaiters(t *testing.T) {
 		{"UT-16 a waiter whose other verified wait has no passed hook cannot start",
 			model.Task{After: []model.TaskID{"t1", "d1"}, AfterVerified: []model.TaskID{"d1"}}, false},
 		{"UT-16 a waiter whose other wait names no task cannot start",
-			model.Task{After: []model.TaskID{"t1", "gone"}}, false},
+			model.Task{After: []model.TaskID{"t1", missingTask}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newConfirmEnv(t, confirmToken)
@@ -352,12 +352,12 @@ func TestConfirmationGoCountsFreedWaiters(t *testing.T) {
 				if err := finish(ctx, tx, "v1", true); err != nil {
 					return err
 				}
-				open := model.Task{ID: "o1", Project: projAlpha, Title: "open", Shape: model.ShapePR}
+				open := model.Task{ID: "o1", Project: projAlpha, Title: "unmet", Shape: model.ShapePR}
 				if err := tx.CreateTask(ctx, open); err != nil {
 					return err
 				}
 				w := tc.waiter
-				w.ID, w.Project, w.Title, w.Shape = "w1", projAlpha, "waits", model.ShapePR
+				w.ID, w.Project, w.Title, w.Shape = "w1", projAlpha, waitsTitle, model.ShapePR
 				return tx.CreateTask(ctx, w)
 			}); err != nil {
 				t.Fatal(err)
@@ -390,7 +390,7 @@ func TestConfirmationWiring(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "t1",
-				Project: projAlpha, Question: "ship?", Options: []model.Option{{Label: "yes"}, {Label: "no"}}})
+				Project: projAlpha, Question: "merge it?", Options: []model.Option{{Label: decisionYes}, {Label: "no"}}})
 			return err
 		}); err != nil {
 			t.Fatal(err)
