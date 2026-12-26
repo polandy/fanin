@@ -27,6 +27,14 @@ func (s *Scheduler) learnRoute(ctx context.Context) {
 	}
 }
 
+// answered re-asks what an answer left open and, for an answer with an option, runs the route (SCENARIOS LR-25).
+func (s *Scheduler) answered(ctx context.Context, ev model.Event) {
+	s.reask(ctx, ev.TaskID)
+	if ev.Attrs[model.AttrAnswer] != "" {
+		s.learnRoute(ctx)
+	}
+}
+
 // routeDiagnosis picks the eligible key with the most tasks and queues its diagnosis task in project fix.
 func (s *Scheduler) routeDiagnosis(ctx context.Context, fix string) error {
 	p, ok := s.d.Config.Project(fix)
