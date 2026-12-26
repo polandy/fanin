@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	confirmationHeadMigration = "0129_confirmation_head.sql"
+	confirmationHeadMigration = "0128_confirmation_head.sql"
 	staleGo                   = "cf-1"
 )
 
