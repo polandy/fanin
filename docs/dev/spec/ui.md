@@ -900,10 +900,14 @@ This is the one place for the rule; the other documents refer to it.
 
 ### Typed links (D46)
 
-`questions[].links` (snapshot and task read) and `task.links` (task read) are lists of `{kind, label, url}` with
-`kind` `pull_request` ("Pull request #<n>", the forge URL), `result` ("Result"), `mockup` ("Mockup: <file name>")
-or `file` ("File: <file name>"). A `mockup` question carries one `mockup` link per attachment of its task and the
-task's pull request; an attachment is `mockup` on the task while such a question is open, `file` otherwise. The page
+`questions[].links` (snapshot, `GET /api/v1/questions` and task read) and `task.links` (task read) are lists of
+`{kind, label, url}` with `kind` `pull_request` ("Pull request #<n>", the forge URL), `result` ("Result"), `mockup`
+("Mockup: <file name>") or `file` ("File: <file name>"), in that order on the task ([UT-9](../scenarios/UT-ui-target.md)).
+An open `mockup` question carries one `mockup` link per attachment of its task and then the task's pull request, every
+other open question the pull request alone; an attachment is `mockup` on the task while such a question is open, `file`
+otherwise. `<n>` is the number the URL ends in; a URL without one is labelled "Pull request". A question's pull request
+is the one the snapshot shows for its task (a task that is over is read the same way), so a gate verdict of an older head does not name it, on any of the three
+reads. The page
 draws each as a button "<label> ↗" that opens a new tab, with "(opens in a new tab)" in its accessible name. On a
 mockup item the button is primary until it was pressed once ("Look at it first."), then "opened" stands beside it.
 
@@ -1080,7 +1084,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UT-6 | `fanin go`, `fanin task cancel` and the owner MCP send their origin; `--confirm` sends `approves_now` | N2d |
 | UT-7 | A request without `approves_now` sends one high note at once; a failed send is `notify_failed` and the row stays; away does not hold it | N2e |
 | UT-8 | One reminder five minutes before expiry while the row is pending; none for an answered row; none twice after a restart; a request with less than five minutes left sends none | N2e |
-| UT-9 | `questions[].links` and `task.links` with the four kinds; no attachment gives no mockup link; an unreadable attachment list is an error | N3a |
 | UT-10 | `inbox.items`: one table row per attention kind and question kind; an unknown kind is yours with the generic sentence; `confirm`, `question` and `held` give no item of kind `stuck`; `blocks` counts transitively | N4a |
 | UT-11 | The order of `items`, and `count` without expired ones | N4a |
 | UT-12 | Project and hold items, `handled` and `pulse`; a hold with an open fix task is handled, without one it is yours | N4b |
