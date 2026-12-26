@@ -178,14 +178,13 @@ func TestSerialLanesParkOwnerWait(t *testing.T) {
 		})
 	}
 
-	t.Run("CH-77_at_max_parked_prs_the_holder_keeps_the_slot", func(t *testing.T) {
+	t.Run("CH-77_CH-113_at_max_parked_prs_waiting_holders_no_task_starts", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.ownerIn("a1", "ui")
 		h.ownerIn("b1", "backend")
-		h.ownerIn("b2", "backend")
 		h.start()
 		h.addTask(inLane("a2", "ui"))
-		if got, want := h.queueWait("a2"), "lane ui busy"; got != want {
+		if got, want := h.queueWait("a2"), "parked PRs at the ceiling"; got != want {
 			t.Errorf("a2 queue wait = %q, want %q", got, want)
 		}
 		h.assertQueued("a2")
@@ -202,16 +201,13 @@ func TestSerialLanesParkOwnerWait(t *testing.T) {
 		h.assertQueued("a2")
 	})
 
-	t.Run("CH-77_a_holder_whose_gate_is_green_keeps_the_slot", func(t *testing.T) {
+	t.Run("CH-110_a_needs_owner_holder_whose_gate_is_green_frees_the_slot", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.ownerIn("a1", "ui")
 		h.gateVerdict("a1", model.VerdictGreen)
 		h.start()
 		h.addTask(inLane("a2", "ui"))
-		if got, want := h.queueWait("a2"), "lane ui busy"; got != want {
-			t.Errorf("a2 queue wait = %q, want %q", got, want)
-		}
-		h.assertQueued("a2")
+		h.mustStart("a2")
 	})
 }
 
@@ -230,13 +226,16 @@ func TestSerialLanesParkPaused(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-77_above_max_parked_prs_a_paused_holder_keeps_its_lane", func(t *testing.T) {
+	t.Run("CH-77_CH-113_at_max_parked_prs_paused_holders_start_no_task", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.parkedIn("a1", model.TaskPaused, "ui")
-		h.parkedIn("b1", model.TaskPaused, "ui")
 		h.ownerIn("b2", "ui")
 		h.start()
-		h.assertLaneHeld()
+		h.addTask(inLane("a3", "backend"))
+		if got, want := h.queueWait("a3"), "parked PRs at the ceiling"; got != want {
+			t.Errorf("a3 queue wait = %q, want %q", got, want)
+		}
+		h.assertQueued("a3")
 	})
 
 	t.Run("CH-77_a_retryable_pause_keeps_the_lane", func(t *testing.T) {
@@ -326,7 +325,7 @@ func TestSerialLanesGivenUpMerge(t *testing.T) {
 		h.assertQueued("a3")
 	})
 
-	t.Run("CH-77_a_holder_that_waits_for_the_go_on_a_green_head_keeps_the_lane", func(t *testing.T) {
+	t.Run("CH-110_a_needs_owner_holder_on_a_green_head_frees_the_lane", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.gatingIn("a1", "ui")
 		h.gateVerdict("a1", model.VerdictGreen)
@@ -334,35 +333,16 @@ func TestSerialLanesGivenUpMerge(t *testing.T) {
 			return tx.SetTaskState(ctx, "a1", model.TaskNeedsOwner, "waits for the go")
 		})
 		h.start()
-		h.assertLaneHeld()
-		var adm model.Admission
-		var err error
-		h.onLoop(func(ctx context.Context) { adm, err = h.s.admit(ctx, h.alpha(), h.task("a2")) })
-		if err != nil {
-			t.Fatal(err)
-		}
-		if adm.Admit || adm.Wait.Task != "a1" {
-			t.Errorf("admission of a2 = %+v, want it to wait on a1", adm)
-		}
+		h.addTask(inLane("a2", "ui"))
+		h.mustStart("a2")
 	})
 
-	t.Run("CH-77_unreadable_attrs_are_an_error_and_keep_the_lane", func(t *testing.T) {
+	t.Run("CH-110_a_gating_holder_green_that_merges_on_its_own_keeps_the_lane", func(t *testing.T) {
 		h := lanesHarness(t)
-		h.givenUpIn("a1", "ui")
-		h.unchecked.Store(true)
+		h.gatingIn("a1", "ui")
+		h.gateVerdict("a1", model.VerdictGreen)
 		h.start()
-		h.quiet()
-		h.sql(`UPDATE events SET attrs = '{"merge_given_up":"maybe"}' WHERE task_id = 'a1' AND attrs LIKE '%merge_given_up%'`)
-		h.addTask(inLane("a2", "ui"))
-		var err error
-		h.onLoop(func(ctx context.Context) { _, err = h.s.openPRs(ctx, h.alpha()) })
-		if !errors.Is(err, model.ErrInvalidAttrs) {
-			t.Fatalf("open PRs error = %v, want %v", err, model.ErrInvalidAttrs)
-		}
-		h.until(h.logged(stepFailed))
-		if got := h.task("a2").State; got != model.TaskQueued {
-			t.Errorf("a2 state = %s, want %s: the lane stays held", got, model.TaskQueued)
-		}
+		h.assertLaneHeld()
 	})
 }
 

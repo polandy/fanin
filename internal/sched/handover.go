@@ -65,9 +65,6 @@ const (
 	shortSHA = 7
 )
 
-// savedNote is the open note of a spent run's work that fanind committed as hash and pushed to branch.
-func savedNote(hash, branch string) string { return fmt.Sprintf(openSaved, hash, branch) }
-
 // handOver replaces a spent run by a fresh run in the same slot that carries the handover in its prompt; once the
 // task has used max_runs_per_task runs, the task moves to fallback instead and the worker stays open.
 func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Run, reason string,
@@ -224,7 +221,11 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 	if err != nil {
 		return prompt.Handover{}, fmt.Errorf("sched: read the facts of %s: %w", run.ID, err)
 	}
-	h := prompt.Handover{FromRun: run.Number, Reason: reason, Branch: run.Branch, State: rf.Progress,
+	answers, err := s.handoverAnswers(ctx, run.TaskID)
+	if err != nil {
+		return prompt.Handover{}, err
+	}
+	h := prompt.Handover{Answers: answers, FromRun: run.Number, Reason: reason, Branch: run.Branch, State: rf.Progress,
 		Tail: lastLines(s.readTail(ctx, run), HandoverTailLines)}
 	if f.FailedOutcome != "" {
 		h.FailedStep = fmt.Sprintf(failedStep, f.FailedStep, f.FailedOutcome)

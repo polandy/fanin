@@ -434,16 +434,16 @@ func TestStateBudgetBlockingHolder(t *testing.T) {
 		r := besideRig(t, lanes, func(h *harness) {
 			h.seedOpenPR("a0", model.TaskRunning)
 			h.sql(`UPDATE tasks SET lane = 'web' WHERE id = 'a0'`)
-			h.seedOpenPRAt("h0", model.TaskPaused, 2)
+			h.seedOpenPRAt("h0", model.TaskFailed, 2)
 		})
 		r.at(24 * time.Hour)
 		r.wantAsked("c1")
-		r.wantNamed("It waits on h0, which is paused.")
+		r.wantNamed("It waits on h0, which is failed.")
 	})
 
 	t.Run("WD-38_a_stuck_PR_of_another_lane_is_not_named", func(t *testing.T) {
 		r := besideRig(t, lanes, func(h *harness) {
-			h.seedOpenPR("a0", model.TaskPaused)
+			h.seedOpenPR("a0", model.TaskFailed)
 			h.sql(`UPDATE tasks SET lane = 'web' WHERE id = 'a0'`)
 			h.seedOpenPRAt("h0", model.TaskRunning, 2)
 		})
