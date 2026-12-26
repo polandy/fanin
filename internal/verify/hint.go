@@ -18,12 +18,12 @@ func (s *Service) OwnerHint(ctx context.Context, id model.RunID, token string) s
 	files, err := s.ownerFiles(ctx, id, token)
 	if err != nil {
 		s.d.Log.WarnContext(ctx, "verify: cannot tell which files need the owner's go", "run_id", string(id), "err", err)
-		return fmt.Sprintf("fanin: cannot tell whether this push needs the owner's go (%v); the gate checks the PR", err)
+		return fmt.Sprintf("cannot tell whether this push needs the owner's go (%v); the gate checks the PR", err)
 	}
 	if len(files) == 0 {
 		return ""
 	}
-	return "fanin: the PR of this branch waits for the owner's go because of: " + strings.Join(files, ", ") +
+	return "the PR of this branch waits for the owner's go because of: " + strings.Join(files, ", ") +
 		". Every change of a workflow, secret or owner-path list file and every loosening of a build, lint, verify or " +
 		"agent file needs it. Put these files into a PR of their own, so the rest merges without waiting."
 }

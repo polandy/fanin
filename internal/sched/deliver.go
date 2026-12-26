@@ -44,10 +44,10 @@ type PushStore interface {
 	Transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error
 }
 
-// PushGuard runs the push guard's tier on the run's worktree tree; an error refuses the push (RH-22) and
-// note is told to the worker with the answer (GD-16).
+// PushGuard runs the push guard's tier on the run's worktree tree; an error refuses the push (RH-22). The string is a
+// note for the worker that refuses nothing (SCENARIOS SC-57, GD-16).
 type PushGuard interface {
-	Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) (note string, err error)
+	Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) (string, error)
 }
 
 // PushRequest is one checked delivery: Branch is the run's registered branch, Title and Body the PR text a first
@@ -156,9 +156,8 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 }
 
 // check runs the Guard on the run's worktree, which must have the run's branch checked out at one commit before and
-// after it; every failure is faninmcp.ErrPushRefused.
-func (p *Pusher) check(ctx context.Context, proj config.Project, task model.Task, run model.Run,
-	token string) (note string, err error) {
+// after it, and returns its note; every failure is faninmcp.ErrPushRefused.
+func (p *Pusher) check(ctx context.Context, proj config.Project, task model.Task, run model.Run, token string) (string, error) {
 	tree, ok, err := p.d.Worktree(ctx, proj, task, run.Hint)
 	if err != nil {
 		return "", fmt.Errorf("%w: branch %q: cannot resolve the run's worktree: %w; report blocked env_broken",
@@ -179,7 +178,8 @@ func (p *Pusher) check(ctx context.Context, proj config.Project, task model.Task
 	if err != nil {
 		return "", err
 	}
-	if note, err = p.d.Guard.Check(ctx, proj, run.ID, token, tree); err != nil {
+	note, err := p.d.Guard.Check(ctx, proj, run.ID, token, tree)
+	if err != nil {
 		if errors.Is(err, faninmcp.ErrPushRefused) {
 			return "", err
 		}

@@ -242,6 +242,44 @@ to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.
 `implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
 scenario pages are read from the project's checkout; a page that cannot be read is an error.
 
+### Scope as a hint (SCENARIOS SC-57 to SC-64)
+
+`projects.<p>.scope_mode` is `enforce` (default, everything else in this chapter) or `advise`, where `allowed_paths` is a hint
+for lane, order and review ([ADR-0037](../adr/0037-allowed-paths-as-a-hint.md)). `config.Project.ScopeAdvises(task)` is the
+one predicate; it reads fanind's own config, never a file of the project's repository. A task that is
+`model.Task.Fenced` keeps the fence: one with the label `learn` or `verify-maintain`, or one from a webhook (label `webhook`, or for a task queued before
+that label an ID `<project>-issue-<n>` or `<project>-alert-<hex>`). Under `advise` fanind never widens a fenced task
+(`scope.RefusedFenced`, docs and companions included) nor replaces it; the owner gets the scope question. Under `enforce`
+these tasks are widened as before.
+
+What stays held (SC-65, SC-35): `scope.Held` names the files outside that `advise` treats as `enforce` does. These are the fixed
+protected paths (`scope.Protected` without the project's guard paths: forge directories, `Makefile`, `.golangci*`, check, ci and
+verify scripts, `.claude/` except feature maps, secret-like files) and a `scope_shared_paths` file whose patch does not tighten
+it. They fail `fanin_verify`, the push guard and `fanin/scope`, no rule widens them, and the owner gets a scope question that names
+only them. Widening the list is no go: the gate still holds the head for the [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66).
+A question on a held file stays open on a mode change. The points below are about the other files outside.
+
+- Verify and push: `verify.Service.Run` passes the scope check and names the files once in `note` (`scope.Advice`, at most 20
+  names); the push guard and `fanin_push` hand the note on. An unreadable diff stays an error (SC-57).
+- Status: `scope.PostFor` posts success with the number of files outside (`scope.DescriptionAdvised`); `scope.AreaOf` reads
+  them, and a list or diff that cannot be read is an error (SC-58). A moved file counts by its old and its new name, so the
+  review sees a file moved into the area (`scope.WithMoved`, SC-62).
+- No question: `fanin_ask` opens none for `widen_paths`; a `blocked` report on files outside gets `nudge-scope-hint`, at most
+  `sched.ScopeHintNudges` (3) per task, then the usual way of a `blocked` report; one with reason `needs_secret` takes that way
+  at once. `sched.asHint` reads the current mode
+  before each widening, replacement and question, also after a read off the loop (SC-59, SC-60).
+- Mode change: the first step after a start or a reload closes the open scope questions of tasks whose list became a hint
+  (`owner.SupersedeScopeTx`, answer `model.ScopeHinted` by fanin). A question on a held file or with an owner-only class stays open. A
+  change back to `enforce` counts from the next push and the next head; it takes back no posted status (SC-60).
+- Review: the prompt lists the files outside and the task text (`review.OutsideScope`, [review](review.md)) (SC-62). It takes a
+  renumbered series file as in scope exactly as `fanin/scope` does ([below](#renumbered-series-files-scenarios-ch-106-to-ch-109)).
+- Hygiene: `hygiene.Tidy` names files that look checked in by accident ([PR hygiene](#pr-hygiene-scenarios-ph-1-to-ph-20)) (SC-63).
+- The floor: owner paths, `quality.guard_paths`, the guard check, the review and CI read the real diff and do not know the
+  mode (SC-64).
+
+Lanes (`config.Project.LaneFor`), `disjoint` admission and overlap ordering (`scope.PathsOverlap`) read `allowed_paths`
+itself, not the scope verdict, so they work the same in both modes.
+
 ### Renumbered series files (SCENARIOS CH-106 to CH-109)
 
 In a project with `reserve_numbers: true`, a task whose `allowed_paths` name a series file by a number it cannot
@@ -492,7 +530,7 @@ changes nothing. The cap of `scope.MaxPaths` entries is not per round.
   this answer as fanind's pick with the widened paths, not as a close (SC-56, [worker contract](worker-contract.md#ask)).
   `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
   `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, with the gate's
-  [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-57) among them (SC-57), a glob or directory
+  [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66) among them (SC-66), a glob or directory
   counting when it may cover one (`scope.Overlaps`). An exact feature map file (`scope.FeatureMapGlob`, `.claude/skills/verify-<project>/features/*.md`), which a project's review rules require to be kept up to date, is a doc file and not protected, on a refused push and on a scope question alike; every other file under `.claude/` stays protected (SC-33). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
   never answered. A scope question fanind raised itself after a refusal (`sched.ScopeAskText`,
@@ -645,7 +683,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Fixed protected paths (SCENARIOS QL-57 to QL-61, SC-57)
+## Fixed protected paths (SCENARIOS QL-57 to QL-61, SC-66)
 
 Every project has these, whether or not it sets `quality.guard_paths` or `gate.owner_paths_file` and whether or not the
 task has `allowed_paths`. The list is code (`internal/pathglob`), so no config, PR or task removes an entry; a project
@@ -725,7 +763,7 @@ deny pushes, and the config code and schema that switch any of these.
 `Target.GuardCleared` is the head the second guard check ([guard-check](guard-check.md)) cleared, empty for none.
 Nothing sets it yet, so nothing passes that did not pass before; fanin's own list already names the paths of that
 code. For a green PR without a go the gate evaluates both guard settings, `gate.owner_paths_file` and
-`quality.guard_paths`, together with the [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-57),
+`quality.guard_paths`, together with the [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66),
 joins their reasons and decides in this order. "Guarded by either setting" includes the fixed paths:
 
 1. The owner's alone, never `Result.Checkable`: a file of the first part of the list or the list itself; a list that is
@@ -831,6 +869,10 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   is `Report.Violations`: the scheduler sends one `nudge-hygiene` with the exact corrections, sets the task back to
   running and gates nothing; the nudge counts no fix round (PH-10). After `sched.RuleNudges` such nudges on a task the
   head is gated (PH-12). Unreadable commits are `hygiene.ErrCommits`, handled like any hygiene failure.
+- **Leftovers (SC-63).** In a project with `scope_mode: advise`, `hygiene.Tidy` names PR files in a folder `.shots`, `shots`,
+  `.screenshots`, `.logs`, `.idea`, `.vs` or `__MACOSX`, and files named `.DS_Store`, `Thumbs.db`, `desktop.ini`, `*~`, `*.swp`,
+  `*.swo`, `*.orig` or `*.rej` outside a `testdata` folder, unless the base branch has that very file. They go into `Violations` like a broken project rule. A file
+  list or base file that cannot be read is `hygiene.ErrFiles`, never "no leftover".
 - **Numbers (PH-18, PH-19).** `hygiene.Tidy.NumberCheck` (on in `cmd/fanind`) reads `origin/<branch>` against
   `origin/<base>` in the same worktree after the catch-up. (a) `hygiene.BodyNumbers`: on a PR body line that says
   something is added (add, new, create, introduce, renumber), a numbered file name (`0082_x.sql`), a `migration NNNN`

@@ -207,10 +207,10 @@ func TestExactFileEscapeSC52(t *testing.T) {
 	}
 }
 
-// see SCENARIOS SC-57
+// see SCENARIOS SC-66
 func TestFixedListIsProtectedSC57(t *testing.T) {
 	for _, g := range slices.Concat(pathglob.OwnerGoPaths, pathglob.LoosenCheckPaths) {
-		t.Run("SC-57_no_widening_reaches_"+g, func(t *testing.T) {
+		t.Run("SC-66_no_widening_reaches_"+g, func(t *testing.T) {
 			file := strings.ReplaceAll(g, "*", "x")
 			if strings.HasSuffix(g, "/") {
 				file += "x.yml"

@@ -173,7 +173,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 		Verifier:    verifier,
 		Arbiter:     newArbiters(runner, st, dirs),
 		OCDeliver:   ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
-		OCReview:    ocReviews{forges: fg, runner: runner},
+		OCReview:    ocReviews{st: st, forges: fg, runner: runner},
 		Scopes:      fg,
 		Outages:     fg,
 		Bots:        fg,

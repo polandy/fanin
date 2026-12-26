@@ -128,6 +128,7 @@
     "/settings/review_timeout": "default",
     "/settings/scope_auto_widen": "default",
     "/settings/scope_companions": "projects/alpha.yaml:18",
+    "/settings/scope_mode": "default",
     "/settings/serial": "default",
     "/settings/serial_parallel": "default",
     "/settings/shared_red_min_prs": "default",
@@ -277,6 +278,7 @@
         "when": "internal/**"
       }
     ],
+    "scope_mode": "enforce",
     "serial": false,
     "serial_parallel": "off",
     "shared_red_min_prs": 2,

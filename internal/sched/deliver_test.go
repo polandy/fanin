@@ -126,6 +126,21 @@ func TestRH37PushHandsTheRunBranchToTheDeliverer(t *testing.T) {
 	}
 }
 
+// see SCENARIOS SC-57
+func TestSC57PushAnswerCarriesTheGuardsNote(t *testing.T) {
+	const note = "outside allowed_paths: README.md"
+	p, err := NewPusher(pusherDeps(t, PusherDeps{Runs: fakePushRuns{branch: pushRunBr}, Deliverer: okDeliverer(),
+		Guard: &fakeGuard{note: note}, Heads: &fakeHeads{branch: pushRunBr, sha: pushSHA},
+		Config: config.Config{Projects: []config.Project{{Name: pushProj, Base: pushBaseBr}}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.Push(t.Context(), "r1", pushToken, faninmcp.Push{Branch: pushRunBr})
+	if err != nil || got.Note != note || got.PR != okDeliverer().res.PR || !strings.HasSuffix(got.Text(), "\n"+note) {
+		t.Errorf("Push = %+v, %v; want PR %d with the note", got, err, okDeliverer().res.PR)
+	}
+}
+
 // fakeGuard records the worktree of each check and answers err.
 type fakeGuard struct {
 	err  error
@@ -182,19 +197,6 @@ func TestRH22PushRunsTheGuardTierFirst(t *testing.T) {
 				t.Errorf("RH-22: %d deliveries, want %d", len(d.got), tc.deliveries)
 			}
 		})
-	}
-}
-
-// see SCENARIOS GD-16
-func TestGD16PushAnswerCarriesTheGuardsNote(t *testing.T) {
-	p, err := NewPusher(pusherDeps(t, PusherDeps{Runs: fakePushRuns{branch: pushRunBr}, Deliverer: okDeliverer(),
-		Guard: &fakeGuard{note: "the hint"}, Config: config.Config{Projects: []config.Project{{Name: pushProj, Base: pushBaseBr}}}}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := p.Push(t.Context(), "r1", pushToken, faninmcp.Push{Branch: pushRunBr})
-	if err != nil || got.Note != "the hint" || got.PR != 12 {
-		t.Errorf("GD-16: Push = %+v, %v; want the delivery with the note", got, err)
 	}
 }
 

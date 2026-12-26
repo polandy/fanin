@@ -175,7 +175,7 @@ and the package runs such tests one after the other with cores idle.
   added, a check step removed) is not mergeable on a green gate alone: the gate is RED with cause `owner` (event
   reason `guarded_path`), the task goes to the owner, and the owner's go for that PR head releases it. The gate
   reads the PR's files and diff after every other check is green. The same check runs in every project on the
-  [fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-57), also without `guard_paths`.
+  [fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66), also without `guard_paths`.
   fanind never adds a `guard_paths` file to a task's `allowed_paths` on its own: such a widening is always the
   owner's scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-5).
   Detection is deterministic from the hunks of each guarded file (`internal/loosen`):

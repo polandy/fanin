@@ -321,9 +321,9 @@ func (s *Service) checkPush(ctx context.Context, id model.RunID, token string, p
 	res, err := s.d.Verify.Run(ctx, id, token)
 	switch {
 	case errors.Is(err, verify.ErrNoWorktree):
-		return faninmcp.HookAnswer{}, nil
+		return noted(res.Note), nil
 	case errors.Is(err, verify.ErrNotConfigured):
-		return faninmcp.HookAnswer{Context: s.d.Verify.OwnerHint(ctx, id, token)}, nil
+		return noted(faninmcp.JoinNotes(res.Note, s.d.Verify.OwnerHint(ctx, id, token))), nil
 	case err != nil:
 		log.WarnContext(ctx, "guard: verify could not run, push denied", "err", err)
 		return denyAnswer(fmt.Sprintf("fanin: the verify tier could not run (%v); fix that, then push again", err)), nil
@@ -336,7 +336,15 @@ func (s *Service) checkPush(ctx context.Context, id model.RunID, token string, p
 		s.marks[id] = now
 		s.mu.Unlock()
 	}
-	return faninmcp.HookAnswer{Context: s.d.Verify.OwnerHint(ctx, id, token)}, nil
+	return noted(faninmcp.JoinNotes(res.Note, s.d.Verify.OwnerHint(ctx, id, token))), nil
+}
+
+// noted lets the push through and tells the worker note, if there is one (SCENARIOS SC-57, GD-16).
+func noted(note string) faninmcp.HookAnswer {
+	if note == "" {
+		return faninmcp.HookAnswer{}
+	}
+	return faninmcp.HookAnswer{Context: "fanin: " + note}
 }
 
 // state is the head commit and the uncommitted changes of the worktree.

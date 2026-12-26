@@ -13,7 +13,7 @@ import (
 // baseRange is the diff range of the fake branch.
 const baseRange = "origin/main...HEAD"
 
-var hintDiff = []string{gitProgram, "-c", "core.quotePath=false", gitDiff, "-M", "--src-prefix=a/",
+var ownerDiff = []string{gitProgram, "-c", "core.quotePath=false", gitDiff, "-M", "--src-prefix=a/",
 	"--dst-prefix=b/", baseRange}
 
 const (
@@ -27,7 +27,7 @@ func TestOwnerHintGD16(t *testing.T) {
 	hint := func(t *testing.T, runs *fakeRuns, reply testutil.Reply) string {
 		t.Helper()
 		r := testutil.NewRecordingRunner(t)
-		r.Expect(hintDiff, reply)
+		r.Expect(ownerDiff, reply)
 		defer r.Done()
 		return scopedService(t, r, runs).OwnerHint(t.Context(), "r1", testToken)
 	}

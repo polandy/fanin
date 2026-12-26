@@ -208,6 +208,23 @@ func TestPushGuard(t *testing.T) {
 		}
 	})
 
+	t.Run("SC-57_files_outside_a_hint_let_the_push_through_and_are_named_once", func(t *testing.T) {
+		for name, err := range map[string]error{"with_steps": nil, "without_steps": verify.ErrNotConfigured} {
+			r := newRig(t)
+			r.verify.res.Note, r.verify.err = "outside allowed_paths: README.md", err
+			ans := r.command(t, "git push -u origin feat/x")
+			if ans.Deny || !strings.Contains(ans.Context, "README.md") {
+				t.Errorf("%s: answer = %+v, want a pass that names README.md", name, ans)
+			}
+			if err != nil {
+				continue
+			}
+			if again := r.command(t, "git push -u origin feat/x"); again != (faninmcp.HookAnswer{}) {
+				t.Errorf("%s: second push of the head = %+v, want no note again", name, again)
+			}
+		}
+	})
+
 	t.Run("GD-12_a_merge_with_conflict_markers_denies_the_push_before_verify", func(t *testing.T) {
 		r := newRig(t)
 		r.git.errs[mergeCheckKey] = &runtime.ExitError{Code: 1, StderrTail: "a.md:3:<<<<<<< HEAD"}
@@ -257,9 +274,9 @@ func TestPushGuard(t *testing.T) {
 	t.Run("GD-16_a_push_that_needs_the_go_goes_through_with_the_hint", func(t *testing.T) {
 		for name, err := range map[string]error{"verified": nil, "no_verify_steps": verify.ErrNotConfigured} {
 			r := newRig(t)
-			r.verify.err, r.verify.hint = err, "Makefile needs the go"
-			if ans := r.command(t, "git push"); ans != (faninmcp.HookAnswer{Context: "Makefile needs the go"}) {
-				t.Errorf("%s: answer = %+v, want only the hint", name, ans)
+			r.verify.err, r.verify.hint, r.verify.res.Note = err, "Makefile needs the go", "outside: a.md"
+			if ans := r.command(t, "git push"); ans != (faninmcp.HookAnswer{Context: "fanin: outside: a.md\nMakefile needs the go"}) {
+				t.Errorf("%s: answer = %+v, want the scope note and the hint", name, ans)
 			}
 		}
 	})

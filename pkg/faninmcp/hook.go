@@ -57,8 +57,7 @@ type Hook struct {
 }
 
 // HookAnswer is the daemon's answer to a Hook; Block refuses a stop with Reason, Deny refuses the guarded command or
-// the permission with Reason, Allow approves the permission, and Context is what a start event adds
-// to the session and a guard event tells the worker about a command it lets through.
+// the permission with Reason, Allow approves the permission, and Context is what a start event or a passed guard event adds to the session.
 // A permission answer with neither Allow nor Deny leaves the prompt to the worker's dialog.
 type HookAnswer struct {
 	Block   bool   `json:"block"`
@@ -105,14 +104,14 @@ func (a HookAnswer) Output(event HookEvent) HookSpecificOutput {
 	case event == HookGuard && a.Deny:
 		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePreTool, PermissionDecision: HookPermissionDeny,
 			PermissionDecisionReason: a.Reason}}
+	case event == HookGuard && a.Context != "":
+		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePreTool, AdditionalContext: a.Context}}
 	case event == HookPermission && a.Allow:
 		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePermission,
 			Decision: &HookDecisionOut{Behavior: HookBehaviorAllow}}}
 	case event == HookPermission && a.Deny:
 		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePermission,
 			Decision: &HookDecisionOut{Behavior: HookBehaviorDeny, Message: a.Reason}}}
-	case event == HookGuard && a.Context != "":
-		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePreTool, AdditionalContext: a.Context}}
 	case event == HookStart && a.Context != "":
 		return HookSpecificOutput{HookSpecific{HookEventName: HookNameSessionStart, AdditionalContext: a.Context}}
 	}
