@@ -151,18 +151,6 @@ func (s *Scheduler) beginStop() {
 	}
 }
 
-// drainAsked reports whether a drain or a stop was asked for that the loop has not begun yet.
-func (s *Scheduler) drainAsked() bool {
-	select {
-	case <-s.drainStart:
-		return true
-	case <-s.drainStop:
-		return true
-	default:
-		return false
-	}
-}
-
 // stopAndDrain sets the drain deadline, then starts the drain.
 func (s *Scheduler) stopAndDrain(ctx context.Context) {
 	s.beginStop()

@@ -69,6 +69,18 @@ func (s *Scheduler) runPost(ctx context.Context, fn func(context.Context)) {
 	s.d.Beat()
 }
 
+// drainAsked reports whether a drain or a stop was asked for that the loop has not begun yet.
+func (s *Scheduler) drainAsked() bool {
+	select {
+	case <-s.drainStart:
+		return true
+	case <-s.drainStop:
+		return true
+	default:
+		return false
+	}
+}
+
 // goCounted runs fn on its own goroutine through safego.Go and counts it in background until fn returns.
 func (s *Scheduler) goCounted(ctx context.Context, log *slog.Logger, fn func(context.Context)) {
 	s.background.Add(1)
