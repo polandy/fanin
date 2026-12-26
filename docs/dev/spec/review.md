@@ -81,18 +81,20 @@ review run. So a comment is the verdict only when all of these hold (`internal/r
 - **Marker:** it carries the marker line `<!-- fanin-review-run: <random> -->`. Each try gets a new random marker, only
   in its prompt. The marker appears in no log and no error text, and fanind strips it before it reads the comment.
 - **One only:** exactly one comment carries it. The marker is public once the reviewer has posted, so a second one may
-  be a copy: that is no verdict, but one retry with a new marker, then `review.ErrUnreadable`. The blockers of all
-  these comments count as the first answer.
+  be a copy: that is no verdict, but one retry with a new marker, then `review.ErrUnreadable`. The standing
+  blockers of all these comments count as the first answer.
 
 Every comment of another login or of an app is ignored.
 
 **An unmarked comment of the review login can only hold the PR back.** The reviewer may forget the marker line, and its
 "not ready" must not get lost. So a comment of that login that is new or edited during a try and lacks the marker is
-never the verdict, but its blockers count as part of the first answer, and so does a `Not ready` that names none
+never the verdict, but its standing blockers count as part of the first answer, and so does a `Not ready` that names none
 (`holdUnmarked` in `internal/review/retry.go`). [The correction retry can only add](#the-blocking-rule-scenarios-oc-73)
 to them: the retry prompt names them, a marked `Ready` of this or the next try is unreadable while one stands, and fanind
 logs each such comment (`review.UnmarkedHeld`). A comment that is no review and has no blocker block holds nothing.
-Cost: whoever has the review's login can block a PR's review run this way, never pass it.
+Its other blockers, a `follow-up` or a `done` one, are dropped. A standing one counts as `in_fix_diff`, so a later round
+does not turn it into a follow-up task; only an arbiter ruling can. The same holds for the blockers of several comments
+that all carry the marker, as any of them may be a copy. Cost: whoever has the review's login can block a PR's review run this way, never pass it.
 
 Limit: whoever has the review's login can still edit the reviewer's comment between its post and the end of the run, or
 delete it and post a copy with the marker and another verdict.
@@ -105,7 +107,8 @@ read this file only. A PR without one is nudged with the gate's reasons and the 
 
 **Reviews from before this rule** (OC-84). A ready status with the old description `ready`, or an old base-merge carry,
 was taken from any comment. The gate reads it as no review (`gate.Unmarked`), so the head is reviewed again, also when
-fanin reviewed it already, and no base merge carries it. An old not ready status stays red until the next push: no head
+fanin reviewed it already, and no base merge carries it. A gate read from before that second review ended starts no
+third one (OC-15). The gate of a Gitea project with `quality.mirror` follows the same rule. An old not ready status stays red until the next push: no head
 passes that was stopped before.
 
 ## Instructions come from the base (SCENARIOS OC-76 to OC-79)

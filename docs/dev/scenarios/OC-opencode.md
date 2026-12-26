@@ -705,8 +705,10 @@ These scenarios cover sandboxed opencode workers and the PR review.
   counts; two with the marker, or none, get one retry with a new marker and then post nothing. The marker is in no log and
   no error text. An unreadable review login starts no run.
 - Then: a comment of the review login (no app) that is new or edited in the run and lacks the marker can only hold the PR
-  back: its open blockers, or its not ready without any, join the first answer (OC-73), are logged and named in the retry
+  back: its standing blockers, or its not ready without any, join the first answer (OC-73), are logged and named in the retry
   prompt, and a marked ready is then unreadable. One of another login or an app, or one that is no review, holds nothing.
+- Then: a `follow-up` or `done` blocker of such a comment, or of one of several with the marker, is dropped, and a standing
+  one is never demoted to a follow-up: neither queues a task (OC-28).
 - Source: owner task fanin-1783 (finding A1). Test: `internal/review/marker_test.go`, `internal/review/marker_held_test.go`, `internal/forge/github/read_test.go`.
   Mark: CHANGES (new).
 
@@ -721,6 +723,6 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-84**
 - Given: an open PR whose head has a ready `fanin/review` status from before OC-82, also a base-merge carry.
 - Then: the gate reads it as no review and fanin reviews that head again, also when it reviewed it already; no base merge
-  carries it. An old not ready status stays red.
+  carries it. An old not ready status stays red. A gate read from before that review ended is read again (OC-15).
 - Source: owner task fanin-1783. Test: `internal/gate/own_status_test.go`, `internal/sched/review_unmarked_test.go`,
   `internal/review/basemerge_test.go`. Mark: CHANGES (new).
