@@ -453,24 +453,78 @@ func TestSlowLogsReachTheBudget(t *testing.T) {
 	})
 }
 
-// panicLog is a log reader that panics while armed.
+// panicLogValue is what panicLog panics with.
+const panicLogValue = "log reader broke"
+
+// panicLog is a log reader that panics on every read, of a PR and of a base commit, while armed.
 type panicLog struct {
-	fakeFailLog
+	bothLogs
 	armed atomic.Bool
 }
 
 func (l *panicLog) FailedLog(ctx context.Context, p config.Project, pr int) (string, error) {
-	out, err := l.fakeFailLog.FailedLog(ctx, p, pr)
+	out, err := l.bothLogs.FailedLog(ctx, p, pr)
 	if l.armed.Load() {
-		panic("log reader broke")
+		panic(panicLogValue)
 	}
 	return out, err
 }
 
+func (l *panicLog) FailedLogOn(ctx context.Context, p config.Project, sha string) (string, error) {
+	out, err := l.bothLogs.FailedLogOn(ctx, p, sha)
+	if l.armed.Load() {
+		panic(panicLogValue)
+	}
+	return out, err
+}
+
+// panicErrors counts the error lines of the log that name the panic of a panicLog.
+func (r *mergeRig) panicErrors() int {
+	n := 0
+	for line := range strings.Lines(r.logs.String()) {
+		if strings.Contains(line, "level=ERROR") && strings.Contains(line, panicLogValue) {
+			n++
+		}
+	}
+	return n
+}
+
 // see SCENARIOS GH-116
-func TestPanickingLogEndsTheWait(t *testing.T) {
+func TestPanickingLogIsUnreadable(t *testing.T) {
 	parallel(t)
-	t.Run("GH-116_a_panicking_read_leaves_the_task_to_the_watchdog", func(t *testing.T) {
+	once := func(t *testing.T, r *mergeRig, reads, errs int) {
+		t.Helper()
+		if reads != 1 {
+			t.Errorf("log reads = %d, want 1: a panicking read is not tried again", reads)
+		}
+		if errs != 1 {
+			t.Errorf("error lines naming the panic = %d, want 1:\n%s", errs, r.logs.String())
+		}
+	}
+
+	t.Run("GH-116_a_queued_task_starts_with_a_digest_that_says_so", func(t *testing.T) {
+		fl := &panicLog{bothLogs: bothLogs{fakeFailLog: fakeFailLog{log: usageLog}}}
+		r := failuresBase(t, modelOpus, "")
+		r.failLog = fl
+		r.withOwner()
+		r.start()
+		q := r.repeatedRed(r.startScoped("a1", []string{testsDir}), true)
+		r.quiet()
+		r.stop()
+		r.reopen()
+		svc := r.withOwner()
+		r.start()
+		before, errs := fl.reads(), r.panicErrors()
+		fl.armed.Store(true)
+		answer(t, svc, "a1", q, strconv.Itoa(q.Recommended+1))
+		r.until(r.runIn(RunID("a1", 3), model.RunWorking))
+		if got := r.startSpec(AgentName("a1", 3)).Prompt; !strings.Contains(got, panicLogValue) {
+			t.Errorf("resumed prompt lacks %q:\n%s", panicLogValue, got)
+		}
+		once(t, r, fl.reads()-before, r.panicErrors()-errs)
+	})
+
+	t.Run("GH-116_a_second_report_asks_the_owner_with_a_digest_that_says_so", func(t *testing.T) {
 		fl := &panicLog{}
 		r, run := redOnce(t, asksOwner, func(r *mergeRig) { r.failLog = fl })
 		r.unmovedRound(run, 2)
@@ -479,16 +533,89 @@ func TestPanickingLogEndsTheWait(t *testing.T) {
 		before := fl.reads()
 		fl.armed.Store(true)
 		r.report(run, donePR)
-		r.untilOff(func() bool { return fl.reads() > before && r.s.background.Load() == 0 })
-		if r.s.logs.awaited("a1") {
-			t.Error("the loop still waits for the log after the read panicked")
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.stuckQuestion("a1").Question; !strings.Contains(got, panicLogValue) {
+			t.Errorf("question = %q, want %q", got, panicLogValue)
 		}
-		for range UndrivenPasses {
-			r.advance(ReconcileEvery)
+		once(t, r, fl.reads()-before, r.panicErrors())
+	})
+
+	t.Run("GH-116_a_gate_turn_keeps_its_red", func(t *testing.T) {
+		fl := &panicLog{}
+		fl.armed.Store(true)
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = fl
+		r.start()
+		if text := r.redRound(r.startPR("a1", ""), 1); !strings.Contains(text, panicLogValue) {
+			t.Errorf("fix nudge = %q, want %q", text, panicLogValue)
 		}
-		if got := r.events("a1", model.EventUndriven); len(got) != 1 {
-			t.Errorf("undriven = %q, want one: nothing drives the task any more", got)
+		if got := r.redVerdicts("a1"); got != 1 {
+			t.Errorf("red verdicts = %d, want 1", got)
 		}
+		r.noMerge()
+		once(t, r, fl.reads(), r.panicErrors())
+	})
+
+	t.Run("GH-116_a_red_under_the_merge_lock_stays_red", func(t *testing.T) {
+		fl := &panicLog{}
+		fl.armed.Store(true)
+		r := prRig(t, mergeConfig())
+		r.failLog = fl
+		release := r.blockHook()
+		r.start()
+		a1, a2 := r.startPR("a1", ""), r.startPR("a2", "")
+		r.f.answerFor(holdPR(50))
+		r.f.answerFor(holdPR(51))
+		r.report(a1, model.Result{Kind: model.ResultDonePR, PR: 50})
+		r.await(r.hr.in)
+		r.report(a2, model.Result{Kind: model.ResultDonePR, PR: 51})
+		r.await(r.waits)
+		r.f.answerFor(holdPR(51, checkBuild))
+		release()
+		if text := r.nudgedWith(a2, 1); !strings.Contains(text, panicLogValue) {
+			t.Errorf("fix nudge = %q, want %q", text, panicLogValue)
+		}
+		if got := r.events("a2", model.EventMerged); len(got) != 0 {
+			t.Errorf("a2 merged = %q, want none", got)
+		}
+		once(t, r, fl.reads(), r.panicErrors())
+	})
+
+	t.Run("GH-116_a_base_log_opens_the_ci_hold_with_a_digest_that_says_so", func(t *testing.T) {
+		fl := &panicLog{}
+		r := prRig(t, mergeConfig(), buildRedPR("h1"))
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.failLog = fl
+		r.start()
+		r.repeatRun(func(run model.Run) {
+			r.quiet()
+			fl.armed.Store(true)
+			r.reportSame(run)
+		})
+		r.until(r.taskIn("a1", model.TaskPaused))
+		hs := r.holds()
+		if len(hs) != 1 {
+			t.Fatalf("holds = %+v, want one", hs)
+		}
+		if got := r.task(hs[0].FixTask).Prompt; !strings.Contains(got, panicLogValue) {
+			t.Errorf("fix prompt = %q, want %q", got, panicLogValue)
+		}
+		if got := fl.baseReads(); got != 1 {
+			t.Errorf("base log reads = %d, want 1", got)
+		}
+	})
+
+	t.Run("GH-116_a_main_check_leaves_the_result_on_main_unknown", func(t *testing.T) {
+		base := &panicLog{}
+		base.armed.Store(true)
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = &fakeFailLog{log: usageLog}
+		r.mainTests = CIMainTests{CI: &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, Logs: base}
+		r.start()
+		if text := r.redRound(r.startPR("a1", ""), 1); !strings.Contains(text, usageAssert) {
+			t.Errorf("fix nudge = %q, want %q", text, usageAssert)
+		}
+		once(t, r, base.baseReads(), r.panicErrors())
 	})
 }
 
