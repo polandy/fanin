@@ -59,15 +59,15 @@ func guard(ctx context.Context, r Reader, t Target, files []string,
 	return guardHold(changed, gone, found, patches), nil
 }
 
-// ownerFindings turns the green res into one RED with CauseOwner that names the protected files, the owner paths and
-// the guard loosenings of the PR, so the owner's go covers everything it releases (SCENARIOS MG-43). A checkable PR
+// ownerFindings turns the green res into one RED with CauseOwner that names the protected files, the owner paths, the
+// guard loosenings and a timing check without a diff, so the owner's go covers everything it releases (SCENARIOS MG-43). A checkable PR
 // on the cleared head keeps res (SCENARIOS QL-55).
 func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
 	files, err := r.Files(ctx, t.Repo, t.Number)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
-	patches, err := readPatches(ctx, r, t, "the check of the protected paths")
+	patches, listed, err := readPatches(ctx, r, t, "the check of the protected paths")
 	if err != nil {
 		return Result{}, err
 	}
@@ -82,7 +82,11 @@ func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result,
 	if err != nil {
 		return Result{}, err
 	}
-	return fixed.join(owned).join(loosened).result(res, t.GuardCleared), nil
+	var unjudged hold
+	if t.TimingCheck && listed {
+		unjudged = timingNotJudged(patches)
+	}
+	return fixed.join(owned).join(loosened).join(unjudged).result(res, t.GuardCleared), nil
 }
 
 // notRegular says why list cannot be judged by its content, empty when it can: a forge read follows a symlink to a

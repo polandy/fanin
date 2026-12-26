@@ -709,7 +709,7 @@ The project's owner-path list file itself is held on every change too ([owner pa
 - A diff the forge refuses for its size (`forge.ErrTooLarge`: GitHub above 300 files or 20,000 lines, Gitea above
   `gitea.MaxBody`) is replaced by the complete file list (`forge.CompleteFiles`, [forge](forge.md#a-diff-that-is-too-large-scenarios-ql-61)),
   old names of renames included, as patches without hunks. A PR without a protected or guarded file and off the owner
-  paths passes; one with such a file is RED for the owner's go, never the second check's. A list that cannot be read,
+  paths passes, unless it changes only tests and docs ([timing-only fixes](#timing-only-fixes-scenarios-ql-37-to-ql-40)); one with such a file is RED for the owner's go, never the second check's. A list that cannot be read,
   is empty or may be cut is an error wrapping `ErrUnreadable` (QL-61).
 - The second guard check keeps its rules ([below](#what-the-second-guard-check-may-clear-scenarios-ql-55-ql-56)): a file
   of the first list is the owner's alone; of the second list, only an ambiguous change of `Makefile` or `.golangci*` is
@@ -804,12 +804,16 @@ head reads nothing. The diff is timing-only when all of these hold:
 - at least one timing line is added, so removing a sleep is never flagged.
 
 Any other added or removed line (a new assertion, an emitted signal) counts as a seam and the gate stays as it was;
-so does a test file without hunks (binary, or every file of a diff the forge refuses for its size, QL-61), which
-cannot be judged. A timing-only diff is RED with cause
+so does a test file without hunks (binary), which cannot be judged. A timing-only diff is RED with cause
 `timing_fix` (event reason `timing_fix`, red cause `test`), the head, its first five timing lines as `<file>: <line>`
 and `gate.TimingFixReason`. The scheduler treats it like a CI red: a `nudge-fix` round naming the reasons, no owner
 question. The check runs before the owner-path and guard checks, so the worker fixes the diff before the owner is
 asked for a go. A forge without `Patches` or any other diff read that fails is an error wrapping `ErrUnreadable`, never a pass.
+
+A diff the forge refuses for its size cannot be judged either (QL-61). When every file of the complete file list is a
+test file or a Markdown doc by its new name, the otherwise green PR is RED with cause `owner` and reason
+`gate.TimingNotJudged`, joined after the findings of the owner-path and guard checks. Only the owner's go for that head
+releases it, never the second guard check. With any other file the gate stays as it was.
 
 The review prompt and every prompt that fixes a failing test carry the same rule (`prompt.TimingRule`, QL-40): the
 `nudge-fix` round, the ci hold fix task (`CIFixGuide`), the suspect-test fix task (`SuspectFixGuide`) and the flaky

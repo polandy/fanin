@@ -314,7 +314,7 @@ built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
    the branch's last subject and `sched.PushPRBody` (naming the task, the run and `fanin_push`) where they are empty,
    through the forge client ([forge](forge.md)). The push of step 7 and this step are one shared step with
    `OCPush.Deliver` (`prStep` in `internal/sched/deliver_branch.go`), which runs it with the opencode subject and body.
-9. Answers `{pushed: <sha>, pr: <n>, url: <PR URL>, opened: <bool>, updated: <bool>, note: <text>}`; `note` names the files that need the owner's go and is left out without one (GD-16, [guard](guard.md#files-that-need-the-owners-go-gd-16)); the URL is the forge's PR link (`forge.PRURL`). The worker then reports `done_pr` as usual.
+9. Answers `{pushed: <sha>, pr: <n>, url: <PR URL>, opened: <bool>, updated: <bool>, note: <text>}`; `note` names the files outside an advisory scope (SC-57) and those that need the owner's go, and is left out without any (GD-16, [guard](guard.md#files-that-need-the-owners-go-gd-16)); the URL is the forge's PR link (`forge.PRURL`). The worker then reports `done_pr` as usual.
 
 A run's later fix pushes call `fanin_push` again; step 8 then reuses the PR. A fetch, push or forge call that
 fails is an error answer naming the step, never a reported PR.

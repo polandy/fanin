@@ -446,7 +446,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Given: a green PR whose diff the forge refuses for its size, on GitHub (HTTP 406) or Gitea (answer above the cap).
 - Then: the timing, protected-path, owner-path and `guard_paths` checks judge the complete file list, old names of renames
   included. Without a protected or guarded file or an owner path the PR stays green; with one it is RED with cause `owner`,
-  a guarded file as `ambiguous change: no diff available`. A list that cannot be read, is empty or is shorter than the PR's
+  a guarded file as `ambiguous change: no diff available`. A PR whose every file is a test file or a Markdown doc is RED with
+  cause `owner` and `gate.TimingNotJudged`, because the timing check (QL-39) saw no diff; only the owner's go releases it. A list that cannot be read, is empty or is shorter than the PR's
   own count is an error, and so is any other failed diff read.
 - Source: review of owner task fanin-1745. Test: `internal/gate/patches_test.go`,
   `internal/forge/github/complete_files_test.go`, `internal/forge/gitea/complete_files_test.go`,

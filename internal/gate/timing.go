@@ -2,7 +2,9 @@ package gate
 
 import (
 	"context"
+	"path"
 
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/timingfix"
 )
 
@@ -14,6 +16,10 @@ const TimingFixReason = "the diff only loosens test timing (a longer timeout, re
 	"without a production or test-seam change; fix the root cause: give the production code a deterministic seam " +
 	"(a completion signal, a settled state, an injected clock), assert on it in the test, and name the cause under " +
 	"`Root cause:` in the PR description"
+
+// TimingNotJudged is the reason of a RED for a PR of only tests and docs whose diff the forge refuses for its size.
+const TimingNotJudged = "changes only tests and docs, and the forge refuses the diff for its size, so the timing check " +
+	"did not judge it; it needs the owner's go for this PR"
 
 // maxTimingLines caps the timing lines a CauseTimingFix RED names.
 const maxTimingLines = 5
@@ -27,7 +33,7 @@ func timingCheck(t Target, res Result) bool {
 // timingGuard turns res RED with CauseTimingFix when the PR's diff only loosens test timing; an unreadable diff is
 // an error wrapping ErrUnreadable, never a pass.
 func timingGuard(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
-	patches, err := readPatches(ctx, r, t, "the timing check")
+	patches, _, err := readPatches(ctx, r, t, "the timing check")
 	if err != nil {
 		return Result{}, err
 	}
@@ -46,4 +52,15 @@ func timingGuard(ctx context.Context, r Reader, t Target, res Result) (Result, e
 	out := red(CauseTimingFix, append(reasons, TimingFixReason)...)
 	out.Head = res.Head
 	return out, nil
+}
+
+// timingNotJudged holds a PR for the owner alone when every file listed for its refused diff is a test file or a
+// Markdown doc, so the change could be timing-only (SCENARIOS QL-61).
+func timingNotJudged(listed []forge.FilePatch) hold {
+	for _, p := range listed {
+		if !timingfix.TestFile(p.Path) && path.Ext(p.Path) != ".md" {
+			return hold{}
+		}
+	}
+	return hold{reasons: []string{TimingNotJudged}, ownerOnly: true}
 }

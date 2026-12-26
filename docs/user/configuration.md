@@ -674,7 +674,8 @@ turns this off:
 
 The forge does not show the diff of a very large PR (on GitHub above 300 files or 20,000 lines). fanin then goes by the
 list of changed files: the PR waits for your go when it touches any of these files, a `guard_paths` file or a listed
-owner path, and merges as usual when it does not.
+owner path. It also waits when it changes only test files and Markdown docs, because fanin could not check whether it just
+loosens test timing. Any other such PR merges as usual.
 
 The worker is told at its push which files these are and to put them into a PR of their own. PRs a dependency bot opens
 belong to no task and merge as before.
