@@ -7,7 +7,7 @@ import (
 )
 
 // see SCENARIOS LR-24: operator.fix_project is off unless set and must name a configured project.
-func TestLR21Operator(t *testing.T) {
+func TestLR24Operator(t *testing.T) {
 	t.Run("LR-24_unset_is_off", func(t *testing.T) {
 		cfg, _ := mustLoad(t, baseTree())
 		if cfg.Operator.FixProject != "" {

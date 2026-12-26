@@ -14,28 +14,47 @@ import (
 func TestLR25StoreReads(t *testing.T) {
 	ctx := context.Background()
 	s, clk := newStore(t)
-	const key = "answer:stuck:retry-gate"
+	key := "answer:" + string(model.QuestionTranscript) + ":" + model.AnswerSlug(nowLabel)
 	start := clk.Now()
-	for i, p := range []string{"p", "p", "q"} {
-		id := model.TaskID("t" + string(rune('1'+i)))
+	ask := func(id model.TaskID, p string, by model.AnsweredBy) {
 		seedCauseTask(t, s, id, p)
-		seedCauseEvent(t, s, model.EventQuestionAnswered, p, id, model.Attrs{model.AttrCause: "stuck", model.AttrAnswer: "retry-gate"})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			q := question(id)
+			qid, err := tx.AskQuestion(ctx, q)
+			if err != nil {
+				return err
+			}
+			return tx.AnswerQuestion(ctx, qid, nowLabel, by)
+		})
 		clk.Advance(time.Minute)
 	}
+	ask("t1", "p", model.AnsweredByOwner)
+	ask("t2", "p", model.AnsweredByOwner)
+	ask("t3", "q", model.AnsweredByOwner)
+	ask("t4", "q", model.AnsweredByFanin)
 	seedCauseEvent(t, s, model.EventOwnerIntervened, "q", "t3", model.Attrs{model.AttrKind: model.InterventionHoldLift})
 	mustUpdate(t, s)
 	end := clk.Now()
 
-	t.Run("LR-25_projects_most_tasks_first", func(t *testing.T) {
+	t.Run("LR-25_projects_count_owner_answers_only", func(t *testing.T) {
 		got, err := s.CauseProjects(ctx, key, start.Add(-time.Second), end)
 		want := []model.CauseProject{{Project: "p", Tasks: 2}, {Project: "q", Tasks: 1}}
 		if d := cmp.Diff(want, got); err != nil || d != "" {
 			t.Errorf("CauseProjects = %v (-want +got):\n%s", err, d)
 		}
 	})
-	t.Run("LR-25_events_newest_first_with_text_or_command", func(t *testing.T) {
+	t.Run("LR-25_route_counts_owner_answers_only", func(t *testing.T) {
+		got, err := s.RouteCauses(ctx, start.Add(-time.Second), end)
+		want := []model.CauseCount{{Key: key, Tasks: 3, Events: 3},
+			{Key: "owner:" + model.InterventionHoldLift, Tasks: 1, Events: 1}}
+		if d := cmp.Diff(want, got); err != nil || d != "" {
+			t.Errorf("RouteCauses = %v (-want +got):\n%s", err, d)
+		}
+	})
+	t.Run("LR-25_events_newest_first_quote_the_question_text_or_command", func(t *testing.T) {
 		got, err := s.CauseEvents(ctx, key, start.Add(-time.Second), end, 2)
-		if err != nil || len(got) != 2 || got[0].TaskID != "t3" || got[1].TaskID != "t2" {
+		if err != nil || len(got) != 2 || got[0].TaskID != "t3" || got[1].TaskID != "t2" ||
+			got[0].Text != question("t3").Question {
 			t.Fatalf("CauseEvents = %v, %v", got, err)
 		}
 		own, err := s.CauseEvents(ctx, "owner:"+model.InterventionHoldLift, start.Add(-time.Second), end, 5)
@@ -48,7 +67,7 @@ func TestLR25StoreReads(t *testing.T) {
 			if err := tx.CreateTask(ctx, model.Task{ID: "d1", Project: fixTask, Title: "d", Shape: model.ShapeAnalysis}); err != nil {
 				return err
 			}
-			if err := tx.CreateLearn(ctx, model.LearnTask{TaskID: "d1", Project: fixTask, Cause: key, Count: 10,
+			if err := tx.CreateLearn(ctx, model.LearnTask{TaskID: "d1", Project: fixTask, Cause: model.RedCause(key), Count: 10,
 				Threshold: 10, Window: time.Hour, Kind: model.LearnDiagnosis}); err != nil {
 				return err
 			}

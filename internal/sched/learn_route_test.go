@@ -47,6 +47,12 @@ func newRouteRig(t *testing.T, fix string) *routeRig {
 // answers makes n tasks of project alpha, each with one owner answer of key's cause and answer, with labels.
 func (r *routeRig) answers(n int, cause, answer string, labels ...string) {
 	r.t.Helper()
+	r.answersBy(model.AnswererOwner, n, cause, answer, labels...)
+}
+
+// answersBy is answers with the given answerer.
+func (r *routeRig) answersBy(by model.Answerer, n int, cause, answer string, labels ...string) {
+	r.t.Helper()
 	for i := range n {
 		id := model.TaskID(fmt.Sprintf("%s-%s-%d", cause, answer, i))
 		err := r.st.Transition(r.t.Context(), func(ctx context.Context, tx *store.Tx) error {
@@ -56,7 +62,8 @@ func (r *routeRig) answers(n int, cause, answer string, labels ...string) {
 			}
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQuestionAnswered, Project: projAlpha, TaskID: id,
 				Detail: "owner answer for " + cause + ": " + answer,
-				Attrs:  model.Attrs{model.AttrCause: cause, model.AttrAnswer: answer}})
+				Attrs: model.Attrs{model.AttrKind: "real", model.AttrAnsweredBy: string(by), model.AttrCause: cause,
+					model.AttrAnswer: answer}})
 			return err
 		})
 		if err != nil {
@@ -153,6 +160,15 @@ func TestLR25Route(t *testing.T) {
 			if !strings.Contains(task.Prompt, want) {
 				t.Errorf("prompt lacks %q:\n%s", want, task.Prompt)
 			}
+		}
+	})
+	t.Run("LR-25_answers_of_fanin_and_the_pane_queue_none", func(t *testing.T) {
+		r := newRouteRig(t, routeFix)
+		r.answersBy(model.AnswererAuto, 5, "stuck", "retry-gate")
+		r.answersBy(model.AnswererOrchestrator, 5, "stuck", "retry-gate")
+		r.route()
+		if rows := r.rows(); len(rows) != 0 {
+			t.Errorf("diagnosis rows = %+v, want none", rows)
 		}
 	})
 	t.Run("LR-25_an_owner_kind_counts_too", func(t *testing.T) {
