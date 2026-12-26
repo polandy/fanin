@@ -92,9 +92,51 @@ func TestQL61LargeDiff(t *testing.T) {
 			t.Errorf("Read = %+v; want RED, the owner's alone", got)
 		}
 	})
-	t.Run("QL-61 a PR without such a file is green", func(t *testing.T) {
-		f := large(forge.FileChange{Path: mainGo}, forge.FileChange{Path: "b.go", From: "a.go"})
+	t.Run("QL-61 a PR without such a file that changes more than tests and docs is green", func(t *testing.T) {
+		f := large(forge.FileChange{Path: mainGo}, forge.FileChange{Path: "b.go", From: "a.go"}, forge.FileChange{Path: specTS})
 		if got := readClear(t, f, timed(ownerTarget(guarded(githubTarget())))); !got.Verdict.IsGreen() {
+			t.Errorf("Read = %+v; want green", got)
+		}
+	})
+}
+
+// see SCENARIOS QL-61
+func TestQL61TimingNotJudged(t *testing.T) {
+	spec, doc := forge.FileChange{Path: specTS}, forge.FileChange{Path: docFile}
+	want := redAt(gate.CauseOwner, gate.TimingNotJudged)
+	for name, changes := range map[string][]forge.FileChange{
+		"tests": {spec}, "tests and docs": {doc, spec}, "docs": {doc}, "a file moved onto a test": {{Path: specTS, From: mainGo}},
+	} {
+		t.Run("QL-61 a PR of only "+name+" is held as not judged", func(t *testing.T) {
+			wantResult(t, want, readClear(t, large(changes...), timed(githubTarget())))
+		})
+	}
+	t.Run("QL-61 one RED names the other findings too", func(t *testing.T) {
+		f := large(spec, forge.FileChange{Path: "docs/old.md", From: workflow})
+		wantResult(t, redAt(gate.CauseOwner, protected+workflow, gate.ProtectedNeedGo, gate.TimingNotJudged),
+			readClear(t, f, timed(githubTarget())))
+	})
+	t.Run("QL-61 a cleared head does not release it", func(t *testing.T) {
+		tg := timed(githubTarget())
+		tg.GuardCleared = headSHA
+		wantResult(t, want, readClear(t, large(spec), tg))
+	})
+	t.Run("QL-61 the owner's go releases it", func(t *testing.T) {
+		tg := timed(githubTarget())
+		tg.GuardGo = true
+		if got := readClear(t, large(spec), tg); !got.Verdict.IsGreen() {
+			t.Errorf("Read = %+v; want green", got)
+		}
+	})
+	t.Run("QL-61 the review comes before the owner", func(t *testing.T) {
+		f := large(spec)
+		f.reads = answer(openPR(check("ci", forge.CheckSuccess, 0))).reads
+		if got := readClear(t, f, timed(githubTarget())); got.Cause != gate.CauseNoReview {
+			t.Errorf("Read = %+v; want RED for the missing review", got)
+		}
+	})
+	t.Run("QL-61 without the timing check nothing is held", func(t *testing.T) {
+		if got := readClear(t, large(spec), githubTarget()); !got.Verdict.IsGreen() {
 			t.Errorf("Read = %+v; want green", got)
 		}
 	})
