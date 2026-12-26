@@ -7,8 +7,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// RunEnded reports whether run id is over for its verify: its state is final, or its task merged or ended
-// (SCENARIOS VF-64). The reason names the state; an unreadable store is an error, never an answer.
+// RunEnded reports whether run id is over for its verify: its state is final, or its task merged, ended or
+// failed (SCENARIOS VF-64). The reason names the state; an unreadable store is an error, never an answer.
 func (s *Service) RunEnded(ctx context.Context, id model.RunID) (string, bool, error) {
 	var reason string
 	err := s.st.Quiet(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -24,7 +24,7 @@ func (s *Service) RunEnded(ctx context.Context, id model.RunID) (string, bool, e
 		if err != nil {
 			return err
 		}
-		if task.State.Terminal() || task.State == model.TaskPostMerge {
+		if task.State.Terminal() || task.State == model.TaskPostMerge || task.State == model.TaskFailed {
 			reason = "task " + string(task.State)
 		}
 		return nil

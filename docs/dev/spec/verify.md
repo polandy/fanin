@@ -6,8 +6,9 @@ against the head and leaves a verdict and evidence the gate and the owner read (
 tracked in `scripts/scenario-open.txt`. Decision: [ADR-0005](../adr/0005-verify-fresh-run.md).
 
 Not to be confused with `verify`, the project's list of fast shell steps a worker runs with `fanin_verify`
-([worker contract](worker-contract.md#verify), AW-17). `verify_run` never reads or changes that list. How fanind cancels the `fanin_verify` of an ended run is the one
-section here about that list: [The fast tier of an ended run](#the-fast-tier-of-an-ended-run).
+([worker contract](worker-contract.md#verify), AW-17). `verify_run` never reads or changes that list.
+How fanind cancels the `fanin_verify` of an ended run is the one section here about that list:
+[The fast tier of an ended run](#the-fast-tier-of-an-ended-run).
 
 ## Config
 
@@ -111,7 +112,10 @@ the drain and `fanin deploy ready` waiting for a result nobody reads. fanind can
 - **When.** A run is over for its verify when its state is final, or its task merged (`post_merge`) or ended (`done`,
   `failed`, `canceled`): `report.Service.RunEnded` reads it. The watch (`verify.Ends`, started by fanind with the
   `fanin_verify` service) reads each run that has a tier in flight or a kept lease place after every committed store
-  transition (`store.Changed`) and when a tier starts; it never polls.
+  transition (`store.Changed`) and when a tier starts; it never polls. `failed` counts although a failed task can be
+  queued again: its next run has a new id and its own verify. The watch outlives fanind's stop signal and ends only
+  when the drain is over (`verify.Deps.Stop`), because the scheduler keeps merging during the drain and a run that
+  ends then must not hold the drain.
 - **Which tiers.** Only those of the `fanin_verify` tool. The verify the push guard runs for `fanin_push` and the push
   hook is a push in progress: it is never cancelled. A live run keeps its tier. A gate or merge runs no fast tier.
 - **What ends.** A tier waiting for the host lease gives up its place and the next waiting run gets the lease; a
@@ -121,14 +125,18 @@ the drain and `fanin deploy ready` waiting for a result nobody reads. fanind can
   host's runner, so exactly that step's processes end and nothing is matched by name. A cancel before the wrapper wrote
   the file leaves a marker, and the wrapper then exits without starting the step. A step that has not started yet does not
   start. The lease is released and the drain's count ends only when the step's command has returned, so the next heavy
-  step never overlaps it.
+  step never overlaps it. The wrapper reads its group from `/proc/$$/stat` and falls back to `ps` where there is no
+  `/proc`. A process a step moves into a group of its own (`setsid`, job control) is outside that group and is not
+  killed; the lease still waits for the step's command. A step stopped by its `verify_timeout` or fanind's stop, which
+  its wrapper cannot clean up after, has its group file and marker removed by a separate call; a failed removal is
+  logged (`verify: cannot remove the group file of a stopped step`) and changes no answer.
 - **The record.** A cancelled tier ends with `verify.ErrRunEnded` naming the reason (`run succeeded`, `task
   post_merge`) and fanind logs `verify: canceled` with the reason. It has no outcome: no progress event (the run is
   over), no pass stored, nothing booked for the head's statuses, so it causes no repair run, no fix round and no red
   verdict.
 - **Failures.** An unreadable answer whether the run ended cancels nothing: it is logged (`verify: cannot read whether
-  the run ended; its verify goes on`) and the tier finishes. A kill that fails (no `git` or `ps` on the host, a
-  refused signal) is logged with its cause (`verify: cannot end the step of an ended run`); the step runs to its end or
+  the run ended; its verify goes on`) and the tier finishes. A kill that fails (no `git` on the host, neither `/proc`
+  nor `ps`, a refused signal while the step still runs) is logged with its cause (`verify: cannot end the step of an ended run`); the step runs to its end or
   `verify_timeout`, its host lease is released only then, and the tier still ends cancelled.
 
 ## Runner

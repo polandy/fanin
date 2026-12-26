@@ -20,7 +20,7 @@ const stepFilePrefix = "fanin-verify-"
 // wrapScript runs step $3 after writing its process group to git dir file $1; marker $2 means: cancelled, do not start.
 const wrapScript = `p=$(git rev-parse --git-path "$1" 2>/dev/null) && c=$(git rev-parse --git-path "$2" 2>/dev/null) ||
 exec sh -c "$3"
-g=$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')
+g=$(cut -d ' ' -f 5 /proc/$$/stat 2>/dev/null || ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')
 printf '%s\n' "${g:-none}" > "$p"
 if [ -e "$c" ]; then rm -f "$p" "$c"; exit 125; fi
 sh -c "$3"; s=$?
@@ -34,8 +34,14 @@ const killScript = `p=$(git rev-parse --git-path "$1") && c=$(git rev-parse --gi
 g=$(cat "$p")
 case $g in ''|*[!0-9]*) echo "no process group in $p: $g" >&2; exit 1;; esac
 [ "$g" -gt 1 ] || { echo "refused process group $g" >&2; exit 1; }
-kill -KILL -- "-$g" 2>/dev/null || ! kill -0 -- "-$g" 2>/dev/null || exit 1
+kill -KILL -- "-$g" 2>/dev/null || [ ! -e "$p" ] || { echo "cannot signal process group $g" >&2; exit 1; }
 rm -f "$p" "$c"`
+
+// cleanScript removes the group file $1 and marker $2 of a step its wrapper could not clean up after.
+const cleanScript = `p=$(git rev-parse --git-path "$1") && c=$(git rev-parse --git-path "$2") && rm -f "$p" "$c"`
+
+// CannotCleanLog is a step whose group file could not be removed after its timeout or fanind's stop.
+const CannotCleanLog = "verify: cannot remove the group file of a stopped step"
 
 // stepFiles names the group file and cancel marker of one step run.
 type stepFiles struct{ group, cancel string }
@@ -88,4 +94,13 @@ func (s *Service) untilEnd(ctx context.Context, c *tier) (context.Context, conte
 		}
 	})
 	return wait, stop
+}
+
+// removeStepFiles removes the files of a step that was stopped (timeout, fanind's stop) before its wrapper could.
+func (s *Service) removeStepFiles(ctx context.Context, c *tier, f stepFiles) {
+	_, err := c.r.Run(context.WithoutCancel(ctx), runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, cleanScript,
+		hook.Shell, f.group, f.cancel}, Dir: c.tree, Env: c.env, Timeout: killTimeout})
+	if err != nil {
+		c.log.WarnContext(ctx, CannotCleanLog, "err", err)
+	}
 }

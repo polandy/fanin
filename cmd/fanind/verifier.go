@@ -39,6 +39,12 @@ func newVerifiers(cfg config.Source, reports *report.Service, st *store.Store, l
 	return push, push.WithTestFirst(testFirstOf(cfg)).WithEnds(ends), nil
 }
 
+// startVerifyEnds runs tool's run-end watch past the stop signal until d.verifyStop closes after the drain, so a run
+// that ends during the drain has its verify cancelled too (SCENARIOS VF-64); the channel closes when the watch ended.
+func startVerifyEnds(ctx context.Context, d deps, tool *verify.Service) <-chan struct{} {
+	return d.loops.Go(context.WithoutCancel(ctx), loopVerifyEnds, tool.WatchEnds)
+}
+
 // testFirstOf is the test-first check of fanin_verify: the review's fact, for the projects the review states the order
 // for (GitHub forges) and not for a change of review_skip_paths only (SCENARIOS VF-63, GD-14). The push paths run the
 // verifier without it.

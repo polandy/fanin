@@ -48,13 +48,15 @@ func NewEnds(check EndCheck, changed func() <-chan struct{}, leases *Leases, log
 		tiers: map[model.RunID]map[*tierEnd]struct{}{}}
 }
 
-// Watch checks the watched runs after each store commit and each new tier until ctx ends.
-func (e *Ends) Watch(ctx context.Context) {
+// Watch checks the watched runs after each store commit and each new tier until ctx ends or stop closes.
+func (e *Ends) Watch(ctx context.Context, stop <-chan struct{}) {
 	for {
 		changed := e.changed()
 		e.sweep(ctx)
 		select {
 		case <-ctx.Done():
+			return
+		case <-stop:
 			return
 		case <-changed:
 		case <-e.wake:
@@ -175,9 +177,10 @@ func (s *Service) WithEnds(ends *Ends) *Service {
 // Leases is the service's host leases, which a run-end watch gives places back to.
 func (s *Service) Leases() *Leases { return s.d.Leases }
 
-// WatchEnds runs the service's run-end watch until ctx ends; without one it returns at once.
+// WatchEnds runs the service's run-end watch until ctx ends or Deps.Stop closes after the drain; without one it
+// returns at once.
 func (s *Service) WatchEnds(ctx context.Context) {
 	if s.d.Ends != nil {
-		s.d.Ends.Watch(ctx)
+		s.d.Ends.Watch(ctx, s.d.Stop)
 	}
 }

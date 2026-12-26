@@ -1208,9 +1208,10 @@ A stop drains `fanind` instead of cutting the work it owns:
 `fanind` goes into the full drain by itself; run `fanin drain` again to see what that waits for. Without a verify run in
 flight the full drain starts at once. The time in which either stage refuses verify runs and pushes does not count
 against the `worker_max_wall` of a live run, so waiting for the restart uses up no wall time.
-A `fanin_verify` whose run has ended (a final run state, or its task merged or canceled) is cancelled at once: a wait
-for the host's lease gives up its place and a running step's process group is killed on its host, so neither the
-drain nor `fanin deploy ready` waits for it. A step `fanind` cannot kill is logged (`verify: cannot end the step of an
+A `fanin_verify` whose run has ended (a final run state, or its task merged, done, failed or canceled) is cancelled at
+once, also when the run ends during the drain: a wait for the host's lease gives up its place and a running step's
+process group is killed on its host, so neither the drain nor `fanin deploy ready` waits for it. The kill reads the
+group from `/proc` and falls back to `ps` where there is no `/proc` (macOS). A step `fanind` cannot kill is logged (`verify: cannot end the step of an
 ended run`) and keeps its host's lease until it ends or reaches `verify_timeout`. The verify of a push in progress
 (`fanin_push` or the push hook) is never cancelled.
 
