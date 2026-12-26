@@ -1012,8 +1012,9 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 
 **CH-119**
 - Given: the pull of CH-117 and a parked fix that a queued task's checks would refuse: an `after` that is not met, a
-  stop hold, a pending pause, the active or the parked PR limit, a held serial project, a busy lane, a plan quota that
-  is low or cannot be read, no worker host with room; or a project with an activated milestone.
+  stop hold, a pending pause, a deploy drain, the active or the parked PR limit, a held serial project, a busy lane,
+  a file a holder reserves, a plan quota that is low or cannot be read, no worker host with room; or a project with
+  an activated milestone.
 - Then: the fix stays in the backlog with no run, no event and no question, and is pulled once the reason is gone;
   another fix that passes is pulled in the same step. A milestone that is only planned stops nothing. An unreadable
   quota is logged with its cause.

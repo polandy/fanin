@@ -274,6 +274,22 @@ func pullChecks() []pullCheck {
 			})
 			return func() { h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.Resume(ctx, projAlpha) }) }
 		}},
+		{name: "a_deploy_drain", setup: func(h *harness, f1 model.Task) func() {
+			h.addTask(f1)
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.StartDeployDrain(ctx, time.Hour)
+				return err
+			})
+			return func() { h.clk.Advance(time.Hour) }
+		}},
+		{name: "a_file_that_a_holder_reserves", runs: "a1", cfg: func(p *config.Project) {
+			p.Serial, p.SerialParallel = true, config.SerialParallelDisjoint
+		}, setup: func(h *harness, f1 model.Task) func() {
+			holder := ownerTask("a1")
+			holder.AllowedPaths, f1.AllowedPaths = []string{"web/**"}, []string{"web/app.ts"}
+			h.addTogether(holder, f1)
+			return func() { h.cancelTask("a1") }
+		}},
 		{name: "the_active_PR_limit", cfg: func(p *config.Project) { p.MaxActivePRs = 1 }, setup: pr(model.TaskGating)},
 		{name: "the_parked_PR_limit", cfg: func(p *config.Project) { p.MaxParkedPRs = 1 }, setup: pr(model.TaskPaused)},
 		{name: "a_serial_project_that_a_task_holds", runs: "a1", cfg: func(p *config.Project) { p.Serial = true },
