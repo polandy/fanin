@@ -69,9 +69,21 @@ ntfy; every other kind behaves as before.
 
 `fanin doctor` has a `notify` row: `skip` ("off") without ntfy, ok with it, fail for an empty token variable.
 
+## Words
+
+The notes about a merge stop use the words of the [UI](ui.md#words-d43) (UT-19): "merge stop" for a hold, "pull
+request" for PR, "automatic merge" for auto-merge. A quoted command stays as it is typed.
+
+| Note | Text |
+|---|---|
+| unreadable base branch (watch) | `base watch of <project>: CI of <base> unreadable: <error>; no merge stop opens until a read succeeds, 'fanin hold add ci' opens one by hand` |
+| unreadable re-read of a stop | `merge stop <id> of ci: the CI of <base> is unreadable: <error>; the merge stop stays until a read succeeds or 'fanin hold lift <id>'` |
+| cancelled fix task, no owner service | `<task id> is cancelled; the merge stop <id> (ci) still stands: <reason>; 'fanin hold lift <id>' lifts it` |
+| bot pull requests | `the automatic merge of bot pull requests of <project> does not follow its merge stops: <error>; fanind tries again every <period>, or set it by hand on the pull request` |
+
 ## Target: approvals and Inbox links (approved 2026-12-22, not built)
 
-From the [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) (UT-7, UT-8, UT-15, UT-19):
+From the [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) (UT-7, UT-8, UT-15):
 
 - **Approval notes.** `owner.Service` sends one `PriorityHigh` note when a go or cancel is asked without
   `approves_now`: "Approval needed: merge <project> #<n> (<task title>). Valid until <HH:MM>." or "Approval needed:
@@ -86,5 +98,5 @@ From the [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-bui
 - **`Note.Path`.** A note may name the hash path of its target; the link is then `<ui_url>/#<path>` instead of the
   task link. Approval notes use `inbox/cf-<n>`, question notes `inbox/q-<question id>`, the daily summary
   `report?date=<yyyy-mm-dd>`. A note without a path keeps the task link.
-- **Words.** Texts use the [target words](ui.md#words-d43): "ready to merge" for "ready for your go", "merges are
-  stopped" for a hold, "stuck: nothing moves it" for undriven.
+- **Words.** The other texts use the [target words](ui.md#words-d43): "ready to merge" for "ready for your go",
+  "stuck: nothing moves it" for undriven.

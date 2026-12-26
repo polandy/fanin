@@ -41,3 +41,12 @@ each added with the PR that builds it.
   there is no `links` key. An attachment list, task or gate event that cannot be read is a 500, never a question
   without its link.
 - Source: —. Test: `internal/api/links_test.go`. Mark: CHANGES (new).
+
+**UT-19**
+- Given: a push about a merge stop: an unreadable base branch (watch or re-read of the stop), a cancelled fix task of
+  a standing stop, or bot pull requests whose automatic merge does not follow the stops.
+- Then: the text says "merge stop", "pull request" and "automatic merge" as the UI does; a quoted command
+  (`fanin hold lift <id>`, `fanin hold add ci`) stays as it is typed. Keys, states, priorities, recipients and the
+  time of sending are those of before.
+- Source: —. Test: `internal/sched/ci_test.go`, `internal/sched/base_watch_test.go`,
+  `internal/sched/bot_hold_test.go`. Mark: CHANGES (new).
