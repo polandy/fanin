@@ -672,6 +672,7 @@
       "green_discarded",
       "timer_failed",
       "autonomy_set",
+      "auto_answer_rejected",
       "owner_note",
       "verify_hold_started",
       "host_idle"
@@ -799,6 +800,7 @@
       "green_discarded",
       "timer_failed",
       "autonomy_set",
+      "auto_answer_rejected",
       "owner_note",
       "verify_hold_started",
       "host_idle"

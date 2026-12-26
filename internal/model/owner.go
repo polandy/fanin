@@ -85,6 +85,11 @@ const ScopeWiden = "Widen allowed_paths"
 // ScopeLeave is the label of the option of fanind's scope question that leaves allowed_paths as it is (SCENARIOS SC-6).
 const ScopeLeave = "Leave as is"
 
+// ScopeHinted is fanin's own close of a scope question once its project treats allowed_paths as a hint (SCENARIOS
+// SC-60).
+const ScopeHinted = "superseded: allowed_paths is only a hint in this project now (scope_mode: advise); change the files " +
+	"the task needs and go on"
+
 // ParkedKeep is the label of the option of a parked question that leaves the task and the project as they are.
 const ParkedKeep = "Keep waiting"
 

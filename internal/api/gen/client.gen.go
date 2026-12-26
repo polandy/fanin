@@ -16903,11 +16903,12 @@ type PostRunsIdPushResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		Opened  bool   `json:"opened"`
-		Pr      int    `json:"pr"`
-		Pushed  string `json:"pushed"`
-		Updated bool   `json:"updated"`
-		Url     string `json:"url"`
+		Note    *string `json:"note,omitempty"`
+		Opened  bool    `json:"opened"`
+		Pr      int     `json:"pr"`
+		Pushed  string  `json:"pushed"`
+		Updated bool    `json:"updated"`
+		Url     string  `json:"url"`
 	}
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
@@ -16929,11 +16930,12 @@ type PostRunsIdPushResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r PostRunsIdPushResponse) GetJSON200() *struct {
-	Opened  bool   `json:"opened"`
-	Pr      int    `json:"pr"`
-	Pushed  string `json:"pushed"`
-	Updated bool   `json:"updated"`
-	Url     string `json:"url"`
+	Note    *string `json:"note,omitempty"`
+	Opened  bool    `json:"opened"`
+	Pr      int     `json:"pr"`
+	Pushed  string  `json:"pushed"`
+	Updated bool    `json:"updated"`
+	Url     string  `json:"url"`
 } {
 	return r.JSON200
 }
@@ -24881,11 +24883,12 @@ func ParsePostRunsIdPushResponse(rsp *http.Response) (*PostRunsIdPushResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Opened  bool   `json:"opened"`
-			Pr      int    `json:"pr"`
-			Pushed  string `json:"pushed"`
-			Updated bool   `json:"updated"`
-			Url     string `json:"url"`
+			Note    *string `json:"note,omitempty"`
+			Opened  bool    `json:"opened"`
+			Pr      int     `json:"pr"`
+			Pushed  string  `json:"pushed"`
+			Updated bool    `json:"updated"`
+			Url     string  `json:"url"`
 		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err

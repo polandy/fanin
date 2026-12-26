@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -33,6 +34,8 @@ type Questions interface {
 type Deps struct {
 	Runs      Runs
 	Questions Questions
+	// Config says where allowed_paths are only a hint; nil keeps them a fence everywhere (SCENARIOS SC-59).
+	Config config.Source
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 }
@@ -63,6 +66,17 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.AskAnswer{}, err
 	}
 	scoped := len(in.WidenPaths) > 0
+	p, hint := s.hinted(task)
+	if hint && scoped {
+		held := scope.Held(p.ScopeSharedPaths, scope.Outside(task.AllowedPaths, widenCandidates(in)))
+		if len(held) == 0 && in.Class == "" {
+			s.d.Log.InfoContext(ctx, "ask: scope question not needed, allowed_paths is a hint", "task_id", string(task.ID),
+				"run_id", string(id), "project", task.Project)
+			return faninmcp.AskAnswer{Answer: fmt.Sprintf(faninmcp.AskScopeHintFmt, strings.Join(in.WidenPaths, ", ")),
+				Routine: true}, nil
+		}
+		in.WidenPaths, scoped = held, len(held) > 0
+	}
 	if in.Class == "" && !scoped {
 		s.d.Log.InfoContext(ctx, "ask: routine question refused", "task_id", string(task.ID), "run_id", string(id),
 			"project", task.Project)
@@ -72,7 +86,7 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.AskAnswer{}, fmt.Errorf("%w: class %q; use one of %s, or leave it out and use fanin_decide",
 			model.ErrInvalidQuestion, in.Class, faninmcp.NonRoutineKeys())
 	}
-	if scoped {
+	if scoped && !hint {
 		raw := in.WidenPaths
 		if in.WidenPaths = widenCandidates(in); len(in.WidenPaths) == 0 {
 			return faninmcp.AskAnswer{}, fmt.Errorf("%w: widen_paths %q hold no path once braces are expanded; name "+
@@ -107,6 +121,15 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 	}
 	log.InfoContext(ctx, "ask: answered", "question_id", qid, "answered_by", string(done.AnsweredBy))
 	return answer(done), nil
+}
+
+// hinted returns the project of task and whether its allowed_paths are only a hint in it now.
+func (s *Service) hinted(task model.Task) (config.Project, bool) {
+	if s.d.Config == nil {
+		return config.Project{}, false
+	}
+	p, ok := s.d.Config.Current().Project(task.Project)
+	return p, ok && p.ScopeAdvises(task)
 }
 
 // toQuestion validates in against the faninmcp caps and the owner question rules and converts it.
@@ -147,6 +170,9 @@ func toQuestion(task model.Task, run model.RunID, in faninmcp.Ask) (model.OwnerQ
 
 // answer maps a closed question to the tool result; an owner or fanind answer equal to a label is that option.
 func answer(q model.OwnerQuestion) faninmcp.AskAnswer {
+	if q.AnsweredBy == model.AnsweredByFanin && q.Answer == model.ScopeHinted {
+		return faninmcp.AskAnswer{QuestionID: q.ID, Answer: q.Answer, Routine: true}
+	}
 	a := faninmcp.AskAnswer{QuestionID: q.ID, Answer: q.Answer, Owner: q.AnsweredBy == model.AnsweredByOwner}
 	if !a.Owner && q.AnsweredBy != model.AnsweredByFanin {
 		return a
