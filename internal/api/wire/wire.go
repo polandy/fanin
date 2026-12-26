@@ -287,7 +287,7 @@ type Snapshot struct {
 	Holds     []Hold     `json:"holds"`
 	Locks     []Lock     `json:"locks"`
 	Latest    []Event    `json:"latest"`
-	// Confirmations are the pending go and cancel confirmations, newest first (SCENARIOS UI-37).
+	// Confirmations are the pending go and cancel confirmations, then the recently expired ones (SCENARIOS UI-37, UT-4).
 	Confirmations []Confirmation `json:"confirmations"`
 	// WorkerDecisions is deprecated and always empty: read GET /api/v1/decisions (SCENARIOS AC-9). It stays in the schema so older clients validate.
 	WorkerDecisions []Decision `json:"worker_decisions"`

@@ -42,7 +42,8 @@ func (s *Server) confirmReady(w http.ResponseWriter) bool {
 // confirmationDTO is the wire form of a confirmation.
 func confirmationDTO(c model.Confirmation) wire.Confirmation {
 	return wire.Confirmation{ID: c.ID, Action: string(c.Action), Task: string(c.Task), ExpiresAt: c.ExpiresAt,
-		Reason: c.Reason, Replacement: string(c.Replacement), Cascade: c.Cascade}
+		Reason: c.Reason, Replacement: string(c.Replacement), Cascade: c.Cascade,
+		RequestedAt: c.RequestedAt, RequestedBy: string(c.RequestedBy), Status: string(c.Status)}
 }
 
 const noOwnerChannel = "fanind runs without the owner channel; build api.Config with Owner"
