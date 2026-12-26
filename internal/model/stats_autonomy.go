@@ -52,21 +52,19 @@ func AutonomyRows(events []Event) []AutonomyRow {
 		case EventAutoAnswered:
 			out = append(out, row(ev, MeasureAutoAnswers))
 		case EventAutoRefused:
-			r := row(ev, MeasureAutoRefusals)
-			r.Limit = ev.Attrs[AttrLimit]
-			if r.Limit == "" {
-				r.Limit = autonomyOther
-				if ev.Attrs[AttrClass] != "" {
-					r.Limit = LimitNone
-				}
+			// A rule without a class is a scope refusal of fanind's own rules (SC-46).
+			if ev.Attrs[AttrRule] != "" && ev.Attrs[AttrClass] == "" {
+				continue
 			}
+			r := row(ev, MeasureAutoRefusals)
+			r.Limit = refusalLimit(ev)
 			out = append(out, r)
 		case EventQuestionAsked:
 			class := QuestionClass(ev.Attrs[AttrKind])
 			if class == "" {
 				class = legacyQuestionClass(ev)
 			}
-			open[ev.TaskID] = append(open[ev.TaskID], openQuestion{ev.At, class})
+			open[ev.TaskID] = append(open[ev.TaskID], openQuestion{ev.At, class, ev.Attrs[AttrQuestion]})
 		case EventQuestionAnswered:
 			rest, wait, real := closeQuestion(ev, open[ev.TaskID])
 			open[ev.TaskID] = rest
@@ -78,6 +76,14 @@ func AutonomyRows(events []Event) []AutonomyRow {
 		}
 	}
 	return out
+}
+
+// refusalLimit is the limit key of an auto_refused event.
+func refusalLimit(ev Event) string {
+	if ev.Attrs[AttrClass] == "" {
+		return cmp.Or(ev.Attrs[AttrLimit], autonomyOther)
+	}
+	return cmp.Or(ev.Attrs[AttrLimit], LimitNone)
 }
 
 // computeAutonomy counts the rows of m in the scope, or takes the mean wait for MeasureOwnerWait.

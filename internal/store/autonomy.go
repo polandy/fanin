@@ -33,7 +33,8 @@ func (s *Store) autonomyBetween(ctx context.Context, lo, hi int64) ([]model.Auto
 func (s *Store) autonomyEvents(ctx context.Context, where string, args ...any) ([]model.Event, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT e.task_id, `+projectName+`, `+typeName+`, e.detail, e.at,
 		`+attrColumn(model.AttrKind)+`, `+attrColumn(model.AttrClass)+`, `+attrColumn(model.AttrLimit)+`,
-		`+attrColumn(model.AttrAnsweredBy)+` FROM events e WHERE `+where+` ORDER BY e.seq`, args...)
+		`+attrColumn(model.AttrAnsweredBy)+`, `+attrColumn(model.AttrRule)+`,
+		`+attrColumn(model.AttrQuestion)+` FROM events e WHERE `+where+` ORDER BY e.seq`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the autopilot events: %w", err)
 	}
@@ -53,12 +54,14 @@ func scanAutonomyEvent(sc scanner) (model.Event, error) {
 	var (
 		ev                              model.Event
 		id, typ, kind, class, limit, by string
+		rule, question                  string
 		at                              int64
 	)
-	if err := sc.Scan(&id, &ev.Project, &typ, &ev.Detail, &at, &kind, &class, &limit, &by); err != nil {
+	if err := sc.Scan(&id, &ev.Project, &typ, &ev.Detail, &at, &kind, &class, &limit, &by, &rule, &question); err != nil {
 		return model.Event{}, err
 	}
 	ev.TaskID, ev.Type, ev.At = model.TaskID(id), model.EventType(typ), fromDB(at)
-	ev.Attrs = model.Attrs{model.AttrKind: kind, model.AttrClass: class, model.AttrLimit: limit, model.AttrAnsweredBy: by}
+	ev.Attrs = model.Attrs{model.AttrKind: kind, model.AttrClass: class, model.AttrLimit: limit, model.AttrAnsweredBy: by,
+		model.AttrRule: rule, model.AttrQuestion: question}
 	return ev, nil
 }

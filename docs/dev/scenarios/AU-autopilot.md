@@ -150,6 +150,8 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
 - `auto_answers` and `auto_refusals` count the `auto_answered` and `auto_refused` events of a window, by project and
   class; `auto_refusals` also by limit, where a refusal that hit none is `none`. `owner_wait` is the mean seconds a
   real question waited until someone other than fanin answered it, by project and class.
+- A wait is that of the question answered, also when an older one of the task is still open.
+- fanind's refusal of a scope question by a widening rule (SC-46) is not in `auto_refusals`: its scope rules decide it.
 - Class and limit come from the typed attrs, never from the detail; an event without them counts under `other`.
   `question_asked` carries the stop class of the question and `question_answered` repeats it.
 - An update and a rebuild of the stats give the same values; a failed event read is an error, never a zero.

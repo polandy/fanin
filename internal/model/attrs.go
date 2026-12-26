@@ -48,7 +48,8 @@ const (
 	AttrAdoptBranch = "adopt_branch"
 	// AttrAdoptPR is the number of that PR.
 	AttrAdoptPR = "adopt_pr"
-	// AttrQuestion is the ID of the question a question_asked event opened or an auto_refused event left open.
+	// AttrQuestion is the ID of the question a question_asked event opened, a question_answered event
+	// closed or an auto_refused event left open.
 	AttrQuestion = "question"
 	// AttrRule is the widening rule that refused a worker's scope question (SCENARIOS SC-46).
 	AttrRule = "rule"
@@ -297,6 +298,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 		AttrAnsweredBy:    valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
 		AttrArbiterAgreed: {values: []string{AttrTrue, "false"}},
 		AttrCause:         {}, AttrAnswer: {}, AttrRule: {}, AttrClass: valueSet(AllStopClasses),
+		AttrQuestion: {},
 	},
 }
 

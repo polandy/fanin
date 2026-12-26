@@ -100,7 +100,7 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	}
 	agrees := answersRecommendation(q, answer)
 	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer()),
-		model.AttrCause: string(q.Kind)}
+		model.AttrCause: string(q.Kind), model.AttrQuestion: id}
 	if a, ok := answerAttr(q, answer, by); ok {
 		attrs[model.AttrAnswer] = a
 	}

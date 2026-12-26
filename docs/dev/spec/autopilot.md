@@ -334,10 +334,12 @@ from numbers (AU-40). They are read from the event log at query time, so a prune
 | `owner_wait` | mean seconds a real question waited, per question answered in the window by someone other than fanin | `project`, `class` |
 
 `auto_answers` counts neither `auto_resumed`, which answers no question, nor fanind's own scope widening, which its
-scope rules decide. The class is the [class table](#classes)'s: fanind classifies a question when it is asked and
-stamps `class` on `question_asked`; `question_answered` repeats it. Class and limit come from those typed attrs, never
-from a detail. An event without them counts under `other`; a refusal that carries a class and no limit is `none` under
-`by=limit`.
+scope rules decide. For the same reason `auto_refusals` leaves out a widening rule's refusal (SC-46). `owner_wait` is
+the wait of the question answered, paired by the `question` attr; an answer without one closes the oldest open question
+of its real/artefact kind. The class is the [class table](#classes)'s: fanind classifies a question when it is asked
+and stamps `class` on `question_asked`; `question_answered` repeats it. Class and limit come from those typed attrs,
+never from a detail. An event without them counts under `other`; a refusal that carries a class and no limit is `none`
+under `by=limit`.
 
 ## Decisions (self)
 
