@@ -44,7 +44,7 @@ type Config struct {
 	Prices       []Price           // Prices are the dated list prices; none means no USD-eq.
 	Subscription []SubscriptionFee // Subscription is the dated monthly fee; none means no paid figure.
 	Stats        Stats             // Stats are the targets and the regression rule of the stats API.
-	Operator     Operator          // Operator names the fix project of the diagnosis route (LR-21).
+	Operator     Operator          // Operator names the fix project of the diagnosis route (LR-24).
 	Metrics      Metrics           // Metrics switches the Prometheus endpoint; it is off by default.
 	// Hosts are the remote hosts of hosts.yaml by name; local is not among them.
 	Hosts map[string]Host
