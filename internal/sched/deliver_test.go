@@ -126,15 +126,31 @@ func TestRH37PushHandsTheRunBranchToTheDeliverer(t *testing.T) {
 	}
 }
 
-// fakeGuard records the worktree of each check and answers err.
-type fakeGuard struct {
-	err error
-	got []string
+// see SCENARIOS SC-57
+func TestSC57PushAnswerCarriesTheGuardsNote(t *testing.T) {
+	const note = "outside allowed_paths: README.md"
+	p, err := NewPusher(pusherDeps(t, PusherDeps{Runs: fakePushRuns{branch: pushRunBr}, Deliverer: okDeliverer(),
+		Guard: &fakeGuard{note: note}, Heads: &fakeHeads{branch: pushRunBr, sha: pushSHA},
+		Config: config.Config{Projects: []config.Project{{Name: pushProj, Base: pushBaseBr}}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.Push(t.Context(), "r1", pushToken, faninmcp.Push{Branch: pushRunBr})
+	if err != nil || got.Note != note || got.PR != okDeliverer().res.PR || !strings.HasSuffix(got.Text(), "\n"+note) {
+		t.Errorf("Push = %+v, %v; want PR %d with the note", got, err, okDeliverer().res.PR)
+	}
 }
 
-func (f *fakeGuard) Check(_ context.Context, _ config.Project, _ model.RunID, _, tree string) error {
+// fakeGuard records the worktree of each check and answers err.
+type fakeGuard struct {
+	err  error
+	note string
+	got  []string
+}
+
+func (f *fakeGuard) Check(_ context.Context, _ config.Project, _ model.RunID, _, tree string) (string, error) {
 	f.got = append(f.got, tree)
-	return f.err
+	return f.note, f.err
 }
 
 // see SCENARIOS RH-22
@@ -187,9 +203,9 @@ func TestRH22PushRunsTheGuardTierFirst(t *testing.T) {
 // movingGuard runs move while the tier "runs".
 type movingGuard struct{ move func() }
 
-func (g movingGuard) Check(context.Context, config.Project, model.RunID, string, string) error {
+func (g movingGuard) Check(context.Context, config.Project, model.RunID, string, string) (string, error) {
 	g.move()
-	return nil
+	return "", nil
 }
 
 // see SCENARIOS RH-22: the checked worktree has the delivered branch checked out, before and after the tier.
