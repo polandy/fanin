@@ -230,6 +230,9 @@ func (s *Server) shapeSnapshot(ctx context.Context, seq int64, f snapFacts) (wir
 	if err := s.recordSection(ctx, &snap, f, idx); err != nil {
 		return wire.Snapshot{}, err
 	}
+	if err := s.linkSnapshot(ctx, &snap); err != nil {
+		return wire.Snapshot{}, err
+	}
 	if err := s.projectSection(ctx, &snap, f, idx); err != nil {
 		return wire.Snapshot{}, err
 	}
