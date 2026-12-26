@@ -103,7 +103,8 @@
 - Given: a Claude worker of a project whose review states the test-first order (a GitHub project) pushes its task
   branch, and the first commit of `origin/<base>..<pushed head>` that changes source has no test-only commit before it.
 - Then: the push is denied before the verify tier runs. The reason names that commit, its files and the fix (the
-  failing tests in a commit of their own before it, the rewrite pushed with `--force-with-lease`). A push that only
+  failing tests in a commit of their own before it, the rewrite pushed with `--force-with-lease`), and says that `fanin_push`
+  refuses the same commits (RH-22). A push that only
   adds commits to such a history is denied the same way. With a test-only commit first the push goes on to verify.
 - Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
 
