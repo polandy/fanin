@@ -97,12 +97,9 @@ func TestQL51OldPathsFailClosed(t *testing.T) {
 		t.Run("QL-51_a_forge_that_cannot_read_diffs_is_an_error_"+name, func(t *testing.T) {
 			ff := answer(openPR())
 			ff.files = []string{movedTo}
-			if _, err := gate.Read(context.Background(), ff, tg); !errors.Is(err, gate.ErrUnreadable) {
+			if _, err := gate.Read(context.Background(), noDiffs{ff}, tg); !errors.Is(err, gate.ErrUnreadable) {
 				t.Fatalf("err = %v, want ErrUnreadable", err)
 			}
 		})
 	}
 }
-
-// Patches makes fileForge a forge with a diff that renames nothing.
-func (f *fileForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) { return nil, nil }

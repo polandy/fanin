@@ -50,6 +50,10 @@ func (r *heldReader) Files(ctx context.Context, repo string, number int) ([]stri
 	return r.g.forge.Files(ctx, repo, number)
 }
 
+func (r *heldReader) Patches(ctx context.Context, repo string, number int) ([]forge.FilePatch, error) {
+	return r.g.forge.Patches(ctx, repo, number)
+}
+
 // onLoopUntil lets the loop step until cond, read on the loop goroutine, holds.
 func (h *harness) onLoopUntil(cond func() bool) {
 	h.t.Helper()

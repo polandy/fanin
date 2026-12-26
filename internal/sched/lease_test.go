@@ -45,6 +45,10 @@ func (r *stuckReader) Files(ctx context.Context, repo string, number int) ([]str
 	return r.g.forge.Files(ctx, repo, number)
 }
 
+func (r *stuckReader) Patches(ctx context.Context, repo string, number int) ([]forge.FilePatch, error) {
+	return r.g.forge.Patches(ctx, repo, number)
+}
+
 // stuckReviewer never returns from its first review until release closes, whatever its ctx; later reviews go to
 // next.
 type stuckReviewer struct {

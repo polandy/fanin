@@ -57,6 +57,8 @@ var (
 	headMovedMarkers = []string{"Head branch was modified", "xpected head sha didn't match"}
 	// mergePolicyMarkers are gh's answers to a merge the base branch's protection refuses.
 	mergePolicyMarkers = []string{"base branch policy prohibits the merge"}
+	// tooLargeMarkers are gh's answers to a diff over GitHub's size limit.
+	tooLargeMarkers = []string{"HTTP 406", "diff exceeded the maximum number of"}
 	// tokenScopeMarkers are gh's answers to a call the token's scopes do not allow; they win over the 403 of authMarkers.
 	tokenScopeMarkers = []string{"without `workflow` scope"}
 	// notMergeableMarkers are gh's answers to a PR that no longer merges cleanly into its base.
@@ -240,6 +242,8 @@ func (c *Client) classify(ctx context.Context, op string, err error) error {
 		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNetwork, op, exit.Code, tail)
 	case containsAny(match, headMovedMarkers):
 		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrHeadMoved, op, exit.Code, tail)
+	case containsAny(match, tooLargeMarkers):
+		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrTooLarge, op, exit.Code, tail)
 	case containsAny(match, mergePolicyMarkers):
 		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrMergePolicy, op, exit.Code, tail)
 	case containsAny(match, tokenScopeMarkers):

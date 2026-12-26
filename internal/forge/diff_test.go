@@ -41,6 +41,20 @@ index 777..000
 `
 
 // TestQL6SplitDiff: a full git diff splits into one patch body per file; a binary file has an empty body.
+// see SCENARIOS QL-62
+func TestQL62PathWithASpace(t *testing.T) {
+	const diff = "diff --git a/scripts/ci x.sh b/scripts/ci x.sh\nindex 1..2 100644\n" +
+		"--- a/scripts/ci x.sh\t\n+++ b/scripts/ci x.sh\t\n@@ -1 +1 @@\n-a\n+b\n" +
+		"diff --git a/old x.sh b/old x.sh\ndeleted file mode 100644\n--- a/old x.sh\t\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n"
+	got, err := forge.SplitDiff(diff)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("SplitDiff = %+v, %v; want two files", got, err)
+	}
+	if got[0].Path != "scripts/ci x.sh" || got[1].Path != "old x.sh" {
+		t.Errorf("paths = %q and %q; want them without git's trailing tab", got[0].Path, got[1].Path)
+	}
+}
+
 func TestQL6SplitDiff(t *testing.T) {
 	got, err := forge.SplitDiff(sampleDiff)
 	if err != nil {
@@ -182,6 +196,53 @@ func TestQL51RenameWithoutOldPathUnreadable(t *testing.T) {
 		t.Run("QL-51_"+name, func(t *testing.T) {
 			if got, err := forge.SplitDiff(in); !errors.Is(err, forge.ErrUnreadable) {
 				t.Fatalf("SplitDiff = %v, %v; want ErrUnreadable", got, err)
+			}
+		})
+	}
+}
+
+// TestSplitDiffQuotedPathsQL62: git quotes a path outside plain ASCII in every header line (SCENARIOS QL-62).
+func TestSplitDiffQuotedPathsQL62(t *testing.T) {
+	const (
+		quoted = `docs/\303\274ber \"x\".md`
+		plain  = `docs/über "x".md`
+		header = `diff --git "a/` + quoted + `" "b/` + quoted + "\"\n"
+		hunk   = "@@ -1 +1 @@\n-a\n+b\n"
+	)
+	for name, tc := range map[string]struct {
+		diff string
+		want forge.FilePatch
+	}{
+		"added": {header + "new file mode 100644\nindex 0..1\n--- /dev/null\n+++ \"b/" + quoted + "\"\t\n" + hunk,
+			forge.FilePatch{Path: plain, Patch: hunk, Added: true}},
+		"edited": {header + "index 1..2 100644\n--- \"a/" + quoted + "\"\t\n+++ \"b/" + quoted + "\"\t\n" + hunk,
+			forge.FilePatch{Path: plain, Patch: hunk}},
+		"deleted": {header + "deleted file mode 100644\nindex 1..0\n--- \"a/" + quoted + "\"\t\n+++ /dev/null\n" + hunk,
+			forge.FilePatch{Path: plain, Patch: hunk, Deleted: true}},
+		"without_hunks": {header + "new file mode 100644\nindex 0..1\n", forge.FilePatch{Path: plain, Added: true}},
+		"renamed_to": {`diff --git a/x "b/` + quoted + "\"\nsimilarity index 100%\nrename from x\nrename to \"" + quoted + "\"\n",
+			forge.FilePatch{Path: plain, From: "x", ModeUnknown: true}},
+		"renamed_from": {`diff --git "a/` + quoted + "\" b/y\nsimilarity index 100%\nrename from \"" + quoted + "\"\nrename to y\n",
+			forge.FilePatch{Path: "y", From: plain, ModeUnknown: true}},
+	} {
+		t.Run("QL-62_"+name, func(t *testing.T) {
+			got, err := forge.SplitDiff(tc.diff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff([]forge.FilePatch{tc.want}, got); diff != "" {
+				t.Errorf("SplitDiff (-want +got):\n%s", diff)
+			}
+		})
+	}
+	for name, in := range map[string]string{
+		"header":    "diff --git \"a/x\\q\" \"b/x\\q\"\nindex 1..2 100644\n",
+		"new_file":  "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ \"b/x\\q\"\n" + hunk,
+		"rename_to": "diff --git a/x b/y\nrename from x\nrename to \"y\\q\"\n",
+	} {
+		t.Run("QL-62_a_broken_quoted_path_is_unreadable_"+name, func(t *testing.T) {
+			if got, err := forge.SplitDiff(in); !errors.Is(err, forge.ErrUnreadable) {
+				t.Errorf("SplitDiff = %v, %v; want ErrUnreadable", got, err)
 			}
 		})
 	}

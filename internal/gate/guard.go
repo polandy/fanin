@@ -9,19 +9,18 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/loosen"
-	"github.com/polandy/fanin/internal/scope"
 )
 
 // GuardNeedsGo is the last reason of a RED for a diff that loosens a guarded file.
 const GuardNeedsGo = "loosens a quality guard; it needs the owner's go for this PR"
 
-// guard holds a PR that changes a guarded file when the change loosens it or moves the file away.
-// A suppression list is judged by its content, every other file by its diff; an unreadable diff or list is an error
-// wrapping ErrUnreadable, never a pass (SCENARIOS QL-6).
+// guard holds a PR that changes a file of quality.guard_paths or of the fixed list (SCENARIOS QL-61) when the change
+// loosens it or moves the file away. A suppression list is judged by its content, every other file by its diff; an
+// unreadable diff or list is an error wrapping ErrUnreadable, never a pass (SCENARIOS QL-6).
 func guard(ctx context.Context, r Reader, t Target, files []string,
 	patches []forge.FilePatch, head string) (hold, error) {
-	changed := scope.Inside(t.GuardPaths, files)
-	gone := scope.Inside(t.GuardPaths, oldPaths(patches))
+	changed := guardedFiles(t.GuardPaths, touched(files, patches))
+	gone := guardedFiles(t.GuardPaths, oldPaths(patches))
 	var lists []string
 	fr, canRead := r.(forge.FileReader)
 	if canRead {
@@ -50,55 +49,44 @@ func guard(ctx context.Context, r Reader, t Target, files []string,
 		}
 		found = append(found, byContent...)
 	}
-	in := make([]loosen.Patch, 0, len(patches))
-	for _, p := range patches {
-		if !slices.Contains(lists, p.Path) {
-			in = append(in, loosen.Patch{File: p.Path, Patch: p.Patch})
+	for _, f := range changed {
+		if !slices.Contains(lists, f) && !slices.ContainsFunc(patches, func(p forge.FilePatch) bool { return p.Path == f }) {
+			return hold{}, fmt.Errorf("%w: %s#%d changes the guarded file %s, but its diff does not show it", ErrUnreadable,
+				t.Repo, t.Number, f)
 		}
 	}
-	found = append(found, loosen.Guarded(t.GuardPaths, in)...)
+	found = append(found, judged(t.GuardPaths, patches, lists)...)
 	return guardHold(changed, gone, found, patches), nil
 }
 
-// ownerFindings turns the green res into one RED with CauseOwner that names both the owner paths and the guard
-// loosenings of the PR, so the owner's go covers everything it releases (SCENARIOS MG-43). A checkable PR on the
-// cleared head keeps res (SCENARIOS QL-55).
+// ownerFindings turns the green res into one RED with CauseOwner that names the protected files, the owner paths, the
+// guard loosenings and a timing check without a diff, so the owner's go covers everything it releases (SCENARIOS
+// MG-43). A checkable PR on the cleared head keeps res (SCENARIOS QL-55).
 func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
 	files, err := r.Files(ctx, t.Repo, t.Number)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
-	patches, err := guardPatches(ctx, r, t)
+	patches, listed, err := readPatches(ctx, r, t, "the check of the protected paths")
 	if err != nil {
 		return Result{}, err
 	}
-	var owned, loosened hold
+	fixed := protectedHold(touched(files, patches), oldPaths(patches))
+	var owned hold
 	if t.OwnerPathsFile != "" {
-		if owned, err = ownerPaths(ctx, r, t, files, oldPaths(patches)); err != nil {
+		if owned, err = ownerPaths(ctx, r, t, files, patches); err != nil {
 			return Result{}, err
 		}
 	}
-	if len(t.GuardPaths) > 0 {
-		if loosened, err = guard(ctx, r, t, files, patches, res.Head); err != nil {
-			return Result{}, err
-		}
-	}
-	return owned.join(loosened).result(res, t.GuardCleared), nil
-}
-
-// guardPatches reads the PR's diff.
-func guardPatches(ctx context.Context, r Reader, t Target) ([]forge.FilePatch, error) {
-	pr, ok := r.(forge.Patches)
-	if !ok {
-		return nil, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which quality.guard_paths and "+
-			"gate.owner_paths_file need",
-			ErrUnreadable, t.Repo)
-	}
-	patches, err := pr.Patches(ctx, t.Repo, t.Number)
+	loosened, err := guard(ctx, r, t, files, patches, res.Head)
 	if err != nil {
-		return nil, fmt.Errorf("%w: diff of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
+		return Result{}, err
 	}
-	return patches, nil
+	var unjudged hold
+	if t.TimingCheck && listed {
+		unjudged = timingNotJudged(patches)
+	}
+	return fixed.join(owned).join(loosened).join(unjudged).result(res, t.GuardCleared), nil
 }
 
 // notRegular says why list cannot be judged by its content, empty when it can: a forge read follows a symlink to a

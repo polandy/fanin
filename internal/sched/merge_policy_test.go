@@ -128,7 +128,7 @@ func TestMergePolicy(t *testing.T) {
 	})
 	t.Run("MG-12_FP-6_an_unreadable_file_list_asks_the_owner_and_never_merges", func(t *testing.T) {
 		r := policyRig(t, config.MergePolicyGo, []string{docsGlob}, forge.KindGitHub)
-		r.f.filesErr = errFilesDown
+		r.f.filesErr, r.f.filesOK = errFilesDown, 1 // the gate itself reads them first
 		r.start()
 		r.report(r.startPR("a1", ""), donePR)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
@@ -144,7 +144,7 @@ func TestMergePolicy(t *testing.T) {
 	})
 	t.Run("GH-29_a_transient_file_list_error_gates_again_without_a_question", func(t *testing.T) {
 		r := policyRig(t, config.MergePolicyGo, []string{docsGlob}, forge.KindGitHub, docFile)
-		r.f.filesErr, r.f.filesFail = forge.ErrNetwork, 1
+		r.f.filesErr, r.f.filesFail, r.f.filesOK = forge.ErrNetwork, 1, 1 // the gate itself reads them first
 		r.start()
 		r.report(r.startPR("a1", ""), donePR)
 		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerRetry]; return ok })
