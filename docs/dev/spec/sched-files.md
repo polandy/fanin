@@ -353,6 +353,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `learn.go` | The lessons memory block of prompts and lessons from merged PRs | `learn_test.go` |
 | `learn_curate.go` | Queues curate tasks and folds the lessons they drop | `learn_curate_test.go` |
 | `learn_eval.go` | Judges merged learn fixes and lessons once their window passed | `learn_eval_test.go` |
+| `learn_route.go` | Queues the diagnosis task of the largest recurring owner cost in the fix project | `learn_route_test.go` |
 | `learn_task.go` | Evaluates the learn trigger after red verdicts and owner interventions | `learn_task_test.go` |
 | `lesson.go` | The hot prose lessons block of a worker prompt | `lesson_test.go` |
 | `lesson_eval.go` | Judges merged check tasks and queues one follow-up if ineffective | `lesson_eval_test.go` |
