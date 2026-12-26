@@ -192,7 +192,7 @@ func TestUT14OwnerActs(t *testing.T) {
 			t.Errorf("acts (-want +got):\n%s", d)
 		}
 	})
-	t.Run("UT-14 events without an actor and unlisted types are left out", func(t *testing.T) {
+	t.Run("UT-14 events without an actor, unlisted types and an inherited expedite are left out", func(t *testing.T) {
 		e := newActsEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskReleased, Project: projAlpha, TaskID: "t2"})
@@ -205,6 +205,8 @@ func TestUT14OwnerActs(t *testing.T) {
 				Attrs: model.Attrs{model.AttrAnsweredBy: string(model.AnswererAuto)}},
 			model.Event{Type: model.EventDriven, TaskID: "t2",
 				Attrs: model.Attrs{model.AttrDriver: string(model.AllDriverKinds[0])}},
+			model.Event{Type: model.EventTaskExpedited, TaskID: "t2",
+				Attrs: model.Attrs{model.AttrInheritedFrom: "t1"}},
 			model.Event{Type: model.EventTaskReleased, TaskID: "t1"})
 		if d := cmp.Diff([]string{"You released t1."}, actTexts(e.acts(t, ""))); d != "" {
 			t.Errorf("acts (-want +got):\n%s", d)
