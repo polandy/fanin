@@ -249,7 +249,8 @@ var wall = []string{
 	".fanin/", ".claude/", claudeMD,
 	".github/", "Makefile", "scripts/", "quality/", ".golangci.yml",
 	"internal/owner/", "internal/pathglob/", "internal/review/", "internal/gate/", "internal/scope/",
-	"internal/forge/diff.go", "internal/forge/contexts.go", "internal/forge/latest.go",
+	"internal/forge/diff.go", "internal/forge/completefiles.go", "internal/forge/github/complete_files.go",
+	"internal/forge/gitea/complete_files.go", "internal/forge/contexts.go", "internal/forge/latest.go",
 	"internal/forge/github/files.go", "internal/forge/github/read.go", "internal/forge/github/mergebase.go",
 	"internal/forge/github/basesync.go", "internal/forge/github/required.go", "internal/forge/github/workflows.go",
 	"internal/forge/gitea/read.go", "internal/forge/gitea/mergebase.go", "internal/forge/gitea/basesync.go",
@@ -502,8 +503,8 @@ func TestQL59ListFileNeverExempt(t *testing.T) {
 	}
 }
 
-// TestQL59SharedFailClosed: see SCENARIOS QL-59. An unreadable diff is an error and a forge without diffs keeps the shared file an owner
-// path, so neither makes the PR green.
+// TestQL59SharedFailClosed: see SCENARIOS QL-59. An unreadable diff and a forge without diffs are errors, and a diff
+// that does not show the shared file keeps it an owner path, so none makes the PR green.
 func TestQL59SharedFailClosed(t *testing.T) {
 	t.Run("diff_read_fails", func(t *testing.T) {
 		f := sharedForge(openPR(), []string{mainGo, scenarioOpen}, nil)
@@ -521,6 +522,12 @@ func TestQL59SharedFailClosed(t *testing.T) {
 		}
 	})
 	t.Run("forge_without_diffs", func(t *testing.T) {
+		f := noDiffs{sharedForge(openPR(), []string{mainGo, scenarioOpen}, nil)}
+		if got, err := gate.Read(context.Background(), f, sharedTarget(githubTarget())); !errors.Is(err, gate.ErrUnreadable) {
+			t.Fatalf("Read = %+v, %v; want ErrUnreadable", got, err)
+		}
+	})
+	t.Run("diff_does_not_show_the_file", func(t *testing.T) {
 		f := sharedForge(openPR(), []string{mainGo, scenarioOpen}, nil)
 		got := readOwner(t, f.fileForge, sharedTarget(githubTarget()))
 		want := redAt(gate.CauseOwner, "changes owner paths: "+scenarioOpen, gate.OwnerPathsNeedGo)

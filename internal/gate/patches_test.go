@@ -92,6 +92,12 @@ func TestQL64LargeDiff(t *testing.T) {
 			t.Errorf("Read = %+v; want RED, the owner's alone", got)
 		}
 	})
+	t.Run("QL-64 a shared file on an owner path is held, no diff shows that it is only tightened", func(t *testing.T) {
+		f := large(forge.FileChange{Path: scenarioOpen})
+		f.contents = map[string]string{ownerList: sharedList, scenarioOpen: "a\nb\n"}
+		got := readClear(t, f, sharedTarget(githubTarget()))
+		wantResult(t, redAt(gate.CauseOwner, "changes owner paths: "+scenarioOpen, gate.OwnerPathsNeedGo), got)
+	})
 	t.Run("QL-64 a PR without such a file that changes more than tests and docs is green", func(t *testing.T) {
 		f := large(forge.FileChange{Path: mainGo}, forge.FileChange{Path: "b.go", From: "a.go"}, forge.FileChange{Path: specTS})
 		if got := readClear(t, f, timed(ownerTarget(guarded(githubTarget())))); !got.Verdict.IsGreen() {
