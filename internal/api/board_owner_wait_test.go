@@ -180,6 +180,16 @@ func TestBoardListsWhomAwaitsOwnerNames(t *testing.T) {
 			}},
 		{name: "a_carried_go_is_on_no_owner_list",
 			seed: verdict(ready, event(model.EventOwnerGo, "h0"), event(model.EventGoCarried, "h1"))},
+		{name: "a_carried_go_after_a_go_without_a_head_is_on_no_owner_list",
+			seed: func(ctx context.Context, tx *store.Tx) error {
+				for _, f := range []func(context.Context, *store.Tx) error{event(model.EventOwnerGo, ""),
+					event(model.EventGoCarried, "h1")} {
+					if err := f(ctx, tx); err != nil {
+						return err
+					}
+				}
+				return a1Verdict(ctx, tx, ready)
+			}},
 		{name: "a_merge_behind_a_hold_is_on_no_owner_list", seed: verdict(green, mergeHold)},
 		{name: "a_pr_ready_for_the_go_behind_a_hold_is_still_ready", list: listReady, seed: verdict(ready, mergeHold)},
 	} {
@@ -224,6 +234,23 @@ func TestBoardListsWhomAwaitsOwnerNames(t *testing.T) {
 					tc.question)
 			}
 		})
+	}
+}
+
+// see SCENARIOS BR-19, UI-7: a ready verdict newer than a go that names no head is ready again, with no carried go
+// for its head.
+func TestBoardReadyAgainAfterAGoWithoutAHead(t *testing.T) {
+	e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = lanesInfo })
+	seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, Lane: "ui"})
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		if err := a1Event(ctx, tx, model.EventOwnerGo, model.Attrs{}); err != nil {
+			return err
+		}
+		return a1Verdict(ctx, tx, model.GateVerdict{State: model.VerdictGreen, Ready: true})
+	})
+	waiting, ready := ownerEntries(boardOf(t, snapshot(t, e), projAlpha), "a1")
+	if len(ready) != 1 || len(waiting) != 0 || ready[0].GateVerdict.Head != "h1" {
+		t.Errorf("a1 = waiting %+v, ready %+v, want it once under ready for head h1", waiting, ready)
 	}
 }
 
