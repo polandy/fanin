@@ -47,6 +47,10 @@ const (
 	// MeasureArbiterAgreement is the share of the owner answers that matched the recommended option.
 	MeasureArbiterAgreement Measure = "arbiter_agreement"
 	MeasureRedCauses        Measure = "red_causes" // red gate verdicts, by kind per RedCause (SCENARIOS RC-6)
+	// MeasureEscapedDefects counts the tasks with a finder created in the scope (SCENARIOS SF-104).
+	MeasureEscapedDefects Measure = "escaped_defects"
+	// MeasureEscapesPer100 is the escaped defects times 100 over the merges of the scope (SCENARIOS SF-105).
+	MeasureEscapesPer100 Measure = "escapes_per_100_merges"
 )
 
 // Measures lists every measure in summary order.
@@ -54,7 +58,8 @@ var Measures = []Measure{MeasureMerged, MeasureCycleP50, MeasureCycleP85, Measur
 	MeasureZeroTouch, MeasureTouchFree, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens, MeasureRealQuestions, MeasureCIRed,
 	MeasureSlotUtilisation, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
 	MeasureQueuedWait, MeasureConflictNudges, MeasureSlotOccupancy, MeasurePeakWorkers, MeasureOwnerInterventions,
-	MeasureOwnerTouches, MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement, MeasureRedCauses}
+	MeasureOwnerTouches, MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement, MeasureRedCauses,
+	MeasureEscapedDefects, MeasureEscapesPer100}
 
 // ParseMeasure reads a metric parameter.
 func ParseMeasure(s string) (Measure, error) {
@@ -101,58 +106,11 @@ func (m Measure) LowerIsBetter() bool {
 	switch m {
 	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens,
 		MeasureRealQuestions, MeasureCIRed, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
-		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions, MeasureOwnerTouches, MeasureRedCauses:
+		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions, MeasureOwnerTouches, MeasureRedCauses,
+		MeasureEscapedDefects, MeasureEscapesPer100:
 		return true
 	}
 	return false
-}
-
-// Dimension is what a breakdown groups by.
-type Dimension string
-
-// The dimensions.
-const (
-	DimProject Dimension = "project"
-	DimHost    Dimension = "host"
-	DimModel   Dimension = "model"
-	DimClass   Dimension = "class"
-	DimKind    Dimension = "kind"
-	DimCause   Dimension = "cause"
-	DimSize    Dimension = "size"
-)
-
-// perHost marks the measures over the host slot hours, which belong to no project.
-func (m Measure) perHost() bool { return m == MeasureSlotUtilisation || m == MeasurePeakWorkers }
-
-// ParseDimension reads a by parameter for m: project for every measure but the per-host ones, host for
-// slot_utilisation and peak_workers, model for tokens, model and size for the split measures, class for
-// slot_occupancy, kind for the per-kind counts.
-func ParseDimension(m Measure, s string) (Dimension, error) {
-	d := Dimension(s)
-	ok := false
-	switch d {
-	case DimProject:
-		ok = !m.perHost()
-	case DimHost:
-		ok = m.perHost()
-	case DimModel:
-		ok = m == MeasureTokens || m.splits()
-	case DimSize:
-		ok = m.splits()
-	case DimClass:
-		ok = m == MeasureSlotOccupancy
-	case DimKind:
-		ok = m == MeasureQueuedWait || m == MeasureOwnerInterventions || m == MeasureOwnerTouches || m == MeasureRedCauses
-	case DimCause:
-		ok = m == MeasureOwnerTouches
-	}
-	if !ok {
-		return "", fmt.Errorf("%w by %q for metric %s; use project (host for slot_utilisation and peak_workers, model "+
-			"for tokens, model or size for tokens_per_merge, first_review_ready_ratio and runs_per_merge, class for "+
-			"slot_occupancy, kind for queued_wait, owner_interventions, owner_touches and red_causes, cause for "+
-			"owner_touches)", ErrUnknownDimension, s, m)
-	}
-	return d, nil
 }
 
 // TokenRow is one ledger row as the queries read it.
@@ -207,6 +165,10 @@ type Data struct {
 	Arbiter []ArbiterRow
 	// RedCauses are the red gate verdicts with their cause by time.
 	RedCauses []RedCauseRow
+	// Escapes are the tasks with a finder by creation (SCENARIOS SF-104).
+	Escapes []EscapeRow
+	// EscapesFrom is when tasks started to carry a finder; zero when every task does (SCENARIOS SF-104).
+	EscapesFrom time.Time
 	// DataFrom is the start of the first UTC day of the token ledger; zero when it is empty (SCENARIOS SF-55).
 	DataFrom time.Time
 }
@@ -218,7 +180,7 @@ func (d Data) ForProjects(set []string) Data {
 		return d
 	}
 	in := func(p string) bool { return slices.Contains(set, p) }
-	return Data{Slots: d.Slots, DataFrom: d.DataFrom,
+	return Data{Slots: d.Slots, DataFrom: d.DataFrom, EscapesFrom: d.EscapesFrom,
 		Classes:       keep(d.Classes, func(r ClassHour) bool { return in(r.Project) }),
 		Tasks:         keep(d.Tasks, func(r TaskFacts) bool { return in(r.Project) }),
 		Tokens:        keep(d.Tokens, func(r TokenRow) bool { return in(r.Project) }),
@@ -226,6 +188,7 @@ func (d Data) ForProjects(set []string) Data {
 		Interventions: keep(d.Interventions, func(r InterventionRow) bool { return in(r.Project) }),
 		Arbiter:       keep(d.Arbiter, func(r ArbiterRow) bool { return in(r.Project) }),
 		RedCauses:     keep(d.RedCauses, func(r RedCauseRow) bool { return in(r.Project) }),
+		Escapes:       keep(d.Escapes, func(r EscapeRow) bool { return in(r.Project) }),
 	}
 }
 
@@ -344,6 +307,10 @@ func Compute(m Measure, d Data, sc Scope) Value {
 		return computeInterventions(d.Interventions, sc)
 	case MeasureRedCauses:
 		return computeRedCauses(d.RedCauses, sc)
+	case MeasureEscapedDefects:
+		return computeEscapes(d.Escapes, sc)
+	case MeasureEscapesPer100:
+		return computeEscapesPer100(d, sc)
 	case MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement:
 		return computeArbiter(m, d.Arbiter, sc)
 	}

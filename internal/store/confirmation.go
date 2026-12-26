@@ -50,7 +50,7 @@ func confirmationRow(id string) (int64, error) {
 
 // AddConfirmation stores c as pending until its expiry, now plus ConfirmationTTL, and appends
 // confirmation_requested on its task. The same request while one is pending returns that one unchanged, with
-// Created false (SCENARIOS OA-68, UT-1); a go for another PR head is another request (OA-105). An empty origin is stored as api.
+// Created false (SCENARIOS OA-68, UT-1); a go for another PR head is another request (OA-106). An empty origin is stored as api.
 func (t *Tx) AddConfirmation(ctx context.Context, c model.Confirmation) (model.Confirmation, error) {
 	if c.Action != model.ConfirmGo && c.Action != model.ConfirmCancel {
 		return model.Confirmation{}, fmt.Errorf("%w: confirmation action %q; use go or cancel", ErrInvalid, c.Action)

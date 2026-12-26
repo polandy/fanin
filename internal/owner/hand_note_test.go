@@ -232,7 +232,7 @@ func TestResumeWithoutNote(t *testing.T) {
 			stuckRun(Delivery{Text: StuckShip}), nil},
 		{"OA-104_fanins_own_answer_stores_nothing", model.ResultBlocked, func(t *testing.T, e *env) {
 			t.Helper()
-			if err := e.svc.AutoAnswer(ctx, e.stuckOf(t)); err != nil {
+			if err := e.svc.AutoAnswer(ctx, e.stuckOf(t), BuiltinAutonomy().Limits); err != nil {
 				t.Fatal(err)
 			}
 		}, nil},

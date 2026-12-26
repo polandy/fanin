@@ -105,6 +105,7 @@ func (s *Scheduler) reconfigure(ctx context.Context, cfg config.Config) error {
 		s.cursors[name] = seq
 	}
 	s.d.Config, s.projects = cfg, next
+	s.hintsRead = false
 	s.cursor = s.lowest(last)
 	return nil
 }

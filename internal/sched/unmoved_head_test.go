@@ -84,7 +84,7 @@ func (r *mergeRig) sendOff(agent string, ev runtime.RunEvent) {
 	r.rt.mu.Lock()
 	feed := r.rt.feed(agent)
 	r.rt.mu.Unlock()
-	go func() { feed <- ev }()
+	r.feedEvent(feed, ev)
 	r.untilOff(func() bool { return r.s.applied.Load() > n && r.s.background.Load() == 1 })
 	r.onLoop(func(context.Context) {})
 }
@@ -149,6 +149,7 @@ func TestUnmovedHeadIsAnswered(t *testing.T) {
 		log := &heldFailLog{hold: newStepHold()}
 		r, run := redOnce(t, asksOwner, func(r *mergeRig) { r.failLog = log })
 		r.quiet()
+		r.onLoop(func(context.Context) { r.s.logs.keep(nil) }) // as after a restart, so the answer reads the log
 		log.armed.Store(true)
 		r.report(run, donePR)
 		r.await(log.hold.entered)

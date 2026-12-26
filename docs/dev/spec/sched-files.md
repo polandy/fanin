@@ -240,6 +240,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `base_watch.go` | Re-reads the base branch on a timer to notice it turning red | `base_watch_test.go` |
 | `breaker.go` | The cause key of failed checks, for the red-cause breaker | `breaker_test.go` |
+| `ci_log.go` | Reads the failed CI log of a verdict once, off the loop, and keeps its digest | `ci_log_test.go` |
 | `ci_green.go` | Lifts a ci hold on a green base head, never an older one | `ci_green_test.go` |
 | `ci_hold_set.go` | Opens a ci hold with its fix task in one transaction | `lane_dedupe_test.go` |
 | `diagnosis.go` | Hands a red run once to a fresh run on the upgrade model | `diagnosis_test.go` |
@@ -249,7 +250,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `fix_wait.go` | Parks a task behind the open fix task of its red key | `fix_wait_test.go` |
 | `hints.go` | Digests failed CI logs for fix nudges and fix tasks | `base_watch_test.go` |
 | `hold_park.go` | Parks a red PR behind the project's ci hold naming its checks | `hold_park_test.go` |
-| `main_tests.go` | Reads whether a test passes on the base branch head | `main_tests_test.go` |
+| `main_tests.go` | Reads which tests pass on the base branch head | `main_tests_test.go` |
 | `nondeterministic_red.go` | Parks a CI red of tests that passed elsewhere behind a fix | `nondeterministic_red_test.go` |
 | `own_red.go` | Sends a worker back to fix a red its own PR caused | `own_red_test.go` |
 | `red_failures.go` | Asks the owner about a repeated red with its CI log digest | `red_failures_test.go` |
@@ -299,6 +300,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `scope.go` | Posts fanin/scope on a head and records implied files | `scope_test.go` |
 | `scope_companion.go` | Reads companion facts and a branch's changed files, then weighs a widening again | `scope_companion_test.go` |
+| `scope_hint.go` | Goes on with files outside a scope that is only a hint and closes its open questions | `scope_hint_test.go`, `scope_hint_floor_test.go` |
 | `scope_holder.go` | Reads what the branches of the other started tasks changed, once their PRs are proven on them | `scope_holder_test.go` |
 | `scope_replace.go` | Replaces a task for requested files its run already changed | `scope_replace_test.go` |
 | `scope_resume.go` | Adopts late results of a reported run, resuming its task | `scope_resume_test.go` |
@@ -332,6 +334,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `cancel.go` | Drops loop state and closes panes of cancelled or resumed tasks | `cancel_test.go` |
 | `reap.go` | Closes live workers of ended runs and tasks | `reap_test.go` |
+| `reap_pass.go` | Runs one reaper pass off the loop: claims, checks again, growing pauses | `reap_pass_test.go` |
 | `reaper.go` | Registers run resources and removes them through the worktree maker, on the host each is on | `reaper_test.go`, `reaper_remote_test.go` |
 | `remover.go` | Removes one registered resource outside the reaper's pass | `remover_test.go` |
 | `run_temp.go` | Creates, lists and removes the temp directories of runs | `run_temp_test.go` |

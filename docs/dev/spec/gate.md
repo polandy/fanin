@@ -242,6 +242,81 @@ to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.
 `implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
 scenario pages are read from the project's checkout; a page that cannot be read is an error.
 
+### Scope as a hint (SCENARIOS SC-57 to SC-64)
+
+`projects.<p>.scope_mode` is `enforce` (default, everything else in this chapter) or `advise`, where `allowed_paths` is a hint
+for lane, order and review ([ADR-0037](../adr/0037-allowed-paths-as-a-hint.md)). `config.Project.ScopeAdvises(task)` is the
+one predicate; it reads fanind's own config, never a file of the project's repository. A task that is
+`model.Task.Fenced` keeps the fence: one with the label `learn` or `verify-maintain`, or one from a webhook (label `webhook`, or for a task queued before
+that label an ID `<project>-issue-<n>` or `<project>-alert-<hex>`). Under `advise` fanind never widens a fenced task
+(`scope.RefusedFenced`, docs and companions included) nor replaces it; the owner gets the scope question. Under `enforce`
+these tasks are widened as before.
+
+What stays held (SC-65, SC-35): `scope.Held` names the files outside that `advise` treats as `enforce` does. These are the fixed
+protected paths (`scope.Protected` without the project's guard paths: forge directories, `Makefile`, `.golangci*`, check, ci and
+verify scripts, `.claude/` except feature maps, secret-like files) and a `scope_shared_paths` file whose patch does not tighten
+it. They fail `fanin_verify`, the push guard and `fanin/scope`, no rule widens them, and the owner gets a scope question that names
+only them. A question on a held file stays open on a mode change. The points below are about the other files outside.
+
+- Verify and push: `verify.Service.Run` passes the scope check and names the files once in `note` (`scope.Advice`, at most 20
+  names); the push guard and `fanin_push` hand the note on. An unreadable diff stays an error (SC-57).
+- Status: `scope.PostFor` posts success with the number of files outside (`scope.DescriptionAdvised`); `scope.AreaOf` reads
+  them, and a list or diff that cannot be read is an error (SC-58). A moved file counts by its old and its new name, so the
+  review sees a file moved into the area (`scope.WithMoved`, SC-62).
+- No question: `fanin_ask` opens none for `widen_paths`; a `blocked` report on files outside gets `nudge-scope-hint`, at most
+  `sched.ScopeHintNudges` (3) per task, then the usual way of a `blocked` report; one with reason `needs_secret` takes that way
+  at once. `sched.asHint` reads the current mode
+  before each widening, replacement and question, also after a read off the loop (SC-59, SC-60).
+- Mode change: the first step after a start or a reload closes the open scope questions of tasks whose list became a hint
+  (`owner.SupersedeScopeTx`, answer `model.ScopeHinted` by fanin). A question on a held file or with an owner-only class stays open. A
+  change back to `enforce` counts from the next push and the next head; it takes back no posted status (SC-60).
+- Review: the prompt lists the files outside and the task text (`review.OutsideScope`, [review](review.md)) (SC-62). It takes a
+  renumbered series file as in scope exactly as `fanin/scope` does ([below](#renumbered-series-files-scenarios-ch-106-to-ch-109)).
+- Hygiene: `hygiene.Tidy` names files that look checked in by accident ([PR hygiene](#pr-hygiene-scenarios-ph-1-to-ph-20)) (SC-63).
+- The floor: owner paths, `quality.guard_paths`, the guard check, the review and CI read the real diff and do not know the
+  mode (SC-64).
+
+Lanes (`config.Project.LaneFor`), `disjoint` admission and overlap ordering (`scope.PathsOverlap`) read `allowed_paths`
+itself, not the scope verdict, so they work the same in both modes.
+
+### Renumbered series files (SCENARIOS CH-106 to CH-109)
+
+In a project with `reserve_numbers: true`, a task whose `allowed_paths` name a series file by a number it cannot
+take (main took it, `fanin_reserve` gave the next) adds or renames the file to the reserved number (an ADR moves from
+`0027-` to `0028-`). `scope.Resolve` (`scope.Renumbered`) takes the new path as in scope, rule `renumbered series
+file, series <pattern>, reserved number <n>`, under a strict rule:
+
+- **A. Only the number differs.** The old path is an entry of the task's `allowed_paths` written out in full; a glob or a
+  directory entry does not count, not even for a file whose name equals the entry (`0027_[ab].sql`, `0027_*.sql`,
+  `0027_{a,b}.sql`). An entry is written out in full when no character of it is pattern syntax to the glob matcher
+  (`path.Match` and the brace expansion), asked of the matcher itself, not of a hand-kept list. The new path has the
+  same directory, the same prefix, the same suffix (slug and complete extension) and the same zero padding. The number
+  counts only in the file name, never in a directory name, and only as a whole run of digits: letters in the number, or
+  a series pattern that takes a part of it, are out. The new path is a git rename target (git's default similarity)
+  whose source is the old path, or an added file.
+- **B. The old file is gone.** The diff against the merge base deletes the old path or names it as the rename source, so
+  the file existed in the merge base; a file that never existed there proves nothing, and a planned number that was never
+  created stays outside. The old path must also be absent from the tree of the judged head commit (`git ls-tree
+  <head> -- <path>`; a head that cannot be read is an error, never gone; a reader without that lookup takes nothing).
+  A file renamed to another name is the source of that name only, never of an added file. One old file gives exactly
+  one new file, counted over all series (two `clash_series` patterns that read two numbers of one file name give two
+  targets), and exactly one removed file in exactly one series fits it; with several, all stay outside.
+- **C. No protected path.** Neither path is `scope.Protected` (guard paths, workflow and CI directories, verify
+  scripts, lint and scope config, secret-like files).
+- **D. No shared path.** A target in `scope_shared_paths` is judged by the shared-path rule only.
+- The number is one the task holds in that series (`store.Reservations`).
+
+Anything else, and anything unclear, is outside the scope and judged as before. The reservations and the head tree are read only for a candidate;
+an unreadable answer is an error, never a verdict (CH-109). Without `reserve_numbers` the rule is off. The readers
+agree: `fanin/scope` (`forges.renumberFacts`: `store.PRReservations`, numbers of a PR of another task count as none;
+the head tree is the PR head SHA in the project checkout or, for a remote project, the mirror, fetched from origin when
+missing there), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their patch diff runs with
+`--no-renames`, so they list the changes with `git diff -M --name-status` and look the old path up in the `HEAD` tree
+with `git ls-tree`), and the widening path after a red `fanin/scope`, which drops exactly the files
+the posted verdict took as renumbered (`scope.RenumberedPaths`), so no widening event or question names them. The
+blocked-report path has no verdict and keeps every file outside. The scheduler records the file in its one
+implied-files decision by fanind, which names the series and the number.
+
 ### Shared paths (SCENARIOS SC-34 to SC-36)
 
 Ratchet files that every task adding a scenario test edits (`scripts/scenario-open.txt`, `quality/baseline.json`)
@@ -554,6 +629,31 @@ fanin never merges a head that lacks the current base: it updates the branch and
 newer review), and a PR adding a series number (`clash_series`) the base took since the branch point is RED `series`
 before CI: "renumber X after merging main".
 
+## The failed log of a red (SCENARIOS GH-114)
+
+The scheduler reads the failed CI log of a final CI red once per verdict, in the background job that read the gate
+(`finalReads`) or re-gated under the merge lock (`withRedLog`, after the lock is released), before the verdict is
+posted to the loop. The digest is kept per task in `ciLogs` until the next final verdict, a failed read as
+`digest.Unreadable`, and is not read again in between:
+
+- On the loop `ciDigest` only looks the digest up. A gate red whose digest is missing fails the step with
+  `ErrLogNotRead`, never a verdict without it, and the reconciler reads the gate again.
+- Off the loop `readCIDigest` (fix nudge, handover, flaky triage) uses the kept digest and reads the log only when there
+  is none, as for a red with a conflict as its first cause, or after a restart.
+- After a restart the digest is gone. The question of a second `done_pr` on the red head then waits for a background
+  read (`withCIDigest`), and a resumed task stays queued until the read is back (`continuation`).
+- A red an earlier run already got on that head (GH-32) also needs the base: `readGateLogs` reads the base checks and,
+  when the base is red on the same checks, its failed log, so `repeatRed` and `setCIHold` read nothing.
+- A gate read may end while a triage or a main check of the red before it still runs. When its verdict renewed the
+  record and no digest is there yet, the late answer is dropped and the gate is read again (`overtaken`).
+- The main check of the failing tests (`MainTests.TestsOnMain`) takes all tests of the digest in one call, and its
+  answer is kept with the digest.
+
+While the loop waits for such a read, the task's state budget stands still: the check looks again after `SlotRepoll`
+and the budget counts anew from the last look. The read is bounded by the forge timeout of each call and, in a gate
+turn, by the gate lease. Reads hold the budget for one gate lease at most, counted from the first hold since the task's
+newest progress; a new gate turn does not start that time again (GH-115). A read that panics ends the wait (GH-116).
+
 ## A red head stays red (SCENARIOS GH-83)
 
 A red build is never flaky and never merges on a rerun. Once a gate read recorded a CI red on head H (a red
@@ -581,7 +681,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16, QL-48, QL-51)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -609,7 +709,7 @@ once, starts it. The entries before it are for the owner only; a file that match
 released by the second check (`gate.OwnerList`: `OwnerOnly` and `CheckableOf`). A file both parts match is
 owner-only, as is a file neither matches and the list file itself. A second section line, or any other line in square
 brackets without a slash, is an invalid line, so a typo never becomes a glob. The gate and the companion rules hold
-every entry of both parts: a PR on a checkable path is still RED with cause `owner`. An older fanind reads
+every entry of both parts: a PR on a checkable path is RED with cause `owner` until its head is cleared (below). An older fanind reads
 `[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
 entry, so a rollback stays safe.
 
@@ -617,9 +717,28 @@ fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope c
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
 deny pushes, and the config code and schema that switch any of these.
 
-A second guard check may later clear a PR on the part of the list after a `[checkable]` line; the part before it, and
-a list without the line, stay the owner's alone. Not built: [guard-check](guard-check.md). The list already names the
-paths of that code.
+### What the second guard check may clear (SCENARIOS QL-55, QL-56)
+
+`Target.GuardCleared` is the head the second guard check ([guard-check](guard-check.md)) cleared, empty for none.
+Nothing sets it yet, so nothing passes that did not pass before; fanin's own list already names the paths of that
+code. For a green PR without a go the gate evaluates both guard settings, `gate.owner_paths_file` and
+`quality.guard_paths`, joins their reasons, owner paths first, and decides in this order:
+
+1. The owner's alone, never `Result.Checkable`: a file of the first part of the list or the list itself; a list that is
+   missing, invalid or that the forge cannot read; a file guarded by either setting that the PR moves away; and a file
+   guarded by either setting that is in a workflow directory (`pathglob.WorkflowDirs`), under a `.claude/` directory at
+   any depth, a `scripts/check-*`, `scripts/verify*` or `scripts/ci*` file (`pathglob.CIGuardPaths`,
+   `pathglob.VerifyScripts`) or secret-like (`scope.SecretLike`), whatever the project's list says.
+2. The owner's alone too: a definite loosening of a `quality.guard_paths` file, which is every `loosen.Kind` but
+   `Ambiguous`, and an ambiguous one whose diff the forge did not give. An ambiguous change with a diff is checkable.
+3. What remains is `Checkable`. When `GuardCleared` equals the PR's head and neither is empty, the result is the green
+   one, unchanged. Otherwise it is RED with cause `owner`, and `Result.GuardFiles` names the files that hold the PR.
+
+One owner-only file makes the whole PR the owner's: it is not `Checkable`, `GuardFiles` is empty and a cleared head
+releases nothing. A `quality.guard_paths` file that only tightens holds nothing, so alone it stays green and it is not
+in `GuardFiles`; when it is of a kind of step 1 and another file holds the PR, the PR is still the owner's alone.
+`loosen.Diff` is not run on a file only the owner-path list names: its word list is made for config lines and would
+call Go code a loosening. A read that fails is an error also when the head is cleared.
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 
@@ -707,6 +826,10 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   is `Report.Violations`: the scheduler sends one `nudge-hygiene` with the exact corrections, sets the task back to
   running and gates nothing; the nudge counts no fix round (PH-10). After `sched.RuleNudges` such nudges on a task the
   head is gated (PH-12). Unreadable commits are `hygiene.ErrCommits`, handled like any hygiene failure.
+- **Leftovers (SC-63).** In a project with `scope_mode: advise`, `hygiene.Tidy` names PR files in a folder `.shots`, `shots`,
+  `.screenshots`, `.logs`, `.idea`, `.vs` or `__MACOSX`, and files named `.DS_Store`, `Thumbs.db`, `desktop.ini`, `*~`, `*.swp`,
+  `*.swo`, `*.orig` or `*.rej` outside a `testdata` folder, unless the base branch has that very file. They go into `Violations` like a broken project rule. A file
+  list or base file that cannot be read is `hygiene.ErrFiles`, never "no leftover".
 - **Numbers (PH-18, PH-19).** `hygiene.Tidy.NumberCheck` (on in `cmd/fanind`) reads `origin/<branch>` against
   `origin/<base>` in the same worktree after the catch-up. (a) `hygiene.BodyNumbers`: on a PR body line that says
   something is added (add, new, create, introduce, renumber), a numbered file name (`0082_x.sql`), a `migration NNNN`

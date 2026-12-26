@@ -230,6 +230,8 @@ type Task struct {
 	StateSince time.Time
 	// Warnings are the thin-task findings intake recorded when it queued the task (SCENARIOS IN-14).
 	Warnings []IntakeWarning
+	// FoundBy names who found the defect the task fixes; empty when unknown (SCENARIOS SF-100).
+	FoundBy FoundBy
 }
 
 // ExpediteDetail starts the task_expedited detail; the owner's reason follows (SCENARIOS OA-32).

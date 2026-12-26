@@ -100,7 +100,9 @@ func testConfig() config.Config {
 			{Name: projAlpha, Path: pathAlpha, Host: config.HostLocal, Forge: "gh", Base: baseMain, WorkerKind: kindCC,
 				MaxParallel: 2, MaxActivePRs: 1, MaxParkedPRs: 2, StallAfter: config.Duration(stallAfter), WorkerTimeout: config.Duration(workerTimeout),
 				WorkerMaxWall: config.Duration(workerMaxWall), UnknownStatusLimit: config.Duration(unknownLimit),
-				Loop: config.LoopFanin, Budgets: testBudgets},
+				Loop: config.LoopFanin, Budgets: testBudgets,
+				// Not taken over, so fanin answers nothing: a test of the auto answer drops the entry.
+				AutoAnswer: &config.MovedKey{Value: false}},
 			{Name: projBash, Path: "/r/beta", Host: config.HostLocal, Forge: "gh", Base: baseMain, WorkerKind: kindCC,
 				MaxParallel: 1, MaxActivePRs: 1, MaxParkedPRs: 2, StallAfter: config.Duration(stallAfter), WorkerTimeout: config.Duration(workerTimeout),
 				WorkerMaxWall: config.Duration(workerMaxWall), Loop: config.LoopBash, Budgets: testBudgets},
@@ -200,6 +202,20 @@ type harness struct {
 	cancelOnLoop func()
 	waiting      chan struct{}
 	done         chan error
+	// pokeMu guards poke, the wake settle posts while nothing counted is on its way to the loop; the loop withdraws it
+	// at its next wait, before it hands that wait over, so it wakes only a parked loop.
+	pokeMu sync.Mutex
+	poke   *pokeWake
+	// handing says the loop withdrew its wake and is handing its wait over; settle posts no wake meanwhile.
+	handing bool
+	// pokeLoop posts a no-op to the loop until expire closes; it reports whether the loop took it.
+	pokeLoop func(expire <-chan struct{}) bool
+	// posting counts the harness's own posts the loop has not taken yet.
+	posting atomic.Int64
+	// handed, when set before start, runs on the loop right after it handed a wait over, with that wait's number.
+	handed func(wait int64)
+	// woken, when set, runs on the driver right after settle posted a wake.
+	woken func()
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
@@ -209,6 +225,8 @@ type harness struct {
 	db   *sql.DB
 	// ended is posted each time the scheduler's background count drops.
 	ended signal
+	// nudge fires whenever something that keeps settle from posting a wake may have ended.
+	nudge broadcast
 	// past ends the calls late holds once it is closed: noBackground, movedOn and stop close it through moveOn.
 	past     chan struct{}
 	pastOnce sync.Once
@@ -313,7 +331,7 @@ func (h *harness) start() {
 	// Not t.Context: that ends before the cleanups, wherever the loop is; stop ends it between steps.
 	ctx, cancel := context.WithCancel(context.WithoutCancel(h.t.Context()))
 	h.cancel, h.waiting, h.done = cancel, make(chan struct{}), make(chan error, 1)
-	h.cancelOnLoop = func() { go h.s.post(ctx, func(context.Context) { cancel() }) }
+	h.cancelOnLoop = func() { h.postOff(ctx, func(context.Context) { cancel() }) }
 	if anyOpencode(h.cfg.Projects) && h.ocPush == nil && h.ocReview == nil {
 		fake := &fakeOC{}
 		h.ocPush, h.ocReview = fake, fake
@@ -331,8 +349,8 @@ func (h *harness) start() {
 	if h.loopClk != nil {
 		clk, armed = h.loopClk, h.loopClk.Armed
 	}
-	s, err := New(Deps{Placer: h.placer, Loads: h.loads, HostCores: h.hostCores, HostMirror: h.hostMirror, HostPlatform: h.platform, HostCheck: h.hostCheck, HostChanged: h.hostChanged, Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Temp: h.temp, Clock: clk,
-		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, WipBranches: h.wipForge, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIFixes: h.ciFixes, Bots: h.bots, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
+	s, err := New(Deps{Placer: h.placer, Loads: h.loads, HostCores: h.hostCores, HostMirror: h.hostMirror, HostPlatform: h.platform, HostCheck: h.hostCheck, HostChanged: h.hostChanged, Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: guardedFiles{h.files}, Temp: h.temp, Clock: clk,
+		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, WipBranches: h.wipForge, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIFixes: h.ciFixes, Bots: h.bots, FailLog: guardLogs(h.failLog), MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
 		RemoteHosts: h.remoteHosts, BaseFeed: h.baseFeed, StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Usage: h.usageReader, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Legacy: h.legacy, Installer: h.installer, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.inWait.Store(true)
@@ -352,16 +370,39 @@ func (h *harness) start() {
 				h.onWait()
 			}
 			h.waits.Add(1)
+			h.nudge.post()
+			p := h.handOff() // before the handoff: a wake the driver posts after taking this wait is the next one's
 			select {
 			case h.waiting <- struct{}{}:
 			case <-ctx.Done():
+			}
+			h.pokeMu.Lock()
+			h.handing = false
+			h.pokeMu.Unlock()
+			h.nudge.post()
+			if p != nil {
+				close(p.handed)
+			}
+			if h.handed != nil {
+				h.handed(h.waits.Load())
 			}
 		}})
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	s.backgroundEnded = h.ended.post
+	s.backgroundEnded = func() { h.ended.post(); h.nudge.post() }
+	h.rt.nudge = &h.nudge
 	h.s, h.lastChanged = s, h.st.Changed()
+	h.rt.applied.Store(&s.applied)
+	h.pokeLoop = func(expire <-chan struct{}) bool {
+		select { // not postWithin: a wake must not count as the loop's background work
+		case s.done <- func(context.Context) {}:
+			return true
+		case <-ctx.Done():
+		case <-expire:
+		}
+		return false
+	}
 	h.moveFar()
 	go func() { h.done <- runOnLoop(h.t, func() error { return h.s.Run(ctx) }) }()
 	h.settle()
@@ -395,6 +436,32 @@ func (h *harness) endLoop() error {
 			return err
 		}
 	}
+}
+
+// broadcast wakes every goroutine that took its channel from wait before the next post.
+type broadcast struct {
+	mu sync.Mutex
+	ch chan struct{}
+}
+
+// wait returns the channel the next post closes.
+func (b *broadcast) wait() <-chan struct{} {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ch == nil {
+		b.ch = make(chan struct{})
+	}
+	return b.ch
+}
+
+// post closes the channel wait handed out and starts a fresh one.
+func (b *broadcast) post() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ch != nil {
+		close(b.ch)
+	}
+	b.ch = make(chan struct{})
 }
 
 // signal wakes the one goroutine that waits on it; a post nobody waits for yet is kept.
@@ -451,22 +518,134 @@ func (h *harness) movedOn() {
 // parkSteps bounds the empty steps noBackground gives the loop to park.
 const parkSteps = 1000
 
+// parkedWakes is how many steps in a row until wakes and sees park before it gives up: a test's own goroutine, such
+// as one feeding a fake runtime, has had its turn by then.
+const parkedWakes = 100
+
 // settle waits until the loop is about to block once more; under a crash it unwinds to the driver (crash_test.go).
+// It never waits for a step nobody owes: once nothing counted is on its way to the loop, it wakes the loop itself.
 func (h *harness) settle() {
 	h.t.Helper()
+	h.step()
+}
+
+// step is settle; it reports whether the step was one settle woke and it parked: it wrote nothing and started nothing.
+func (h *harness) step() (parked bool) {
+	h.t.Helper()
 	h.faults.unwindOnCrash()
-	select {
-	case <-h.waiting:
-	case err := <-h.done:
-		h.done <- err // stop reads it in the cleanup; without it that read waits forever
-		if h.faults.exitedOn(err) {
-			h.faults.unwindOnCrash()
+	var p *pokeWake
+	for {
+		gone := h.nudge.wait() // before wake looks, so an end after its look still fires
+		if p == nil {
+			if p = h.wake(); p != nil && h.woken != nil {
+				h.woken()
+			}
 		}
-		h.t.Fatalf("Run returned early: %v", err)
-	case <-h.faults.crashCh():
-		h.faults.unwindOnCrash()
+		var spin <-chan struct{}
+		var handed chan struct{}
+		if p == nil {
+			spin = gone // background work or a post is on its way: look again once some of it is gone
+		} else {
+			handed = p.handed
+		}
+		select {
+		case <-h.waiting:
+			if p != nil {
+				<-p.settled
+				parked = p.woke && p.parked
+			}
+			h.faults.retryHeld(h)
+			return parked
+		case err := <-h.done:
+			h.withdrawPoke()
+			h.done <- err // stop reads it in the cleanup; without it that read waits forever
+			if h.faults.exitedOn(err) {
+				h.faults.unwindOnCrash()
+			}
+			h.t.Fatalf("Run returned early: %v", err)
+		case <-h.faults.crashCh():
+			h.withdrawPoke()
+			h.faults.unwindOnCrash()
+			h.faults.retryHeld(h)
+			return false
+		case <-spin:
+		case <-handed:
+			p = nil // withdrawn at a wait another reader took: post a fresh wake
+		}
 	}
-	h.faults.retryHeld(h)
+}
+
+// pokeWake is one wake settle posted: woke says the loop took it, parked that the step it woke parked; handed closes
+// once the loop handed over the wait it was withdrawn at.
+type pokeWake struct {
+	expire       chan struct{}
+	res          chan bool
+	settled      chan struct{}
+	handed       chan struct{}
+	woke, parked bool
+}
+
+// wake posts a wake to the loop unless one is pending or counted work, a fed event or a reap request is on its way.
+func (h *harness) wake() *pokeWake {
+	h.t.Helper()
+	if n := h.rt.inFlight.Load(); n < 0 {
+		h.t.Fatalf("runtime events in flight = %d: an event was fed without feedEvent, so settle could never wake the loop", n)
+	}
+	h.pokeMu.Lock()
+	defer h.pokeMu.Unlock()
+	if h.poke != nil || h.handing || h.s.background.Load() != 0 || h.posting.Load() != 0 || h.rt.inFlight.Load() != 0 || len(h.reap.C()) != 0 ||
+		len(h.hostChanged) != 0 {
+		return nil
+	}
+	p := &pokeWake{expire: make(chan struct{}), res: make(chan bool, 1), settled: make(chan struct{}),
+		handed: make(chan struct{})}
+	h.poke = p
+	poke := h.pokeLoop
+	go func() { p.res <- poke(p.expire) }()
+	return p
+}
+
+// withdrawPoke ends the pending wake and records whether the loop took it; the loop calls it at each wait before the handoff.
+func (h *harness) withdrawPoke() *pokeWake {
+	return h.takePoke(false)
+}
+
+// handOff is withdrawPoke at a wait, which it marks as being handed over until the loop clears handing.
+func (h *harness) handOff() *pokeWake {
+	return h.takePoke(true)
+}
+
+// takePoke ends the pending wake, setting handing to handing.
+func (h *harness) takePoke(handing bool) *pokeWake {
+	h.pokeMu.Lock()
+	p := h.poke
+	h.poke = nil
+	h.handing = handing
+	h.pokeMu.Unlock()
+	if p == nil {
+		return nil
+	}
+	close(p.expire)
+	p.woke, p.parked = <-p.res, h.parks.Load()
+	close(p.settled)
+	return p
+}
+
+// postOff posts fn to the loop from a fresh goroutine, counted in posting until the loop took it or ctx ended.
+func (h *harness) postOff(ctx context.Context, fn func(context.Context)) <-chan bool {
+	s, ok := h.s, make(chan bool, 1)
+	h.posting.Add(1)
+	go func() {
+		defer h.posted()
+		ok <- s.post(ctx, fn)
+	}()
+	return ok
+}
+
+// posted counts one of the harness's own posts as taken.
+func (h *harness) posted() {
+	h.posting.Add(-1)
+	h.nudge.post()
 }
 
 // armedClock is a loop clock that reports the deadline of the wake armed last.
@@ -548,19 +727,28 @@ func (h *harness) untilRead(cond func() bool, read bool) {
 	if limit == 0 {
 		limit = untilSteps
 	}
+	parked := 0
 	for steps := 0; !cond(); steps++ {
 		last := h.last.Load()
 		held := read && h.faults == nil && h.loopClk == nil && !h.clockHook.Load() && last.heldPast(h.clk.Now())
-		if steps >= limit || last.parkedLate() || held {
+		if steps >= limit || last.parkedLate() || held || parked >= parkedWakes {
 			why := ""
-			if held {
+			switch {
+			case held:
 				why = " held by a failed step; move the clock past its retry first"
+			case parked >= parkedWakes:
+				why = fmt.Sprintf(": the loop parked with nothing due, the last %d steps until woke wrote nothing and "+
+					"started nothing; move the store, the clock or the loop", parked)
 			}
 			h.giveUp(fmt.Sprintf("%s: until gave up after %d steps%s; background=%d; loop at its latest wait: %s",
 				h.t.Name(), steps, why, h.s.background.Load(), last))
 			return
 		}
-		h.settle()
+		if h.step() {
+			parked++
+		} else {
+			parked = 0
+		}
 	}
 }
 
@@ -571,9 +759,15 @@ func (h *harness) send(agent string, ev runtime.RunEvent) {
 	h.rt.mu.Lock()
 	feed := h.rt.feed(agent)
 	h.rt.mu.Unlock()
-	go func() { feed <- ev }()
+	h.feedEvent(feed, ev)
 	h.until(func() bool { return h.s.applied.Load() > n })
 	h.quiet()
+}
+
+// feedEvent hands ev to feed off the driver goroutine, counted in flight until the loop applied it.
+func (h *harness) feedEvent(feed chan runtime.RunEvent, ev runtime.RunEvent) {
+	h.rt.inFlight.Add(1)
+	go func() { feed <- ev }()
 }
 
 // closeFeed ends the agent's event stream and waits until the loop saw the end.
@@ -581,6 +775,7 @@ func (h *harness) closeFeed(agent string) {
 	h.t.Helper()
 	n := h.s.applied.Load()
 	h.rt.mu.Lock()
+	h.rt.inFlight.Add(1)
 	close(h.rt.feed(agent))
 	h.rt.mu.Unlock()
 	h.until(func() bool { return h.s.applied.Load() > n })

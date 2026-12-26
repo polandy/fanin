@@ -32,7 +32,7 @@ const (
 )
 
 // RequestGo validates a go on id as Go does and stores a pending confirmation of it, bound to the PR and head
-// fanind knows now; the task stays as it is until Approve (SCENARIOS OA-68, OA-105). ask is stored with it and grants
+// fanind knows now; the task stays as it is until Approve (SCENARIOS OA-68, OA-106). ask is stored with it and grants
 // nothing (SCENARIOS UT-3).
 func (s *Service) RequestGo(ctx context.Context, id model.TaskID, ask model.ConfirmAsk) (model.Confirmation, error) {
 	var c model.Confirmation
@@ -91,7 +91,7 @@ func (s *Service) Confirmations(ctx context.Context, status model.ConfirmStatus)
 // Approve applies a pending confirmation in one transaction: it checks the task again and then runs the go or the
 // cancel. A task that changed, or a go whose PR head moved or cannot be read, closes the confirmation and returns
 // the refusal; an expired or closed confirmation applies nothing. A go that needs the confirm session,
-// approved by the bare token, is refused and stays pending (SCENARIOS OA-68, OA-70, OA-71, OA-72, OA-105, OA-106, OA-107).
+// approved by the bare token, is refused and stays pending (SCENARIOS OA-68, OA-70, OA-71, OA-72, OA-106, OA-107, OA-108).
 func (s *Service) Approve(ctx context.Context, id string, by model.ConfirmBy) error {
 	var (
 		asked   []askedQuestion
@@ -156,7 +156,7 @@ func checkGoConfirm(ctx context.Context, tx *store.Tx, c model.Confirmation, by 
 }
 
 // tokenRefusal refuses the bare confirm token for go confirmation c when its head changes owner paths, or when no
-// ready verdict of that head shows that the gate looked for them (SCENARIOS OA-106).
+// ready verdict of that head shows that the gate looked for them (SCENARIOS OA-107).
 func tokenRefusal(c model.Confirmation, cur store.CurrentPR) error {
 	switch {
 	case cur.Reason == model.ReasonGuardedPath:

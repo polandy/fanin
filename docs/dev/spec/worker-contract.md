@@ -12,7 +12,8 @@ Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd
   once, so the worker does not poll a background shell turn by turn.
 - A worker asks the owner a decision with `fanin_ask` (see [Ask](#ask)): fanind stores it as an owner question and
   answers with the owner's answer, so no pane text is read and no key is typed. Pane dialog detection stays for
-  dialogs the agent raises by itself.
+  dialogs the agent raises by itself; each question of such a dialog reaches the owner in turn and fanin submits the
+  answered dialog (SCENARIOS HC-26, OA-105).
 - A worker hosts the images of its PR body with `fanin_pr_images` (see [PR images](#pr-images)): fanind pushes them
   to the PR's assets branch with its own forge login, so the worker never pushes a branch for them.
 - A worker on a remote host delivers its branch with `fanin_push` (`branch`, optional `title` and `body`): fanind
@@ -214,11 +215,27 @@ limit, and answers once
 | `step` | the step that failed, timed out or found the lease busy |
 | `detail` | `exit <code>`, the time limit, or the lease wait with the run's place in the host's queue |
 | `log` | the end of that step's stdout then stderr: the last 60 lines, at most 6000 bytes of them |
+| `note` | the changed files outside `allowed_paths` where they are only a hint; never changes `outcome` (SCENARIOS SC-57) |
 
 - A project with `quality.mirror` has that one command as its whole tier, a single step named `mirror`; its `verify`
   steps then do not run (SCENARIOS QL-4, [quality](quality.md)). The push guard hook runs the same tier.
 - Before the steps, a task with `allowed_paths` gets the scope check (SCENARIOS GD-10, [guard](guard.md)): a path
-  outside the scope is `fail` at step `scope`, with the paths in `log`, and no step runs.
+  outside the scope is `fail` at step `scope`, with the paths in `log`, and no step runs. In a project with `scope_mode: advise` the check passes and `note` names the
+  paths; `fanin_push` answers the same `note`, and the push guard hook adds it to the session
+  ([gate](gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64), SCENARIOS SC-57). An older host does not show the note.
+- After the scope check and before the first step, `fanin_verify` (the tool only, not the push hook or `fanin_push`,
+  which keep their own checks) computes the test-first order of the worktree's commits above `origin/<base>` with
+  the review's own function (`review.TestFirst`, SCENARIOS VF-63, [review](review.md)), also for a project without
+  steps and on a remote host. fanind wires it as `verify.Deps.TestFirst`, which is optional: nil leaves the check out,
+  and the push paths' verifier has none, so they hold up exactly what GD-13 to GD-15 say. The check states no order
+  where the review states none: a project that is not on a GitHub forge, and a change of `review_skip_paths` only
+  (GD-14). A broken order is `fail` at step `test-first`, `detail` the fact's reason, `log` that reason and the
+  advice to reorder the commits (the failing test is its own commit before the source change), and no step runs.
+  It fails only while no commit of the branch is pushed (`origin/<branch>` does not exist). On a pushed branch the
+  call logs a warning and goes on: the review decides there, and an owner waiver stays valid. `test first`,
+  `not applicable` and no commit above the base go on to the steps. A history that cannot be read is an error.
+  With steps configured, a run a drain refuses (RP-53) is refused before the history is read: a refused run runs
+  no git command.
 - The first step that does not pass ends the call; later steps do not run. The tool shows the worker one line
   (`verify fail at step test (exit 2); passed before: lint`) plus the log, nothing else.
 - A step marked `heavy` takes its host's lease first (`verify.Leases`, in memory, keyed by the project's `host`),
@@ -356,6 +373,11 @@ image) never pushes an assets branch itself: the push guard denies any branch bu
   counts as an owner answer (SCENARIOS SC-56). The tool shows `the owner picked option 2: wait`, `the owner
   answered: <text>`, `fanind picked option 1: Widen allowed_paths; allowed_paths now covers: <paths>`, or `fanin closed the question without an owner answer: <why>; decide yourself, or report
   blocked with reason needs_decision`.
+- In a project with `scope_mode: advise` a scope question opens none: the answer says that the list is a hint and to go on
+  (`faninmcp.AskScopeHintFmt`). If it names a file that stays held (a protected path or a shared path, `scope.Held`), it is asked
+  with those files alone (SCENARIOS SC-65). With an owner-only `class` the question is asked without the other `widen_paths`. A scope question
+  closed because the mode changed answers `model.ScopeHinted`, shown as it is, without the advice to report blocked
+  (SCENARIOS SC-59, SC-60). The worker prompt carries `prompt.ScopeHintBlock`.
 - An older daemon sends no `picked_by_fanind`, so its fanind answer reads as a close; an older host ignores the new
   fields and shows the same.
 - fanin closes a question without a pick when the run asks another one (`superseded by a newer question`),
@@ -367,7 +389,7 @@ image) never pushes an assets branch itself: the push guard denies any branch bu
 ## Approval is the owner's
 
 The run's `settings.json` carries the project's `permissions.allow` (PM-2, [spec](permission.md)) and `permissions.deny`: `Bash(fanin answer *)`, `Bash(fanin task *)`,
-`Bash(gh pr merge *)`, `Bash(gh api *statuses*)` and the owner MCP tool `mcp__fanin-owner__fanin_answer`. The run's
+`Bash(fanin autonomy *)`, `Bash(fanin away *)`, `Bash(gh pr merge *)`, `Bash(gh api *statuses*)` and the owner MCP tool `mcp__fanin-owner__fanin_answer`. The run's
 `opencode.json` denies the same commands as bash patterns and every tool of the `fanin-owner` server. The worker's
 MCP config env holds only the daemon URL, run ID and run token; the forge credential that posts `fanin/review` and
 `fanin/scope` stays in fanind's own environment (SCENARIOS SP-13). The opencode launcher must load `opencode.json`

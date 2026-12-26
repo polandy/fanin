@@ -1,7 +1,7 @@
 # Worktree and log sweep
 
 fanind has no sweep of its own. The resource reaper (`internal/sched`, [sched spec](sched-reconcile.md#resource-reaper-sw-6-to-sw-11),
-SW-1 to SW-4, SW-6 to SW-11, SW-17 to SW-19) removes what a finished task leaves behind, in the reconcile pass: the worktree and
+SW-1 to SW-4, SW-6 to SW-11, SW-17 to SW-19, SW-25 to SW-29) removes what a finished task leaves behind, in the reconcile pass: the worktree and
 branch of a `done` or `canceled` task in the next pass, its run directories after 7 days, with the pane tail
 `tail.txt` in them (SW-20). `internal/sweep` is the
 front end the owner reads it through.
@@ -34,7 +34,8 @@ cut off is a registered leftover the first reaper pass removes (SW-15). A direct
 Every reaper pass then sweeps each project's `worktree_dir` (`sched.sweepTrees`, SW-18; nothing without
 `worktree_dir`). A directory named `<repo>-...` that a done or canceled task owns (`worktree.Owns` against each task's
 `worktree.Prefix`; open and failed tasks keep theirs) goes through `Remove`, so a dirty worktree
-or one with unpushed commits stays and is reported once per distinct failure as `resource_kept`. A directory no task
+or one with unpushed commits stays, is reported once per distinct failure as `resource_kept` and tried again with a growing
+pause (SW-27). The directories are read and removed off the loop (SW-25). A directory no task
 owns (another tool's or agent's worktree) is never removed, whatever its state: one `resource_kept` event reports
 `skipped: not owned` once (`sched.ErrNotOwned`). A longer repo name of
 another project (`alpha-web-` against `alpha-`) is never swept as `alpha`'s.
@@ -61,7 +62,7 @@ create in this run, unless it is the run's own branch.
 Every forge call runs off the scheduler loop and posts its answer back; a project has one pass in flight. A branch list
 or PR list that cannot be read, or may be cut off, deletes nothing, and the next pass reads again. A deletion is one
 `wip_branch_deleted` event; a branch already gone is nothing; a failed delete is logged with `task_id`, is one
-`resource_kept` event per distinct error and is tried again. A pass deletes at most `ReapPerPass` branches per project,
+`resource_kept` event per distinct error and is tried again with a growing pause (SW-27). A pass deletes at most `ReapPerPass` branches per project,
 those that never failed first. The calls go to the forge and origin from the control host, for a remote-host project
 through its mirror; nothing runs on the worker host.
 
@@ -71,7 +72,7 @@ through its mirror; nothing runs on the worker host.
 and the error, per project in config order (SW-14). It reads the store read-only and deletes nothing; an unreadable
 store is an error, never an empty list. `fanin sweep --now` calls `POST /api/v1/reap`: the scheduler sets its
 reconcile time to now and runs one reaper pass at its next loop step (`sched.ReapTrigger`, SW-16). The pass keeps
-its `ReapPerPass` budget.
+its `ReapPerPass` budget and tries the removals that wait for their pause too (SW-28).
 
 ## The backlog list
 

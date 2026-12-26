@@ -38,7 +38,7 @@ failed wait was resumed) closes with `no longer stuck: <task> is <state>`; a `do
 every open question. On start the loop runs `CloseStale` once for every task of its projects with an open question
 (OA-18).
 
-Each step also (decision: [ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md)) calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
+Each step also (decision: [ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md)) calls `Questions.AutoAnswer` for the open `stuck` questions of projects whose stored [policy](autopilot.md#owner-settings) is `autopilot` and whose
 `auto_answer_grace` has passed since they were asked (OA-23); the loop wakes at the earliest such time. An
 `owner.ErrAutoRefused` leaves the question to the owner and the loop does not offer it again until it restarts
 (OA-25); a question whose cause is not `transient` is refused before its grace period ends and logs `auto_refused` once, with the question's
@@ -48,7 +48,7 @@ Every move into an owner wait names a [stop cause](autopilot.md#stop-causes): `a
 `stop_cause` attr that the stuck question copies. A repeated red (GH-32, GH-33) asks through `askRepeatedRed`: the detail adds the failing tests and first
 assertion lines of the failed log and names a failed diagnosis run, capped at `model.FieldCap` characters with the
 assertion lines cut first, and a test failure inside the task's
-`allowed_paths` sets the `resume` attr, so the question recommends `resume` (GH-53). Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
+`allowed_paths` sets the `resume` attr, so the question recommends `resume` (GH-53). Any other failure fails the step. The policy `ask` offers nothing (OA-26), and neither does a policy that does not read (AU-25). A question whose task
 holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its
@@ -65,7 +65,9 @@ than the run's last `result_reported`, whatever question was answered last. `Wid
 run sends it back to work with a `run_state` event: a `done_pr` the worker reported while the run still waited
 (a `late_result` with its `pr` attr) becomes the run's result and is gated, else the worker gets
 `nudge-scope-widened`. Its next `fanin_report` is an ordinary `result_reported`. `Leave as is` never sends the run
-back: a `blocked` run goes to the stuck question, a `done_pr` is gated with `fanin/scope` red (SC-6).
+back: a `blocked` run goes to the stuck question, a `done_pr` is gated with `fanin/scope` red (SC-6). A question superseded by
+`scope_mode: advise` (`model.ScopeHinted`) resumes a `blocked` run with `nudge-scope-hint` and posts `fanin/scope` again for a
+`done_pr` (SC-60).
 
 ## Reconciliation (WD-8)
 
@@ -203,8 +205,9 @@ the task has a branch, then `pane`); a failed registration fails the start like 
 `local_branch` (git refuses `:` in a branch name), the agent name for `pane`. The review registers its own
 `review_worktree` (`internal/review`).
 
-At the end of each full pass the reaper reads the open resources of every project and tries no more than
-`ReapPerPass` (16) due removals per pass, across all projects: first the ones never tried, panes and review worktrees
+At the end of each full reconcile pass the reaper starts a pass of its own, unless one still runs: it reads the open
+resources of every project and tries no more than `ReapPerPass` (16) due removals per pass, across all projects:
+first the ones never tried, panes and review worktrees
 first, then the failed ones by id, starting after the last failed one tried, so failing rows rotate and never starve a
 later due resource (SW-8). A resource is due when its task is `done` or `canceled`
 (a `run_dir` only `RunDirRetain`, 7 days, after the task's last change), when its task is `failed` and it is a `pane` or `review_worktree` (a requeue keeps the branch and its tree), or
@@ -212,12 +215,31 @@ when it is a `pane` or `review_worktree` of an ended run that is not the task's 
 (`removeTree` over `worktree.Maker.Remove`, `RemoveDetached`, `DeleteBranch`; `RunFiles.RemoveRunDir`, `Runtime.Stop`) and released;
 one that is already gone, or a pane of a run without a stored pane, counts as removed. A dirty worktree, or a branch
 still checked out there, keeps `last_error` `dirty` and appends one `resource_kept` event when it turns dirty (SW-9).
-Any other failure sets `last_error`, logs a warning and is tried again next pass (SW-8). A store read error is
+Any other failure sets `last_error`, logs a warning and is tried again later (SW-8, SW-27). A store read error is
 logged and skips what could not be read for that pass, without a `last_error`: that would end a salvage still owed
 (SP-42). A resource whose task has no row gets one. The reconcile pass itself never fails on it.
 
 On a worker host the same removals run over its runner; a due resource on a host that is not `up` takes no try and keeps
 `last_error` `unreachable` ([remote hosts](remote-hosts.md#reaper-rh-26-rh-27)).
+
+**Off the loop (SW-25, SW-26).** No command of the reaper runs on the loop, nor does the loop wait for a clone's git
+lock on its behalf. The loop picks the due items, then handles them one by one: right before each removal it reads the
+resource and its task again (`reapAgain`, `sweepAgain`), claims it (`reapClaim`) and runs the command in the background;
+the posted answer is recorded and starts the next one. A resource released meanwhile, or whose task started again, is
+skipped. While a claim is held, `launch` puts off a start of the same task, worktree or branch and runs it again once the
+answer is recorded; a review waits for the claim of a review worktree of its project, because all reviews of one PR use
+one path, and a review worktree is not due while a review of its task, or of one that replaced it directly or through others,
+is in flight; replacements that cannot be read keep it too. A pane being closed
+counts as closing (WD-23), and the pane of a task that still owes a salvage is left to that salvage (SP-42), as is a
+directory of the sweep.
+
+**Growing pause (SW-27, SW-28).** A failed removal waits `ReconcileEvery`, then twice as long after each further failure,
+up to `ReapRetryMax` (1 h), counted from the start of the pass. The pause is kept in memory per resource, sweep directory
+and wip branch, so a restart tries everything again. The failure is logged when it appears or changes, not on every try.
+An owner's request for a pass ignores the pauses.
+
+**Stop (SW-29).** Once fanind stops, no pass and no further removal starts; the drain waits for the one in flight and cuts
+it at its deadline. The row of a cut removal stays open.
 
 `Deps.Reap` (`*ReapTrigger`) lets `POST /api/v1/reap` ask for a pass: the loop sets `reconcileAt` to zero, so the
 next step runs the full reconcile pass and with it the reaper (SW-16). `Remover` is the same removal for the merge

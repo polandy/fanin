@@ -85,6 +85,11 @@ const ScopeWiden = "Widen allowed_paths"
 // ScopeLeave is the label of the option of fanind's scope question that leaves allowed_paths as it is (SCENARIOS SC-6).
 const ScopeLeave = "Leave as is"
 
+// ScopeHinted is fanin's own close of a scope question once its project treats allowed_paths as a hint (SCENARIOS
+// SC-60).
+const ScopeHinted = "superseded: allowed_paths is only a hint in this project now (scope_mode: advise); change the files " +
+	"the task needs and go on"
+
 // ParkedKeep is the label of the option of a parked question that leaves the task and the project as they are.
 const ParkedKeep = "Keep waiting"
 
@@ -119,7 +124,22 @@ type Option struct {
 }
 
 // FreeTextLabels are the labels of the dialog options that open a text field.
-var FreeTextLabels = []string{"Type something.", "Chat about this"}
+var FreeTextLabels = []string{"Type something.", "Chat about this", "Type something else"}
+
+// The options of a question about a dialog page that no option number answers; neither presses a key (AW-70).
+const (
+	PaneAnswered  = "Answered in the pane"
+	PaneLookAgain = "Look at the pane again"
+)
+
+// RecommendedMark is how a worker marks the option it recommends in a dialog label.
+const RecommendedMark = "(Recommended)"
+
+// PaneOnly reports whether q asks for an answer in the worker's pane, so its own answer reaches no worker.
+func (q OwnerQuestion) PaneOnly() bool {
+	return q.Kind == QuestionDialog && len(q.Options) == 2 && q.Options[0].Label == PaneAnswered &&
+		q.Options[1].Label == PaneLookAgain
+}
 
 // OwnerQuestion is a decision a task waits for while it is needs_owner.
 type OwnerQuestion struct {

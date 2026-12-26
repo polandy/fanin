@@ -13,6 +13,9 @@ Direction: [concept](../concept.md), C-LOOP, migration step 4.
 - `AskDialog` asks once per dialog: an open question of the run with the same text and options is returned as is,
   with no new note. Any other open question of the run is answered `superseded by a newer dialog`
   (`owner.SupersededAnswer`) in the same transition as the new one.
+- A dialog without options becomes a pane question (`OwnerQuestion.PaneOnly`): the screen text with `Answered in the
+  pane` and `Look at the pane again`, whose answers reach no worker (SCENARIOS AW-70). The option marked
+  `(Recommended)` is the recommended one (OA-105). `AskDialog` waits for an answer that is being delivered.
 - `AnsweredInPane(run)` answers every open question of the run with `answered in the pane`
   (`owner.AnsweredInPaneAnswer`, logged `owner answer for <run>: answered in the pane`) and moves the task back to
   `running`; nothing is delivered (SCENARIOS WA-3). A run without an open question changes nothing.
@@ -56,7 +59,11 @@ The `resume` option of a plan task does not promise a note (`owner.DescResumePla
 
 The steps below are for every other kind than `stuck`.
 
-`Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53). `ask` moves the task to
+`Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53).
+A `stuck` question asked in the step that ended its run, in place of a question of that run (closed `worker ended: ...` at
+the same time, WD-40), takes an answer without `Ref.QuestionID` only with text, which redirects. Anything else may have
+been read from the old question and is `ErrStaleAnswer` naming the new ID and options; `Ref.Revision` alone does not
+bind it, as the new question leaves the revision as it was. `ask` moves the task to
 `needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
 `owner.Ref` (`QuestionID`, `Revision`) binds the answer: a set field that names an unknown or closed question, a
 question of another task, or a revision other than the task's current one is
@@ -67,7 +74,7 @@ A named open question is answered whichever it is, and answering one never close
 1. Parse: a single digit 1–9 that names an option picks it; free text only when the question allows it. Anything
    else is `owner.ErrInvalidAnswer` with the options listed (`1) ship, 2) wait`); nothing is sent or recorded
    (SCENARIOS OA-1).
-   A dialog option the worker shows as `Type something.` or `Chat about this` is a free-text option
+   A dialog option the worker shows as `Type something.`, `Type something else` or `Chat about this` is a free-text option
    (`Option.FreeText`, `model.FreeTextLabels`). `Answer` with `--text` (`AnswerRequest.Text`, `fanin_answer` `text`)
    picks it (the number in the answer, else the first one) and types the text: a key press, then the text typed
    into the dialog's text field and submitted (`WorkerRuntime.Type`, never a prompt: the worker is still blocked
@@ -104,7 +111,7 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | `QueueBatch(project, batch)` | applies `batch.Ops` (a priority change via `SetPriority`'s rules, a move via `MoveTask`'s, or both, priority first) in one store transaction: one error rolls every op back. A `batch.Revision` above 0 that is not `store.QueueRevision(project)` is `ErrQueueChanged` (409 `stale`). No ops, more than `model.MaxQueueBatchOps` or an op with neither priority nor place is `ErrInvalidBatch`, a task of another project `ErrCrossProject`. The answer is the queue revision the batch left and the undo: the old priorities, then each moved task `after` its old predecessor (or `top`), in the old order, which rebuilds the old order exactly while the revision holds. A scheduler start waits for the batch's commit (one write connection), so it never lands mid-batch (SCENARIOS OA-61, OA-62) |
 | `AskStuckWith(task, before)` | `AskStuck` that first runs `before` in the same transaction: the scheduler's move to `needs_owner` and the question land together (SCENARIOS OA-16) |
 | `CloseStale(task)` | closes the open `stuck` questions of a task that is no longer stuck, and every open question of a `done` or `canceled` one, with `no longer stuck: <task> is <state>`, logged as `question_answered`; it returns whether it closed one (SCENARIOS OA-18) |
-| `AutoAnswer(question)` | answers an open `stuck` question with its recommended option as `fanin` when the [autopilot class table](autopilot.md#classes) makes it routine and that option is one of the row's, and fanind answered fewer than `AutoAnswerLimit` (2) of the task's questions; it runs the option's command with reason `fanin answered question <id>` and logs `auto_answered` (`auto-answered <task>: <option>`) in the same transaction. A question of a cause `other`, a high-impact label or an owner-only class, or recommending an option of no row (`cancel`, `release`, `mark done`, ...), is `ErrAutoRefused`, stays open and logs `auto_refused` with its `class` (SCENARIOS OA-23..OA-25, AU-2, AU-4) |
+| `AutoAnswer(question)` | refuses while the project's [owner settings](autopilot.md#owner-settings) do not read (AU-25); otherwise answers an open `stuck` question with its recommended option as `fanin` when the [autopilot class table](autopilot.md#classes) makes it routine and that option is one of the row's, and no [limit on self-help](autopilot.md#per-task) is hit (`AutoAnswer` takes the project's `owner.Limits`; a hit names itself in the question's text and sends one note); it runs the option's command with reason `fanin answered question <id>` and logs `auto_answered` (`auto-answered <task>: <option>`) in the same transaction. A question of a cause `other`, a high-impact label or an owner-only class, or recommending an option of no row (`cancel`, `release`, `mark done`, ...), is `ErrAutoRefused`, stays open and logs `auto_refused` with its `class` and `question`, once per question (SCENARIOS OA-23..OA-25, AU-2, AU-4, AU-7 to AU-10) |
 | `Decisions(openOnly)` | lists the worker decisions `fanin_decide` recorded, or with `openOnly` only the unsettled ones (`pending`, legacy `open`), important ones first, each group oldest first (SCENARIOS OA-42, OA-46) |
 | `DecisionsPage(query)` | one page of the decisions log, newest first, filtered by project, state and text, with the count of the matches and the cursor of the next page (SCENARIOS AC-35) |
 | `TaskDecisions(task)` | every decision of a task in any state, oldest first; a pending one carries the task's PR and `SpecMissing` while the PR's blocker ledger holds an open `fanind-decision-spec` blocker (SCENARIOS AC-36) |
@@ -138,8 +145,9 @@ by an owner review queue (owner decision 2026-12-17). Its states (`model.Decisio
   the notifications send nothing for it, `fanin overview` has no decision section, and the snapshot carries no decisions and the web UI has no count, no Confirm and no
   Accept all (UI-R17, UI-R19). `fanin decision list` and `overturn` stay; the confirm routes answer 410 (OA-56).
 
-The scheduler offer of the other routine classes, the limits, owner settings, away and the digest are specified, not
-built: [autopilot](autopilot.md).
+The owner's [settings](autopilot.md#owner-settings) for the policy and limits are stored and shown (AU-23 to AU-25).
+The scheduler offer of the other routine classes, the enforcement of the policy and the per-run limits, away and the digest are
+specified, not built: [autopilot](autopilot.md).
 
 ## Waiting
 
@@ -158,14 +166,14 @@ other commands stay immediate.
   `pending` with `expires_at = now + model.ConfirmationTTL` (15 minutes, on the store's injected clock) and append
   `confirmation_requested` on the task. The same request while one is pending returns that row. A request the command
   would refuse is refused the same way (409/404) and stores nothing.
-- **Head of a go** (OA-105): `RequestGo` also stores the PR and the full head commit fanind knows now
+- **Head of a go** (OA-106): `RequestGo` also stores the PR and the full head commit fanind knows now
   (`Tx.CurrentPR`: the head the scheduler last gated, else the latest verdict's head, and that verdict's PR). A task
   without a known PR and head is `ErrHeadUnknown` (409) and stores nothing. A go for another head is another request,
   a new row. Approve reads `Tx.CurrentPR` again inside its transaction, the store's facts and no forge call: a gated or
   verdict head that differs from the stored one, or another PR, closes the row `denied` and is `ErrHeadMoved`, naming
   both short heads; neither head known is `ErrHeadUnknown`, also closing the row. Both wrap `ErrNotReady` (409). The
   applied `owner_go` carries the stored head, so the scheduler merges no other head on it (MG-34).
-- **Owner-path go** (OA-106): when the latest verdict of the task, read on the server in the approve transaction, has
+- **Owner-path go** (OA-107): when the latest verdict of the task, read on the server in the approve transaction, has
   the reason `guarded_path` (gate cause `owner`: an owner path of QL-16 or a loosened guard of QL-6; `needsGo` records
   it on the ready-for-go verdict), the go needs the web UI's signed-in confirm session (`model.ConfirmBySession`, the
   confirm cookie without a bearer). The bare confirm token (`model.ConfirmByToken`) is `ErrConfirmSession` (403,
@@ -182,7 +190,7 @@ other commands stay immediate.
   command's own error (`ErrNotReady`, `ErrNotCancellable`, `ErrBadReplacement`). Otherwise the row closes `approved` and
   the go (`owner_go`) or cancel (`task_cancelled`, with the stored reason, replacement and cascade) runs in the same
   transaction, so a crash leaves either both or neither. Every close appends `confirmation_closed` (`<id> <status>: <why>`).
-  Approving twice therefore applies once; a failed write of the approve leaves the row pending and no effect (OA-107).
+  Approving twice therefore applies once; a failed write of the approve leaves the row pending and no effect (OA-108).
 - **Deny** closes a pending row `denied`, applying nothing.
 - Pending rows are store rows: they survive a restart (OA-74). A pending row past its expiry reads as `expired`.
 - **Callers** (OA-76..OA-79): `fanin go` and `fanin task cancel` print the pending id; `fanin confirm <id>` and

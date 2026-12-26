@@ -92,10 +92,10 @@ func (e *env) confirmationIn(t *testing.T, status model.ConfirmStatus, id string
 	return false
 }
 
-// see SCENARIOS OA-105
+// see SCENARIOS OA-106
 func TestOA105GoBindsToTheHead(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-105_the_confirmation_stores_the_pr_and_the_full_head", func(t *testing.T) {
+	t.Run("OA-106_the_confirmation_stores_the_pr_and_the_full_head", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, "")
 		c := e.goOn(t)
@@ -109,7 +109,7 @@ func TestOA105GoBindsToTheHead(t *testing.T) {
 			t.Errorf("owner_go heads = %v, want one bound to %s", got, fullHeadA)
 		}
 	})
-	t.Run("OA-105_a_push_between_request_and_confirm_refuses_and_spends_it", func(t *testing.T) {
+	t.Run("OA-106_a_push_between_request_and_confirm_refuses_and_spends_it", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, "")
 		c := e.goOn(t)
@@ -136,7 +136,7 @@ func TestOA105GoBindsToTheHead(t *testing.T) {
 			t.Errorf("a second approve = %v, want ErrConfirmClosed", err)
 		}
 	})
-	t.Run("OA-105_a_head_that_cannot_be_read_is_refused", func(t *testing.T) {
+	t.Run("OA-106_a_head_that_cannot_be_read_is_refused", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, "")
 		c := e.goOn(t)
@@ -155,7 +155,7 @@ func TestOA105GoBindsToTheHead(t *testing.T) {
 			t.Errorf("owner_go heads = %v, want none", got)
 		}
 	})
-	t.Run("OA-105_a_go_for_a_pr_that_was_replaced_is_refused", func(t *testing.T) {
+	t.Run("OA-106_a_go_for_a_pr_that_was_replaced_is_refused", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, "")
 		c := e.goOn(t)
@@ -178,7 +178,7 @@ func TestOA105GoBindsToTheHead(t *testing.T) {
 			t.Errorf("owner_go heads = %v, want none", got)
 		}
 	})
-	t.Run("OA-105_a_request_without_a_known_head_stores_nothing", func(t *testing.T) {
+	t.Run("OA-106_a_request_without_a_known_head_stores_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetTaskState(ctx, taskID, model.TaskGating, "")
@@ -192,7 +192,7 @@ func TestOA105GoBindsToTheHead(t *testing.T) {
 			t.Errorf("pending = %+v %v, want none", got, err)
 		}
 	})
-	t.Run("OA-105_a_go_for_a_new_head_is_a_new_confirmation", func(t *testing.T) {
+	t.Run("OA-106_a_go_for_a_new_head_is_a_new_confirmation", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, "")
 		first := e.goOn(t)
@@ -208,10 +208,10 @@ func TestOA105GoBindsToTheHead(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-106
+// see SCENARIOS OA-107
 func TestOA106OwnerPathGoNeedsTheSession(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-106_the_confirm_token_is_refused_and_the_session_accepted_on_the_same_head", func(t *testing.T) {
+	t.Run("OA-107_the_confirm_token_is_refused_and_the_session_accepted_on_the_same_head", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, model.ReasonGuardedPath)
 		c := e.goOn(t)
@@ -232,7 +232,7 @@ func TestOA106OwnerPathGoNeedsTheSession(t *testing.T) {
 			t.Errorf("owner_go heads = %v, want one bound to %s", got, fullHeadA)
 		}
 	})
-	t.Run("OA-106_a_head_the_gate_has_not_judged_ready_needs_the_session_or_the_ready_verdict", func(t *testing.T) {
+	t.Run("OA-107_a_head_the_gate_has_not_judged_ready_needs_the_session_or_the_ready_verdict", func(t *testing.T) {
 		for name, release := range map[string]func(*env, *testing.T) model.ConfirmBy{
 			"session": func(*env, *testing.T) model.ConfirmBy { return model.ConfirmBySession },
 			"token_after_the_ready_verdict": func(e *env, t *testing.T) model.ConfirmBy {
@@ -260,7 +260,7 @@ func TestOA106OwnerPathGoNeedsTheSession(t *testing.T) {
 			})
 		}
 	})
-	t.Run("OA-106_a_push_to_an_owner_path_pr_spends_the_confirmation_by_the_token_too", func(t *testing.T) {
+	t.Run("OA-107_a_push_to_an_owner_path_pr_spends_the_confirmation_by_the_token_too", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, model.ReasonGuardedPath)
 		c := e.goOn(t)
@@ -272,7 +272,7 @@ func TestOA106OwnerPathGoNeedsTheSession(t *testing.T) {
 			t.Errorf("%s is not denied after the push", c.ID)
 		}
 	})
-	t.Run("OA-106_a_cancel_of_an_owner_path_task_stays_confirmable_by_the_token", func(t *testing.T) {
+	t.Run("OA-107_a_cancel_of_an_owner_path_task_stays_confirmable_by_the_token", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, model.ReasonGuardedPath)
 		c, err := e.svc.RequestCancel(ctx, taskID, "", "", false, apiAsk)
@@ -288,7 +288,7 @@ func TestOA106OwnerPathGoNeedsTheSession(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-107
+// see SCENARIOS OA-108
 func TestOA107ConfirmAndEffectAreOneWrite(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))

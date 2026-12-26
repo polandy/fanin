@@ -41,6 +41,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_host_memory_available_bytes` | gauge | `host` | available memory of the last reading; no series without a current one |
 | `fanin_host_full` | gauge | `host` | 1 while the host is over a limit, 0 with room or unknown ([placement](placement.md#the-rule)) |
 | `fanin_host_would_hold_total` | counter | `host` | starts that went ahead only because no hold is in force; restarts at 0 with the daemon (LD-9) |
+| `fanin_host_idle_places` | gauge | `host` | the free places of a host that has had them for 15 minutes while work that may run there waits, else 0; in every `placement.load` mode ([placement](placement.md#the-idle-watch), LD-22) |
 | `fanin_events_suppressed_total` | counter | `type` | events the store's write budget dropped, every observation type listed; counted in the process, so it restarts at 0 (SQ-22) |
 
 Without any task the series carry `project=""` and the value 0. `GET /metrics` is off by default (`metrics.prometheus.enabled`, live; 404 when off, OB-21) and needs no token, like the
@@ -174,6 +175,7 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 | `verify-skill` | project | with `verify_run`: `.claude/skills/<skill>` exists on `origin/<base>` (VF-5) |
 | `pre-go-host` | project | with `pre_go_check_host`: `ssh <host> true` answers without a prompt (GT-13) |
 | `verify-host` | project | with `verify_run`: the host is `local` and the checkout is a directory (VF-6) |
+| `moved-key` | project | `warn` per [moved key](autopilot.md#the-moved-key-auto_answer) the config still writes (AU-22) |
 | `systemd` | `fanind` | `systemctl is-active fanind` is `active` |
 
 Every call goes through `runtime.Runner`. The Gitea token goes to `curl` on stdin, never into argv. Every detail is

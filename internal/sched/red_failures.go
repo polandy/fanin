@@ -33,20 +33,6 @@ const (
 	ownerTests, ownerAsserts, ownerErrors = 3, 3, 3
 )
 
-// ciDigest reads the failed CI log of PR pr into a digest; an unreadable log is warned about and the digest says so.
-func (s *Scheduler) ciDigest(ctx context.Context, p config.Project, run model.Run, pr int) digest.Digest {
-	if s.d.FailLog == nil {
-		return digest.Digest{}
-	}
-	raw, err := s.d.FailLog.FailedLog(ctx, p, pr)
-	if err != nil {
-		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: failed step log unreadable; the digest says so",
-			"pr", pr, "err", err)
-		return digest.Unreadable(err)
-	}
-	return digest.Parse(raw)
-}
-
 // askRepeatedRed asks the owner about a red that fix rounds did not clear, lead first: a failed diagnosis run is
 // named, an unreadable log names its reason, the failing tests, error lines and first assertion lines ride along,
 // and a test or lint failure inside the task's paths recommends resume instead of cancel; the detail is capped at

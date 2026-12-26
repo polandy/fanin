@@ -22,7 +22,7 @@ const (
 
 // needsGo records the green verdict of a PR whose merge needs the owner's go because its diff loosens a guarded
 // file, lands it in ready for go and asks the owner once; its reason guarded_path makes the go need the confirm
-// session (SCENARIOS MG-15, QL-6, OA-106).
+// session (SCENARIOS MG-15, QL-6, OA-107).
 func (s *GateControl) needsGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result) error {
 	v.Reason = model.ReasonGuardedPath

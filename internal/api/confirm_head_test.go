@@ -64,12 +64,12 @@ func (e *confirmEnv) goCount(t *testing.T) int {
 	return n
 }
 
-// see SCENARIOS OA-105, OA-106
+// see SCENARIOS OA-106, OA-107
 func TestOA105OA106ApproveRoutes(t *testing.T) {
 	ctx := context.Background()
 	for _, session := range []bool{false, true} {
 		by := map[bool]string{false: "token", true: "session"}[session]
-		t.Run("OA-105_go_on_the_seen_head_by_"+by, func(t *testing.T) {
+		t.Run("OA-106_go_on_the_seen_head_by_"+by, func(t *testing.T) {
 			e := newConfirmEnv(t, confirmToken)
 			c := e.requestGo(t)
 			if r := e.approveBy(t, c.ID, session); r.StatusCode != http.StatusOK {
@@ -79,7 +79,7 @@ func TestOA105OA106ApproveRoutes(t *testing.T) {
 				t.Errorf("owner_go events = %d, want 1", n)
 			}
 		})
-		t.Run("OA-105_go_after_a_push_is_409_by_"+by, func(t *testing.T) {
+		t.Run("OA-106_go_after_a_push_is_409_by_"+by, func(t *testing.T) {
 			e := newConfirmEnv(t, confirmToken)
 			c := e.requestGo(t)
 			e.write(t, func(ctx context.Context, tx *store.Tx) error {
@@ -93,7 +93,7 @@ func TestOA105OA106ApproveRoutes(t *testing.T) {
 				t.Errorf("owner_go events = %d, state %s; want none and gating", n, e.state(t))
 			}
 		})
-		t.Run("OA-105_cancel_by_"+by, func(t *testing.T) {
+		t.Run("OA-106_cancel_by_"+by, func(t *testing.T) {
 			e := newConfirmEnv(t, confirmToken)
 			c, err := e.owner().RequestCancel(ctx, "t1", "", "", false)
 			if err != nil {
@@ -107,7 +107,7 @@ func TestOA105OA106ApproveRoutes(t *testing.T) {
 			}
 		})
 	}
-	t.Run("OA-106_owner_path_go_refuses_the_token_and_takes_the_session", func(t *testing.T) {
+	t.Run("OA-107_owner_path_go_refuses_the_token_and_takes_the_session", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		e.write(t, func(ctx context.Context, tx *store.Tx) error {
 			return readyVerdict(ctx, tx, headSeen, model.ReasonGuardedPath)

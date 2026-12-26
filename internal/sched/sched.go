@@ -35,6 +35,8 @@ type Scheduler struct {
 	budgets      budgetPass
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
+	// hintsRead is set once the open scope questions were weighed against the current scope modes (SCENARIOS SC-60).
+	hintsRead bool
 	// stopped are the projects a consumed pause holds until they are resumed.
 	stopped map[string]bool
 	retryAt time.Time
@@ -60,6 +62,7 @@ type Scheduler struct {
 	// stuckReads: MG-16 reads the gate.
 	stuckReads   map[model.TaskID]bool
 	heads        headState
+	logs         ciLogs                  // the failed CI logs read for each task's newest verdict (GH-114)
 	scopeChecked map[model.TaskID]bool   // tasks whose token scope was checked at gate start (MG-28)
 	scopeOwed    map[model.TaskID]bool   // widened scopes a rate limit kept from being posted (GH-106)
 	retries      retryState              // pre-go and merge retries and their backoffs (MG-22, RP-27)
@@ -95,18 +98,14 @@ type Scheduler struct {
 	// autoRefused marks a question fanin must not answer on its own; it is not offered again (OA-25).
 	autoRefused map[string]bool
 	done        chan func(context.Context)
-	reapScans   int // SW-7
-	sweepErr    map[string]string
-	temp        tempState // the run temp directories still to remove (SCENARIOS SW-22, SW-23)
-	// wipBusy marks projects with a wip pass in flight, wipErr the last delete error and wipUnknown the logged
-	// branches of no task (SW-21).
+	reapScans   int         // SW-7
+	reaper      reaperState // the pass in flight and the removals it retries (SCENARIOS SW-25 to SW-29)
+	temp        tempState   // the run temp directories still to remove (SCENARIOS SW-22, SW-23)
+	// wipBusy marks projects with a wip pass in flight, wipUnknown the logged branches of no task (SW-21).
 	wipBusy    map[string]bool
-	wipErr     map[string]string
 	wipUnknown map[string]bool
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
-	// reapWas is the last error a resource had before its host went down, so an outage repeats no report (RH-27).
-	reapWas map[int64]string
 	// Timers owns the stall, liveness and fix-wait state (spec: docs/dev/spec/sched.md, Components).
 	Timers
 	// Reconciler owns the reconcile pass, the restart and the lease state (spec: docs/dev/spec/sched.md, Components).
@@ -141,7 +140,7 @@ func New(d Deps) (*Scheduler, error) {
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, asides: map[model.TaskID]uint64{}, saved: map[model.TaskID]store.LoopState{},
 		releaseReading: map[string]bool{}, ownRed: map[model.RunID]ownRedReport{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, hostOwes: map[model.RunID]hostOwed{}}
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, hostOwes: map[model.RunID]hostOwed{}, reaper: newReaperState()}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
 	s.Reconciler, s.Admission = newReconciler(&s.d, s), newAdmission(&s.d, s)
@@ -241,7 +240,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			draining = true
 		case <-s.d.HostChanged:
 		case <-s.d.Reap.C():
-			s.reconcileAt = time.Time{}
+			s.askReap()
 		case posted = <-s.done:
 		}
 		if ctx.Err() == nil && draining {

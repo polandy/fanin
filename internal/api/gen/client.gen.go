@@ -287,6 +287,36 @@ func (e GateTurnState) Valid() bool {
 	}
 }
 
+// Defines values for TaskFoundBy.
+const (
+	TaskFoundByAcceptance     TaskFoundBy = "acceptance"
+	TaskFoundByCiMain         TaskFoundBy = "ci_main"
+	TaskFoundByGateOther      TaskFoundBy = "gate_other"
+	TaskFoundByOwner          TaskFoundBy = "owner"
+	TaskFoundByProduction     TaskFoundBy = "production"
+	TaskFoundByReviewFollowUp TaskFoundBy = "review_follow_up"
+)
+
+// Valid indicates whether the value is a known member of the TaskFoundBy enum.
+func (e TaskFoundBy) Valid() bool {
+	switch e {
+	case TaskFoundByAcceptance:
+		return true
+	case TaskFoundByCiMain:
+		return true
+	case TaskFoundByGateOther:
+		return true
+	case TaskFoundByOwner:
+		return true
+	case TaskFoundByProduction:
+		return true
+	case TaskFoundByReviewFollowUp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WhyReasonCode.
 const (
 	WhyReasonCodeAfterTasks    WhyReasonCode = "after_tasks"
@@ -491,6 +521,36 @@ type Attention struct {
 
 	// Repair Repair is the repair an undriven task's owner confirms with fanin task repair.
 	Repair *string `json:"repair,omitempty"`
+}
+
+// Autonomy Autonomy is the policy, autopilot or ask, and the limits of a scope.
+type Autonomy struct {
+	// Limits AutonomyLimits are the limits that hold for a scope; each is at least 1.
+	Limits AutonomyLimits `json:"limits"`
+	Policy string         `json:"policy"`
+}
+
+// AutonomyLimits AutonomyLimits are the limits that hold for a scope; each is at least 1.
+type AutonomyLimits struct {
+	AnswersPerTask int `json:"answers_per_task"`
+	MergesPerRun   int `json:"merges_per_run"`
+	NewTasksPerRun int `json:"new_tasks_per_run"`
+	ResumesPerTask int `json:"resumes_per_task"`
+}
+
+// AutonomyLimitsChange AutonomyLimitsChange names the limits to change; an absent one stays as it is.
+type AutonomyLimitsChange struct {
+	AnswersPerTask *int `json:"answers_per_task,omitempty"`
+	MergesPerRun   *int `json:"merges_per_run,omitempty"`
+	NewTasksPerRun *int `json:"new_tasks_per_run,omitempty"`
+	ResumesPerTask *int `json:"resumes_per_task,omitempty"`
+}
+
+// AutonomyRequest AutonomyRequest is the body of PUT .../autonomy: only the keys it names change.
+type AutonomyRequest struct {
+	// Limits AutonomyLimitsChange names the limits to change; an absent one stays as it is.
+	Limits *AutonomyLimitsChange `json:"limits,omitempty"`
+	Policy *string               `json:"policy,omitempty"`
 }
 
 // BoardDone BoardDone is the Erledigt section: the tasks done in the project's current batch.
@@ -1228,6 +1288,9 @@ type Host struct {
 	// Capacity Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.
 	Capacity int `json:"capacity"`
 
+	// Idle HostIdle is a worker host that has had free places for 15 minutes while queued tasks that may run there wait, in every placement.load mode (SCENARIOS LD-22). It is absent while the host is not idle with work waiting. The sentence is fanind's words; a client prints it and judges nothing.
+	Idle *HostIdle `json:"idle,omitempty"`
+
 	// Label The machine's own name when it differs from name, e.g. the hostname behind local.
 	Label    *string    `json:"label,omitempty"`
 	LastSeen *time.Time `json:"last_seen,omitempty"`
@@ -1258,6 +1321,30 @@ type Host struct {
 	Used       int        `json:"used"`
 	Warning    *string    `json:"warning,omitempty"`
 	Workers    []Worker   `json:"workers"`
+}
+
+// HostIdle HostIdle is a worker host that has had free places for 15 minutes while queued tasks that may run there wait, in every placement.load mode (SCENARIOS LD-22). It is absent while the host is not idle with work waiting. The sentence is fanind's words; a client prints it and judges nothing.
+type HostIdle struct {
+	// Free max_workers of the host less the runs on it that hold a slot.
+	Free int `json:"free"`
+
+	// Kind The wait kind of the cause that holds the most waiting tasks back; ready when nothing holds them.
+	Kind string `json:"kind"`
+
+	// Project The project of the root task when it is another one, else that of the first waiting task behind the cause.
+	Project *string `json:"project,omitempty"`
+
+	// Sentence The state in one sentence, e.g. "Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running."
+	Sentence string `json:"sentence"`
+
+	// Since When free places and waiting work began.
+	Since time.Time `json:"since"`
+
+	// Task The root task of that wait; absent without one.
+	Task *string `json:"task,omitempty"`
+
+	// Waiting The queued tasks of the loop: fanin projects that list the host and may run there.
+	Waiting int `json:"waiting"`
 }
 
 // HostLoad HostLoad is fanind's keeper's view of a worker host (SCENARIOS UI-38). It is absent while placement.load is off. State, Sentence, the numbers and the held tasks are the keeper's words; a client prints them and judges nothing. A client that meets a state it does not know shows the host as without a reading.
@@ -1514,6 +1601,15 @@ type PriorityRequest struct {
 type ProgressNote struct {
 	At   time.Time `json:"at"`
 	Note string    `json:"note"`
+}
+
+// ProjectAutonomy ProjectAutonomy is a project's value; Own says the project has a setting of its own.
+type ProjectAutonomy struct {
+	// Limits AutonomyLimits are the limits that hold for a scope; each is at least 1.
+	Limits  AutonomyLimits `json:"limits"`
+	Own     bool           `json:"own"`
+	Policy  string         `json:"policy"`
+	Project string         `json:"project"`
 }
 
 // ProjectInfo ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6). When Error is set the config part is empty; Name, Paused and the derived colour are always there.
@@ -1806,6 +1902,13 @@ type ScopeRequest struct {
 	Reason *string  `json:"reason,omitempty"`
 }
 
+// Settings Settings is the answer of GET /api/v1/settings: the global value and the value of every project.
+type Settings struct {
+	// Global Autonomy is the policy, autopilot or ask, and the limits of a scope.
+	Global   Autonomy          `json:"global"`
+	Projects []ProjectAutonomy `json:"projects"`
+}
+
 // Snapshot Snapshot is the answer of GET /api/v1/snapshot: everything open right now. Projects lists the configured projects in config order, then any other project the store names, sorted. Latest holds the newest event of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with after=LastSeq to see only later changes.
 type Snapshot struct {
 	// Board Board is the owner board, one entry per project in Projects order.
@@ -1925,6 +2028,9 @@ type StatsAfterWindows struct {
 // StatsBreakdown StatsBreakdown is one measure split by a dimension, groups sorted by key (SCENARIOS SF-21).
 type StatsBreakdown struct {
 	By string `json:"by"`
+
+	// CoveredFrom CoveredFrom is when tasks started to carry found_by, when the window starts before it; older tasks count in no escape (SCENARIOS SF-104).
+	CoveredFrom *time.Time `json:"covered_from,omitempty"`
 
 	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
 	DataFrom *time.Time   `json:"data_from,omitempty"`
@@ -2325,6 +2431,9 @@ type StatsSeries struct {
 	// Bucket Bucket is hour, day, week or month (SCENARIOS SF-52).
 	Bucket string `json:"bucket"`
 
+	// CoveredFrom CoveredFrom is when tasks started to carry found_by, when the window starts before it; older tasks count in no escape (SCENARIOS SF-104).
+	CoveredFrom *time.Time `json:"covered_from,omitempty"`
+
 	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
 	DataFrom *time.Time `json:"data_from,omitempty"`
 	From     time.Time  `json:"from"`
@@ -2362,6 +2471,9 @@ type StatsSubscription struct {
 
 // StatsSummary StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
 type StatsSummary struct {
+	// CoveredFrom CoveredFrom is when tasks started to carry found_by, when the window starts before it; older tasks count in no escape (SCENARIOS SF-104).
+	CoveredFrom *time.Time `json:"covered_from,omitempty"`
+
 	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
 	DataFrom *time.Time    `json:"data_from,omitempty"`
 	From     time.Time     `json:"from"`
@@ -2551,6 +2663,9 @@ type Task struct {
 	// ForgeLinks ForgeLinks are the URL prefixes of one repository on its forge; a reference's URL is the prefix plus the PR number, commit SHA, branch name or CI run id (SCENARIOS UI-29).
 	ForgeLinks *ForgeLinks `json:"forge_links,omitempty"`
 
+	// FoundBy FoundBy names who found the defect the task fixes; absent when unknown (SCENARIOS SF-100).
+	FoundBy *TaskFoundBy `json:"found_by,omitempty"`
+
 	// Gate Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md "Gate phase").
 	Gate *Gate `json:"gate,omitempty"`
 
@@ -2621,6 +2736,9 @@ type Task struct {
 	Warnings *[]IntakeWarning `json:"warnings,omitempty"`
 	Worker   *string          `json:"worker,omitempty"`
 }
+
+// TaskFoundBy FoundBy names who found the defect the task fixes; absent when unknown (SCENARIOS SF-100).
+type TaskFoundBy string
 
 // TaskCheck TaskCheck is the answer of POST /api/v1/tasks/check: what intake would store for the request, nothing queued (SCENARIOS IN-24).
 type TaskCheck struct {
@@ -2723,8 +2841,11 @@ type TaskRequest struct {
 	FixFor *string `json:"fix_for,omitempty"`
 
 	// Force Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-39).
-	Force *bool   `json:"force,omitempty"`
-	Id    *string `json:"id,omitempty"`
+	Force *bool `json:"force,omitempty"`
+
+	// FoundBy FoundBy names who found the defect the task fixes (ci_main, gate_other, review_follow_up, acceptance, owner or production); it needs no fix_for, and an unknown value is a 400 naming the six (SCENARIOS SF-100, SF-101).
+	FoundBy *string `json:"found_by,omitempty"`
+	Id      *string `json:"id,omitempty"`
 
 	// Labels Labels and Upgrade feed the project's model rules (SCENARIOS MC-1).
 	Labels *[]string `json:"labels,omitempty"`
@@ -3217,10 +3338,10 @@ type GetStatsAfterWindowsParams struct {
 
 // GetStatsBreakdownParams defines parameters for GetStatsBreakdown.
 type GetStatsBreakdownParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
-	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a touch kind: answer, go, resume, retry, release, mark_done, scope_widen, edit or intervene) or cause (a touch cause) for owner_touches, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.
+	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a touch kind: answer, go, resume, retry, release, mark_done, scope_widen, edit or intervene) or cause (a touch cause) for owner_touches, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes, found_by (ci_main, gate_other, review_follow_up, acceptance, owner or production) for escaped_defects (SCENARIOS SF-104); any other is a 400.
 	By string `form:"by" json:"by"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3325,7 +3446,7 @@ type GetStatsMarkersParams struct {
 
 // GetStatsSeriesParams defines parameters for GetStatsSeries.
 type GetStatsSeriesParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3364,7 +3485,7 @@ type GetStatsSummaryParams struct {
 
 // GetStatsTasksParams defines parameters for GetStatsTasks.
 type GetStatsTasksParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3499,6 +3620,9 @@ type PostMilestonesIdCloseJSONRequestBody = ReasonRequest
 // PostMilestonesIdProposeJSONRequestBody defines body for PostMilestonesIdPropose for application/json ContentType.
 type PostMilestonesIdProposeJSONRequestBody = ReasonRequest
 
+// PutProjectsPAutonomyJSONRequestBody defines body for PutProjectsPAutonomy for application/json ContentType.
+type PutProjectsPAutonomyJSONRequestBody = AutonomyRequest
+
 // PostProjectsPHoldsCiJSONRequestBody defines body for PostProjectsPHoldsCi for application/json ContentType.
 type PostProjectsPHoldsCiJSONRequestBody = CIHoldRequest
 
@@ -3543,6 +3667,9 @@ type PostRunsIdUsageJSONRequestBody = PostRunsIdUsageJSONBody
 
 // PostRunsIdVerifyJSONRequestBody defines body for PostRunsIdVerify for application/json ContentType.
 type PostRunsIdVerifyJSONRequestBody = PostRunsIdVerifyJSONBody
+
+// PutSettingsAutonomyJSONRequestBody defines body for PutSettingsAutonomy for application/json ContentType.
+type PutSettingsAutonomyJSONRequestBody = AutonomyRequest
 
 // PostStatsMarkersJSONRequestBody defines body for PostStatsMarkers for application/json ContentType.
 type PostStatsMarkersJSONRequestBody = StatsMarkerRequest
@@ -3704,7 +3831,7 @@ type ClientInterface interface {
 
 	// PostConfirmationsIdApprove Approve a pending go or cancel
 	//
-	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-105); 403 for a go that needs the web UI's confirm session (OA-106). Nothing is applied on a 409 or 403.
+	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-106); 403 for a go that needs the web UI's confirm session (OA-107). Nothing is applied on a 409 or 403.
 	//
 	// Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
 	PostConfirmationsIdApprove(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3910,6 +4037,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/openapi.yaml (the `GetOpenapi` operationId).
 	GetOpenapi(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteProjectsPAutonomy Let a project follow the global autonomy again
+	//
+	// Corresponds with DELETE /api/v1/projects/{p}/autonomy (the `DeleteProjectsPAutonomy` operationId).
+	DeleteProjectsPAutonomy(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutProjectsPAutonomyWithBody Set the autonomy policy and limits of one project
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/v1/projects/{p}/autonomy (the `PutProjectsPAutonomy` operationId).
+	PutProjectsPAutonomyWithBody(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutProjectsPAutonomy Set the autonomy policy and limits of one project
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/v1/projects/{p}/autonomy (the `PutProjectsPAutonomy` operationId).
+	PutProjectsPAutonomy(ctx context.Context, p string, body PutProjectsPAutonomyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetProjectsPFormal The formal properties of a project with their latest results
 	//
@@ -4224,6 +4370,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/runs/{id}/verify (the `PostRunsIdVerify` operationId).
 	PostRunsIdVerify(ctx context.Context, id string, body PostRunsIdVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSettings Read the autonomy policy and limits, globally and per project
+	//
+	// Corresponds with GET /api/v1/settings (the `GetSettings` operationId).
+	GetSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSettingsAutonomyWithBody Set the global autonomy policy and limits
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/v1/settings/autonomy (the `PutSettingsAutonomy` operationId).
+	PutSettingsAutonomyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSettingsAutonomy Set the global autonomy policy and limits
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/v1/settings/autonomy (the `PutSettingsAutonomy` operationId).
+	PutSettingsAutonomy(ctx context.Context, body PutSettingsAutonomyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSnapshot Everything open right now
 	//
@@ -4796,7 +4961,7 @@ func (c *Client) PostConfirmationsSession(ctx context.Context, body PostConfirma
 
 // PostConfirmationsIdApprove Approve a pending go or cancel
 //
-// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-105); 403 for a go that needs the web UI's confirm session (OA-106). Nothing is applied on a 409 or 403.
+// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-106); 403 for a go that needs the web UI's confirm session (OA-107). Nothing is applied on a 409 or 403.
 //
 // Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
 func (c *Client) PostConfirmationsIdApprove(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -5280,6 +5445,55 @@ func (c *Client) PostMilestonesIdPropose(ctx context.Context, id string, body Po
 // Corresponds with GET /api/v1/openapi.yaml (the `GetOpenapi` operationId).
 func (c *Client) GetOpenapi(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOpenapiRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteProjectsPAutonomy Let a project follow the global autonomy again
+//
+// Corresponds with DELETE /api/v1/projects/{p}/autonomy (the `DeleteProjectsPAutonomy` operationId).
+func (c *Client) DeleteProjectsPAutonomy(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteProjectsPAutonomyRequest(c.Server, p)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutProjectsPAutonomyWithBody Set the autonomy policy and limits of one project
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/v1/projects/{p}/autonomy (the `PutProjectsPAutonomy` operationId).
+func (c *Client) PutProjectsPAutonomyWithBody(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutProjectsPAutonomyRequestWithBody(c.Server, p, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutProjectsPAutonomy Set the autonomy policy and limits of one project
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/v1/projects/{p}/autonomy (the `PutProjectsPAutonomy` operationId).
+func (c *Client) PutProjectsPAutonomy(ctx context.Context, p string, body PutProjectsPAutonomyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutProjectsPAutonomyRequest(c.Server, p, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5994,6 +6208,55 @@ func (c *Client) PostRunsIdVerifyWithBody(ctx context.Context, id string, conten
 // Corresponds with POST /api/v1/runs/{id}/verify (the `PostRunsIdVerify` operationId).
 func (c *Client) PostRunsIdVerify(ctx context.Context, id string, body PostRunsIdVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostRunsIdVerifyRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSettings Read the autonomy policy and limits, globally and per project
+//
+// Corresponds with GET /api/v1/settings (the `GetSettings` operationId).
+func (c *Client) GetSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSettingsAutonomyWithBody Set the global autonomy policy and limits
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/v1/settings/autonomy (the `PutSettingsAutonomy` operationId).
+func (c *Client) PutSettingsAutonomyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSettingsAutonomyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSettingsAutonomy Set the global autonomy policy and limits
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/v1/settings/autonomy (the `PutSettingsAutonomy` operationId).
+func (c *Client) PutSettingsAutonomy(ctx context.Context, body PutSettingsAutonomyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSettingsAutonomyRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8278,6 +8541,87 @@ func NewGetOpenapiRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewDeleteProjectsPAutonomyRequest constructs an http.Request for the DeleteProjectsPAutonomy method
+func NewDeleteProjectsPAutonomyRequest(server string, p string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "p", p, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/projects/" + pathParam0 + "/autonomy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutProjectsPAutonomyRequest calls the generic PutProjectsPAutonomy builder with application/json body
+func NewPutProjectsPAutonomyRequest(server string, p string, body PutProjectsPAutonomyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutProjectsPAutonomyRequestWithBody(server, p, "application/json", bodyReader)
+}
+
+// NewPutProjectsPAutonomyRequestWithBody constructs an http.Request for the PutProjectsPAutonomy method, with any body, and a specified content type
+func NewPutProjectsPAutonomyRequestWithBody(server string, p string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "p", p, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/projects/" + pathParam0 + "/autonomy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetProjectsPFormalRequest constructs an http.Request for the GetProjectsPFormal method
 func NewGetProjectsPFormalRequest(server string, p string) (*http.Request, error) {
 	var err error
@@ -9393,6 +9737,73 @@ func NewPostRunsIdVerifyRequestWithBody(server string, id string, contentType st
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetSettingsRequest constructs an http.Request for the GetSettings method
+func NewGetSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutSettingsAutonomyRequest calls the generic PutSettingsAutonomy builder with application/json body
+func NewPutSettingsAutonomyRequest(server string, body PutSettingsAutonomyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutSettingsAutonomyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutSettingsAutonomyRequestWithBody constructs an http.Request for the PutSettingsAutonomy method, with any body, and a specified content type
+func NewPutSettingsAutonomyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/settings/autonomy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -12399,7 +12810,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
 	//
-	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-105); 403 for a go that needs the web UI's confirm session (OA-106). Nothing is applied on a 409 or 403.
+	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-106); 403 for a go that needs the web UI's confirm session (OA-107). Nothing is applied on a 409 or 403.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -12635,6 +13046,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/openapi.yaml (the `GetOpenapi` operationId).
 	GetOpenapiWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOpenapiResponse, error)
+
+	// DeleteProjectsPAutonomyWithResponse Let a project follow the global autonomy again
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/projects/{p}/autonomy (the `DeleteProjectsPAutonomy` operationId).
+	DeleteProjectsPAutonomyWithResponse(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*DeleteProjectsPAutonomyResponse, error)
+
+	// PutProjectsPAutonomyWithBodyWithResponse Set the autonomy policy and limits of one project
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/projects/{p}/autonomy (the `PutProjectsPAutonomy` operationId).
+	PutProjectsPAutonomyWithBodyWithResponse(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutProjectsPAutonomyResponse, error)
+
+	// PutProjectsPAutonomyWithResponse Set the autonomy policy and limits of one project
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/projects/{p}/autonomy (the `PutProjectsPAutonomy` operationId).
+	PutProjectsPAutonomyWithResponse(ctx context.Context, p string, body PutProjectsPAutonomyJSONRequestBody, reqEditors ...RequestEditorFn) (*PutProjectsPAutonomyResponse, error)
 
 	// GetProjectsPFormalWithResponse The formal properties of a project with their latest results
 	//
@@ -12969,6 +13401,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/runs/{id}/verify (the `PostRunsIdVerify` operationId).
 	PostRunsIdVerifyWithResponse(ctx context.Context, id string, body PostRunsIdVerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdVerifyResponse, error)
+
+	// GetSettingsWithResponse Read the autonomy policy and limits, globally and per project
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/settings (the `GetSettings` operationId).
+	GetSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSettingsResponse, error)
+
+	// PutSettingsAutonomyWithBodyWithResponse Set the global autonomy policy and limits
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/settings/autonomy (the `PutSettingsAutonomy` operationId).
+	PutSettingsAutonomyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSettingsAutonomyResponse, error)
+
+	// PutSettingsAutonomyWithResponse Set the global autonomy policy and limits
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/settings/autonomy (the `PutSettingsAutonomy` operationId).
+	PutSettingsAutonomyWithResponse(ctx context.Context, body PutSettingsAutonomyJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSettingsAutonomyResponse, error)
 
 	// GetSnapshotWithResponse Everything open right now
 	//
@@ -14985,6 +15438,137 @@ func (r GetOpenapiResponse) ContentType() string {
 	return ""
 }
 
+type DeleteProjectsPAutonomyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteProjectsPAutonomyResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteProjectsPAutonomyResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteProjectsPAutonomyResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r DeleteProjectsPAutonomyResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteProjectsPAutonomyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteProjectsPAutonomyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteProjectsPAutonomyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteProjectsPAutonomyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutProjectsPAutonomyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutProjectsPAutonomyResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PutProjectsPAutonomyResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PutProjectsPAutonomyResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PutProjectsPAutonomyResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PutProjectsPAutonomyResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PutProjectsPAutonomyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutProjectsPAutonomyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutProjectsPAutonomyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutProjectsPAutonomyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetProjectsPFormalResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -16326,11 +16910,12 @@ type PostRunsIdPushResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		Opened  bool   `json:"opened"`
-		Pr      int    `json:"pr"`
-		Pushed  string `json:"pushed"`
-		Updated bool   `json:"updated"`
-		Url     string `json:"url"`
+		Note    *string `json:"note,omitempty"`
+		Opened  bool    `json:"opened"`
+		Pr      int     `json:"pr"`
+		Pushed  string  `json:"pushed"`
+		Updated bool    `json:"updated"`
+		Url     string  `json:"url"`
 	}
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
@@ -16352,11 +16937,12 @@ type PostRunsIdPushResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r PostRunsIdPushResponse) GetJSON200() *struct {
-	Opened  bool   `json:"opened"`
-	Pr      int    `json:"pr"`
-	Pushed  string `json:"pushed"`
-	Updated bool   `json:"updated"`
-	Url     string `json:"url"`
+	Note    *string `json:"note,omitempty"`
+	Opened  bool    `json:"opened"`
+	Pr      int     `json:"pr"`
+	Pushed  string  `json:"pushed"`
+	Updated bool    `json:"updated"`
+	Url     string  `json:"url"`
 } {
 	return r.JSON200
 }
@@ -16762,6 +17348,123 @@ func (r PostRunsIdVerifyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostRunsIdVerifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Settings
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSettingsResponse) GetJSON200() *Settings {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetSettingsResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetSettingsResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutSettingsAutonomyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutSettingsAutonomyResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PutSettingsAutonomyResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PutSettingsAutonomyResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PutSettingsAutonomyResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PutSettingsAutonomyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutSettingsAutonomyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutSettingsAutonomyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutSettingsAutonomyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -19949,7 +20652,7 @@ func (c *ClientWithResponses) PostConfirmationsSessionWithResponse(ctx context.C
 
 // PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
 //
-// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-105); 403 for a go that needs the web UI's confirm session (OA-106). Nothing is applied on a 409 or 403.
+// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70), the task changed (OA-71) or the PR head of a go moved (OA-106); 403 for a go that needs the web UI's confirm session (OA-107). Nothing is applied on a 409 or 403.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -20357,6 +21060,45 @@ func (c *ClientWithResponses) GetOpenapiWithResponse(ctx context.Context, reqEdi
 		return nil, err
 	}
 	return ParseGetOpenapiResponse(rsp)
+}
+
+// DeleteProjectsPAutonomyWithResponse Let a project follow the global autonomy again
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/projects/{p}/autonomy (the `DeleteProjectsPAutonomy` operationId).
+func (c *ClientWithResponses) DeleteProjectsPAutonomyWithResponse(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*DeleteProjectsPAutonomyResponse, error) {
+	rsp, err := c.DeleteProjectsPAutonomy(ctx, p, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteProjectsPAutonomyResponse(rsp)
+}
+
+// PutProjectsPAutonomyWithBodyWithResponse Set the autonomy policy and limits of one project
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/projects/{p}/autonomy (the `PutProjectsPAutonomy` operationId).
+func (c *ClientWithResponses) PutProjectsPAutonomyWithBodyWithResponse(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutProjectsPAutonomyResponse, error) {
+	rsp, err := c.PutProjectsPAutonomyWithBody(ctx, p, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutProjectsPAutonomyResponse(rsp)
+}
+
+// PutProjectsPAutonomyWithResponse Set the autonomy policy and limits of one project
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/projects/{p}/autonomy (the `PutProjectsPAutonomy` operationId).
+func (c *ClientWithResponses) PutProjectsPAutonomyWithResponse(ctx context.Context, p string, body PutProjectsPAutonomyJSONRequestBody, reqEditors ...RequestEditorFn) (*PutProjectsPAutonomyResponse, error) {
+	rsp, err := c.PutProjectsPAutonomy(ctx, p, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutProjectsPAutonomyResponse(rsp)
 }
 
 // GetProjectsPFormalWithResponse The formal properties of a project with their latest results
@@ -20931,6 +21673,45 @@ func (c *ClientWithResponses) PostRunsIdVerifyWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParsePostRunsIdVerifyResponse(rsp)
+}
+
+// GetSettingsWithResponse Read the autonomy policy and limits, globally and per project
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/settings (the `GetSettings` operationId).
+func (c *ClientWithResponses) GetSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSettingsResponse, error) {
+	rsp, err := c.GetSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSettingsResponse(rsp)
+}
+
+// PutSettingsAutonomyWithBodyWithResponse Set the global autonomy policy and limits
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/settings/autonomy (the `PutSettingsAutonomy` operationId).
+func (c *ClientWithResponses) PutSettingsAutonomyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSettingsAutonomyResponse, error) {
+	rsp, err := c.PutSettingsAutonomyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSettingsAutonomyResponse(rsp)
+}
+
+// PutSettingsAutonomyWithResponse Set the global autonomy policy and limits
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/settings/autonomy (the `PutSettingsAutonomy` operationId).
+func (c *ClientWithResponses) PutSettingsAutonomyWithResponse(ctx context.Context, body PutSettingsAutonomyJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSettingsAutonomyResponse, error) {
+	rsp, err := c.PutSettingsAutonomy(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSettingsAutonomyResponse(rsp)
 }
 
 // GetSnapshotWithResponse Everything open right now
@@ -22983,6 +23764,107 @@ func ParseGetOpenapiResponse(rsp *http.Response) (*GetOpenapiResponse, error) {
 	return response, nil
 }
 
+// ParseDeleteProjectsPAutonomyResponse parses an HTTP response from a DeleteProjectsPAutonomyWithResponse call
+func ParseDeleteProjectsPAutonomyResponse(rsp *http.Response) (*DeleteProjectsPAutonomyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteProjectsPAutonomyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutProjectsPAutonomyResponse parses an HTTP response from a PutProjectsPAutonomyWithResponse call
+func ParsePutProjectsPAutonomyResponse(rsp *http.Response) (*PutProjectsPAutonomyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutProjectsPAutonomyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetProjectsPFormalResponse parses an HTTP response from a GetProjectsPFormalWithResponse call
 func ParseGetProjectsPFormalResponse(rsp *http.Response) (*GetProjectsPFormalResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -24015,11 +24897,12 @@ func ParsePostRunsIdPushResponse(rsp *http.Response) (*PostRunsIdPushResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Opened  bool   `json:"opened"`
-			Pr      int    `json:"pr"`
-			Pushed  string `json:"pushed"`
-			Updated bool   `json:"updated"`
-			Url     string `json:"url"`
+			Note    *string `json:"note,omitempty"`
+			Opened  bool    `json:"opened"`
+			Pr      int     `json:"pr"`
+			Pushed  string  `json:"pushed"`
+			Updated bool    `json:"updated"`
+			Url     string  `json:"url"`
 		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -24356,6 +25239,93 @@ func ParsePostRunsIdVerifyResponse(rsp *http.Response) (*PostRunsIdVerifyRespons
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSettingsResponse parses an HTTP response from a GetSettingsWithResponse call
+func ParseGetSettingsResponse(rsp *http.Response) (*GetSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Settings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutSettingsAutonomyResponse parses an HTTP response from a PutSettingsAutonomyWithResponse call
+func ParsePutSettingsAutonomyResponse(rsp *http.Response) (*PutSettingsAutonomyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutSettingsAutonomyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
 
 	}
 

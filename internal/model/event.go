@@ -15,7 +15,9 @@ const (
 	EventTokenUsage     EventType = "token_usage"
 	EventResultReported EventType = "result_reported"
 	// EventLateResult records a result of a run fanind had timed out or handed over; its detail is the kind (WD-10).
-	EventLateResult  EventType = "late_result"
+	EventLateResult EventType = "late_result"
+	// EventTimerFailed records the first failure of a task's timer; its detail is the error (SCENARIOS WD-41).
+	EventTimerFailed EventType = "timer_failed"
 	EventGateVerdict EventType = "gate_verdict"
 	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-39).
 	EventGateStarted EventType = "gate_started"
@@ -180,6 +182,9 @@ const (
 	// EventVerifyHoldStarted records that a drain began to hold new verify runs and pushes, so it has no project; a
 	// drain_started or drain_ended ends the hold (SCENARIOS WD-39).
 	EventVerifyHoldStarted EventType = "verify_hold_started"
+	// EventAutoAnswerRejected records that the one-time take-over of auto_answer took nothing because a project's value
+	// is neither true nor false; it carries that project (SCENARIOS AU-22).
+	EventAutoAnswerRejected EventType = "auto_answer_rejected"
 	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
 	// and its detail names the revision (SCENARIOS PL-6).
 	EventPlanRequeued EventType = "plan_requeued"
@@ -274,11 +279,11 @@ const (
 // AllOutageSteps lists every OutageStep.
 var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, OutageLifted, OutagePersisted}
 
-// Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
+// Daemon reports whether t may have no project: an event of fanind itself or of the global settings (CR-1, AU-23).
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
 		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad ||
-		t == EventVerifyHoldStarted
+		t == EventVerifyHoldStarted || t == EventAutonomySet || t == EventHostIdle
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -327,7 +332,7 @@ var AllEventTypes = []EventType{
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
-	EventGreenDiscarded,
+	EventGreenDiscarded, EventTimerFailed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

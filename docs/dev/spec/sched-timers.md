@@ -30,6 +30,19 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   - else, while the task has used fewer than `max_runs_per_task` runs, the run is handed over with
     `worker timeout: no heartbeat or result for <d>` (WD-7);
   - else the run ends `timed_out` with that detail and the task fails (then OA-13).
+- **A timeout while the owner is asked (WD-40)**: a run that timed out, or passed `worker_max_wall`, while its task is
+  in a state that cannot pause (`needs_owner`) is neither handed over nor gated, whatever runs remain, and the task
+  does not move: in one transaction the run ends `timed_out` with the same detail and its timers are disarmed. The
+  spares below still come first. The owner's open question stays answerable:
+  - a question that needs no live worker (`stuck`, `blocker`, ...) stays as it is;
+  - a question only the ended worker could take (`tool`, `scope`, `permission`, `dialog`, `transcript`) closes with
+    `worker ended: ...` (AW-27) and is asked again in the same transaction as a `stuck` question with the same text,
+    its options in the text and the same stop cause. Its options are `cancel` and `redirect`, recommended: the text of
+    a redirect starts a fresh run with the owner's answer. The old option numbers no longer count,
+    so a number without a question ID is refused ([owner](owner.md), `ErrStaleAnswer`). The owner gets a note for the new question (`notified` or `notify_failed`);
+    its text ends with the answer command and the question's ID;
+  - a replaced `scope` question can no longer widen by an answer. Its text names its paths in the command
+    `fanin task scope <task> --add ...`, to run before the redirect, and leaves `Widen allowed_paths` out.
 - **When the timeout spares a run**: it logs `worker timeout spared` and looks again one timeout later. It spares
   a run when:
   - the worker is working;
@@ -182,7 +195,32 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   acknowledged question nor closes an open one; only a new `state_since`, `task_released` or `task_edited` starts a
   new stay that may ask again; once the task makes progress, the open budget question closes (`the task moved on`). An
   arm that cannot read the store is logged and owed: the applied event stands and the next timer pass arms it; failing
-  there holds the project like any timer error.
+  there holds the project like a store fault.
+
+## A timer whose handler fails (WD-41)
+
+A failed handler of one task's timer concerns that task only. `fireTimers` goes on with the next due timer, and the same
+step fills the free slots. `putOff` (`internal/sched/timer_fire.go`) writes, in one transaction:
+
+- **The next try.** The timer keeps its id and is armed again `RetryAfter` (30 s) later. Each further failure doubles
+  the wait, up to `TimerRetryMax` (30 min). The wait is read from the timer's row (due time less arming time), so a
+  restart keeps it. A same-kind timer that the handler armed before it failed is replaced.
+- **One event.** The first failure appends `timer_failed` (attrs `timer`, the kind, and `timer_id`) with the error as
+  its detail. A later failure of the same timer id appends none and is only logged (`sched: timer failed, tried again
+  later`).
+
+The failure ends when that timer id is no longer armed: the handler succeeded (it disarms the timer or arms a new one
+with a new id), or something else disarmed it. A later failure is a new one: a new event and a wait of 30 s.
+`fanin why` adds the timer, its error and the next try to the sentence of whatever holds the task, while the timer is
+armed.
+
+Still held as a project (FP-12) for `RetryAfter`:
+
+- a store fault (`store.IsFault`: the database refused or lost a statement, or a stored value is unreadable), and a
+  failure that cannot be recorded. A violated constraint (a unique or foreign key) is the handler's own error, not a
+  fault; a trigger that refuses a write is a fault;
+- a drain that refuses the handler's work, which is no failure;
+- a timer without a task (`base_watch` and the like), which has no task to name it on.
 
 ## Held budgets (WD-34 to WD-36, DP-25)
 
@@ -219,9 +257,9 @@ only watched, and the timeout spares it.
 
 - **Dialog (AW-9).** A runtime `dialog` event with options becomes `Owner.AskDialog`: an owner question of kind
   `dialog` on the run, the task in `needs_owner`, and one note. The same dialog again (a re-read, a restart) asks
-  nothing new. A dialog without options (`unreadable`) or one the question model refuses gets no question: the owner
-  gets the note `<agent> shows a dialog fanin cannot answer (dialog: …); answer it in the pane` and the task stays
-  running.
+  nothing new. A dialog without options or one the question model refuses is asked with its screen text and presses
+  no key (AW-70). A `Repeat` is asked only when the task has no open question and no answer of the run came after the
+  look (AW-71).
 - **Pane answer (WA-3).** An `answered_in_pane` event moves a stalled run back like `working` and calls
   `Owner.AnsweredInPane`, which closes the run's open questions. A `result_reported` does the same before the
   result is read: the worker got past its dialog before the observer saw the answer.

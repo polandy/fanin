@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -25,6 +26,18 @@ const (
 type HostCheck struct {
 	State  HostCheckState
 	Detail string
+}
+
+// Unfit is why task of p may not run on host whatever waits: a kept host elsewhere, a worker kind the host runs not, a
+// label it lacks or a host_check that has not passed there; the zero reason when it may (SCENARIOS LD-26).
+func (d *Deps) Unfit(p config.Project, task model.Task, host string) PlaceReason {
+	if task.Host != "" && task.Host != host {
+		return PlaceReason{Kind: PlaceKept, Text: task.Host}
+	}
+	if kind := cmp.Or(task.WorkerKind, p.WorkerKind); host != config.HostLocal && kind == intake.KindOpencode {
+		return PlaceReason{Kind: PlaceWorkerKind, Text: fmt.Sprintf("host %s runs no %s worker", host, kind)}
+	}
+	return d.unfit(p, task, host)
 }
 
 // unfit is why host does not suit the tasks of p, whatever its health: a needed label it lacks, or a host_check that has

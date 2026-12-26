@@ -227,7 +227,7 @@ func intakeRequest(req wire.TaskRequest) (intake.TaskRequest, error) {
 		Model: req.Model, Worker: req.Worker, After: after, AfterVerified: verified, AfterStarted: started, AllowedPaths: req.AllowedPaths,
 		Lane:   req.Lane,
 		Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
-		Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
+		Upgrade: req.Upgrade, FixFor: req.FixFor, FoundBy: model.FoundBy(req.FoundBy), Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
 		Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size), Check: true,
 		AcceptWarnings: req.AcceptWarnings,
 	}, nil

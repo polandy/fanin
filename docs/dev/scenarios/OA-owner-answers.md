@@ -60,7 +60,8 @@ These scenarios cover how owner answers reach workers and what the owner session
 - An answer that names a closed question (answered in the pane, superseded by a newer dialog), a question that
   is no longer open, an unknown question, or a revision the task has moved on from is refused
   with 409 `stale` and a message that says to read the question again. Nothing is delivered or recorded; the UI
-  refreshes its inbox. An answer that names no question takes the task's only open question; with several it is refused (OA-53).
+  refreshes its inbox. An answer that names no question takes the task's only open question; with several it is refused
+  (OA-53), and a number for a question that a timeout replaced is too (WD-40).
 - Source: watcher (an answer typed in the pane while the owner answered the old question). Test: —. Mark: CHANGES.
 
 **OA-10**
@@ -228,7 +229,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   Mark: CHANGES.
 
 **OA-23**
-- Given: a project with `auto_answer: true` (the default) and a task paused or `needs_owner` whose open `stuck`
+- Given: a project under the policy `autopilot` (the built-in) and a task paused or `needs_owner` whose open `stuck`
   question recommends `resume`.
 - Then: while `auto_answer_grace` (default 5 min) has not passed since the question was asked it stays open. Once it
   has, fanind answers it with the recommended option as its own answer (`answered_by` fanin), runs that option's
@@ -246,19 +247,20 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Given: an open question the auto answer must not take: a `transcript`, `dialog`, `tool` or `plan` question; a
   `stuck` question whose recommendation is not `resume` or `retry gate` (`release`, `cancel`, `mark done`,
   `keep ci hold`); a stuck question of a `failed` task whose cause is neither `worker` nor `transient`; a task with
-  a label `release`, `high-impact`, `secrets`, `deletion` or `deploy` (a high priority alone refuses nothing); a task fanind already answered twice; or a question no retry
+  a label `release`, `high-impact`, `secrets`, `deletion` or `deploy` (a high priority alone refuses nothing); a task whose [limits on self-help](../spec/autopilot.md#per-task) are
+  reached (AU-8 to AU-10); or a question no retry
   can help (its cause is not `transient`: a spent run budget, a spawn failure, a branch identity block, a worktree in
   use, a history rewrite, a blocked worker; only a failed read a retry can clear is `transient`).
 - Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
   scheduler does not offer it again; the refusal is logged and `auto_refused` is
-  recorded once with the autopilot class of the question (AU-2). The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
+  recorded once per question, also across a restart, with the autopilot class of the question (AU-2). The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
   task is never run again with the same input; OA-54 names the two exceptions, which recommend `resume`. A routine retryable question in the same pass is still answered.
   Every `askOwner` site sets the flag (a table test over the sites asserts it).
 - Source: owner addition 2026-12-02, extended by the owner 2026-12-06. Test: `internal/owner/auto_test.go`,
-  `internal/sched/auto_answer_test.go`, `internal/sched/ask_retryable_test.go`. Mark: CHANGES.
+  `internal/sched/auto_answer_test.go`, `internal/sched/ask_retryable_test.go`, `internal/owner/limits_test.go`. Mark: CHANGES.
 
 **OA-26**
-- Given: a project with `auto_answer: false`.
+- Given: a project whose stored policy is `ask`.
 - Then: no question is answered by fanind, however long it waits.
 - Source: owner addition 2026-12-02. Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES.
 
@@ -445,7 +447,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/intake/replaces_test.go`. Mark: CHANGES.
 
 **OA-50**
-- Given: a project with `auto_answer` and an open stuck question past its grace on a task that waits on a hold or a
+- Given: a project under `autopilot` and an open stuck question past its grace on a task that waits on a hold or a
   fix (a suspect wait, GH-49 or BR-6).
 - Then: fanin does not answer it and arms no timer for it: the lift or the fix merge moves the task on. Other due
   questions are answered as usual. An unreadable wait table is an error, never an answer.
@@ -482,7 +484,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   refused with 409 `conflict`; the error lists each open question's ID, kind and options and names `--question`.
   Nothing is delivered or recorded and both questions stay open. With `--question ID` only that question is
   delivered and closed; the other stays open and the task stays `needs_owner` until none is left. No answer closes
-  another open question as a side effect. With exactly one open question the answer needs no ID, as before.
+  another open question as a side effect. With exactly one open question the answer needs no ID, as before,
+  unless a timeout replaced it (WD-40).
 - Source: owner, a Deny for a permission prompt landed as "Changes needed" on a mockup approval. Test:
   `internal/owner/answer_multi_test.go` (`TestOA53...`), `internal/api/owner_routes_test.go`. Mark: CHANGES.
 
@@ -784,15 +787,16 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: arch review E14, owner task fanin-853. Test: `internal/store/oafacts_test.go`. Mark: CHANGES (new).
 
 **OA-91**
-- Given: a task auto-answered `AutoAnswerLimit` times.
-- Then: `AutoAnswer` reads the count from the task's facts, not its events, and refuses the next question; an unreadable
-  facts row is an error, never a zero count.
+- Given: a task auto-answered before.
+- Then: `AutoAnswer` counts the limits from the task's `auto_answered` and `auto_resumed` events, so no counter can
+  drift (AU-7); the facts row keeps counting the auto answers.
 - Source: arch review E14, owner task fanin-853. Test: `internal/owner/autofacts_test.go`. Mark: CHANGES (new).
 
 **OA-93**
 - Given: the non-test files of `internal/sched`, `internal/owner` and `internal/arbiter`.
 - Then: none outside the shrinking `eventsReaders` list calls `Store.Events`; a file on the list that no longer calls
-  it fails too, so the list only shrinks. The API read routes may keep the call.
+  it fails too, so the list only shrinks. The API read routes may keep the call. The limits on self-help read three
+  event types by query (`Store.TaskEventsOfType`), since they are counted from events by design (AU-7).
 - Source: arch review E14, owner task fanin-853. Test: `internal/sched/eventsguard_test.go`. Mark: CHANGES (new).
 
 **OA-94**
@@ -891,6 +895,14 @@ These scenarios cover how owner answers reach workers and what the owner session
   `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).
 
 **OA-105**
+- Given: a worker's dialog with several questions.
+- Then: each question becomes its own owner question once the one before it is answered, with its own options; the
+  option whose label holds `(Recommended)` is the recommended one, else the first. A question that appears while an
+  answer is being delivered waits for it and never supersedes the answered question. `Type something else` is a
+  free-text option like `Type something.` (OA-21).
+- Source: owner task fanin-1750. Test: `internal/owner/dialog_test.go`, `internal/sched/dialog_pages_test.go`. Mark: NEW.
+
+**OA-106**
 - Given: a task in `gating` whose PR fanind knows at a head, and the owner token's go.
 - Then: the pending confirmation stores the PR and the full head. Approving after a push (a gated or verdict head
   that differs) is 409 naming both short heads, closes the row `denied` and records no `owner_go`; the task still
@@ -900,24 +912,24 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`, `internal/api/confirm_head_test.go`.
   Mark: CHANGES (new).
 
-**OA-106**
+**OA-107**
 - Given: a go confirmation whose task's latest verdict, read on the server, has the reason `guarded_path` (an owner
   path, QL-16, or a loosened guard, QL-6).
 - Then: approving with the bare confirm token is 403 naming the confirm session, applies nothing and leaves the row
   pending; the web UI's signed-in confirm session approves the same row on the same head. The token is refused the
   same way while the head's latest verdict is not ready for the go, and works after the ready verdict. After a push the
-  token's approve is OA-105's refusal and closes the row. The scheduler's ready verdict of such a PR carries the
+  token's approve is OA-106's refusal and closes the row. The scheduler's ready verdict of such a PR carries the
   reason. A cancel of such a task stays confirmable by the token.
 - Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`, `internal/api/confirm_head_test.go`,
   `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
 
-**OA-107**
+**OA-108**
 - Given: a pending go confirmation and a store whose write fails at the approve.
 - Then: the row stays pending and no `owner_go` is recorded; the next approve applies the go once, and a second
   approve of the same id is `ErrConfirmClosed`.
 - Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`. Mark: CHANGES (new).
 
-**OA-108**
-- Given: a store with confirmations from before migration 0130: an open go, an open cancel and an approved go.
+**OA-109**
+- Given: a store with confirmations from before migration 0128: an open go, an open cancel and an approved go.
 - Then: the migration ends the open go as `denied` with a stale reason; the cancel and the approved go are unchanged.
 - Source: owner task fanin-1700. Test: `internal/store/confirmation_head_test.go`. Mark: CHANGES (new).

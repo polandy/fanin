@@ -132,6 +132,8 @@ type Request struct {
 	Waivers []Waiver
 	// Decisions are the questions the task's runs decided with fanin_decide, not overturned or void (SCENARIOS OC-68).
 	Decisions []string
+	// Scope is what the review judges files outside an advisory allowed_paths by; the zero value adds nothing.
+	Scope     OutsideScope
 	KnownKeys []RuleKey // the rule keys a finding should reuse (SCENARIOS LR-21)
 }
 
@@ -219,7 +221,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("review: comments of %s#%d before the run: %w", req.Repo, req.Number, err)
 	}
-	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
+	if err := r.fetch(ctx, req.Dir, pr); err != nil {
 		return Result{}, err
 	}
 	if len(r.cfg.Render) == 0 {
@@ -243,7 +245,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	var res Result
-	ev, err := r.collect(ctx, req, pr, wt)
+	ev, err := r.prepare(ctx, req, pr, wt)
 	if err == nil {
 		res, err = r.run(ctx, req, pr, wt, before, ev, inc)
 	}
@@ -297,6 +299,9 @@ func readHead(ctx context.Context, f prReader, repo string, number int) (forge.P
 	case pr.HeadBranch == "" || strings.HasPrefix(pr.HeadBranch, "-"):
 		return forge.PR{}, fmt.Errorf("%w: %s#%d head branch %q; re-read the PR", ErrUnreadable, repo,
 			number, pr.HeadBranch)
+	case pr.BaseBranch == "" || strings.HasPrefix(pr.BaseBranch, "-"):
+		return forge.PR{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, repo,
+			number, pr.BaseBranch)
 	}
 	return pr, nil
 }

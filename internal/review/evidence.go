@@ -92,6 +92,7 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 	if err != nil {
 		return evidence{}, err
 	}
+	writeOutside(&b, req.Scope)
 	writeWaivers(&b, req.Waivers)
 	writeKnownKeys(&b, req.KnownKeys)
 	writeClaim(&b, req.Claim)
@@ -187,6 +188,17 @@ func writeFenced(b *strings.Builder, s string) {
 	}
 	fence := strings.Repeat("`", max(3, longest+1))
 	fmt.Fprintf(b, "%s\n%s\n%s\n", fence, strings.TrimRight(s, "\n"), fence)
+}
+
+// head is the first n bytes of s, ending on a character boundary.
+func head(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // tail is the last n bytes of s, starting on a character boundary.

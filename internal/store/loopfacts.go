@@ -220,7 +220,7 @@ type CurrentPR struct {
 	Ready bool
 }
 
-// CurrentPR reads the PR facts of task id inside the transaction (SCENARIOS OA-105, OA-106).
+// CurrentPR reads the PR facts of task id inside the transaction (SCENARIOS OA-106, OA-107).
 func (t *Tx) CurrentPR(ctx context.Context, id model.TaskID) (CurrentPR, error) {
 	var cur CurrentPR
 	var attrs string

@@ -14,11 +14,11 @@ import (
 )
 
 const (
-	confirmationHeadMigration = "0130_confirmation_head.sql"
+	confirmationHeadMigration = "0128_confirmation_head.sql"
 	staleGo                   = "cf-1"
 )
 
-// see SCENARIOS OA-108
+// see SCENARIOS OA-109
 func TestOA108OpenGoWithoutAHeadEndsAsStale(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "fanin.db")

@@ -3,12 +3,14 @@ package model
 import "testing"
 
 // TestEventTypeDaemonCR1 covers SCENARIOS CR-1, RP-16: only config_reloaded, capacity_changed, drain_started, drain_ended,
-// event_rate_exceeded, host_state (RH-28), host_load (LD-9) and verify_hold_started (WD-39) are events of fanind itself.
+// event_rate_exceeded, host_state (RH-28), host_load (LD-9), verify_hold_started (WD-39) and host_idle (LD-22) are
+// events of fanind itself; autonomy_set (AU-23) has no project for the global setting.
 func TestEventTypeDaemonCR1(t *testing.T) {
 	for _, typ := range AllEventTypes {
 		if got, want := typ.Daemon(), typ == EventConfigReloaded || typ == EventCapacityChanged || typ == EventDrainStarted ||
 			typ == EventDrainEnded || typ == EventRateExceeded || typ == EventHostState ||
-			typ == EventHostLoad || typ == EventVerifyHoldStarted; got != want {
+			typ == EventHostLoad || typ == EventVerifyHoldStarted || typ == EventAutonomySet ||
+			typ == EventHostIdle; got != want {
 			t.Errorf("%s.Daemon() = %v, want %v", typ, got, want)
 		}
 	}

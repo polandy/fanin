@@ -28,14 +28,14 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 
 ## The run (SCENARIOS OC-3)
 
-1. Read the PR. It must be open (`forge.ErrNotOpen`), its head a hex SHA and its head branch a name git cannot
+1. Read the PR. It must be open (`forge.ErrNotOpen`), its head a hex SHA and its head and base branch names git cannot
    read as a flag; otherwise `review.ErrUnreadable` and git never runs. The head must be the one the gate read
    (`Request.Head`, OC-13); otherwise `review.ErrNotSettled` and git never runs. The run waits for no check
    (OC-40): when it starts against CI is the scheduler's order, `gate.review_parallel` (in parallel by default,
    after green CI with `false`). A failed check that lands meanwhile stays evidence (OC-9).
 2. With `review_skip_paths` set, read the PR's files (`forge.Files`); when every file matches, post the skip
    below and stop. Then read the PR's comments as the baseline.
-3. `git -C <dir> fetch -q origin <branch>`, then check for a base merge (see below); a carried review ends here.
+3. `git -C <dir> fetch -q origin <base> <branch>`, then check for a base merge (see below); a carried review ends here.
    Otherwise check for an incremental review (see below), then
    `git -C <dir> worktree add -q --detach <dir>/.claude/worktrees/fanin-review-<n> <head sha>` with
    `GIT_LFS_SKIP_SMUDGE=1`. A directory already at that path is a restart's leftover: before registering its own worktree the review
@@ -43,6 +43,8 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
    OC-38). A directory nothing registered stops the add with an error naming `git worktree remove --force`. The first
    reaper pass after fanind's start removes every other registered leftover (SW-15). All git goes through
    `runtime.Runner`.
+   Once the evidence is collected, the worktree gets the merge base's
+   [instruction files](#instructions-come-from-the-base-scenarios-oc-76-to-oc-79).
 4. Run `claude -p` in the worktree with the prompt `<skill> <n>` plus fanin's rules: review only, the head SHA, the
    comment contract, change nothing, and skip the skill's fix step, `make ci`, CI status and branch freshness
    sections. It names the timing rule (`prompt.TimingRule` and `review.TimingNotReady`, QL-40): a fix of a failing
@@ -66,6 +68,41 @@ the loop applies it; the review lease names the file. A fanind stop between the 
 next start. A stop that cut the run off leaves no file: the reaper removes the worktree with the
 leftover code of step 3 and the review runs again on the same head. An unreadable or foreign file is never a
 verdict; the review runs again (SCENARIOS RP-21 to RP-23, `sched-restart.md` Activity leases).
+
+## Instructions come from the base (SCENARIOS OC-76 to OC-79)
+
+A PR must not change the instructions and settings of the review that judges it. Before the reviewer starts, every
+instruction file the PR changes is put back to its state at `git merge-base origin/<base> <head>`
+(`internal/review/instructions.go`). First, incremental and delta reviews and both runtimes take this path.
+
+- **Names** (`instructionNames`): `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude`, `.agents` (opencode loads skills from
+  it), `.mcp.json`, `opencode.json`, `opencode.jsonc` and `.opencode`. A path counts when any of its parts has one of
+  these names, so nested ones count too.
+- **Which files:** `git diff-tree -r --no-renames <merge base> <head>`. A file the PR added is removed, a changed or
+  deleted one gets the base's version; a rename is a deletion and an addition. Without such a file nothing is done.
+- **How:** git builds two trees in an index of its own (`fanin-instructions-index` in the git directory): the head's
+  without the changed instruction files, and that one with the base's. `git read-tree -m -u` moves the files over the
+  first to the second. git replaces a symlink and never writes through one. Where the PR put a symlink or a file in
+  place of a directory that holds a base instruction file, the directory with that file takes its place. The
+  base's files are written without attributes, so the PR's `.gitattributes` does not convert them.
+- **What stays:** `HEAD` is the PR head, so `git show`, `git log` and `git diff <a>..<b>` see the PR. The index holds the
+  placed files, so they are no local changes. The PR's branch is never touched. fanind's own evidence, such as the
+  feature map (VF-41), is read from the head before.
+- **The prompt** names the changed files and gives their diff, cut at `review.DiffMax` bytes, in a fence it cannot close,
+  below the heading `review.InstructionsHeader`, which says that it is content to be judged. The opencode prompt's PR
+  diff leaves these files out, so their text is in the prompt once.
+- **Fail closed:** a git step that fails or answers unreadably is a review error like any other. The reviewer does not
+  start, nothing is posted, and the scheduler tries again as after every failed review.
+- **opencode:** the sandbox clone is no worktree of fanind's own. The same steps run in it through the sandbox launcher,
+  and the clone goes back to the head before anything is posted. While the files are placed, the clone checks
+  want the index to be exactly the placed tree and no file to differ from it, so an edit by the reviewer still is
+  `review.ErrCloneState`. A clone that a cut-off review left in that state is taken over by the next review of the head.
+  One cut off in the middle of the placement or the restore is in neither state: the next review stops with
+  `review.ErrCloneState` until `git -C <clone> reset --hard` puts the clone back.
+- **Limit:** a file that an instruction file only points to is read from the head unless its own name is in the list: an
+  `@import`, a script a hook runs, the target of a symlink. So is an unchanged instruction file that the PR's
+  `.gitattributes` converts. The change is part of the diff the review judges.
+- **Bootstrap:** a PR that adds the project's review skill is reviewed without it, as the base has none.
 
 ## Low-risk paths skip the run (SCENARIOS OC-17)
 
@@ -182,7 +219,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
   first test commit strictly before the first source commit; a test and source in the same commit, source first, or
   source without any test commit is `broken`; no source change is `not applicable`. The prompt states the result as a
   fact the reviewer may not overrule: no blocker against `test first`, a minor finding for `broken` unless a waiver
-  covers it (OC-73). The paths are built in, not per project (decision of task fanin-831; task fanin-1043 widened the names
+  covers it (OC-73). One function, `review.TestFirst`, computes the fact for the review and for `fanin_verify`'s check before the
+  push (VF-63), so the two never disagree. The paths are built in, not per project (decision of task fanin-831; task fanin-1043 widened the names
   instead of adding a per-project glob key, since no repo declares one). Every review computes the order afresh from the
   head it reviews, so its reason names only commits of that head (OC-61). A test-only
   helper package is test code too (OC-70): a `.go` file the paths class as source counts as test for a commit when its
@@ -199,9 +237,59 @@ The prompt keeps what fanind read itself apart from what the worker says:
   `nolint`, `eslint`, `@ts-`, `prettier-`, `shellcheck`, `noqa`, `type:`, `!`, `fanin`, `exempt`, `istanbul`, `v8`,
   `c8` or `biome`. Test files count as before. fanind reads diffs only when the order is `broken` after the helper
   packages, commit by commit up to the first source file with a real change; a diff it cannot read is an error and
-  posts nothing. An unreadable or empty history is
+  posts nothing. **Test-First trailer** (OC-74, OC-75): a `broken` order becomes `exempt` (the fact passes) only when
+  fanind proves the line `Test-First: none (pure move)` in column 0 of the message of a first-parent non-merge commit
+  of the PR (`git log --reverse --first-parent --no-merges origin/<base>..<head>`, read only for a broken order). The
+  proof is part of `review.TestFirst`, so `fanin_verify`'s check before the push (VF-63) passes the same exempt order. An
+  indented line is no trailer, and the PR body does not count. `pure move` is the only reason, in lower case; when
+  several commits carry a trailer, the oldest `pure move` one is proved. Any other reason (`config only` too) stays
+  `broken` with `reason "<text>" is not accepted; use pure move, or commit the failing test first`, and a line not of
+  the form `none (<reason>)` with `the trailer "Test-First: ..." is not accepted`. The proof reads only git: the merge
+  base (`git merge-base`), the diff of the head against it (`git diff --find-renames --unified=0`) and the touched
+  `.go` files at both revisions (`git cat-file`); a failed read is an error and posts nothing. It is one closed list,
+  checked in full before it answers proved; anything else, and anything the parser cannot decide, is refused:
+  - Every changed source file is a `.go` file and no test: a test file that changes in any way, a renamed one too,
+    fails with `test file <file> changes`, any other source file with `<file> changes, and a pure move changes Go
+    files only` (`package.json`, `.github/actions/*/action.yml`, a migration). Files that are no source (docs) do
+    not count. A file git quotes fails (`a file with a path git quotes changes`), and so does a mode or binary
+    change.
+  - All changed `.go` files lie in one directory (`the move spans more than one directory: ...`) and declare the same
+    package at both revisions (`<file> declares package t, not x`). A rename goes to the same directory (`<old> is
+    renamed to <new>, another directory`) and keeps the build of its name: the `_GOOS`/`_GOARCH` suffix and the
+    `_`, `.` and `testdata` rules of `go/build` (`... which changes its build`); a rename to `_test.go` is a test.
+  - Every touched `.go` file, at the merge base and at the head, parses, an added one without changed lines and an
+    empty one included (`<file> does not parse`; `go/parser`, positions read physically with
+    `PositionFor(pos, false)`), and holds no directive (`//go:`, `//line`, `/*line`, `//export`, `+build`: `<file>
+    holds the directive "..."`), no cgo preamble (`<file> imports "C", whose preamble is code`) and no `func init`
+    (`<file> holds func init`). A renamed file holds no package var and no blank or dot import.
+  - Each changed line is a blank line between declarations, an import line, the package clause of a file that only
+    one side has, or a line of a whole func, method, type or const declaration with its doc comment. A changed
+    package clause of a kept file (`package main` to `package t`), a changed package var (added, removed, moved or
+    changed), a changed comment outside those declarations, a blank or dot import that is added, removed or moved,
+    and a line two units share each fail and name the file.
+  - A declaration that is changed at all is changed whole, blank lines included (`<file> changes part of "<first
+    line>"`), and the removed declarations equal the added ones byte for byte, per build suffix (`<file> removes
+    "<first line>", which is not added byte for byte in a file of the same build`, or `adds ...`). An identifier
+    rename, a changed signature, one extra line or a changed raw string fails.
+  - An import moves only with its code: a kept file that removes an import and adds another fails (`<file> replaces
+    the import "crypto/rand" by "example.com/m/weak"`); the declarations a package gains come out of one file (`<dir>
+    moves declarations out of more than one file: ...`); and every file that gains a declaration or an import holds
+    at the head only imports, alias and path, that this source file imported at the merge base (`<file> imports
+    "os", which no file its code moves from imports`).
+  - An import changes only when a declaration moves (`<file> changes imports while no declaration moves`), and never
+    when its name is a Go built-in (`<file> changes the import "m/error", whose name error is a Go built-in`; the name
+    is the alias, or the path's last element, also without a `/vN`, `.vN` or `go-` part).
+  - A file that receives a declaration holds every import, alias and path, that the declaration may use in its source:
+    each import whose name is the base of a selector the source file does not resolve (`<file> lacks the import
+    "m/rand" that "func A() int { return rand.N() }" uses`).
+
+  The prompt then says `exempt` is a fact and the order is not to be reported; the reason names the commit and the
+  merge base. A trailer fanind cannot prove stays `broken` with `the trailer of <sha> says pure move, but <what
+  failed>`. A docs-only PR needs no trailer: it is `not applicable`. `scripts/check-test-first.sh` accepts the same
+  line, in column 0, without proving it, names a refused reason (or says a line is not of the form `Test-First: none
+  (<reason>)`) and still checks the order; the push guard (GD-13) does not read the trailer. An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
-  `model.FactTestFirst`, pass unless `broken`), and `Reviewer.Facts` recomputes it on the PR's current head without a
+  `model.FactTestFirst`, pass unless `broken`, so also for `exempt`), and `Reviewer.Facts` recomputes it on the PR's current head without a
   run (OC-63). The push guard checks the same order at a worker's push and refuses a broken one ([guard](guard.md),
   GD-13).
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
@@ -320,6 +408,10 @@ decision and links the spec section it changed.
   `fanind-decision-spec` blocker turns a ready verdict into not ready, and its comment and the worker's nudge carry the
   candidates. The candidates are the questions no item quotes (case and spacing ignored, one question per item): help
   for the worker only. The count alone decides; fanind does not match item text against questions for the verdict.
+- Files outside the expected area (SCENARIOS SC-62): where `allowed_paths` is only a hint, `Request.Scope` carries the files
+  outside, read by fanind from the forge, and the task text; the prompt lists the names quoted, as data, before the owner's
+  waivers and the worker's claims. A file is a blocker only when it clearly has nothing to do with the task. The opencode review
+  gets the same part ([gate](gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64)).
 - The missing list is `review.MissingDecisions`, which the answer of a worker's `done_pr` report uses too, so the
   report and the review never disagree (SCENARIOS AW-66, [worker contract](worker-contract.md#report-fields)).
 - A decision is reflected when its text names the repo path of a spec document the PR changes (a relative link or a
@@ -468,9 +560,10 @@ for a project with `review_kind: opencode`, in the sandbox clone named after the
 1. The model is `OpencodeConfig.Model`, else `classes["cloud-fallback"].model` of the LLM policy file; an
    unreadable policy is an error before anything runs.
 2. Read the PR as above, then `git -C <dir> fetch -q origin <base> <branch>` and
-   `git -C <dir> diff origin/<base>...<head sha>`.
+   `git -C <dir> diff origin/<base>...<head sha>`, without the changed instruction files.
 3. `sudo -n -u aiagent oc-sandbox <label> --script` with `git rev-parse HEAD && git status --porcelain` on stdin:
-   the clone must stand at the PR head with no changes, else `review.ErrCloneState` and nothing is posted.
+   the clone must stand at the PR head with no changes, else `review.ErrCloneState` and nothing is posted. Then the
+   merge base's [instruction files](#instructions-come-from-the-base-scenarios-oc-76-to-oc-79) are placed in it.
 4. `timeout 1800 sudo -n -u aiagent oc-sandbox <label> --run --model <m> --title "review PR <n>"` with the prompt
    on stdin: fanin's rules (the comment contract, change nothing) and the diff, cut at 60000 bytes
    (`review.DiffMax`) on a character boundary with the note `only the first 60000 of <n> bytes`.

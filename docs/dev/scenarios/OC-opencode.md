@@ -615,3 +615,66 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: owner task of 2026-12-24 (most first reviews were not ready, many for minor findings only). Test:
   `internal/review/blocking_test.go`, `internal/review/blocking_retry_test.go`, `internal/review/blocking_merge_test.go`,
   `internal/prompt/blocking_test.go`, `internal/model/blocker_test.go`, `internal/arbiter/arbiter_test.go`. Mark: CHANGES (new).
+
+**OC-74**
+- Given: a PR whose test-first order is broken and one of whose non-merge commits carries the line
+  `Test-First: none (pure move)` in column 0 of its message: a function moved to another file of its package, a file
+  split in two, a type with its method and a const moved with their doc comments, a declaration reordered in its file,
+  or a whole file renamed in its directory with the same build.
+- Then: fanind proves it from the diff against the merge base and the order is `exempt`: the test-first fact passes,
+  its reason names the commit, and the prompt says it is a fact and not to report the order. When several commits
+  carry a trailer, the oldest `pure move` one is proved. `scripts/check-test-first.sh` accepts exactly this line; the
+  proof is fanind's.
+- Source: owner task fanin-1482 (the owner allowed exceptions on 2026-12-23; the orchestrator's guard checks cut them
+  to this closed list). Test: `internal/review/orderexempt_test.go`, `internal/review/orderexempt_move_test.go`,
+  `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**OC-75**
+- Given: a PR with a broken order and a Test-First trailer fanind cannot prove: swapped detached `//go:embed`
+  comments; `package main` changed to `package t`; a whole-file rename into another package, with a blank import or a
+  method; a rename whose path git quotes; changed `package.json` scripts or run steps of an action; a `//line`,
+  `//export` or `+build` directive, a cgo preamble or `func init` in a touched file; a package var added, removed or
+  held by a renamed file; a blank or dot import added or held by a renamed file; a file that does not parse; a
+  declaration moved to another directory; a changed comment outside the declarations; an edited or renamed test
+  file; a rename to a GOOS suffix or to a test; a mode change; a changed line in a moved declaration; a blank line
+  added inside a raw string; an import replaced by a package of another path; a declaration moved into a file with
+  an import its source lacks; a declaration moved without an import it uses; an import deleted while no declaration
+  moves; a changed import named like a Go built-in (`m/error`, `m/len/v2`); an added empty `.go` file; code on the
+  line of an import; the reason `config only` or `pure refactor`, an empty or
+  upper-case reason, a line without `none (...)`, an indented line; or the trailer only in the PR body.
+- Then: the order stays `broken`; the reason says what failed and names the file (`the trailer of <sha> says pure move,
+  but internal/x/x.go holds the directive "//go:embed a.txt"`), or for any other reason `reason "<text>" is not
+  accepted; use pure move, or commit the failing test first`. A git read that fails (the messages, the merge base,
+  the diff, a file) is an error and posts nothing. The script refuses every other reason.
+- Source: owner task fanin-1482. Test: `internal/review/orderexempt_test.go`, `internal/review/orderexempt_move_test.go`,
+  `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**OC-76**
+- Given: a PR that changes, adds, deletes, renames or replaces by a symlink an instruction or setting file: `CLAUDE.md`,
+  `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, `opencode.json`, `opencode.jsonc` or `.opencode/`, in any
+  directory. The base branch may have moved on.
+- Then: when the reviewer starts, each is as at the merge base: an added one is absent, a deleted one is back, and no
+  symlink of the PR is followed. Every other file and `HEAD` are the PR head's, except a symlink or file
+  the PR put in place of a directory with a base instruction file; the PR's branch does not move.
+- Source: owner task of 2026-12-25 (a PR changed the instructions of its own review). Test:
+  `internal/review/instructions_integration_test.go`. Mark: CHANGES (new).
+
+**OC-77**
+- Given: the PR of OC-76.
+- Then: the prompt names the changed files and carries their diff once, fenced, below a fixed heading that says it is
+  content to be judged. A diff over 60000 bytes is cut with a note. Without such a change the prompt has no such part.
+- Source: as OC-76. Test: `internal/review/instructions_test.go`, `internal/review/prompt_golden_test.go`. Mark: CHANGES (new).
+
+**OC-78**
+- Given: a git step of OC-76 fails or gives an unreadable answer.
+- Then: the review is an error, no reviewer starts, no status is posted and the worktree is removed; the scheduler
+  counts and retries it like every failed review.
+- Source: as OC-76. Test: `internal/review/instructions_test.go`. Mark: CHANGES (new).
+
+**OC-79**
+- Given: an opencode review (OC-4) of the PR of OC-76.
+- Then: the sandbox clone holds the merge base's files during the run and is back at the head before anything is posted.
+  The placed files are no leftover, an edit by the reviewer is (`review.ErrCloneState`), and a clone that a cut-off
+  review left is taken over by the next one.
+- Source: as OC-76. Test: `internal/review/instructions_test.go`, `internal/review/instructions_integration_test.go`.
+  Mark: CHANGES (new).

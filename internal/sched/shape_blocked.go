@@ -266,7 +266,8 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 		text += "\n\nCI log digest:\n" + digestText
 	}
 	if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
-		Prompt: text, Priority: model.PriorityHigh, FixLane: true, OwnerTask: true}); err != nil {
+		Prompt: text, Priority: model.PriorityHigh, FixLane: true, OwnerTask: true,
+		FoundBy: model.FoundByGateOther}); err != nil {
 		return "", err
 	}
 	if err := tx.SetFixCause(ctx, id, cause); err != nil {
