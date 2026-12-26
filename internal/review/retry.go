@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -25,6 +24,17 @@ type firstAnswer struct {
 	// unparsed is true for an answer that is not ready and whose blocker block does not parse: something blocked, but
 	// nothing says what.
 	unparsed bool
+}
+
+// readFirsts returns what the retry builds on when the comments bodies of the first try gave no verdict: the blockers
+// of all of them.
+func readFirsts(ctx context.Context, req Request, bodies []string) firstAnswer {
+	var out firstAnswer
+	for _, body := range bodies {
+		one := readFirst(ctx, req, body)
+		out = firstAnswer{blockers: out.merge(ctx, req, one.blockers), unparsed: out.unparsed || one.unparsed}
+	}
+	return out
 }
 
 // readFirst returns the blockers of an unreadable first answer and logs the ones that stand.
@@ -160,18 +170,4 @@ func describe(blockers []model.Blocker) []string {
 // retryAttrs are the log attributes of the blockers a correction retry is about.
 func retryAttrs(req Request, blockers []string) []any {
 	return []any{"project", req.Project, "task_id", req.TaskID, "run_id", req.RunID, "pr", req.Number, "blockers", blockers}
-}
-
-// changed returns the newest comment that the run posted or edited.
-func changed(before, after []forge.Comment) (forge.Comment, bool) {
-	seen := make(map[int64]string, len(before))
-	for _, c := range before {
-		seen[c.ID] = c.Body
-	}
-	for i := len(after) - 1; i >= 0; i-- {
-		if body, ok := seen[after[i].ID]; !ok || body != after[i].Body {
-			return after[i], true
-		}
-	}
-	return forge.Comment{}, false
 }

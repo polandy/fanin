@@ -177,12 +177,15 @@ func (c *Client) Patches(ctx context.Context, repo string, number int) ([]forge.
 }
 
 // commentsJQ prints one compact JSON object per comment, so a body's newlines stay inside its line.
-const commentsJQ = ".[] | {id, body, html_url} | @json"
+const commentsJQ = ".[] | {id, body, html_url, login: .user.login, " +
+	"app: (.performed_via_github_app != null or .user.type == \"Bot\")} | @json"
 
 type commentJSON struct {
-	ID   int64  `json:"id"`
-	Body string `json:"body"`
-	URL  string `json:"html_url"`
+	ID    int64  `json:"id"`
+	Body  string `json:"body"`
+	URL   string `json:"html_url"`
+	Login string `json:"login"`
+	App   *bool  `json:"app"`
 }
 
 // Comments lists the conversation comments of the pull request in post order, paginated through the REST API.
@@ -198,11 +201,12 @@ func (c *Client) Comments(ctx context.Context, repo string, number int) ([]forge
 		if err := decodeStrict([]byte(line), &raw); err != nil {
 			return nil, fmt.Errorf("%w: comments of %s#%d: %w", forge.ErrUnreadable, repo, number, err)
 		}
-		if raw.ID <= 0 || raw.URL == "" {
-			return nil, fmt.Errorf("%w: comments of %s#%d: comment without id or html_url", forge.ErrUnreadable, repo,
+		if raw.ID <= 0 || raw.URL == "" || raw.App == nil {
+			return nil, fmt.Errorf("%w: comments of %s#%d: comment without id, html_url or app", forge.ErrUnreadable, repo,
 				number)
 		}
-		comments = append(comments, forge.Comment{ID: raw.ID, Body: raw.Body, URL: raw.URL})
+		comments = append(comments, forge.Comment{ID: raw.ID, Body: raw.Body, URL: raw.URL, Login: raw.Login,
+			App: *raw.App})
 	}
 	return comments, nil
 }
