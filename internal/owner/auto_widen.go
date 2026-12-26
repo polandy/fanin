@@ -42,6 +42,8 @@ type AutoWiden struct {
 	GuardPaths []string
 	// Enabled is the project's scope_auto_widen.
 	Enabled bool
+	// Fenced refuses the widening: a learn or webhook task under scope_mode advise (SCENARIOS SC-61).
+	Fenced bool
 	// Shared are the project's scope_shared_paths, never widened into (SCENARIOS SC-35).
 	Shared []string
 	// Why names what asked for the widening, for the event and the decision.
@@ -89,7 +91,7 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 		return "", err
 	}
 	facts := scope.WidenFacts{Paths: w.Paths, Allowed: task.AllowedPaths, SelfWidened: n, GuardPaths: w.GuardPaths,
-		Others: holders.others, Started: holders.started, Enabled: w.Enabled, Question: w.Question != nil, Shared: w.Shared}
+		Others: holders.others, Started: holders.started, Enabled: w.Enabled, Fenced: w.Fenced, Question: w.Question != nil, Shared: w.Shared}
 	if facts.Companions, err = withBlockers(ctx, tx, task, w); err != nil {
 		return "", err
 	}

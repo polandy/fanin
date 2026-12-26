@@ -180,7 +180,8 @@ free (CH-2).
 the body's HMAC-SHA256 under the secret in `secret_env` proves the sender: `X-Hub-Signature-256: sha256=<hex>`
 (GitHub, and any alert sender that signs that way) or `X-Gitea-Signature: <hex>`. `intake.NewWebhooks` reads every
 secret at start; an unset one is `ErrNoSecret` and `fanind` does not start. A missing or wrong signature is
-`ErrSignature` (401) and queues nothing (IN-1). The event comes from `X-GitHub-Event` or `X-Gitea-Event`.
+`ErrSignature` (401) and queues nothing (IN-1). The event comes from `X-GitHub-Event` or `X-Gitea-Event`. Every task a webhook queues carries
+the label `webhook` (`model.LabelWebhook`): its `allowed_paths` stay a fence in every `scope_mode` (SCENARIOS SC-61).
 
 - `forge` (IN-2): an `issues` or `issue_label` event with action `labeled`, `label_updated`, `opened` or `edited`
   on an issue (not a pull request) that carries `label` queues task `<project>-issue-<n>` with title, body and URL

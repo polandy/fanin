@@ -23,10 +23,16 @@ func autoHarness(t *testing.T, on bool) *harness {
 	t.Helper()
 	cfg := testConfig()
 	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
-	cfg.Projects[0].AutoAnswer = on
+	cfg.Projects[0].AutoAnswer = nil
 	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
 	h := newHarness(t, cfg)
-	h.withOwner()
+	svc := h.withOwner()
+	if !on {
+		ask := owner.PolicyAsk
+		if err := svc.SetAutonomy(t.Context(), projAlpha, owner.AutonomyChange{Policy: &ask}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	h.start()
 	return h
 }
@@ -221,6 +227,59 @@ func TestAutoAnswerUnreadableSettingAU25(t *testing.T) {
 	setOwner("autopilot")
 	h.clk.Advance(RetryAfter)
 	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+}
+
+func TestAutoAnswerUnreadableSettingOfAHeldProjectAU25(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.retryableQuestion(ownerTask("a1"))
+	var at, kept time.Time
+	var err error
+	h.onLoop(func(context.Context) { h.s.errHold[projAlpha] = h.clk.Now().Add(2 * autoGrace) })
+	h.clk.Advance(autoGrace)
+	h.onLoop(func(ctx context.Context) {
+		err = h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
+				Value: "sometimes"})
+		})
+		if err != nil {
+			return
+		}
+		at = h.clk.Now().Add(time.Second)
+		h.s.errHold[projAlpha] = at
+		err = h.s.autoAnswerDue(ctx)
+		kept = h.s.errHold[projAlpha]
+		// The policy reads again, but the hold stands: the due question waits for the retry.
+		err = errors.Join(err, h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
+				Value: "autopilot"})
+		}), h.s.autoAnswerDue(ctx))
+	})
+	if err != nil || !kept.Equal(at) {
+		t.Errorf("autoAnswerDue = %v, retry at %s; want no error and the retry kept at %s", err, kept, at)
+	}
+	if logs := h.logs.String(); !strings.Contains(logs, "the autonomy policy does not read") {
+		t.Errorf("the log lacks the unreadable policy:\n%s", logs)
+	}
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Errorf("auto_answered = %q, open = %d while held; want the question left open", got, h.questionsOf("a1"))
+	}
+}
+
+func TestAutoAnswerEntryNotTakenOverAU22(t *testing.T) {
+	parallel(t)
+	cfg := testConfig()
+	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+	cfg.Projects[0].AutoAnswer = &config.MovedKey{Value: false}
+	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+	h := newHarness(t, cfg)
+	h.withOwner()
+	h.start()
+	h.retryableQuestion(ownerTask("a1"))
+	h.advance(2 * autoGrace)
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Fatalf("auto_answered = %q, open = %d; want the question left open", got, h.questionsOf("a1"))
+	}
 }
 
 // limitNotes counts the notes about a limit that was hit.

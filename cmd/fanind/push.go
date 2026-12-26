@@ -37,21 +37,22 @@ type pushGuard struct {
 	verify pushVerifier
 }
 
-// Check runs the merge check where the worktree is, then the verify tier, which checks the scope first.
-func (g pushGuard) Check(ctx context.Context, _ config.Project, id model.RunID, token, tree string) error {
+// Check runs the merge check where the worktree is, then the verify tier, which checks the scope first; it returns the
+// tier's note.
+func (g pushGuard) Check(ctx context.Context, _ config.Project, id model.RunID, token, tree string) (string, error) {
 	if err := mergecheck.Check(ctx, g.runner, tree, mergecheck.All); err != nil {
-		return fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
+		return "", fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
 	}
 	res, err := g.verify.Run(ctx, id, token)
 	switch {
 	case errors.Is(err, verify.ErrNotConfigured):
-		return nil
+		return res.Note, nil
 	case err != nil:
-		return fmt.Errorf("%w: the verify tier could not run: %w; %s", faninmcp.ErrPushRefused, err, pushAgain)
+		return "", fmt.Errorf("%w: the verify tier could not run: %w; %s", faninmcp.ErrPushRefused, err, pushAgain)
 	case res.Outcome != faninmcp.OutcomePass:
-		return fmt.Errorf("%w: %s\n%s", faninmcp.ErrPushRefused, res.Text(), pushAgain)
+		return "", fmt.Errorf("%w: %s\n%s", faninmcp.ErrPushRefused, res.Text(), pushAgain)
 	}
-	return nil
+	return res.Note, nil
 }
 
 // pushDeliverer is fanin_push's Deliverer: pushDelivery, or sched.NoDeliverer when fanind runs without forges.
