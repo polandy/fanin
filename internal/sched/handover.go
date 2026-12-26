@@ -65,9 +65,6 @@ const (
 	shortSHA = 7
 )
 
-// savedNote is the open note of a spent run's work that fanind committed as hash and pushed to branch.
-func savedNote(hash, branch string) string { return fmt.Sprintf(openSaved, hash, branch) }
-
 // handOver replaces a spent run by a fresh run in the same slot that carries the handover in its prompt; once the
 // task has used max_runs_per_task runs, the task moves to fallback instead and the worker stays open.
 func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Run, reason string,
