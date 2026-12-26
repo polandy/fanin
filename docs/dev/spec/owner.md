@@ -187,7 +187,8 @@ other commands stay immediate.
   pending confirmation has the attention `confirm` (owner) and the stage `owner` (UI-37).
   The snapshot's `confirmations` is the shown set of `Store.ShownConfirmations`, so an expired row stays readable for
   24 hours with `requested_at`, `requested_by` and `status` and gives no attention (UT-4); of several pending rows of a
-  task the attention names the newest. `GET /api/v1/confirmations` stays pending only.
+  task the attention names the newest. The list has no count cap, so no shown row is cut: pending rows last 15 minutes
+  and an action and task keep one expired row at most. `GET /api/v1/confirmations` stays pending only.
 - **Fail closed** (OA-73): without a confirm token, or with a store that cannot be written, `go` and `cancel` answer 500
   and store nothing; there is no direct path.
 - **Origin, reminder and dismissal** (UT-1, UT-2): a row also holds `requested_by` (`web`, `cli`, `mcp`, `api`;

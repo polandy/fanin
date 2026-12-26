@@ -173,7 +173,7 @@ test('UI-R42 at 390x844 the Needs you tile counts it and the review buttons are 
   } finally { await context.close(); }
 });
 
-test('UI-T1 an expired confirmation draws no Approve button', async (t) => {
+test('UI-T1 an expired confirmation draws no Approve button (UT-4)', async (t) => {
   // The page clock is behind: only the status says the row expired.
   const expired = { id: 'cf-0', action: 'go', task: 'r1', expires_at: inMin(5), status: 'expired' };
   const { page, context, errors } = await setup(t, DESKTOP, '#task/c1', { confirmations: [{ ...cancelC1(), status: 'pending' }, expired] });

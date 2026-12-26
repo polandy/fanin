@@ -909,7 +909,8 @@
 - Given: a snapshot with a pending go or cancel confirmation of a task.
 - Then: the snapshot lists it in `confirmations` (with a cancel's reason, replacement and cascade) and the task's
   attention is `confirm` with `owner` set ("<action> waits for your confirmation <id>"), before a question or a ready
-  go, and its stage is `owner`; an answered or expired confirmation is gone from the next snapshot.
+  go, and its stage is `owner`; an answered confirmation is gone from the next snapshot, and an expired one gives no
+  attention and stays listed with `status: expired` (UT-4).
 - Source: owner task fanin-656. Test: `internal/api/attention_test.go`, `internal/api/confirm_session_test.go`. Mark: CHANGES (new).
 
 **UI-R46**
