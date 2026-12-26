@@ -132,7 +132,9 @@ The scheduler offers `stuck`, `blocker` and `parked` questions (`owner.AutoKinds
 fanind's own widening (`scope_auto_widen`, not this policy).
 
 - A `parked` answer is the owner's own: `Keep waiting` only closes the question, any other option queues the parked
-  fix-lane task.
+  fix-lane task. Unparking closes the task's other questions, so fanin answers only when the task has no other open
+  question and, if it is stopped, its last stop's cause is none of the owner-only ones (`other` and a missing cause are
+  the owner's). It checks this in the answer's transaction and otherwise records `auto_refused`.
 - The scheduler acts on the owner's blocker answer only, so fanin queues the task itself in the answer's transaction:
   it cancels the kept run, queues the task and appends `task_resumed` with `queued again to fix the review's blockers`.
   That detail is no owner resume, so no fresh review of the unchanged head comes first (OC-64), and the next run's

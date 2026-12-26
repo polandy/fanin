@@ -17,6 +17,9 @@ import (
 )
 
 const (
+	optLater    = "Later"
+	parkedText  = "alpha: fix-lane task t1 is parked"
+	unparkLabel = "Unpark t1"
 	blockerText = "alpha: the review of PR #7 needs your decision:\n"
 	plainFile   = "internal/gate/gate.go"
 )
@@ -135,7 +138,7 @@ func TestAU3BlockerThatCannotBeQueuedIsRefused(t *testing.T) {
 			e.edit(t, func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj, Kind: model.QuestionStalled,
 					Cause: model.StopOther, Question: "alpha: the loop stalled",
-					Options: []model.Option{{Label: "Ok"}, {Label: "Later"}}})
+					Options: []model.Option{{Label: "Ok"}, {Label: optLater}}})
 				return err
 			})
 		}},
@@ -213,8 +216,8 @@ func (e *env) parkedAsk(t *testing.T, rec int) string {
 		e.pause(t)
 	}
 	id, err := e.svc.AskNote(context.Background(), model.OwnerQuestion{Cause: model.StopParked, TaskID: taskID,
-		Project: proj, Kind: model.QuestionParked, Question: "alpha: fix-lane task t1 is parked", Recommended: rec,
-		Options: []model.Option{{Label: "Unpark t1"}, {Label: model.ParkedKeep}}})
+		Project: proj, Kind: model.QuestionParked, Question: parkedText, Recommended: rec,
+		Options: []model.Option{{Label: unparkLabel}, {Label: model.ParkedKeep}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,13 +330,13 @@ func TestAU3ParkedBesideTheOwnersStopStaysOpen(t *testing.T) {
 				if tc.kind != "" {
 					if other, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj, Kind: tc.kind,
 						Cause: tc.cause, Question: "alpha: yours to decide",
-						Options: []model.Option{{Label: "Ok"}, {Label: "Later"}}}); err != nil {
+						Options: []model.Option{{Label: "Ok"}, {Label: optLater}}}); err != nil {
 						return err
 					}
 				}
 				parked, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj,
-					Kind: model.QuestionParked, Cause: model.StopParked, Question: "alpha: fix-lane task t1 is parked",
-					Options: []model.Option{{Label: "Unpark t1"}, {Label: model.ParkedKeep}}})
+					Kind: model.QuestionParked, Cause: model.StopParked, Question: parkedText,
+					Options: []model.Option{{Label: unparkLabel}, {Label: model.ParkedKeep}}})
 				return err
 			})
 			if err := e.autoAnswer(parked); !errors.Is(err, ErrAutoRefused) {

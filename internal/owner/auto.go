@@ -99,9 +99,9 @@ func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits, sharedPat
 func (s *Service) refusalOf(ctx context.Context, q model.OwnerQuestion, task model.Task, c Classification,
 	l Limits) (string, limitRefusal, error) {
 	why := autoRefusal(q, c)
-	if why == "" && q.Kind == model.QuestionBlocker {
+	if why == "" {
 		var err error
-		if why, err = s.unqueueable(ctx, task); err != nil {
+		if why, err = s.stateRefusal(ctx, q, task); err != nil {
 			return "", limitRefusal{}, err
 		}
 	}
@@ -122,6 +122,21 @@ func (s *Service) refusalOf(ctx context.Context, q model.OwnerQuestion, task mod
 		why = fmt.Sprintf(limitWhy, hit.limit)
 	}
 	return why, hit, nil
+}
+
+// stateRefusal says why the state of task keeps fanin from answering q; empty means it does not.
+func (s *Service) stateRefusal(ctx context.Context, q model.OwnerQuestion, task model.Task) (string, error) {
+	switch q.Kind {
+	case model.QuestionBlocker:
+		return s.unqueueable(ctx, task)
+	case model.QuestionParked:
+		qs, err := s.store.TaskQuestions(ctx, task.ID)
+		if err != nil {
+			return "", fmt.Errorf("owner: read the questions of %s: %w", task.ID, err)
+		}
+		return parkedRefusal(ctx, s.store, task, qs, q.ID)
+	}
+	return "", nil
 }
 
 // applyAuto runs the command of fanin's answer d to q by the question's kind.
