@@ -49,7 +49,7 @@ func workerServices(live config.Source, reports *report.Service, svc *owner.Serv
 	}
 	if w.push, err = sched.NewPusher(sched.PusherDeps{Runs: reports, Config: live, Deliverer: pushDeliverer(live, st, fg),
 		Worktree: sched.WorktreeOf(st), Heads: sched.GitBranchWork{Runner: trees}, HostHeads: pushHeads(live, trees), Store: st, Log: log,
-		Guard: pushGuard{runner: guarded, verify: verifier}}); err != nil {
+		Guard: pushGuard{live: live, runner: guarded, verify: verifier}}); err != nil {
 		return workerSvcs{}, err
 	}
 	return w, nil

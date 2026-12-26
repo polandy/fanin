@@ -48,6 +48,7 @@ type fileSide struct {
 	build          string
 	units          bool
 	pairs, changed []string
+	builtin        string // the first Go built-in a selector may be on, which an import may shadow
 }
 
 // declUse is a declaration a side removes or adds whole, its file's imports and those the declaration may use.
@@ -191,6 +192,10 @@ func (p *moveProof) side(s sideOf, src string, lines []diffLine) string {
 	fs := fileSide{sideOf: s, build: buildKey(file)}
 	if why := fs.imports(f, func(pos token.Pos) bool { return changed[lineOf(pos)] }); why != "" {
 		return why
+	}
+	bases := selectorBases(f)
+	if i := slices.IndexFunc(bases, func(n string) bool { return slices.Contains(builtins, n) }); i >= 0 {
+		fs.builtin = bases[i]
 	}
 	for _, l := range lines {
 		if why := lineFailure(s, units, l, text); why != "" {
