@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -40,6 +41,9 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 		return nil
 	}
 	ref := "#" + strconv.Itoa(pr)
+	if waits, err := s.awaitTree(ctx, p, run, ref, gate.TimerRetry); waits || err != nil {
+		return err
+	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
 		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
@@ -54,13 +58,18 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.catchingUp, run.TaskID)
+			delete(s.treeWaits, run.TaskID)
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
-			tidied := err == nil
+			tidied := s.hygieneRead(run.TaskID, err)
 			switch {
+			case errors.Is(err, hygiene.ErrStatus):
+				err = s.treeUnread(ctx, p, run, ref, gate.TimerRetry, err)
 			case err != nil:
 				err = s.catchUpFailed(ctx, p, run, ref, head, err)
+			case rep.InUse != nil:
+				err = s.treeInUse(ctx, p, run, ref, gate.TimerRetry, *rep.InUse)
 			case rep.Merged:
 				s.madeMerge(run.TaskID, rep.Commit)
 				log.InfoContext(ctx, ReviewCatchUp, "pr", pr, "head", head)

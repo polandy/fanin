@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -162,6 +163,8 @@ func autoRefusal(q model.OwnerQuestion, c Classification) string {
 		return fmt.Sprintf("is of class %s, which does not pick %q", c.Class, recommended(q))
 	case !slices.Contains(AutoKinds, q.Kind):
 		return fmt.Sprintf("is a %s question, for which fanin runs no command", q.Kind)
+	case strings.Contains(q.Question, DirtyTreeMarker):
+		return "is about uncommitted work in a worktree, which only the owner can commit or discard"
 	}
 	return ""
 }
