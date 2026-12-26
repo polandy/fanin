@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -76,6 +77,8 @@ func hintPR() forge.PR {
 type promptRunner struct {
 	mu   sync.Mutex
 	seen strings.Builder
+	// review is the answer of the sandboxed reviewer; empty is one without a verdict.
+	review string
 }
 
 func (r *promptRunner) Run(_ context.Context, c runtime.Cmd) (runtime.Result, error) {
@@ -97,7 +100,7 @@ func (r *promptRunner) Run(_ context.Context, c runtime.Cmd) (runtime.Result, er
 	case slices.Contains(c.Argv, "--script"):
 		out = hexHead + "\n"
 	case slices.Contains(c.Argv, "--run"):
-		out = ocEvents("looks fine")
+		out = ocEvents(cmp.Or(r.review, "looks fine"))
 	case c.Argv[0] == kindClaude:
 		out = `{"type":"result","subtype":"success","is_error":false,"result":"ok"}`
 	}

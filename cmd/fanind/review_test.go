@@ -53,8 +53,12 @@ func TestDaemonReviewer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := sd.Reviewer.(*reviews); !ok {
-			t.Errorf("Reviewer = %T, want *reviews", sd.Reviewer)
+		rv, ok := sd.Reviewer.(*reviews)
+		if !ok {
+			t.Fatalf("Reviewer = %T, want *reviews", sd.Reviewer)
+		}
+		if want := review.Texts(filepath.Join(cfg.StateDir(), reviewTextsDir)); rv.forges.texts != want {
+			t.Errorf("review texts in %q, want %q", rv.forges.texts, want)
 		}
 	})
 

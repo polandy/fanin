@@ -183,7 +183,9 @@ func TestMinorSectionsOC73(t *testing.T) {
 		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: sinceFiles})
 		scriptRun(rr)
 		f := notReadyParent(forge.StatusFailure)
-		if _, err := newSetup(rr, f).reviewer().Review(t.Context(), sinceRequest()); err != nil {
+		s := newSetup(rr, f)
+		s.texts = keptTexts(t, parentSHA, notReadyBody)
+		if _, err := s.reviewer().Review(t.Context(), sinceRequest()); err != nil {
 			t.Fatalf("Review: %v", err)
 		}
 		p := claudePrompt(t, rr)
