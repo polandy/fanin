@@ -42,7 +42,7 @@ func (s *GateControl) reviewRed(ctx context.Context, p config.Project, run, cur 
 	hint := s.host.reviewHint(ctx, p, run, pr, res.Head, why) + s.descriptionSuffix(ctx, p, run, pr)
 	key := reviewKey(res.Head, hint)
 	if s.nudgedReview[run.ID].key == key {
-		return s.repoll(ctx, p, run, pr, paused+"; review nudged on this head")
+		return s.repoll(ctx, p, run, pr, res.Head, paused+"; review nudged on this head")
 	}
 	s.nudgedReview[run.ID] = reviewNudged{key: key}
 	return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
@@ -129,7 +129,7 @@ func (s *GateControl) conflictSpent(ctx context.Context, p config.Project, run m
 		return true, s.host.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	if stale {
-		return true, s.repoll(ctx, p, run, pr, paused+"; conflict not confirmed")
+		return true, s.repoll(ctx, p, run, pr, "", paused+"; conflict not confirmed")
 	}
 	return false, nil
 }
