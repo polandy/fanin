@@ -24,6 +24,8 @@ type Refusal string
 
 // The rules CheckWiden applies, in its order.
 const (
+	// RefusedFenced is a learn, webhook or verify-maintain task of a project that switched its fence off (SCENARIOS SC-61).
+	RefusedFenced  Refusal = "the task is a learn, webhook or verify-maintain task, whose scope fanind never widens under scope_mode advise"
 	RefusedOff     Refusal = "scope_auto_widen is off for the project"
 	RefusedNotFile Refusal = "not every path is an exact file path"
 	// RefusedShared is a shared path: a task changes it unowned only to tighten it, so a loosening is the owner's
@@ -65,6 +67,8 @@ type WidenFacts struct {
 	Shared []string
 	// Enabled is the project's scope_auto_widen.
 	Enabled bool
+	// Fenced refuses every path, docs and companions included (SCENARIOS SC-61).
+	Fenced bool
 	// Question marks the paths of a worker's scope question that recommends widening: globs and directories are
 	// allowed, every protected path is refused (SCENARIOS SC-30).
 	Question bool
@@ -158,6 +162,9 @@ func isPattern(p string) bool { return strings.ContainsAny(p, globChars) || stri
 // may: switched on, exact files only, no guard path, no workflow file, none another open task holds unless it is a
 // companion of the task's own change, and both caps kept (SCENARIOS SC-4, SC-5, SC-37, SC-41).
 func CheckWiden(f WidenFacts) Refusal {
+	if f.Fenced {
+		return RefusedFenced
+	}
 	if slices.ContainsFunc(f.Paths, func(p string) bool { return slices.Contains(f.Shared, p) }) {
 		return RefusedShared
 	}

@@ -72,6 +72,7 @@ settings:
   worker_max_wall: 1h30m0s # default
   unknown_status_limit: 30m0s # default
   loop_stall_after: 30m0s # default
+  scope_mode: enforce # default
   scope_auto_widen: true # default
   scope_companions: # projects/alpha.yaml:18
     - when: internal/config/**

@@ -121,6 +121,7 @@
             }
           }
         },
+        "scope_mode": {"description": "what a task's allowed_paths are: enforce refuses, widens or asks about a file outside; advise makes the list a hint for lane, order and review, so no file outside stops a worker (SC-57); learn and webhook tasks keep the fence, and owner paths, guard paths, review and CI hold either way", "enum": ["enforce", "advise"], "default": "enforce"},
         "scope_auto_widen": {"description": "fanind adds exact files outside a task's allowed_paths on its own, logs a decision and asks the owner only for a glob, a guard path, a workflow file, a file another open task holds that is no companion or past 10 such files per fix round (SC-4, SC-5, SC-37, SC-39)", "type": "boolean", "default": true},
         "auto_answer": {"description": "moved: taken over once into the autonomy policy kept in fanin ('fanin autonomy') (AU-22)"},
         "auto_answer_grace": {"description": "how long a routine stuck question waits for the owner before fanind answers it (OA-23)", "$ref": "#/$defs/duration", "default": "5m"},

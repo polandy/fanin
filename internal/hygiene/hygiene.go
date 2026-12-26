@@ -83,7 +83,8 @@ type Report struct {
 	Commit string
 	// Conflict is set when the base does not merge cleanly: the merge is aborted and the worker is nudged.
 	Conflict bool
-	// Violations are the broken pr_title_pattern and commit_trailers rules, each with its correction (PH-10).
+	// Violations are the broken pr_title_pattern and commit_trailers rules (PH-10) and leftover files (SC-63), each with its
+	// correction.
 	Violations []string
 }
 
@@ -95,7 +96,9 @@ type Tidy struct {
 	Titles Titles
 	// Commits reads the PR's commits for commit_trailers; nil is an error when a project sets them.
 	Commits Commits
-	Runner  runtime.Runner
+	// Files reads the PR's files for the leftover check; nil is an error when a project has scope_mode advise.
+	Files  Files
+	Runner runtime.Runner
 	// NumberCheck turns on the body-number and duplicate-number checks (SCENARIOS PH-18, PH-19).
 	NumberCheck bool
 }

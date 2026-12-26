@@ -132,6 +132,8 @@ type Request struct {
 	Waivers []Waiver
 	// Decisions are the questions the task's runs decided with fanin_decide, not overturned or void (SCENARIOS OC-68).
 	Decisions []string
+	// Scope is what the review judges files outside an advisory allowed_paths by; the zero value adds nothing.
+	Scope     OutsideScope
 	KnownKeys []RuleKey // the rule keys a finding should reuse (SCENARIOS LR-21)
 }
 

@@ -28,6 +28,9 @@ func (s *Scheduler) step(ctx context.Context) {
 	if err == nil {
 		s.timed(ctx, phaseEvents, func() { err = s.readEvents(ctx) })
 	}
+	if err == nil {
+		s.timed(ctx, phaseEvents, func() { err = s.hintScopes(ctx) })
+	}
 	// The drain is read before the timers: a budget timer must see it on the first step after a restart.
 	if err == nil {
 		s.timed(ctx, phaseDeployDrain, func() { err = s.syncDeployDrain(ctx) })
