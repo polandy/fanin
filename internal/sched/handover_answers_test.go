@@ -12,13 +12,18 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const (
+	answerYes = "yes"
+	answerNo  = "no"
+)
+
 // seedAnswer asks a question of task a1 as kind and answers it by who; a non-empty note follows in the same transaction.
 func (h *harness) seedAnswer(run model.RunID, kind model.QuestionKind, question, answer, note string, by model.AnsweredBy) {
 	h.t.Helper()
 	h.clk.Advance(time.Second)
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		id, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run, Kind: kind,
-			Project: projAlpha, Question: question, Options: []model.Option{{Label: "yes"}, {Label: "no"}}})
+			Project: projAlpha, Question: question, Options: []model.Option{{Label: answerYes}, {Label: answerNo}}})
 		if err != nil {
 			return err
 		}
