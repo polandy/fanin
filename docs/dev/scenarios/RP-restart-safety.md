@@ -416,3 +416,8 @@ again, no second worker is started, no second run exists.
   cancel after that is refused, as fanind is stopping.
 - Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/sched/drain_hold_test.go`.
   Mark: NEW.
+
+**RP-58**
+- Given: a terminal blocked on a dialog page whose task has no open question when fanind stops.
+- Then: after the start the page the screen shows is asked exactly once, with one note.
+- Source: owner task fanin-1750. Test: `internal/sched/dialog_pages_test.go`. Mark: NEW.

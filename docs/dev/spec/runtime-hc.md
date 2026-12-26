@@ -134,9 +134,10 @@ Only the root record decides the state; child records (subagents) only hold an i
 | Root record | Event | Carries |
 |---|---|---|
 | `working` (from any state) | `working`, once per change | |
-| `blocked`, `kind=question` | `dialog` | `Dialog` = `msg` cut to 400 runes; `Options` = the labels of the trailing `(A · B)` group (else after the last question mark), split on ` · `; a question that names `Other` gets claude's `Type something.` row appended, so the owner can answer with text; the question text stays whole (HC-10) |
+| `blocked`, `kind=question` | `dialog` | `Dialog` = `msg` cut to 400 runes; `Options` = the labels of the trailing `(A · B)` group (else after the last question mark), split on ` · `; a question that names `Other` gets claude's `Type something.` row appended, so the owner can answer with text; the question text stays whole (HC-10). Later pages, checkboxes and the first look after a restart come from the screen (HC-26, HC-27) |
 | `blocked`, `kind=permission` or `auth` | `dialog` | `Dialog` = `msg`; `Options` from a screen read (see Screen reads); none found is `DialogUnreadable` (HC-11) |
 | `blocked`, same `kind` and `msg` again | none | a repeat is not a new dialog |
+| heartbeat while `blocked` | `dialog`, with `Repeat` when the page is the one sent before; on a final page with every answer one `1` key instead (HC-26, AW-71) | `Dialog`, `Options`, `Screen` |
 | `blocked` -> `working`, and fanin sent no prompt, key or Enter since the block | `answered_in_pane` (WA-3) | |
 | `done` or `idle`, no child record | `idle` after the screen check, once per stop (HC-9) | `LastWords`, `Tail` |
 | `done` with a child record | none: a subagent still runs | |
@@ -157,8 +158,10 @@ Program status removes the state guessing, not the screen parsing. `hc read --li
 
 - **Trust dialog** at Start (see Start): it gives no status at all.
 - **Permission options.** The status names the command, not the options (`Yes`, `Yes, and always allow ...`,
-  `No`). The herdr dialog parser (AW-9) reads them from the bottom `DialogLines`. It keys on numbered options and
+  `No`). The herdr dialog parser (AW-9) reads them from the bottom `PageLines` (80). It keys on numbered options and
   claude's `❯` cursor, not on their wording, so a reworded option list still parses.
+- **Dialog pages (HC-26).** A blocked terminal is read when it blocks and at every heartbeat, because the status does
+  not change between the questions of one dialog.
 - **Background footer (AW-3, AW-11).** A root `done` is checked for a footer in the bottom `FooterLines` that
   counts live shells, tasks or agents. While it holds, no `idle` is sent for up to `MaxBGWaits` slices of
   `StallSlice`; the `idle` after the hold carries `BGFooter`. A self-started turn after a `BGFooter` idle is
@@ -292,6 +295,8 @@ In [`scenarios/HC-hc-runtime.md`](../scenarios/HC-hc-runtime.md), with their tes
 | HC-19 | a missing `hc` executable fails the start at once, never retried |
 | HC-22 | a message left in the input box gets Enter only; still unsent after `UnsentEnters` is `ErrNotSubmitted` |
 | HC-23 | the confirm step reads claude's titled box with a no-break space; a suggestion gets no Enter |
+| HC-26 | every question of a dialog is reported in turn, the answered final page is submitted once |
+| HC-27 | a multi-select, unreadable or unfinished page gets no key |
 
 ## Not yet
 

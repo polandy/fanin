@@ -54,6 +54,8 @@ type StatsSummary struct {
 	TZ string `json:"tz"`
 	// DataFrom is the first day of the token ledger when the window starts before it (SCENARIOS SF-55).
 	DataFrom *time.Time `json:"data_from,omitempty"`
+	// CoveredFrom is when tasks started to carry found_by, when the window starts before it (SCENARIOS SF-104).
+	CoveredFrom *time.Time `json:"covered_from,omitempty"`
 }
 
 // StatsPoint is one bucket of a series; Start is the bucket's UTC start, the first one clipped to the window.
@@ -83,6 +85,8 @@ type StatsSeries struct {
 	TZ string `json:"tz"`
 	// DataFrom is the first day of the token ledger when the window starts before it (SCENARIOS SF-55).
 	DataFrom *time.Time `json:"data_from,omitempty"`
+	// CoveredFrom is when tasks started to carry found_by, when the window starts before it (SCENARIOS SF-104).
+	CoveredFrom *time.Time `json:"covered_from,omitempty"`
 }
 
 // StatsGroup is one measure for one project, host or model.
@@ -110,6 +114,8 @@ type StatsBreakdown struct {
 	TZ string `json:"tz"`
 	// DataFrom is the first day of the token ledger when the window starts before it (SCENARIOS SF-55).
 	DataFrom *time.Time `json:"data_from,omitempty"`
+	// CoveredFrom is when tasks started to carry found_by, when the window starts before it (SCENARIOS SF-104).
+	CoveredFrom *time.Time `json:"covered_from,omitempty"`
 }
 
 // StatsTask is one task's part of a measure; an empty TaskID holds ledger rows booked without a task.
