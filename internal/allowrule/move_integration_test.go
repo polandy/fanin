@@ -88,7 +88,7 @@ func TestHostListScript(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got, err := HostList(pathFirst{bin})(t.Context(), tree, MaxTreeEntries); err == nil {
-				t.Errorf("HostList = %q, nil; want an error for a find that did not finish", got)
+				t.Errorf("HostList = %+v, nil; want an error for a find that did not finish", got)
 			}
 		})
 	}

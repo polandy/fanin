@@ -48,13 +48,22 @@ type Places struct {
 	Guarded []string
 }
 
-// Resolve returns, for each path on the worker's host, the real path of the directory it names, "" when it names
-// none; an error refuses.
+// LinkAnswer is a Resolve answer for a path that is a symlink naming no directory.
+const LinkAnswer = "symlink"
+
+// Resolve returns, for each path on the worker's host, the real path of the directory it names, LinkAnswer for a
+// symlink to a file, "" when it names none; an error refuses.
 type Resolve func(ctx context.Context, paths []string) ([]string, error)
 
-// List returns every entry below dir on the worker's host, slash-separated relative to it; more than limit entries or
-// an unreadable one is an error.
-type List func(ctx context.Context, dir string, limit int) ([]string, error)
+// Listing is every entry below a directory, slash-separated relative to it, and whether any of them is a symlink.
+type Listing struct {
+	Entries []string
+	Link    bool
+}
+
+// List lists dir on the worker's host; more than limit entries, an unreadable one, or a symlink below it to a
+// directory or that does not resolve is an error.
+type List func(ctx context.Context, dir string, limit int) (Listing, error)
 
 // Host resolves and lists paths on the worker's host; a missing function refuses what needs it.
 type Host struct {
@@ -73,7 +82,8 @@ func IsMove(input string) bool {
 
 // Moves reports whether a Bash command is one literal rm or mv form whose every path, its parent resolved, lies
 // strictly inside the worktree or the temp directory, not at or below .git and clear of the guarded globs, in any
-// case; a directory of a tree form is judged by every entry below it.
+// case; a directory of a tree form is judged by every entry below it. An mv into an existing directory, of a symlink
+// or of a tree that holds one is refused.
 func Moves(ctx context.Context, tool, input string, pl Places, host Host) bool {
 	if tool != bashTool || host.Resolve == nil {
 		return false
@@ -95,22 +105,18 @@ func Moves(ctx context.Context, tool, input string, pl Places, host Host) bool {
 		return false
 	}
 	m := mover{wt: real[0], scratch: real[1], lexWt: pl.Worktree, lexScratch: pl.Scratch, guarded: anyClass(pl.Guarded)}
-	at, dirs, ok := m.place(ask[2:], real[2:])
+	at, dirs, links, ok := m.place(ask[2:], real[2:])
 	if !ok {
 		return false
 	}
 	if mv {
-		final := at[1]
-		if dirs[1] {
-			final = filepath.Join(at[1], filepath.Base(at[0]))
-		}
-		return m.placed(final) && (!dirs[0] || m.treeClear(ctx, host, at[0], final))
+		return !dirs[1] && !links[0] && (!dirs[0] || m.treeClear(ctx, host, at[0], true, at[1]))
 	}
 	if !strings.HasPrefix(input, cmdRm+" -r") {
 		return true
 	}
 	for i, p := range at {
-		if dirs[i] && !m.treeClear(ctx, host, p) {
+		if dirs[i] && !m.treeClear(ctx, host, p, false) {
 			return false
 		}
 	}
@@ -118,21 +124,24 @@ func Moves(ctx context.Context, tool, input string, pl Places, host Host) bool {
 }
 
 // place takes the asked parent and path pairs with their resolved answers to where each path is and whether it names
-// a directory. A parent must resolve to exactly where it lies below its root and a directory path to itself, so a
-// symlink to a directory as the path or as any component below a root refuses, as does a path not placed.
-func (m mover) place(ask, real []string) (at []string, dirs []bool, ok bool) {
+// a directory or is a symlink to a file. A parent must resolve to exactly where it lies below its root and a directory
+// path to itself, so a symlink to a directory as the path or as any component below a root refuses, as does a path
+// not placed.
+func (m mover) place(ask, real []string) (at []string, dirs, links []bool, ok bool) {
 	for i := 0; i < len(ask); i += 2 {
 		parent, ok := m.under(ask[i])
 		if !ok || real[i] != parent {
-			return nil, nil, false
+			return nil, nil, nil, false
 		}
 		p := filepath.Join(parent, filepath.Base(ask[i+1]))
-		if !m.placed(p) || real[i+1] != "" && real[i+1] != p {
-			return nil, nil, false
+		link := real[i+1] == LinkAnswer
+		dir := real[i+1] != "" && !link
+		if !m.placed(p) || dir && real[i+1] != p {
+			return nil, nil, nil, false
 		}
-		at, dirs = append(at, p), append(dirs, real[i+1] != "")
+		at, dirs, links = append(at, p), append(dirs, dir), append(links, link)
 	}
-	return at, dirs, true
+	return at, dirs, links, true
 }
 
 // under is p, at or below a root as given or as resolved, moved below the resolved root.
@@ -150,17 +159,18 @@ func (m mover) under(p string) (string, bool) {
 	return "", false
 }
 
-// treeClear reports whether every entry below dir on the host, taken below each of roots, is placed.
-func (m mover) treeClear(ctx context.Context, host Host, dir string, roots ...string) bool {
+// treeClear reports whether every entry below dir on the host, taken below each of roots, is placed, and with noLinks
+// whether none of them is a symlink.
+func (m mover) treeClear(ctx context.Context, host Host, dir string, noLinks bool, roots ...string) bool {
 	if host.List == nil {
 		return false
 	}
-	entries, err := host.List(ctx, dir, MaxTreeEntries)
-	if err != nil {
+	tree, err := host.List(ctx, dir, MaxTreeEntries)
+	if err != nil || noLinks && tree.Link {
 		return false
 	}
 	for _, root := range append([]string{dir}, roots...) {
-		for _, e := range entries {
+		for _, e := range tree.Entries {
 			if !m.placed(filepath.Join(root, filepath.FromSlash(e))) {
 				return false
 			}
@@ -301,6 +311,13 @@ func LocalResolve(_ context.Context, paths []string) ([]string, error) {
 			return nil, fmt.Errorf("%w: %s: %w", ErrResolve, p, err)
 		}
 		if !fi.IsDir() {
+			li, err := os.Lstat(p)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %s: %w", ErrResolve, p, err)
+			}
+			if li.Mode()&fs.ModeSymlink != 0 {
+				out[i] = LinkAnswer
+			}
 			continue
 		}
 		if out[i], err = filepath.EvalSymlinks(p); err != nil {
@@ -310,10 +327,9 @@ func LocalResolve(_ context.Context, paths []string) ([]string, error) {
 	return out, nil
 }
 
-// LocalList lists a directory on fanind's own host; a symlink below it to a directory, or one that does not resolve,
-// is an error.
-func LocalList(_ context.Context, dir string, limit int) ([]string, error) {
-	var out []string
+// LocalList lists a directory on fanind's own host.
+func LocalList(_ context.Context, dir string, limit int) (Listing, error) {
+	var out Listing
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -321,20 +337,21 @@ func LocalList(_ context.Context, dir string, limit int) ([]string, error) {
 		if p == dir {
 			return nil
 		}
-		if len(out) == limit {
+		if len(out.Entries) == limit {
 			return fmt.Errorf("more than %d entries", limit)
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
 			if fi, err := os.Stat(p); err != nil || fi.IsDir() {
 				return fmt.Errorf("%s is a symlink to a directory or does not resolve", p)
 			}
+			out.Link = true
 		}
 		rel, err := filepath.Rel(dir, p)
-		out = append(out, filepath.ToSlash(rel))
+		out.Entries = append(out.Entries, filepath.ToSlash(rel))
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrList, dir, err)
+		return Listing{}, fmt.Errorf("%w: %s: %w", ErrList, dir, err)
 	}
 	return out, nil
 }

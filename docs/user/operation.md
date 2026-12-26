@@ -960,8 +960,9 @@ a directory (or one that does not resolve) is the path, a directory on the way t
 directory, you are asked instead. `rm -r` of a
 directory and `mv` of a directory are approved only after fanind has listed every file below it on the worker's
 host and none of them is refused; a listing that fails, is cut short or holds more than 10000 entries is not
-approved. An `mv`
-into an existing directory is checked where the file lands. `.git`, the roots themselves, guarded and owner paths,
+approved. An `mv` asks you as soon as its destination is an existing directory, its source is a symlink of
+any kind (also one to a file), or its source is a directory that holds a symlink of any kind; a plain file, or a
+directory without symlinks, moved to a new path is approved. `.git`, the roots themselves, guarded and owner paths,
 secret-like files (`.env*`, `*.key`, `*.pem` and the like) and anything in a `.claude/` directory at any depth, release files and lockfiles (`CHANGELOG*`, the release-please manifest, `package-lock.json` and the other lockfiles
 the worker settings keep from edits) and any file below a directory of such a name (`CHANGELOG.d/x.md`), each in
 any letter case (a guarded glob's character class such as `[A-Z]` counts as any character), a directory that

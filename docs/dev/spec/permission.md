@@ -78,8 +78,12 @@ The `.git` check compares the lower-cased path, and a glob guards a path when it
 lower-cased path with the lower-cased glob, so `.GIT`, `makefile` or `changelog.md` is refused too. Each character
 class of a guarded glob is read as `?`, because a negated class or a range such as `[A-z]` names letters in one case
 only: `docs/[^a-z]*.md` refuses `rm docs/intro.md`, as a case-insensitive host may hold that file as `docs/Intro.md`.
-A macOS worker's file system ignores case, and on Linux this only refuses more. An `mv` into an existing
-directory is checked at the path it lands on. A directory that a recursive `rm` form or an `mv` source names is
+A macOS worker's file system ignores case, and on Linux this only refuses more. An `mv` asks a person (the owner's
+decision on PR #985) as soon as (1) its destination names an existing directory, (2) its source is a symlink of any
+kind, also one to a file, or (3) its source is a directory whose tree holds a symlink of any kind: a relative link
+may name something else at its new place, and a link already lying in the destination directory would be replaced.
+A plain file, or a directory without symlinks, moved to a path that is no existing directory stays allowed, so an
+`mv` lands exactly on its destination path. A directory that a recursive `rm` form or an `mv` source names is
 judged by its files: fanind lists every entry below it on the run's host (`filepath.WalkDir`, or `find` through the
 host's runner) and checks each entry, below the source and below the `mv` destination, as above; so `rm -r scripts`
 is refused for `scripts/check-*`, `rm -r sub` for `**/CHANGELOG*` only while `sub` holds such a file, and a
@@ -105,8 +109,13 @@ names a directory to itself, so a symlink to a directory as the source or destin
 component below a root, or as the hook's `cwd` below a root refuses; a symlink that does not resolve refuses the same.
 A tree that `rm -r` or `mv` names refuses while it holds a symlink to a directory, or one that does not resolve, at
 any depth: the local listing fails on it, and the remote script prints a `link` line for it, which is no entry.
-Links above the roots themselves (`/tmp` on macOS) do not count: a path is taken below a root as given or as
-resolved. A symlink to a file may be removed or moved, which touches only the link. The resolve script keeps a
+Every other symlink in a listed tree is reported too (the local walk flags it, the remote script prints a
+`symlink ./<entry>` line), and an `mv` tree that holds one refuses. The resolver answers `symlink` for a path that is
+a symlink to a file (`os.Lstat` locally, `[ -L ]` in the remote script); an answer that is neither empty, `symlink`
+nor an absolute path is an error. The remote script prints its end mark only after both `find` runs succeeded, the
+listing of entries and the one of symlinks. Links above the roots themselves (`/tmp` on macOS) do not count: a path is taken below a root as given or as
+resolved. A symlink to a file may be removed, which touches only the link; `rm -r` of a tree holding one stays
+allowed, but an `mv` of such a link or tree asks a person. The resolve script keeps a
 trailing newline of a directory name (`pwd -P && echo x`), so a directory outside named like a root plus a newline
 gives an answer of the wrong length. A host that does not answer, or an answer of the wrong length, refuses.
 

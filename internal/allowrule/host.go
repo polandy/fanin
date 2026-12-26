@@ -15,11 +15,15 @@ import (
 func OnHost(r runtime.Runner) Host { return Host{Resolve: HostResolve(r), List: HostList(r)} }
 
 // listScript prints every entry below $1, find's errors included, a "link" line for each symlink to a directory or
-// one that does not resolve, then the end mark $3 only when both finds succeeded, at most $2 lines; a find killed or
-// cut short by head prints no end mark.
+// one that does not resolve and a "symlink" line for every other symlink, then the end mark $3 only when both finds
+// succeeded, at most $2 lines; a find killed or cut short by head prints no end mark.
 const listScript = `cd -P -- "$1" || exit 1; { find . -mindepth 1 2>&1 && ` +
 	`find . -mindepth 1 -type l -exec sh -c 'for l do if [ -d "$l" ] || [ ! -e "$l" ]; then ` +
-	`printf "link %s\n" "$l"; fi; done' sh {} + 2>&1 && printf '%s\n' "$3"; } | head -n "$2"`
+	`printf "link %s\n" "$l"; else printf "symlink %s\n" "$l"; fi; done' sh {} + 2>&1 && printf '%s\n' "$3"; } | ` +
+	`head -n "$2"`
+
+// symlinkLine starts the listing line of a symlink that names a file.
+const symlinkLine = "symlink ./"
 
 // listEnd starts the end mark; a fresh random tail per listing keeps a file name from forging it.
 const listEnd = "fanin-list-end-"
@@ -27,39 +31,45 @@ const listEnd = "fanin-list-end-"
 // HostList lists a directory on a remote worker host through its runner; a line that is no entry, or an answer
 // without the end mark as its last line, is an error.
 func HostList(r runtime.Runner) List {
-	return func(ctx context.Context, dir string, limit int) ([]string, error) {
+	return func(ctx context.Context, dir string, limit int) (Listing, error) {
 		mark := listEnd + rand.Text()
 		res, err := r.Run(ctx, runtime.Cmd{Argv: []string{"sh", "-c", listScript, "sh", dir, strconv.Itoa(limit + 2), mark},
 			Timeout: runtime.ToolTimeout})
 		if err != nil {
-			return nil, fmt.Errorf("%w %s on the worker host: %w", ErrList, dir, err)
+			return Listing{}, fmt.Errorf("%w %s on the worker host: %w", ErrList, dir, err)
 		}
 		body, ok := strings.CutSuffix(string(res.Stdout), mark+"\n")
 		if !ok || body != "" && !strings.HasSuffix(body, "\n") {
-			return nil, fmt.Errorf("%w %s: the worker host answered no end mark, so find did not finish", ErrList, dir)
+			return Listing{}, fmt.Errorf("%w %s: the worker host answered no end mark, so find did not finish", ErrList, dir)
 		}
+		var out Listing
 		if body == "" {
-			return nil, nil
+			return out, nil
 		}
-		lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
-		if len(lines) > limit {
-			return nil, fmt.Errorf("%w %s: the worker host answered more than %d entries", ErrList, dir, limit)
-		}
-		for i, l := range lines {
-			if lines[i], ok = strings.CutPrefix(l, "./"); !ok {
-				return nil, fmt.Errorf("%w %s: the worker host answered %q", ErrList, dir, l)
+		for _, l := range strings.Split(strings.TrimSuffix(body, "\n"), "\n") {
+			if strings.HasPrefix(l, symlinkLine) {
+				out.Link = true
+				continue
 			}
+			e, ok := strings.CutPrefix(l, "./")
+			if !ok {
+				return Listing{}, fmt.Errorf("%w %s: the worker host answered %q", ErrList, dir, l)
+			}
+			out.Entries = append(out.Entries, e)
 		}
-		return lines, nil
+		if len(out.Entries) > limit {
+			return Listing{}, fmt.Errorf("%w %s: the worker host answered more than %d entries", ErrList, dir, limit)
+		}
+		return out, nil
 	}
 }
 
-// resolveScript prints, per argument, the real path of the directory it names or an empty line, and fails on a
-// symlink that does not resolve. The x after pwd keeps a trailing newline of the name, which then makes the answer a
-// line too long.
+// resolveScript prints, per argument, the real path of the directory it names, "symlink" for a symlink to a file or
+// an empty line, and fails on a symlink that does not resolve. The x after pwd keeps a trailing newline of the name,
+// which then makes the answer a line too long.
 const resolveScript = `for p do if [ -n "$p" ] && [ -d "$p" ]; then ` +
 	`d=$(cd -P -- "$p" && pwd -P && echo x) || exit 1; d=${d%?x}; printf '%s\n' "$d"; ` +
-	`elif [ -n "$p" ] && [ -L "$p" ] && [ ! -e "$p" ]; then exit 1; ` +
+	`elif [ -n "$p" ] && [ -L "$p" ]; then [ -e "$p" ] || exit 1; printf 'symlink\n'; ` +
 	`else printf '\n'; fi; done`
 
 // HostResolve resolves paths on a remote worker host through its runner; no answer, or a short one, is an error.
@@ -76,7 +86,7 @@ func HostResolve(r runtime.Runner) Resolve {
 			return nil, fmt.Errorf("%w: the worker host answered %d lines for %d paths", ErrResolve, len(lines), len(paths))
 		}
 		for _, l := range lines {
-			if l != "" && !filepath.IsAbs(l) {
+			if l != "" && l != LinkAnswer && !filepath.IsAbs(l) {
 				return nil, fmt.Errorf("%w: the worker host answered %q, no absolute path", ErrResolve, l)
 			}
 		}
