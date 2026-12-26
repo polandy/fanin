@@ -93,6 +93,29 @@ func (s *Server) linkQuestions(ctx context.Context, qs []wire.Question, tasks []
 	return nil
 }
 
+// linkSnapshot links the questions of snap; the task of one may be over and so not among its open tasks.
+func (s *Server) linkSnapshot(ctx context.Context, snap *wire.Snapshot) error {
+	open := make(map[string]bool, len(snap.Tasks))
+	for _, t := range snap.Tasks {
+		open[t.ID] = true
+	}
+	var over []wire.Question
+	for _, q := range snap.Questions {
+		if !open[q.TaskID] {
+			over = append(over, q)
+		}
+	}
+	tasks := snap.Tasks
+	if len(over) > 0 {
+		read, err := s.questionTasks(ctx, over)
+		if err != nil {
+			return err
+		}
+		tasks = slices.Concat(tasks, read)
+	}
+	return s.linkQuestions(ctx, snap.Questions, tasks)
+}
+
 // prTasks is each of tasks with the PR link the snapshot gives it.
 func (s *Server) prTasks(ctx context.Context, tasks []model.Task) ([]wire.Task, error) {
 	ids := make([]model.TaskID, 0, len(tasks))

@@ -905,7 +905,7 @@ This is the one place for the rule; the other documents refer to it.
 An open `mockup` question carries one `mockup` link per attachment of its task and then the task's pull request, every
 other open question the pull request alone; an attachment is `mockup` on the task while such a question is open, `file`
 otherwise. `<n>` is the number the URL ends in; a URL without one is labelled "Pull request". A question's pull request
-is the one the snapshot shows for its task, so a gate verdict of an older head does not name it, on any of the three
+is the one the snapshot shows for its task (a task that is over is read the same way), so a gate verdict of an older head does not name it, on any of the three
 reads. The page
 draws each as a button "<label> ↗" that opens a new tab, with "(opens in a new tab)" in its accessible name. On a
 mockup item the button is primary until it was pressed once ("Look at it first."), then "opened" stands beside it.
