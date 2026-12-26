@@ -319,8 +319,32 @@ The prompt keeps what fanind read itself apart from what the worker says:
   name a claim the evidence contradicts as a finding.
 
 A forge without `forge.CILogs` while a check failed, or an unreadable log answer, is an error and posts nothing. So
-is a feature map that cannot be read or parsed (`ErrEvidence` wrapping the `featuremap` sentinel) or an unreadable PR
-file list: never an empty list (VF-43).
+is a feature map that cannot be read (`ErrEvidence` wrapping `featuremap.ErrUnreadable`), one that does not parse or
+is invalid (`featuremap.ErrInvalid`, `featuremap.ErrDuplicate`) while the PR changes no file of it, or an unreadable PR
+file list: never an empty list (VF-43). With an invalid map the file list decides the case, so an unreadable list
+there is `ErrEvidence` too.
+
+### An invalid feature map the PR changes (SCENARIOS VF-64)
+
+The mistake belongs to that one PR, so it goes back to its worker instead of failing the review (which would break
+the gate and set a stop hold on the whole project). When the map on the head is invalid and the PR's files include
+any file below the skill's `features/` directory (the map is one unit: a duplicate spans two files):
+
+- The prompt gets the part **Invalid feature map (computed by fanind, verified)** with the changed files and the load
+  error, and the order to name it as the open must-fix blocker `fanind-feature-map` with the impact
+  `wrong-behaviour` and mark the PR not ready; the review of the rest runs as usual. The upkeep list is left out.
+- Whatever the comment says, fanind adds its own open must-fix blocker `fanind-feature-map` (`review.FeatureMapBlockerID`)
+  and makes the verdict not ready. It replaces a blocker of that ID the reviewer wrote, so its text is always
+  fanind's: the summary is the load error, which names the file, the reason and the limit (for example
+  `22 entries; give at most 20 paths or globs`). The reviewer's other blockers stay. A ready comment never
+  overrides it, so nothing merges with an invalid feature map. It is no unreadable review and opens no broken-gate
+  hold; the gate sends it to the worker like any red verdict.
+- fanind's own blockers of one review (this one and `fanind-decision-spec`, OC-52) travel together in `Result.Own`:
+  one follow-up comment carries them and the review's other open blockers except follow-ups, so the worker's nudge,
+  which reads the newest review comment, has all of them. The status names their summaries joined, cut to 140
+  characters. The follow-up is posted whenever fanind raised a blocker, also on a comment that was already not ready.
+- A skipped review (`review_skip_paths`) and a carried one (a base merge into a ready head) run before the
+  evidence, as before: a not-ready head is never carried, so the blocker is never carried over into a ready one.
 
 ## The render check (SCENARIOS OC-10)
 
@@ -444,7 +468,8 @@ decision and links the spec section it changed.
   a blocker. Workers need not repeat the path in every item.
 - fanind's own blocker is visible where the worker and owner look, not only in the verdict text: fanind posts a
   follow-up comment headed `## PR quality review: fanind blocker` with the blocker's ID, class, summary, evidence and
-  acceptance, the decisions it names and `Merge readiness: Not ready`. As the newest review comment it is what the
+  acceptance (with the feature map blocker of VF-64 and the review's other open blockers, when there are any), the
+  decisions it names and `Merge readiness: Not ready`. As the newest review comment it is what the
   worker's review nudge reads (blockers first, verbatim). The `fanin/review` status describes the blocker summary
   (`not ready: <summary>`, cut to 140 characters) and links the follow-up. A forge that cannot post the comment, or a
   failed post, is logged: the status still names the blocker and links the original comment, the gate stays red with

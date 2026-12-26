@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -163,8 +164,8 @@ type Result struct {
 	Files []File
 	// Screenshots are the image URLs of the PR body's screenshots section and what their fetch gave (OC-51).
 	Screenshots []Screenshot
-	// Own is the blocker fanind raised itself on a ready comment, with the decisions it names.
-	Own        *model.Blocker
+	// Own are the blockers fanind raised itself on the comment (OC-52, VF-64); OwnMissing the decisions they name.
+	Own        []model.Blocker
 	OwnMissing []string
 	// StatusText is the blocker summary the status describes instead of DescriptionNotReady.
 	StatusText string
@@ -363,14 +364,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			err = unreported(c.Body, ev.shots)
 		}
 		if err == nil {
-			if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
-				verdict, res.Blockers = v, bl
-				own := bl[len(bl)-1]
-				res.Own, res.OwnMissing = &own, ev.undocumented
-				res.StatusText = oneLine(own.Summary, DescriptionLimit)
-				add := " " + oneLine(blockerLine(own), TextLimit/2)
-				text = oneLine(text, TextLimit-len([]rune(add))) + add
-			}
+			verdict, text = raiseOwn(&res, verdict, text, ev)
 		}
 		if err == nil {
 			res.Verdict, res.CommentURL, res.Text = verdict, c.URL, oneLine(text, TextLimit)
@@ -383,6 +377,33 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		first = readFirst(ctx, req, c.Body)
 		prompt = base + correction(ue.reason) + first.note()
 	}
+}
+
+// raiseOwn adds fanind's own blockers to a parsed review: the decision blocker turns a ready verdict into not ready
+// (OC-52), the feature map blocker makes any verdict not ready (VF-64). Each replaces a blocker of its ID; the
+// result text ends with their lines and the status names their summaries.
+func raiseOwn(res *Result, verdict Verdict, text string, ev evidence) (Verdict, string) {
+	if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
+		verdict, res.Blockers = v, bl
+		res.Own, res.OwnMissing = append(res.Own, bl[len(bl)-1]), ev.undocumented
+	}
+	if ev.invalidMap != nil {
+		b := ev.invalidMap.blocker()
+		res.Blockers = append(slices.DeleteFunc(slices.Clone(res.Blockers), func(x model.Blocker) bool {
+			return x.ID == b.ID
+		}), b)
+		verdict, res.Own = NotReady, append(res.Own, b)
+	}
+	if len(res.Own) == 0 {
+		return verdict, text
+	}
+	lines, summaries := make([]string, 0, len(res.Own)), make([]string, 0, len(res.Own))
+	for _, b := range res.Own {
+		lines, summaries = append(lines, blockerLine(b)), append(summaries, b.Summary)
+	}
+	res.StatusText = oneLine(strings.Join(summaries, "; "), DescriptionLimit)
+	add := " " + oneLine(strings.Join(lines, " "), TextLimit/2)
+	return verdict, oneLine(text, TextLimit-len([]rune(add))) + add
 }
 
 func runError(req Request, err error) error {

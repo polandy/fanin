@@ -220,13 +220,17 @@ func blockerLine(b model.Blocker) string {
 	return fmt.Sprintf("%s (%s): %s. Evidence: %s. Done when: %s", b.ID, b.Class, b.Summary, b.Evidence, b.Acceptance)
 }
 
-// BlockerComment is the follow-up comment that carries fanind's own blocker; it reads as a not-ready review, so the
-// worker's nudge and the owner see it as the newest review comment (SCENARIOS OC-52).
-func BlockerComment(b model.Blocker, missing []string) string {
+// BlockerComment is the follow-up comment that carries fanind's own blockers and the review's other open ones; it
+// reads as a not-ready review, so the worker's nudge and the owner see it as the newest review comment (SCENARIOS
+// OC-52, VF-64).
+func BlockerComment(own, others []model.Blocker, missing []string) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "## %s: fanind blocker\n\nfanind turned a ready review into not ready.\n\n### Blockers\n\n", CommentMark)
-	fmt.Fprintf(&sb, "- `%s` (%s): %s\n  - Evidence: %s\n  - Done when: %s\n", b.ID, b.Class, b.Summary, b.Evidence,
-		b.Acceptance)
+	fmt.Fprintf(&sb, "## %s: fanind blocker\n\nfanind added its own blockers; the review is not ready.\n\n"+
+		"### Blockers\n\n", CommentMark)
+	for _, b := range append(slices.Clone(own), others...) {
+		fmt.Fprintf(&sb, "- `%s` (%s): %s\n  - Evidence: %s\n  - Done when: %s\n", b.ID, b.Class, b.Summary, b.Evidence,
+			b.Acceptance)
+	}
 	if len(missing) > 0 {
 		sb.WriteString("\nDecisions without a spec change:\n")
 		for _, d := range missing {
