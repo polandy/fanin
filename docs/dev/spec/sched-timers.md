@@ -95,9 +95,10 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
   paused once it has used `max_runs_per_task` runs. A dialog, a held lock, own background work or an unknown
   status still spares it; a run without a sign of work for `worker_timeout` still times out.
-- **Wall credit (WD-39, GH-65)**: `wallCredit` (`internal/sched/drain_wall.go`) is the time a run's
-  `worker_max_wall` leaves out. It covers the time the model quota held the run (`quotaWall`, in memory) and the time
-  fanind refused new verify runs and pushes with 503 `draining`. Only the overlap with the run's own life counts, and
+- **Wall credit (WD-39, GH-65, WD-43)**: `wallCredit` (`internal/sched/drain_wall.go`) is the time a run's
+  `worker_max_wall` leaves out. It covers the time the model quota held the run (`quotaWall`, in memory), the time
+  fanind refused new verify runs and pushes with 503 `draining`, and the time the run waited for the owner's answer
+  (`askedSpans`). Only the overlap with the run's own life counts, and
   time that both cover counts once. No other budget moves: `worker_timeout`, tokens, fix rounds and
   `max_runs_per_task` stay, and the `wall time spent` reason still names the whole running time.
   - The drain time comes from the event log, so it survives the restart. It starts at `verify_hold_started` (the
@@ -109,6 +110,20 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   - The limit moves while a drain is on, so the timer then looks again after `SlotRepoll` (30 s) at the earliest. A
     run whose limit falls within 30 s after such a look can end up to 30 s late.
   - An unreadable event log is an error of the timer, never a spent wall.
+  - The answer time comes from the run's own questions in the store, so it survives the restart: each lasts from
+    its `asked_at` until it is answered or closed, one still open until now, and several open questions until the
+    last one is answered (overlaps count once). The kinds the run stops for count: `tool`, `scope`, `dialog`,
+    `transcript` and `permission`; fanind's own unknown-status question (`tool` with cause `worker`) does not, nor
+    does a question of an earlier run of the task.
+  - A question the run worked through gives no credit: the run has a progress event (not a `stall spared` one)
+    after the question and before its answer, or, while the question is still open, a heartbeat (`heartbeat` or
+    `hook_progress`) after it. Beats keep only their newest time, so they decide only while the question is open.
+  - While a question of the run is open the limit moves with the clock, as in a drain: the timer looks again after
+    `SlotRepoll` at the earliest and by the moved limit at the latest, then computes the limit again from the
+    answer, so the answer needs no arm of its own and a run is neither ended early nor left without its timer.
+  - A run already past its wall when it asks stays past it: the credit only moves the limit by the time asked.
+    Such a run in `needs_owner` ends as WD-40 says. An unreadable question, progress or heartbeat read is an error
+    of the timer, never a spent wall.
 - **When a result arrives**: on `result_reported` the run moves to reported and both timers are disarmed. The
   slot stays held until the task leaves running.
 - **`state_budget` (WD-28)**: one timer per open task bounds how long it sits in one phase of its state without

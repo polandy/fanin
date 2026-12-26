@@ -1,8 +1,11 @@
 package sched
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,4 +192,35 @@ func newAskedRig(t *testing.T, maxRuns int) *askedRig {
 	r.svc = r.withOwner()
 	r.start()
 	return r
+}
+
+// see SCENARIOS WD-43
+func TestWallAskedCreditFaults(t *testing.T) {
+	parallel(t)
+	for _, tc := range []struct {
+		name, match string
+		// skip passes the drain reads, which run the same query first.
+		skip int
+	}{
+		{"questions", "FROM " + tableQuestions + " WHERE task_id", 0},
+		{"progress", "FROM events e WHERE e.task_id", 3},
+		{"heartbeats", "FROM telemetry_beat", 0},
+	} {
+		t.Run("WD-43_unreadable_"+tc.name+"_are_an_error_not_a_spent_wall", func(t *testing.T) {
+			h, q := queryFaulted(t, wallConfig())
+			svc := h.withOwner()
+			h.start()
+			run := h.startOwner("a1")
+			askTool(h, svc, run)
+			h.quiet()
+			h.clk.Advance(2 * wallMax)
+			err := h.failedOn(q, tc.match, tc.skip, func(ctx context.Context) error {
+				_, _, err := h.s.wallCredit(ctx, run)
+				return err
+			})
+			if !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), "read the "+tc.name) {
+				t.Errorf("wallCredit = %v, want the store fault of the %s read", err, tc.name)
+			}
+		})
+	}
 }
