@@ -228,7 +228,8 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		if err != nil {
 			return q, false, err
 		}
-		facts := stuckFacts{waiters: waiters, plan: task.Shape == model.ShapePlan}
+		facts := stuckFacts{waiters: waiters, plan: task.Shape == model.ShapePlan,
+			dirtyTree: strings.Contains(q.Question, DirtyTreeMarker)}
 		labels, rec := []string{StuckResume}, StuckResume
 		ship, shipRec, err := shipOffer(ctx, tx, task, ev)
 		if err != nil {
@@ -281,6 +282,8 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			rec = shipRec // facts of the branch the stopped run left (AW-52)
 		case resume && task.State == model.TaskNeedsOwner:
 			rec = StuckResume // the task's own failing tests, handed to the resumed run (GH-53)
+		case facts.dirtyTree:
+			rec = StuckRetryGate // cancel would drop the uncommitted work (PH-22)
 		case strings.Contains(q.Question, MissingScopeMarker):
 			rec = StuckMarkDone // the PR is fine; only the token cannot merge it
 		case q.Cause != model.StopTransient && (keep || task.FixLane || facts.dependents > 0):

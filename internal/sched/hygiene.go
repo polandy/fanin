@@ -35,6 +35,9 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 	if err := s.refuseInDrain(ctx, p, run.TaskID, hygieneKind, ref); err != nil {
 		return fmt.Errorf("sched: tidy the head of %s of %s: %w", ref, run.TaskID, err)
 	}
+	if waits, err := s.awaitTree(ctx, p, run, ref, TimerHeadRetry); waits || err != nil {
+		return err
+	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
 		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
@@ -48,11 +51,14 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 			next, err = r.PR(ctx, target.Repo, target.Number)
 		}
 		s.post(ctx, func(ctx context.Context) {
+			delete(s.treeWaits, run.TaskID)
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
 			if outside {
 				err = s.mergedOutsideHook(ctx, p, run, pr)
+			} else if err == nil && rep.InUse != nil {
+				err = s.treeInUse(ctx, p, run, ref, TimerHeadRetry, *rep.InUse)
 			} else if err == nil {
 				delete(s.hygieneDown, run.TaskID)
 				if rep.Merged {
@@ -66,7 +72,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 				err = s.tidied(ctx, p, run, task, pr, next, rep.Violations)
 			} else if deferred, derr := s.deferForge(ctx, p, run, ref, err); deferred {
 				err = derr
-			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried {
+			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, TimerHeadRetry, err); retried {
 				err = rerr
 			} else {
 				err = s.askOwnerErr(ctx, p, run, model.StopGate, rerr, HygieneFailedDetail+ref+": "+rerr.Error())

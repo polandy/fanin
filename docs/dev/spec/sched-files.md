@@ -218,6 +218,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `head_gating.go` | Sends a head pushed on a carried gate through hygiene and scope before any gate or merge | `head_gating_test.go` |
 | `forge_outage.go` | Waits out a forge network failure of a review, verify or catch-up without counting an attempt | `forge_outage_test.go` |
 | `hygiene.go` | Repairs title and behind-base state of a reported PR head | `hygiene_test.go` |
+| `hygiene_tree.go` | Defers PR hygiene while a worker works in the worktree, else asks the owner once | `hygiene_tree_test.go` |
 | `hygiene_outage.go` | Keeps a task gating when PR hygiene meets a forge network failure | - |
 | `outage.go` | Holds merges on a forge CI outage and polls its status | `outage_test.go` |
 | `quality.go` | Records review verdicts and red CI runs in the quality record | - |
