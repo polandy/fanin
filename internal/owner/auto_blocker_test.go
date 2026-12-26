@@ -295,3 +295,63 @@ func TestAU31SharedPathIsGuard(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS AU-3
+func TestAU3ParkedBesideTheOwnersStopStaysOpen(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		cause model.StopCause
+		// kind is the open owner-only question beside the parked one; empty seeds none, so the stop cause alone holds.
+		kind model.QuestionKind
+	}{
+		{"secret", model.StopSecret, model.QuestionStuck},
+		{"mockup", model.StopApproval, model.QuestionMockup},
+		{"permission", model.StopOther, model.QuestionPermission},
+		{"gated", model.StopRelease, model.QuestionGated},
+		{"cause_other", model.StopOther, model.QuestionStuck},
+		{"owner_only_cause_without_its_question", model.StopSecret, ""},
+		{"cause_other_without_its_question", model.StopOther, ""},
+		{"routine_cause_beside_an_open_question", model.StopTransient, model.QuestionMockup},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			var parked, other string
+			e.edit(t, func(ctx context.Context, tx *store.Tx) error {
+				if err := tx.SetTaskFixLane(ctx, taskID, false); err != nil {
+					return err
+				}
+				if err := tx.SetTaskStateCause(ctx, taskID, model.TaskNeedsOwner, tc.cause, "stopped"); err != nil {
+					return err
+				}
+				var err error
+				if tc.kind != "" {
+					if other, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj, Kind: tc.kind,
+						Cause: tc.cause, Question: "alpha: yours to decide",
+						Options: []model.Option{{Label: "Ok"}, {Label: "Later"}}}); err != nil {
+						return err
+					}
+				}
+				parked, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj,
+					Kind: model.QuestionParked, Cause: model.StopParked, Question: "alpha: fix-lane task t1 is parked",
+					Options: []model.Option{{Label: "Unpark t1"}, {Label: model.ParkedKeep}}})
+				return err
+			})
+			if err := e.autoAnswer(parked); !errors.Is(err, ErrAutoRefused) {
+				t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
+			}
+			e.assertOpen(t, parked)
+			if other != "" {
+				e.assertOpen(t, other)
+			}
+			if got := e.state(t); got != model.TaskNeedsOwner {
+				t.Errorf("task = %s, want it still %s", got, model.TaskNeedsOwner)
+			}
+			if d := cmp.Diff([]string{string(model.StopClassParked)}, e.refusedClasses(t)); d != "" {
+				t.Errorf("auto_refused classes (-want +got):\n%s", d)
+			}
+			if ds := e.taskDecisions(t); len(ds) != 0 {
+				t.Errorf("decisions = %+v, want none", ds)
+			}
+		})
+	}
+}
