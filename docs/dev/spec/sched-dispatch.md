@@ -279,8 +279,61 @@ for a clash, never a failure and never a question.
 - The worker prompt adds `SeriesWaitInstruction` to the reserve block: commit, push, report `blocked` with reason
   `verify_red_outside_diff`, never ask.
 
+## Backlog pull (CH-117 to CH-121)
+
+With the project key `backlog_pull: fixes` (default `off`, live; [config](config.md)) a free slot takes the next
+parked fix from the backlog by itself. With `off` or without the key no backlog task ever leaves the backlog without
+the owner (CH-13, CH-14). The rule is `Admission.pullBacklog` in `internal/sched/backlog_pull.go`; `fill` calls it
+at one place.
+
+- **When (CH-117).** `fill` asks only after its normal pick found no task for a free slot within `max_parallel`: the
+  fix lane's slots, the hold-fix slot and `return_slots` never pull. Queued work therefore always goes first, and a
+  queued task that cannot start does not stop the pull. Nothing is asked where `fill` does not run or ends earlier:
+  a paused or held project, a drain, a reserve gap scan, an exhausted model quota (`quotaUntil`), a project whose
+  hosts hold every queued task. Only then the backlog is read (`Store.Backlog`), so a project with queued work that
+  starts or with full slots pays no query.
+- **One per slot.** A pull moves exactly one task to `queued` and `fill` goes round again: the normal pick starts it
+  and takes the slot. A further free slot pulls the next one in the same way. While a pulled task is still queued
+  and has no run (`Store.PulledWaiting`: its latest `task_state` is the pull's), nothing more is pulled, in this step
+  and after a restart; so a pulled task that does not start after all (a hold or a full host that arrived in
+  between) costs one queued task, never the backlog.
+- **Which tasks (CH-118).** `pullsTask`: state `backlog`, shape `pr`, no milestone, no `learn` label, and a title
+  that starts with `fix: `, `perf: `, `fix(<scope>): ` or `perf(<scope>): ` after one optional leading `# `. The match
+  is case-sensitive and takes no `!`: a breaking fix, a title in capitals, any other type, an untyped title, a plan,
+  an analysis, a decision, a learn task and a task of a milestone stay parked until the owner promotes them.
+- **Same checks (CH-119).** The pull writes no second admission: it runs `nextTask`, the pick of a queued task,
+  over a copy of the project view in which the parked fixes are `queued` (`queuedView`, behind `pullView`). So
+  `Store.ReadyOf` (every `after` met), the quota skips, the backoff, `model.Admit` (active and parked PR limits,
+  serial, lanes, file reservations), the fix-lane order, the dispatch holds, the host hold, the branch wait and the
+  placement (a host with room) decide as they do for a queued task, and the pick order (priority, owner's rank, task
+  ID) chooses among the candidates. The probe has no owner channel, so a refused candidate opens no parked question;
+  a task that fails a check gets no event and no log line. When the probe names a task that is not a candidate,
+  nothing is pulled. Three reads come before the probe and each stops the pull for the whole project:
+  `Store.MilestoneOpen` (a milestone that is active, accepting or accepted holds the backlog back on purpose; a
+  planned or closed one does not), `Store.Paused` (a pause that waits for the next worker would otherwise be consumed
+  by the pulled task) and `Store.PulledWaiting`.
+- **Quota.** After the probe `Scheduler.pullRunway` asks the quota gate's own rule (`runway`, QD-5) for the task's
+  kind and the model `chooseModel` gives: a kind without `usage` passes; a short runway, an unknown reading, a
+  reading that is still being read and a refused model choice pull nothing. The pull plans no wait, takes no
+  `quota_fallback` candidate and writes no `model_quota_planned`. It reads the usage through the gate's reader, at
+  most once per `quota.ReadEvery`, and only for a candidate that passed every other check; the answer wakes the loop
+  and the next step asks again. A failed read is logged by the reader (`QuotaUsageUnread`, with the cause). A window
+  past `usage.warn_pct` is recorded as for the gate (QD-8), on the project, not on the parked task. Apart from that
+  read the pull makes no call of its own: no forge, host or model call.
+- **Move (CH-120).** `Store.PullBacklog` is one transaction: it reads the task again and moves it to `queued` only
+  while it is still in the backlog; a task dropped, promoted or canceled in between stays as it is and nothing is
+  queued for it in this step. The `task_state` event's detail is `store.BacklogPullDetail` (`pulled from the backlog
+  by fanin: a slot was free`), actor fanin; an owner's promote reads `promoted from the backlog by the owner`. After
+  the move the task is an ordinary queued task, also across a restart.
+- **Failures.** An unreadable backlog, milestone, pause or pulled-task read pulls nothing and is logged as
+  `BacklogPullUnread` with the error; a failed move is logged as `BacklogPullFailed`, the task stays in the backlog;
+  the next step asks again. Neither fails the step or holds the project. An admission host without the quota answer
+  (a test fake) pulls nothing.
+
 ## Open
 
+- `fanin why` prints no `task_state` detail, so it does not say that a queued task was pulled; the task's events do.
+  For a parked fix it still reads "in the backlog until the owner promotes it" under `backlog_pull: fixes`.
 - The permission mode is not set where the spawn writes the run's settings (`internal/sched/files.go` only writes the
   deny list, the allowlist and the hooks): the herdr and hc adapters pass `--permission-mode auto` on the command
   line ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).

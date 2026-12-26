@@ -78,6 +78,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `admission.go` | Admission: the dispatch component with slots, fix lane, pileup and holds | `admission_test.go` |
+| `backlog_pull.go` | Queues one parked fix from the backlog for a free slot that no queued task takes | `backlog_pull_test.go` |
 | `busy.go` | Says why a run without a heartbeat is still busy | `busy_test.go` |
 | `dispatch.go` | Fills the free slots of every project with ready tasks | `dispatch_test.go` |
 | `dispatch_hold.go` | The holds and pending pause that keep a fresh worker from a task | `admission_test.go` |

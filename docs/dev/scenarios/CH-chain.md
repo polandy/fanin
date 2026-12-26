@@ -992,3 +992,46 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   CH-113 still holds, and the overlap rank (CH-41) only orders.
 - Source: owner task fanin-1773 (2026-12-26). Test: `internal/model/owner_wait_test.go`,
   `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).
+
+**CH-117**
+- Given: a project with `backlog_pull: fixes`, a free slot within `max_parallel` after the normal fill, and parked
+  fixes in its backlog that could start.
+- Then: fanin queues exactly one of them per free slot, the first in the pick order (priority, owner's rank, task
+  ID), and the normal pick starts it; a further fix leaves the backlog only for a further free slot. A queued task
+  that can start takes the slot first, also before a parked fix of higher priority; a queued task that cannot start
+  does not stop the pull. With `off` or without the key no task leaves the backlog.
+- Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`. Mark: CHANGES (new).
+
+**CH-118**
+- Given: the pull of CH-117.
+- Then: it takes only a backlog task of shape `pr` whose title, after one optional leading `# `, starts with the
+  Conventional Commit type `fix` or `perf`, with or without a scope. A feature, a refactoring, docs, a breaking fix
+  (`fix!:`), a type in capitals, an untyped title, a plan, an analysis, a learn task and a task of a milestone stay
+  in the backlog without an event.
+- Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`. Mark: CHANGES (new).
+
+**CH-119**
+- Given: the pull of CH-117 and a parked fix that a queued task's checks would refuse: an `after` that is not met, a
+  stop hold, a pending pause, the active or the parked PR limit, a held serial project, a busy lane, a plan quota that
+  is low or cannot be read, no worker host with room; or a project with an activated milestone.
+- Then: the fix stays in the backlog with no run, no event and no question, and is pulled once the reason is gone;
+  another fix that passes is pulled in the same step. A milestone that is only planned stops nothing. An unreadable
+  quota is logged with its cause.
+- Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`,
+  `internal/store/backlog_test.go`. Mark: CHANGES (new).
+
+**CH-120**
+- Given: the pull of CH-117.
+- Then: the move to `queued` is one transaction that reads the task again: a task that left the backlog since the
+  read is not queued. Its `task_state` event reads `pulled from the backlog by fanin: a slot was free`. A restart
+  after the move finds an ordinary queued task. While a pulled task is queued without a run, nothing more is pulled.
+  An unreadable backlog or milestone read pulls nothing and is logged with its cause; a failed move leaves the task
+  in the backlog, and the next step tries again.
+- Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`,
+  `internal/store/backlog_test.go`. Mark: CHANGES (new).
+
+**CH-121**
+- Given: the project key `backlog_pull`.
+- Then: it defaults to `off`, takes `off` and `fixes`, is live on a reload, and any other value is a config error
+  that names the key.
+- Source: owner task fanin-1778 (2026-12-26). Test: `internal/config/backlog_pull_test.go`. Mark: CHANGES (new).

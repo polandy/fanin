@@ -487,7 +487,12 @@ and answer 410.
   superseded; when it fails or is cancelled, the oldest duplicate enters the lane.
 - The backlog holds ideas that are not tasks yet: `task add --backlog` files one (not with `--branch`, `--pr` or
   `--fix-for`). The scheduler never picks a backlog task, it has no waiting reason, and it counts in neither the
-  owner counter nor the Now page. `task promote` (owner token, `--reason` optional) queues it; `task drop` cancels it;
+  owner counter nor the Now page. The one exception is a project with `backlog_pull: fixes`
+  ([Configuration](configuration.md)): there a free slot that no queued task can use takes one parked `fix:` or
+  `perf:` task that could start at once, one per free slot. Such a task's `task_state` event reads `pulled from the
+  backlog by fanin: a slot was free`, where a promote reads `promoted from the backlog by the owner`; from then on it
+  is an ordinary queued task. `fanin why` does not name the pull; the task's events do.
+  `task promote` (owner token, `--reason` optional) queues it; `task drop` cancels it;
   both refuse a task that is not in the backlog (409). `fanin status` lists it as `backlog N` among the open items,
   `fanin overview` in its own `backlog (n):` section, and the pipeline and phone views fold it into one row per
   project (click to unfold). The snapshot shows state and stage `backlog` and `board[].backlog`.
