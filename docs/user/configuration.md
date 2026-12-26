@@ -880,8 +880,8 @@ Settings, in a project file or under `defaults`:
 | `scope_auto_widen` | bool | `true` | exact files under `docs/dev/` and `docs/user/` are widened even when this is off (never with a guard, workflow, CI or secret file in the request); a PR that changes a file outside the task's `allowed_paths`: fanind adds the files itself, records `scope_widened` by `fanind` and one decision for your review, and re-posts `fanin/scope`; it asks you instead when a path is a glob, matches `quality.guard_paths` or a forge workflow directory, sits in another started task's `allowed_paths` and is no companion (see `scope_companions`), or the task would pass 10 such files in one fix round (a new round starts at the first red gate or review on a new head) or 20 entries |
 | `scope_companions` | list of `{when, allow}` | none | files that go with a change: when the task owns a file matching `when`, fanind adds an exact file matching `allow` even while another started task holds it. The other task keeps its scope; overlapping edits are merged in the usual conflict round. Without a rule the same holds for files a review blocker of the task's PR names, the test file of a file it owns, a new file next to one it owns, and, for a code task, files under `docs/user/`, `docs/dev/spec/` and `docs/dev/scenarios/`. An `allow` that can reach a workflow, a CI guard or verify script, `.claude/`, `secrets/`, a `quality.guard_paths` entry or a path in `gate.owner_paths_file` is a config error: narrow it. fanind reads that list from the project's checkout, so an entry added to it later that an `allow` can reach makes the config invalid at the next load; run `fanin config validate` after changing the list. Example: `scope_companions: [{when: internal/config/**, allow: config/schema/**}]`; `config/examples/projects/alpha.yaml` has a set for a Go repo |
 | `scope_shared_paths` | list of exact files | none | ratchet files that every task may change without owning them, but only to tighten them (an exception line removed, a baseline count equal or lower, a floor equal or higher). A tightening needs no `allowed_paths` entry and no widening; a loosening fails the task's scope check and goes to you as a scope question, never widened by fanind. This holds in both values of `scope_mode`. Tasks that share only these files run side by side. After a conflict the worker merges the base and recomputes the files. No globs, directories, workflow, CI guard or secret files. Example: `scope_shared_paths: [scripts/scenario-open.txt, quality/baseline.json]` |
-| `auto_answer` | bool | `true` | fanind answers a routine stuck question (resume, retry gate) with its own recommendation once `auto_answer_grace` has passed, and logs `auto-answered <task>: <option>`; never a cancel, release, mark done, a task labelled `release`, `high-impact`, `secrets`, `deletion` or `deploy`; a failed task only when its cause is a retryable one; within the [limits on self-help](operation.md#autonomy-policy-and-limits) |
-| `auto_answer_grace` | duration | `5m` | how long a routine stuck question waits for you before fanind answers it |
+| `auto_answer` | any | none | moved: taken over once, see [Moved keys](#moved-keys). Whether fanind answers routine stops is the [autonomy policy](operation.md#autonomy-policy-and-limits), kept in fanin (`fanin autonomy`) |
+| `auto_answer_grace` | duration | `5m` | under the policy `autopilot`, how long a routine stuck question (resume, retry gate) waits for you before fanind answers it with its recommendation, within the [limits on self-help](operation.md#autonomy-policy-and-limits) |
 | `lessons.window` | duration | `168h` | how far back fanind counts the project's red gate verdicts for the checklist of recent red causes it gives every new PR worker and every fix nudge |
 | `lessons.max` | 0–8 | `5` | most causes that checklist names, most frequent first; `0` turns it off. Infra reds (cancelled runs, rate limits, runner or network failures) are counted in `fanin stats` but never named |
 | `lessons.memory_chars` | 0–16000 | `1500` | size of the project's lessons memory: after a fix round a worker writes a `## Lessons` section into its PR, and on merge fanind keeps each lesson (cause, rule, why, check, trigger, a bad and a good example) for every later PR worker and fix nudge of the project. Past this many characters the lesson with the fewest hits, then the oldest, is dropped; `0` turns the memory off. See [operation](operation.md#lessons-memory) |
@@ -1106,6 +1106,24 @@ UI on your network; then use a private address (never a public one) and put an H
 `lanes` (use `max_parallel`), `machine` (use `host`), `oc-merge` (use `oc_merge`) and `review` (use
 `review_skill`) are refused with that hint.
 
+## Moved keys
+
+`auto_answer` is not a setting any more: the autonomy policy lives in fanin's database
+([`fanin autonomy`](operation.md#autonomy-policy-and-limits)). It never refuses a start.
+
+At its first start with this version fanind takes your entries over once: `false` becomes the project's policy
+`ask`, `true` becomes `autopilot`, and `false` under `defaults` also becomes the global `ask`. A policy you already
+stored stays, and `true` does not override a global `ask`. If any project's value is neither `true` nor `false`,
+nothing is taken over and the log and an `auto_answer_rejected` event name the project and the value; set the policy
+with `fanin autonomy set` or correct the key, then restart fanind.
+
+A project whose entry is not `true` and that has no policy of its own is treated as `ask`, also after the take-over,
+for example one you add or rename later. `fanin autonomy` shows the stored settings, not that `ask`; set a policy
+for the project with `fanin autonomy set --project <name> --policy ask|autopilot`.
+
+`config validate`, `doctor` and the daemon's log at a start and at a reload say for each entry whether it
+`still counts and must be kept` or `has no effect and can be deleted`. Delete an entry only when they say the second.
+
 ## Change the config at runtime
 
 Edit the files, then tell the running `fanind` to load them again:
@@ -1126,7 +1144,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_mode`, `scope_auto_widen`, `scope_companions`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer_grace`, `scope_mode`, `scope_auto_widen`, `scope_companions`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir` (a project without `host_paths`), `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `hosts`, `host_paths`, `worktree_dir` (with `host_paths`), `forge`, `base`, `loop` |
 

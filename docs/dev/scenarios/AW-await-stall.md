@@ -69,8 +69,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   - A numbered list in a normal reply is no dialog.
 - Source: `await.sh:116-126`, `loop.sh:565-571`. Test: `internal/owner/owner_test.go`, `internal/runtime/herdr/observe_test.go`, `internal/sched/owner_test.go`. Mark: CHANGES (C-LOOP).
   It becomes an `owner_questions` row (`needs_owner`), shown in the UI under Needs you, and one note to the owner. The same
-  dialog again asks nothing new; a changed dialog supersedes the open question. An unreadable dialog only notes the
-  owner (answer it in the pane).
+  dialog again asks nothing new; a changed dialog supersedes the open question. An unreadable dialog is asked with
+  its screen text (AW-70).
 
 **AW-10**
 - Given: NO-STATUS with a stall mark.
@@ -619,6 +619,20 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   their work was lost). Test: `internal/verify/passed_test.go`. Mark: NEW.
 
 **AW-70**
+- Given: a worker's dialog that no single option number answers: a multi-select question, a page without readable
+  options, or options the question model refuses.
+- Then: it is an owner question that shows the page's screen text, with the options `Answered in the pane` and `Look at
+  the pane again`. Neither presses a key; a terminal that is still blocked after the answer is asked again (AW-71).
+- Source: owner task fanin-1750. Test: `internal/owner/dialog_test.go`, `internal/sched/dialog_pages_test.go`, `internal/sched/owner_test.go`. Mark: NEW.
+
+**AW-71**
+- Given: a terminal that stays blocked on the same dialog page.
+- Then: each look (hc heartbeat, herdr poll) reports the page as a repeat, and the scheduler asks it again when the task
+  has no open question and no answer of the run came after the look. With an open question a repeat changes nothing. A
+  page is not judged within `DialogSettle` (5 s) after fanin's last input.
+- Source: owner task fanin-1750. Test: `internal/runtime/hc/dialog_test.go`, `internal/runtime/herdr/dialog_test.go`, `internal/sched/dialog_pages_test.go`. Mark: NEW.
+
+**AW-72**
 - Given: earlier runs of a task asked worker questions (tool, dialog, transcript, scope) that got answers, one with a
   note; fanind's own questions (stuck, parked) were answered too; one question is still open or too long.
 - Then: the handover's section `Answers of the owner` lists the worker questions with answer and note, oldest first

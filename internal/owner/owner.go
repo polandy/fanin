@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/polandy/fanin/internal/model"
@@ -171,33 +170,6 @@ func New(st *store.Store, d Deliverer, log *slog.Logger) *Service {
 
 // SetDeliverer sets the channel that hands answers to workers; call it before serving.
 func (s *Service) SetDeliverer(d Deliverer) { s.deliver = d }
-
-// Dialog is a dialog read from a worker's pane: its text and the options it numbers.
-type Dialog struct {
-	TaskID  model.TaskID
-	RunID   model.RunID
-	Text    string
-	Options []string
-}
-
-// AskDialog asks a worker's dialog once per run and supersedes the run's other open dialogs (see SCENARIOS AW-9).
-func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
-	text := strings.TrimSpace(d.Text)
-	if text == "" {
-		text = unreadableDialog
-	}
-	opts := make([]model.Option, 0, len(d.Options))
-	for _, o := range d.Options {
-		opts = append(opts, model.Option{Label: o, FreeText: slices.Contains(model.FreeTextLabels, o)})
-	}
-	q := model.OwnerQuestion{TaskID: d.TaskID, RunID: d.RunID, Kind: model.QuestionDialog, Question: text,
-		Cause: model.StopPane, Options: opts}
-	id, err := s.askOnce(ctx, q, SupersededAnswer)
-	if err != nil {
-		return "", fmt.Errorf("owner: ask the dialog of task %q: %w", d.TaskID, err)
-	}
-	return id, nil
-}
 
 // askOnce returns the run's open question of q's kind that equals q, or closes the others with superseded and
 // asks q, with a note.

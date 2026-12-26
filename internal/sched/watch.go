@@ -240,8 +240,8 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 		}
 	case runtime.RunEventDialog:
 		w.found()
-		w.bgSince, w.owed, w.dialogAt = time.Time{}, &ev, now
-		err = s.payOwner(ctx, w)
+		w.bgSince, w.dialogAt = time.Time{}, now
+		err = s.onDialog(ctx, w, ev)
 	case runtime.RunEventBackground:
 		w.found()
 		if w.bgSince.IsZero() {

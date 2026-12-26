@@ -61,6 +61,28 @@ func computeRedCauses(rows []RedCauseRow, sc Scope) Value {
 	return Value{Value: ptr(float64(n)), Samples: n, Coverage: ratio(n, n)}
 }
 
+// computeEscapes counts the escaped defects created in the scope; none is a count of zero (SCENARIOS SF-104).
+func computeEscapes(rows []EscapeRow, sc Scope) Value {
+	n := 0
+	for _, r := range rows {
+		if sc.has(r.At) {
+			n++
+		}
+	}
+	return Value{Value: ptr(float64(n)), Samples: n, Coverage: ratio(n, n)}
+}
+
+// computeEscapesPer100 is the escaped defects times 100 over the merges in the scope; no value without a merge
+// (SCENARIOS SF-105). Its samples are the merges.
+func computeEscapesPer100(d Data, sc Scope) Value {
+	merges := computeTasks(MeasureMerged, taskDefs[MeasureMerged], d.Tasks, sc).Samples
+	if merges == 0 {
+		return Value{}
+	}
+	escapes := computeEscapes(d.Escapes, sc).Samples
+	return Value{Value: ptr(float64(escapes) * 100 / float64(merges)), Samples: merges, Coverage: ratio(merges, merges)}
+}
+
 // computeArbiter counts the arbiter rows of m in the scope; the agreement is agreed over answered, none without an answer.
 func computeArbiter(m Measure, rows []ArbiterRow, sc Scope) Value {
 	var raised, agreed, differed int

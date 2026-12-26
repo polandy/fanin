@@ -18,6 +18,7 @@ const (
 	secSet         = "set"
 	keyOrigins     = "origins"
 	keyProjectName = "project"
+	keySettings    = "settings"
 )
 
 // keyLines maps the JSON pointer of every key of a parsed YAML document to its line.
@@ -99,7 +100,7 @@ func (c Config) origin(e Effective, path []string) string {
 	switch path[0] {
 	case keyProjectName:
 		return projectFile(e.Name)
-	case "settings":
+	case keySettings:
 		return c.settingOrigin(e.Name, c.hostKey(e.Name, pointer("", path[1:]...)))
 	case "daemon":
 		switch {
@@ -168,6 +169,9 @@ func (c Config) annotate(e Effective, n *yaml.Node, path []string, origins map[s
 			continue
 		}
 		o := c.origin(e, p)
+		if len(p) == 2 && p[0] == keySettings && k.Value == keyAutoAnswer {
+			o += noEffect
+		}
 		origins[pointer("", p...)] = o
 		if v.Kind == yaml.ScalarNode {
 			v.LineComment = o

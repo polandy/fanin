@@ -44,7 +44,7 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Source: —. Test: `internal/runtime/hc/observe_test.go`. Mark: CHANGES (new).
 
 **HC-10**
-- A question block takes `Dialog` and `Options` from `msg` without a screen read; the options are the trailing `(A · B)` group only, and an `Other` in the question adds the free-text row. The group opens at the `(` that the final `)` closes and that follows a space, so a label may hold parentheses (`(Recommended)`); with unbalanced parentheses the options are what follows the last question mark.
+- A question block takes `Dialog` and `Options` of the first question from `msg`, whose labels are whole; the screen is read for later pages and checkboxes (HC-26, HC-27). The options are the trailing `(A · B)` group only, and an `Other` in the question adds the free-text row. The group opens at the `(` that the final `)` closes and that follows a space, so a label may hold parentheses (`(Recommended)`); with unbalanced parentheses the options are what follows the last question mark.
 - Source: —. Test: `internal/runtime/hc/observe_test.go`. Mark: CHANGES (new).
 
 **HC-11**
@@ -135,3 +135,19 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
   answers `not_found`.
 - Then: the error is `ErrTerminalGone` (with `ErrPromptRefused`) like HC-21, not `ErrNotSubmitted` or `ErrUnreachable`.
 - Source: owner task fanin-921. Test: `internal/runtime/hc/input_test.go`. Mark: NEW.
+
+**HC-26**
+- Given: an AskUserQuestion dialog with several questions, on hc or herdr. Program status stays `blocked` throughout.
+- Then: while the terminal is blocked, every look reads the screen; a new page is a new `dialog` event with the options
+  the screen shows. The final page (`Submit answers`, `Cancel`) is submitted by fanin with one key when every question
+  tab carries its `✔`. If that page still shows afterwards, it is reported as a dialog and never submitted twice. A
+  question page after the submit is a new dialog, also without `working` between, and its final page is submitted too.
+- After a fanind restart the page on the screen is reported, not claude's `msg`, which may name an earlier question.
+- Source: owner task fanin-1750. Test: `internal/runtime/hc/dialog_test.go`, `internal/runtime/herdr/dialog_test.go`, `internal/runtime/screen/page_test.go`. Mark: NEW.
+
+**HC-27**
+- Given: a multi-select page, an unreadable page, or a submit page whose tabs do not all carry a `✔`.
+- Then: fanin presses nothing. The first two are `dialog` events without `Options`, carrying the screen text (AW-70);
+  the last is a normal dialog whose option the owner picks. After a page that was read, an unreadable one is reported
+  at the second look in a row, so a repaint does not replace the open question.
+- Source: owner task fanin-1750. Test: `internal/runtime/hc/dialog_test.go`, `internal/runtime/herdr/dialog_test.go`, `internal/runtime/screen/page_test.go`. Mark: NEW.

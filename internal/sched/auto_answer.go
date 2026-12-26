@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -23,15 +24,26 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 		return fmt.Errorf("sched: auto answer: read the open questions: %w", err)
 	}
 	now := s.d.Clock.Now()
+	policies := map[string]bool{}
 	for _, q := range qs {
 		p, ok := s.project(q.Project)
-		if ok && s.autoPolicy(p, q) && q.Cause != model.StopTransient {
+		if !ok {
+			continue
+		}
+		on, err := s.autoPolicy(ctx, p, q, policies)
+		if err != nil {
+			return fmt.Errorf("sched: auto answer question %s: %w", q.ID, err)
+		}
+		if !on {
+			continue
+		}
+		if q.Cause != model.StopTransient {
 			if err := s.refuseAuto(ctx, p, q); err != nil {
 				return err
 			}
 			continue
 		}
-		if !ok || !s.autoCandidate(p, q) || s.errHeld(p.Name) {
+		if s.errHeld(p.Name) {
 			continue
 		}
 		if q.AskedAt.Add(p.AutoAnswerGrace.Std()).After(now) {
@@ -68,14 +80,37 @@ func (s *Scheduler) answerWithinLimits(ctx context.Context, project, question st
 	return s.d.Owner.AutoAnswer(ctx, question, a.Limits)
 }
 
-// autoCandidate reports whether fanin may consider answering q of project p after its grace period.
-func (s *Scheduler) autoCandidate(p config.Project, q model.OwnerQuestion) bool {
-	return s.autoPolicy(p, q) && q.Cause == model.StopTransient
+// autoPolicy reports whether fanin may answer q, a stuck question not yet refused, of project p; policies keeps what
+// this pass read. An unreadable setting answers nothing and holds the project for the retry delay (SCENARIOS AU-25).
+func (s *Scheduler) autoPolicy(ctx context.Context, p config.Project, q model.OwnerQuestion,
+	policies map[string]bool) (bool, error) {
+	if q.Kind != model.QuestionStuck || s.autoRefused[q.ID] {
+		return false, nil
+	}
+	if on, read := policies[p.Name]; read {
+		return on, nil
+	}
+	unclaimedAsk := p.AutoAnswer != nil && p.AutoAnswer.Value != true
+	policy, err := s.d.Owner.PolicyInEffect(ctx, p.Name, unclaimedAsk)
+	switch {
+	case errors.Is(err, owner.ErrUnreadableSetting):
+		s.holdUnreadable(ctx, p.Name, s.logFor(p.Name, q.TaskID, q.RunID), err)
+	case err != nil:
+		return false, fmt.Errorf("read the policy of %s: %w", p.Name, err)
+	}
+	on := err == nil && policy == owner.PolicyAutopilot
+	policies[p.Name] = on
+	return on, nil
 }
 
-// autoPolicy reports whether the auto answer is on for q, a stuck question not yet refused.
-func (s *Scheduler) autoPolicy(p config.Project, q model.OwnerQuestion) bool {
-	return p.AutoAnswer && q.Kind == model.QuestionStuck && !s.autoRefused[q.ID]
+// holdUnreadable logs an unreadable policy and holds project. A held project keeps its retry: holding it again
+// would push it back on every pass.
+func (s *Scheduler) holdUnreadable(ctx context.Context, project string, log *slog.Logger, err error) {
+	if !s.errHeld(project) {
+		s.holdProject(ctx, project, log, err)
+		return
+	}
+	log.ErrorContext(ctx, "sched: the autonomy policy does not read", "project", project, "err", err)
 }
 
 // refuseAuto leaves the stuck question q, whose cause no retry can clear, to the owner and records auto_refused
@@ -130,9 +165,17 @@ func (s *Scheduler) nextAutoAnswer(ctx context.Context) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("sched: auto answer: read the open questions: %w", err)
 	}
 	var next time.Time
+	policies := map[string]bool{}
 	for _, q := range qs {
 		p, ok := s.project(q.Project)
-		if !ok || !s.autoCandidate(p, q) || s.errHeld(p.Name) {
+		if !ok || q.Cause != model.StopTransient || s.errHeld(p.Name) {
+			continue
+		}
+		on, err := s.autoPolicy(ctx, p, q, policies)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("sched: auto answer question %s: %w", q.ID, err)
+		}
+		if !on {
 			continue
 		}
 		if waits, err := s.waitsOnFix(ctx, q.TaskID); err != nil || waits {
