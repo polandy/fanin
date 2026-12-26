@@ -8,10 +8,9 @@ real renders in [`shots/`](shots/).
 **Placed by the [target of the web UI](../../spec/ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built)
 (approved 2026-12-22, after this text): the assistant is "Ask", the fourth tab on phone and tablet and the fourth nav
 entry on the desktop, with the routes `#ask`, `#ask/<thread id>` and `#ask/about/<id>`.** The bar is Inbox, Work,
-Report, Ask. Read here "Needs you" as the Inbox, "Digest" as the block "What happened without you" of Report, "Queue"
-as Work, Next, and the operator run's list as entries of `#report/log`. How proposals show in the Inbox is one
+Report, Ask. How proposals show in the Inbox is one
 [rule in the UI spec](../../spec/ui.md#proposals-of-the-assistant-in-the-inbox); how they are taken is unchanged.
-The mockup and its shots were drawn before the target and keep the old frame.
+The mockup and its shots were drawn before the target and keep the old frame. Navigation as in the UI target; the shots show the older tab bar.
 
 Builds on the [autopilot](../autopilot/concept.md) ([spec](../../spec/autopilot.md)), the
 [operator run](../operator-run/concept.md) ([spec](../../spec/operator-run.md)),
@@ -47,7 +46,7 @@ one closed tool set in code: read tools and propose tools, no tool that changes 
 links that code builds, **proposal cards** that code renders from typed fields, and a label that names the engine
 that wrote it. A tap on a card runs the normal owner command as the owner, guarded against a target that changed. A
 question too large for a turn becomes a card "Start analysis"; the analysis is an analysis task in a lane of its
-own, and its result waits in Needs you. The thread is a scratchpad with an end: nothing in it is a source of truth,
+own, and its result waits in the Inbox. The thread is a scratchpad with an end: nothing in it is a source of truth,
 and nothing in it waits for the owner.
 
 ## What exists and what this adds
@@ -96,7 +95,7 @@ Checked against the code on main (commit e68d8fbc). "Specified" means a spec exi
 - approve, confirm or hold a credential: the owner token, the confirm token and the forge tokens never reach it;
 - watch, poll, remind or notify: no message from the owner means no model run;
 - remember across threads: no profile of the owner, no notes of its own;
-- replace Needs you, the digest or the operator run (next section);
+- replace the Inbox, the daily summary or the operator run (next section);
 - do a worker's job: it has no shell and no checkout; code is read by an analysis task;
 - start an operator run or change what fanin does without the owner (policy, operator mode, budgets).
 
@@ -115,13 +114,13 @@ Checked against the code on main (commit e68d8fbc). "Specified" means a spec exi
 
 ### Where do I look?
 
-One answer: **Needs you is the only place where something waits for you. The assistant holds nothing that waits.**
+One answer: **The Inbox is the only place where something waits for you. The assistant holds nothing that waits.**
 
 | Surface | Who starts it | What it is for | Does anything wait there? |
 |---|---|---|---|
-| Needs you (the inbox) | fanind | every question, go and approval that is the owner's | yes, only here |
-| Digest | fanind, once a day | what happened without the owner | no; it links to Needs you |
-| Operator run | fanind, on a measured trigger | fanin was stuck and its rules ran out; good value 0 | a handed-over run opens one item in Needs you |
+| Inbox | fanind | every question, go and approval that is the owner's | yes, only here |
+| Report, block "What happened without you" | fanind, once a day | what happened without the owner | no; it links to the Inbox |
+| Operator run | fanind, on a measured trigger | fanin was stuck and its rules ran out; good value 0 | a handed-over run opens one item in the Inbox |
 | Assistant | the owner, by writing | asking, thinking, preparing | no |
 
 Rules that keep it one inbox:
@@ -129,7 +128,7 @@ Rules that keep it one inbox:
 - A card nobody tapped is a draft, not a pending item. It has no badge, no push and no count anywhere; the Inbox shows
   one uncounted item per thread with open cards, which opens the thread ([rule](../../spec/ui.md#proposals-of-the-assistant-in-the-inbox)). It expires
   with its thread.
-- An analysis result is an owner question on its task. It appears in Needs you with the reason chip
+- An analysis result is an owner question on its task. It appears in the Inbox with the reason chip
   "assistant: result", pushes like any owner item and is in the digest. The thread shows a line that links to it.
 - The assistant view has no unread mark. The nav entry never carries a number.
 - When the owner asks "what waits for me?", the answer is the Needs-you list itself, embedded, not a retelling.
@@ -343,7 +342,7 @@ parallel?" and "why is CI slow?" are of that kind.
   | The project is paused, held, or fanind drains? | it does not start, and says the same reason an ordinary task would |
   | The model quota is used up? | no start during the backoff; a live analysis is held like any worker run; the worker's own quota fallback applies. The assistant's fallback engines never run an analysis |
   | How long? | at most 45 minutes of wall time (`analysis_minutes`), then it ends failed; fanin does not start it again |
-  | Where do I see it? | Queue: one line above the projects, "Analysis lane · 1 slot for all projects", with the holder and the waiting ones, and the chip "analysis lane" on its row; `fanin status`: `analysis lane: shop-512 running 6m (1 waiting)`; the lane head of its project; the thread's line |
+  | Where do I see it? | Work: one line above the projects, "Analysis lane · 1 slot for all projects", with the holder and the waiting ones, and the chip "analysis lane" on its row; `fanin status`: `analysis lane: shop-512 running 6m (1 waiting)`; the lane head of its project; the thread's line |
 
   Analyses queued another way (the New task form, a milestone) stay in the project slots as today; only what a card
   started uses the lane.
@@ -353,7 +352,7 @@ parallel?" and "why is CI slow?" are of that kind.
   cancel or a limit of the project. All are checked when reported, with the same check a card
   gets; an invalid part ends the analysis with a contract violation, as a missing result file does today.
 - **Result.** The task moves to "needs you" with one owner question ("Analysis ready"), which frees the lane. It is in
-  Needs you and pushes. A result with none of the three parts is a report only: the task is done and the owner gets
+  the Inbox and pushes. A result with none of the three parts is a report only: the task is done and the owner gets
   the link, nothing waits. The result page (`#task/<id>?section=result`) shows, in this order: the summary and the
   report (the sandboxed result page), the decisions with Yes and No and the recommendation marked, then the change set
   card. Answering a decision ticks or unticks its groups, by code. The follow-up cards appear under the set once it is
@@ -467,7 +466,7 @@ The assistant is a convenience. fanin must lose nothing when it is down.
 | the assistant is switched off | the view says so and links to Settings |
 | the daemon cannot read a setting or the thread | an error with Retry and no guess (fail closed) |
 
-In every row the view keeps the status strip, the links to Needs you, Queue, Digest and New task, and the sentence
+In every row the view keeps the status strip, the links to Inbox, Work, Report and New task, and the sentence
 "Everything a card does, these views do." That is a design rule: **no command exists only as a card.**
 
 ## Safety
@@ -537,7 +536,7 @@ a short list of tasks.
 ## The eight cases, walked through
 
 1. **Status from the phone.** The owner opens the tab Ask. The strip shows "3 running · 2 need you · next
-   shop-440". A tap on "2 need you" opens Needs you; often that is the whole visit. If they type "what is next and
+   shop-440". A tap on "2 need you" opens the Inbox; often that is the whole visit. If they type "what is next and
    why not now?", the turn reads status and `why` and answers in four lines with links. Mockup: Empty, Status.
 2. **A mockup to approve.** From the Needs-you item, "Ask about this". The answer starts with the recommendation
    ("Approve: it matches the task; one gap: the card has no title"), shows the attached page as the link that
@@ -551,7 +550,7 @@ a short list of tasks.
    constraints said in the thread and what to deliver. The form opens prefilled. Mockup: Idea.
 4. **A process question.** The turn says what the queue shows today (which tasks collide on paths, by the scope and
    conflict data it can read) and that a real answer needs the repository: card "Start analysis". The analysis runs in
-   the analysis lane, beside the project's slots. Its result waits in Needs you: a report page, three yes/no decisions
+   the analysis lane, beside the project's slots. Its result waits in the Inbox: a report page, three yes/no decisions
    with recommendations, and one change set of 82 ops whose groups follow the decisions. Apply, partial approval,
    stale and Undo as above. Mockup: Analysis, Result, Stale card.
 5. **A rule in passing.** "At most two tasks at once in shop, and branches stay in sync with main." The turn
@@ -584,7 +583,7 @@ All follow the UI rules: tokens and type scale of `style.css`, 44 px targets on 
   (the counter, then the closed composer); closed thread.
 - **Result page** of an analysis: summary, report, decisions, change set.
 - **Every answer** carries its engine label; the composer has the engine choice of the thread.
-- **Queue**: the line of the analysis lane above the projects.
+- **Work**: the line of the analysis lane above the projects.
 - **Settings card** "Assistant": on or off; the engines with location, probe state and "Run probe", key state,
   cost meter and limit, and the default; the three choices for external engines; the recommendation of the
   measuring rule; the budgets with their ceilings and the usage of the last 24 hours; "What the assistant can never
@@ -648,7 +647,7 @@ moves are in the markup and described above; they need a hand test when the view
    prompt, the owner token would sit in a model process, and "yes, do it" typed into a chat is not a tap on a
    command the owner can read.
 3. **A permanent assistant that speaks up** when it sees something. Dropped by the frame: no polling, no second
-   inbox, unbounded cost. What should speak up by itself is a trigger in code: the operator run and Needs you.
+   inbox, unbounded cost. What should speak up by itself is a trigger in code: the operator run and the Inbox.
 4. **One long-lived model session per thread.** Faster follow-ups and a warm cache. Dropped for now: the thread would
    live in a session file on the host, a restart or deploy would lose it, and it could not be capped, redacted or
    pruned by the store. A faster first text is now the job of another engine behind the interface, by the measuring

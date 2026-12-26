@@ -14,8 +14,7 @@ with the PR that implements it, together with its test. Concept, views, failure 
 **Placed by the [target of the web UI](../spec/ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built)
 (approved 2026-12-22, after this text): the assistant is "Ask", the fourth tab on phone and tablet and the fourth nav
 entry on the desktop, with the routes `#ask`, `#ask/<thread id>` and `#ask/about/<id>`.** The bar is Inbox, Work,
-Report, Ask. Read here "Needs you" as the Inbox, "Digest" as the block "What happened without you" of Report, "Queue"
-as Work, Next, and the operator run's list as entries of `#report/log`. How proposals show in the Inbox is one
+Report, Ask. How proposals show in the Inbox is one
 [rule in the UI spec](../spec/ui.md#proposals-of-the-assistant-in-the-inbox); how they are taken is unchanged.
 
 The assistant answers the owner's messages in the web UI. One message starts one bounded model run on an **engine**.
@@ -183,7 +182,7 @@ runs the normal owner command.
   title, state and target, or `unknown`; the client builds nodes from them and sets no HTML (the web tree's rule,
   VU-21). The stream's `text` events are raw text; the client reads the turn again at `end`. A `task` reference may be
   followed by the PR link and the result link the task read holds: the forge URLs that code holds. A `view` reference
-  to Needs you is drawn as that list itself. A `doc` reference is drawn as the page's and the heading's title without
+  to the Inbox is drawn as that list itself. A `doc` reference is drawn as the page's and the heading's title without
   a link, because fanin has no view of a doc page.
 - **Read log.** Every tool call is one entry (tool, arguments, bytes, `outside` when the answer held text of a worker,
   a PR, an issue, a verdict or a log). An `outside` entry sets the turn's flag and every proposal the turn makes
@@ -564,37 +563,33 @@ routes below answer 404 for a proposal of the source `operator_run`.
 
 ## Project limits as owner settings
 
-The owner's decision 2: `max_parallel` and `max_active_prs` of a project are owner settings, with undo; the
-setting wins over the config file.
+The owner's decision 2: `max_parallel` and `max_active_prs` of a project are owner settings, with undo. They live in
+fanin's store only; the two file keys are taken over once at the first start and are moved keys from then on
+([config](config.md), "One home per setting").
 
-- `owner.SetProjectLimit(project, key, value)` and `ResetProjectLimit(project, key)` write `owner_settings` rows (the
-  autopilot's table) and append `project_limit_set` on the project with the typed attrs `AttrLimitKey`,
-  `AttrLimitBefore`, `AttrLimitAfter`, `AttrSourceBefore` and `AttrSourceAfter` (a source is `file` or `set`). Keys:
+- `owner.SetProjectLimit(project, key, value)` writes an `owner_settings` row (the autopilot's table) and appends
+  `project_limit_set` on the project with the typed attrs `AttrLimitKey`, `AttrLimitBefore` and `AttrLimitAfter`. Keys:
   `max_parallel` (1 to `model.MaxParallelSetting`, 16) and `max_active_prs` (1 to `model.MaxActivePRsSetting`, 32).
-  Routes `PUT` (body `value`, optional `if_value`) and `DELETE` (optional query `if_value`)
-  `/api/v1/projects/{p}/limits/{key}`; the answer holds the value and source before and after. Both run through [the
+  Route `PUT` (body `value`, optional `if_value`) `/api/v1/projects/{p}/limits/{key}`; the answer holds the value
+  before and after. Both run through [the
   one path of an owner setting](#how-an-owner-setting-takes-effect), so the scheduler holds the value before the row
-  exists. CLI `fanin limit [show|set|reset] <project> <key> [value]`, with `Bash(fanin limit *)` in the worker deny
+  exists. CLI `fanin limit [show|set] <project> <key> [value]`, with `Bash(fanin limit *)` in the worker deny
   list. Owner commands: the queue token, a worker, the turn and operator tokens are refused (AS-71). A value outside
-  the range or an unknown key is 400, an unknown project 404. A reset with nothing stored answers the unchanged value
-  and appends no event. `DELETE` also takes a project that left the config while a setting of it is stored. A project
-  with `loop: bash` is refused, naming `loop`: the bash orchestrator does not read the published config. A project
-  whose file sets no `max_active_prs` has the value admission uses for it today; the read, the event and the card show
-  that value as the file's.
+  the range or an unknown key is 400, an unknown project 404. A project
+  with `loop: bash` is refused, naming `loop`: the bash orchestrator does not read the published config. The two file
+  keys are taken over once at the first start (a project that sets no `max_active_prs` takes the value admission uses
+  for it today) and are moved keys from then on ([config](config.md), "One home per setting").
 - **The read** (AS-71). `GET /api/v1/limits` (an owner read; optional query `project`) answers one row per project and
-  key: the effective value, its source (`file` or `set`), the file's value, the value and source before the last set
-  (the setting's row keeps them, so Settings can offer Undo after the page was loaded again), and the error of AS-75
+  key: the value and the value before the last set (the setting's row keeps it, so Settings can offer Undo after the page
+  was loaded again), and the error of AS-75
   when it holds. A stored setting of a project that is not in the config is a row with `applied: false`: the snapshot
-  has no such project and cannot show it. `fanin limit show [project]` prints these rows as "value (file)" or "value
-  (set here)"; the snapshot's `project_info` carries value and source of each configured project. `fanin config
-  effective` loads the files without the daemon (`cmd/fanin/cmd_config.go`) and cannot know a setting: it prints the
-  file's values as today, and `docs/user/configuration.md` says at the two keys that `fanin limit show` prints what
-  runs.
+  has no such project and cannot show it. `fanin limit show [project]` prints these rows; the snapshot's `project_info` carries the value of each configured project. `fanin config
+  effective` loads the files without the daemon (`cmd/fanin/cmd_config.go`), cannot know a setting and marks the two
+  keys `(no effect)` as moved keys; `docs/user/configuration.md` says that `fanin limit show` prints what runs.
 - **The setting wins.** The two keys are read from the project of the published config at about thirty places in
   `sched`, `api` and `cmd/fanind`. The override is therefore applied once, where that config is published, and no
   reader changes: `config.ApplyLimits` (pure, `internal/config/limits.go`; `owner` imports no `config` today and need
-  not) returns the config with the two keys of each project replaced by its settings and `Project.LimitSource` filled
-  per key with the source and the file's value (a field no YAML key fills). It is one of the two overlays of the path
+  not) returns the config with the two keys of each project replaced by its settings. It is one of the two overlays of the path
   linked above. A config reload does not remove a setting (AS-71).
 - **Refusals** (AS-72): the value is checked by the config's own project validation run on the effective project
   (`internal/config/lanes.go`, rule `lanes`). So a project with `serial_parallel: lanes` refuses a `max_parallel`
@@ -605,16 +600,16 @@ setting wins over the config file.
   limit stops no worker and fills no slot above it; a raised one starts queued tasks at the next scheduler step (CR-6,
   CR-7, on the effective value).
 - **Undo** (AS-74): the answer of a set holds the previous value and source. Undo is the same route with `if_value`
-  set to the value the set left: a `PUT` of the previous value, or a `DELETE` when the previous source was the file.
+  set to the value the set left: a `PUT` of the value before.
   It is refused with 409 when the value changed since; a second undo meets that refusal. The UI offers it on the card
   and in Settings.
 - **Fail closed** (AS-75): when a stored setting no longer passes the validation of AS-72 after the file changed,
   `config.ApplyLimits` marks the project (`Project.LimitError`) in the config it returns. The scheduler reads the mark
   from its own config: the project starts no new run, and its fill is an error in every step, naming the key and
-  `fanin limit reset`; the file's value is not used as a silent default. When the settings cannot be read at all,
-  nothing is published: a start fails, a reload is refused and leaves the running config, and a set or reset is
+  `fanin limit set`; the file's value is not used as a silent default. When the settings cannot be read at all,
+  nothing is published: a start fails, a reload is refused and leaves the running config, and a set is
   refused, each naming the cause. A setting for a project that left the config is kept, not applied and listed by the
-  read. A set whose result would mark the changed key is refused; a reset is never refused because of a mark, so one
+  read. A set whose result would mark another key is not refused, so one
   stored key cannot block the repair of another.
 
 ## Change set
@@ -732,7 +727,7 @@ slots.
 - A finished lane analysis (AS-76) with at least one typed part moves to `needs_owner` with one question of the kind
   `model.QuestionAnalysisResult` (owner-only under every policy) and stores the change set as an `open` proposal with
   the source `analysis`. The task read serves the decisions, their answers, the proposal and the follow-up cards. The
-  question is an owner item like every owner question: it counts in Needs you, is pushed and is in the digest by the
+  question is an owner item like every owner question: it counts in the Inbox, is pushed and is in "What happened without you" of Report by the
   rules those have today. Only its attention differs: `attentionOf` (`internal/api/attention.go`) answers the kind
   `wire.AttentionAnalysisResult` (`"analysis_result"`, an owner kind) with the reason "assistant: result" in place of
   `question` with the question's text, so the item shows the concept's reason chip and leads to the result page, not
@@ -895,7 +890,7 @@ slots.
   task ends `failed` with the reason. It is not started again by fanind.
 - **How it shows** (AS-84): the snapshot gains `analysis_lane` (slots, the holder with project and since, the waiting
   tasks in order). `fanin status` prints `analysis lane: shop-512 running 6m (1 waiting)` or `analysis lane: free`;
-  `fanin why` answers the code `analysis_lane`. The Queue view shows one line above the project lists ("Analysis lane
+  `fanin why` answers the code `analysis_lane`. Work shows one line above the project lists ("Analysis lane
   · 1 slot for all projects": the holder, then the waiting ones) and the chip "analysis lane" on the task's row in its
   project, where it has no pick number. The pipeline lane head of the holder's project shows the chip "⟳ analysis".
   The thread's line names the lane.
@@ -975,7 +970,7 @@ read `config.Live`: it holds its own copy (`sched.Deps.Config`), taken at start 
   | Value | Reader | Read from |
   |---|---|---|
   | `max_parallel`, `max_active_prs`, `LimitError` | admission and the other readers in `sched` | `Deps.Config`, after `Reconfigure` |
-  | the same with `LimitSource` | `project_info`, the limit read, `fanin_propose_setting` | `Live.Current` |
+  | the same, as the store holds them | `project_info`, the limit read, `fanin_propose_setting` | `Live.Current` |
   | `analysis_minutes`, `Assistant.SettingError` | the lane fill and the lane's time cap (slice 17) | `Deps.Config`, at each check |
   | `enabled`, `engine`, `external`, `usd_per_day`, `tokens_per_turn`, `seconds_per_turn`, `turns_per_day`, `turns_per_thread` | `Select`, the runner (slice 7) and the probe (slice 9) | `Live.Current` at the turn's start; a running turn keeps what it started with |
   | `reads_per_turn`, `cards_per_turn`, `analyses_per_day`, `invalid_calls_per_turn` | the Toolbox (slice 4) | the limits the runner binds it to for the turn (`Toolbox.Bind(turn, limits)`); the tool routes and the in-process call read that binding |
@@ -1041,15 +1036,16 @@ Views and states are in the [concept](../mockups/assistant/concept.md#the-views)
   Re-check; partly applied with one line per project (applied with its Undo, or the refusal), Re-check and Dismiss for
   the rest and, once it is re-checked, Apply for the rest.
 - The result page of an analysis: summary, report link, decisions, change set, follow-up cards; the analysis lane line
-  in Queue.
-- The Needs-you item of a result that waits (the attention kind `analysis_result`): the reason chip "assistant:
+  in Work.
+- The Inbox item of a result that waits (the attention kind `analysis_result`): the reason chip "assistant:
   result", no answer form, and a link to the result page; the pipeline shows the task as one that asks, as it does for
   a question.
 - The Settings card "Assistant": on or off, the engines (location, probe state with "Run probe", key state, cost meter
   and limit, the default), the three choices for external engines, the fallback order read-only, the recommendation of
   the measuring rule, the budgets with ceilings and usage, the never list. The project rows of Settings gain the two
-  limits with their source, Change (a number from 1 to the key's ceiling), Reset and Undo: no command exists only as a
+  limits with Change (a number from 1 to the key's ceiling) and Undo: no command exists only as a
   card.
+- With the assistant off or over its limit, Ask says until when and why and links to the Inbox.
 - The states empty (the strip, the example questions and the line "It reads and proposes. You tap."), queued ("waits
   behind the running turn"), streaming, stopped, failed by each reason, long thread (the counter from 5 turns left),
   closed thread. In every failed state the view keeps the strip, the links to Inbox, Work, Report and Add a task
@@ -1080,7 +1076,7 @@ next to a positive signal.
 | AS-13 | The prompt is template, typed references and fenced history; a worker's text in the store never appears in it; thread text appears in no other prompt (goldens) |
 | AS-14 | Chunks are stored before they are sent; the first stream event names the engine; a reconnect at an offset replays the rest exactly once; a stream over the cap is refused; the id of a text event names turn and offset, and another turn's id replays the current turn from 0; an activity line built by code is sent before the engine starts |
 | AS-15 | Stop cancels the engine and keeps the text; a queued turn stopped never starts; stop on an ended turn is 409 |
-| AS-16 | Markup in the answer is escaped; a reference resolves to a link; an unknown one is marked; no other link or image renders; the read serves typed blocks and spans, never HTML; a task reference carries the PR and result links that code holds; a doc reference has no link; a view reference to Needs you is the list |
+| AS-16 | Markup in the answer is escaped; a reference resolves to a link; an unknown one is marked; no other link or image renders; the read serves typed blocks and spans, never HTML; a task reference carries the PR and result links that code holds; a doc reference has no link; a view reference to the Inbox is the list |
 | AS-17 | A read of outside text flags the turn and each of its proposals |
 | AS-18 | With a worker in quota wait or a lasting backoff the default is not used; a quota notice from the `cli` engine selects again once with the default excluded and records `fallback_from`; a turn on an engine the owner picked fails with `quota` and is not moved |
 | AS-19 | "Again" starts a new turn on the chosen engine or model; an unselectable engine is refused; on a queued or running turn and in a closed thread it is 409; no token of a model can call it; without an engine it selects as a new message does (Retry); an unknown engine or model is 400; the asked engine is kept while the turn is queued |
@@ -1116,7 +1112,7 @@ next to a positive signal.
 | AS-49 | A limit below 1 or above its ceiling is refused in config and as a setting; a turn 24 h and 1 s old does not count; `turns_per_day` counts started turns, one per turn also after a re-selection |
 | AS-50 | The effective values follow the settings order; config-only keys cannot be set; a set or reset reaches the runner, the Toolbox and the scheduler through the one path (one row per reader of its table); a set the scheduler does not take answers 409 and stores nothing; unreadable settings refuse the start, the reload and the set; a stored setting the config no longer accepts starts no turn and no lane task and is an error naming the reset; an unknown key is 400; `external` below `auto` under an external default is refused; a reset is never refused for a mark |
 | AS-51 | The measures, each from the event attrs its row names; `via` on owner events; every measure is the same after its thread and proposals were deleted, and after a rebuild; the assistant's ledger rows count in `tokens` under the project `(assistant)` and in no task's facts; an owner event is one of an owner or queue tier command, the `assistant_*` types excluded; a bearer request without the client header counts as `cli`; the assistant's measures ignore the project filter |
-| AS-52 | The views and states of the UI section, the three widths, light and dark |
+| AS-52 | The views and states of the UI section, the three widths, light and dark; the bar shows four tabs at 390, 360 and 320 px, Ask the fourth; the Inbox item of a thread with open proposals is shown and not counted; with the assistant off or over its limit Ask says until when and why and links to the Inbox |
 | AS-53 | `engine.Engine` with its sentinels and `enginetest.Fake`; `internal/assistant` (runner, routes) imports no adapter package (an import test) |
 | AS-54 | Every tool case gives the same result, read log and refusal through the MCP route and through the in-process call |
 | AS-55 | One table row per config rule of the engines block; each refusal names key, value and fix; a `cli` engine takes only `kind`, `model` and `again_models`; without the block the assistant is off; an empty or unreadable key refuses start and reload; the config hash covers the six fields and not the key |
@@ -1135,11 +1131,11 @@ next to a positive signal.
 | AS-68 | Cost from usage and `prices`; each request is one ledger row with the project `(assistant)`, the phase `assistant` and the engine's name as label, a probe's request included; missing usage counts the worst case with `Missing`; `Admit` refuses a request that would pass `usd_per_day`, it is not sent and the turn fails with `cost`; a request 24 h and 1 s old does not count |
 | AS-69 | Each HTTP failure class maps to `ErrUnavailable` with its cause; no key, header or URL query in the error, event or log |
 | AS-70 | The recommendation appears exactly under its four conditions and never changes the setting |
-| AS-71 | Set and reset write the row and the event with its five attrs; `GET /api/v1/limits`, the snapshot and `fanin limit show` serve the effective value and its source, and the read lists a setting of a removed project as not applied; `fanin config effective` prints the file's value; a reload keeps the setting; `if_value` that does not match is 409; the other tokens are refused; an invalid value is 400, an unknown project 404, a `loop: bash` project is refused, a reset with nothing stored appends no event; the read serves the value before the last set |
+| AS-71 | A set writes the row and the event with its three attrs; `GET /api/v1/limits`, the snapshot and `fanin limit show` serve the effective value, and the read lists a setting of a removed project as not applied; `fanin config effective` marks the two keys as moved keys; a reload keeps the setting; `if_value` that does not match is 409; the other tokens are refused; an invalid value is 400, an unknown project 404, a `loop: bash` project is refused; the read serves the value before the last set |
 | AS-72 | A lanes project refuses the two values of rule `lanes`; out of range, unknown key and unknown project are refused; nothing changes |
 | AS-73 | Lowering stops no worker; raising starts a queued task at the next scheduler step with no config reload, because the scheduler's own config holds the value; a set the scheduler loop does not take (`ErrLoopBusy`) answers 409 and writes no row and no event; when the row write fails the scheduler gets its previous config back; a set during a reload waits for it |
-| AS-74 | Undo restores the previous value or the file's; it is refused after another change |
-| AS-75 | A stored limit the file's new lanes refuse starts no new run in that project and is an error naming the reset, while the other projects run; unreadable settings refuse the start, the reload and the set, and the running config stays; a set that would mark its key is refused, a reset never |
+| AS-74 | Undo is a `PUT` of the value before; it is refused after another change |
+| AS-75 | A stored limit the file's new lanes refuse starts no new run in that project and is an error naming `fanin limit set`, while the other projects run; unreadable settings refuse the start, the reload and the set, and the running config stays; a set that would mark its key is refused |
 | AS-76 | Only an analysis with an `origin_thread` belongs to the lane; another analysis, also one with the label `assistant`, is admitted as today |
 | AS-77 | A project at `max_parallel` and `max_active_prs` still starts its lane analysis, also when it is the only project of its host; with an analysis running, a serial project, a lanes project and a disjoint check admit exactly what they admit without it; its run opens no slot span; an error of the lane fill leaves the project fills as they are; its run has slot 0 and is in neither the project's liveness input nor the host's `used` |
 | AS-78 | A second lane task waits with `analysis_lane` and the holder; it starts when the first leaves; the older of two waiting starts first |
@@ -1148,12 +1144,12 @@ next to a positive signal.
 | AS-81 | A paused project, a hold, a drain and the quota backoff start no lane task; `quota_fallback` applies and skips an `opencode` candidate; the assistant's fallback engines are never used |
 | AS-82 | The slot is taken with the run and released on each leaving state and on a move back to `queued`; the holder is found across projects; a stale occupant is freed and the next task starts |
 | AS-83 | At the published `analysis_minutes` (the file's value, or the owner's setting) the run stops and the task is `failed`; no second run starts |
-| AS-84 | Snapshot, `fanin status`, `fanin why`, the Queue line and chip and the pipeline chip show the lane |
+| AS-84 | Snapshot, `fanin status`, `fanin why`, the Work line and chip and the pipeline chip show the lane |
 
 ## Slice plan
 
 **Merged first.** The autopilot chain's tasks 1, 3, 10, 12, 14 and 16 ("AU n": stop cause, config pattern,
-`owner_settings`, the digest read, the Settings view, the Digest view) and the operator run's slices 2, 5, 6, 7, 9, 10
+`owner_settings`, the digest read, the Settings view, the block "What happened without you" of Report) and the operator run's slices 2, 5, 6, 7, 9, 10
 and 14 ("OR n": proposals table, `Allowed` and the closed-tier ADR, run token with the route classification test and the
 MCP package pattern, the headless runner, proposals and `take`, the run reads, the run view), each with everything its
 own list needs. The file names this plan takes from them are pinned where those chains list their slices: under the
@@ -1165,7 +1161,7 @@ own list needs. The file names this plan takes from them are pinned where those 
 | AU 10 | `internal/store/owner_setting.go`, `internal/owner/settings.go`, `internal/api/settings_routes.go` | 11, 12, 22 |
 | AU 12 | the package `internal/daily` (read only: `fanin_digest`) | 4 |
 | AU 14 | `internal/api/web/settings.js`, `internal/api/web/settings.css` | 23 |
-| AU 16 | `internal/api/web/report-digest.js` (the block "What happened without you"; there is no Digest view) | 13 |
+| AU 16 | `internal/api/web/report-digest.js` (the block "What happened without you" of Report) | 13 |
 | OR 2, OR 9 | `internal/model/proposal.go`, `internal/store/proposal.go`, `internal/owner/proposal.go` | 1, 3, 12, 15, 18 |
 | OR 6 | `internal/api/route_class.go` | the set **routes** |
 | OR 14 | `internal/api/web/operator.js` | 13 |
@@ -1521,10 +1517,10 @@ written.
   `cmd/fanin/cmd_limit.go`, `cmd/fanin/cmd_config.go`, `docs/dev/spec/config.md`,
   `docs/dev/spec/sched-admission.md`, `docs/dev/spec/owner.md`, `docs/user/configuration.md`.
 - Builds: "Project limits as owner settings" above: the two commands as changes of `Service.SetOwner`,
-  `config.ApplyLimits` as the second overlay, `Project.LimitSource` and `LimitError` with the scheduler's refusal to
+  `config.ApplyLimits` as the second overlay, `Project.LimitError` with the scheduler's refusal to
   fill a marked project, the routes with `if_value`, the read `GET /api/v1/limits`, `fanin limit` with its deny rule;
-  `project_info` gains the source of each limit; the check and the service behind a setting card. Also: the statuses
-  of the limit routes, the refusal of a `loop: bash` project, the reset of a removed project's setting, the previous
+  `project_info` carries each limit's value; the check and the service behind a setting card. Also: the statuses
+  of the limit routes, the refusal of a `loop: bash` project, the setting of a removed project, the previous
   value on the row.
 - Failure paths: AS-72 and AS-75; a raised limit that starts a queued task with no reload; a set the scheduler does
   not take (409, nothing stored); a reload with a setting present; a reload whose file turns the project to lanes
@@ -1554,7 +1550,7 @@ written.
   announcements.
 - Failure paths: the stream drops and resumes without doubled text; a 409 on send keeps the text in the
   composer; a read error shows Retry and no stale thread.
-- Acceptance: the view part of AS-52, checked at 390, 360 and 320 px, light and dark, with axe.
+- Acceptance: the view part of AS-52, checked at 390, 360 and 320 px, light and dark, with axe; UI-T28 ([ui](ui.md)).
 
 ### 14. `feat(ui)`: proposal cards
 
@@ -1562,7 +1558,7 @@ written.
   (the limit read and the take of a setting), 13.
 - Allowed: ui; `internal/api/web/proposal*.js`, `internal/api/web/newtask.js`, `internal/api/web/confirmcard.js`,
   `internal/api/web/confirm.js`, `internal/api/web/actions.js`.
-- Builds: cards for single commands, limits (with the source and the file's value), task drafts (the form shows and
+- Builds: cards for single commands, limits (with the value before), task drafts (the form shows and
   sends the draft's labels and pictures) and "Start analysis"; the confirmation sheet before Take of a setting and of
   an analysis; every state; the confirmation flow; Undo; the `outside` and "not recommended" lines; focus on the
   result.
@@ -1691,7 +1687,7 @@ written.
   outside the lane (403).
 - Acceptance: AS-44 to AS-48, the `opencode` refusal of AS-79.
 
-### 19. `feat(ui)`: the analysis result page and the lane in Queue
+### 19. `feat(ui)`: the analysis result page and the lane in Work
 
 - Model: sonnet. One read, components of 14 and 16. Lane: ui. Needs: 16, 18.
 - Allowed: ui; `internal/api/web/analysisresult.js`, `internal/api/web/taskpage.js`, `internal/api/web/queueview.js`,
@@ -1701,8 +1697,8 @@ written.
   `internal/api/web/inbox*.js`, `internal/api/inbox*.go`, `internal/api/web/report*.js`,
   `internal/api/web/changeset*.js`, `internal/api/web/proposal*.js`.
 - Builds: the result page with the follow-up cards and the question's options "Mark done" and "Cancel task"; the
-  Needs-you item of the attention kind `analysis_result` (the chip "assistant: result", the link to the result page,
-  no answer form) in every view that lists owner items; the Queue line and chip; the pipeline chip; the thread's line.
+  Inbox item of the attention kind `analysis_result` (the chip "assistant: result", the link to the result page,
+  no answer form) in every view that lists owner items; the Work line and chip; the pipeline chip; the thread's line.
 - Failure paths: a result without decisions; without a set; a failed analysis (the reason, no cards); an attention
   kind the view does not know is drawn as a plain owner item, never dropped.
 - Acceptance: the result part of AS-52, the UI part of AS-84.
@@ -1767,7 +1763,7 @@ written.
 - Allowed: ui; `internal/api/web/settings*.js`, `internal/api/web/settings*.css`.
 - Builds: the card "Assistant" of the UI section; the on or off switch, the three choices for external engines with
   the sentence of what leaves, the editor of a budget and of an engine's cost limit; the two limits in the project
-  rows with source, Change, Reset and Undo.
+  rows with Change and Undo; the two limits live in the store ([config](config.md), "One home per setting"), so a row shows no source and no file value.
 - Failure paths: a read error shows no value; a refused change keeps the old value on screen; a probe that
   fails shows the failed cases.
 - Acceptance: the settings part of AS-52.
