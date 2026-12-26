@@ -246,3 +246,16 @@ func TestAutoAnswerNeedsRetryable(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS AU-3
+func TestAU3AutoAnswerNamesTheLatestRun(t *testing.T) {
+	e := newEnv(t)
+	e.to(t, "", model.TaskPaused)
+	if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t), BuiltinAutonomy().Limits); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := e.st.TaskEventsOfType(context.Background(), taskID, model.EventAutoAnswered)
+	if err != nil || len(evs) != 1 || evs[0].RunID != runID {
+		t.Errorf("auto_answered = %+v (%v), want one of run %s", evs, err, runID)
+	}
+}
