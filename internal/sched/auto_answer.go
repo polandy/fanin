@@ -57,6 +57,9 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 		}
 		log := s.logFor(p.Name, q.TaskID, q.RunID)
 		switch err := s.answerWithinLimits(ctx, p.Name, q.ID); {
+		case errors.Is(err, owner.ErrPolicyAsk):
+			// The policy changed after the offer: the question is offered again under autopilot.
+			log.InfoContext(ctx, "sched: the policy is ask, question left to the owner", "question", q.ID)
 		case errors.Is(err, owner.ErrAutoRefused):
 			s.autoRefused[q.ID] = true
 			log.InfoContext(ctx, "sched: question left to the owner", "question", q.ID, "err", err)
