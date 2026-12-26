@@ -1,14 +1,19 @@
 package sched
 
 import (
+	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // earlyGoRig is a PR rig whose a1 is gating on greenPR's head with a red review verdict and a pending gate read, no
@@ -117,4 +122,108 @@ func TestEarlyGoCoversNoOwnerFinding(t *testing.T) {
 			t.Errorf("questions asked = %d, want none", n)
 		}
 	})
+	t.Run("MG-51_a_head_without_checks_waits_for_a_go_on_its_ready_verdict", func(t *testing.T) {
+		r := unchecked(t, false, model.Result{Kind: model.ResultPushed, Branch: headBranch})
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+		r.goFor(headSecond)
+		r.quiet()
+		r.noBackground()
+		r.advance(time.Minute)
+		r.until(func() bool { return r.lastVerdict("a1").Ready })
+		r.quiet()
+		r.noBackground()
+		r.noMerge()
+		r.goFor(headSecond)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headSecond}, r.m.boundHeads()); diff != "" {
+			t.Errorf("bound heads (-want +got):\n%s", diff)
+		}
+	})
 }
+
+// goFor records the owner's go for a1 bound to head.
+func (r *mergeRig) goFor(head string) {
+	r.t.Helper()
+	r.tx(func(ctx context.Context, tx *store.Tx) error { return addGo(ctx, tx, head) })
+}
+
+func addGo(ctx context.Context, tx *store.Tx, head string) error {
+	ev := model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1", Detail: "owner go: merge"}
+	if head != "" {
+		ev.Attrs = model.Attrs{model.AttrHead: head}
+	}
+	_, err := tx.AppendEvent(ctx, ev)
+	return err
+}
+
+// see SCENARIOS MG-51
+func TestGoCovers(t *testing.T) {
+	red := model.GateVerdict{State: model.VerdictRed, PR: prNumber, Head: headFirst, Reason: model.ReasonCIRed}
+	ready := model.GateVerdict{State: model.VerdictGreen, Ready: true, PR: prNumber, Head: headFirst}
+	for _, tc := range []struct {
+		name  string
+		steps []any
+		want  bool
+	}{
+		{"no_go", []any{ready}, false},
+		{"a_go_before_any_verdict", []any{headFirst, ready}, false},
+		{"a_go_on_a_red_verdict", []any{ready, red, headFirst, ready}, false},
+		{"a_go_on_the_ready_verdict", []any{ready, headFirst, red}, true},
+		{"a_go_for_another_head", []any{ready, headSecond}, false},
+		{"a_go_without_a_head_on_the_ready_verdict", []any{ready, ""}, true},
+		{"the_newest_go_counts", []any{headFirst, ready, headFirst}, true},
+	} {
+		t.Run("MG-51_"+tc.name, func(t *testing.T) {
+			st := carryStore(t, clock.NewManual(epoch))
+			for _, step := range tc.steps {
+				if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+					v, ok := step.(model.GateVerdict)
+					if !ok {
+						return addGo(ctx, tx, step.(string))
+					}
+					detail, attrs, err := v.Record()
+					if err != nil {
+						return err
+					}
+					_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1",
+						Detail: detail, Attrs: attrs})
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			g, _ := newUnitGate(t, Deps{Store: st})
+			if got, err := g.goCovers(t.Context(), "a1"); err != nil || got != tc.want {
+				t.Errorf("goCovers = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+	t.Run("MG-51_an_unreadable_store_is_an_error_of_the_re-gate_and_never_a_covered_go", func(t *testing.T) {
+		g, _ := newUnitGate(t, Deps{Store: closedStore(t, clock.NewManual(epoch)), Gates: &fakeGates{forge: &fakeForge{}}})
+		_, _, err := g.readGate(t.Context(), mergeJob{p: config.Project{Name: projAlpha}, pr: prNumber, goHead: headFirst,
+			run: model.Run{TaskID: "a1"}, shape: model.ShapePR})
+		if err == nil || !strings.Contains(err.Error(), "what the go of a1 covers") {
+			t.Errorf("readGate = %v, want the unread go", err)
+		}
+	})
+	t.Run("MG-51_an_unreadable_store_ends_no_go", func(t *testing.T) {
+		g, _ := newUnitGate(t, Deps{Store: closedStore(t, clock.NewManual(epoch))})
+		g.host = standingHost{gateHost: g.host}
+		res := gate.Result{Verdict: gate.Red, Cause: gate.CauseOwner, Head: headFirst, Reasons: []string{"loosens"}}
+		run := model.Run{ID: "r1", TaskID: "a1"}
+		for name, err := range map[string]error{
+			"awaitGo":      g.awaitGo(t.Context(), config.Project{Name: projAlpha}, run, model.GateVerdict{}, res, model.StopGuard, "why"),
+			"mergeOrReady": g.mergeOrReady(t.Context(), config.Project{Name: projAlpha}, run, model.GateVerdict{}, res, false, "why"),
+		} {
+			if err == nil {
+				t.Errorf("%s = nil, want the read error", name)
+			}
+		}
+	})
+}
+
+// standingHost is a gate host whose go stands for every head.
+type standingHost struct{ gateHost }
+
+func (standingHost) standingGo(model.TaskID, string) bool    { return true }
+func (standingHost) slotWaiting() map[model.TaskID]*slotWait { return nil }

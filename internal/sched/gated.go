@@ -36,6 +36,9 @@ func (s *GateControl) needsGo(ctx context.Context, p config.Project, run model.R
 func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result, cause model.StopCause, why string) error {
 	delete(s.host.slotWaiting(), run.TaskID)
+	if err := s.endEarlyGo(ctx, p, run, res); err != nil {
+		return err
+	}
 	stands := !res.Draft && s.host.standingGo(run.TaskID, res.Head)
 	if res.Draft && s.host.goAgains()[run.TaskID] {
 		if err := s.host.endGo(ctx, p, run, res.Head, draftGo); err != nil {

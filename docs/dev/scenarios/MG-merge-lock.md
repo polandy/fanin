@@ -637,3 +637,12 @@ These scenarios cover how merges are serialised and what happens after one.
   merges straight away, an analysis PR on its go too.
 - Source: guard checks of PR #968. Test: `internal/sched/merge_decided_test.go`, `internal/sched/go_review_test.go`, `internal/sched/merge_queue_test.go`,
   `internal/store/merge_turn_test.go`. Mark: NEW.
+
+**MG-51**
+- Given: an owner's go for head H given before H has a verdict that is ready for the go (a red verdict, or a gate read
+  still pending), and a PR that loosens a guard, changes an owner path or has no CI.
+- Then: the go stays bound to H but covers no owner finding: once H is green nothing merges, the go ends (`go_ended`
+  `go for <H> ended: it was given before the head was ready for the go, so it covers no owner finding`) and the owner is
+  asked once for H (a head without CI waits ready for the go as in GT-8); a go on that ready verdict merges H. The same holds after a restart and when the re-gate of the early
+  go itself finds H green. A PR without an owner finding merges on the early go without a question.
+- Source: guard check of PR #1020. Test: `internal/sched/early_go_test.go`. Mark: NEW.

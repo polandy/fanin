@@ -266,6 +266,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `base_sync.go` | Backstops before a merge: clash and a head behind the base | - |
 | `bot_hold.go` | Switches a project's bot PR auto-merge according to its holds | `bot_hold_test.go` |
 | `carry_go.go` | Carries the owner's go across fanind's own pure base merges or ends it | `go_carry_test.go` |
+| `early_go.go` | Says whether a go covers the owner findings of its head, and ends one given too early | `early_go_test.go` |
 | `gate_blocked.go` | Stops a merge while the worker's blocked report stands | `merge_guard_test.go` |
 | `go_current.go` | Catches a PR up with the base before its go is asked | `go_carry_test.go` |
 | `merge_admit.go` | Records the admission of a fix lane merge past a ci hold | - |

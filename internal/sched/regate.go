@@ -16,8 +16,14 @@ func (s *GateControl) readGate(ctx context.Context, j mergeJob) (res gate.Result
 	if err != nil {
 		return gate.Result{}, "", err
 	}
+	covers := j.goHead != ""
 	// An analysis PR's go covers no owner finding: its question names none.
-	target.GuardGo = j.goHead != "" && j.shape != model.ShapeAnalysis
+	if covers && j.shape != model.ShapeAnalysis {
+		if covers, err = s.goCovers(ctx, j.run.TaskID); err != nil {
+			return gate.Result{}, "", err
+		}
+		target.GuardGo = covers
+	}
 	tap := &ciTap{Reader: r}
 	r = tap
 	res, err = gate.Read(ctx, r, target)
@@ -25,7 +31,7 @@ func (s *GateControl) readGate(ctx context.Context, j mergeJob) (res gate.Result
 		target.AdvisoryDone = true
 		res, err = gate.Read(ctx, r, target)
 	}
-	if err == nil && res.Wait == gate.WaitNoChecks && target.Kind == forge.KindGitea {
+	if err == nil && covers && res.Wait == gate.WaitNoChecks && target.Kind == forge.KindGitea {
 		res, err = noChecksHead(ctx, r, target, res)
 	}
 	return res, tap.pr.HeadSHA, err

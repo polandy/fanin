@@ -179,12 +179,13 @@ other commands stay immediate.
   it on the ready-for-go verdict), the go needs the web UI's signed-in confirm session (`model.ConfirmBySession`, the
   confirm cookie without a bearer). The bare confirm token (`model.ConfirmByToken`) is `ErrConfirmSession` (403,
   naming the session); the row stays `pending`, so the owner approves the same head from the confirm page. The gate
-  reads the owner paths only of a head that is otherwise green, and a go that names its head makes the re-gate skip
-  them, so the token also needs the latest verdict to be ready for the go on the stored head: before that it is the same
+  reads the owner paths only of a head that is otherwise green, so before the ready verdict nobody knows whether the go
+  needs the session, and the token also needs the latest verdict to be ready for the go on the stored head: before that it is the same
   `ErrConfirmSession`, the row stays `pending`, and the token works once the ready verdict is there. A moved or unknown
   head and a task out of `gating` are checked first and close the row whoever approves. Cancels and every other go stay
   confirmable by the token. `Approve(id, by)` takes `by` from the route's authentication, never from
-  the request body.
+  the request body. A go the session approves before the ready verdict binds the head but covers no owner finding: the
+  owner is asked again when the head turns out to have one (MG-51, [sched-merge](sched-merge.md)).
 - **The `Go` answer of a gated question** (OA-107) carries only the owner token, so it is refused with the same
   `ErrConfirmSession` (403) when the latest verdict is `guarded_path` or is not ready for the go on the question's head
   (`sessionReason`, shared with Approve, read in the answer's transaction). Nothing is recorded and the question stays

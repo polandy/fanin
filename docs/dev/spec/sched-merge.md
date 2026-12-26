@@ -338,6 +338,13 @@ draft drops it and asks. A red that only the owner releases does not carry the d
 re-gate under the lock refuses the merge and the next gate turn asks. Both draft cases end the go with a `go_ended`
 event (`the PR is a draft`, MG-43).
 
+A go covers the owner findings of its head (a guard loosening, an owner path, no CI) only when it was given on a verdict
+ready for the go on that same head (MG-51, `early_go.go`). `goCovers` reads that from the task's events, the newest
+`owner_go` and the `gate_verdict` before it, so it needs no state of its own and a restart changes nothing; events that
+cannot be read are an error. An earlier go still binds to its head and merges it when the gate has no owner finding. Its
+re-gate under the lock reads the guards and owner paths (`GuardGo` is off); a finding there takes a normal gate turn, which
+ends the go with a `go_ended` event and asks for the head.
+
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the
 check never asks from the stored verdict alone: it reads the gate of the PR once off the loop (`recheckGreen`, one

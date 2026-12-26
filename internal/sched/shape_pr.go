@@ -263,6 +263,9 @@ func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run mo
 		s.host.bindReady(run.TaskID, res.Head)
 		return s.host.startMerge(ctx, p, run.TaskID, false)
 	}
+	if err := s.endEarlyGo(ctx, p, run, res); err != nil {
+		return err
+	}
 	if err := s.dropUngivenGo(ctx, run.TaskID, res.Head); err != nil {
 		return err
 	}
