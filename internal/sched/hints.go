@@ -147,22 +147,13 @@ func (s *Scheduler) mainResults(ctx context.Context, p config.Project, run model
 		}
 	}
 	if len(ask) > 0 {
-		var res map[string]MainTest
-		err := safego.Call(ctx, func(ctx context.Context) (err error) {
-			res, err = s.d.MainTests.TestsOnMain(ctx, p, ask)
-			return err
-		})
-		if err != nil {
-			if log := s.logFor(p.Name, run.TaskID, run.ID).With("tests", ask); !loggedPanic(ctx, log, err) {
-				log.WarnContext(ctx, MainUnreadDetail, "err", err)
-			}
-		}
+		res := s.askMain(ctx, p, run, ask)
 		if v.mains == nil {
 			v.mains = map[string]*MainTest{}
 		}
 		for _, key := range ask {
 			v.mains[key] = nil
-			if r, ok := res[key]; ok && err == nil {
+			if r, ok := res[key]; ok {
 				v.mains[key] = &r
 			}
 		}
@@ -174,6 +165,22 @@ func (s *Scheduler) mainResults(ctx context.Context, p config.Project, run model
 		}
 	}
 	return out
+}
+
+// askMain reads the results of tests on main, none when the read fails (warned) or panics (SCENARIOS GH-116).
+func (s *Scheduler) askMain(ctx context.Context, p config.Project, run model.Run, tests []string) map[string]MainTest {
+	var res map[string]MainTest
+	err := safego.Call(ctx, func(ctx context.Context) (err error) {
+		res, err = s.d.MainTests.TestsOnMain(ctx, p, tests)
+		return err
+	})
+	if err == nil {
+		return res
+	}
+	if log := s.logFor(p.Name, run.TaskID, run.ID).With("tests", tests); !loggedPanic(ctx, log, err) {
+		log.WarnContext(ctx, MainUnreadDetail, "err", err)
+	}
+	return nil
 }
 
 // suspectEvent appends a suspect_test event of run's task with detail.
