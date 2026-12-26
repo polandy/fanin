@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -33,7 +34,7 @@ func template() (string, error) {
 			return
 		}
 		tplPath = filepath.Join(dir, dbFile)
-		st, err := store.Open(context.Background(), tplPath, clock.NewManual(time.Unix(0, 0)))
+		st, err := store.Open(context.Background(), tplPath, clock.NewManual(time.Unix(0, 0)), store.WithoutSync())
 		if err != nil {
 			tplErr = err
 			return
@@ -64,18 +65,32 @@ func CopyTo(t testing.TB, dst string) {
 	if err != nil {
 		t.Fatalf("storetest: migrate template: %v", err)
 	}
-	b, err := os.ReadFile(src)
-	if err != nil {
-		t.Fatalf("storetest: read template %s: %v", src, err)
-	}
-	if err := os.WriteFile(dst, b, 0o600); err != nil {
-		t.Fatalf("storetest: write %s: %v", dst, err)
+	if err := copyFile(src, dst); err != nil {
+		t.Fatalf("storetest: copy template %s to %s: %v", src, dst, err)
 	}
 }
 
-// OpenFile opens the store at path with the write hook, if not nil, and opts, and closes it when the test ends.
+// copyFile copies src to dst in the kernel where it can: a Go buffer of that size is checked byte by byte under -race.
+func copyFile(src, dst string) (err error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, in.Close()) }()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, out.Close()) }()
+	_, err = io.Copy(out, in)
+	return err
+}
+
+// OpenFile opens the store at path without fsync, with the write hook, if not nil, and opts, and closes it when the
+// test ends.
 func OpenFile(t testing.TB, path string, clk clock.Clock, hook func(int, string) error, opts ...store.Option) *store.Store {
 	t.Helper()
+	opts = append([]store.Option{store.WithoutSync()}, opts...)
 	if hook != nil {
 		opts = append(opts, store.WithWriteHook(hook))
 	}

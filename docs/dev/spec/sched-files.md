@@ -85,6 +85,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `dispatch_spawn.go` | Writes the next run of a task and builds its run spec | - |
 | `owner_wait.go` | Says whether a holder waits for the owner, from its state, verdict and open go question | `owner_wait_test.go` |
 | `parked.go` | Watches parked PRs and asks or closes the park questions | `branch_faults_test.go` |
+| `parked_wait.go` | Names what a parked fix-lane task waits for | `parked_once_test.go` |
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
 | `place.go` | Asks the placement for the host of a start, before its pick and before its run, and lets the load keeper see it | `place_test.go`, `place_watch_test.go` |
@@ -140,7 +141,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `observe.go` | Watches a worker's status and backs off when observation fails | `observe_test.go` |
 | `stall_resume.go` | Reads a stalled run's worktree before an automatic resume | `stall_resume_test.go` |
 | `state_budget.go` | Decides the budget phase of a task in its state | `state_budget_test.go` |
-| `state_budget_ask.go` | Records an exceeded state budget and asks the owner once | `state_budget_test.go` |
+| `state_budget_ask.go` | Records an exceeded state budget and notes it to the owner | `state_budget_test.go` |
 | `state_budget_chain.go` | Resolves what a blocked queued task waits on and whom its change concerns, for its state budget | `state_budget_chain_test.go` |
 | `state_budget_pass.go` | Arms state budgets again as progress events arrive | `blocker_accept_test.go` |
 | `unsent.go` | Presses Enter on fanin text left in a worker's input box | `unsent_test.go` |

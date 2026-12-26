@@ -681,7 +681,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56, QL-58, QL-59)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -713,9 +713,40 @@ every entry of both parts: a PR on a checkable path is RED with cause `owner` un
 `[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
 entry, so a rollback stays safe.
 
-fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
-verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
-deny pushes, and the config code and schema that switch any of these.
+Shared ratchet files (SCENARIOS QL-59): a matched file that is an exact entry of `projects.<p>.scope_shared_paths`
+(`Target.SharedPaths`) and that the PR only tightens is no changed owner path. The judgement is `loosen.Ratchet`
+through `scope.DropTightened`, the same as the scope check (SC-34), and it fails closed: the file stays an owner path
+when the forge offers no diff (`forge.Patches`), when the diff has no patch or more than one for it, when the file is
+or was no regular file or the diff shows no mode (a pure rename), when a hunk's lines do not match its header counts
+(a truncated patch, or a binary file with no hunks), when a hunk range starts at line 0 (a new, emptied or deleted
+file), when the file is not on the base branch (moved in), when an added line is not a JSON value line
+(`"key": N`) that swaps the number of a removed line with the same key in its hunk (so a number in a scenario ID or a
+key, such as `VF-14` turned into `VF-9`, is never read as a limit; a patch of removals alone passes), and when any
+line loosens. A diff or base read that fails is
+an error wrapping `ErrUnreadable`. The list file itself and every glob entry are never exempt. The RED keeps its form
+and names only the files still matched, so a PR on gate code that also tightens a shared file names only the gate
+code.
+
+fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths), the whole wall of code that can give, carry,
+skip or judge a go (SCENARIOS QL-58): scope checks and widening, the gate and its verdicts, quality guards, owner-only
+actions and their authorisation (all of `internal/owner/`), merge policy, hold handling, the hooks that deny pushes, the
+config code and schema that switch any of these, the list itself with the agent instructions (`.fanin/`, `.claude/`,
+`CLAUDE.md`), CI and checks (`.github/`, `Makefile`, `scripts/`, `quality/`, `.golangci.yml`), path matching and the
+review (`internal/pathglob/`, `internal/review/`), the forge code that reads a PR's diff, files, head, base, checks and
+required contexts, the kept GitHub diffs and compare answers the gate reads (`internal/forge/github/cache.go`), the
+scheduler readers that forward the owner-path list and the PR diff to the gate (`ci.go`, `reader_forward.go`,
+`shape_pr_read.go`), the scheduler files that answer, carry, park, replay, bind, re-arm or accept a go (merge turn and
+queue, the go's re-gate and review, held merges, repairs and phases of a standing go, the refusal of an overtaken go,
+the replay after a restart, the learn task's go event, the analysis PR's standing go), and the store code that keeps the
+go state (`internal/store/loop.go`, `internal/store/loopfacts.go`, `internal/store/restartfacts.go`). The scheduler
+files that only route or count the `owner_go` event (`events.go`, `reconciler.go`, `state_budget.go`) stay outside: a
+change there can lose a go, never give one, since the listed files decide what a go does. The present groups come first;
+a new group is appended at the end of the file. An entry a wider entry covers is dropped.
+`internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its directories,
+must exist and be matched by the owner-only part, every entry must match a file of the repository (`.git` and `vendor/`
+aside; the entries of the second guard check's code that is not built yet are the one exception), and no entry may be
+covered by another. `internal/owner/` is one directory entry that holds every file below it, new and
+nested ones too, and no entry names a single file of it (owner decision, 2026-12-25).
 
 ### What the second guard check may clear (SCENARIOS QL-55, QL-56)
 

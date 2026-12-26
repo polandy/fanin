@@ -186,6 +186,7 @@ A change to `.golangci.yml` changes a quality guard: the PR description calls it
   that differ from `origin/main`, so the 18 findings in existing code do not fail the build; fix them when you touch
   the line. CI checks out full history, so the merge base exists; locally run `git fetch origin` first.
   `scripts/test-checks.sh` proves a mixed-style call fails (fixtures in `scripts/testdata/sloglint/`).
+- lll: a line has at most 120 columns, a tab counts as one; `_test.go` is exempt and only changed lines count (`new-from-merge-base`). Split a long line or a full file; fixtures in `scripts/testdata/lll/` (scenario QL-57).
 - gocognit: `min-complexity: 20` on production code (`_test.go` is excluded: table tests would swamp the count). The
   existing offenders carry no `//nolint`; their count is `lint.gocognit` in `quality/baseline.json`, measured over the
   whole tree by `scripts/ratchet-measure.sh`. `scripts/check-ratchet.sh` fails when the count rises, and `make lint`
@@ -218,7 +219,7 @@ A change to `.golangci.yml` changes a quality guard: the PR description calls it
 ### Go style
 
 - Use `any`, not `interface{}`.
-- Keep files small and cut by feature. There is no hard line cap; the soft cap is in Conflicts 8.
+- Keep files small and cut by feature. 400 lines is a hard limit for a non-test `.go` file (`scripts/check-file-size.sh`); the exception list is empty and `check-ratchet` keeps it from growing. Split by moving one concept into its own file in the same package; never join lines to fit.
 
 ## 3. Conflicts and recommendations
 
@@ -231,7 +232,7 @@ A change to `.golangci.yml` changes a quality guard: the PR description calls it
 | 5 | Who merges: agents never (honeycomb) vs per-PR grant (skipper, framehive, glissando) | Per-PR grant from the owner for the fanin repo itself. Note that this differs from fanin's runtime rules: GitHub projects auto-merge on green |
 | 6 | Open-PR limit: 1 (JIT-Pack), 1 per session (glissando), 2 (Stella) | One open feature PR per worker; the orchestrator's slot count bounds the total |
 | 7 | Spec-only PRs and "ADR before" (framehive, honeycomb) vs same PR / ADR only for a tradeoff (skipper, JIT-Pack) | Specs and ADRs ship with their code. Exception: step-0 style design docs in `docs/dev/` may land alone because they are inputs, not decisions on code |
-| 8 | File size: 300 / 350 / 400 / 800 with a ratchet / none | Soft cap of 400 lines per `.go` file (tests excluded), checked by `scripts/check-file-size.sh` with a shrinking exception list |
+| 8 | File size: 300 / 350 / 400 / 800 with a ratchet / none | Hard limit of 400 lines per non-test `.go` file, checked by `scripts/check-file-size.sh` with an empty exception list that `check-ratchet` keeps from growing |
 | 9 | Coverage: 95/90 (honeycomb), 75/90 (JIT-Pack), ≥90 + mutation (framehive), none (skipper, glissando) | No global gate; per-package floors in `quality/coverage.txt` (measured values), enforced in the mirror. Mutation testing is not adopted for now |
 | 10 | Docs: `docs/user` + `docs/dev` (5 repos) vs flat `docs/` + `dev-docs/` (JIT-Pack); ADR naming `NNNN-slug` vs `ADR-NNN_Title` vs a decision log | `docs/user` + `docs/dev`, ADRs at `docs/dev/adr/NNNN-slug.md` (owner global rule) |
 | 11 | Trailers judged per commit (framehive) vs per PR (honeycomb) | No spec trailers. The PR body names the scenario IDs it covers; a check fails on an unknown ID |
@@ -373,9 +374,11 @@ Notes on the targets:
   sorts its rows in a temp B-tree, one `malloc` per row under that lock, so the scheduler's per-step reads walk an
   index instead (SQ-21). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
   happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
-  fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does; every
-  other package opens its test stores from that template through `storetest` (`Open`, `OpenFile`, `Path`,
-  `CopyTo`), and the test files that still migrate with `store.Open` are a baseline that only shrinks (SQ-44).
+  fresh database from one migrated template file instead of migrating per test; every
+  other package opens its test stores from such a template through `storetest` (`Open`, `OpenFile`, `Path`,
+  `CopyTo`), without fsync. `storetest` copies the template in the kernel, because the race detector checks a Go
+  buffer of its size (850 kB) on each read and write: 3 ms per store instead of 0.5 ms. The test files that still
+  call `store.Open` are a baseline that only shrinks (SQ-44).
   Migrating per subtest took `intake` past its 2m timeout under `-race -shuffle=on` on a loaded runner, with no
   goroutine blocked: a package timeout with only a migration running is slowness, not a hang. Budget:
   every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds. The
@@ -389,7 +392,9 @@ Notes on the targets:
   same statements as the full size. `make test-crash` (in `ci-test`) replays every index without `-race` or cover,
   one part per `go test` under `SHUFFLE_TIMEOUT`. The heavy top-level tests of `sched` (the crash, random-order and
   fault-sweep drivers) call `parallel(t)`, so they overlap instead of running one after another. The harness
-  reopens the store file on each restart on purpose: a restart is what the crash tests model.
+  reopens the store file on each restart on purpose: a restart is what the crash tests model. A replay gives its
+  write hook to the first open, so it opens the store once before its start. The tests of `sched` run with a GC
+  percent of 400: the crash replay spent 7% of its CPU in the collector, for 200 MB less memory.
 - **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and a host shared with
   other workers (load average 30 on 16 cores) up to 5x; `sched` and `owner` ran within 10% of the 120s timeout on a
   slow one, and four shards timed out on the shared host (task fanin-901).

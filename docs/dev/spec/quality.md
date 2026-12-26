@@ -154,9 +154,12 @@ scheduler's background work blocks until the loop waits again or the background 
 for that call on the fake's own channel (`await`), or the fake posts the harness's signal itself, as the branch work
 fake does once it recorded a salvage. A test of the package fails when one of its files yields in a loop.
 
-The progress check (SCENARIOS WD-8, RP-48) runs at every loop wait. It keeps the tasks, questions and holds it read
-until the store's `WriteCount` moves, and judges them anew each time. It reads leases and phases at every wait, because
-`Store.EndLease` changes both without moving the count. A test that writes past the store calls
+The progress check (SCENARIOS WD-8, RP-48) runs at every loop wait. It keeps the questions and holds it read
+until the store's `WriteCount` moves, and judges them anew each time. It reads the phase rows at every wait, because
+`Store.EndLease` changes leases and phases without moving the count, and takes the task states and leases of the timer
+check from the same rows. Nearly every loop step commits something, so keeping more rows saves nothing. The harness
+reads the store under a context without an end (`harness.ctx`): the SQLite driver starts goroutines for each query
+under a context that can end. A test that writes past the store calls
 `touched`, as `exec` does. `exec` runs its raw statements on one connection per harness.
 
 A top-level test whose subtests build harnesses starts with `parallel(t)`. Without it only its own subtests overlap,
