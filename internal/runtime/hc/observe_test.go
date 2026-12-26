@@ -118,6 +118,7 @@ func (w *watch) closed(t *testing.T) {
 func TestObserveStatus(t *testing.T) {
 	t.Run("HC-9_working_blocked_done_and_repeats", func(t *testing.T) {
 		f := newFixture(t)
+		f.shows(singlePage)
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
@@ -229,8 +230,11 @@ func TestQuestionOptionsRelayed(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
+			f.shows(idleScreen)
 			w := f.observe(t)
-			w.send(snapshot(w.next(), "live", blockedRoot("question", c.msg)))
+			w.send(snapshot(w.next(), "live", workingRun))
+			w.expect(t, runtime.RunEventWorking)
+			w.send(statusLine(w.next(), blockedRoot("question", c.msg), noRecords))
 			ev := w.expect(t, runtime.RunEventDialog)[0]
 			if ev.Dialog != c.msg || !cmp.Equal(ev.Options, c.want) {
 				t.Errorf("dialog = %q %q, want the full msg and %q", ev.Dialog, ev.Options, c.want)
@@ -240,8 +244,10 @@ func TestQuestionOptionsRelayed(t *testing.T) {
 }
 
 func TestObserveDialogs(t *testing.T) {
-	t.Run("HC-10_question_reads_msg_without_the_screen", func(t *testing.T) {
+	t.Run("HC-10_question_takes_msg_before_the_screen", func(t *testing.T) {
 		f := newFixture(t)
+		f.shows(singlePage)
+		f.shows(singlePage)
 		w := f.observe(t)
 		w.send(snapshot(w.next(), "live", blockedRoot("question", question)))
 		ev := w.expect(t, runtime.RunEventDialog)[0]
@@ -253,9 +259,7 @@ func TestObserveDialogs(t *testing.T) {
 		if ev := w.expect(t, runtime.RunEventDialog)[0]; !cmp.Equal(ev.Options, []string{"Yes", "No"}) {
 			t.Errorf("second dialog options = %q", ev.Options)
 		}
-		if calls := f.runner.Calls(); len(calls) != 0 {
-			t.Errorf("calls = %v, want no screen read", calls)
-		}
+		f.runner.Done()
 	})
 	t.Run("HC-11_permission_takes_options_from_the_screen", func(t *testing.T) {
 		f := newFixture(t)

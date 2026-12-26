@@ -194,7 +194,7 @@ func TestComputeSF19(t *testing.T) {
 		for _, m := range Measures {
 			v := Compute(m, Data{}, w.Whole())
 			want := noValue
-			if m == MeasureMerged || m == MeasureTokens || m == MeasureRealQuestions || m == MeasureOwnerInterventions || m == MeasureOwnerTouches || m == MeasureRedCauses ||
+			if m == MeasureMerged || m == MeasureTokens || m == MeasureRealQuestions || m == MeasureOwnerInterventions || m == MeasureOwnerTouches || m == MeasureRedCauses || m == MeasureEscapedDefects ||
 				m == MeasureArbiterRulings || m == MeasureArbiterAnswered || m == MeasureArbiterAgreed {
 				want = "0"
 			}
@@ -291,7 +291,8 @@ func TestDrillSF22(t *testing.T) {
 	for _, m := range Measures {
 		t.Run("SF-22_"+string(m), func(t *testing.T) {
 			rows, err := Drill(m, d, w.Whole())
-			if m == MeasureSlotUtilisation || m == MeasurePeakWorkers || m == MeasureSlotOccupancy {
+			if m == MeasureSlotUtilisation || m == MeasurePeakWorkers || m == MeasureSlotOccupancy ||
+				m == MeasureEscapesPer100 {
 				if !errors.Is(err, ErrNoDrill) {
 					t.Errorf("Drill(%s) = %v; want ErrNoDrill", m, err)
 				}

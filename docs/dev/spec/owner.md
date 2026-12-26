@@ -13,6 +13,9 @@ Direction: [concept](../concept.md), C-LOOP, migration step 4.
 - `AskDialog` asks once per dialog: an open question of the run with the same text and options is returned as is,
   with no new note. Any other open question of the run is answered `superseded by a newer dialog`
   (`owner.SupersededAnswer`) in the same transition as the new one.
+- A dialog without options becomes a pane question (`OwnerQuestion.PaneOnly`): the screen text with `Answered in the
+  pane` and `Look at the pane again`, whose answers reach no worker (SCENARIOS AW-70). The option marked
+  `(Recommended)` is the recommended one (OA-105). `AskDialog` waits for an answer that is being delivered.
 - `AnsweredInPane(run)` answers every open question of the run with `answered in the pane`
   (`owner.AnsweredInPaneAnswer`, logged `owner answer for <run>: answered in the pane`) and moves the task back to
   `running`; nothing is delivered (SCENARIOS WA-3). A run without an open question changes nothing.
@@ -71,7 +74,7 @@ A named open question is answered whichever it is, and answering one never close
 1. Parse: a single digit 1–9 that names an option picks it; free text only when the question allows it. Anything
    else is `owner.ErrInvalidAnswer` with the options listed (`1) ship, 2) wait`); nothing is sent or recorded
    (SCENARIOS OA-1).
-   A dialog option the worker shows as `Type something.` or `Chat about this` is a free-text option
+   A dialog option the worker shows as `Type something.`, `Type something else` or `Chat about this` is a free-text option
    (`Option.FreeText`, `model.FreeTextLabels`). `Answer` with `--text` (`AnswerRequest.Text`, `fanin_answer` `text`)
    picks it (the number in the answer, else the first one) and types the text: a key press, then the text typed
    into the dialog's text field and submitted (`WorkerRuntime.Type`, never a prompt: the worker is still blocked

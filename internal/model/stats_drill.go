@@ -74,6 +74,17 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 				part(r.Project).RedCauses = append(part(r.Project).RedCauses, r)
 			}
 		}
+		for _, r := range d.Escapes {
+			if sc.has(r.At) {
+				part(r.Project).Escapes = append(part(r.Project).Escapes, r)
+			}
+		}
+	case DimFoundBy:
+		for _, r := range d.Escapes {
+			if sc.has(r.At) {
+				part(string(r.FoundBy)).Escapes = append(part(string(r.FoundBy)).Escapes, r)
+			}
+		}
 	case DimSize:
 		for _, t := range d.Tasks {
 			if !t.FinishedAt.IsZero() && sc.has(t.FinishedAt) {
@@ -181,6 +192,10 @@ func (m Measure) feeds(p Data) bool {
 		return len(p.Interventions) > 0
 	case m == MeasureRedCauses:
 		return len(p.RedCauses) > 0
+	case m == MeasureEscapedDefects:
+		return len(p.Escapes) > 0
+	case m == MeasureEscapesPer100:
+		return len(p.Escapes) > 0 || len(p.Tasks) > 0
 	case m.arbiter():
 		return len(p.Arbiter) > 0
 	}
@@ -203,6 +218,9 @@ func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
 	}
 	if m == MeasureSlotOccupancy {
 		return nil, fmt.Errorf("%w: %s is per hour; use breakdown by=project or by=class", ErrNoDrill, m)
+	}
+	if m == MeasureEscapesPer100 {
+		return nil, fmt.Errorf("%w: %s is a rate of the window; drill down %s", ErrNoDrill, m, MeasureEscapedDefects)
 	}
 	type key struct {
 		id      TaskID
@@ -240,6 +258,10 @@ func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
 	for _, r := range d.RedCauses {
 		k := key{r.TaskID, r.Project}
 		part(k).RedCauses = append(part(k).RedCauses, r)
+	}
+	for _, r := range d.Escapes {
+		k := key{r.TaskID, r.Project}
+		part(k).Escapes = append(part(k).Escapes, r)
 	}
 	var out []Contribution
 	for k, p := range parts {

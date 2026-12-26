@@ -79,7 +79,7 @@ func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, blocke
 		text := fmt.Sprintf("%s\n\nRaised by the review of PR #%d (task %s) as blocker %s.\nEvidence: %s\nAcceptance: %s",
 			title, pr, parent.ID, b.ID, b.Evidence, b.Acceptance)
 		if err := t.CreateTask(ctx, model.Task{ID: id, Project: parent.Project, Shape: model.ShapePR, Title: title,
-			Prompt: text, OwnerTask: true}); err != nil {
+			Prompt: text, OwnerTask: true, FoundBy: model.FoundByReviewFollowUp}); err != nil {
 			return FollowUpTasks{}, err
 		}
 		out.Queued = append(out.Queued, id)
