@@ -23,8 +23,10 @@ runs:
 - `BatchMode=yes`: no password or host-key prompt ever blocks a call; an unknown host key fails the call.
 - `ConnectTimeout` is `SSHConnectTimeout` (15 s, the pre-go check's value, `hook.SSHConnectTimeoutSeconds`). The
   call's own `Cmd.Timeout` bounds the whole command as for a local one.
-- The argv is shell-quoted element by element into one remote command line, so a path with spaces or quotes
-  reaches the remote program as one argument. A `Cmd.Dir` becomes `cd <dir> &&` in front; `Cmd.Env` becomes
+- The argv is shell-quoted element by element into one remote command line, so a path with spaces, quotes or
+  backslashes reaches the remote program as one argument. `sshexec.Quote` single-quotes each element and writes each
+  quote and backslash outside the quotes (`'\''`, `'\\'`), which sh, bash, zsh and fish, the login shells a host may
+  run the line in, read alike; fish would take a backslash inside single quotes as an escape. A `Cmd.Dir` becomes `cd <dir> &&` in front; `Cmd.Env` becomes
   `env K=V ...`. `Cmd.Stdin` is passed through.
 - Exit 255 is ssh's own failure (connect, auth, host key, a dropped connection): the runner returns
   `sshexec.ErrHostUnreachable` wrapping the `*runtime.ExitError`, naming the host, the address and the fix (check the
