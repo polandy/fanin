@@ -3,7 +3,6 @@ package review_test
 import (
 	"bytes"
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -43,17 +42,26 @@ func TestUnmarkedOwnCommentOnlyHoldsOC82(t *testing.T) {
 		first  forge.Comment
 		markAt int
 		second string
-		want   review.Verdict // empty is no verdict
-		prompt string         // the retry prompt carries it
+		want   review.Verdict
+		prompt string // the retry prompt carries it
 	}{
-		"OC-82_not_ready_without_marker_then_marked_ready_is_no_verdict": {
-			first: comment(9, notReadyBody), markAt: 2, second: readyBody, prompt: firstBlocker},
-		"OC-82_a_bare_not_ready_without_marker_then_marked_ready_is_no_verdict": {
-			first: comment(9, bareNotReadyBody), markAt: 2, second: readyBody, prompt: "a ready verdict now is unreadable"},
-		"OC-82_not_ready_without_marker_next_to_a_marked_ready_is_no_verdict": {
-			first: comment(9, notReadyBody), markAt: 1, second: readyBody, prompt: firstBlocker},
+		"OC-82_not_ready_without_marker_then_marked_ready_is_not_ready": {
+			first: comment(9, notReadyBody), markAt: 2, second: readyBody, want: review.NotReady, prompt: firstBlocker},
+		"OC-82_a_bare_not_ready_without_marker_then_marked_ready_is_not_ready": {
+			first: comment(9, bareNotReadyBody), markAt: 2, second: readyBody, want: review.NotReady,
+			prompt: "a ready verdict now is unreadable"},
+		"OC-82_not_ready_without_marker_next_to_a_marked_ready_is_not_ready": {
+			first: comment(9, notReadyBody), markAt: 1, second: readyBody, want: review.NotReady, prompt: firstBlocker},
 		"OC-82_not_ready_without_marker_then_marked_not_ready_is_not_ready": {
 			first: comment(9, notReadyBody), markAt: 2, second: notReadyBody, want: review.NotReady, prompt: firstBlocker},
+		"OC-82_an_unlabelled_not_ready_next_to_a_marked_ready_holds": {
+			first: comment(9, "**Verdict:** Not ready\n\n- x.go:3 is wrong"), markAt: 1, second: readyBody, want: review.NotReady,
+			prompt: "a ready verdict now is unreadable"},
+		"OC-82_a_review_whose_text_says_not_ready_holds": {
+			first: comment(9, "## PR quality review\n\nThis PR is not ready."), markAt: 1, second: readyBody, want: review.NotReady,
+			prompt: "a ready verdict now is unreadable"},
+		"OC-82_a_quoted_verdict_with_a_reply_holds_nothing": {
+			first: comment(9, "> Verdict: Not ready\n\nFixed the not ready part."), markAt: 1, second: readyBody, want: review.Ready},
 		"OC-82_a_plain_comment_without_marker_holds_nothing": {
 			first: comment(9, "Pushed the fix."), markAt: 2, second: readyBody, want: review.Ready},
 		"OC-82_not_ready_of_another_login_holds_nothing": {
@@ -68,7 +76,7 @@ func TestUnmarkedOwnCommentOnlyHoldsOC82(t *testing.T) {
 			t.Cleanup(func() { slog.SetDefault(old) })
 			rr := testutil.NewRecordingRunner(t)
 			replies := []testutil.Reply{{Stdout: okJSON}}
-			if tc.markAt == 2 || tc.want == "" {
+			if tc.markAt == 2 || tc.prompt != "" {
 				replies = append(replies, testutil.Reply{Stdout: okJSON})
 			}
 			scriptOK(rr, replies...)
@@ -77,7 +85,7 @@ func TestUnmarkedOwnCommentOnlyHoldsOC82(t *testing.T) {
 			got, err := newSetup(rr, f).reviewerOn(markedLate{f, markedAt(tc.markAt, tc.second)}).
 				Review(context.Background(), request())
 			rr.Done()
-			if tc.want == "" && !errors.Is(err, review.ErrUnreadable) || tc.want != "" && err != nil || got.Verdict != tc.want {
+			if err != nil || got.Verdict != tc.want {
 				t.Fatalf("Review = %q, %v; want verdict %q", got.Verdict, err, tc.want)
 			}
 			if green := headGate(t, f).Verdict == gate.Green; green != (tc.want == review.Ready) {
@@ -95,14 +103,14 @@ func TestUnmarkedOwnCommentOnlyHoldsOC82(t *testing.T) {
 		})
 	}
 
-	t.Run("OC-73_a_marked_first_answer_is_not_read_again_as_an_unmarked_one", func(t *testing.T) {
+	t.Run("OC-73_a_marked_not_ready_without_a_blocker_block_is_not_corrected_to_ready", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
 		f := newForge(nil, []forge.Comment{comment(9, bareNotReadyBody)},
 			[]forge.Comment{comment(9, bareNotReadyBody), comment(10, readyBody)})
 		got, err := newSetup(rr, f).reviewer().Review(context.Background(), request())
-		if err != nil || got.Verdict != review.Ready {
-			t.Errorf("Review = %q, %v; want the corrected ready, as before", got.Verdict, err)
+		if err != nil || got.Verdict != review.NotReady || headGate(t, f).Verdict != gate.Red {
+			t.Errorf("Review = %q, %v; want not ready and a red gate", got.Verdict, err)
 		}
 	})
 }
