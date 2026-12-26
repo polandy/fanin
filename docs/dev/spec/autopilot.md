@@ -80,7 +80,7 @@ paths pass the SC-4 rule is for `owner.Classify` to read from the paths.
 | `delete` | deleting data | `fanin_ask` class `delete`; label `deletion` |
 | `secret` | a secret or credential | `fanin_ask` class `secret`; label `secrets`; a `blocked` report with reason `needs_secret` |
 | `irreversible` | an irreversible step outside the worktree | `fanin_ask` class `irreversible` |
-| `guard` | loosening a guard, CI or branch protection | new `fanin_ask` class `guard`; a scope question that fails the SC-4 rule (a path under `quality.guard_paths`, a forge workflow directory, a glob); a `permission` question (PM-4); the stuck options `lift ci hold` and `mark done`; the blocker option `Accept as it is` (OC-29); the go of a PR that loosens a quality guard (ADR-0014) |
+| `guard` | loosening a guard, CI or branch protection | new `fanin_ask` class `guard`; a scope question that fails the SC-4 rule (a path under `quality.guard_paths`, a forge workflow directory, a glob) or names a `scope_shared_paths` file (SC-35); a `permission` question (PM-4); the stuck options `lift ci hold` and `mark done`; the blocker option `Accept as it is` (OC-29); the go of a PR that loosens a quality guard (ADR-0014) |
 | `rework` | costly rework: throwing away merged or reviewed work, or redoing a task from the start | new `fanin_ask` class `rework`; the stuck options `cancel`, `release` and `release dependents` (work is dropped or runs without what it waited for) |
 | `project` | starting a new project or a paused one | `owner.Service.Resume` and the first `loop: fanin` of a project are owner commands; fanin never clears a pause the owner set (a `resume_at` the owner gave still ends by itself, FP-13); a `stalled` question (WD-13) |
 | `approval` | approving a mockup, a concept or a plan | a `mockup` question (MG-13), a `plan` question (PL-3), a milestone start (MS-3). Never approved automatically; tasks queued `--after` it stay blocked |
@@ -111,12 +111,13 @@ with the option named here, only when the question recommends it.
 | `own_red` | CI stays red on the task's own tests (GH-53) | `resume` with the failed-log digest | 1 |
 | `gate` | a `needs_owner` task whose latest run reported `done_pr` and whose gate could not be read or posted | `retry gate` | 2 |
 | `scope` | a scope question whose paths pass the SC-4 rule | `Widen allowed_paths` (exists as fanind's own widening; the worker's scope question joins it) | the SC-4 caps |
-| `blocker` | a review's owner-decision blocker (OC-29) | `Fix it in this PR`, never `Accept as it is` | 1 per blocker |
+| `blocker` | a review's owner-decision blocker (OC-29) or an arbiter's park after a round cap or stall (OC-36) | `Fix it in this PR`, never `Accept as it is` ([below](#blocker-and-parked-answers)) | 1 per blocker |
 | `parked` | a `parked` question (CH-8) | its recommendation: `Keep waiting`, or queue the parked fix-lane task | 1 |
 | `pane` | a worker's dialog or transcript question, which carries no class | never an option. fanin sends one fixed text (`nudge-decide`: take your recommendation and record it with `fanin_decide`; use `fanin_ask` for the owner-only classes) as a prompt, or into the dialog's free-text option | 1 per run; a dialog without a free-text option waits |
 | `failed` | a `failed` task whose cause is `worker` or `transient` | `resume` | 1 |
 
-Each answer runs the option's existing owner command with the reason `fanin answered question <id>` and, in the
+Each answer runs the option's existing owner command (a blocker: [below](#blocker-and-parked-answers)) with the reason
+`fanin answered question <id>` and, in the
 same transaction, appends `auto_answered` (attrs `class`, `stop_cause`, `option`) and stores one `model.Decision` with
 `DecidedBy: fanind`: the question, its options, the option taken, why (`routine: <class>, <n> of <limit>`), state
 `pending`; like a worker decision, the task's merge confirms it and an end without a merge voids it (OA-96, OA-97).
@@ -124,6 +125,26 @@ Confirm and Overturn work as for a worker decision (OA-42 to OA-44): an overturn
 worker or queues a follow-up task (AU-3, AU-4). `<n>` counts this answer among those of the class on the task (`worker`: per
 cause), `<limit>` is the class's per-task number below. A command that fails rolls the whole transaction back, and a
 question closed as stale stores none. `auto_resumed` (AW-50, AW-60) answers no question and stores no decision.
+
+#### Blocker and parked answers
+
+The scheduler offers `stuck`, `blocker` and `parked` questions (`owner.AutoKinds`); a scope question is weighed by
+fanind's own widening (`scope_auto_widen`, not this policy).
+
+- A `parked` answer is the owner's own: `Keep waiting` only closes the question, any other option queues the parked
+  fix-lane task. Unparking closes the task's other questions, so fanin answers only when the task has no other open
+  question and, if it is stopped, its last stop's cause is none of the owner-only ones (`other` and a missing cause are
+  the owner's). It checks this in the answer's transaction and otherwise records `auto_refused`.
+- The scheduler acts on the owner's blocker answer only, so fanin queues the task itself in the answer's transaction:
+  it cancels the kept run, queues the task and appends `task_resumed` with `queued again to fix the review's blockers`.
+  That detail is no owner resume, so no fresh review of the unchanged head comes first (OC-64), and the next run's
+  handover says to fix the blockers. It does not count against `resumes_per_task`; one answer per blocker,
+  `answers_per_task` and the run budget bound it. A task that is no longer `paused`, has another open question, or
+  whose last stop's cause is not `blocker` (the question is left from an earlier stop) keeps the blocker question open
+  and records `auto_refused`; this is checked in the answer's transaction too. The next run's handover quotes the
+  question, which names the blockers.
+- "Per blocker" reads the lines `<id>: ...` of the question after its first line. An ID that an earlier `fanind`
+  decision of the task names, or a question that names none, is refused with `limit=class`.
 
 Under `ask` fanin answers nothing: `AutoAnswer` refuses every question with the reason `policy ask`, which is today's
 `auto_answer: false` (OA-26), and writes nothing, no `auto_refused` either. It reads the stored policy itself, so a
@@ -158,7 +179,8 @@ read from the [owner settings](#owner-settings) on each offer (`owner.Limits`); 
 `resume` pick, since a retry gate starts no run.
 
 The per-class constants are: `transient` 2, `budget` 1, `worker` 1 per cause, `undecided` 1, `env` 1, `own_red` 1,
-`gate` 2, `failed` 1, `parked` 1; the other classes have none here. The checks run in this order and the first hit
+`gate` 2, `failed` 1, `parked` 1; `blocker` counts per blocker
+([above](#blocker-and-parked-answers)); the other classes have none here. The checks run in this order and the first hit
 names the limit: `same_cause`, `class`, `resumes_per_task`, `answers_per_task`. `same_cause` applies when the pick is
 `resume` and the newest self-help that started a run had the same cause: a resume that led to the same stop is not
 tried again (AU-10).
@@ -308,6 +330,9 @@ is stored and the value is `true` or the project has a stored policy. Else they 
   question recommends `cancel` still waits for the owner: [classes](#classes).
 - An auto answer to a stuck question records the task's latest run, which the `undecided` handover matches on:
   [per task](#per-task).
+- fanin's blocker answer queues a fresh run instead of gating the kept run as the owner's answer does:
+  [blocker and parked answers](#blocker-and-parked-answers).
+- That run does not count against `resumes_per_task`: [blocker and parked answers](#blocker-and-parked-answers).
 
 ## Requirements
 
