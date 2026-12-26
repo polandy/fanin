@@ -390,8 +390,8 @@ func TestFailedLogOvertaken(t *testing.T) {
 		a1 := r.startPR("a1", "")
 		r.report(a1, donePR)
 		r.await(mt.hold.entered)
-		before := r.redVerdicts("a1")
 		r.onLoop(func(context.Context) { r.s.logs.renew("a1", prNumber) })
+		before := r.redVerdicts("a1")
 		close(mt.hold.release)
 		if text := r.nudgedWith(a1, 1); !strings.Contains(text, flakyUITest) {
 			t.Errorf("fix nudge = %q, want %q", text, flakyUITest)
