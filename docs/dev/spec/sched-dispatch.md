@@ -258,6 +258,15 @@ for a clash, never a failure and never a question.
   `after` waits keep the series order: 0107 waits on the holders of 0105 and 0106, 0106 only on 0105. Its next run
   is a continuation whose handover reason is that detail, so the worker merges `origin/<base>` first. A `failed`
   holder keeps its number and the queued task waits on it, which asks the owner as for any failed predecessor.
+- A lower number that already merged is no longer held, yet a branch that has not merged the base since still has the
+  gap. So before a `verify_red_outside_diff` report of a PR task counts towards a suspect test (BR-2), and after the
+  own red check (BR-18), `gapRed` (`internal/sched/reserve_gap.go`) takes, for each gapless series the task holds a
+  number in, the number right below its lowest one and reads off the loop whether a base file with that number is
+  tracked in the run's worktree. If not, no suspect test is recorded and no fix task queued: the run goes back to
+  `working` with `nudge-reserve-gap` (merge `origin/<base>`, verify, finish). After `ReserveGapNudges` (1) such nudge
+  the next report with the gap pauses the task with `ReserveGapDetail`. A number not on the base and held by nobody
+  counts as a gap too, until the gap scan below moves the holder down. An unreadable base or worktree is logged and
+  leaves the report to BR-2 (CH-117).
 - The wait is read from the reservations, not from the worker's words: no blocked reason of its own, so the MCP
   contract stays as it is and a worker that only says `verify_red_outside_diff` parks all the same.
 - A `needs_secret` or `env_broken` block is never parked: it needs the owner or the machine whatever the series.
@@ -279,14 +288,14 @@ for a clash, never a failure and never a question.
 - The worker prompt adds `SeriesWaitInstruction` to the reserve block: commit, push, report `blocked` with reason
   `verify_red_outside_diff`, never ask.
 
-## Backlog pull (CH-117 to CH-121)
+## Backlog pull (CH-118 to CH-122)
 
 With the project key `backlog_pull: fixes` (default `off`, live; [config](config.md)) a free slot takes the next
 parked fix from the backlog by itself. With `off` or without the key no backlog task ever leaves the backlog without
 the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill` reaches it at one place, its pick
 (`Admission.pickOrPull`: the pick, then `pullBacklog` when the pick found nothing, then the pick once more).
 
-- **When (CH-117).** `fill` asks only after its normal pick found no task for a free slot within `max_parallel`: the
+- **When (CH-118).** `fill` asks only after its normal pick found no task for a free slot within `max_parallel`: the
   fix lane's slots, the hold-fix slot and `return_slots` never pull. Queued work therefore always goes first, and a
   queued task that cannot start does not stop the pull. Nothing is asked where `fill` does not run or ends earlier:
   a paused or held project, a drain, a reserve gap scan, an exhausted model quota (`quotaUntil`), a project whose
@@ -297,11 +306,11 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
   and has no run (`Store.PulledWaiting`: its latest `task_state` is the pull's), nothing more is pulled, in this step
   and after a restart; so a pulled task that does not start after all (a hold or a full host that arrived in
   between) costs one queued task, never the backlog.
-- **Which tasks (CH-118).** `pullsTask`: state `backlog`, shape `pr`, no milestone, no `learn` label, and a title
+- **Which tasks (CH-119).** `pullsTask`: state `backlog`, shape `pr`, no milestone, no `learn` label, and a title
   that starts with `fix: `, `perf: `, `fix(<scope>): ` or `perf(<scope>): ` after one optional leading `# `. The match
   is case-sensitive and takes no `!`: a breaking fix, a title in capitals, any other type, an untyped title, a plan,
   an analysis, a decision, a learn task and a task of a milestone stay parked until the owner promotes them.
-- **Same checks (CH-119).** The pull writes no second admission: it runs `nextTask`, the pick of a queued task,
+- **Same checks (CH-120).** The pull writes no second admission: it runs `nextTask`, the pick of a queued task,
   over a copy of the project view in which the parked fixes are `queued` (`queuedView`, behind `pullView`). So
   `Store.ReadyOf` (every `after` met), the quota skips, the backoff, `model.Admit` (active and parked PR limits,
   serial, lanes, file reservations), the fix-lane order, the dispatch holds, the host hold, the branch wait and the
@@ -320,7 +329,7 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
   and the next step asks again. A failed read is logged by the reader (`QuotaUsageUnread`, with the cause). A window
   past `usage.warn_pct` is recorded as for the gate (QD-8), on the project, not on the parked task. Apart from that
   read the pull makes no call of its own: no forge, host or model call.
-- **Move (CH-120).** `Store.PullBacklog` is one transaction: it reads the task again and moves it to `queued` only
+- **Move (CH-121).** `Store.PullBacklog` is one transaction: it reads the task again and moves it to `queued` only
   while it is still in the backlog; a task dropped, promoted or canceled in between stays as it is and nothing is
   queued for it in this step. The `task_state` event's detail is `store.BacklogPullDetail` (`pulled from the backlog
   by fanin: a slot was free`), actor fanin; an owner's promote reads `promoted from the backlog by the owner`. After

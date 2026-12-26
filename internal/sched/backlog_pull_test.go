@@ -70,10 +70,10 @@ func (h *harness) parkedStill(ids ...model.TaskID) {
 	}
 }
 
-// see SCENARIOS CH-117
+// see SCENARIOS CH-118
 func TestBacklogPull(t *testing.T) {
 	parallel(t)
-	t.Run("CH-117_each_free_slot_pulls_one_fix_and_no_more", func(t *testing.T) {
+	t.Run("CH-118_each_free_slot_pulls_one_fix_and_no_more", func(t *testing.T) {
 		h := newHarness(t, pullConfig(2))
 		h.addTogether(parkedFix("f1"), parkedFix("f2"), parkedFix("f3"))
 		h.start()
@@ -81,7 +81,7 @@ func TestBacklogPull(t *testing.T) {
 		h.quiet()
 		h.parkedStill("f3")
 	})
-	t.Run("CH-117_one_free_slot_pulls_the_fix_that_is_first_in_the_pick_order", func(t *testing.T) {
+	t.Run("CH-118_one_free_slot_pulls_the_fix_that_is_first_in_the_pick_order", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		h.addTogether(parkedFix("f1"), highTask(parkedFix("f2")))
 		h.start()
@@ -89,7 +89,7 @@ func TestBacklogPull(t *testing.T) {
 		h.quiet()
 		h.parkedStill("f1")
 	})
-	t.Run("CH-117_a_queued_task_that_can_start_goes_before_a_parked_fix_of_higher_priority", func(t *testing.T) {
+	t.Run("CH-118_a_queued_task_that_can_start_goes_before_a_parked_fix_of_higher_priority", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		h.addTogether(ownerTask("a1"), highTask(parkedFix("f1")))
 		h.start()
@@ -99,7 +99,7 @@ func TestBacklogPull(t *testing.T) {
 		h.cancelTask("a1")
 		h.pulled("f1")
 	})
-	t.Run("CH-117_a_queued_task_that_cannot_start_does_not_stop_the_pull", func(t *testing.T) {
+	t.Run("CH-118_a_queued_task_that_cannot_start_does_not_stop_the_pull", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		waits := ownerTask("a1")
 		waits.After = []model.TaskID{"b1"}
@@ -109,7 +109,7 @@ func TestBacklogPull(t *testing.T) {
 		h.assertQueued("a1")
 	})
 	for _, mode := range []string{"", config.BacklogPullOff} {
-		t.Run(fmt.Sprintf("CH-117_backlog_pull_%q_pulls_nothing", mode), func(t *testing.T) {
+		t.Run(fmt.Sprintf("CH-118_backlog_pull_%q_pulls_nothing", mode), func(t *testing.T) {
 			cfg := pullConfig(2)
 			cfg.Projects[0].BacklogPull = mode
 			h := newHarness(t, cfg)
@@ -122,7 +122,7 @@ func TestBacklogPull(t *testing.T) {
 	}
 }
 
-// see SCENARIOS CH-118
+// see SCENARIOS CH-119
 func TestBacklogPullTitles(t *testing.T) {
 	parallel(t)
 	typed := func(title string) func(*model.Task) { return func(t *model.Task) { t.Title = title } }
@@ -180,7 +180,7 @@ func TestBacklogPullTitles(t *testing.T) {
 	h.pulled(pull...)
 	h.quiet()
 	for i, r := range rows {
-		t.Run(fmt.Sprintf("CH-118_%s_pulled_%t", r.name, r.pull), func(t *testing.T) {
+		t.Run(fmt.Sprintf("CH-119_%s_pulled_%t", r.name, r.pull), func(t *testing.T) {
 			if !r.pull {
 				(&harness{t: t, st: h.st}).parkedStill(tasks[i].ID)
 			} else if got := h.task(tasks[i].ID).State; got != model.TaskRunning {
@@ -323,11 +323,11 @@ func pullChecks() []pullCheck {
 	}
 }
 
-// see SCENARIOS CH-119
+// see SCENARIOS CH-120
 func TestBacklogPullChecks(t *testing.T) {
 	parallel(t)
 	for _, c := range pullChecks() {
-		t.Run("CH-119_a_fix_stays_parked_behind_"+c.name, func(t *testing.T) {
+		t.Run("CH-120_a_fix_stays_parked_behind_"+c.name, func(t *testing.T) {
 			cfg := pullConfig(2)
 			if strings.Contains(c.name, "quota") {
 				cfg = usageConfig()
@@ -351,7 +351,7 @@ func TestBacklogPullChecks(t *testing.T) {
 			}
 		})
 	}
-	t.Run("CH-119_a_milestone_that_is_only_planned_does_not_stop_the_pull", func(t *testing.T) {
+	t.Run("CH-120_a_milestone_that_is_only_planned_does_not_stop_the_pull", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.CreateMilestone(ctx, model.Milestone{Project: projAlpha, Title: pullMilestone, Goal: pullMilestone})
@@ -361,7 +361,7 @@ func TestBacklogPullChecks(t *testing.T) {
 		h.start()
 		h.pulled("f1")
 	})
-	t.Run("CH-119_a_quota_that_cannot_be_read_is_logged_with_its_cause", func(t *testing.T) {
+	t.Run("CH-120_a_quota_that_cannot_be_read_is_logged_with_its_cause", func(t *testing.T) {
 		cfg := usageConfig()
 		cfg.Projects[0].BacklogPull = config.BacklogPullFixes
 		h, u := usageHarness(t, cfg)
@@ -384,11 +384,11 @@ func (unreadView) view(context.Context, config.Project) (projectView, error) {
 	return projectView{}, errStoreFault
 }
 
-// see SCENARIOS CH-120
+// see SCENARIOS CH-121
 func TestBacklogPullFaults(t *testing.T) {
 	parallel(t)
 	for name, query := range map[string]string{string(model.TaskBacklog): backlogQuery, "milestone": milestoneQuery} {
-		t.Run("CH-120_an_unreadable_"+name+"_read_pulls_nothing_and_is_logged_with_its_cause", func(t *testing.T) {
+		t.Run("CH-121_an_unreadable_"+name+"_read_pulls_nothing_and_is_logged_with_its_cause", func(t *testing.T) {
 			h, q := queryFaulted(t, pullConfig(1))
 			h.addTask(parkedFix("f1"))
 			q.set(query, 0)
@@ -402,7 +402,7 @@ func TestBacklogPullFaults(t *testing.T) {
 			h.pulled("f1")
 		})
 	}
-	t.Run("CH-120_a_task_dropped_between_the_read_and_the_move_is_not_queued", func(t *testing.T) {
+	t.Run("CH-121_a_task_dropped_between_the_read_and_the_move_is_not_queued", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		var dropped atomic.Bool
 		h.storeOpts = append(h.storeOpts, store.WithReadHook(func(query string) error {
@@ -425,7 +425,7 @@ func TestBacklogPullFaults(t *testing.T) {
 				h.events("f1", model.EventTaskState))
 		}
 	})
-	t.Run("CH-120_a_failed_move_leaves_the_task_in_the_backlog_and_the_next_step_tries_again", func(t *testing.T) {
+	t.Run("CH-121_a_failed_move_leaves_the_task_in_the_backlog_and_the_next_step_tries_again", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		h.addTask(parkedFix("f1"))
 		h.sql(`CREATE TRIGGER fault_pull BEFORE UPDATE OF state ON tasks WHEN NEW.state = 'queued'
@@ -436,7 +436,7 @@ func TestBacklogPullFaults(t *testing.T) {
 		h.sql(`DROP TRIGGER fault_pull`)
 		h.pulled("f1")
 	})
-	t.Run("CH-120_a_host_that_cannot_answer_pulls_nothing", func(t *testing.T) {
+	t.Run("CH-121_a_host_that_cannot_answer_pulls_nothing", func(t *testing.T) {
 		cfg := usageConfig()
 		h, u := usageHarness(t, cfg)
 		u.set(kindCC, reading(0, epoch.Add(planReset), 0, epoch.Add(7*24*time.Hour)), nil)
@@ -461,7 +461,7 @@ func TestBacklogPullFaults(t *testing.T) {
 		})
 		h.parkedStill("f1")
 	})
-	t.Run("CH-120_a_restart_between_the_move_and_the_start_leaves_an_ordinary_queued_task", func(t *testing.T) {
+	t.Run("CH-121_a_restart_between_the_move_and_the_start_leaves_an_ordinary_queued_task", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		h.addTogether(parkedFix("f1"), parkedFix("f2"))
 		if moved, err := h.st.PullBacklog(t.Context(), "f1"); err != nil || !moved {
@@ -472,7 +472,7 @@ func TestBacklogPullFaults(t *testing.T) {
 		h.quiet()
 		h.parkedStill("f2")
 	})
-	t.Run("CH-120_a_pulled_task_that_has_not_started_holds_the_next_pull", func(t *testing.T) {
+	t.Run("CH-121_a_pulled_task_that_has_not_started_holds_the_next_pull", func(t *testing.T) {
 		h := newHarness(t, pullConfig(2))
 		var room atomic.Bool
 		h.placer = &fakePlacer{answer: func(n int, task model.Task, p config.Project) (Placement, error) {

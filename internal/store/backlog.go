@@ -8,7 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// BacklogPullDetail is the task_state detail of a backlog task fanin queued for a free slot (SCENARIOS CH-120).
+// BacklogPullDetail is the task_state detail of a backlog task fanin queued for a free slot (SCENARIOS CH-121).
 const BacklogPullDetail = "pulled from the backlog by fanin: a slot was free"
 
 // Backlog returns the backlog tasks of project, oldest first.

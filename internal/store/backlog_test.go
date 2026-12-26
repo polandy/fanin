@@ -33,10 +33,10 @@ func taskState(t *testing.T, s *Store, id string) model.TaskState {
 	return got.State
 }
 
-// see SCENARIOS CH-120
+// see SCENARIOS CH-121
 func TestBacklogPullStore(t *testing.T) {
 	ctx := context.Background()
-	t.Run("CH-120_the_backlog_read_returns_only_the_parked_tasks_of_the_project", func(t *testing.T) {
+	t.Run("CH-121_the_backlog_read_returns_only_the_parked_tasks_of_the_project", func(t *testing.T) {
 		s, _ := newStore(t)
 		parkTasks(t, s, "b1", "b2")
 		createTasks(t, s, "q1")
@@ -58,7 +58,7 @@ func TestBacklogPullStore(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-120_the_move_queues_a_backlog_task_and_says_that_fanin_pulled_it", func(t *testing.T) {
+	t.Run("CH-121_the_move_queues_a_backlog_task_and_says_that_fanin_pulled_it", func(t *testing.T) {
 		s, _ := newStore(t)
 		parkTasks(t, s, "b1")
 		moved, err := s.PullBacklog(ctx, "b1")
@@ -74,7 +74,7 @@ func TestBacklogPullStore(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-120_a_task_that_left_the_backlog_is_not_moved", func(t *testing.T) {
+	t.Run("CH-121_a_task_that_left_the_backlog_is_not_moved", func(t *testing.T) {
 		s, _ := newStore(t)
 		parkTasks(t, s, "b1")
 		createTasks(t, s, "q1")
@@ -95,14 +95,14 @@ func TestBacklogPullStore(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-120_a_move_of_an_unknown_task_is_an_error", func(t *testing.T) {
+	t.Run("CH-121_a_move_of_an_unknown_task_is_an_error", func(t *testing.T) {
 		s, _ := newStore(t)
 		if moved, err := s.PullBacklog(ctx, "nope"); err == nil || moved {
 			t.Errorf("PullBacklog = %t, %v, want an error", moved, err)
 		}
 	})
 
-	t.Run("CH-120_a_pulled_task_waits_until_its_first_run", func(t *testing.T) {
+	t.Run("CH-121_a_pulled_task_waits_until_its_first_run", func(t *testing.T) {
 		s, _ := newStore(t)
 		parkTasks(t, s, "b1", "b2")
 		createTasks(t, s, "q1")
@@ -140,7 +140,7 @@ func TestBacklogPullStore(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-119_only_an_activated_milestone_holds_the_backlog", func(t *testing.T) {
+	t.Run("CH-120_only_an_activated_milestone_holds_the_backlog", func(t *testing.T) {
 		s, _ := newStore(t)
 		m := createMilestone(t, s, project, "search")
 		open := func() bool {
@@ -171,7 +171,7 @@ func TestBacklogPullStore(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-120_a_closed_store_fails_every_read_and_the_move", func(t *testing.T) {
+	t.Run("CH-121_a_closed_store_fails_every_read_and_the_move", func(t *testing.T) {
 		s, _ := newStore(t)
 		parkTasks(t, s, "b1")
 		if err := s.Close(); err != nil {

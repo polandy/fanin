@@ -13,17 +13,17 @@ import (
 )
 
 const (
-	// BacklogPulledLog is logged for each backlog task fanin queued for a free slot (SCENARIOS CH-117).
+	// BacklogPulledLog is logged for each backlog task fanin queued for a free slot (SCENARIOS CH-118).
 	BacklogPulledLog = "sched: a slot is free, pulled a parked fix from the backlog"
-	// BacklogPullUnread is logged when a read of the backlog pull failed; nothing is pulled (SCENARIOS CH-120).
+	// BacklogPullUnread is logged when a read of the backlog pull failed; nothing is pulled (SCENARIOS CH-121).
 	BacklogPullUnread = "sched: backlog pull skipped, nothing is pulled"
-	// BacklogPullFailed is logged when the move to queued failed; the task stays in the backlog (SCENARIOS CH-120).
+	// BacklogPullFailed is logged when the move to queued failed; the task stays in the backlog (SCENARIOS CH-121).
 	BacklogPullFailed = "sched: backlog pull failed, the task stays in the backlog"
 	// pullTitlePrefix is the heading mark a task title may carry in front of its type.
 	pullTitlePrefix = "# "
 )
 
-// pullTitle matches a title of the Conventional Commit type fix or perf, with or without a scope (SCENARIOS CH-118).
+// pullTitle matches a title of the Conventional Commit type fix or perf, with or without a scope (SCENARIOS CH-119).
 var pullTitle = regexp.MustCompile(`^(fix|perf)(\([^)]+\))?: \S`)
 
 // pullQuota is the quota answer the pull needs from the scheduler; a host without it pulls nothing.
@@ -40,7 +40,7 @@ type pullView struct {
 func (h pullView) view(context.Context, config.Project) (projectView, error) { return h.v, nil }
 
 // pickOrPull is pickInOrder for fill: when no queued task takes the free slot of l, it pulls one parked fix from the
-// backlog and picks once more (SCENARIOS CH-117).
+// backlog and picks once more (SCENARIOS CH-118).
 func (s *Admission) pickOrPull(ctx context.Context, p config.Project, next pickFunc, l load) (model.Task, bool, error) {
 	task, ok, err := s.pickInOrder(ctx, p, next)
 	if err != nil || ok || !s.pullBacklog(ctx, p, l) {
@@ -50,7 +50,7 @@ func (s *Admission) pickOrPull(ctx context.Context, p config.Project, next pickF
 }
 
 // pullBacklog queues the one parked fix of p that could start now in the free ordinary slot of l, which no queued
-// task can take, and reports whether it queued one; the pick that follows starts it (SCENARIOS CH-117).
+// task can take, and reports whether it queued one; the pick that follows starts it (SCENARIOS CH-118).
 func (s *Admission) pullBacklog(ctx context.Context, p config.Project, l load) bool {
 	if p.BacklogPull != config.BacklogPullFixes || l.free(p.MaxParallel) == 0 {
 		return false
@@ -76,7 +76,7 @@ func (s *Admission) pullBacklog(ctx context.Context, p config.Project, l load) b
 }
 
 // pullable returns the parked fix of p the pick would start first if it were queued, "" when none could start now
-// (SCENARIOS CH-119). It asks the pick itself over a view in which the parked fixes are queued.
+// (SCENARIOS CH-120). It asks the pick itself over a view in which the parked fixes are queued.
 func (s *Admission) pullable(ctx context.Context, p config.Project) (model.TaskID, error) {
 	parked, err := s.d.Store.Backlog(ctx, p.Name)
 	if err != nil {
@@ -119,7 +119,7 @@ func (s *Admission) pullable(ctx context.Context, p config.Project) (model.TaskI
 }
 
 // pullsTask reports whether backlog task t is a fix the pull may queue: a PR task of type fix or perf that is no
-// learn task and belongs to no milestone (SCENARIOS CH-118).
+// learn task and belongs to no milestone (SCENARIOS CH-119).
 func pullsTask(t model.Task) bool {
 	return t.State == model.TaskBacklog && t.Shape == model.ShapePR && t.Milestone == "" &&
 		!slices.Contains(t.Labels, model.LabelLearn) && pullTitle.MatchString(strings.TrimPrefix(t.Title, pullTitlePrefix))

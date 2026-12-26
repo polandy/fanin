@@ -994,6 +994,15 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).
 
 **CH-117**
+- Given: a project with `reserve_numbers: true`, a PR task that holds a number of a gapless series, no lower holders
+  (CH-71), and a branch that lacks the number right below its own; it reports `verify_red_outside_diff`.
+- Then: no suspect test and no fix task; the run goes back to `working` with one `nudge-reserve-gap` naming the number.
+  A second such report with the gap pauses the task. With the number on the branch, or an unreadable base or worktree
+  (logged), the report is handled as BR-2.
+- Source: owner task fanin-1777. Test: `internal/sched/reserve_gap_test.go`, `internal/prompt/own_red_test.go`. Mark:
+  CHANGES (new).
+
+**CH-118**
 - Given: a project with `backlog_pull: fixes`, a free slot within `max_parallel` after the normal fill, and parked
   fixes in its backlog that could start.
 - Then: fanin queues exactly one of them per free slot, the first in the pick order (priority, owner's rank, task
@@ -1002,16 +1011,16 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   does not stop the pull. With `off` or without the key no task leaves the backlog.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`. Mark: CHANGES (new).
 
-**CH-118**
-- Given: the pull of CH-117.
+**CH-119**
+- Given: the pull of CH-118.
 - Then: it takes only a backlog task of shape `pr` whose title, after one optional leading `# `, starts with the
   Conventional Commit type `fix` or `perf`, with or without a scope. A feature, a refactoring, docs, a breaking fix
   (`fix!:`), a type in capitals, an untyped title, a plan, an analysis, a learn task and a task of a milestone stay
   in the backlog without an event.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`. Mark: CHANGES (new).
 
-**CH-119**
-- Given: the pull of CH-117 and a parked fix that a queued task's checks would refuse: an `after` that is not met, a
+**CH-120**
+- Given: the pull of CH-118 and a parked fix that a queued task's checks would refuse: an `after` that is not met, a
   stop hold, a pending pause, a deploy drain, the active or the parked PR limit, a held serial project, a busy lane,
   a file a holder reserves, a plan quota that is low or cannot be read, no worker host with room; or a project with
   an activated milestone.
@@ -1021,8 +1030,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`,
   `internal/store/backlog_test.go`. Mark: CHANGES (new).
 
-**CH-120**
-- Given: the pull of CH-117.
+**CH-121**
+- Given: the pull of CH-118.
 - Then: the move to `queued` is one transaction that reads the task again: a task that left the backlog since the
   read is not queued. Its `task_state` event reads `pulled from the backlog by fanin: a slot was free`. A restart
   after the move finds an ordinary queued task. While a pulled task is queued without a run, nothing more is pulled.
@@ -1031,7 +1040,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`,
   `internal/store/backlog_test.go`. Mark: CHANGES (new).
 
-**CH-121**
+**CH-122**
 - Given: the project key `backlog_pull`.
 - Then: it defaults to `off`, takes `off` and `fixes`, is live on a reload, and any other value is a config error
   that names the key.

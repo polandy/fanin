@@ -174,7 +174,7 @@ type Project struct {
 	ReturnSlots  int `yaml:"return_slots"`
 	// Serial runs one task at a time through its merge: an open PR or live run holds the project (CH-58).
 	Serial bool `yaml:"serial"`
-	// BacklogPull is off or fixes: with fixes a free slot queues one parked fix from the backlog (CH-117).
+	// BacklogPull is off or fixes: with fixes a free slot queues one parked fix from the backlog (CH-118).
 	BacklogPull string `yaml:"backlog_pull"`
 	// SerialParallel is off, disjoint, lanes or optimistic: a serial project's task whose allowed_paths overlap no
 	// holder's takes a further slot, up to max_parallel holders (CH-60); under lanes one task per lane holds it (CH-64);
