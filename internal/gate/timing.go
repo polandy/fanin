@@ -2,7 +2,7 @@ package gate
 
 import (
 	"context"
-	"fmt"
+	"path"
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/timingfix"
@@ -17,6 +17,10 @@ const TimingFixReason = "the diff only loosens test timing (a longer timeout, re
 	"(a completion signal, a settled state, an injected clock), assert on it in the test, and name the cause under " +
 	"`Root cause:` in the PR description"
 
+// TimingNotJudged is the reason of a RED for a PR of only tests and docs whose diff the forge refuses for its size.
+const TimingNotJudged = "changes only tests and docs, and the forge refuses the diff for its size, so the timing " +
+	"check did not judge it; it needs the owner's go for this PR"
+
 // maxTimingLines caps the timing lines a CauseTimingFix RED names.
 const maxTimingLines = 5
 
@@ -29,14 +33,9 @@ func timingCheck(t Target, res Result) bool {
 // timingGuard turns res RED with CauseTimingFix when the PR's diff only loosens test timing; an unreadable diff is
 // an error wrapping ErrUnreadable, never a pass.
 func timingGuard(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
-	pr, ok := r.(forge.Patches)
-	if !ok {
-		return Result{}, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which the timing check needs",
-			ErrUnreadable, t.Repo)
-	}
-	patches, err := pr.Patches(ctx, t.Repo, t.Number)
+	patches, _, err := readPatches(ctx, r, t, "the timing check")
 	if err != nil {
-		return Result{}, fmt.Errorf("%w: diff of %s#%d for the timing check: %w", ErrUnreadable, t.Repo, t.Number, err)
+		return Result{}, err
 	}
 	in := make([]timingfix.Patch, 0, len(patches))
 	for _, p := range patches {
@@ -53,4 +52,15 @@ func timingGuard(ctx context.Context, r Reader, t Target, res Result) (Result, e
 	out := red(CauseTimingFix, append(reasons, TimingFixReason)...)
 	out.Head = res.Head
 	return out, nil
+}
+
+// timingNotJudged holds a PR for the owner alone when every file listed for its refused diff is a test file or a
+// Markdown doc, so the change could be timing-only (SCENARIOS QL-64).
+func timingNotJudged(listed []forge.FilePatch) hold {
+	for _, p := range listed {
+		if !timingfix.TestFile(p.Path) && path.Ext(p.Path) != ".md" {
+			return hold{}
+		}
+	}
+	return hold{reasons: []string{TimingNotJudged}, ownerOnly: true}
 }

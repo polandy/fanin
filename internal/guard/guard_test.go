@@ -45,7 +45,10 @@ type fakeVerify struct {
 	res   faninmcp.VerifyResult
 	err   error
 	calls int
+	hint  string
 }
+
+func (f *fakeVerify) OwnerHint(context.Context, model.RunID, string) string { return f.hint }
 
 func (f *fakeVerify) Run(context.Context, model.RunID, string) (faninmcp.VerifyResult, error) {
 	f.calls++
@@ -265,6 +268,16 @@ func TestPushGuard(t *testing.T) {
 		r.verify.err = verify.ErrNotConfigured
 		if ans := r.command(t, "git push"); ans.Deny {
 			t.Errorf("answer = %+v, want the push let through", ans)
+		}
+	})
+
+	t.Run("GD-17_a_push_that_needs_the_go_goes_through_with_the_hint", func(t *testing.T) {
+		for name, err := range map[string]error{"verified": nil, "no_verify_steps": verify.ErrNotConfigured} {
+			r := newRig(t)
+			r.verify.err, r.verify.hint, r.verify.res.Note = err, "Makefile needs the go", "outside: a.md"
+			if ans := r.command(t, "git push"); ans != (faninmcp.HookAnswer{Context: "fanin: outside: a.md\nMakefile needs the go"}) {
+				t.Errorf("%s: answer = %+v, want the scope note and the hint", name, ans)
+			}
 		}
 	})
 

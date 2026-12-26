@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -34,7 +35,7 @@ type PushAnswer struct {
 	Opened bool   `json:"opened"`
 	// Updated is set when the push set the given text on a PR that was already open (SCENARIOS RH-43).
 	Updated bool `json:"updated"`
-	// Note names the changed files outside an advisory scope (SCENARIOS SC-57).
+	// Note names the changed files outside an advisory scope and those that need the owner's go (SCENARIOS SC-57, GD-17).
 	Note string `json:"note,omitempty"`
 }
 
@@ -66,4 +67,9 @@ func (c *Client) Push(ctx context.Context, in Push) (PushAnswer, error) {
 			PushPath(c.run), res.PR, res.URL)
 	}
 	return res, nil
+}
+
+// JoinNotes puts each note that is not empty on its own line.
+func JoinNotes(notes ...string) string {
+	return strings.Join(slices.DeleteFunc(notes, func(n string) bool { return n == "" }), "\n")
 }
