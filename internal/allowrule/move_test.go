@@ -241,6 +241,22 @@ func TestMovesAnyDepthGlob(t *testing.T) {
 	}
 }
 
+// TestMovesNegatedClass covers PM-13: a guard glob with a negated class still guards the path as written, though its
+// lower-cased form no longer matches.
+func TestMovesNegatedClass(t *testing.T) {
+	tr := newTree(t)
+	pl := tr.places()
+	pl.Guarded = []string{"[^a-z]*"}
+	if !Moves(t.Context(), bashTool, "rm -f a.txt", pl, Local) {
+		t.Fatal("rm -f a.txt refused; the glob guards only names that start outside a-z")
+	}
+	for _, cmd := range []string{"rm -f A.txt", "mv a.txt B.txt", "mv -f Zeta.txt sub/z.txt"} {
+		if Moves(t.Context(), bashTool, cmd, pl, Local) {
+			t.Errorf("PM-13: %q allowed, want it refused for [^a-z]*", cmd)
+		}
+	}
+}
+
 // hostRunner answers the host scripts with out or err and records the call.
 type hostRunner struct {
 	out  string

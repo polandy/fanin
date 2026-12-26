@@ -211,6 +211,39 @@ func TestReleaseFilesAreGuarded(t *testing.T) {
 	}
 }
 
+// see SCENARIOS PM-13
+func TestSecretsAreGuarded(t *testing.T) {
+	guarded, err := guardedGlobs(t.Context(), permProject(t), owners("", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	pl := allowrule.Places{Cwd: root + "/wt", Worktree: root + "/wt", Scratch: root + "/run", Guarded: guarded}
+	for _, d := range []string{"/sub", "/keys", "/nest/.claude"} {
+		if err := os.MkdirAll(pl.Worktree+d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(pl.Scratch, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"sub/notes.md", "keys/.env"} {
+		if err := os.WriteFile(filepath.Join(pl.Worktree, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !allowrule.Moves(t.Context(), "Bash", "mv sub/notes.md sub/n.md", pl, allowrule.Local) {
+		t.Fatal("mv sub/notes.md sub/n.md refused; the rig allows no plain mv")
+	}
+	for _, cmd := range []string{"rm -f .env", "rm -f sub/.env.prod", "rm -f sub/a.key", "rm -f x.pem",
+		"rm -f nest/.claude/settings.json", "rm -rf nest/.claude", "rm -r keys", "mv keys " + pl.Scratch + "/keys",
+		"mv sub/notes.md sub/.env", "mv sub/notes.md nest/.claude/n.md", "mv -f sub/a.key " + pl.Scratch + "/a"} {
+		if allowrule.Moves(t.Context(), "Bash", cmd, pl, allowrule.Local) {
+			t.Errorf("PM-13: %q allowed, want a secret-like or .claude path refused", cmd)
+		}
+	}
+}
+
 // dirRunner answers the host resolve script from this host's file system: per path its name when it is a directory.
 type dirRunner struct{}
 
