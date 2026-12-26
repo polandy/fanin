@@ -267,7 +267,7 @@ func TestConfirmationPullRequest(t *testing.T) {
 			e := newConfirmEnv(t, confirmToken)
 			if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 				for _, task := range []model.Task{{ID: "p1", PR: 41}, tc.other} {
-					task.Project, task.Title, task.Shape = projAlpha, "queued", model.ShapePR
+					task.Project, task.Title, task.Shape = projAlpha, "continued", model.ShapePR
 					if err := tx.CreateTask(ctx, task); err != nil {
 						return err
 					}
