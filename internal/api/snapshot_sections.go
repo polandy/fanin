@@ -50,9 +50,12 @@ type snapFacts struct {
 	runs        map[model.TaskID][]model.Run
 	nudges      map[model.RunID]map[string]int
 	verdicts    map[model.TaskID]model.Event
-	triages     map[model.TaskID]model.Event
-	// gateStarts is the newest gate_started event of each open task.
-	gateStarts map[model.TaskID]model.Event
+	// states and suspects are each open task's newest task_state event and the tests whose fix it waits on (CH-77).
+	states   map[model.TaskID]model.Event
+	suspects map[model.TaskID][]string
+	triages  map[model.TaskID]model.Event
+	// gateStarts and goes are the newest gate_started and owner_go event of each open task.
+	gateStarts, goes map[model.TaskID]model.Event
 	// fixBlocked and fixAdmitted are the newest fix_blocked and fix_admitted event of each open lane task.
 	fixBlocked, fixAdmitted map[model.TaskID]model.Event
 	// laneOccupants are the recorded fix lane occupants of each project (SCENARIOS FX-4).
@@ -61,8 +64,7 @@ type snapFacts struct {
 	overBudget map[model.TaskID]model.Event
 	// undriven and driven are the newest undriven and driven events of each open task (SCENARIOS WD-30).
 	undriven, driven map[model.TaskID]model.Event
-	// gates is the stored gate record of each open task that has one (SCENARIOS GH-84).
-	gates map[model.TaskID]model.GateRecord
+	gateLine
 	// startNow are the open tasks the owner starts now (SCENARIOS OA-95).
 	startNow map[model.TaskID]bool
 }
@@ -93,7 +95,7 @@ func newSnapshot(s *Server, seq int64) wire.Snapshot {
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 		Leases: []wire.Lease{}, Milestones: []wire.Milestone{},
-		Drain:  wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
+		Drain:  drainSection(s.cfg.Drain),
 		Stream: streamInfo(),
 	}
 	snap.ForgeLimits = []wire.ForgeLimit{}
@@ -149,8 +151,11 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.verdicts, err = src.LatestVerdictsOf(ctx, ids); err != nil {
 		return f, fmt.Errorf("read the gate verdicts of the open tasks: %w", err)
 	}
-	if f.gateStarts, err = src.LatestEventsOf(ctx, model.EventGateStarted, ids); err != nil {
-		return f, fmt.Errorf("read the gate starts of the open tasks: %w", err)
+	if err = readParkFacts(ctx, src, ids, &f); err != nil {
+		return f, err
+	}
+	if err = readGateEvents(ctx, src, ids, &f); err != nil {
+		return f, err
 	}
 	if f.triages, err = src.LatestEventsOf(ctx, model.EventTriaged, ids); err != nil {
 		return f, fmt.Errorf("read the triages of the open tasks: %w", err)
@@ -167,8 +172,8 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.driven, err = src.LatestEventsOf(ctx, model.EventDriven, ids); err != nil {
 		return f, fmt.Errorf("read the driven events of the open tasks: %w", err)
 	}
-	if f.gates, err = src.GateRecordsOf(ctx, ids); err != nil {
-		return f, fmt.Errorf("read the gate records of the open tasks: %w", err)
+	if err = readGateFacts(ctx, src, ids, &f); err != nil {
+		return f, err
 	}
 	f.doneIDs, f.hooks, err = s.doneWaits(ctx, f)
 	return f, err
@@ -208,7 +213,8 @@ func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
 	}
 	snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed, DeployedAt: rec.DeployedAt,
 		Behind: deploy.Behind(snap.Commit, rec), Pending: pending}
-	return nil
+	snap.Deploy.Wait, err = deployWaitOf(ctx, src)
+	return err
 }
 
 // taskSection lists the open tasks and their runs, without the task text, and indexes what they say about the rest.
@@ -221,7 +227,7 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 		dto.Prompt = ""
 		s.resolveAfter(ctx, t, &dto)
 		if ev, ok := f.verdicts[t.ID]; ok && !s.staleVerdict(ev, f.gateStarts[t.ID]) {
-			if reason := s.applyVerdict(ctx, t, &dto, ev); reason != "" {
+			if reason := s.applyVerdict(ctx, t, &dto, ev, f.goes[t.ID]); reason != "" {
 				idx.unparsed[dto.ID] = reason
 			}
 		}
@@ -321,9 +327,10 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
 	open := serialOpen(idx, snap.ProjectInfo)
-	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs, hooks: f.hooks,
-		skips: pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, true), questions: f.questions,
-		laneHolders: laneHoldersOf(f.laneOccupants, f.tasks, f.holds)})
+	s.markOwnerWaits(ctx, f, open, snap.ProjectInfo)
+	if err := s.setWaiting(ctx, snap, waitFactsOf(f, open, snap.ProjectInfo)); err != nil {
+		return err
+	}
 	var err error
 	snap.Board, err = buildBoard(ctx, s.Source(), *snap, f.done, f.doneIDs, idx.unparsed,
 		pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, false))

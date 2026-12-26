@@ -164,7 +164,7 @@
 
 **SF-24**
 - `model.DefaultTargets` holds the owner's initial targets (2026-12-02): cycle p50 at most 45 min, p85 at most 2 h,
-  first-review ready ratio at least 0.60, zero-touch ratio at least 0.40, tokens per merge at most 1.5M, red CI ratio
+  first-review ready ratio at least 0.60, zero-touch ratio at least 0.40, touch-free ratio at least 0.40 (SF-99), tokens per merge at most 1.5M, red CI ratio
   at most 0.10, slot utilisation 0.35 to 0.80; regression: 20 % worse than the previous window with at least 20
   samples.
 - Source: —. Test: `internal/model/stats_targets_test.go`. Mark: CHANGES (metrics M08).
@@ -174,7 +174,7 @@
   `min_sample` (no colour), else `missed` when it is outside its target, else `regressed` when it moved in its bad
   direction by more than `relative` against the previous window (which also needs `min_sample` samples), else `ok`.
   A value exactly on the target or exactly at the threshold is not a miss and not a regression. A measure without a
-  target is judged by regression alone; slot utilisation has a band and no regression direction.
+  target is not judged (SF-72); slot utilisation has a band and no regression direction.
 - Source: —. Test: `internal/model/stats_targets_test.go`. Mark: CHANGES (metrics M08).
 
 **SF-26**
@@ -417,11 +417,12 @@
 - Source: owner task fanin-1052. Test: `internal/sched/usage_view_test.go`, `internal/api/stats_cost_test.go`. Mark: CHANGES (new).
 
 **SF-59**
-- `model.Derive` counts the owner touches of a task from its events: an event with the actor `owner` that is a
+- `model.Derive` counts the owner touches of a task from its events: an event of anyone who is not fanin (SF-73) that is a
   `question_answered` not closed by fanin (`answered_by` not `auto`), `owner_go`, `task_resumed`, `gate_retried`,
   `task_released`, `task_marked_done`, `scope_widened`, `task_edited` or `owner_intervened`. A task answered only by
   fanind is touch-free; a recommended owner answer is a touch; an answer plus its resume within 15 s is one touch, a
-  resume 16 s later a second; owner steering (priority, move, expedite) is counted apart and is no touch. Each touch has
+  resume 16 s later a second; steering (priority, move, expedite, and queue work before the first run, SF-98) is counted
+  apart and is no touch. Each touch has
   a kind and a cause key (the closed question's kind, else the touch kind). The columns survive a write and a read, an
   update equals a rebuild, and an unreadable event row or a corrupt column is an error, never a zero.
 - Source: owner task fanin-1102. Test: `internal/model/stats_touch_test.go`, `internal/store/stats_touch_test.go`. Mark: CHANGES (new).
@@ -444,3 +445,112 @@
   other projects' tokens and runs out. The Stats view's Routing card shows both splits.
 - Source: owner task fanin-1142. Test: `internal/model/stats_split_test.go`, `internal/store/statsquery_test.go`,
   `internal/api/stats_query_route_test.go`, `scripts/render/stats-drill.test.js`. Mark: CHANGES (new).
+
+**SF-63**
+- A stats update reads the slot horizon from its watermark on: the stored horizon or, if later, the latest `at` of
+  the events after `last_seq`, which equals the latest event time of the whole log. After one update, a second with
+  no new event reads at most 600 pages with 1,000 and with 50,000 events, the two counts at most 20 apart. An events
+  table it cannot read fails the update and moves no watermark.
+- Source: owner task fanin-1574. Test: `internal/store/slots_horizon_test.go`. Mark: CHANGES (new).
+
+**SF-85**
+- A run stored without a host counts on `local` in `slot_utilisation`, `peak_workers` and the busy-slot metric; a
+  stored host is kept, and a handed-over task's held time counts once. A window without runs has no data, and a failed
+  slot read is an error, never zero. `FactsVersion` 10 rebuilds the slot hours once.
+- Source: owner task fanin-1172. Test: `internal/store/slots_test.go`, `internal/store/metricsdata_test.go`,
+  `internal/model/stats_slots_test.go`. Mark: CHANGES (new).
+
+**SF-88**
+- An archived task keeps where it came from: its tombstone records `origin`, the first that matches of `fix` (fix
+  lane), `follow_up` (label `learn` or `verify-maintain`, or a title that starts with `follow-up: `) and `planned`
+  (everything else). A tombstone without one reads as `follow_up` with that title, else as unknown, never as
+  `planned`; a value outside these is a corrupt store error naming the table and the id.
+- Source: owner task fanin-1544. Test: `internal/store/origin_test.go`. Mark: CHANGES (new).
+
+**SF-89**
+- The recurring costs of a window count, per key `red:<cause>` (not `infra`), `owner:<kind>` and
+  `answer:<cause>:<answer>`, the distinct tasks and the events in `(from, to]`, next to the distinct gated tasks.
+  Tasks labelled `learn` or `learn-fix`, events of no task and answers without the `answer` attribute count nowhere.
+  Archiving or pruning a task, or a rebuild after it, changes none of these figures. An unreadable store is an error.
+- Source: owner task fanin-1565. Test: `internal/model/stats_causes_test.go`, `internal/store/statscauses_test.go`.
+  Mark: CHANGES (new).
+
+**SF-90**
+- A row's status is `regressed` or `improved` when its rate per 100 gated tasks rose or fell past the stats
+  regression rule against the window before, else `steady`. It is `too_little_data` with fewer gated tasks than the
+  minimum in either window, or when the window before starts before the counts are complete (for an `answer:` key:
+  before the oldest counted answer). Rows are sorted by tasks of the window, then key, at most 30.
+- Source: owner task fanin-1565. Test: `internal/model/stats_causes_test.go`. Mark: CHANGES (new).
+
+**SF-91**
+- `GET /api/v1/stats/causes?range=&project=` answers the rows with both rates and the status, and `answers_from`
+  once an answer is counted. An unreadable store is a 500, never an empty table; an unknown range or project is 400.
+- Source: owner task fanin-1565. Test: `internal/api/stats_causes_test.go`. Mark: CHANGES (new).
+
+**SF-92**
+- `fanin stats causes [--range] [--project]` prints one line per key with both rates and the status and from when
+  answers are counted; a failed read exits non-zero. `fanin stats report` ends with the block "Recurring costs",
+  its first five rows, or the read error.
+- Source: owner task fanin-1565. Test: `cmd/fanin/cmd_stats_causes_test.go`, `cmd/fanin/cmd_stats_report_test.go`.
+  Mark: CHANGES (new).
+
+**SF-72**
+- A measure without a bound in the targets is `not_judged`, never `ok` or `regressed`, also without enough samples;
+  its `change` is still served and the Stats view says "not judged" without a status dot or colour. The health gaps
+  name `no_prices` (token rows, none priced; it replaces `unpriced_tokens`) and `busy_unknown` (no busy second in the
+  slot hours, some in the class hours), and the view words both without a count. An unreadable store is a 500.
+- Source: owner task fanin-1314. Test: `internal/model/stats_targets_test.go`,
+  `internal/api/stats_query_route_test.go`, `scripts/render/stats.test.js`. Mark: CHANGES (new).
+
+**SF-73**
+- A touch or a steering event counts when its actor is neither empty nor `fanind`: the owner key, a confirmed action,
+  the queue key or a signed-in person. `task_facts.touch_actors` counts the touches by actor kind (`owner_key`,
+  `confirm`, `queue`, `person`), never by name; two events in one touch window are one touch with the first one's kind.
+  An update equals a rebuild, a task whose events are pruned keeps its counts with an empty `touch_actors` (facts
+  version 8), and a `touch_actors` that is no JSON fails the read.
+- Source: owner task fanin-1315. Test: `internal/model/stats_touch_test.go`, `internal/store/stats_touch_test.go`.
+  Mark: CHANGES (new).
+
+**SF-93**
+- A review that started the model books exactly one ledger row of phase `review`, labelled `review of <repo>#<number>`,
+  with its tokens, also for an incremental review of a later round. When claude's `usage` is all zero (a review skill
+  with `context: fork`), the tokens are the sum over its `modelUsage`.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`,
+  `internal/runtime/headless/headless_test.go`. Mark: CHANGES (new).
+
+**SF-94**
+- A review whose answer has no token count in `usage` or `modelUsage` books its row with `missing = 1`, never as zero.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`,
+  `internal/runtime/headless/headless_test.go`. Mark: CHANGES (new).
+
+**SF-95**
+- A review with a correction retry books one row with the sum of its tries; it is missing only when no try gave a
+  reading.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`. Mark: CHANGES (new).
+
+**SF-96**
+- A review that fails after the model ran still books its row: a run that exits non-zero, times out or answers an
+  error, no review comment, a status that cannot be posted or a worktree that cannot be released. A model that never
+  started books nothing.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`,
+  `internal/runtime/headless/headless_test.go`. Mark: CHANGES (new).
+
+**SF-97**
+- A ledger that cannot be written fails the review with the cause.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`. Mark: CHANGES (new).
+
+**SF-98**
+- An event of anyone who is not fanin before the task's first `run_started` that is a `task_edited`, a `scope_widened`
+  or an `owner_intervened` of kind `task_scope_add`, `hold_add`, `hold_lift` or `hold_fix` counts in `owner_steers` and
+  is no touch; an `owner_intervened` of kind `task_expedite` is steering at any time. Neither is in `touch_kinds`,
+  `touch_causes` or `touch_actors`. After the first run started the former are touches, and an answer is one at any
+  time. Facts of version 8 are rebuilt; a task with pruned events keeps its counts.
+- Source: owner task fanin-1679. Test: `internal/model/stats_touch_test.go`, `internal/store/stats_touch_test.go`.
+  Mark: CHANGES (new).
+
+**SF-99**
+- `touch_free_ratio` has a default target of at least 0.40 and is better when higher: 0.39 is `missed`, 0.40 is `ok`.
+  `stats.targets.touch_free_ratio` overrides it, a min above the max is refused, and `fanin stats report` prints the
+  target and status.
+- Source: owner task fanin-1679. Test: `internal/model/stats_targets_test.go`, `internal/config/stats_test.go`,
+  `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (new).

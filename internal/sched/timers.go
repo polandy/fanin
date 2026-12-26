@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -30,6 +31,8 @@ type Timers struct {
 // timerHost is what Timers calls outside itself: runs, leases, store transitions, gates, notes and the loop state
 // it reads.
 type timerHost interface {
+	hostWait(ctx context.Context, p config.Project, t model.Task) (model.HostWait, bool, error)
+	startsHeld() bool
 	activity(ctx context.Context, run model.Run) (time.Time, error)
 	afterScan(ctx context.Context, p config.Project, h runtime.RunHandle, ev runtime.RunEvent,
 		sc scan) error
@@ -47,7 +50,6 @@ type timerHost interface {
 	firerOf(kind string) func(context.Context, config.Project, store.Timer) error
 	fixDepths(ctx context.Context, ready []model.Task, fixes map[model.TaskID]bool,
 		holders []model.TaskID) (map[model.TaskID]int, error)
-	fixLane(ctx context.Context, p config.Project) (map[model.TaskID]bool, error)
 	goCounted(ctx context.Context, log *slog.Logger, fn func(context.Context))
 	handOver(ctx context.Context, p config.Project, run model.Run, reason string,
 		why model.RolloverReason, fallback model.TaskState) error
@@ -57,13 +59,12 @@ type timerHost interface {
 	laneHolders(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
 		except model.TaskID) ([]model.TaskID, error)
 	liveRun(ctx context.Context, task model.TaskID, id model.RunID) (model.Run, bool, error)
-	load(ctx context.Context, p config.Project) (load, error)
 	loadOf(ctx context.Context, p config.Project, v projectView) (load, error)
 	markRedPRs(ctx context.Context, open []model.OpenPR, v projectView) error
 	noteFixLane(ctx context.Context, p config.Project, in model.LivenessInput) error
+	note(ctx context.Context, log *slog.Logger, run model.Run, n notify.Note)
 	nudgeGone(ctx context.Context, p config.Project, run model.Run, cause error, text string) bool
 	nudgeLost(ctx context.Context, p config.Project, run model.Run, cause error)
-	openPRs(ctx context.Context, p config.Project) ([]model.OpenPR, error)
 	openPRsOf(ctx context.Context, p config.Project, v projectView) ([]model.OpenPR, error)
 	paneGone(id model.RunID) bool
 	payBudgets(ctx context.Context) error
@@ -73,7 +74,7 @@ type timerHost interface {
 	quotaPlanned(project string) bool
 	quotaStop(ctx context.Context, p config.Project, w *watch, ev runtime.RunEvent) error
 	quotaUntil() (time.Time, bool)
-	quotaWall(id model.RunID) time.Duration
+	wallCredit(ctx context.Context, run model.Run) (time.Duration, error)
 	raiseFixBlocks(ctx context.Context, p config.Project, v model.Liveness) error
 	recordQueueWaits(ctx context.Context, p config.Project, in model.LivenessInput,
 		v model.Liveness) error

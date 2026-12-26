@@ -48,9 +48,8 @@ func (s *Scheduler) reconfigure(ctx context.Context, cfg config.Config) error {
 		if p.Loop != config.LoopFanin {
 			continue
 		}
-		if !cfg.HostOf(p).Local {
-			return fmt.Errorf("%w: project %s runs on host %q; set loop: %s there until remote hosts are "+
-				"scheduled", ErrRemoteHost, p.Name, p.Host, config.LoopBash)
+		if err := s.d.checkHost(cfg, p); err != nil {
+			return err
 		}
 		next = append(next, p)
 	}
@@ -106,6 +105,7 @@ func (s *Scheduler) reconfigure(ctx context.Context, cfg config.Config) error {
 		s.cursors[name] = seq
 	}
 	s.d.Config, s.projects = cfg, next
+	s.hintsRead = false
 	s.cursor = s.lowest(last)
 	return nil
 }

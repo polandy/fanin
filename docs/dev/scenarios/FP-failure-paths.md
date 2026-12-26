@@ -67,8 +67,9 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 - Source: —. Test: `internal/sched/events_test.go`. Mark: CHANGES (new).
 
 **FP-12**
-- A step error that belongs to one project (its event, timer, slot fill, owner hand-off or merge) holds only that
-  project for `RetryAfter`; the other projects keep reading events and starting workers.
+- A step error that belongs to one project (its event, slot fill, owner hand-off or merge, or a store fault of its
+  timer) holds only that project for `RetryAfter`; the other projects keep reading events and starting workers. A
+  timer of one task that fails for another reason holds only itself (WD-41).
 - Source: —. Test: `internal/sched/admission_test.go`, `internal/sched/events_test.go`. Mark: CHANGES (new).
 
 **FP-13**

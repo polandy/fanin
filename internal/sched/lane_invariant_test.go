@@ -44,6 +44,7 @@ func (h *harness) invariantNotes() int {
 
 // see SCENARIOS FX-4
 func TestLaneSlotResume(t *testing.T) {
+	parallel(t)
 	t.Run("FX-4_two_parked_fix_tasks_resumed_in_one_tick_start_exactly_one_run", func(t *testing.T) {
 		h := newHarness(t, oneLaneSlot())
 		h.withOwner()
@@ -77,6 +78,7 @@ func TestLaneSlotResume(t *testing.T) {
 
 // see SCENARIOS FX-5
 func TestStaleLaneOccupant(t *testing.T) {
+	parallel(t)
 	t.Run("FX-5_a_stale_occupant_is_freed_and_the_waiting_lane_task_starts", func(t *testing.T) {
 		h := newHarness(t, oneLaneSlot())
 		h.addTask(ownerTask("b1"))
@@ -117,6 +119,7 @@ func TestStaleLaneOccupant(t *testing.T) {
 
 // see SCENARIOS FX-6
 func TestWaitCycle(t *testing.T) {
+	parallel(t)
 	t.Run("FX-6_an_after_cycle_is_recorded_and_noted_once", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		c1, c2 := ownerTask("c1"), ownerTask("c2")
@@ -138,6 +141,7 @@ func TestWaitCycle(t *testing.T) {
 
 // see SCENARIOS FX-5
 func TestInvariantFaults(t *testing.T) {
+	parallel(t)
 	t.Run("FX-5_a_failed_slot_release_fails_the_check_and_records_nothing", func(t *testing.T) {
 		h := newHarness(t, oneLaneSlot())
 		h.setHold(model.HoldStop, "")

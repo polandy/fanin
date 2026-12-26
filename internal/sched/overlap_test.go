@@ -84,7 +84,7 @@ func overlapSetup(t *testing.T, ch *fakeChanges) *harness {
 	return h
 }
 
-// addTogether creates the tasks in one transaction, a minute apart, so none starts before the others exist.
+// addTogether creates the tasks in one transaction, a second apart: a full ReconcileEvery could flag a1 undriven.
 func (h *harness) addTogether(tasks ...model.Task) {
 	h.t.Helper()
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -93,7 +93,7 @@ func (h *harness) addTogether(tasks ...model.Task) {
 			if err := tx.CreateTask(ctx, task); err != nil {
 				return err
 			}
-			h.clk.Advance(time.Minute)
+			h.clk.Advance(time.Second)
 		}
 		return nil
 	})
@@ -128,6 +128,7 @@ func scoped(task model.Task, paths ...string) model.Task {
 }
 
 func TestOverlapRanking(t *testing.T) {
+	parallel(t)
 	t.Run("CH-25_an_overlapping_task_starts_after_a_disjoint_one", func(t *testing.T) {
 		h := overlapSetup(t, &fakeChanges{files: []string{changedFile}})
 		h.addTogether(scoped(ownerTask("b1"), "internal/sched/"), scoped(ownerTask("b2"), "docs/"))
@@ -185,6 +186,7 @@ func applyPosted(t *testing.T, s *Scheduler) {
 }
 
 func TestOverlapOffLoop(t *testing.T) {
+	parallel(t)
 	p := config.Project{Name: projAlpha}
 	open := []model.OpenPR{{Task: "a1", PR: 7, Class: model.ClassActive}}
 	ready := []model.Task{scoped(ownerTask("b1"), "internal/sched/")}

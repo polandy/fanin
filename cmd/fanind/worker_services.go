@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/primages"
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/reserve"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -25,12 +26,12 @@ type workerSvcs struct {
 
 // workerServices builds the services behind the worker tools.
 func workerServices(live config.Source, reports *report.Service, svc *owner.Service, st *store.Store, fg *forges,
-	log *slog.Logger) (workerSvcs, error) {
+	trees runtime.Runner, verifier pushVerifier, log *slog.Logger) (workerSvcs, error) {
 	var (
 		w   workerSvcs
 		err error
 	)
-	if w.ask, err = ask.New(ask.Deps{Runs: reports, Questions: svc, Log: log}); err != nil {
+	if w.ask, err = ask.New(ask.Deps{Runs: reports, Questions: svc, Config: live, Log: log}); err != nil {
 		return workerSvcs{}, err
 	}
 	if w.decide, err = decide.New(decide.Deps{Runs: reports, Store: st, Log: log}); err != nil {
@@ -42,7 +43,13 @@ func workerServices(live config.Source, reports *report.Service, svc *owner.Serv
 	if w.prImages, err = primages.New(primages.Deps{Runs: reports, Config: live, Forge: fg, Log: log}); err != nil {
 		return workerSvcs{}, err
 	}
-	if w.push, err = sched.NewPusher(sched.PusherDeps{Runs: reports, Config: live, Deliverer: pushDeliverer(live, st, fg), Log: log}); err != nil {
+	guarded := trees
+	if fg != nil {
+		guarded = fg.treeRunner()
+	}
+	if w.push, err = sched.NewPusher(sched.PusherDeps{Runs: reports, Config: live, Deliverer: pushDeliverer(live, st, fg),
+		Worktree: sched.WorktreeOf(st), Heads: sched.GitBranchWork{Runner: trees}, HostHeads: pushHeads(live, trees), Store: st, Log: log,
+		Guard: pushGuard{runner: guarded, verify: verifier}}); err != nil {
 		return workerSvcs{}, err
 	}
 	return w, nil

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -24,7 +25,7 @@ const (
 
 // coldWait is how long run's task has been gating and the cache TTL of its kind; ok says the wake is cold: the
 // handover is on, the run's last context is at least cold_handover_tokens, the wait is past the TTL, the kind is no
-// opencode kind and the task has a run left.
+// opencode kind, the run is not at work and the task has a run left.
 func (s *Scheduler) coldWait(ctx context.Context, p config.Project, run model.Run) (wait, ttl time.Duration,
 	ok bool, err error) {
 	least := p.Budgets.ColdHandoverTokens
@@ -46,6 +47,9 @@ func (s *Scheduler) coldWait(ctx context.Context, p config.Project, run model.Ru
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return 0, 0, false, fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
+	}
+	if slices.ContainsFunc(runs, func(r model.Run) bool { return r.ID == run.ID && atWork(r) }) {
+		return wait, ttl, false, nil
 	}
 	return wait, ttl, len(runs) < p.Budgets.MaxRunsPerTask, nil
 }

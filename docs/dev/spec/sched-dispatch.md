@@ -17,11 +17,19 @@ Then, in the background:
 
 1. `RunFiles.Prepare` writes `runs/<run>/mcp.json` next to the store. It is mode 0600 and holds the run token.
 2. `Worktrees.Prepare` (`internal/worktree`) readies the run's worktree for a Claude worker (SP-12), see below.
+   With `From` and `FromBranch` set and no `Adopt`, a new branch starts at the commit `From` of `origin/<FromBranch>`,
+   fetched in place of the base; a failed fetch adds no worktree and a project on a remote host is refused with `ErrGit` (CH-81).
 3. `WorkerRuntime.Start` starts the worker there.
 
 A task with `branch` continues that pushed branch (SP-17): its tree has the usual path but `Adopt` set, so `Prepare`
 checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base. A local branch
 without a worktree that equals `origin/<branch>` is checked out at the path as is; a diverging one is `ErrBranchExists`.
+
+A branch origin lacks is `ErrBranchMissing` (SP-41). For a task without `pr`, `startFresh` releases the task's claim on
+the local branch of that name, so the reaper never deletes it, then in one transaction ends the run failed, clears the
+task's `branch` and queues the task again; the detail of both state events is `branch missing on origin: <branch>; ...`.
+The next dispatch starts on a new branch from the base, without a handover until a worker has started (`startsFresh`).
+A task with `pr` fails with the reason and keeps its branch, and so does any task whose branch origin did not answer for.
 
 When another worktree has the branch checked out, `Prepare` returns `*worktree.HeldError` (an `ErrInUse`) naming
 that holder (SP-19). The scheduler looks for the task of the project, other than the spawning one, with a run whose
@@ -40,12 +48,26 @@ A cancelled task's kept worktree is salvaged before the reaper or a replacement 
 `salvageCancelled`, on `task_cancelled` before the panes close, stops the last run's live worker and, off the loop,
 runs `Salvager.Salvage` (`GitBranchWork.Salvage`: commit the uncommitted work with hooks skipped, push `HEAD` to the
 branch without force when it holds commits past `origin/<base>`). The branch is `wip/<task>`, or the replacement's
-branch when it continues the run's branch, so SP-19 can release the old tree. While the job runs, `salvaging` keeps
-the replacement from dispatch and the reaper from the worktree and the local branch; the scope replacement marks its
-replacement at once, before the event is read. On a push, a queued replacement with no branch and no run gets the
-pushed branch (`Tx.SetTaskBranch`) and adopts it. A failed push logs `SalvageFailedLog` and frees the replacement; the
-reaper then keeps the unpushed tree (SW-9). The mark lives in memory: after a restart mid-push the replacement
-starts fresh and the work stays in the kept tree.
+branch when it continues the run's branch, so SP-19 can release the old tree. The replacement is the task at the end of
+the `superseded_by` chain. On a push, a queued replacement with no branch and no run gets the pushed branch
+(`Tx.SetTaskBranch`) and adopts it, in the transaction that appends `salvage_ended`; the event's detail is `work pushed to
+<branch>`, `no work to push` or `work not pushed: <cause>`. A replacement named during the job that needs the work on
+another branch gets a second push before the end is recorded. A failed push logs `SalvageFailedLog` and frees the
+replacement; the reaper then keeps the unpushed tree (SW-9).
+
+The wait for a salvage comes from the store (SP-42), so it holds across a restart. `salvageOwed` says a task still owes
+one: it is a `canceled` PR task with a run and an open worktree resource, and no `salvage_ended` is newer than its last
+`task_cancelled`. `branchWait` holds a task while a task of `Store.CanceledFor` (every canceled task whose chain leads to
+it) owes one, and `picked` asks `branchWait` again right before the start. The reaper leaves the worktree and the local
+branch of such a task alone, so a worktree it already failed on (`last_error`) is past its salvage: trees an earlier
+fanind kept are not pushed again. `salvaging` is only the mark of the jobs that run in this process, by cancelled task: it
+keeps a job from running twice and saves the reads.
+
+A salvage without a job is started by the reconciliation pass (`resumeSalvages`, before the workers are reaped), as after
+a restart or when the end could not be recorded. `Salvage` may run twice: a clean tree commits nothing and a pushed `HEAD`
+pushes nothing new. One that cannot start holds its project for `RetryAfter`; the `EventAttempts`-th failure, like the
+quarantine of the cancel event, records the end as failed, so no replacement waits for ever. The quarantine records it
+only for a salvage that is still owed and has no running job: a recorded end stays the only one.
 
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else
@@ -63,7 +85,10 @@ prompt's `{{WORKTREE}}` and `{{BRANCH}}` name the tree; the worker creates none 
 the checkout, since it works in a sandbox clone. `internal/cleanup` removes the tree after the merge (MG-7).
 
 When the start succeeds, the run gets its workspace, tab and pane (`Tx.SetRunWorker`), moves to working, and the
-task's `stall` and `worker_timeout` timers are armed.
+task's `stall` and `worker_timeout` timers are armed. A result the worker reported before that, which the loop read
+while the run was still starting, is reported again: the transaction that records the start appends a second
+`result_reported`, so the next step takes it, with the retry and quarantine of any event (FP-11), also after a restart
+(SP-38).
 
 A failed write, worktree or start ends the run failed, with detail `spawn failed <agent>: <cause>`, and the task failed
 (SP-8). A Claude spawn without `Deps.Worktrees` fails closed with `ErrNoWorktrees`. A worker kind whose runtime is not herdr is refused with `ErrWorkerKind`, and so is an opencode task on a
@@ -71,7 +96,7 @@ forge that is not GitHub or of a shape other than PR (SP-9). An opencode spec ca
 project's base. A started worker that cannot be
 recorded is logged as having unknown status and keeps its slot: no second worker is started.
 
-A `git fetch` that fails on the network while preparing the worktree (`runtime.IsNetworkError`: DNS, refused, timed out, unreachable, git's net timeout) ends the run failed (`git network down: ...`) and keeps the task queued behind a `spawn_retry` timer: 60 s doubling, capped at `gate.NetworkBackoffMax`, no stuck budget spent. After `gate.network_outage` the spawn fails as SP-8 with a retryable stuck question, `resume` recommended; other git errors fail at once (SP-32). The outage start is kept in memory, so a restart begins the bound again.
+A `git fetch` or `git ls-remote` that fails on the network while preparing the worktree (`runtime.IsNetworkError`: DNS, refused, timed out, unreachable, git's net timeout) ends the run failed (`git network down: ...`) and keeps the task queued behind a `spawn_retry` timer: 60 s doubling, capped at `gate.NetworkBackoffMax`, no stuck budget spent. After `gate.network_outage` the spawn fails as SP-8 with a retryable stuck question, `resume` recommended; other git errors fail at once (SP-32). The outage start is kept in memory, so a restart begins the bound again.
 
 ## Model quota (GH-64 to GH-70)
 
@@ -202,10 +227,11 @@ out the numbers of the project's series (`clash_series`, or the defaults) to tas
 the fallback for projects without it and for a PR of no open task.
 
 - The worker prompt lists the series (`prompt.Vars.Series`, `SeriesHeading`) and tells the worker to take every
-  number of them from `fanin_reserve`, once per file, never from its checkout.
+  number of them from `fanin_reserve`, never from its checkout; a second file of a series takes `further: true`.
 - `fanin_reserve` (`POST /api/v1/runs/{id}/reserve`) checks the run token, picks the series by its pattern or a
   path of one of its files, fetches `origin/<base>` into the project checkout and lists it (an unreadable base is an
-  error, never a number), and records with `Tx.ReserveNumber` the lowest number above the base's highest that no
+  error, never a number), and with `Tx.ClaimNumber` answers the lowest number above the base's highest that the task
+  already holds (CH-102); with none, or with `further`, it records with `Tx.ReserveNumber` the lowest number above the base's highest that no
   task holds: max(base, reserved) + 1, or a number a canceled task gave back. The write transaction serialises two
   tasks that reserve at once; the primary key refuses a second holder.
 - A task that moves to `done` or `canceled` releases its numbers in the same transaction (`setTaskState`); a merged
@@ -213,6 +239,9 @@ the fallback for projects without it and for a PR of no open task.
 - The gate (`gate.Target.Reserved`, filled by `forges.For` from `store.PRReservations`) reads the files the PR adds
   and is RED `reserve` for each file of a series whose number the PR's task did not reserve: "call fanin_reserve
   ... and rename the file". The scheduler sends the fix nudge, as for `series`.
+- The renamed file stays in the task's scope: a rename (or a delete and an add) of a series file that `allowed_paths`
+  names in full to a number the task holds, where only the number in the file name changes, is implied by the task,
+  with no widening ([gate](gate.md#renumbered-series-files-scenarios-ch-106-to-ch-109), CH-106 to CH-109).
 
 ### Reserved number wait (CH-71 to CH-76)
 

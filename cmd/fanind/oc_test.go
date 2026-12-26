@@ -16,6 +16,7 @@ import (
 
 const (
 	ocBetaBranch = "oc/fix-beta"
+	ocModel      = "cloud/model-x"
 	ocHead       = "0123456789abcdef0123456789abcdef01234567"
 )
 
@@ -23,10 +24,12 @@ var (
 	betaDir   = "/path/to/" + projectBeta
 	betaPR    = sched.OCPR{Repo: ghRepo, Number: ghPRNumber}
 	ocFetch   = []string{gitBin, "-C", betaDir, gitFetch, "-q", gitOrigin, baseBranch, ghHeadBranch}
+	ocBase    = []string{gitBin, "-C", betaDir, "merge-base", "origin/main", ocHead}
+	ocFiles   = []string{gitBin, "-C", betaDir, "diff-tree", "-r", "-z", "--no-renames", "--raw", parentHead, ocHead}
 	ocDiff    = []string{gitBin, "-C", betaDir, "diff", "origin/main..." + ocHead}
 	ocState   = []string{"sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox, projectBeta, "--script"}
 	ocRunArgv = []string{"timeout", "1800", "sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox,
-		projectBeta, "--run", "--model", "cloud/model-x", "--title", "review PR 7"}
+		projectBeta, "--run", "--model", ocModel, "--title", "review PR 7"}
 )
 
 // ocSeam builds fanind's opencode delivery and sandbox review over the forges of a fanin config.
@@ -37,7 +40,7 @@ func ocSeam(t *testing.T) (ocDelivery, ocReviews, config.Project, *testutil.Reco
 		t.Fatal(err)
 	}
 	p := betaOf(t, cfg)
-	p.ReviewKind, p.ReviewModel = config.ReviewKindOpencode, "cloud/model-x"
+	p.ReviewKind, p.ReviewModel = config.ReviewKindOpencode, ocModel
 	return ocDelivery{forges: f, cfg: cfg.Forges, runner: r}, ocReviews{forges: f, runner: r}, p, r
 }
 
@@ -92,6 +95,8 @@ func TestDaemonOpencode(t *testing.T) {
 		_, rv, p, r := ocSeam(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: strings.Replace(ghView("SUCCESS"), `"abc123"`, `"`+ocHead+`"`, 1)})
 		r.Expect(ocFetch, testutil.Reply{})
+		r.Expect(ocBase, testutil.Reply{Stdout: parentHead + "\n"})
+		r.Expect(ocFiles, testutil.Reply{})
 		r.Expect(ocDiff, testutil.Reply{Stdout: "d\n"})
 		r.Expect(ocState, testutil.Reply{Stdout: ocHead + "\n"})
 		for range review.MaxTries {

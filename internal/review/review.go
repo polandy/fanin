@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -66,10 +67,7 @@ var (
 	ErrSudoPassword = errors.New("review: the run asked for a sudo password")
 )
 
-var (
-	shaPattern = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
-	lfsEnv     = []string{LFSSkipEnv}
-)
+var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 // Forge is what a review reads from and posts to the forge.
 type Forge interface {
@@ -122,6 +120,8 @@ type Request struct {
 	Since string
 	// Dir is the project's clone; the review's worktree goes below it.
 	Dir string
+	// TempDir is the run's temp directory, the review process's TMPDIR; empty inherits fanind's.
+	TempDir string
 	// Claim is the worker's last fanin_report, which the prompt marks as unverified; nil is none.
 	Claim *model.Result
 	// Ledger is the PR's blocker ledger from earlier rounds; a request with one is a delta review.
@@ -132,6 +132,9 @@ type Request struct {
 	Waivers []Waiver
 	// Decisions are the questions the task's runs decided with fanin_decide, not overturned or void (SCENARIOS OC-68).
 	Decisions []string
+	// Scope is what the review judges files outside an advisory allowed_paths by; the zero value adds nothing.
+	Scope     OutsideScope
+	KnownKeys []RuleKey // the rule keys a finding should reuse (SCENARIOS LR-21)
 }
 
 // Result is a posted verdict.
@@ -177,6 +180,7 @@ type Reviewer struct {
 	events Events
 	cfg    Config
 	http   HTTPDoer
+	clock  clock.Clock
 }
 
 // New returns a Reviewer; Review checks cfg.
@@ -217,7 +221,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("review: comments of %s#%d before the run: %w", req.Repo, req.Number, err)
 	}
-	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
+	if err := r.fetch(ctx, req.Dir, pr); err != nil {
 		return Result{}, err
 	}
 	if len(r.cfg.Render) == 0 {
@@ -241,7 +245,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	var res Result
-	ev, err := r.collect(ctx, req, pr, wt)
+	ev, err := r.prepare(ctx, req, pr, wt)
 	if err == nil {
 		res, err = r.run(ctx, req, pr, wt, before, ev, inc)
 	}
@@ -295,6 +299,9 @@ func readHead(ctx context.Context, f prReader, repo string, number int) (forge.P
 	case pr.HeadBranch == "" || strings.HasPrefix(pr.HeadBranch, "-"):
 		return forge.PR{}, fmt.Errorf("%w: %s#%d head branch %q; re-read the PR", ErrUnreadable, repo,
 			number, pr.HeadBranch)
+	case pr.BaseBranch == "" || strings.HasPrefix(pr.BaseBranch, "-"):
+		return forge.PR{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, repo,
+			number, pr.BaseBranch)
 	}
 	return pr, nil
 }
@@ -319,15 +326,16 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	}
 	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA) + blockersOnly(req.Round)
 	prompt := base
+	var first firstAnswer
 	for try := 1; ; try++ {
 		out, err := r.rt.Run(ctx, headless.Spec{
-			Model: r.cfg.Model, Prompt: prompt, Dir: wt, AllowedTools: AllowedTools, Timeout: r.cfg.Timeout, Env: lfsEnv,
+			Model: r.cfg.Model, Prompt: prompt, Dir: wt, AllowedTools: AllowedTools, Timeout: r.cfg.Timeout, Env: req.env(),
 		})
+		res.Usage = addUsage(res.Usage, out.Usage)
 		if err != nil {
 			return res, runError(req, err)
 		}
-		res.Usage = addUsage(res.Usage, out.Usage)
-		after, err := r.forge.Comments(ctx, req.Repo, req.Number)
+		after, err := r.commentsAfter(ctx, req)
 		if err != nil {
 			return res, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
 		}
@@ -346,7 +354,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			res.Findings, err = ParseFindings(c.Body)
 		}
 		if err == nil {
-			res.Blockers, err = readBlockers(c.Body, verdict, req.Ledger)
+			res.Blockers, err = readBlockers(ctx, req, c.Body, verdict, first)
 		}
 		if err == nil {
 			err = uninspected(c.Body, ev.files)
@@ -372,22 +380,9 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if try == MaxTries || !errors.As(err, &ue) {
 			return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, err)
 		}
-		prompt = base + correction(ue.reason)
+		first = readFirst(ctx, req, c.Body)
+		prompt = base + correction(ue.reason) + first.note()
 	}
-}
-
-// changed returns the newest comment that the run posted or edited.
-func changed(before, after []forge.Comment) (forge.Comment, bool) {
-	seen := make(map[int64]string, len(before))
-	for _, c := range before {
-		seen[c.ID] = c.Body
-	}
-	for i := len(after) - 1; i >= 0; i-- {
-		if body, ok := seen[after[i].ID]; !ok || body != after[i].Body {
-			return after[i], true
-		}
-	}
-	return forge.Comment{}, false
 }
 
 func runError(req Request, err error) error {

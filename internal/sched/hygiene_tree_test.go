@@ -70,8 +70,10 @@ func (g gitHygiene) merges() {
 	g.mergeHead(testutil.Reply{ExitCode: 1})
 	g.on(testutil.Reply{Stdout: "orig\n"}, "rev-parse", "HEAD")
 	g.on(testutil.Reply{}, "merge", "--no-edit", remoteOf)
+	g.on(testutil.Reply{Stdout: "orig\n"}, "rev-parse", "HEAD")
 	g.on(testutil.Reply{}, "merge", "--no-edit", remoteMin)
 	g.git.Expect(mergecheck.Argv(useTree, mergecheck.All, "HEAD"), testutil.Reply{})
+	g.on(testutil.Reply{Stdout: "merged\n"}, "rev-parse", "HEAD")
 	g.on(testutil.Reply{}, "push", "origin", "HEAD:refs/heads/"+headBranch)
 }
 
@@ -263,7 +265,7 @@ func TestWorkerWorking(t *testing.T) {
 		{"PH-21_gone", &watch{seen: true, last: runtime.RunEvent{Type: runtime.RunEventGone}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.w.working(now); got != tc.want {
+			if got := tc.w.worksInTree(now); got != tc.want {
 				t.Errorf("working = %t, want %t", got, tc.want)
 			}
 		})

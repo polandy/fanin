@@ -59,7 +59,7 @@ pushed into it from the mirror. The spec is [remote-hosts](../spec/remote-hosts.
   unknown that blocks reaping and judging instead of a verdict.
 - Workers on a remote host cannot `git fetch`; they depend on `fanind` feeding `origin/<base>`. A worker that needs
   a newer base than fanind fed waits for the next feed.
-- Harder: the tunnel is a moving part with its own health state; the fanin CLI on the host must match `fanind`'s
-  version (`version_mismatch` starts nothing), so a deploy updates the hosts too.
+- Harder: the tunnel is a moving part with its own health state; the fanin CLI on the host must speak a protocol
+  number that `fanind` serves ([ADR-0032](0032-host-protocol-number.md)).
 - Revisit if hosts need to run headless kinds or opencode, if the per-command ssh round trip dominates spawn time
   even with `ControlMaster`, or if a host must work while the control host is down.

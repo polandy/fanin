@@ -71,13 +71,13 @@ func (s *Scheduler) drainHolds(ctx context.Context, p config.Project, run model.
 }
 
 // armDrainStart watches for the next drain while fanind does not drain (also after a cancel, SCENARIOS DP-13) and
-// returns the channel that a cancel closes.
+// returns the channel that a verify hold or a cancel closes.
 func (s *Scheduler) armDrainStart() <-chan struct{} {
-	resumed := s.d.Drain.Resumed()
+	changed := s.d.Drain.Changed()
 	if !s.d.Drain.On() {
 		s.drainStart = s.d.Drain.Started()
 	}
-	return resumed
+	return changed
 }
 
 // startDrain records the drain_started event once; a failed write is logged, the drain goes on.
@@ -86,6 +86,9 @@ func (s *Scheduler) startDrain(ctx context.Context) {
 		return
 	}
 	s.drainStart = nil
+	if s.drains.since.IsZero() {
+		s.drains.since = s.d.Clock.Now()
+	}
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDrainStarted, Detail: DrainStartedDetail})
 		return err
@@ -101,7 +104,7 @@ func (s *Scheduler) drained(ctx context.Context) bool {
 	if s.drainUntil.IsZero() {
 		return false
 	}
-	if len(s.inflight) > 0 || len(s.spawning) > 0 {
+	if len(s.inflight) > 0 || len(s.spawning) > 0 || s.reaper.busy {
 		if s.d.Clock.Now().Before(s.drainUntil) {
 			return false
 		}
@@ -111,8 +114,8 @@ func (s *Scheduler) drained(ctx context.Context) bool {
 	return true
 }
 
-// cutAll cancels every activity and worker start in flight and records each activity as cut; its lease stays for
-// the next start to drop (SCENARIOS RP-18).
+// cutAll cancels every activity, worker start and reaper removal in flight and records each activity as cut; its lease
+// stays for the next start to drop (SCENARIOS RP-18, SW-29).
 func (s *Scheduler) cutAll(ctx context.Context) {
 	for token, a := range s.inflight {
 		l := a.lease
@@ -127,6 +130,10 @@ func (s *Scheduler) cutAll(ctx context.Context) {
 		}
 		a.cancel()
 		delete(s.inflight, token)
+	}
+	if s.reaper.claim != nil {
+		s.d.Log.WarnContext(ctx, ActivityCutLog, "kind", activityReap, "subject", s.reaper.claim.locators)
+		s.reaper.cancel()
 	}
 	for run, cancel := range s.spawning {
 		s.d.Log.WarnContext(ctx, ActivityCutLog, "run_id", run)

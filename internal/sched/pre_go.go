@@ -19,7 +19,7 @@ func (s *MergeQueue) ready(ctx context.Context, p config.Project, run model.Run,
 	}
 	ref := "#" + strconv.Itoa(v.PR)
 	if s.d.PreGo == nil || run.Branch == "" {
-		return s.host.askOwner(ctx, p, run, fmt.Sprintf("%s%s: pre_go_check %q of project %s cannot run without a PreGo "+
+		return s.host.askOwner(ctx, p, run, model.StopOther, fmt.Sprintf("%s%s: pre_go_check %q of project %s cannot run without a PreGo "+
 			"runner and the run's branch; set both", PreGoFailedDetail, ref, p.PreGoCheck, p.Name))
 	}
 	if s.host.inFlight(run.TaskID, model.LeasePreGo) {
@@ -45,7 +45,7 @@ func (s *MergeQueue) ready(ctx context.Context, p config.Project, run model.Run,
 			s.host.retryDone(run.TaskID, model.LeasePreGo)
 			switch {
 			case err != nil:
-				err = s.host.askOwner(ctx, p, run, PreGoFailedDetail+ref+": "+err.Error())
+				err = s.host.askOwner(ctx, p, run, model.StopOther, PreGoFailedDetail+ref+": "+err.Error())
 			case out != "":
 				v.Summary += "; " + out
 				fallthrough
@@ -66,6 +66,7 @@ func (s *MergeQueue) readyVerdict(ctx context.Context, p config.Project, run mod
 		return err
 	}
 	if s.goAgain[run.TaskID] {
+		s.allowAsked(run.TaskID)
 		return s.startMerge(ctx, p, run.TaskID, false)
 	}
 	return nil

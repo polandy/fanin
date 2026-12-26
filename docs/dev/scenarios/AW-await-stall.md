@@ -148,8 +148,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 **AW-19**
 - Given: a `verify` step marked `heavy` while another heavy step runs on the same host.
 - Then: it waits for that host's lease and runs once it is free; still taken after `verify_timeout`, the answer is
-  `busy` at that step and nothing ran. A canceled call stops waiting and takes no lease. Light steps and steps on
-  other hosts never wait.
+  `busy` at that step, with the wait and the run's place in the queue (AW-67), and that step did not run. A
+  canceled call stops waiting and takes no lease. Light steps and steps on other hosts never wait.
 - Source: as AW-17; two full suites at once on one host slow both past their limits. Test:
   `internal/verify/verify_test.go`. Mark: CHANGES (new).
 
@@ -561,3 +561,59 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   with the old run's fix rounds and review nudges, so every gate budget is reached at the same red. A wait within the
   TTL, a smaller context, an opencode run and a task that used `max_runs_per_task` runs get the warm nudge as before.
 - Source: owner task fanin-1136. Test: `internal/sched/cold_wait_test.go`, `internal/config/config_test.go`. Mark: NEW.
+
+**AW-65**
+- Given: a PR task pauses on a review verdict, and the save of its work (AW-51) leaves another head on `origin` than
+  the one the review judged.
+- Then: the task is gated on the saved head with no question, no live worker and its review nudges kept; a not-ready
+  verdict on that head pauses it with the normal question. Without a new head, with an unreadable one or with a worker
+  that cannot be stopped the question comes as before. A pause for the wall limit stays paused, and a task canceled
+  during the save starts nothing.
+- Source: owner task fanin-1144. Test: `internal/sched/review_pause_test.go`. Mark: NEW.
+
+**AW-66**
+- Given: a worker reports `done_pr`, its run is current and holds no result, and the PR description misses a
+  decision recorded with `fanin_decide`, or names one under `## Decisions (self)` without a spec document the PR
+  changes and without `no spec impact: <reason>`.
+- Then: the report is refused with the missing items and the instruction to edit the description with `gh pr edit` or `fanin_push`
+  and report again; no result is recorded and the run stays working. The same run is refused only once, also after a
+  restart; its next `done_pr` is accepted and the review decides. A complete description is accepted at once. A forge
+  read that fails, is rate limited or takes over 20 seconds accepts the report and logs a warning. `pushed` turned
+  into `done_pr` and every other kind are not checked.
+- Source: owner task fanin-1406. Test: `internal/report/description_test.go`, `internal/review/decisions_test.go`,
+  `cmd/fanind/prdescription_test.go`, `internal/api/report_routes_test.go`. Mark: NEW.
+
+**AW-67**
+- Given: several runs wait for the lease of one host, and one of them is answered `busy`.
+- Then: the lease goes to the runs in the order they first asked. The run answered `busy` keeps its place for
+  `verify.KeepPlace` (10m): its next call waits at that place and gets the lease before every run that asked
+  later. While it is away the lease passes it by, so a run that never calls again holds up nobody. A call after
+  `KeepPlace` queues last. A canceled wait gives its place up. A wait whose time ends in the moment the lease is
+  granted takes the lease; a host never has two holders.
+- Source: incident 2026-12-24 (a run answered `busy` lost its place, repeated its light steps and queued again;
+  four finished branches waited over an hour for the slot). Test: `internal/verify/lease_test.go`. Mark: NEW.
+
+**AW-68**
+- Given: a `verify` step passed in a worktree with a clean tree, the head, the fetched base commit and the
+  fingerprint of the tracked files (size, inode, mtime, ctime) the same before and after the step, and a later call
+  (the push guard, a call after `busy`) finds the same project, host, worktree path, head, base commit, step name
+  and command, and the ignored files as they were after the step (path, size, mtime, ctime).
+- Then: the step is not run again; it is listed in `passed`, takes no lease and counts as passed for the head. The
+  token check and the scope check run on every call. A new head, a new base commit, an uncommitted or untracked
+  change, another worktree, a changed command, an ignored file added, removed or changed since the pass, or an
+  unreadable head, state, base or fingerprint runs the step. A step that changes the tree, during which the head
+  moves, or during which a tracked file is changed and put back, stores no pass; a fail or timeout forgets the
+  pass. A step that writes ignored build output is reused; reuse is decided when the call starts, so a light step
+  that runs again and writes ignored output does not cost the heavy step after it its pass. After a
+  wait for the lease the state is read again, so a pass stored meanwhile is used. Passes live in memory, one head
+  per worktree, at most `verify.PassedMax`, oldest out first.
+- Source: incident 2026-12-24 (the push guard ran the whole tier again on the commit `fanin_verify` had just
+  passed, twice the heavy load per branch). Test: `internal/verify/passed_test.go`. Mark: NEW.
+
+**AW-69**
+- Given: a `verify` step runs and its caller hangs up (the push hook's timeout, an interrupted tool call).
+- Then: the step runs to its end or its limit and its pass is stored as in AW-68; the call ends with an error and
+  starts no further step. The next call on that commit runs only what did not pass yet. fanind's stop, after the
+  drain, kills a running step; that step stores no pass and runs again.
+- Source: incident 2026-12-24 (nine heavy steps ended `signal: killed` when the caller's request was canceled, and
+  their work was lost). Test: `internal/verify/passed_test.go`. Mark: NEW.

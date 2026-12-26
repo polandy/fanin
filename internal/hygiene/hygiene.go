@@ -76,11 +76,14 @@ type Request struct {
 type Report struct {
 	// Title is the new title, empty when the title already matched.
 	Title string
-	// Merged is set when the base was merged into the branch and pushed.
+	// Merged is set when a branch behind the base was brought up to date with a push.
 	Merged bool
+	// Commit is the pushed base merge when Tidy itself made it; "" for one the worker had made but not pushed.
+	Commit string
 	// Conflict is set when the base does not merge cleanly: the merge is aborted and the worker is nudged.
 	Conflict bool
-	// Violations are the broken pr_title_pattern and commit_trailers rules, each with its correction (PH-10).
+	// Violations are the broken pr_title_pattern and commit_trailers rules (PH-10) and leftover files (SC-63), each with its
+	// correction.
 	Violations []string
 	// InUse is set when the base was not merged because the worktree holds uncommitted work; nothing was changed in
 	// it and the head was not checked further (SCENARIOS PH-21 to PH-23).
@@ -95,7 +98,9 @@ type Tidy struct {
 	Titles Titles
 	// Commits reads the PR's commits for commit_trailers; nil is an error when a project sets them.
 	Commits Commits
-	Runner  runtime.Runner
+	// Files reads the PR's files for the leftover check; nil is an error when a project has scope_mode advise.
+	Files  Files
+	Runner runtime.Runner
 	// NumberCheck turns on the body-number and duplicate-number checks (SCENARIOS PH-18, PH-19).
 	NumberCheck bool
 }
@@ -113,8 +118,8 @@ func (t Tidy) Run(ctx context.Context, req Request) (Report, error) {
 		}
 		rep.Title = title
 	}
-	got, err := t.catchUp(ctx, req)
-	rep.Merged, rep.Conflict, rep.InUse = got.Merged, got.Conflict, got.InUse
+	up, err := t.catchUp(ctx, req)
+	rep.Merged, rep.Commit, rep.Conflict, rep.InUse = up.pushed, up.commit, up.conflict, up.inUse
 	if err != nil || rep.InUse != nil {
 		return rep, err
 	}
@@ -138,60 +143,91 @@ func (t Tidy) Run(ctx context.Context, req Request) (Report, error) {
 // pushAttempts is how many times a refused push is tried: once, and once more after a fresh fetch.
 const pushAttempts = 2
 
+// caughtUp is what a catch-up did: commit is the pushed base merge, "" when this catch-up did not make it.
+type caughtUp struct {
+	commit           string
+	pushed, conflict bool
+	inUse            *InUse
+}
+
 // catchUp merges origin/<base> into the worktree of the task that owns the PR when the remote head lacks it and
 // pushes the merge. The local branch first takes the remote head in by merge. A branch without a worktree (an
 // opencode sandbox) is left alone.
-func (t Tidy) catchUp(ctx context.Context, req Request) (Report, error) {
+func (t Tidy) catchUp(ctx context.Context, req Request) (caughtUp, error) {
 	for attempt := 1; ; attempt++ {
-		rep, err := t.attempt(ctx, req)
+		up, err := t.attempt(ctx, req)
 		if !errors.Is(err, ErrPush) || attempt >= pushAttempts {
-			return rep, err
+			return up, err
 		}
 	}
 }
 
-func (t Tidy) attempt(ctx context.Context, req Request) (Report, error) {
+func (t Tidy) attempt(ctx context.Context, req Request) (caughtUp, error) {
 	p, branch := req.Project, req.Head.HeadBranch
 	dir, err := t.worktreeOf(ctx, p, branch, req.TaskID)
 	if err != nil || dir == "" {
-		return Report{}, err
+		return caughtUp{}, err
 	}
 	if _, err := t.git(ctx, dir, "fetch", remote, p.Base, branch); err != nil {
-		return Report{}, err
+		return caughtUp{}, err
 	}
 	base, head := remote+"/"+p.Base, remote+"/"+branch
 	out, err := t.git(ctx, dir, "rev-list", "--count", head+".."+base)
 	if err != nil {
-		return Report{}, err
+		return caughtUp{}, err
 	}
 	if n, convErr := strconv.Atoi(strings.TrimSpace(out)); convErr != nil {
-		return Report{}, fmt.Errorf("%w: git rev-list --count in %s answered %q, want a number", ErrGit, dir, out)
+		return caughtUp{}, fmt.Errorf("%w: git rev-list --count in %s answered %q, want a number", ErrGit, dir, out)
 	} else if n == 0 {
-		return Report{}, nil
+		return caughtUp{}, nil
 	}
 	if use, err := t.inUse(ctx, dir); err != nil || use != nil {
-		return Report{InUse: use}, err
+		return caughtUp{inUse: use}, err
 	}
 	orig, err := t.git(ctx, dir, "rev-parse", "HEAD")
 	if err != nil {
-		return Report{}, err
+		return caughtUp{}, err
 	}
-	for _, ref := range []string{head, base} {
-		if _, err := t.git(ctx, dir, "merge", "--no-edit", ref); err != nil {
-			return t.mergeFailed(ctx, dir, err)
-		}
+	before, up, err := t.mergeBoth(ctx, dir, head, base)
+	if err != nil || up.conflict || up.inUse != nil {
+		return up, err
 	}
 	if err := mergecheck.Check(ctx, t.Runner, dir, mergecheck.All); err != nil {
 		if _, resetErr := t.git(ctx, dir, "reset", "--keep", strings.TrimSpace(orig)); resetErr != nil {
 			err = errors.Join(err, resetErr)
 		}
-		return Report{}, fmt.Errorf("%s of %s not pushed: %w", branch, p.Name, err)
+		return caughtUp{}, fmt.Errorf("%s of %s not pushed: %w", branch, p.Name, err)
+	}
+	merge, err := t.git(ctx, dir, "rev-parse", "HEAD")
+	if err != nil {
+		return caughtUp{}, err
 	}
 	if _, err := t.git(ctx, dir, "push", remote, "HEAD:"+headsRef+branch); err != nil {
-		return Report{}, fmt.Errorf("%w: %s of %s: %w; push it by hand or merge %s again", ErrPush, branch, p.Name,
+		return caughtUp{}, fmt.Errorf("%w: %s of %s: %w; push it by hand or merge %s again", ErrPush, branch, p.Name,
 			err, base)
 	}
-	return Report{Merged: true}, nil
+	up = caughtUp{pushed: true}
+	if merge != before {
+		up.commit = strings.TrimSpace(merge)
+	}
+	return up, nil
+}
+
+// mergeBoth merges the remote head and then the base into HEAD of dir; before is HEAD between the two. A stop (a
+// conflict or a tree in use) comes back in up.
+func (t Tidy) mergeBoth(ctx context.Context, dir, head, base string) (before string, up caughtUp, err error) {
+	if _, err := t.git(ctx, dir, "merge", "--no-edit", head); err != nil {
+		up, err = t.mergeFailed(ctx, dir, err)
+		return "", up, err
+	}
+	if before, err = t.git(ctx, dir, "rev-parse", "HEAD"); err != nil {
+		return "", caughtUp{}, err
+	}
+	if _, err := t.git(ctx, dir, "merge", "--no-edit", base); err != nil {
+		up, err = t.mergeFailed(ctx, dir, err)
+		return "", up, err
+	}
+	return before, caughtUp{}, nil
 }
 
 // worktreeOf is the path of the worktree that has branch checked out, or "" when none has; when the task's own

@@ -31,10 +31,14 @@ var nudgeKinds = map[prompt.Name]model.NudgeKind{
 	prompt.NudgePushed:       model.NudgeKindPushed,
 	prompt.NudgeLate:         model.NudgeKindLate,
 	prompt.NudgeVerifyRed:    model.NudgeKindVerifyRed,
+	prompt.NudgeOwnRed:       model.NudgeKindVerifyRed,
 	prompt.NudgeQuotaResumed: model.NudgeKindQuota,
 	prompt.NudgeClash:        model.NudgeKindClash,
 	prompt.NudgeScopeWidened: model.NudgeKindScope,
+	prompt.NudgeScopeHint:    model.NudgeKindScope,
 	prompt.NudgeHygiene:      model.NudgeKindHygiene,
+	prompt.NudgeHeadMoved:    model.NudgeKindHeadMoved,
+	prompt.NudgeNoPush:       model.NudgeKindNoPush,
 }
 
 // nudgeKind is the kind of nudge name.
@@ -84,6 +88,7 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 		return err
 	}
 	v.State, v.Summary, v.At, v.Reason = model.VerdictRed, res.String(), s.d.Clock.Now(), reason
+	v.BaseConflict = res.Cause == gate.CauseConflict
 	detail, attrs, err := v.Record()
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)

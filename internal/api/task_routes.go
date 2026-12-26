@@ -85,6 +85,10 @@ func registerTasks(r *Registry) {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 				return
 			}
+			if req.DryRun {
+				writeTaskCheck(s, w, r, in)
+				return
+			}
 			t, err := s.cfg.Intake.Enqueue(r.Context(), in)
 			if err != nil {
 				writeTaskError(s, w, r, err)
@@ -165,19 +169,26 @@ func registerTasks(r *Registry) {
 			}
 			project := q.Get(keyProject)
 			out := wire.Tasks{Tasks: []wire.Task{}, Limit: limit, Notice: notice}
+			var listed []model.Task
+			var ids []model.TaskID
 			for _, t := range ts {
 				if (project != "" && t.Project != project) || (status != "" && t.State != status) {
 					continue
 				}
-				if limit > 0 && len(out.Tasks) == limit {
+				if limit > 0 && len(listed) == limit {
 					break
 				}
+				listed, ids = append(listed, t), append(ids, t.ID)
+			}
+			facts, err := s.verdictEvents(r.Context(), ids)
+			if err != nil {
+				writeOwnerError(s, w, r, err)
+				return
+			}
+			for _, t := range listed {
 				dto := taskDTO(t)
 				s.resolveAfter(r.Context(), t, &dto)
-				if _, err := s.withVerdict(r.Context(), t, &dto); err != nil {
-					writeOwnerError(s, w, r, err)
-					return
-				}
+				s.applyVerdictEvents(r.Context(), t, &dto, facts.verdicts[t.ID], facts.triages[t.ID], facts.goes[t.ID])
 				out.Tasks = append(out.Tasks, dto)
 			}
 			WriteJSON(w, http.StatusOK, out)
@@ -207,17 +218,18 @@ func writeTaskError(s *Server, w http.ResponseWriter, r *http.Request, err error
 
 // intakeRequest is the intake form of a task request body, with the thin-task check on (SCENARIOS IN-14).
 func intakeRequest(req wire.TaskRequest) (intake.TaskRequest, error) {
-	after, verified, err := model.SplitAfter(req.After)
+	after, verified, started, err := model.SplitAfter(req.After)
 	if err != nil {
 		return intake.TaskRequest{}, err
 	}
 	return intake.TaskRequest{
 		ID: model.TaskID(req.ID), Project: req.Project, Task: req.Task, Analyze: req.Analyze, Plan: req.Plan,
-		Model: req.Model, Worker: req.Worker, After: after, AfterVerified: verified, AllowedPaths: req.AllowedPaths,
+		Model: req.Model, Worker: req.Worker, After: after, AfterVerified: verified, AfterStarted: started, AllowedPaths: req.AllowedPaths,
 		Lane:   req.Lane,
 		Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
 		Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
 		Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size), Check: true,
+		AcceptWarnings: req.AcceptWarnings,
 	}, nil
 }
 
@@ -229,12 +241,12 @@ func editRequest(req wire.EditTaskRequest) (intake.EditRequest, error) {
 		out.Priority = &p
 	}
 	if req.After != nil {
-		after, verified, err := model.SplitAfter(*req.After)
+		after, verified, started, err := model.SplitAfter(*req.After)
 		if err != nil {
 			return out, err
 		}
 		after = nonNilIDs(after)
-		out.After, out.AfterVerified = &after, verified
+		out.After, out.AfterVerified, out.AfterStarted = &after, verified, started
 	}
 	return out, nil
 }

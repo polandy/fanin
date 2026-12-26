@@ -65,7 +65,7 @@ func (s *GateControl) fixRed(ctx context.Context, p config.Project, run, cur mod
 	}
 	if res.Cause == gate.CauseVerify {
 		name = prompt.NudgeVerify
-		why = s.host.verifyHint(run.TaskID, res, why)
+		why = s.host.verifyHint(p, run.TaskID, res, why)
 	}
 	if waits, err := s.host.awaitSlot(ctx, p, run); waits || err != nil {
 		return err
@@ -126,7 +126,7 @@ func (s *GateControl) conflictSpent(ctx context.Context, p config.Project, run m
 	stale, err := s.staleConflict(ctx, p, run, pr)
 	if err != nil {
 		ref := "#" + strconv.Itoa(pr)
-		return true, s.host.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return true, s.host.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	if stale {
 		return true, s.repoll(ctx, p, run, pr, paused+"; conflict not confirmed")

@@ -24,12 +24,19 @@ func (s *Scheduler) step(ctx context.Context) {
 	}
 	s.retryAt = time.Time{}
 	var err error
-	s.timed(ctx, phaseEvents, func() { err = s.readEvents(ctx) })
+	s.timed(ctx, phaseDeployDrain, func() { err = s.syncDrain(ctx) })
 	if err == nil {
-		s.timed(ctx, phaseTimers, func() { err = s.fireTimers(ctx) })
+		s.timed(ctx, phaseEvents, func() { err = s.readEvents(ctx) })
 	}
 	if err == nil {
+		s.timed(ctx, phaseEvents, func() { err = s.hintScopes(ctx) })
+	}
+	// The drain is read before the timers: a budget timer must see it on the first step after a restart.
+	if err == nil {
 		s.timed(ctx, phaseDeployDrain, func() { err = s.syncDeployDrain(ctx) })
+	}
+	if err == nil {
+		s.timed(ctx, phaseTimers, func() { err = s.fireTimers(ctx) })
 	}
 	if err == nil && s.deployDrainUntil.IsZero() {
 		s.timed(ctx, phasePauses, func() { err = s.resumeExpired(ctx) })
@@ -40,6 +47,9 @@ func (s *Scheduler) step(ctx context.Context) {
 	}
 	if err == nil && !s.d.Drain.On() && s.deployDrainUntil.IsZero() {
 		s.timed(ctx, phaseDispatch, func() { err = s.dispatch(ctx) })
+	}
+	if err == nil {
+		s.timed(ctx, phaseMergeTurns, func() { err = s.advanceTurns(ctx) })
 	}
 	if err == nil {
 		s.timed(ctx, phaseStalls, func() { err = s.watchStalls(ctx) })
@@ -74,6 +84,7 @@ const (
 	phaseObservers   = "observers"
 	phaseMilestones  = "milestones"
 	phaseDispatch    = "dispatch"
+	phaseMergeTurns  = "merge_turns"
 	phaseStalls      = "stalls"
 	phaseOwed        = "owed"
 	phaseAutoAnswer  = "auto_answer"

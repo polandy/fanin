@@ -662,7 +662,19 @@
       "confirmation_closed",
       "skipped_precheck",
       "cron_missed",
-      "owner_note"
+      "stack_changed",
+      "host_state",
+      "host_held",
+      "host_load",
+      "salvage_ended",
+      "go_carried",
+      "go_ended",
+      "green_discarded",
+      "timer_failed",
+      "autonomy_set",
+      "owner_note",
+      "verify_hold_started",
+      "host_idle"
     ],
     "refresh_types": [
       "task_created",
@@ -777,7 +789,19 @@
       "confirmation_closed",
       "skipped_precheck",
       "cron_missed",
-      "owner_note"
+      "stack_changed",
+      "host_state",
+      "host_held",
+      "host_load",
+      "salvage_ended",
+      "go_carried",
+      "go_ended",
+      "green_discarded",
+      "timer_failed",
+      "autonomy_set",
+      "owner_note",
+      "verify_hold_started",
+      "host_idle"
     ]
   },
   "last_seq": 13

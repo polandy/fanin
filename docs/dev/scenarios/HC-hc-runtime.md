@@ -44,7 +44,7 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Source: —. Test: `internal/runtime/hc/observe_test.go`. Mark: CHANGES (new).
 
 **HC-10**
-- A question block takes `Dialog` and `Options` from `msg` without a screen read; the options are the trailing `(A · B)` group only, and an `Other` in the question adds the free-text row.
+- A question block takes `Dialog` and `Options` from `msg` without a screen read; the options are the trailing `(A · B)` group only, and an `Other` in the question adds the free-text row. The group opens at the `(` that the final `)` closes and that follows a space, so a label may hold parentheses (`(Recommended)`); with unbalanced parentheses the options are what follows the last question mark.
 - Source: —. Test: `internal/runtime/hc/observe_test.go`. Mark: CHANGES (new).
 
 **HC-11**
@@ -81,8 +81,8 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Source: —. Test: `internal/config/runtime_test.go`, `internal/runtime/switch_test.go`, `internal/sched/runtime_test.go`. Mark: CHANGES (C-CONFIG).
 
 **HC-18**
-- `fanin doctor` has an `hc` row per project on hc: hc 0.1.22 or newer, and a host that is local or listed by
-  `hc machine ls`. A missing or old hc, or an unknown host, is FAIL naming the fix.
+- `fanin doctor` has an `hc` row per project on hc and, for a project with several hosts, per host: hc 0.1.22 or
+  newer, and a host that is local or listed by `hc machine ls`. A missing or old hc, or an unknown host, is FAIL naming the fix.
 - Tools are resolved with the PATH of the fanind unit (`systemctl show fanind -p Environment`), never the shell's:
   a `daemon-path` row per `hc`, `gh`, `git`, `claude`, and the `hc` row FAILs when hc is not on it, naming the
   shell's directory of hc to add. A unit that cannot be read or sets no PATH is `skip`.

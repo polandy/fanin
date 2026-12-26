@@ -35,8 +35,10 @@ type TaskAddInput struct {
 	Analyze  string   `json:"analyze,omitempty" jsonschema:"a question to analyze instead of a change"`
 	Plan     string   `json:"plan,omitempty" jsonschema:"a goal to split into tasks instead of a change"`
 	Priority string   `json:"priority,omitempty" jsonschema:"high or normal; default normal"`
-	After    []string `json:"after,omitempty" jsonschema:"ids of tasks that must finish first"`
+	After    []string `json:"after,omitempty" jsonschema:"ids of tasks that must finish first; <id>@started waits only for the start of that task, <id>@verified also for its post-merge hook"`
 	Model    string   `json:"model,omitempty" jsonschema:"model override"`
+	// AllowedPaths is the task's file scope; a task text without one is refused unless the project has a default.
+	AllowedPaths []string `json:"allowed_paths,omitempty" jsonschema:"repo-relative paths or globs the task may change"`
 }
 
 type server struct {
@@ -54,7 +56,7 @@ func New(a Adder, baseURL, version string) *mcp.Server {
 	s := &server{a: a, baseURL: baseURL}
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolTaskAdd,
-		Description: "Queue a new task in a project: project plus exactly one of task, analyze or plan. Answers with the queued task. Uses the queue token only.",
+		Description: "Queue a new task in a project: project plus exactly one of task, analyze or plan. A task needs allowed_paths, lines naming its tests and docs and a 'Recommended model:' line, else it is refused with the findings. Answers with the queued task. Uses the queue token only.",
 	}, "Queue a task", false, false), s.taskAdd)
 	return srv
 }
@@ -73,7 +75,8 @@ func (s *server) taskAdd(ctx context.Context, _ *mcp.CallToolRequest, in TaskAdd
 		return failText("%s takes only one of task, analyze or plan; pass one", ToolTaskAdd), nil, nil
 	}
 	t, err := s.a.AddTask(ctx, wire.TaskRequest{Project: in.Project, Task: in.Task, Analyze: in.Analyze, Plan: in.Plan,
-		Priority: in.Priority, After: in.After, Model: in.Model})
+		Priority: in.Priority, After: in.After, Model: in.Model,
+		AllowedPaths: in.AllowedPaths})
 	if err != nil {
 		var apiErr *client.Error
 		if errors.As(err, &apiErr) {

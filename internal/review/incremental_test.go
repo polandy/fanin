@@ -55,7 +55,7 @@ func TestReviewIncremental(t *testing.T) {
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(sinceAncestorArgv, testutil.Reply{})
-		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: "internal/x.go\n"})
+		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: sinceFiles})
 		scriptRun(rr)
 		f := notReadyParent(forge.StatusFailure)
 		got, err := newSetup(rr, f).reviewer().Review(context.Background(), sinceRequest())

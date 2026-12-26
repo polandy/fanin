@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -153,7 +152,7 @@ func idleFixture(t *testing.T, opts ...store.Option) *idleRig {
 	}
 	r.tasks = len(open)
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a4", Project: projAlpha, Question: "alpha: which base?",
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a4", Project: projAlpha, Question: "alpha: which base?",
 			Options: []model.Option{{Label: baseMain}, {Label: "next"}}})
 		return err
 	})
@@ -211,8 +210,7 @@ func (r *idleRig) calm() bool {
 		select {
 		case <-r.waiting:
 			return false
-		default:
-			runtime.Gosched()
+		case <-r.ended:
 		}
 	}
 	return true
@@ -257,6 +255,7 @@ func (r *idleRig) checkWaits() {
 
 // see SCENARIOS SQ-27
 func TestIdlePassWritesNothing(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-27_a_pass_over_an_unchanged_state_writes_nothing", func(t *testing.T) {
 		r := idleFixture(t)
 		r.fixedPoint()
@@ -273,6 +272,7 @@ func TestIdlePassWritesNothing(t *testing.T) {
 
 // see SCENARIOS SQ-28
 func TestIdlePassBoundedOverTime(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-28_an_idle_hour_writes_only_the_listed_periodic_writes", func(t *testing.T) {
 		r := idleFixture(t)
 		r.fixedPoint()

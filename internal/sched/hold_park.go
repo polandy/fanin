@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -78,13 +77,7 @@ func (s *Scheduler) namesOwnTest(ctx context.Context, p config.Project, run mode
 	if len(held) == 0 {
 		return false, nil
 	}
-	raw, err := s.d.FailLog.FailedLog(ctx, p, pr)
-	if err != nil {
-		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx,
-			"sched: failed step log unreadable; the PR counts as red only on the base", "pr", pr, "err", err)
-		return false, nil
-	}
-	return slices.ContainsFunc(digest.Parse(raw).Tests(), func(t string) bool {
+	return slices.ContainsFunc(s.ciDigest(ctx, p, run, pr).Tests(), func(t string) bool {
 		return !slices.Contains(held, model.SuspectKey(t))
 	}), nil
 }
@@ -116,7 +109,7 @@ func (s *Scheduler) holdPark(ctx context.Context, p config.Project, run model.Ru
 				return err
 			}
 		}
-		if err := tx.SetTaskState(ctx, run.TaskID, model.TaskPaused, detail); err != nil {
+		if err := tx.SetTaskStateCause(ctx, run.TaskID, model.TaskPaused, model.StopOther, detail); err != nil {
 			return err
 		}
 		return disarm(ctx, tx, timers)

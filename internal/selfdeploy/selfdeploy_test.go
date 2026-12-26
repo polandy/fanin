@@ -54,8 +54,14 @@ func newFixture(t *testing.T) *fixture {
 // deployer is fanind's deployer of the running commit, as a start builds it.
 func (f *fixture) deployer(t *testing.T, commit string) *selfdeploy.Deployer {
 	t.Helper()
+	return f.deployerEvery(t, commit, 0)
+}
+
+// deployerEvery is a deployer with self_deploy.min_interval set.
+func (f *fixture) deployerEvery(t *testing.T, commit string, minInterval time.Duration) *selfdeploy.Deployer {
+	t.Helper()
 	d, err := selfdeploy.New(selfdeploy.Deps{Project: proj, Command: command, RetryAfter: retryAfter, Store: f.st,
-		Runner: f.run, Clock: f.clk, Running: commit, StateDir: f.dir, Drain: f.drain})
+		MinInterval: minInterval, Runner: f.run, Clock: f.clk, Running: commit, StateDir: f.dir, Drain: f.drain})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -293,6 +299,54 @@ func TestDP9OperatorDrainTriggersNothing(t *testing.T) {
 	f.run.Done()
 }
 
+// see SCENARIOS RP-53, DP-9: the verify hold of an operator's drain triggers no deploy either, and the hold of a
+// triggered one is recorded as its wait, never as a second trigger.
+func TestRP53VerifyHoldIsADrain(t *testing.T) {
+	hold := func(t *testing.T, f *fixture) {
+		t.Helper()
+		if _, err := f.drain.BeginVerify("r9"); err != nil {
+			t.Fatal(err)
+		}
+		f.drain.Start()
+		if f.drain.On() {
+			t.Fatal("the drain skipped the hold")
+		}
+	}
+	t.Run("RP-53_an_operators_hold_triggers_nothing", func(t *testing.T) {
+		f := newFixture(t)
+		d := f.deployer(t, running)
+		f.merge(t, "t1")
+		f.finish(t, "t1")
+		hold(t, f)
+		f.tick(t, d)
+		wantKinds(t, f)
+		if _, err := f.drain.Cancel(); err != nil {
+			t.Fatal(err)
+		}
+		f.run.Expect(argv, testutil.Reply{})
+		f.tick(t, d)
+		wantKinds(t, f, "deploy_started/none")
+		f.run.Done()
+	})
+	t.Run("RP-53_the_hold_of_a_triggered_deploy_is_its_wait", func(t *testing.T) {
+		f := newFixture(t)
+		d := f.deployer(t, running)
+		f.merge(t, "t1")
+		f.finish(t, "t1")
+		f.run.Expect(argv, testutil.Reply{})
+		f.tick(t, d)
+		hold(t, f)
+		f.clk.Advance(5 * time.Minute)
+		f.tick(t, d)
+		f.tick(t, d)
+		evs := wantKinds(t, f, "deploy_started/none", "deploy_waiting/activity")
+		if got := evs[1].Detail; got != "verify of run r9 is in flight" {
+			t.Errorf("waiting detail = %q, want the verify", got)
+		}
+		f.run.Done()
+	})
+}
+
 // see SCENARIOS DP-10: a trigger lost to a restart between the merge and the trigger fires on the next start, since
 // the state is the event log, not memory.
 func TestDP10LostTriggerFiresOnNextStart(t *testing.T) {
@@ -519,4 +573,164 @@ func TestDP16UnreadableRecordIsAnError(t *testing.T) {
 		t.Fatal("Tick read a corrupt record without error")
 	}
 	wantKinds(t, f, "deploy_started/none")
+}
+
+const minInterval = 2 * time.Hour
+
+// deployedOnce runs one deploy to its deployed event on the clock's current time and returns it with the commit
+// fanind then runs.
+func (f *fixture) deployedOnce(t *testing.T, minEvery time.Duration) (deployed time.Time) {
+	t.Helper()
+	d := f.deployerEvery(t, running, minEvery)
+	f.merge(t, "t0")
+	f.finish(t, "t0")
+	f.run.Expect(argv, testutil.Reply{})
+	f.tick(t, d)
+	f.clk.Advance(time.Minute)
+	f.tick(t, f.deployerEvery(t, newer, minEvery))
+	wantKinds(t, f, "deploy_started/none", "deployed/none")
+	return f.clk.Now()
+}
+
+// see SCENARIOS DP-26: merges inside min_interval of the last deploy wait once and deploy together after it.
+func TestDP26MinIntervalWaitsThenDeploysTogether(t *testing.T) {
+	f := newFixture(t)
+	at := f.deployedOnce(t, minInterval)
+	d := f.deployerEvery(t, newer, minInterval)
+	f.clk.Advance(10 * time.Minute)
+	f.merge(t, "t1")
+	f.finish(t, "t1")
+	f.tick(t, d)
+	f.clk.Advance(30 * time.Minute)
+	f.merge(t, "t2")
+	f.finish(t, "t2")
+	f.tick(t, d)
+	f.tick(t, d)
+	evs := wantKinds(t, f, "deploy_started/none", "deployed/none", "deploy_waiting/interval")
+	want := "the last deploy was at " + at.Format(time.RFC3339) + "; next not before " +
+		at.Add(minInterval).Format(time.RFC3339)
+	if got := evs[2].Detail; got != want {
+		t.Errorf("wait detail = %q, want %q", got, want)
+	}
+	f.clk.Advance(minInterval - 40*time.Minute - time.Second)
+	f.tick(t, d)
+	wantKinds(t, f, "deploy_started/none", "deployed/none", "deploy_waiting/interval")
+	f.clk.Advance(time.Second)
+	f.run.Expect(argv, testutil.Reply{})
+	f.tick(t, d)
+	evs = wantKinds(t, f, "deploy_started/none", "deployed/none", "deploy_waiting/interval", "deploy_started/interval")
+	if got := evs[3].Attrs[model.AttrMerges]; got != "2" {
+		t.Errorf("merges = %q, want 2", got)
+	}
+	f.run.Done()
+}
+
+// see SCENARIOS DP-27: without min_interval, or with 0, every merge triggers.
+func TestDP27NoMinIntervalTriggersEveryMerge(t *testing.T) {
+	f := newFixture(t)
+	f.deployedOnce(t, 0)
+	d := f.deployerEvery(t, newer, 0)
+	f.clk.Advance(time.Minute)
+	f.merge(t, "t1")
+	f.finish(t, "t1")
+	f.run.Expect(argv, testutil.Reply{})
+	f.tick(t, d)
+	wantKinds(t, f, "deploy_started/none", "deployed/none", "deploy_started/none")
+	f.run.Done()
+}
+
+// see SCENARIOS DP-28: a retry after a failed deploy is not delayed by min_interval.
+func TestDP28RetryIgnoresMinInterval(t *testing.T) {
+	f := newFixture(t)
+	f.deployedOnce(t, minInterval)
+	d := f.deployerEvery(t, newer, minInterval)
+	f.clk.Advance(time.Hour)
+	f.merge(t, "t1")
+	f.finish(t, "t1")
+	f.tick(t, d)
+	f.clk.Advance(minInterval)
+	f.run.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: "boom"})
+	f.tick(t, d)
+	f.clk.Advance(retryAfter)
+	f.run.Expect(argv, testutil.Reply{})
+	f.tick(t, d)
+	wantKinds(t, f, "deploy_started/none", "deployed/none", "deploy_waiting/interval", "deploy_started/interval",
+		"deploy_failed/command", "deploy_started/retry")
+	f.run.Done()
+}
+
+// see SCENARIOS DP-28: a retry that falls inside min_interval of the last deployed event still runs.
+func TestDP28RetryInsideMinIntervalRuns(t *testing.T) {
+	f := newFixture(t)
+	f.deployedOnce(t, minInterval)
+	d := f.deployerEvery(t, newer, minInterval)
+	f.clk.Advance(time.Hour)
+	f.merge(t, "t1")
+	f.finish(t, "t1")
+	f.tick(t, d)
+	f.clk.Advance(minInterval)
+	f.run.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: "boom"})
+	f.tick(t, d)
+	d = f.deployerEvery(t, newer, 100*minInterval)
+	f.clk.Advance(retryAfter)
+	f.run.Expect(argv, testutil.Reply{})
+	f.tick(t, d)
+	wantKinds(t, f, "deploy_started/none", "deployed/none", "deploy_waiting/interval", "deploy_started/interval",
+		"deploy_failed/command", "deploy_started/retry")
+	f.run.Done()
+}
+
+// see SCENARIOS DP-29: a restart inside the interval keeps the wait; a log without a deployed event is not delayed.
+func TestDP29RestartKeepsWaitAndFirstDeployIsFree(t *testing.T) {
+	t.Run("restart", func(t *testing.T) {
+		f := newFixture(t)
+		f.deployedOnce(t, minInterval)
+		f.clk.Advance(time.Hour)
+		f.merge(t, "t1")
+		f.finish(t, "t1")
+		f.tick(t, f.deployerEvery(t, newer, minInterval))
+		f.clk.Advance(30 * time.Minute)
+		f.tick(t, f.deployerEvery(t, newer, minInterval))
+		wantKinds(t, f, "deploy_started/none", "deployed/none", "deploy_waiting/interval")
+		f.clk.Advance(30*time.Minute + time.Minute)
+		f.run.Expect(argv, testutil.Reply{})
+		f.tick(t, f.deployerEvery(t, newer, minInterval))
+		wantKinds(t, f, "deploy_started/none", "deployed/none", "deploy_waiting/interval", "deploy_started/interval")
+		f.run.Done()
+	})
+	t.Run("no_deployed_event", func(t *testing.T) {
+		f := newFixture(t)
+		d := f.deployerEvery(t, running, minInterval)
+		f.merge(t, "t1")
+		f.finish(t, "t1")
+		f.run.Expect(argv, testutil.Reply{})
+		f.tick(t, d)
+		wantKinds(t, f, "deploy_started/none")
+		f.run.Done()
+	})
+}
+
+// see SCENARIOS DP-31: an unreadable event log is a tick error and triggers nothing.
+func TestDP31MinIntervalStoreErrorIsNoTrigger(t *testing.T) {
+	f := newFixture(t)
+	d := f.deployerEvery(t, running, minInterval)
+	f.merge(t, "t1")
+	f.finish(t, "t1")
+	if err := f.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Tick(t.Context()); err == nil {
+		t.Fatal("Tick on a closed store = nil, want an error")
+	}
+	f.run.Done()
+}
+
+// see SCENARIOS DP-31: a negative min_interval is no deployer.
+func TestDP31NegativeMinIntervalIsRefused(t *testing.T) {
+	f := newFixture(t)
+	_, err := selfdeploy.New(selfdeploy.Deps{Project: proj, Command: command, RetryAfter: retryAfter,
+		MinInterval: -time.Minute, Store: f.st, Runner: f.run, Clock: f.clk, Running: running, StateDir: f.dir})
+	if !errors.Is(err, selfdeploy.ErrConfig) || !strings.Contains(err.Error(), "min_interval") {
+		t.Fatalf("New = %v, want ErrConfig naming min_interval", err)
+	}
 }

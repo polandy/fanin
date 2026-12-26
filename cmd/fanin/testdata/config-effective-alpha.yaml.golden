@@ -18,6 +18,9 @@ project: alpha # projects/alpha.yaml
 settings:
   path: /path/to/repo # projects/alpha.yaml:1
   host: local # projects/alpha.yaml:2
+  hosts: # projects/alpha.yaml:2
+    - local
+  rank: normal # default
   forge: github # projects/alpha.yaml:3
   base: main # projects/alpha.yaml:4
   fallback: opencode # projects/alpha.yaml:5
@@ -69,7 +72,17 @@ settings:
   worker_max_wall: 1h30m0s # default
   unknown_status_limit: 30m0s # default
   loop_stall_after: 30m0s # default
+  scope_mode: enforce # default
   scope_auto_widen: true # default
+  scope_companions: # projects/alpha.yaml:18
+    - when: internal/config/**
+      allow: config/schema/**
+    - when: internal/config/**
+      allow: cmd/**/testdata/**
+    - when: cmd/**
+      allow: cmd/**/testdata/**
+    - when: internal/**
+      allow: cmd/**/*_integration_test.go
   auto_answer: true # default
   auto_answer_grace: 5m0s # default
   gate:

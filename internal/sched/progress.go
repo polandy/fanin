@@ -81,6 +81,10 @@ func (s *Reconciler) reconcileAll(ctx context.Context) error {
 		}
 	}
 	s.logDeferral(ctx, now)
+	// Before reapWorkers: a salvage stops its run's worker itself before it reads the worktree.
+	if err := s.host.resumeSalvages(ctx); err != nil {
+		return err
+	}
 	if err := s.host.reapWorkers(ctx); err != nil {
 		return err
 	}
@@ -128,6 +132,7 @@ func (s *Reconciler) reconcileTasks(ctx context.Context, pr progress) (map[model
 		}
 	}
 	s.undriven.keep(open)
+	s.host.keepLogs(open)
 	return open, nil
 }
 
@@ -204,7 +209,7 @@ func (s *Reconciler) readProgress(ctx context.Context) (progress, error) {
 		if t.TaskID != "" {
 			pr.armed[t.TaskID] = append(pr.armed[t.TaskID], t)
 		}
-		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && t.Kind != TimerStateBudget && ownTimer(t.Kind) {
+		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerBotHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && t.Kind != TimerStateBudget && ownTimer(t.Kind) {
 			pr.timers[t.TaskID] = append(pr.timers[t.TaskID], t)
 		}
 	}
@@ -271,7 +276,7 @@ func (s *Reconciler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer
 	}
 	g.noGate = s.gateStranded(t, kept, leased)
 	picking := s.host.isPicking(t.ID)
-	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID))
+	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID) && !s.host.awaitsHead(g.run))
 	g.postMerge = t.State == model.TaskPostMerge && !leased && !s.prReading[t.ID]
 	g.mergeErr = s.host.mergeErrs()[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
 	g.unasked = !asked && !s.saving[t.ID] && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
@@ -284,7 +289,7 @@ func (s *Reconciler) reconcileGaps(ctx context.Context, p config.Project, t mode
 	if err := s.host.adoptLate(ctx, p, t, runs); err != nil {
 		return err
 	}
-	if err := s.host.adoptReportedLate(ctx, p, t, runs, asked); err != nil {
+	if moved, err := s.host.adoptReportedLate(ctx, p, t, runs, asked); moved || err != nil {
 		return err
 	}
 	g := s.gapsOf(t, runs, timers, asked, leased)

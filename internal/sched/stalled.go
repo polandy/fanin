@@ -40,7 +40,8 @@ type skip struct {
 }
 
 // watchStalls raises each project with ready tasks, no worker and no event for loop_stall_after: it logs why every
-// ready task is skipped, asks the owner once and counts it (SCENARIOS WD-13). A recovered project may be raised again.
+// ready task is skipped, asks the owner once and counts it (SCENARIOS WD-13). A recovered project may be raised again;
+// one whose ready tasks all wait for their host is not raised (RH-31).
 func (s *Timers) watchStalls(ctx context.Context) error {
 	s.stallWake = time.Time{}
 	_, limited := s.host.quotaUntil()
@@ -49,7 +50,7 @@ func (s *Timers) watchStalls(ctx context.Context) error {
 			delete(s.stalled, p.Name)
 			continue
 		}
-		if s.host.quotaPlanned(p.Name) {
+		if s.host.quotaPlanned(p.Name) || s.host.startsHeld() {
 			delete(s.stalled, p.Name)
 		} else if err := s.watchStall(ctx, p); err != nil {
 			return err
@@ -63,13 +64,21 @@ func (s *Timers) watchStalls(ctx context.Context) error {
 }
 
 func (s *Timers) watchStall(ctx context.Context, p config.Project) error {
-	load, err := s.host.load(ctx, p)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return err
 	}
-	ready, err := s.d.Store.Ready(ctx, p.Name)
+	load, err := s.host.loadOf(ctx, p, v)
 	if err != nil {
-		return fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+		return err
+	}
+	ready, held, err := s.readyOrHeld(ctx, p, v.tasks)
+	if err != nil {
+		return err
+	}
+	if held {
+		delete(s.stalled, p.Name)
+		return nil
 	}
 	open, err := s.stallAsked(ctx, p.Name)
 	if err != nil {
@@ -98,7 +107,26 @@ func (s *Timers) watchStall(ctx context.Context, p config.Project) error {
 		s.stalled[p.Name] = true
 		return nil
 	}
+	waits, err := s.hostWaits(ctx, p, ready)
+	if err != nil {
+		return err
+	}
+	if len(waits) == len(ready) {
+		// Each waits for a host and says so; fanind asks the hosts again by itself (LD-17).
+		delete(s.stalled, p.Name)
+		return nil
+	}
 	return s.raiseStall(ctx, p, ready, s.d.Clock.Now().Sub(last))
+}
+
+// readyOrHeld returns the ready ones of tasks and whether their hosts hold every start.
+func (s *Timers) readyOrHeld(ctx context.Context, p config.Project, tasks []model.Task) ([]model.Task, bool, error) {
+	ready, err := s.d.Store.ReadyOf(ctx, tasks)
+	if err != nil {
+		return nil, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+	}
+	held, err := s.d.hostsHold(ctx, p, ready)
+	return ready, held, err
 }
 
 // stallAsked returns the project's open stalled-loop questions.
@@ -118,14 +146,15 @@ func (s *Timers) stallAsked(ctx context.Context, project string) ([]model.OwnerQ
 
 // raiseStall logs the skip reason of every ready task and asks the owner what to do about the oldest one.
 func (s *Timers) raiseStall(ctx context.Context, p config.Project, ready []model.Task, quiet time.Duration) error {
-	open, err := s.host.openPRs(ctx, p)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return err
 	}
-	fixes, err := s.host.fixLane(ctx, p)
+	open, err := s.host.openPRsOf(ctx, p, v)
 	if err != nil {
 		return err
 	}
+	fixes := fixLaneOf(v.tasks)
 	skips := make([]skip, 0, len(ready))
 	for _, t := range ready {
 		sk, err := s.skipOf(ctx, p, t, open, fixes)
@@ -222,7 +251,7 @@ const recommendAct = 0
 // stalledQuestion builds a stalled-loop question; its text recommends the act option, so that option is recommended.
 func stalledQuestion(project string, task model.TaskID, text, action, keepHint string) model.OwnerQuestion {
 	return model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: project, Kind: model.QuestionStalled,
-		Question: text, Options: []model.Option{{Label: stalledAct, Description: action},
+		Cause: model.StopProject, Question: text, Options: []model.Option{{Label: stalledAct, Description: action},
 			{Label: stalledKeep, Description: keepHint}}, Recommended: recommendAct}
 }
 

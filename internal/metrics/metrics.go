@@ -50,6 +50,7 @@ var counters = []struct {
 	{"fanin_late_reports_total", "Results reported after their run was timed out or handed over.", model.EventLateResult, ""},
 	{"fanin_pick_fallbacks_total", "Picks the model made because the todo file did not parse.", model.EventPickFallback, ""},
 	{"fanin_merges_total", "PRs merged.", model.EventMerged, ""},
+	{"fanin_green_discarded_total", "Green CI results thrown away because a caught-up PR had to catch up again.", model.EventGreenDiscarded, ""},
 	{"fanin_adapter_errors_total", "Failed calls of an adapter.", model.EventHookFailed, AdapterHook},
 	{"fanin_adapter_errors_total", "Failed calls of an adapter.", model.EventNotifyFailed, AdapterNotify},
 }
@@ -168,6 +169,11 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	for _, phase := range model.AllBudgetPhases {
 		fmt.Fprintf(w, "fanin_state_budget_exceeded_total{phase=%q} %d\n", phase, o.loop.StateBudgetExceeded(phase))
 	}
+	fmt.Fprint(w, "# HELP fanin_state_budget_held_total Budget checks that did not count a budget, per cause.\n"+
+		"# TYPE fanin_state_budget_held_total counter\n")
+	for _, why := range model.AllBudgetHolds {
+		fmt.Fprintf(w, "fanin_state_budget_held_total{cause=%q} %d\n", why, o.loop.StateBudgetHeld(why))
+	}
 	fmt.Fprintf(w, "# HELP fanin_stall_alarms_total Stalled project loops raised to the owner.\n"+
 		"# TYPE fanin_stall_alarms_total counter\nfanin_stall_alarms_total %d\n", o.loop.StallAlarms())
 	fmt.Fprintf(w, "# HELP fanin_phase_violations_total Task phase changes outside the transition table.\n"+
@@ -189,6 +195,9 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	loopGauge(w, "fanin_api_streams_open", "SSE streams and waits of the API holding a slot.", o.streams.Open())
 	fmt.Fprintf(w, "# HELP fanin_api_streams_refused_total SSE streams and waits refused over api.max_streams.\n"+
 		"# TYPE fanin_api_streams_refused_total counter\nfanin_api_streams_refused_total %d\n", o.streams.RefusedTotal())
+	if o.hosts != nil {
+		writeHosts(w, o.hosts())
+	}
 	writeTimings(w, o.timings)
 	if o.suppressed != nil {
 		writeSuppressed(w, o.suppressed())

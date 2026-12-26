@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -86,6 +87,36 @@ func (s *Timers) raiseDeadlock(ctx context.Context, p config.Project, v model.Li
 	return nil
 }
 
+// readyInput returns the ready ones of tasks nobody picks for, and why no host takes the start of a ready task: its host
+// is not up, or none of the project's hosts takes it now (LD-17).
+func (s *Timers) readyInput(ctx context.Context, p config.Project, tasks []model.Task) ([]model.Task,
+	map[model.TaskID]model.HostWait, error) {
+	ready, err := s.d.Store.ReadyOf(ctx, tasks)
+	if err != nil {
+		return nil, nil, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+	}
+	waits, err := s.hostWaits(ctx, p, ready)
+	if err != nil {
+		return nil, nil, err
+	}
+	return slices.DeleteFunc(ready, func(t model.Task) bool { return s.host.isPicking(t.ID) }), waits, nil
+}
+
+// hostWaits is why no host takes each of the ready tasks that wait for one.
+func (s *Timers) hostWaits(ctx context.Context, p config.Project, ready []model.Task) (map[model.TaskID]model.HostWait, error) {
+	out := map[model.TaskID]model.HostWait{}
+	for _, t := range ready {
+		w, ok, err := s.host.hostWait(ctx, p, t)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out[t.ID] = w
+		}
+	}
+	return out, nil
+}
+
 // livenessInput reads what the invariant needs; an unreadable store is an error, never a verdict.
 // It also returns the project's open stalled-loop questions.
 func (s *Timers) livenessInput(ctx context.Context, p config.Project) (in model.LivenessInput,
@@ -100,14 +131,8 @@ func (s *Timers) livenessInput(ctx context.Context, p config.Project) (in model.
 		return in, nil, err
 	}
 	in.Busy = load.busy
-	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
-	if err != nil {
-		return in, nil, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
-	}
-	for _, t := range ready {
-		if !s.host.isPicking(t.ID) {
-			in.Ready = append(in.Ready, t)
-		}
+	if in.Ready, in.HostWaits, err = s.readyInput(ctx, p, v.tasks); err != nil {
+		return in, nil, err
 	}
 	if in.Open, err = s.host.openPRsOf(ctx, p, v); err != nil {
 		return in, nil, err

@@ -56,6 +56,8 @@ var ocBranchPattern = regexp.MustCompile(`^oc/[A-Za-z0-9._-]+$`)
 type OCPR struct {
 	Repo   string
 	Number int
+	// TaskID is the task the review reads the scope of; a delivery leaves it empty.
+	TaskID model.TaskID
 }
 
 // OCDelivery pushes an opencode branch and opens or reuses its PR; OCPush is the real one (SCENARIOS OC-1).
@@ -76,26 +78,28 @@ func (s *Scheduler) committed(ctx context.Context, p config.Project, task model.
 		if ok, err := s.pushedNudge(ctx, p, task, run, res); err != nil || ok {
 			return err
 		}
-		return s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: COMMITTED from a %s worker; only %s workers commit "+
+		return s.askOwner(ctx, p, run, model.StopOther, fmt.Sprintf("%s%s: COMMITTED from a %s worker; only %s workers commit "+
 			"without a PR", GateErrorDetail, res.Branch, kind, intake.KindOpencode))
 	}
 	sandbox := p.ReviewKind == config.ReviewKindOpencode
 	if s.d.OCDeliver == nil || (sandbox && s.d.OCReview == nil) || (!sandbox && s.d.Reviewer == nil) {
-		return s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: no opencode delivery or %s review is configured; push "+
+		return s.askOwner(ctx, p, run, model.StopOther, fmt.Sprintf("%s%s: no opencode delivery or %s review is configured; push "+
 			"and review the branch by hand", GateErrorDetail, res.Branch, cmp.Or(p.ReviewKind, config.ReviewKindClaude)))
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		pr, err := s.d.OCDeliver.Deliver(ctx, p, res.Branch)
 		if err == nil && sandbox {
-			err = s.d.OCReview.Review(ctx, p, pr)
+			reviewed := pr
+			reviewed.TaskID = run.TaskID
+			err = s.d.OCReview.Review(ctx, p, reviewed)
 		}
 		if ctx.Err() != nil {
 			return
 		}
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil {
-				err = s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: %v", GateErrorDetail, res.Branch, err))
+				err = s.askOwner(ctx, p, run, model.StopGate, fmt.Sprintf("%s%s: %v", GateErrorDetail, res.Branch, err))
 			} else {
 				err = s.delivered(ctx, run, res, pr)
 			}

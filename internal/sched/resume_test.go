@@ -21,6 +21,7 @@ import (
 )
 
 func TestResume(t *testing.T) {
+	parallel(t)
 	t.Run("SP-10_restart_observes_the_live_run_again_and_starts_no_second_worker", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
@@ -125,6 +126,7 @@ func (h *harness) restartWith(set func(*fakeRuntime)) {
 // reopen closes the store of a stopped scheduler, opens it again and takes a fresh runtime.
 func (h *harness) reopen() {
 	h.t.Helper()
+	h.closeRaw()
 	if err := h.st.Close(); err != nil {
 		h.t.Fatal(err)
 	}
@@ -136,12 +138,22 @@ func (h *harness) reopen() {
 }
 
 func TestRunFails(t *testing.T) {
-	t.Run("remote_host_is_refused", func(t *testing.T) {
+	t.Run("RH-9_unwired_remote_host_is_refused", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Host = hostFar
-		cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: "far.example"}}
+		cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: rhFarAddr}}
 		if _, err := New(Deps{Config: cfg}); !errors.Is(err, ErrRemoteHost) {
 			t.Errorf("New = %v, want %v", err, ErrRemoteHost)
+		}
+	})
+
+	t.Run("RH-9_wired_remote_host_is_scheduled", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Host = hostFar
+		cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: rhFarAddr}}
+		d := Deps{Config: cfg, RemoteHosts: map[string]bool{hostFar: true}}
+		if _, err := New(d); errors.Is(err, ErrRemoteHost) || !errors.Is(err, ErrMissingDep) {
+			t.Errorf("New = %v, want only the missing dependencies", err)
 		}
 	})
 
@@ -232,7 +244,7 @@ func TestFilesPrepare(t *testing.T) {
 			group(BashMatcher, faninmcp.HookGuard)}, "PostToolUse": hook(faninmcp.HookTool),
 			"Stop": hook(faninmcp.HookStop), "SessionEnd": hook(faninmcp.HookEnd), "SessionStart": hook(faninmcp.HookStart),
 			"PermissionRequest": hook(faninmcp.HookPermission)},
-		Permissions: permissions{Deny: deniedClaude}}
+		Permissions: permissions{Deny: deniedClaude}, Env: map[string]string{EnvMCPIdle: "0"}}
 	if diff := cmp.Diff(wantSettings, readSettings(t, paths.Settings)); diff != "" {
 		t.Errorf("AW-14: settings (-want +got):\n%s", diff)
 	}
@@ -287,6 +299,7 @@ func (h *harness) stuckStarting(id model.TaskID) {
 }
 
 func TestNeverStartedRun(t *testing.T) {
+	parallel(t)
 	t.Run("SP-20_a_run_in_starting_without_a_pane_after_a_restart_ends_and_the_task_spawns_again", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.stuckStarting("a1")

@@ -314,6 +314,59 @@ func TestPRHeads(t *testing.T) {
 	})
 }
 
+// see SCENARIOS CF-7
+func TestLeftForConflict(t *testing.T) {
+	left := func(s *Store, id model.TaskID) (out bool, err error) {
+		err = s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			out, err = tx.LeftForConflict(ctx, id)
+			return err
+		})
+		return out, err
+	}
+	for _, tc := range []struct {
+		name string
+		v    model.GateVerdict
+		want bool
+	}{
+		{"CF-7_a_pending_verdict_for_a_conflict", model.GateVerdict{State: model.VerdictPending, BaseConflict: true}, true},
+		{"CF-7_a_red_verdict_for_a_conflict", model.GateVerdict{State: model.VerdictRed, BaseConflict: true}, false},
+		{"CF-7_a_pending_verdict", model.GateVerdict{State: model.VerdictPending}, false},
+		{"CF-7_a_ready_verdict", model.GateVerdict{State: model.VerdictGreen, Ready: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+			createTasks(t, s, holderA)
+			tc.v.PR = 7
+			detail, attrs, err := tc.v.Record()
+			if err != nil {
+				t.Fatal(err)
+			}
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: project, TaskID: holderA,
+					Detail: detail, Attrs: attrs, At: t0})
+				return err
+			})
+			if got, err := left(s, holderA); err != nil || got != tc.want {
+				t.Errorf("LeftForConflict = %t, %v; want %t", got, err, tc.want)
+			}
+		})
+	}
+	t.Run("CF-7_an_unknown_task_is_not_found_and_broken_attrs_are_corrupt", func(t *testing.T) {
+		s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+		if _, err := left(s, "nope"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("LeftForConflict = %v, want ErrNotFound", err)
+		}
+		createTasks(t, s, holderA)
+		if _, err := s.db.ExecContext(context.Background(), `UPDATE task_loop SET verdict_attrs = '{' WHERE task_id = ?`,
+			holderA); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := left(s, holderA); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("LeftForConflict = %v, want ErrCorrupt", err)
+		}
+	})
+}
+
 // TestFactColumnsLiteralWithinLineLimit keeps the factColumns literal within the 120-column line limit.
 func TestFactColumnsLiteralWithinLineLimit(t *testing.T) {
 	const maxColumns = 120

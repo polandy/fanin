@@ -32,7 +32,8 @@ func TestConfirmationAdd(t *testing.T) {
 		createTasks(t, s, holderA)
 		c := addConfirmation(t, s, holderA)
 		want := model.Confirmation{ID: c.ID, Action: model.ConfirmGo, Task: holderA, RequestedAt: t0,
-			ExpiresAt: t0.Add(model.ConfirmationTTL), Status: model.ConfirmPending}
+			ExpiresAt: t0.Add(model.ConfirmationTTL), Status: model.ConfirmPending,
+			RequestedBy: model.ConfirmOriginAPI, Created: true}
 		if d := cmp.Diff(want, c); d != "" || c.ID == "" {
 			t.Errorf("confirmation (-want +got):\n%s", d)
 		}
@@ -142,6 +143,7 @@ func TestConfirmationSurvivesReopen(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Fatalf("Confirmations after reopen = %+v %v, want the pending row", got, err)
 	}
+	c.Created = false // never stored
 	if d := cmp.Diff(c, got[0]); d != "" {
 		t.Errorf("OA-74 row after the reopen (-want +got):\n%s", d)
 	}

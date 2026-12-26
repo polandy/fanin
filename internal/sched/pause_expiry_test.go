@@ -10,6 +10,7 @@ import (
 )
 
 func TestPauseExpiry(t *testing.T) {
+	parallel(t)
 	const span = 2 * time.Hour
 	pauseFor := func(h *harness) {
 		h.tx(func(ctx context.Context, tx *store.Tx) error {

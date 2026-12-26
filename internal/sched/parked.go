@@ -38,10 +38,11 @@ func (s *Admission) watchParked(ctx context.Context, p config.Project, open []mo
 	if err != nil {
 		return fmt.Errorf("sched: read the open questions of %s: %w", p.Name, err)
 	}
-	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
-		return fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+		return err
 	}
+	tasks := v.tasks
 	need := ownerParked(open, qs)
 	asked, err := s.closeParks(ctx, p, qs, tasks, ceilingTask != "" && len(need) > 0 || !ceilingPass)
 	if err != nil {
@@ -210,7 +211,8 @@ func (s *Admission) askParked(ctx context.Context, p config.Project, task model.
 
 // parkedQuestion builds the parked-PR question; its text recommends the act option, so that option is recommended.
 func parkedQuestion(project string, task model.TaskID, text, act string) model.OwnerQuestion {
-	return model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: project, Kind: model.QuestionParked, Question: text,
+	return model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: project, Kind: model.QuestionParked, Cause: model.StopParked,
+		Question:    text,
 		Options:     []model.Option{{Label: act, Description: "see the question"}, {Label: parkedKeep, Description: "the project waits"}},
 		Recommended: recommendAct}
 }

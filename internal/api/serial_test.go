@@ -82,19 +82,50 @@ func TestSnapshotSerialDisjointWaiting(t *testing.T) {
 	}
 }
 
+// see SCENARIOS CH-91, CH-92: with serial_parallel optimistic the snapshot lets an overlapping task through below
+// max_parallel holders and names their count at it.
+func TestSnapshotSerialOptimisticWaiting(t *testing.T) {
+	src := []string{"src/**"}
+	for _, tc := range []struct {
+		name  string
+		slots int
+		want  string
+	}{
+		{"CH-91_an_overlapping_task_does_not_wait_below_max_parallel", 3, ""},
+		{"CH-92_a_task_at_max_parallel_names_the_holders", 2,
+			"waits on a1: serial project, 2 tasks hold it, max_parallel reached"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnvConfig(t, func(c *Config) {
+				c.ProjectInfo = func(project string) (wire.ProjectInfo, error) {
+					info, err := serialInfo(true)(project)
+					if project == projAlpha {
+						info.SerialParallel, info.MaxParallel = wire.SerialParallelOptimistic, tc.slots
+					}
+					return info, err
+				}
+			})
+			seedWait(t, e, model.Task{ID: "a1", State: model.TaskRunning, AllowedPaths: src},
+				model.Task{ID: "a2", State: model.TaskRunning, AllowedPaths: src}, model.Task{ID: "a3", AllowedPaths: src})
+			snap := snapshot(t, e)
+			if got := projectInfoOf(t, snap, projAlpha).SerialParallel; got != "optimistic" {
+				t.Errorf("project_info.serial_parallel = %q, want optimistic", got)
+			}
+			got := ""
+			if w := waitingOf(t, snap, "a3"); w != nil {
+				got = w.Text
+			}
+			if got != tc.want {
+				t.Errorf("a3 waiting = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // see SCENARIOS CH-64, CH-68: with serial_parallel lanes the snapshot carries each task's lane, lets a task of a free
 // lane through and names the busy lane.
 func TestSnapshotSerialLanesWaiting(t *testing.T) {
-	e := newEnvConfig(t, func(c *Config) {
-		c.ProjectInfo = func(project string) (wire.ProjectInfo, error) {
-			info, err := serialInfo(true)(project)
-			if project == projAlpha {
-				info.SerialParallel, info.Lanes, info.DefaultLane = wire.SerialParallelLanes, []string{"ui", laneBackend},
-					laneBackend
-			}
-			return info, err
-		}
-	})
+	e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = lanesInfo })
 	seedWait(t, e, model.Task{ID: "a1", State: model.TaskRunning, Lane: "ui"}, model.Task{ID: "a2", Lane: "ui"},
 		model.Task{ID: "a3", Lane: laneBackend})
 	snap := snapshot(t, e)
@@ -120,3 +151,89 @@ func TestSnapshotSerialLanesWaiting(t *testing.T) {
 
 // laneBackend is the default lane of the lane snapshot test.
 const laneBackend = "backend"
+
+// lanesInfo is serialInfo with serial_parallel lanes: a ui lane and the default lane backend.
+func lanesInfo(project string) (wire.ProjectInfo, error) {
+	info, err := serialInfo(true)(project)
+	if project == projAlpha {
+		info.SerialParallel, info.Lanes, info.DefaultLane = wire.SerialParallelLanes, []string{"ui", laneBackend},
+			laneBackend
+	}
+	return info, err
+}
+
+// see SCENARIOS CH-77: the snapshot frees the lane of a holder that waits on the owner by the scheduler's rule.
+func TestSnapshotLaneOfParkedHolder(t *testing.T) {
+	verdict := func(v model.Verdict) func(context.Context, *store.Tx) error {
+		return func(ctx context.Context, tx *store.Tx) error {
+			detail, attrs, err := model.GateVerdict{State: v, PR: 159, Summary: "ci"}.Record()
+			if err != nil {
+				return err
+			}
+			_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1",
+				Detail: detail, Attrs: attrs})
+			return err
+		}
+	}
+	const busy = "waits on a1: lane ui busy"
+	for _, tc := range []struct {
+		name      string
+		state     model.TaskState
+		retryable bool
+		givenUp   bool
+		seed      func(context.Context, *store.Tx) error
+		want      string
+	}{
+		{name: "a_paused_holder_with_a_red_gate_frees_its_lane", state: model.TaskPaused, seed: verdict(model.VerdictRed)},
+		{name: "a_needs_owner_holder_with_a_red_gate_frees_its_lane", state: model.TaskNeedsOwner,
+			seed: verdict(model.VerdictRed)},
+		{name: "a_paused_holder_with_a_green_gate_keeps_its_lane", state: model.TaskPaused,
+			seed: verdict(model.VerdictGreen), want: busy},
+		{name: "a_needs_owner_holder_with_a_green_gate_keeps_its_lane", state: model.TaskNeedsOwner,
+			seed: verdict(model.VerdictGreen), want: busy},
+		{name: "a_given_up_merge_with_a_green_gate_frees_its_lane", state: model.TaskNeedsOwner, givenUp: true,
+			seed: verdict(model.VerdictGreen)},
+		{name: "a_retryable_pause_keeps_its_lane", state: model.TaskPaused, retryable: true,
+			seed: verdict(model.VerdictRed), want: busy},
+		{name: "a_pause_on_a_fix_keeps_its_lane", state: model.TaskPaused, want: busy,
+			seed: func(ctx context.Context, tx *store.Tx) error {
+				return tx.AddSuspectWait(ctx, projAlpha, "internal/x/x_test.go", "a1")
+			}},
+		{name: "an_unreadable_verdict_keeps_its_lane", state: model.TaskPaused, want: busy,
+			seed: func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1",
+					Detail: "garbage"})
+				return err
+			}},
+	} {
+		t.Run("CH-77_"+tc.name, func(t *testing.T) {
+			e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = lanesInfo })
+			seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, Lane: "ui"}, model.Task{ID: "a2", Lane: "ui"})
+			e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+				if err := tc.seed(ctx, tx); err != nil {
+					return err
+				}
+				if tc.givenUp {
+					return tx.SetTaskStateAttrs(ctx, "a1", tc.state, "asks the owner", model.Attrs{
+						model.AttrMergeGivenUp: model.AttrTrue, model.AttrStopCause: string(model.StopOther)})
+				}
+				return tx.SetTaskStateCause(ctx, "a1", tc.state, stopCause(tc.retryable), "asks the owner")
+			})
+			got := ""
+			if w := waitingOf(t, snapshot(t, e), "a2"); w != nil {
+				got = w.Text
+			}
+			if got != tc.want {
+				t.Errorf("a2 waiting = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// stopCause is the cause of a stop a retry can or cannot clear.
+func stopCause(retryable bool) model.StopCause {
+	if retryable {
+		return model.StopTransient
+	}
+	return model.StopOther
+}

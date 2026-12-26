@@ -41,13 +41,14 @@ func (r *mergeRig) redAfter(run model.Run, wait time.Duration) {
 	r.t.Helper()
 	r.report(run, donePR)
 	r.until(r.taskIn(run.TaskID, model.TaskGating))
-	r.quiet()
+	r.noBackground()
 	prIs(buildRedPR("h1"))(r, nil)
 	r.advance(wait)
 }
 
 // see SCENARIOS AW-64
 func TestColdGateWait(t *testing.T) {
+	parallel(t)
 	t.Run("AW-64_a_red_after_a_wait_past_the_cache_ttl_hands_a_large_context_over_with_the_nudge_first", func(t *testing.T) {
 		r := prRig(t, coldConfig(), pendingPR())
 		r.start()

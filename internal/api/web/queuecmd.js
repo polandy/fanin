@@ -1,6 +1,7 @@
 // The owner queue commands of every view (docs/dev/spec/ui.md "Queue commands", SCENARIOS UI-R58): a "Queue…" button
 // and the one inline confirm under it that names what changes before it sends priority, move or lane.
 import { API, el, post, render, snap } from './app.js';
+import { sameSide } from './queueplan.js';
 
 // QCMD_STATES are the task states the commands are offered for: the API refuses all others with 409.
 export const QCMD_STATES = ['queued'];
@@ -18,7 +19,7 @@ const PLACES = [['top', 'Top'], ['bottom', 'Bottom'], ['before', 'Before…'], [
 const NEEDS_REF = ['before', 'after'];
 const ID_FIELD = 'qcmd-field';
 
-// open is the open confirm: task, command, the choices so far, the ready tasks to place by, busy and the refusal.
+// open is the open confirm: task, command, the choices so far, the ready tasks to place by and whether they were read, busy and the refusal.
 let open = null;
 // done is the outcome line of the last command sent from a view without its own effect line.
 let done = null;
@@ -45,10 +46,14 @@ async function readRefs(o) {
     if (!resp.ok) throw new Error('the queue answered ' + resp.status);
     const q = await resp.json();
     const p = (q.projects || []).find((x) => x.project === o.project);
-    o.refs = ((p && p.entries) || []).filter((e) => e.position > 0 && e.id !== o.id).map((e) => ({ id: e.id, position: e.position }));
+    const entries = (p && p.entries) || [];
+    const me = entries.find((e) => e.id === o.id) || taskOf(o.id);
+    o.refs = sameSide(me, entries).filter((e) => e.position > 0 && e.id !== o.id).map((e) => ({ id: e.id, position: e.position }));
     o.ref = o.refs.length ? o.refs[0].id : '';
+    o.read = true;
   } catch (e) {
-    o.error = o.id + ' cannot be placed: the queue could not be read (' + e.message + '). Cancel and retry.';
+    o.readError = o.id + ' cannot be placed: the queue could not be read (' + e.message + '). Cancel and retry.';
+    o.error = o.readError;
   }
   render();
 }
@@ -58,7 +63,7 @@ export function qcmdOpen(t) {
   const cur = taskOf(t.id);
   const project = cur.project || t.project;
   open = { id: t.id, project, cmd: CMD_PRIORITY, priority: cur.priority === 'high' ? 'normal' : 'high', place: 'top', ref: '', refs: [],
-    lane: '', busy: false, error: '' };
+    read: false, readError: '', lane: '', busy: false, error: '' };
   done = null;
   render();
   readRefs(open);
@@ -79,7 +84,8 @@ function summary(o) {
   if (o.cmd === CMD_LANE) return 'Move ' + o.id + ' to lane ' + (o.lane || '…') + (cur.lane ? ' (now ' + cur.lane + ')' : '') + '? One task per lane runs at a time.';
   const ref = o.ref ? ' ' + o.ref : '';
   const where = { top: 'to the front', bottom: 'to the end', before: 'before' + ref, after: 'after' + ref }[o.place];
-  return 'Move ' + o.id + ' ' + where + ' of its priority lane in ' + o.project + '? It never passes the fix lane or a higher priority.';
+  if (cur.fix_lane) return 'Move ' + o.id + ' ' + where + ' of the fix lane in ' + o.project + '? Tasks outside the fix lane keep their place.';
+  return 'Move ' + o.id + ' ' + where + ' of its priority lane in ' + o.project + '? It never passes a higher priority.';
 }
 
 // request is the API call of the chosen command, or null while a choice is missing or changes nothing.
@@ -117,6 +123,14 @@ const select = (o, key, opts, id) => el('select', { class: 'qc-' + key, id, disa
   onchange: (ev) => { o[key] = ev.target.value; render(); document.getElementById(id)?.focus({ preventScroll: true }); } },
 opts.map(([v, l]) => el('option', { value: v, selected: o[key] === v }, l)));
 
+// noRef says why there is no task to place by; a failed read has its own message.
+function noRef(o) {
+  if (o.readError) return null;
+  const side = taskOf(o.id).fix_lane ? 'in' : 'outside';
+  const text = o.read ? 'No other ready task of ' + o.project + ' ' + side + ' the fix lane to place it by.' : 'Reading the queue…';
+  return el('p', { class: 'qc-sum', role: 'status' }, text);
+}
+
 // qcmdBar is the inline confirm of task t while it is open, else the outcome line of its last command, else null.
 // hooks.onSend runs just before the POST and its answer goes to hooks.onDone; hooks.onClose runs after Cancel.
 export function qcmdBar(t, hooks = {}) {
@@ -127,18 +141,20 @@ export function qcmdBar(t, hooks = {}) {
   const cmds = COMMANDS.filter(([c]) => c !== CMD_LANE || lanesOf(o.project).length);
   const body = [];
   if (o.cmd === CMD_PRIORITY) body.push(field('Priority', select(o, 'priority', PRIORITIES.map((p) => [p, p]), ID_FIELD)));
+  const lacksRef = o.cmd === CMD_MOVE && NEEDS_REF.includes(o.place) && !o.ref;
   if (o.cmd === CMD_MOVE) {
     body.push(field('Place', select(o, 'place', PLACES, ID_FIELD)));
-    if (NEEDS_REF.includes(o.place)) body.push(field('Task', select(o, 'ref', o.refs.map((r) => [r.id, r.id + ' · #' + r.position]), 'qcmd-ref')));
+    if (lacksRef) body.push(noRef(o));
+    else if (NEEDS_REF.includes(o.place)) body.push(field('Task', select(o, 'ref', o.refs.map((r) => [r.id, r.id + ' · #' + r.position]), 'qcmd-ref')));
   }
   if (o.cmd === CMD_LANE) body.push(field('Lane', select(o, 'lane', [['', 'Choose a lane…'], ...lanesOf(o.project).map((l) => [l, l])], ID_FIELD)));
   const ready = !!request(o);
   const go = el('button', { class: 'qv-btn qa-qc-go', type: 'button', disabled: o.busy || !ready, 'aria-busy': String(o.busy), onclick: () => send(t, hooks) }, 'Apply');
   return el('div', { class: 'qv-confirm qc-bar', role: 'group', 'aria-label': 'Confirm queue command for ' + t.id, 'data-for': t.id },
     el('div', { class: 'qc-cmds', role: 'group', 'aria-label': 'Command' }, cmds.map(([c, l]) => el('button', { class: 'qv-btn qc-cmd', type: 'button', 'data-cmd': c,
-      'aria-pressed': String(o.cmd === c), disabled: o.busy, onclick: () => { o.cmd = c; o.error = ''; render(); } }, l))),
+      'aria-pressed': String(o.cmd === c), disabled: o.busy, onclick: () => { o.cmd = c; o.error = c === CMD_MOVE ? o.readError : ''; render(); } }, l))),
     ...body,
-    el('p', { class: 'qc-sum' }, summary(o)),
+    lacksRef ? null : el('p', { class: 'qc-sum' }, summary(o)),
     go,
     el('button', { class: 'qv-btn qa-qc-cancel', type: 'button', disabled: o.busy, onclick: () => { open = null; render(); if (hooks.onClose) hooks.onClose(t.id); } }, 'Cancel'),
     o.error ? el('p', { class: 'fl-error', role: 'alert' }, o.error) : null);

@@ -38,6 +38,10 @@ func TestDriverOf(t *testing.T) {
 		{name: "WD-30_a_ready_pr_waits_for_the_go", in: driverInput{state: model.TaskGating, run: reported, ready: true},
 			want: model.DriverGo},
 		{name: "WD-30_a_queued_task_has_its_queue_slot", in: driverInput{state: model.TaskQueued}, want: model.DriverQueue},
+		{name: "WD-30_a_backlog_task_waits_in_the_backlog", in: driverInput{state: model.TaskBacklog},
+			want: model.DriverBacklog},
+		{name: "WD-30_a_backlog_learn_task_with_its_question_is_the_questions",
+			in: driverInput{state: model.TaskBacklog, asked: true}, want: model.DriverQuestion},
 		{name: "WD-30_a_needs_owner_task_is_the_owners", in: driverInput{state: model.TaskNeedsOwner}, want: model.DriverOwner},
 		{name: "WD-30_a_paused_task_is_the_owners", in: driverInput{state: model.TaskPaused}, want: model.DriverOwner},
 		{name: "WD-30_the_fanin-567_shape_has_no_driver", in: driverInput{state: model.TaskRunning, run: reported}},
@@ -74,6 +78,7 @@ func (r *mergeRig) lateKept(run model.Run) {
 
 // see SCENARIOS WD-30, WD-31
 func TestUndriven(t *testing.T) {
+	parallel(t)
 	t.Run("WD-30_the_fanin-567_shape_is_flagged_once_after_two_passes_and_counted", func(t *testing.T) {
 		r, _ := widenRig(t, guardConfig(), nil)
 		r.withOwner()
@@ -158,7 +163,7 @@ func TestUndriven(t *testing.T) {
 			r.advance(ReconcileEvery)
 			r.drained()
 		}
-		if _, err := svc.Ask(context.Background(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID,
+		if _, err := svc.Ask(context.Background(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID,
 			Kind: model.QuestionDialog, Question: "go on?", Options: []model.Option{{Label: "yes"}, {Label: "no"}}}); err != nil {
 			t.Fatal(err)
 		}

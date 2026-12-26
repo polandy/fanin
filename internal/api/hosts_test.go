@@ -124,6 +124,45 @@ func TestHostLoad(t *testing.T) {
 			t.Errorf("hosts (-golden +got):\n%s", diff)
 		}
 	})
+	t.Run("RH-42_the_snapshot_keeps_the_note_of_an_up_host", func(t *testing.T) {
+		const note = "other build 1.3.0"
+		up := string(model.HostUp)
+		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostSpare, State: up, StateNote: note, StateSince: &seen},
+			{Name: hostBox, State: up, StateSince: &seen}}}, hostPlacement)
+		raw, err := json.Marshal(snapshot(t, e).Hosts)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		var got []map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if got[0]["state_note"] != note {
+			t.Errorf("host = %v, want state_note %q", got[0], note)
+		}
+		if _, ok := got[1]["state_note"]; ok {
+			t.Errorf("host = %v, want no state_note without a note", got[1])
+		}
+	})
+	t.Run("RH-30_the_snapshot_keeps_the_probed_state_and_its_cause", func(t *testing.T) {
+		down := string(model.HostTunnelDown)
+		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostSpare, State: down, StateCause: warnSlow, StateSince: &seen},
+			{Name: hostBox}}}, hostPlacement)
+		raw, err := json.Marshal(snapshot(t, e).Hosts)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		var got []map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if got[0]["state"] != down || got[0]["state_cause"] != warnSlow || got[0]["state_since"] != seen.Format(time.RFC3339Nano) {
+			t.Errorf("host = %v, want state, state_cause and state_since", got[0])
+		}
+		if _, ok := got[1]["state"]; ok {
+			t.Errorf("host = %v, want no state for a host nobody probes", got[1])
+		}
+	})
 	t.Run("UI-9_a_host_without_projects_has_capacity_0", func(t *testing.T) {
 		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostSpare}}}, hostPlacement)
 		fillHostRuns(t, e)
@@ -186,4 +225,44 @@ func TestHostLoad(t *testing.T) {
 			t.Errorf("observed = %+v, want observe with no slots and no projects", got[1])
 		}
 	})
+}
+
+// see SCENARIOS LD-22: the snapshot carries the keeper's idle block of a host as it is, and no idle key for the others
+// or without a keeper.
+func TestLD22SnapshotCarriesTheIdleBlock(t *testing.T) {
+	idle := wire.HostIdle{Since: t0, Free: 3, Waiting: 5, Kind: string(model.WaitPredecessor), Task: "t-1",
+		Project: projAlpha, Sentence: "Host nuc: 3 of 4 places free for 15 min while 5 tasks wait."}
+	for name, keeper := range map[string]func(string) (wire.HostIdle, bool){
+		"keeper":    func(host string) (wire.HostIdle, bool) { return idle, host == hostNUC },
+		"no keeper": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			clk := clock.NewManual(t0)
+			st := storetest.Open(t, clk)
+			reg := NewRegistry()
+			RegisterBuiltins(reg)
+			h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: fixed(configured),
+				Fleet: fakeFleet{hosts: []wire.Host{{Name: hostNUC}, {Name: hostBox}}}, Placement: fixed(hostPlacement),
+				HostIdle: keeper})
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			srv := httptest.NewServer(h)
+			t.Cleanup(srv.Close)
+			hosts := snapshot(t, &env{st: st, clk: clk, srv: srv, reg: reg}).Hosts
+			if len(hosts) != 2 {
+				t.Fatalf("hosts = %d, want 2", len(hosts))
+			}
+			var want *wire.HostIdle
+			if keeper != nil {
+				want = &idle
+			}
+			if d := cmp.Diff(want, hosts[0].Idle); d != "" {
+				t.Errorf("nuc idle (-want +got):\n%s", d)
+			}
+			if hosts[1].Idle != nil {
+				t.Errorf("box idle = %+v, want none", hosts[1].Idle)
+			}
+		})
+	}
 }

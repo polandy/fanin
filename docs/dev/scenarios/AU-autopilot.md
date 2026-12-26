@@ -1,0 +1,82 @@
+## Autopilot
+
+The requirements of the [autopilot spec](../spec/autopilot.md) that are implemented.
+
+**AU-1**
+- Every stop has a cause (`model.StopCause`): a move into `paused`, `needs_owner` or `failed` names it, the stuck
+  question takes it from that move, and a question without one is refused by the store. An unknown stored cause is
+  an error. A stop whose cause is `other` is the owner's: fanin does not answer it.
+- Source: —. Test: `internal/model/stopcause_test.go`, `internal/store/stop_cause_test.go`,
+  `internal/owner/stop_cause_test.go`, `internal/sched/stopcause_lint_test.go`,
+  `internal/sched/ask_retryable_test.go`, `internal/sched/plan_test.go`, `internal/shadow/apply_test.go`,
+  `internal/ask/ask_test.go`. Mark: CHANGES (new).
+
+**AU-2**
+- For every owner-only class, under autopilot, with every limit unused: `AutoAnswer` is `ErrAutoRefused`, the
+  question stays open, no command runs and `auto_refused` names the class. One row per class key and per detector of
+  the [class table](../spec/autopilot.md#classes).
+- Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
+
+**AU-4**
+- A routine row whose question recommends another option than the row's is refused.
+- Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
+
+**AU-7**
+- The counts of the per-task limits come from the task's events: a new owner service and scheduler over the same store
+  refuse the same way. An unreadable event read is an error: nothing is answered and the question is unchanged.
+- Source: —. Test: `internal/owner/limits_test.go`, `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
+
+**AU-8**
+- `answers_per_task` answers of a task, or a class's constant of answers of that class (`worker` per cause): the next
+  stop is refused, the question stays open and names the limit, `auto_refused` has `limit=answers_per_task` or
+  `limit=class`, and one high-priority note goes out.
+- Source: —. Test: `internal/owner/limits_test.go`. Mark: CHANGES (new).
+
+**AU-9**
+- `resumes_per_task` resumes of a task: a further `resume` is refused the same way with `limit=resumes_per_task` and
+  no run starts; a retry gate is not held by this limit.
+- Source: —. Test: `internal/owner/limits_test.go`. Mark: CHANGES (new).
+
+**AU-10**
+- The newest self-help that started a run had the stop's cause: a `resume` is refused with `limit=same_cause`; a stop
+  of another cause is answered.
+- Source: —. Test: `internal/owner/limits_test.go`. Mark: CHANGES (new).
+
+**AU-23**
+- A project's policy and limits are, key by key, its own row, else the global row, else the built-in value
+  (`autopilot`, 4, 2, 10, 30); `GET /settings` gives them per project with `own`. `SetAutonomy` stores the named keys
+  and logs `autonomy_set`; an unknown policy, a limit below 1 and a call that names nothing are
+  `ErrInvalidSetting` and change nothing, and a project the config does not name is a 404.
+  `ClearProjectAutonomy` makes the project follow the global value again. A project named `global` is a config
+  error.
+- Source: —. Test: `internal/owner/settings_test.go`, `internal/api/settings_test.go`, `cmd/fanin/autonomy_test.go`,
+  `internal/config/reserved_name_test.go`. Mark: CHANGES (new).
+
+**AU-24**
+- The queue token is refused (401) on every change of the autonomy settings, and a worker's `fanin autonomy` and
+  `fanin away` commands are denied.
+- Source: —. Test: `internal/api/settings_test.go`, `internal/sched/deny_test.go`. Mark: CHANGES (new).
+
+**AU-25**
+- An unreadable setting is an error naming scope and key: the read gives no values, and `AutoAnswer` leaves the
+  question open. No default stands in.
+- Source: —. Test: `internal/owner/settings_test.go`, `internal/api/settings_test.go`,
+  `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
+
+**AU-29**
+- A task with a high-impact label: no answer of any class, `fanin_decide` refused.
+- Source: —. Test: `internal/owner/classify_test.go`, `internal/decide/decide_test.go`. Mark: CHANGES (new).
+
+**AU-31**
+- `scope`: a scope question whose paths fail the path part of the SC-4 rule (a guard path, a forge workflow
+  directory or another protected file, a glob, no path) is of class `guard` and waits.
+- Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
+
+**AU-32**
+- `blocker`: a question that recommends `Accept as it is` is refused.
+- Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
+
+**AU-33**
+- A `failed` task with another cause than `worker` or `transient` waits; one with the cause `transient` is resumed
+  and `auto_answered` recorded.
+- Source: —. Test: `internal/owner/classify_test.go`, `internal/owner/auto_test.go`. Mark: CHANGES (new).

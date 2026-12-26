@@ -68,24 +68,24 @@ func (t Tidy) merging(ctx context.Context, dir string) (bool, error) {
 // mergeFailed ends a merge that failed with mergeErr. Only a conflict of that very merge is aborted: git refuses to
 // start one, with another exit code, while the worker's own is open. A refused merge is the tree in use when work
 // appeared since the check, else an error.
-func (t Tidy) mergeFailed(ctx context.Context, dir string, mergeErr error) (Report, error) {
+func (t Tidy) mergeFailed(ctx context.Context, dir string, mergeErr error) (caughtUp, error) {
 	if exited(mergeErr, mergeConflicted) {
 		open, err := t.merging(ctx, dir)
 		if err != nil {
-			return Report{}, err
+			return caughtUp{}, err
 		}
 		if open {
 			if _, err := t.git(ctx, dir, "merge", "--abort"); err != nil {
-				return Report{}, fmt.Errorf("%w: abort the conflicting merge in %s: %w; run git merge --abort there", ErrGit,
-					dir, err)
+				return caughtUp{}, fmt.Errorf("%w: abort the conflicting merge in %s: %w; run git merge --abort there",
+					ErrGit, dir, err)
 			}
-			return Report{Conflict: true}, nil
+			return caughtUp{conflict: true}, nil
 		}
 	}
 	if use, err := t.inUse(ctx, dir); err != nil || use != nil {
-		return Report{InUse: use}, err
+		return caughtUp{inUse: use}, err
 	}
-	return Report{}, fmt.Errorf("%w: merge in %s: %w", ErrGit, dir, mergeErr)
+	return caughtUp{}, fmt.Errorf("%w: merge in %s: %w", ErrGit, dir, mergeErr)
 }
 
 // exited reports whether err is a process that ran and exited with code.

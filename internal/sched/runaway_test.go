@@ -17,7 +17,7 @@ import (
 func (h *harness) askAs(run model.Run, text string) {
 	h.t.Helper()
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionTool,
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionTool,
 			Question: text, Options: []model.Option{{Label: "yes"}, {Label: "no"}}})
 		return err
 	})
@@ -33,6 +33,7 @@ func (h *harness) stallTwice(run model.Run) {
 
 // see SCENARIOS AW-40, AW-41
 func TestRunawayRuns(t *testing.T) {
+	parallel(t)
 	t.Run("AW-40_two_runs_asking_the_same_question_park_the_task_with_one_owner_question", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 6

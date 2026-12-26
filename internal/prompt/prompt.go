@@ -60,12 +60,20 @@ const (
 	NudgeLate Name = "nudge-late"
 	// NudgeVerifyRed tells a worker that named a test red outside its diff to finish its task anyway (SCENARIOS BR-2).
 	NudgeVerifyRed Name = "nudge-verify-red"
+	// NudgeOwnRed sends a worker back to fix a red its own PR caused (SCENARIOS BR-18).
+	NudgeOwnRed Name = "nudge-own-red"
 	// NudgeScopeWidened tells a blocked worker that fanind widened its scope by the files in the hint (SCENARIOS SC-8).
 	NudgeScopeWidened Name = "nudge-scope-widened"
+	// NudgeScopeHint tells a worker to go on with the files in the hint: allowed_paths fences nothing (SCENARIOS SC-59).
+	NudgeScopeHint Name = "nudge-scope-hint"
 	// NudgeHygiene names the broken pr_title_pattern or commit_trailers rule in its hint (SCENARIOS PH-10).
 	NudgeHygiene Name = "nudge-hygiene"
 	// NudgeQuotaResumed tells a worker the model's usage limit has lifted, so it carries on (SCENARIOS GH-67).
 	NudgeQuotaResumed Name = "nudge-quota-resumed"
+	// NudgeHeadMoved tells a fresh run that its PR is gated on a head an earlier run pushed (SCENARIOS GH-105).
+	NudgeHeadMoved Name = "nudge-head-moved"
+	// NudgeNoPush answers a done_pr on a head whose red is still open: what is open and that a push is missing (SCENARIOS GH-109).
+	NudgeNoPush Name = "nudge-no-push"
 )
 
 // Names lists every shipped worker template.
@@ -73,7 +81,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeCIGreen,
-	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeOwnRed, NudgeClash, NudgeScopeWidened, NudgeScopeHint, NudgeHygiene, NudgeQuotaResumed, NudgeHeadMoved, NudgeNoPush}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")
@@ -111,6 +119,8 @@ type Vars struct {
 	Series []string
 	// Shared, when set, are the project's scope_shared_paths a worker may tighten without owning them (SC-34, SC-36).
 	Shared []string
+	// ScopeHint adds the block that makes allowed_paths a hint instead of a fence (SCENARIOS SC-59).
+	ScopeHint bool
 	// RedCauses, when set, are the project's recent red causes, appended after PRRules as one capped section (RC-5).
 	RedCauses []Lesson
 	// Memory, when set, is appended as it is right after RedCauses: the project's lessons memory (SCENARIOS RC-12).
@@ -135,6 +145,14 @@ const LintInstruction = "Fix each finding the way its message says; do not disab
 // PRRulesHeading leads the PR rules block of a worker prompt.
 const PRRulesHeading = "PR rules of this project:"
 
+// ScopeHintBlock is the block of a worker whose allowed_paths are a hint.
+const ScopeHintBlock = "Scope of this project: the task's `allowed_paths` are a hint, not a fence. Change every file the task " +
+	"needs, also outside the list, and leave unrelated files alone; the review judges each file outside against the task. " +
+	"Never ask to widen the list, never report `blocked` for a file outside it, and skip `widen_paths`: this replaces " +
+	"every other line of this prompt that says so. One exception stays fenced: CI, Makefile, lint, check, verify, " +
+	"`.claude/` and secret files outside the list, and a shared path you loosen. The push is refused for them; when the " +
+	"task needs one, ask with `widen_paths` naming exactly those files. Owner paths and guard paths are still checked at the gate."
+
 // SharedHeading leads the shared-paths block of a worker prompt.
 const SharedHeading = "Shared paths of this project (any task may change them, only to tighten them):"
 
@@ -149,7 +167,8 @@ const SeriesHeading = "Numbered series of this project (reserve each number):"
 
 // SeriesInstruction follows the series of the reserved-numbers block.
 const SeriesInstruction = "For every new file of one of these series, call `fanin_reserve` with the series and name the " +
-	"file with the number it returns, once per file; never take a number from your checkout or from main. The gate " +
+	"file with the number it returns. Calling again returns the same number; `further: true` gives another one, for " +
+	"a second file of the series. Never take a number from your checkout or from main. The gate " +
 	"turns a PR RED whose new numbered file uses a number this task did not reserve."
 
 // SeriesWaitInstruction follows SeriesInstruction: a gapless series red only for lower numbers of other open tasks
@@ -282,6 +301,9 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	}
 	if v.Lessons != "" {
 		out += "\n" + strings.TrimRight(v.Lessons, "\n") + "\n"
+	}
+	if v.ScopeHint {
+		out += "\n" + ScopeHintBlock + "\n"
 	}
 	if v.Handover != "" {
 		out += "\n" + strings.TrimRight(v.Handover, "\n") + "\n"

@@ -47,20 +47,37 @@ func (s *Scheduler) sweepWip(ctx context.Context) {
 		log := s.d.Log.With("project", p.Name)
 		s.goCounted(ctx, log, func(ctx context.Context) {
 			heads, err := s.d.WipBranches.WipHeads(ctx, p)
-			var open []string
-			if err == nil && len(heads) > 0 {
-				open, err = s.d.WipBranches.OpenHeads(ctx, p)
-			}
-			s.post(ctx, func(ctx context.Context) {
-				if err != nil {
-					log.WarnContext(ctx, "sched: wip sweep: read the forge; the branches stay", "err", err)
-					s.wipPassed(p)
-					return
-				}
-				s.wipDelete(ctx, p, s.wipDue(ctx, p, heads, open))
-			})
+			s.post(ctx, func(ctx context.Context) { s.wipListed(ctx, p, heads, err) })
 		})
 	}
+}
+
+// wipListed reads the open PR list only when one of heads is due.
+func (s *Scheduler) wipListed(ctx context.Context, p config.Project, heads []string, err error) {
+	if err != nil {
+		s.wipUnread(ctx, p, err)
+		return
+	}
+	if len(s.wipDue(ctx, p, heads, nil)) == 0 {
+		s.wipPassed(p)
+		return
+	}
+	s.goCounted(ctx, s.d.Log.With("project", p.Name), func(ctx context.Context) {
+		open, err := s.d.WipBranches.OpenHeads(ctx, p)
+		s.post(ctx, func(ctx context.Context) {
+			if err != nil {
+				s.wipUnread(ctx, p, err)
+				return
+			}
+			s.wipDelete(ctx, p, s.wipDue(ctx, p, heads, open))
+		})
+	})
+}
+
+// wipUnread ends the pass of p on a failed forge read.
+func (s *Scheduler) wipUnread(ctx context.Context, p config.Project, err error) {
+	s.d.Log.With("project", p.Name).WarnContext(ctx, "sched: wip sweep: read the forge; the branches stay", "err", err)
+	s.wipPassed(p)
 }
 
 // wipPassed ends the pass of p.
@@ -95,7 +112,7 @@ func (s *Scheduler) wipDue(ctx context.Context, p config.Project, heads, open []
 	var due []wipBranch
 	for _, branch := range heads {
 		name, ok := strings.CutPrefix(branch, WipBranchPrefix)
-		if !ok || continued[branch] || slices.Contains(open, branch) {
+		if !ok || continued[branch] || slices.Contains(open, branch) || s.reaper.wips[branch].waits(s.d.Clock.Now()) {
 			continue
 		}
 		id := model.TaskID(name)
@@ -114,7 +131,7 @@ func (s *Scheduler) wipDue(ctx context.Context, p config.Project, heads, open []
 		due = append(due, wipBranch{name: branch, task: id})
 	}
 	slices.SortStableFunc(due, func(a, b wipBranch) int {
-		return boolCompare(s.wipErr[a.name] != "", s.wipErr[b.name] != "")
+		return boolCompare(s.reaper.wips[a.name].cause != "", s.reaper.wips[b.name].cause != "")
 	})
 	return due[:min(len(due), ReapPerPass)]
 }
@@ -194,21 +211,20 @@ func (s *Scheduler) wipDeleted(ctx context.Context, p config.Project, b wipBranc
 	log := s.d.Log.With("project", p.Name, "task_id", string(b.task))
 	switch {
 	case errors.Is(err, forge.ErrNotFound):
-		delete(s.wipErr, b.name)
+		delete(s.reaper.wips, b.name)
 	case err != nil:
-		log.WarnContext(ctx, "sched: wip sweep: the forge kept the branch", "branch", b.name, "err", err)
-		if s.wipErr[b.name] == err.Error() {
-			return
-		}
-		if s.wipEvent(ctx, log, p, b.task, model.EventResourceKept,
-			fmt.Sprintf("branch %s stays on the forge, tried again on the next pass: %v", b.name, err)) {
-			if s.wipErr == nil {
-				s.wipErr = map[string]string{}
+		prev := s.reaper.wips[b.name]
+		next := prev.again(s.reaper.began, config.HostLocal, err.Error())
+		if prev.cause != next.cause {
+			log.WarnContext(ctx, "sched: wip sweep: the forge kept the branch", "branch", b.name, "err", err)
+			if !s.wipEvent(ctx, log, p, b.task, model.EventResourceKept,
+				fmt.Sprintf("branch %s stays on the forge, tried again within the hour: %v", b.name, err)) {
+				next.cause = prev.cause
 			}
-			s.wipErr[b.name] = err.Error()
 		}
+		s.reaper.wips[b.name] = next
 	default:
-		delete(s.wipErr, b.name)
+		delete(s.reaper.wips, b.name)
 		s.wipEvent(ctx, log, p, b.task, model.EventWipBranchDeleted, "deleted branch "+b.name+" on the forge")
 	}
 }

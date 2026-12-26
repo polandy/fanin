@@ -58,6 +58,8 @@ type Service struct {
 	commits     func(task model.Task) (kind string, ok bool)
 	guard       Guard
 	permissions Permissions
+	// descriptions checks a done_pr's PR description; nil checks nothing.
+	descriptions DescriptionCheck
 	// beats is when each run's last tool-call heartbeat was recorded.
 	beats map[model.RunID]time.Time
 }
@@ -103,6 +105,11 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 func (s *Service) Report(ctx context.Context, id model.RunID, token string, res model.Result) error {
 	var stands error
 	res = normalized(res)
+	if res.Kind == model.ResultDonePR {
+		if err := s.refuseDescription(ctx, id, token, res.PR); err != nil {
+			return err
+		}
+	}
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, _, err := s.current(ctx, tx, id, token)
 		if errors.Is(err, ErrStaleRun) {
@@ -151,7 +158,7 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		return fmt.Errorf("%w: run %q already has a late result of kind %s", ErrUnchanged, id, res.Kind)
 	}
 	if err != nil {
-		return err
+		return s.dropped(ctx, id, token, res, err)
 	}
 	return stands
 }

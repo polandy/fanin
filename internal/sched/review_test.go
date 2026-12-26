@@ -178,6 +178,7 @@ func reviewRig(t *testing.T, cfg config.Config, first forge.PR, posts ...forge.P
 
 // see SCENARIOS QL-14
 func TestReviewFindingEvents(t *testing.T) {
+	parallel(t)
 	t.Run("QL-14_each_finding_is_a_review_finding_event_beside_review_posted", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		rv.findings = []model.Finding{
@@ -220,6 +221,7 @@ func TestReviewFindingEvents(t *testing.T) {
 
 // see SCENARIOS OC-3, concept D5
 func TestFaninReview(t *testing.T) {
+	parallel(t)
 	t.Run("OC-3_green_CI_without_a_review_runs_one_review_and_its_status_merges", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		r.start()
@@ -353,6 +355,7 @@ func (r *mergeRig) failures() func() int {
 
 // see SCENARIOS OC-13
 func TestFaninReviewNotSettled(t *testing.T) {
+	parallel(t)
 	t.Run("OC-13_a_review_on_pending_checks_counts_no_attempt_and_runs_again_after_the_watch", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), forge.PR{}, greenAt(headFirst))
 		rv.errs = []error{fmt.Errorf("check render is pending: %w", review.ErrNotSettled)}
@@ -382,6 +385,7 @@ func TestFaninReviewNotSettled(t *testing.T) {
 
 // see SCENARIOS OC-14
 func TestFaninReviewEnds(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name  string
 		err   error
@@ -423,6 +427,7 @@ func TestFaninReviewEnds(t *testing.T) {
 
 // see SCENARIOS OC-3
 func TestFaninReviewCap(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -494,6 +499,7 @@ func TestFaninReviewCap(t *testing.T) {
 
 // see SCENARIOS OC-15, OC-16
 func TestFaninReviewOncePerHead(t *testing.T) {
+	parallel(t)
 	t.Run("OC-15_a_pending_head_starts_no_review_until_its_checks_are_green", func(t *testing.T) {
 		pending := noReviewPR(headFirst)
 		pending.Checks[0].State = forge.CheckPending
@@ -526,6 +532,33 @@ func TestFaninReviewOncePerHead(t *testing.T) {
 		r.f.answer(greenAt(headFirst))
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("OC-15_a_gate_read_from_before_the_review_ended_is_read_again_and_nudges_nobody", func(t *testing.T) {
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.await(rv.held)
+		read, release := r.f.holdRead(func(pr forge.PR) bool { return !hasReview(pr) })
+		r.advance(gate.RetryInterval) // the gate_retry armed before the review reads the PR while the review runs
+		r.await(read)
+		close(rv.hold)
+		r.until(func() bool { return len(r.events("a1", model.EventReviewPosted)) == 1 })
+		release()
+		r.until(func() bool {
+			return r.task("a1").State == model.TaskDone || len(r.events("a1", model.EventWorkerNudged)) > 0
+		})
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none for a review posted while the gate was read", n)
+		}
+		if got := r.task("a1").State; got != model.TaskDone {
+			t.Errorf("task state = %s, want %s", got, model.TaskDone)
+		}
 		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
 			t.Errorf("reviewed heads (-want +got):\n%s", diff)
 		}

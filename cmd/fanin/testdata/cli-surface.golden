@@ -3,6 +3,7 @@
 commands:
   answer
   archive
+  autonomy
   backup
   config
   confirm
@@ -13,6 +14,7 @@ commands:
   drain
   go
   hold
+  host-probe
   lessons
   mcp
   milestone
@@ -35,10 +37,12 @@ commands:
   worktrees
 
 flags (file function: --name kind):
-cmd_answer.go runAnswer: --note string
-cmd_answer.go runAnswer: --question string
-cmd_answer.go runAnswer: --revision int64
-cmd_answer.go runAnswer: --text string
+cmd_answer.go answerFlags: --note string
+cmd_answer.go answerFlags: --question string
+cmd_answer.go answerFlags: --revision int64
+cmd_answer.go answerFlags: --text string
+cmd_autonomy.go parseAutonomy: --policy string
+cmd_autonomy.go parseAutonomy: --project string
 cmd_backup.go runBackup: --dir string
 cmd_backup.go runBackup: --keep int
 cmd_config.go decl: --json literal
@@ -57,6 +61,7 @@ cmd_hold.go runHoldAddCI: --scope string
 cmd_hold.go runHoldAddRelease: --pr int
 cmd_hold.go runHoldAddRelease: --project string
 cmd_hold.go runHoldAddRelease: --reason string
+cmd_hostprobe.go runHostProbe: --url string
 cmd_lessons.go runLessonsList: --project string
 cmd_mcp.go newMCPServer: --tier string
 cmd_milestone.go runMilestoneAdd: --goal string
@@ -82,28 +87,12 @@ cmd_stats.go runStatsBreakdown: --by string
 cmd_stats.go runStatsBreakdown: --metric string
 cmd_stats.go runStatsBreakdown: --project string
 cmd_stats.go runStatsBreakdown: --range string
+cmd_stats_causes.go runStatsCauses: --project string
+cmd_stats_causes.go runStatsCauses: --range string
 cmd_stats_learn.go runStatsLearn: --project string
 cmd_stats_report.go runStatsReport: --project string
 cmd_stats_report.go runStatsReport: --range string
 cmd_sweep.go runSweep: --now bool
-cmd_task.go runTaskAdd: --after value
-cmd_task.go runTaskAdd: --allow value
-cmd_task.go runTaskAdd: --analyze string
-cmd_task.go runTaskAdd: --branch string
-cmd_task.go runTaskAdd: --fix-for string
-cmd_task.go runTaskAdd: --force bool
-cmd_task.go runTaskAdd: --label value
-cmd_task.go runTaskAdd: --lane string
-cmd_task.go runTaskAdd: --milestone string
-cmd_task.go runTaskAdd: --model string
-cmd_task.go runTaskAdd: --plan string
-cmd_task.go runTaskAdd: --pr int
-cmd_task.go runTaskAdd: --priority string
-cmd_task.go runTaskAdd: --replaces string
-cmd_task.go runTaskAdd: --size string
-cmd_task.go runTaskAdd: --task string
-cmd_task.go runTaskAdd: --upgrade bool
-cmd_task.go runTaskAdd: --worker string
 cmd_task.go runTaskList: --limit int
 cmd_task.go runTaskList: --state string
 cmd_task.go runTaskReason: --reason string
@@ -111,6 +100,28 @@ cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
 cmd_task.go runTaskSupersede: --reason string
 cmd_task.go taskFlags: --project string
+cmd_task_add.go runTaskAdd: --accept-warnings bool
+cmd_task_add.go runTaskAdd: --after value
+cmd_task_add.go runTaskAdd: --allow value
+cmd_task_add.go runTaskAdd: --analyze string
+cmd_task_add.go runTaskAdd: --branch string
+cmd_task_add.go runTaskAdd: --check bool
+cmd_task_add.go runTaskAdd: --fix-for string
+cmd_task_add.go runTaskAdd: --force bool
+cmd_task_add.go runTaskAdd: --label value
+cmd_task_add.go runTaskAdd: --lane string
+cmd_task_add.go runTaskAdd: --milestone string
+cmd_task_add.go runTaskAdd: --model string
+cmd_task_add.go runTaskAdd: --plan string
+cmd_task_add.go runTaskAdd: --pr int
+cmd_task_add.go runTaskAdd: --priority string
+cmd_task_add.go runTaskAdd: --replaces string
+cmd_task_add.go runTaskAdd: --size string
+cmd_task_add.go runTaskAdd: --task string
+cmd_task_add.go runTaskAdd: --upgrade bool
+cmd_task_add.go runTaskAdd: --worker string
+cmd_task_add.go runTaskImport: --accept-warnings bool
+cmd_task_add.go runTaskImport: --check bool
 cmd_task_cancel.go runTaskCancel: --cascade bool
 cmd_task_cancel.go runTaskCancel: --confirm bool
 cmd_task_cancel.go runTaskCancel: --reason string
@@ -125,8 +136,8 @@ cmd_task_expedite.go runTaskExpedite: --force bool
 cmd_task_expedite.go runTaskExpedite: --now bool
 cmd_task_expedite.go runTaskExpedite: --reason string
 cmd_task_history.go runTaskEvents: --limit int
-cmd_task_resume.go runTaskResume: --note string
-cmd_task_resume.go runTaskResume: --reason string
+cmd_task_resume.go resumeFlags: --note string
+cmd_task_resume.go resumeFlags: --reason string
 cmd_task_scope.go runTaskScope: --add value
 cmd_task_scope.go runTaskScope: --reason string
 cmd_tui.go runTUI: --ascii bool

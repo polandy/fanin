@@ -20,6 +20,7 @@ func unsentIdle() runtime.RunEvent {
 }
 
 func TestUnsentInputSubmitted(t *testing.T) {
+	parallel(t)
 	t.Run("AW-44_restart_with_unsent_input_presses_enter_and_keeps_the_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -50,6 +51,7 @@ func TestUnsentInputSubmitted(t *testing.T) {
 		h.send(run.Worker.Agent, idle())
 		h.nudged(run.Worker.Agent, 1)
 		h.send(run.Worker.Agent, unsentIdle())
+		h.noBackground() // the Enter is pressed off the loop
 		h.send(run.Worker.Agent, unsentIdle())
 		h.until(h.taskIn("a1", model.TaskNeedsOwner))
 		if got := h.rt.pressed(run.Worker.Agent); len(got) != 1 {
@@ -145,6 +147,7 @@ func (h *harness) lastStateAttrs(id model.TaskID) model.Attrs {
 }
 
 func TestUnsentTitledBox(t *testing.T) {
+	parallel(t)
 	t.Run("AW-48_restart_with_a_nudge_in_a_titled_box_presses_enter_instead_of_blocking", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

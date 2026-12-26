@@ -30,20 +30,34 @@ const (
 	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
+	// AttrClass is the StopClass of an auto_refused event.
+	AttrClass = "class"
 	// AttrEffort is the reasoning effort level an effort nudge raised the run to.
 	AttrEffort = "effort"
-	// AttrRetryable marks a task_state into an owner wait whose cause a retry can clear; its value is AttrTrue.
+	// AttrStopCause is the StopCause of a task_state into an owner wait.
+	AttrStopCause = "stop_cause"
+	// AttrRetryable marked a transient cause on events written before AttrStopCause; it is only read.
 	AttrRetryable = "retryable"
 	// AttrResume marks a task_state into an owner wait whose recommended answer is resume; its value is AttrTrue.
 	AttrResume = "resume"
+	// AttrMergeGivenUp marks a task_state into needs_owner whose merge fanind gave up; its value is AttrTrue.
+	AttrMergeGivenUp = "merge_given_up"
 	// AttrTriageClass is the class of a triaged event (SCENARIOS TR-6).
 	AttrTriageClass = "triage_class"
 	// AttrAdoptBranch is the head branch of a PR the task's run reported that is not the task's own; it marks the owner wait that offers to adopt it.
 	AttrAdoptBranch = "adopt_branch"
 	// AttrAdoptPR is the number of that PR.
 	AttrAdoptPR = "adopt_pr"
-	// AttrQuestion is the ID of the question a question_asked event opened.
+	// AttrQuestion is the ID of the question a question_asked event opened or an auto_refused event left open.
 	AttrQuestion = "question"
+	// AttrRule is the widening rule that refused a worker's scope question (SCENARIOS SC-46).
+	AttrRule = "rule"
+	// AttrDescriptionRefused marks the progress event of a done_pr refused for its PR description (SCENARIOS AW-66).
+	AttrDescriptionRefused = "description_refused"
+	// AttrReportDropped marks the progress event of a report that was not stored (SCENARIOS SC-54).
+	AttrReportDropped = "report_dropped"
+	// AttrInheritedFrom marks a task_expedited copied from the superseded task it names (SCENARIOS OA-103).
+	AttrInheritedFrom = "inherited_from"
 	// AttrTaskRevision is the task revision a question_asked event was raised at.
 	AttrTaskRevision = "task_revision"
 	// AttrAnsweredBy is who answered a question.
@@ -54,7 +68,7 @@ const (
 	AttrArbiterAgreed = "arbiter_agreed"
 	// AttrRunState is the state a run_state event moves its run to.
 	AttrRunState = "state"
-	// AttrHost is the host of a capacity_changed.
+	// AttrHost is the host of a capacity_changed, host_state, host_held or host_load.
 	AttrHost = "host"
 	// AttrSlots is the slot count of a host in a capacity_changed; zero is allowed.
 	AttrSlots = "slots"
@@ -62,7 +76,7 @@ const (
 	AttrReachable = "reachable"
 	// AttrReady marks a gate_verdict that says a PR waits for the owner's go; its value is AttrTrue.
 	AttrReady = "ready"
-	// AttrPR is the PR number of a ready gate_verdict or of a merged event.
+	// AttrPR is the PR number of a ready gate_verdict, a merged event or a late result.
 	AttrPR = "pr"
 	// AttrSummary is the summary line of a ready gate_verdict.
 	AttrSummary = "summary"
@@ -149,13 +163,13 @@ const (
 	NudgeKindVerify    NudgeKind = "verify"
 	NudgeKindEffort    NudgeKind = "effort"
 	// NudgeKindQuota resumes a run the model's usage limit held (SCENARIOS GH-67).
-	NudgeKindQuota NudgeKind = "quota"
+	NudgeKindQuota     NudgeKind = "quota"
+	NudgeKindHeadMoved NudgeKind = "head_moved"
 )
 
 // AllNudgeKinds lists every NudgeKind.
-var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
-	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort}
+var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue, NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort, NudgeKindHeadMoved, NudgeKindNoPush}
 
 // MergeRetryReason says why a merge step started again (SCENARIOS MG-22, RP-27).
 type MergeRetryReason string
@@ -286,43 +300,39 @@ var (
 	runReasonValues = append(slices.Clone(valueSet(AllStallReasons).values), valueSet(AllRolloverReasons).values...)
 )
 
-// AttrInheritedFrom marks a task_expedited copied from the superseded task it names (SCENARIOS OA-103).
-const AttrInheritedFrom = "inherited_from"
-
 // attrSchema lists the attrs keys of every event type that carries any.
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
-		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrRedCause: valueSet(AllRedCauses)},
-	EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}, AttrInheritedFrom: {}},
+		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrBaseConflict: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrDescription: {}, AttrRedCause: valueSet(AllRedCauses)},
+	EventStackChanged: {AttrKind: valueSet(AllStackSteps), AttrHead: {}, AttrNote: {}}, EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}, AttrInheritedFrom: {}},
 	EventHoldSet: holdSpec, EventHoldLifted: holdSpec,
-	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
+	EventProgress: {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {values: []string{AttrTrue}},
+		AttrReportDropped: {values: []string{AttrTrue}}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {}}, EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
 	EventTriaged:   {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
 	EventFixOrigin: {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
 	EventSharedRedLifted: {AttrHoldID: {}, AttrReason: {}}, EventSharedRedUnreadable: {AttrPR: {integer: true}, AttrHead: {}},
-	EventLateResult:             {AttrPR: {integer: true}},
-	EventFixQueued:              {AttrSource: valueSet(AllFixSources)},
-	EventFixBlocked:             {AttrReason: valueSet(AllFixBlockReasons)},
-	EventSchedInvariantViolated: {AttrKind: valueSet(AllInvariantKinds)},
-	EventTokenOverBudget:        {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
-	EventMerged:                 {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
-	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
-	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
+	EventLateResult: {AttrPR: {integer: true}}, EventForgeRateLimited: {AttrPR: {integer: true}, AttrCutMerge: {values: []string{"own", "outside"}}},
+	EventFixQueued: {AttrSource: valueSet(AllFixSources)}, EventFixBlocked: {AttrReason: valueSet(AllFixBlockReasons)},
+	EventSchedInvariantViolated: {AttrKind: valueSet(AllInvariantKinds)}, EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
+	EventMerged: {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventGoCarried: {AttrFrom: {}, AttrHead: {}}, EventGoEnded: {AttrFrom: {}, AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
+	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}, AttrHead: {}},
+	EventRunState: {AttrHead: {}, AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},
-	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}, AttrCause: {},
-		AttrReason: valueSet(AllRolloverReasons), AttrAdoptBranch: {}, AttrAdoptPR: {integer: true}},
+	EventTaskState: {AttrStopCause: valueSet(AllStopCauses), AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}, AttrCause: {},
+		AttrReason: valueSet(AllRolloverReasons), AttrAdoptBranch: {}, AttrAdoptPR: {integer: true}, AttrMergeGivenUp: {values: []string{AttrTrue}}},
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
 	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},
 	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},
+	EventAutoAnswered: autoAnsweredSpec, EventAutoRefused: autoRefusedSpec,
 	EventAutoResumed:  {AttrKind: {values: []string{AutoResumeStall}}},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
-	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)},
-	EventDeployWaiting:  {AttrReason: waitSpec},
-	EventDeployStarted:  {AttrReason: waitSpec, AttrWaitedS: countSpec, AttrMerges: countSpec, AttrFrom: {}},
-	EventDeployFailed:   {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
+	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)}, EventDeployWaiting: {AttrReason: waitSpec},
+	EventDeployStarted: {AttrReason: waitSpec, AttrWaitedS: countSpec, AttrMerges: countSpec, AttrFrom: {}},
+	EventDeployFailed:  {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
 	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact}), AttrQuestion: {},
@@ -331,7 +341,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 		AttrKind:          valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
 		AttrAnsweredBy:    valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
 		AttrArbiterAgreed: {values: []string{AttrTrue, "false"}},
-		AttrCause:         {},
+		AttrCause:         {}, AttrAnswer: {}, AttrRule: {},
 	},
 }
 

@@ -149,7 +149,7 @@ func TestGoNeedsApproval(t *testing.T) {
 		if err := json.Unmarshal(r.Body, &got); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{"action", "expires_at", "id", keyTask}, sortedKeys(got)); d != "" {
+		if d := cmp.Diff([]string{"action", "created", "expires_at", "id", keyTask}, sortedKeys(got)); d != "" {
 			t.Errorf("answer keys (-want +got):\n%s", d)
 		}
 	})
@@ -406,4 +406,138 @@ func TestClientGoAndCancelAnswerPending(t *testing.T) {
 	if err != nil || ack.Status != wire.StatusOK {
 		t.Errorf("Deny = %+v %v, want ok", ack, err)
 	}
+}
+
+// send posts body as it is, an empty string as no body, and returns the status, the error and the decoded answer.
+func (e *confirmEnv) postRaw(t *testing.T, path, body string) (int, wire.Error, map[string]any) {
+	t.Helper()
+	var payload io.Reader
+	if body != "" {
+		payload = strings.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, e.url+path, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out map[string]any
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("decode %s: %v", raw, err)
+	}
+	var failed struct {
+		Error wire.Error `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &failed); err != nil {
+		t.Fatalf("decode %s: %v", raw, err)
+	}
+	return resp.StatusCode, failed.Error, out
+}
+
+// pending returns the one pending confirmation.
+func (e *confirmEnv) pending(t *testing.T) model.Confirmation {
+	t.Helper()
+	cs, err := e.st.Confirmations(context.Background(), model.ConfirmPending)
+	if err != nil || len(cs) != 1 {
+		t.Fatalf("pending = %+v %v, want one", cs, err)
+	}
+	return cs[0]
+}
+
+const (
+	goPath     = "/api/v1/tasks/t1/go"
+	cancelPath = "/api/v1/tasks/t1/cancel"
+)
+
+// see SCENARIOS UT-3
+func TestConfirmAsker(t *testing.T) {
+	for _, path := range []string{goPath, cancelPath} {
+		t.Run("UT-3 go and cancel store the origin and approves_now of the body "+path, func(t *testing.T) {
+			for _, origin := range model.ConfirmOrigins {
+				e := newConfirmEnv(t, confirmToken)
+				status, _, _ := e.postRaw(t, path, `{"origin":"`+string(origin)+`","approves_now":true,"later":1}`)
+				if status != http.StatusAccepted {
+					t.Fatalf("status = %d, want 202", status)
+				}
+				if got := e.pending(t); got.RequestedBy != origin || !got.ApprovesNow {
+					t.Errorf("stored %q approves_now %v, want %q true", got.RequestedBy, got.ApprovesNow, origin)
+				}
+			}
+		})
+		t.Run("UT-3 no body and a body without origin store api "+path, func(t *testing.T) {
+			for _, body := range []string{"", `{}`} {
+				e := newConfirmEnv(t, confirmToken)
+				if status, _, _ := e.postRaw(t, path, body); status != http.StatusAccepted {
+					t.Fatalf("body %q: status = %d, want 202", body, status)
+				}
+				if got := e.pending(t); got.RequestedBy != model.ConfirmOriginAPI || got.ApprovesNow {
+					t.Errorf("body %q: stored %q approves_now %v, want api false", body, got.RequestedBy, got.ApprovesNow)
+				}
+			}
+		})
+		t.Run("UT-3 the answer says created true for a new request and false for an identical one while the first is pending "+path,
+			func(t *testing.T) {
+				e := newConfirmEnv(t, confirmToken)
+				_, _, first := e.postRaw(t, path, "")
+				_, _, second := e.postRaw(t, path, `{"origin":"web"}`)
+				if first["created"] != true || second["created"] != false || first["id"] != second["id"] {
+					t.Errorf("answers = %v then %v, want one id, created true then false", first, second)
+				}
+				list, err := e.owner().Confirmations(context.Background())
+				if err != nil || len(list.Confirmations) != 1 || list.Confirmations[0].Created != nil {
+					t.Errorf("list = %+v %v, want the row without created", list, err)
+				}
+			})
+		t.Run("UT-3 an unknown origin is 400 and no row and no event is written "+path, func(t *testing.T) {
+			e := newConfirmEnv(t, confirmToken)
+			status, failed, _ := e.postRaw(t, path, `{"origin":"phone"}`)
+			want := `origin: "phone" is not one of web, cli, mcp, api`
+			if status != http.StatusBadRequest || failed.Code != wire.CodeBadRequest || failed.Message != want {
+				t.Errorf("answer = %d %+v, want 400 bad request %q", status, failed, want)
+			}
+			if got, err := e.st.Confirmations(context.Background(), model.ConfirmPending); err != nil || len(got) != 0 {
+				t.Errorf("pending = %+v %v, want none", got, err)
+			}
+			if got := e.count(t, model.EventConfirmationRequested); got != 0 {
+				t.Errorf("confirmation_requested events = %d, want 0", got)
+			}
+		})
+	}
+	t.Run("UT-3 a go body that is broken or of a wrong type is 400", func(t *testing.T) {
+		for _, body := range []string{`{"origin":`, `{"approves_now":"yes"}`} {
+			e := newConfirmEnv(t, confirmToken)
+			status, failed, _ := e.postRaw(t, goPath, body)
+			if status != http.StatusBadRequest || !strings.Contains(failed.Message, `"approves_now": <bool>} or no body`) {
+				t.Errorf("body %q: answer = %d %+v, want 400 naming the shape", body, status, failed)
+			}
+			if got := e.count(t, model.EventConfirmationRequested); got != 0 {
+				t.Errorf("body %q: confirmation_requested events = %d, want 0", body, got)
+			}
+		}
+	})
+	t.Run("UT-3 the origin never approves: origin web with approves_now and the owner token alone leaves the task unmerged",
+		func(t *testing.T) {
+			e := newConfirmEnv(t, confirmToken)
+			if status, _, _ := e.postRaw(t, goPath, `{"origin":"web","approves_now":true}`); status != http.StatusAccepted {
+				t.Fatalf("status = %d, want 202", status)
+			}
+			c := e.pending(t)
+			if status, _, _ := e.postRaw(t, "/api/v1/confirmations/"+c.ID+"/approve", ""); status != http.StatusUnauthorized {
+				t.Errorf("approve with the owner token = %d, want 401", status)
+			}
+			if got := e.count(t, model.EventOwnerGo); got != 0 {
+				t.Errorf("owner_go events = %d, want 0", got)
+			}
+			if got := e.state(t); got != model.TaskGating {
+				t.Errorf("state = %s, want gating", got)
+			}
+		})
 }

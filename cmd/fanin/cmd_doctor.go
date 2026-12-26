@@ -24,7 +24,7 @@ var doctorRunner runtime.Runner = exec.Runner{}
 func init() {
 	register(Command{
 		Name:    "doctor",
-		Summary: "check config, store, herdr, forge auth, branch protection and systemd; exit 1 on any failure",
+		Summary: "check config, store, herdr, forge auth, branch protection, worker hosts and systemd; exit 1 on any failure",
 		Run:     runDoctor,
 	})
 }

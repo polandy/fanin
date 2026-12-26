@@ -39,7 +39,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	s.catchingUp[run.TaskID] = true
 	log := s.logFor(p.Name, run.TaskID, run.ID)
@@ -47,7 +47,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 		cur, err := r.PR(ctx, target.Repo, target.Number)
 		var rep hygiene.Report
 		if err == nil {
-			rep, err = s.d.Hygiene.Tidy(ctx, p, task, cur)
+			rep, err = s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, cur)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.catchingUp, run.TaskID)
@@ -55,20 +55,22 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
-			if err == nil {
+			tidied := err == nil
+			if tidied {
 				delete(s.hygieneDown, run.TaskID)
 			}
 			switch {
 			case errors.Is(err, hygiene.ErrStatus):
 				var retried bool
 				if retried, err = s.retryHygieneOutage(ctx, p, run, ref, gate.TimerRetry, err); !retried {
-					err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
+					err = s.askOwner(ctx, p, run, model.StopGate, HygieneFailedDetail+ref+": "+err.Error())
 				}
 			case err != nil:
-				err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
+				err = s.catchUpFailed(ctx, p, run, ref, head, err)
 			case rep.InUse != nil:
 				err = s.treeInUse(ctx, p, run, ref, gate.TimerRetry, *rep.InUse)
 			case rep.Merged:
+				s.madeMerge(run.TaskID, rep.Commit)
 				log.InfoContext(ctx, ReviewCatchUp, "pr", pr, "head", head)
 				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
 			case rep.Conflict:
@@ -79,6 +81,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 			default:
 				err = start(ctx, p, run, pr, head)
 			}
+			err = s.endIdleOutage(ctx, run.TaskID, kind, tidied, err)
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: catch up the branch of %s before its %s: %w", run.TaskID, kind, err))
 			}

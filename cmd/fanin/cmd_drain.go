@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/deploy"
+	"github.com/polandy/fanin/internal/drain"
 )
 
 // The lines of fanin drain after api.DrainNotice (SCENARIOS DP-7); --cancel prints the API detail (DP-14).
@@ -15,6 +16,8 @@ const (
 	drainedWord   = "drained"
 	waitingHeader = "waiting for:"
 	goesOnHeader  = "gates and merges continue:"
+	// holdHeader is the one header of the verify hold (SCENARIOS RP-53).
+	holdHeader = api.HoldNotice + " Waiting for:"
 )
 
 func init() {
@@ -53,6 +56,11 @@ func runDrain(ctx context.Context, g Globals, out cli.Output, args []string) err
 	snap, err := c.Snapshot(ctx)
 	if err != nil {
 		return fmt.Errorf("drain: read the snapshot: %w", err)
+	}
+	if snap.Drain.Stage == string(drain.StageVerifyHold) {
+		verifies, _ := deploy.Drain(deploy.Phases{Verifying: snap.Drain.Verifying})
+		printList(out, holdHeader, verifies)
+		return nil
 	}
 	waits, goesOn := deploy.Drain(phases(snap))
 	out.Println(api.DrainNotice)

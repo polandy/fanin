@@ -17,11 +17,12 @@ func (h *harness) push(agent string, ev runtime.RunEvent) {
 	h.rt.mu.Lock()
 	feed := h.rt.feed(agent)
 	h.rt.mu.Unlock()
-	go func() { feed <- ev }()
+	h.feedEvent(feed, ev)
 	h.until(func() bool { return h.s.applied.Load() > n })
 }
 
 func TestLadderFaults(t *testing.T) {
+	parallel(t)
 	// nudgeOnce nudges the first stall of run and gets it working again.
 	nudgeOnce := func(h *harness, run model.Run) {
 		h.send(run.Worker.Agent, quietStall(""))
@@ -100,6 +101,7 @@ func TestLadderFaults(t *testing.T) {
 }
 
 func TestLadderEdges(t *testing.T) {
+	parallel(t)
 	t.Run("AW-11_await_timer_after_the_worker_resumed_climbs_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

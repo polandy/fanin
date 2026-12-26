@@ -18,6 +18,9 @@ project: beta # projects/beta.yaml
 settings:
   path: /path/to/repo # projects/beta.yaml:1
   host: host-a # projects/beta.yaml:2
+  hosts: # projects/beta.yaml:2
+    - host-a
+  rank: normal # default
   forge: gitea # projects/beta.yaml:3
   base: main # default
   worker_kind: opencode # projects/beta.yaml:4
@@ -67,6 +70,7 @@ settings:
   worker_max_wall: 1h30m0s # default
   unknown_status_limit: 30m0s # default
   loop_stall_after: 30m0s # default
+  scope_mode: enforce # default
   scope_auto_widen: true # default
   auto_answer: true # default
   auto_answer_grace: 5m0s # default

@@ -1,10 +1,12 @@
 # Projects view: approved mockup
 
+Placed by the [target of the whole web UI](../ui-target/concept.md) (approved 2026-12-22): this view is not built. Its collapsed cards became the project cards of `#work`, its open card the project page, its bottleneck sentence the blocker sentence ([ui.md](../../spec/ui.md#blocker-sentence)). Where this text names another place, tab, menu or word, the target wins.
+
 `index.html` is the mockup of the redesigned Projects view (round 2), approved by the owner on 2026-12-13. It is
 copied unchanged: one self-contained file, inline CSS and JS, no external request. Open it in a browser.
 
-The rules that follow from it are in [spec/ui.md](../../spec/ui.md#projects-view-redesign-specified-not-built);
-where the two differ, the spec wins. The build order is in [tasks.md](tasks.md).
+The rules that follow from it are in [spec/ui.md](../../spec/ui.md#projects-view-redesign-replaced-by-the-target);
+where the two differ, the spec wins.
 
 ## What it shows
 

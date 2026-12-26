@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
@@ -46,6 +47,7 @@ func (h *harness) expediteMatched(id model.TaskID, force bool) (model.FixMatch, 
 }
 
 func TestFixLaneOneTaskPerCause(t *testing.T) {
+	parallel(t)
 	t.Run("CH-39_expedite_naming_the_file_of_an_open_fix_is_a_duplicate_and_force_enters", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
@@ -217,6 +219,7 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 }
 
 func TestSuspectFixAdoptsOpenLaneTask(t *testing.T) {
+	parallel(t)
 	t.Run("CH-39_fanind_makes_no_second_fix_task_for_a_cause_an_open_task_names", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		task := ownerTask("o1")
@@ -246,6 +249,7 @@ func TestSuspectFixAdoptsOpenLaneTask(t *testing.T) {
 }
 
 func TestFixLaneStoreFailures(t *testing.T) {
+	parallel(t)
 	t.Run("CH-39_an_unreadable_cause_fails_the_ci_hold_and_the_settle_instead_of_guessing", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
@@ -257,7 +261,7 @@ func TestFixLaneStoreFailures(t *testing.T) {
 		h.quiet()
 		h.sql(`DROP TABLE fix_causes`)
 		p := h.cfg.Projects[0]
-		if _, err := h.s.setCIHold(t.Context(), p, []string{"ci"}, forge.BranchHead{SHA: headFirst}, ""); err == nil {
+		if _, err := h.s.setCIHold(t.Context(), p, []string{"ci"}, forge.BranchHead{SHA: headFirst}, "", digest.Digest{}); err == nil {
 			t.Error("setCIHold = nil error, want the unreadable lane cause reported")
 		}
 		if err := h.s.settleDuplicates(t.Context(), p, "f1", false); err == nil {

@@ -15,7 +15,7 @@ import (
 func (h *harness) onLoop(fn func(context.Context)) {
 	h.t.Helper()
 	ran := make(chan int64, 1)
-	go h.s.post(h.t.Context(), func(ctx context.Context) {
+	h.postOff(h.t.Context(), func(ctx context.Context) {
 		fn(ctx)
 		ran <- h.waits.Load()
 	})
@@ -32,9 +32,13 @@ func (h *harness) onLoop(fn func(context.Context)) {
 	})
 }
 
-// disarmTimers disarms the armed timers of task id whose kind keep accepts.
+// disarmTimers disarms the armed timers of task id whose kind keep accepts, with the progress check off: the
+// write wakes the loop, and whether its step checks before the pass that repairs the gap is up to the scheduler.
 func (h *harness) disarmTimers(id model.TaskID, keep func(kind string) bool) {
 	h.t.Helper()
+	if !h.unchecked.Load() { // else a test may hold the loop inside a check, where uncheck would deadlock
+		h.uncheck()
+	}
 	all, err := h.st.ArmedTimers(h.t.Context())
 	if err != nil {
 		h.t.Fatal(err)
@@ -51,6 +55,16 @@ func (h *harness) disarmTimers(id model.TaskID, keep func(kind string) bool) {
 	})
 }
 
+// uncheck turns the progress check off before it waits out the steps in flight, so no check reads the store after
+// and no gate read in flight arms a timer again.
+func (h *harness) uncheck() {
+	h.t.Helper()
+	h.unchecked.Store(true)
+	h.quiet()
+	h.noBackground()
+	h.quiet()
+}
+
 // reconciled waits until task id has a reconciled event with reason.
 func (h *harness) reconciled(id model.TaskID, reason string) {
 	h.t.Helper()
@@ -58,6 +72,18 @@ func (h *harness) reconciled(id model.TaskID, reason string) {
 }
 
 func TestReconcile(t *testing.T) {
+	parallel(t)
+	t.Run("WD-8_a_timer_the_test_removes_behind_the_loop_is_no_violation", func(t *testing.T) {
+		r := strandedGate(t)
+		var found []string
+		r.onViolation = func(v string) { found = append(found, v) }
+		r.disarmTimers("a1", gateTimer)
+		r.onLoop(func(context.Context) {}) // a whole step, its check included, after the disarm
+		if len(found) != 0 {
+			t.Errorf("violations = %q, want none for a gap the test made itself", found)
+		}
+	})
+
 	t.Run("WD-8_a_live_run_nobody_observes_is_observed_again", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.unchecked.Store(true)
@@ -193,7 +219,7 @@ func TestReconcile(t *testing.T) {
 		h.startOwner("a1")
 		h.fault("owner_questions", "UPDATE")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a1", Kind: model.QuestionStuck,
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", Kind: model.QuestionStuck,
 				Question: "a1 is failed: what now?", Options: []model.Option{{Label: "resume"}, {Label: "cancel"}}})
 			return err
 		})

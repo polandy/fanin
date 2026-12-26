@@ -189,7 +189,7 @@ func TestPRUnreadable(t *testing.T) {
 
 func TestListOpen(t *testing.T) {
 	argv := []string{"gh", "pr", "list", flagRepo, repo, "--state", "open", flagLimit, "1000", flagJSON,
-		"number,title,url,state,headRefName,headRefOid,baseRefName"}
+		"number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"}
 	t.Run("lists_heads_without_checks", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: `[{"number":42,"title":"t","url":"u","state":"OPEN",` +
@@ -204,6 +204,16 @@ func TestListOpen(t *testing.T) {
 			t.Errorf("ListOpen (-want +got):\n%s", diff)
 		}
 	})
+	t.Run("RH-45_a_fork_pr_is_marked", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: `[{"number":42,"state":"OPEN","headRefName":"feat/widget",` +
+			`"headRefOid":"abc","baseRefName":"main","isCrossRepository":true},{"number":43,"state":"OPEN",` +
+			`"headRefName":"feat/widget","headRefOid":"abc","baseRefName":"main","isCrossRepository":false}]`})
+		got, err := c.ListOpen(context.Background(), repo)
+		if err != nil || len(got) != 2 || !got[0].Fork || got[1].Fork {
+			t.Errorf("ListOpen = %+v, %v; want PR 42 from a fork and PR 43 not", got, err)
+		}
+	})
 	t.Run("GH-14_entry_without_head_branch_is_unreadable", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: `[{"number":42,"state":"OPEN","headRefOid":"abc","baseRefName":"main"}]`})
@@ -215,59 +225,6 @@ func TestListOpen(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: `{}`})
 		if _, err := c.ListOpen(context.Background(), repo); !errors.Is(err, forge.ErrUnreadable) {
-			t.Errorf("err = %v, want ErrUnreadable", err)
-		}
-	})
-}
-
-func TestFiles(t *testing.T) {
-	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/pulls/42/files", jqFlag, ".[].filename"}
-	t.Run("one_path_per_line", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "go.mod\ninternal/forge/forge.go\n"})
-		got, err := c.Files(context.Background(), repo, number)
-		if diff := cmp.Diff([]string{"go.mod", "internal/forge/forge.go"}, got); err != nil || diff != "" {
-			t.Errorf("Files err %v (-want +got):\n%s", err, diff)
-		}
-	})
-	t.Run("no_files_is_an_empty_list", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{})
-		if got, err := c.Files(context.Background(), repo, number); err != nil || got == nil || len(got) != 0 {
-			t.Errorf("Files = %#v, %v; want an empty list", got, err)
-		}
-	})
-	t.Run("GH-5_empty_line_is_unreadable", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "go.mod\n\n"})
-		if _, err := c.Files(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
-			t.Errorf("err = %v, want ErrUnreadable", err)
-		}
-	})
-	t.Run("not_found", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
-		if _, err := c.Files(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
-			t.Errorf("err = %v, want ErrNotFound", err)
-		}
-	})
-}
-
-func TestAddedFiles(t *testing.T) {
-	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/pulls/42/files", jqFlag,
-		`.[] | select(.status == "added") | .filename`}
-	t.Run("CH-33_only_added_paths", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "docs/dev/adr/0010-x.md\n"})
-		got, err := c.AddedFiles(context.Background(), repo, number)
-		if diff := cmp.Diff([]string{"docs/dev/adr/0010-x.md"}, got); err != nil || diff != "" {
-			t.Errorf("AddedFiles err %v (-want +got):\n%s", err, diff)
-		}
-	})
-	t.Run("empty_line_is_unreadable", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "a.go\n\n"})
-		if _, err := c.AddedFiles(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
 			t.Errorf("err = %v, want ErrUnreadable", err)
 		}
 	})
@@ -323,7 +280,7 @@ func TestPatches(t *testing.T) {
 	argv := []string{"gh", "pr", "diff", "42", flagRepo, repo}
 	t.Run("QL-6_splits_the_pr_diff_per_file", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "diff --git a/Makefile b/Makefile\n--- a/Makefile\n+++ b/Makefile\n@@ -1 +1 @@\n-a\n+b\n"})
+		r.Expect(argv, testutil.Reply{Stdout: "diff --git a/Makefile b/Makefile\nindex 1..2 100644\n--- a/Makefile\n+++ b/Makefile\n@@ -1 +1 @@\n-a\n+b\n"})
 		got, err := c.Patches(context.Background(), repo, number)
 		want := []forge.FilePatch{{Path: "Makefile", Patch: "@@ -1 +1 @@\n-a\n+b\n"}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
@@ -441,6 +398,59 @@ func TestFile(t *testing.T) {
 		c, _ := newClient(t)
 		if _, err := c.File(context.Background(), repo, "", "a"); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("err = %v, want ErrInvalidRequest", err)
+		}
+	})
+}
+
+// TestPRRunID (see SCENARIOS GH-102): the run id comes from the details url of a check run.
+func TestPRRunID(t *testing.T) {
+	const at = "2026-11-25T09:00:00Z"
+	inRun := func(name, conclusion, url string) map[string]any {
+		run := checkRun(name, completed, conclusion, at, at)
+		run["workflowName"], run["detailsUrl"] = "ci", url
+		return run
+	}
+	read := func(t *testing.T, rollup ...any) []forge.Check {
+		t.Helper()
+		d := prDoc()
+		d["statusCheckRollup"] = rollup
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, d)})
+		got, err := c.PR(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Checks
+	}
+	t.Run("GH-102_the_run_id_is_read_from_the_url_and_is_zero_for_a_foreign_url", func(t *testing.T) {
+		got := []int64{}
+		for _, ch := range read(t,
+			inRun("a", success, "https://github.com/acme/widget/actions/runs/123/job/456"),
+			inRun("b", success, "https://ci.example.com/build/7"),
+			inRun("c", success, "")) {
+			got = append(got, ch.RunID)
+		}
+		if diff := cmp.Diff([]int64{123, 0, 0}, got); diff != "" {
+			t.Errorf("run ids (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("GH-102_an_unfinished_check_run_carries_its_run_id", func(t *testing.T) {
+		run := checkRun("a", "IN_PROGRESS", "", at, "")
+		run["detailsUrl"] = "https://github.com/acme/widget/actions/runs/123/job/456"
+		if got := read(t, run); len(got) != 1 || got[0].RunID != 123 {
+			t.Errorf("checks = %#v, want one pending check of run 123", got)
+		}
+	})
+	t.Run("GH-102_the_cancelled_unexpanded_matrix_check_of_the_older_run_is_not_listed", func(t *testing.T) {
+		got := []string{}
+		for _, ch := range read(t,
+			inRun("${{ matrix.suite }} (${{ matrix.engine }})", "CANCELLED",
+				"https://github.com/acme/widget/actions/runs/1/job/10"),
+			inRun("e2e (chromium)", success, "https://github.com/acme/widget/actions/runs/2/job/20")) {
+			got = append(got, ch.Name)
+		}
+		if diff := cmp.Diff([]string{"e2e (chromium)"}, got); diff != "" {
+			t.Errorf("checks (-want +got):\n%s", diff)
 		}
 	})
 }

@@ -54,22 +54,18 @@ func widenRig(t *testing.T, cfg config.Config, files []string) (*mergeRig, *fake
 	return r, sc
 }
 
-// drained waits for a loop wait after a marker that is settled: the events the loop appended itself are read too,
-// and no background goroutine is left. Each unsettled wait appends a new marker to wake the loop again.
+// drained steps the loop until it waits settled: the events the loop appended itself are read too, and no background
+// goroutine is left. It wakes the loop by a post, not by a marker: past the event budget the store drops a marker, and
+// a transition that changes no row wakes nobody (SCENARIOS SQ-22, SQ-50).
 func (r *mergeRig) drained() {
 	r.t.Helper()
-	seq := r.marker()
-	r.until(func() bool {
-		l := r.last.Load()
-		if l == nil || l.cursor < seq {
-			return false
+	for range untilSteps {
+		r.onLoop(func(context.Context) {})
+		if r.last.Load().settled() {
+			return
 		}
-		if l.settled() {
-			return true
-		}
-		seq = r.marker()
-		return false
-	})
+	}
+	r.t.Fatalf("%s: the loop never settled in %d steps; loop at its latest wait: %s", r.t.Name(), untilSteps, r.last.Load())
 }
 
 // fullEvents lists the task's events of typ with their actor.
@@ -131,6 +127,7 @@ func (r *mergeRig) checkRefusedFrom(id model.TaskID, base, files []string, rule 
 
 // see SCENARIOS SC-4
 func TestScopeAutoWiden(t *testing.T) {
+	parallel(t)
 	t.Run("SC-4_a_red_scope_on_two_plain_files_is_widened_by_fanind_and_the_gate_goes_on", func(t *testing.T) {
 		r, sc := widenRig(t, widenConfig(), plainFiles)
 		r.start()
@@ -170,6 +167,7 @@ func TestScopeAutoWiden(t *testing.T) {
 
 // see SCENARIOS SC-5
 func TestScopeAutoWidenRefused(t *testing.T) {
+	parallel(t)
 	many := make([]string, scope.MaxSelfWidened+1)
 	for i := range many {
 		many[i] = "docs/n" + strconv.Itoa(i) + ".md"
@@ -229,6 +227,7 @@ func guardConfig() config.Config {
 
 // see SCENARIOS SC-6
 func TestScopeQuestionAnswer(t *testing.T) {
+	parallel(t)
 	t.Run("SC-6_widen_applies_the_paths_reposts_and_the_gate_goes_on_without_a_second_question", func(t *testing.T) {
 		r, sc := widenRig(t, guardConfig(), plainFiles)
 		svc := r.withOwner()
@@ -312,6 +311,7 @@ func (r *mergeRig) blockedRun2(res model.Result) model.Run {
 
 // see SCENARIOS SC-7
 func TestScopeRepost(t *testing.T) {
+	parallel(t)
 	t.Run("SC-7_a_widening_after_a_blocked_run_posts_on_the_PR_an_earlier_run_reported", func(t *testing.T) {
 		r, sc := widenRig(t, mergeConfig(), nil)
 		svc := r.withOwner()
@@ -347,6 +347,7 @@ func TestScopeRepost(t *testing.T) {
 
 // see SCENARIOS SC-8
 func TestScopeWorkerEntry(t *testing.T) {
+	parallel(t)
 	t.Run("SC-8_a_blocked_report_with_scope_red_on_plain_files_is_widened_without_a_stuck_question", func(t *testing.T) {
 		r, sc := widenRig(t, widenConfig(), plainFiles)
 		r.withOwner()
@@ -372,7 +373,7 @@ func TestScopeWorkerEntry(t *testing.T) {
 		svc := r.withOwner()
 		r.start()
 		run := r.startScoped("a1", widenBase)
-		if _, err := svc.AskRun(t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Project: projAlpha,
+		if _, err := svc.AskRun(t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Project: projAlpha,
 			Kind: model.QuestionScope, Question: "alpha: may I touch the docs?", WidenPaths: plainFiles,
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {
 			t.Fatal(err)
@@ -407,6 +408,7 @@ func (r *mergeRig) pushRefused(files []string) model.Run {
 
 // see SCENARIOS SC-9
 func TestScopePushRefused(t *testing.T) {
+	parallel(t)
 	t.Run("SC-9_a_push_refused_on_a_plain_file_is_widened_and_the_worker_nudged", func(t *testing.T) {
 		r, sc := widenRig(t, widenConfig(), nil)
 		r.withOwner()
@@ -553,6 +555,7 @@ func distinctDirs(n int) []string {
 
 // see SCENARIOS SC-10
 func TestScopeWidenCap(t *testing.T) {
+	parallel(t)
 	pkgFiles := []string{"cmd/a.go", "cmd/b.go", "cmd/c.go"}
 
 	t.Run("SC-10_fanind_widens_over_the_entry_cap_with_a_compacted_list", func(t *testing.T) {
@@ -624,7 +627,7 @@ func (r *mergeRig) workerScopeQuestion(svc interface {
 	r.t.Helper()
 	r.start()
 	run := r.startScoped("a1", widenBase)
-	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Project: projAlpha,
+	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Project: projAlpha,
 		Kind: model.QuestionScope, Question: "alpha: may I touch the docs?", WidenPaths: files,
 		Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {
 		r.t.Fatal(err)
@@ -634,6 +637,7 @@ func (r *mergeRig) workerScopeQuestion(svc interface {
 
 // see SCENARIOS SC-17
 func TestScopeBlockedBeforeWidening(t *testing.T) {
+	parallel(t)
 	t.Run("SC-17_a_blocked_report_while_the_scope_question_is_open_resumes_once_it_is_widened", func(t *testing.T) {
 		r, _ := widenRig(t, mergeConfig(), nil)
 		svc := r.withOwner()
@@ -700,6 +704,7 @@ func TestScopeBlockedBeforeWidening(t *testing.T) {
 // TestScopeImpliedSC24 covers SCENARIOS SC-24: the files the task's scope implies are recorded on the run as one
 // decision by fanind, and the gate goes on without a scope question.
 func TestScopeImpliedSC24(t *testing.T) {
+	parallel(t)
 	t.Run("SC-24_implied_files_are_recorded_and_the_task_merges", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.scopes = &fakeScopes{state: forge.StatusSuccess, implied: []scope.Implied{
@@ -734,7 +739,7 @@ func TestScopeImpliedSC24(t *testing.T) {
 // askScope has the worker of run ask a scope question with paths whose option rec is recommended.
 func (r *mergeRig) askRecScope(svc *owner.Service, run model.Run, paths []string, rec int) {
 	r.t.Helper()
-	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Project: projAlpha,
+	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Project: projAlpha,
 		Kind: model.QuestionScope, Question: "alpha: the docs need a change too", WidenPaths: paths,
 		Recommended: rec,
 		Options:     []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {
@@ -755,6 +760,7 @@ func (r *mergeRig) openScopeQuestion() model.OwnerQuestion {
 
 // see SCENARIOS SC-30
 func TestScopeQuestionRecommended(t *testing.T) {
+	parallel(t)
 	t.Run("SC-30_a_keep_scope_recommendation_is_never_answered_by_fanind", func(t *testing.T) {
 		r, _ := widenRig(t, widenConfig(), nil)
 		svc := r.withOwner()
@@ -852,6 +858,7 @@ func TestScopeRaisedMarkerSC30(t *testing.T) {
 
 // see SCENARIOS SC-32
 func TestScopeDocsWiden(t *testing.T) {
+	parallel(t)
 	docs := []string{"docs/dev/spec/sweep.md", "docs/dev/scenarios/SW-sweep.md"}
 	run := func(t *testing.T, files []string) (*mergeRig, model.Run) {
 		t.Helper()
@@ -907,6 +914,7 @@ func TestScopeDocsWiden(t *testing.T) {
 
 // see SCENARIOS SC-33
 func TestScopeFeatureMapSC33(t *testing.T) {
+	parallel(t)
 	maps := []string{".claude/skills/verify-honeycomb/features/cull-grid.md",
 		".claude/skills/verify-honeycomb/features/library-setup.md"}
 	hook := []string{".claude/hooks/pre-push.sh"}

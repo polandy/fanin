@@ -3,7 +3,6 @@ package sched
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -47,7 +46,7 @@ func (h *harness) sqlOnLoop(stmt string) {
 }
 
 func (h *harness) exec(ctx context.Context, stmt string) error {
-	db, err := sql.Open("sqlite", "file:"+h.path+"?_pragma=busy_timeout(5000)")
+	db, err := h.rawDB()
 	if err != nil {
 		return err
 	}
@@ -63,7 +62,44 @@ func (h *harness) exec(ctx context.Context, stmt string) error {
 			_, err = h.st.BackfillPhases(ctx)
 		}
 	}
-	return errors.Join(err, db.Close())
+	if err == nil {
+		err = h.touched(ctx)
+	}
+	return err
+}
+
+// rawDB is the one connection exec runs its statements on, beside the store's; closeRaw ends it.
+func (h *harness) rawDB() (*sql.DB, error) {
+	h.dbMu.Lock()
+	defer h.dbMu.Unlock()
+	if h.db == nil {
+		db, err := sql.Open("sqlite", "file:"+h.path+"?_pragma=busy_timeout(5000)")
+		if err != nil {
+			return nil, err
+		}
+		db.SetMaxOpenConns(1)
+		h.db = db
+	}
+	return h.db, nil
+}
+
+func (h *harness) closeRaw() {
+	h.t.Helper()
+	h.dbMu.Lock()
+	defer h.dbMu.Unlock()
+	if h.db == nil {
+		return
+	}
+	if err := h.db.Close(); err != nil {
+		h.t.Error(err)
+	}
+	h.db = nil
+}
+
+// touched counts a store write that changes and signals nothing, so the loop keeps no task read from before it: the
+// store does not count a statement of exec (SCENARIOS SQ-52).
+func (h *harness) touched(ctx context.Context) error {
+	return h.st.Quiet(ctx, func(context.Context, *store.Tx) error { return nil })
 }
 
 // phaseInput matches a statement that writes a row a task's phase is derived from.
@@ -76,6 +112,7 @@ func (h *harness) logged(line string) func() bool {
 const stepFailed = "step failed"
 
 func TestStoreFaults(t *testing.T) {
+	parallel(t)
 	t.Run("WD-3_unwritable_timeout_never_ends_the_run_and_is_retried", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
@@ -171,7 +208,7 @@ func TestStoreFaults(t *testing.T) {
 		h.rt.mu.Lock()
 		feed := h.rt.feed(run.Worker.Agent)
 		h.rt.mu.Unlock()
-		go func() { feed <- runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallQuiet} }()
+		h.feedEvent(feed, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallQuiet})
 		h.until(func() bool { return h.s.applied.Load() > n && h.logged(stepFailed)() })
 		if got := h.run(run.ID).State; got != model.RunWorking {
 			t.Errorf("run = %s, want working", got)

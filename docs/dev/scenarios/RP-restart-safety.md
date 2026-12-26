@@ -128,7 +128,7 @@ again, no second worker is started, no second run exists.
 - Given: fanind in drain.
 - Then: `POST /api/v1/drain` (owner) switches drain on and answers ok, again too. Reads keep serving and the snapshot
   says draining and lists the verify runs in flight. Commands that start work (go, resume, promote, project resume,
-  task add, verify init, a run's verify) answer 503 `draining`; a verify already running finishes.
+  task add, verify init, a run's verify and push) answer 503 `draining`; a verify or push already running finishes.
 - Source: —. Test: `internal/api/drain_route_test.go`. Mark: CHANGES (new).
 
 **RP-21**
@@ -194,7 +194,7 @@ again, no second worker is started, no second run exists.
 - Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.
 
 **RP-28**
-- Given: fanind stops (ctx cancelled) while the loop runs a posted answer, a drain or a step.
+- Given: fanind stops (ctx cancelled) while the loop runs a posted answer, a drain or a step, or while it waits.
 - Then: `Run` returns nil before its next step; no step, flush or wake runs on the cancelled ctx, so a stop never
   turns into failed store calls.
 - Source: fanin-758 (coverage that moved between runs). Test: `internal/sched/stop_test.go`. Mark: NEW.
@@ -379,3 +379,40 @@ again, no second worker is started, no second run exists.
   (RP-50) and the random driver (RP-8, RP-48) are its failure-path coverage.
 - Source: owner task fanin-494 (arch review E07). Test: `internal/store/loopfold_test.go`,
   `internal/sched/loopfold_test.go`, `internal/sched/phase_test.go`. Mark: NEW.
+
+**RP-53**
+- Given: a verify run in flight, then a drain that is no stop (`POST /api/v1/drain`, `fanin drain`).
+- Then: fanind holds new verify runs only. A new `fanin_verify` and a push answer 503 `draining` and run no step; a
+  review still takes its lease and a worker still spawns, no `drain_started` is recorded, and commands that start work
+  are served. The snapshot's `drain.stage` is `verify_hold`, `fanin deploy ready` fails and names the verify run,
+  and self-deploy triggers no second deploy.
+- Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`,
+  `internal/api/drain_hold_test.go`, `internal/sched/drain_hold_test.go`, `internal/selfdeploy/selfdeploy_test.go`,
+  `cmd/fanin/cmd_drain_test.go`, `cmd/fanind/verifydrain_test.go`, `scripts/render/freshness.test.js`. Mark: NEW.
+
+**RP-54**
+- Given: the verify hold (RP-53).
+- Then: when the last verify run in flight ends (pass, fail, timeout, busy, or its caller hung up and its process ended),
+  the hold becomes the full drain with no gap a verify run could start in: one `drain_started`, a new lease is refused
+  with `sched: draining, background work not started` (RP-16), `drain.stage` is `draining`, and `fanin deploy ready`
+  passes once nothing is in flight.
+- Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`,
+  `internal/api/drain_hold_test.go`, `internal/sched/drain_hold_test.go`. Mark: NEW.
+
+**RP-55**
+- Given: no verify run in flight.
+- Then: a drain is the full drain at once, without the hold.
+- Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`. Mark: NEW.
+
+**RP-56**
+- Given: the push guard hook, whose verify tier runs outside the verify route.
+- Then: a `git push` in the hold or the full drain is denied with the drain's text and runs no step; a guard tier in
+  flight when the drain starts keeps the hold until its step ended, and is not killed by the restart.
+- Source: owner hotfix, 2026-12-24. Test: `internal/guard/drain_test.go`. Mark: NEW.
+
+**RP-57**
+- Given: the verify hold.
+- Then: `fanin drain --cancel` ends it and verify runs are taken again. A stop turns it into the full drain at once; a
+  cancel after that is refused, as fanind is stopping.
+- Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/sched/drain_hold_test.go`.
+  Mark: NEW.

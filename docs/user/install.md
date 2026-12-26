@@ -100,6 +100,11 @@ Claude workers run in the herdr server of the user that owns it, so `fanind` mus
 a keyring login under systemd; put the GitHub token into the `EnvironmentFile` under the forge's `token_env`, and
 fanin hands it to gh as `GH_TOKEN`.
 
+The unit shares `/tmp` with the rest of the host (`ReadWritePaths=/tmp`, no `PrivateTmp`): fanind makes each run's temp
+directory there and the workers, which run outside the unit, use it (see
+[Temp directories of runs](operation.md#temp-directories-of-runs)). Do not set `PrivateTmp=true`; `fanin doctor` fails
+its `unit-tmp` row when the unit has it. The user service of herdr or hc must have no private `/tmp` either.
+
 ### hc and herdr outside the unit
 
 Workers survive a `fanind` stop or restart only when hc and herdr run outside the unit's cgroup. Run them as their
@@ -123,6 +128,50 @@ of the unit carry it:
 
 A `systemctl stop` or `restart` can therefore take up to 45 minutes while a review runs. Run `fanin drain` first
 to see what is in flight.
+
+## Remote worker hosts
+
+A project with `loop: fanin` and `host: <name>` (or `hosts: [<name>, ...]`) runs its Claude workers on that host over ssh. `fanind` stays on the control
+host, holds all credentials and does the pushing. Set up each worker host once:
+
+1. **ssh key.** The user `fanind` runs as logs in to the host with a key and no prompt, and knows its host key:
+   `ssh -o BatchMode=yes <address> true` succeeds.
+2. **Programs.** `git`, `curl`, `claude` (logged in) and hc are on the host, and at `fanin_path` a `fanin` binary whose
+   protocol number `fanind` serves (any build in that range; `fanind`'s own always is). No forge token and no git credential belong there.
+   For a project that tracks files with Git LFS, `git-lfs` is needed on the host and on the control host, on the PATH of
+   `fanind`'s unit. `fanind` copies the objects of a branch's new commits from the clone's `lfs/objects` on the host into
+   the mirror and uploads them with its own credential before it pushes the branch. Leave `lfs.storage` unset on the host.
+3. **hc.** On the control host run `hc machine add --name <name> <address>` with the name used in hosts.yaml; `hc machine ls`
+   lists it.
+4. **hosts.yaml.** Set `address`, `fanin_path`, `workdir` and a free `tunnel_port`
+   ([hosts.yaml](configuration.md)). `fanind` keeps an ssh reverse tunnel from that loopback port to its own API, so the
+   host's sshd must allow remote forwarding (`AllowTcpForwarding`).
+5. **Mirror.** On the control host clone each project once as a bare mirror under the state directory, as `fanind`'s user;
+   that user's git credential must reach `origin`. Pushes and reads of `origin` go through it:
+
+   ```sh
+   m=<store dir>/state/mirrors/<host>/<project>.git
+   git clone --bare <origin url> "$m"
+   git -C "$m" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+   git -C "$m" fetch origin
+   ```
+
+6. **Project.** Set `host: <name>`, `loop: fanin` and `worker_runtime: hc`; `path` is the clone's path on the host, which
+   `fanind` creates when missing; `host_paths` gives one host of a list another
+   ([Paths per host](configuration.md#paths-per-host)). Then restart `fanind`.
+
+Security: the tunnel's port on the host's loopback is open to every local user there, and only the run token guards
+the API behind it. Use hosts whose users you trust with the workers' work.
+
+`fanin doctor` prints a `remote-host` row per worker host and, with a `host_check`, a `host-toolchain` row per
+project and host; each failure names its fix.
+
+`fanin status` shows each worker host's state; workers start there once it is `up`
+([hosts.yaml](configuration.md)).
+
+`fanind` removes the worktrees, branches, terminals and run directories (`<workdir>/runs/<run>/`) of ended tasks on the
+host as it does on its own ([Worktrees and logs](operation.md#worktrees-and-logs)). While the host is not `up` it removes
+nothing there and goes on once it is.
 
 ## Opencode sandbox
 
@@ -189,6 +238,16 @@ scripts/upgrade.sh --bin-dir /usr/local/bin --config /etc/fanin --url http://127
   --systemctl "sudo systemctl" origin/main
 ```
 
+The script replaces binaries only, never the unit. A unit installed with `PrivateTmp=true` (the shipped one had it
+before runs got their own temp directory) must be changed before you upgrade, else each worker gets a `TMPDIR` that does
+not exist for it. In `/etc/systemd/system/fanind.service` replace the line `PrivateTmp=true` by `ReadWritePaths=/tmp`, then:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl restart fanind   # the upgrade's own restart does it too
+fanin doctor                    # the unit-tmp row must say ok
+```
+
 Every setting is a flag or an environment variable, never read from the repo:
 
 | Flag | Variable | Default |
@@ -222,8 +281,9 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    those and nothing else, one reason each: a task in `post_merge` (its hook would be cut off), a live project lock
    (a merge is in flight), a run in `starting` (its spawn is in flight; a restart would fail it and spawn the task
    again), a run that is not over of a task that merged since the last deploy (its fix is not deployed yet), and
-   every review, gate read, pre-go check, picker, plan, post-merge hook and verify run in flight. After
-   `fanin drain` none of these starts anew, so the wait ends. Live workers keep running in their own terminals and
+   every review, gate read, pre-go check, picker, plan, post-merge hook and verify run in flight. While
+   verify runs are in flight, `fanin drain` refuses only new ones and everything else goes on; once they have ended,
+   none of the other work starts anew either, so the wait ends. Live workers keep running in their own terminals and
    are adopted after the restart, with their stall and nudge timers, open questions, gates and loop state; a merge
    cut off anyway is checked against the PR before anything merges again, and events recorded while fanind was down
    are applied once. A
@@ -234,12 +294,13 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    `deploy-self.sh record` adds the merged task (from the hook's `FANIN_TASK_ID`), a recorded deploy clears the list,
    and the snapshot's `deploy.pending` shows it. An unreadable record is an error, never ready.
 3. `fanin status` and `fanin overview` show `deploy: BEHIND head: running <a>, merged <b>` while the daemon runs an
-   older commit, and `deploy: running <a> is the merged head` once it caught up. The snapshot's `deploy` object
-   carries the same.
+   older commit, and `deploy: running <a> is the merged head` once it caught up. While the deploy waits (for example
+   on `self_deploy.min_interval`) a second line `deploy: waiting (<reason>): <detail>` follows. The snapshot's
+   `deploy` object carries the same, the wait in `deploy.wait`.
 
 With `self_deploy` set, fanind runs the command once a merge of that project has landed and no merge or post-merge
-step of it is in flight, within 30 s. The command runs through `sh -c` in the state directory with
-`FANIN_STATE_DIR` set, and must detach the deploy, because the restart stops everything in fanind's cgroup. A
+step of it is in flight, within 30 s; with `min_interval` set it waits until that long after the last deploy. The command runs through
+`sh -c` in the state directory with `FANIN_STATE_DIR` set, and must detach the deploy, because the restart stops everything in fanind's cgroup. A
 oneshot unit that runs `deploy-self.sh deploy` as fanind's user (with the environment above) is one way:
 
 ```yaml
@@ -247,10 +308,12 @@ self_deploy:
   project: fanin                       # the project of fanin's own repo
   command: systemctl start --no-block fanin-self-deploy.service
   retry_after: 20m                     # optional; wait after a failed deploy before the next try
+  min_interval: 2h                     # optional; merges deploy together at most this often (default 0, off)
 ```
 
 The fanin project's events show each step: `deploy_waiting` names what the deploy waits on (`merge`,
-`post_merge`, `activity`, `spawn`, `build` or `retry`), `deploy_started` and `deployed` carry the wait in seconds,
+`post_merge`, `activity`, `spawn`, `build`, `retry` or `interval`, the last when `min_interval` holds the deploy
+back), `deploy_started` and `deployed` carry the wait in seconds,
 and `deploy_failed` says `command` (the command failed) or `not_restarted` (the build or a check failed, or the
 restart stayed blocked for an hour). A failed deploy is tried again after `retry_after`. A fanind without its
 commit stamped (not built by `make build`) logs `self-deploy is off` and triggers nothing.

@@ -19,16 +19,16 @@ import (
 func (s *Scheduler) treeInUse(ctx context.Context, p config.Project, run model.Run, ref, kind string,
 	use hygiene.InUse) error {
 	delete(s.hygieneDown, run.TaskID)
-	if s.watched[run.ID].working(s.d.Clock.Now()) {
+	if s.watched[run.ID].worksInTree(s.d.Clock.Now()) {
 		return s.deferTree(ctx, p, run, ref, kind)
 	}
-	return s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+owner.DirtyTreeDetail(use.Dir, use.Files, use.Merging))
+	return s.askOwner(ctx, p, run, model.StopGate, HygieneFailedDetail+ref+": "+owner.DirtyTreeDetail(use.Dir, use.Files, use.Merging))
 }
 
 // awaitTree defers a hygiene that waits for the worker again, without a look at the worktree, while the worker still
 // works; it reports whether it did.
 func (s *Scheduler) awaitTree(ctx context.Context, p config.Project, run model.Run, ref, kind string) (bool, error) {
-	if !s.treeWaits[run.TaskID] || !s.watched[run.ID].working(s.d.Clock.Now()) {
+	if !s.treeWaits[run.TaskID] || !s.watched[run.ID].worksInTree(s.d.Clock.Now()) {
 		return false, nil
 	}
 	return true, s.deferTree(ctx, p, run, ref, kind)
@@ -50,9 +50,9 @@ func (s *Scheduler) deferTree(ctx context.Context, p config.Project, run model.R
 	return nil
 }
 
-// working reports whether the watched worker works, by the runtime's newest event; an idle one in its pane does not.
+// worksInTree reports whether the watched worker works, by the runtime's newest event; an idle one in its pane does not.
 // A status not read yet or lost counts as working: the owner is asked about that on its own (SCENARIOS WD-11).
-func (w *watch) working(now time.Time) bool {
+func (w *watch) worksInTree(now time.Time) bool {
 	switch {
 	case w == nil:
 		return false

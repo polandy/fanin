@@ -14,10 +14,12 @@ var (
 	_ forge.FileReader = (*ciTap)(nil)
 	_ forge.BaseSync   = (*ciTap)(nil)
 	_ forge.AddedFiles = (*ciTap)(nil)
+	_ forge.MergeBases = (*ciTap)(nil)
 	_ forge.Patches    = (*headReader)(nil)
 	_ forge.FileReader = (*headReader)(nil)
 	_ forge.BaseSync   = (*headReader)(nil)
 	_ forge.AddedFiles = (*headReader)(nil)
+	_ forge.MergeBases = (*headReader)(nil)
 )
 
 // baseAhead reads what base has beyond head through r; a forge that cannot compare is an error wrapping gate.ErrUnreadable.
@@ -30,10 +32,10 @@ func baseAhead(ctx context.Context, r gate.Reader, repo, base, head string) (for
 }
 
 // updateBranch merges the base into the PR branch through r; a forge that cannot is an error wrapping gate.ErrUnreadable.
-func updateBranch(ctx context.Context, r gate.Reader, repo string, n int, head string) error {
+func updateBranch(ctx context.Context, r gate.Reader, repo string, n int, head string) (string, error) {
 	bs, ok := r.(forge.BaseSync)
 	if !ok {
-		return fmt.Errorf("%w: the forge of %s cannot update a branch", gate.ErrUnreadable, repo)
+		return "", fmt.Errorf("%w: the forge of %s cannot update a branch", gate.ErrUnreadable, repo)
 	}
 	return bs.UpdateBranch(ctx, repo, n, head)
 }
@@ -47,13 +49,22 @@ func addedFiles(ctx context.Context, r gate.Reader, repo string, n int) ([]strin
 	return af.AddedFiles(ctx, repo, n)
 }
 
+// mergeBase names the PR's merge base through r; a forge that cannot is an error wrapping gate.ErrUnreadable.
+func mergeBase(ctx context.Context, r gate.Reader, repo string, n int, head string) (string, error) {
+	mb, ok := r.(forge.MergeBases)
+	if !ok {
+		return "", fmt.Errorf("%w: the forge of %s cannot name the merge base of a PR", gate.ErrUnreadable, repo)
+	}
+	return mb.MergeBase(ctx, repo, n, head)
+}
+
 // BaseAhead forwards the base compare, so the series guard still sees a forge that offers it.
 func (c *ciTap) BaseAhead(ctx context.Context, repo, base, head string) (forge.BaseDiff, error) {
 	return baseAhead(ctx, c.Reader, repo, base, head)
 }
 
 // UpdateBranch forwards the branch update that goes with the base compare.
-func (c *ciTap) UpdateBranch(ctx context.Context, repo string, n int, head string) error {
+func (c *ciTap) UpdateBranch(ctx context.Context, repo string, n int, head string) (string, error) {
 	return updateBranch(ctx, c.Reader, repo, n, head)
 }
 
@@ -68,11 +79,21 @@ func (h *headReader) BaseAhead(ctx context.Context, repo, base, head string) (fo
 }
 
 // UpdateBranch forwards the branch update that goes with the base compare.
-func (h *headReader) UpdateBranch(ctx context.Context, repo string, n int, head string) error {
+func (h *headReader) UpdateBranch(ctx context.Context, repo string, n int, head string) (string, error) {
 	return updateBranch(ctx, h.Reader, repo, n, head)
 }
 
 // AddedFiles forwards the added-path read of the series guard.
 func (h *headReader) AddedFiles(ctx context.Context, repo string, n int) ([]string, error) {
 	return addedFiles(ctx, h.Reader, repo, n)
+}
+
+// MergeBase forwards the merge base read of the quality guard.
+func (c *ciTap) MergeBase(ctx context.Context, repo string, n int, head string) (string, error) {
+	return mergeBase(ctx, c.Reader, repo, n, head)
+}
+
+// MergeBase forwards the merge base read of the quality guard.
+func (h *headReader) MergeBase(ctx context.Context, repo string, n int, head string) (string, error) {
+	return mergeBase(ctx, h.Reader, repo, n, head)
 }

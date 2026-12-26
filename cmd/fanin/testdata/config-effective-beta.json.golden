@@ -94,6 +94,7 @@
     "/settings/gate/review_parallel": "default",
     "/settings/hook/retry": "default",
     "/settings/host": "projects/beta.yaml:2",
+    "/settings/hosts": "projects/beta.yaml:2",
     "/settings/intake/min_text_chars": "default",
     "/settings/intake/strict": "default",
     "/settings/learn/curate_after": "default",
@@ -123,12 +124,14 @@
     "/settings/post_merge_hook_timeout": "default",
     "/settings/pre_go_check": "projects/beta.yaml:7",
     "/settings/push_verify_timeout": "default",
+    "/settings/rank": "default",
     "/settings/return_slots": "default",
     "/settings/review_kind": "default",
     "/settings/review_model": "default",
     "/settings/review_skill": "fanin.yaml:11",
     "/settings/review_timeout": "default",
     "/settings/scope_auto_widen": "default",
+    "/settings/scope_mode": "default",
     "/settings/serial": "default",
     "/settings/serial_parallel": "default",
     "/settings/shared_red_min_prs": "default",
@@ -195,6 +198,9 @@
       "retry": true
     },
     "host": "host-a",
+    "hosts": [
+      "host-a"
+    ],
     "intake": {
       "min_text_chars": 600,
       "strict": false
@@ -244,12 +250,14 @@
     "post_merge_hook_timeout": "30m0s",
     "pre_go_check": "/path/to/repo/scripts/dry-activate.sh",
     "push_verify_timeout": "45m0s",
+    "rank": "normal",
     "return_slots": 0,
     "review_kind": "claude",
     "review_model": "sonnet",
     "review_skill": "/pr-review",
     "review_timeout": "30m0s",
     "scope_auto_widen": true,
+    "scope_mode": "enforce",
     "serial": false,
     "serial_parallel": "off",
     "shared_red_min_prs": 2,

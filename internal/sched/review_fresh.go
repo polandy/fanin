@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -30,6 +31,10 @@ const (
 type freshState struct {
 	read map[model.TaskID]int64
 	hold map[model.TaskID]bool
+	// until is when the forge hold that keeps a held task's review from starting lifts.
+	until map[model.TaskID]time.Time
+	// again marks a task whose fresh review the forge hold absorbed: its failure is no verdict, the review runs again.
+	again map[model.TaskID]bool
 }
 
 // FactChecker recomputes the facts a review states for the current head of PR pr (SCENARIOS OC-63); it returns that
@@ -222,7 +227,7 @@ func (s *Scheduler) freshStillNotReady(ctx context.Context, p config.Project, ru
 	if b := s.openBlockers(ctx, p, run, pr); b != "" {
 		detail += "; open blockers: " + b
 	}
-	return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+	return s.pauseReview(ctx, p, run, model.StopOther, detail)
 }
 
 // FreshReadyNote is the handover note of a worker started after a fresh review of the unchanged head was ready: PR
@@ -249,7 +254,7 @@ func (s *Scheduler) beginFresh(ctx context.Context, p config.Project, task model
 	if err != nil {
 		return freshBegin{}, fmt.Errorf("sched: read the runs of %s: %w", task.ID, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(task, runs)
 	if !ok || run.Result == nil || run.Result.Kind != model.ResultDonePR {
 		return freshBegin{}, nil
 	}
@@ -263,7 +268,7 @@ func (s *Scheduler) beginFresh(ctx context.Context, p config.Project, task model
 	case hr.asked && hr.requested.RunID != run.ID:
 		return freshBegin{}, nil
 	case hr.asked && (!hr.ok || hr.requested.Seq > hr.result.Seq):
-		if failedSince(evs, hr.requested.Seq) {
+		if failedSince(evs, hr.requested.Seq) && !s.fresh.again[task.ID] {
 			delete(s.fresh.hold, task.ID)
 			return freshBegin{}, nil
 		}
@@ -283,21 +288,6 @@ func (s *Scheduler) beginFresh(ctx context.Context, p config.Project, task model
 		return freshBegin{}, err
 	}
 	return s.holdFresh(ctx, p, run, pr, head)
-}
-
-// holdFresh starts the fresh review of head and holds the task from a worker while it runs; a review that could not
-// start (a quota defers it, say) holds nothing, so the worker starts as before.
-func (s *Scheduler) holdFresh(ctx context.Context, p config.Project, run model.Run, pr int,
-	head string) (freshBegin, error) {
-	if err := s.review(ctx, p, run, pr, head); err != nil {
-		return freshBegin{}, err
-	}
-	if !s.inFlight(run.TaskID, model.LeaseReview) {
-		delete(s.fresh.hold, run.TaskID)
-		return freshBegin{}, nil
-	}
-	s.fresh.hold[run.TaskID] = true
-	return freshBegin{held: true}, nil
 }
 
 // freshHead is the head of the newest review_requested when it follows the newest review_result with a verdict, else
@@ -357,7 +347,7 @@ func (s *Scheduler) recheckPaused(ctx context.Context, p config.Project, t model
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(t, runs)
 	if !ok || run.Result == nil || run.Result.Kind != model.ResultDonePR {
 		return nil
 	}

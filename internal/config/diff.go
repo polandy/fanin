@@ -55,6 +55,9 @@ var topLevel = []struct {
 	{"event_retention", ClassLive, func(c Config) any { return c.EventRetention }},
 	{"archive_after", ClassLive, func(c Config) any { return c.ArchiveAfter }},
 	{"hosts", ClassLive, func(c Config) any { return liveHosts(c.Hosts) }},
+	{"local_labels", ClassLive, func(c Config) any { return c.LocalLabels }},
+	{"local_max_workers", ClassLive, func(c Config) any { return c.LocalMaxWorkers }},
+	{"placement", ClassLive, func(c Config) any { return c.Placement }},
 	{"forges", ClassRestart, func(c Config) any { return c.Forges }},
 	{"worker_kinds", ClassLive, func(c Config) any { return c.WorkerKinds }},
 	{"picker", ClassRestart, func(c Config) any { return c.Picker }},
@@ -65,12 +68,12 @@ var topLevel = []struct {
 // the forge client and the scheduler's project set and are restart-only; keys the scheduler reads on each step
 // are live; keys copied into a run at its start are next-run.
 var projectClasses = map[string]Class{
-	"path": ClassRestart, "host": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
+	"path": ClassRestart, "host": ClassRestart, "hosts": ClassRestart, "host_paths": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
 
 	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "return_slots": ClassLive, "serial": ClassLive, "serial_parallel": ClassLive, "lanes": ClassLive, "fix_lint_lines": ClassLive, "shared_red_min_prs": ClassLive, "budgets": ClassLive,
-	"merge": ClassLive, "intake": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "scope_shared_paths": ClassLive, "default_allowed_paths": ClassLive, "lessons": ClassLive, "learn": ClassLive, "auto_answer_grace": ClassLive,
+	"merge": ClassLive, "intake": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "scope_mode": ClassLive, "scope_shared_paths": ClassLive, "scope_companions": ClassLive, "default_allowed_paths": ClassLive, "lessons": ClassLive, "learn": ClassLive, "auto_answer_grace": ClassLive,
 	"gate": ClassLive, "clash_series": ClassLive, "clash_gapless": ClassLive, "reserve_numbers": ClassLive, "pr_title_pattern": ClassLive, "commit_trailers": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
-	"milestones": ClassLive, "quota_fallback": ClassLive,
+	"milestones": ClassLive, "quota_fallback": ClassLive, "needs": ClassLive, "needs_rules": ClassLive, "host_check": ClassLive, "rank": ClassLive,
 
 	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun, "worker_model": ClassNextRun,
 	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun, "arbiter": ClassNextRun, "arbiter_model": ClassNextRun,
@@ -114,6 +117,10 @@ func Diff(old, next Config) []Change {
 func diffProject(old, next Project) []Change {
 	var out []Change
 	typ := reflect.TypeFor[Project]()
+	// The file's own path and worktree_dir count; what a host entry makes of them is host_paths.
+	perHost := len(old.HostPaths) > 0 || len(next.HostPaths) > 0
+	was, is := old.own(), next.own()
+	old.Path, old.WorktreeDir, next.Path, next.WorktreeDir = was.Path, was.WorktreeDir, is.Path, is.WorktreeDir
 	ov, nv := reflect.ValueOf(old), reflect.ValueOf(next)
 	for i := range typ.NumField() {
 		key := yamlKey(typ.Field(i))
@@ -122,6 +129,9 @@ func diffProject(old, next Project) []Change {
 		}
 		class, ok := projectClasses[key]
 		if !ok {
+			class = ClassRestart
+		}
+		if perHost && key == keyWorktreeDir {
 			class = ClassRestart
 		}
 		out = append(out, Change{Key: "projects." + next.Name + "." + key, Class: class})
@@ -158,6 +168,9 @@ func KeepRestartOnly(next, old Config) Config {
 			if projectClasses[yamlKey(typ.Field(j))] == ClassRestart {
 				pv.Field(j).Set(ov.Field(j))
 			}
+		}
+		if len(o.HostPaths) > 0 || len(next.Projects[i].HostPaths) > 0 {
+			p.WorktreeDir, p.Own = o.WorktreeDir, o.Own
 		}
 		out.Projects[i] = p
 	}

@@ -20,8 +20,10 @@ import { renderFormal } from './formal.js';
 import { renderQueue } from './queueview.js';
 import { SPLASH_EVENT, createPainter, createSplash, realClock } from './splash.js';
 import { place } from './keyed.js';
+import { buildWatch } from './update.js';
 
 export const API = '/api/v1';
+const checkBuild = buildWatch(API + '/health');
 const LOGIN_PATH = '/auth/login';
 const LOGOUT_PATH = '/auth/logout';
 // PENDING_KEY holds a command a 401 interrupted (never a token); it is replayed once after sign-in.
@@ -50,6 +52,9 @@ const STALE_MS = 60 * 1000;
 const FRESH_TICK_MS = 1000;
 // DRAIN_NOTICE is api.DrainNotice, the line fanin drain prints too.
 const DRAIN_NOTICE = 'Draining: no new runs. Gates and merges continue.';
+// HOLD_NOTICE is api.HoldNotice: the drain waits for the verify runs in flight before it stops other work.
+const HOLD_NOTICE = 'Holding new verify runs; other work goes on.';
+const STAGE_VERIFY_HOLD = 'verify_hold';
 const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -383,6 +388,7 @@ function setFrozen(reason) {
 
 // paintFresh shows the header mark, the load note, the stale band, the drain notice and the first-load state; it runs every second.
 function paintFresh() {
+  checkBuild();
   const now = Date.now();
   const live = document.getElementById('live');
   live.textContent = streamState + (lastDataAt ? ' · updated ' + agoText(now - lastDataAt) + ' ago' : '');
@@ -399,7 +405,8 @@ function paintFresh() {
   setFrozen(stale ? 'State of ' + since + ': reconnecting. Actions wait for fresh data.' : '');
   const draining = Boolean(snap && snap.drain && snap.drain.draining);
   const drain = document.getElementById('drainnote');
-  drain.textContent = draining ? DRAIN_NOTICE : '';
+  const holding = draining && snap.drain.stage === STAGE_VERIFY_HOLD;
+  drain.textContent = holding ? HOLD_NOTICE : draining ? DRAIN_NOTICE : '';
   drain.hidden = !draining;
   if (!snap && loadFailures > 0) paintEmpty();
 }
@@ -432,7 +439,7 @@ function openStream() {
     streamFailures = 0;
     streamState = 'live';
     lastDataAt = Date.now();
-    paintFresh();
+    paintFresh(); // also reads the build after a reconnect (update.js)
   };
   es.onerror = () => {
     if (stream !== es) return;
@@ -621,12 +628,4 @@ refresh().then(async () => {
   if (snap) await replayPending();
 });
 
-async function showBuildID() {
-  try {
-    const resp = await fetch(API + '/health');
-    if (!resp.ok) return;
-    const h = await resp.json();
-    document.getElementById('build-id').textContent = 'build ' + h.version + ' ' + h.commit;
-  } catch (e) { /* the footer stays empty */ }
-}
-showBuildID();
+checkBuild();

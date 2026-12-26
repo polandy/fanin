@@ -32,10 +32,11 @@ const TimeoutDetail = model.DetailTimeout
 // TimerFiredLog is logged at debug level for each due timer the loop handles; the harness checks that it made progress.
 const TimerFiredLog = "sched: timer fired"
 
-// fireTimers handles every due timer of a scheduled project.
+// fireTimers handles every due timer of a scheduled project; a failed one is put off, or holds its project (WD-41).
 func (s *Timers) fireTimers(ctx context.Context) error {
-	if err := s.host.payBudgets(ctx); err != nil {
-		return err
+	unpaid := s.host.payBudgets(ctx)
+	if unpaid != nil && !brokenChain(unpaid) {
+		return unpaid
 	}
 	timers, err := s.d.Store.DueTimers(ctx)
 	if err != nil {
@@ -51,11 +52,13 @@ func (s *Timers) fireTimers(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return err
 			}
-			s.host.holdProject(ctx, p.Name, s.logFor(p.Name, t.TaskID, ""),
-				fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err))
+			if err = s.putOff(ctx, t, err); err != nil {
+				s.host.holdProject(ctx, p.Name, s.logFor(p.Name, t.TaskID, ""),
+					fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err))
+			}
 		}
 	}
-	return nil
+	return unpaid
 }
 
 // fire handles one due timer; a timer of an ended or reported run is only disarmed, except the gate's.
@@ -64,6 +67,7 @@ func (s *Timers) fire(ctx context.Context, p config.Project, t store.Timer) erro
 	if err != nil {
 		return err
 	}
+	p = OnTaskHost(p, task)
 	runs, err := s.d.Store.Runs(ctx, t.TaskID)
 	if err != nil {
 		return err
@@ -75,6 +79,9 @@ func (s *Timers) fire(ctx context.Context, p config.Project, t store.Timer) erro
 		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	run := runs[len(runs)-1]
+	if held, err := s.hostHolds(ctx, p, t, run); err != nil || held {
+		return err
+	}
 	if held, err := s.quotaHolds(ctx, p, t, run); err != nil || held {
 		return err
 	}

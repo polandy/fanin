@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -41,9 +42,9 @@ func (s *Admission) loadOf(ctx context.Context, p config.Project, v projectView)
 			l.count(t, v.runs[t.ID])
 		}
 	}
-	ended, err := s.d.Store.EndedTaskSlots(ctx, p.Name)
+	ended, err := s.slotsOfEnded(ctx, p)
 	if err != nil {
-		return l, fmt.Errorf("sched: read the slots of the ended tasks of %s: %w", p.Name, err)
+		return l, err
 	}
 	for _, slot := range ended {
 		l.used[slot] = true
@@ -56,6 +57,21 @@ func (s *Admission) loadOf(ctx context.Context, p config.Project, v projectView)
 		}
 	}
 	return l, nil
+}
+
+// slotsOfEnded returns the slots of the live runs of p's ended tasks, read again only once the store committed a write
+// (SCENARIOS SQ-52); the result is read-only.
+func (s *Admission) slotsOfEnded(ctx context.Context, p config.Project) ([]int, error) {
+	writes := s.d.Store.WriteCount()
+	if at, ok := s.endedSlots[p.Name]; ok && at.writes == writes {
+		return at.slots, nil
+	}
+	slots, err := s.d.Store.EndedTaskSlots(ctx, p.Name)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the slots of the ended tasks of %s: %w", p.Name, err)
+	}
+	s.endedSlots[p.Name] = slotsAt{writes: writes, slots: slots}
+	return slots, nil
 }
 
 // count adds the open task t and the slot of its live run, if any, to l.
@@ -105,4 +121,8 @@ func (l load) anySlot() int {
 type reservation struct {
 	project string
 	slot    int
+	// host is where the task is counted until its run is written; empty for a planner, which runs on the control host.
+	host string
+	// class is how the start meets the limits of host.
+	class hostload.Class
 }

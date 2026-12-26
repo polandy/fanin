@@ -144,8 +144,40 @@ func (r *mergeRig) askedAbout(id model.TaskID, text string) int {
 	return n
 }
 
+// see SCENARIOS VF-61: the worker of a task on a worker host gets the findings of a failed verify run, and is told
+// that the evidence is on the control host.
+func TestVF61AFailedVerifyReturnsToTheWorkerOnItsHost(t *testing.T) {
+	cfg := mergeConfig()
+	cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: rhFarAddr}}
+	p := &cfg.Projects[0]
+	p.Host, p.Hosts, p.WorkerRuntime = config.HostLocal, []string{config.HostLocal, hostFar}, config.WorkerRuntimeHC
+	r, v, _ := verifyRigWith(t, cfg, noVerifyPR(headFirst), withVerify(noVerifyPR(headFirst), forge.CheckFailure))
+	r.files = Files{Dir: t.TempDir(), DaemonURL: testDaemonURL, Remotes: map[string]RemoteHost{
+		hostFar: {FS: &fakeHost{}, FaninPath: testFanin, Workdir: testWorkdir, TunnelPort: testTunnel}}}
+	r.remoteHosts, r.baseFeed = map[string]bool{hostFar: true}, &fakeFeed{}
+	r.far = &fakeHosts{states: map[string]model.HostState{hostFar: model.HostUp}}
+	v.outcomes = []VerifyOutcome{{Verdict: verify.VerdictFail, Reasons: []string{testVerifyFailMsg}, Evidence: testVerifyEvDir}}
+	r.start()
+	// The first task takes the control host, so the spread puts the second on the worker host.
+	r.startPR("a0", "")
+	run := r.startPR("a1", "")
+	if got := r.task("a1").Host; got != hostFar {
+		t.Fatalf("task host = %q, want %s", got, hostFar)
+	}
+	text := r.redRound(run, 1)
+	for _, want := range []string{testVerifyFailMsg, "evidence on the control host: " + testVerifyEvDir} {
+		if !strings.Contains(text, want) {
+			t.Errorf("nudge = %q, want it to contain %q", text, want)
+		}
+	}
+	if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
+		t.Errorf("verified heads (-want +got):\n%s", diff)
+	}
+}
+
 // see SCENARIOS VF-10
 func TestVerifyStage(t *testing.T) {
+	parallel(t)
 	t.Run("VF-10_green_CI_without_a_verify_runs_one_verify_before_the_review_and_merges", func(t *testing.T) {
 		ok := withVerify(noVerifyPR(headFirst), forge.CheckSuccess)
 		r, v, rv := verifyRig(t, noVerifyPR(headFirst), ok, forge.PR{})
@@ -239,6 +271,7 @@ func TestVerifyStage(t *testing.T) {
 
 // see SCENARIOS VF-11
 func TestVerifyFailNudge(t *testing.T) {
+	parallel(t)
 	failed := func(head string) forge.PR { return withVerify(noVerifyPR(head), forge.CheckFailure) }
 	t.Run("VF-11_a_failed_verify_nudges_the_worker_with_the_findings_and_the_evidence_location", func(t *testing.T) {
 		r, v, rv := verifyRig(t, noVerifyPR(headFirst), failed(headFirst))
@@ -289,6 +322,7 @@ func TestVerifyFailNudge(t *testing.T) {
 
 // see SCENARIOS VF-12
 func TestVerifySkillBroken(t *testing.T) {
+	parallel(t)
 	broken := VerifyOutcome{Verdict: verify.VerdictSkillBroken, Reasons: []string{"the dev server never came up"},
 		Features: []string{testVerifyFeature}, Evidence: testVerifyEvDir}
 	t.Run("VF-12_skill_broken_nudges_no_worker_queues_one_maintenance_task_and_asks_the_owner_once", func(t *testing.T) {
@@ -347,6 +381,7 @@ func TestVerifySkillBroken(t *testing.T) {
 
 // see SCENARIOS VF-30
 func TestVerifyAttempts(t *testing.T) {
+	parallel(t)
 	t.Run("VF-30_a_failed_run_is_retried_and_the_last_failed_attempt_asks_the_owner", func(t *testing.T) {
 		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
 		v.errs = []error{errVerify, errVerify, errVerify}
@@ -391,6 +426,7 @@ func TestVerifyAttempts(t *testing.T) {
 
 // see SCENARIOS VF-50
 func TestVerifyStaleEvidenceIsFaninsFault(t *testing.T) {
+	parallel(t)
 	t.Run("VF-50_a_stale_evidence_dir_counts_no_attempt_and_sets_no_hold", func(t *testing.T) {
 		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
 		stale := fmt.Errorf("%w: runs/r/evidence/1 holds a verify.json already", verify.ErrStale)
@@ -431,6 +467,7 @@ func TestVerifyStaleEvidenceIsFaninsFault(t *testing.T) {
 
 // see SCENARIOS VF-46
 func TestVerifyPermissionDenied(t *testing.T) {
+	parallel(t)
 	t.Run("VF-46_a_permission_denial_asks_the_owner_at_once_as_fanin's_config_error_not_the_skill", func(t *testing.T) {
 		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
 		v.errs = []error{fmt.Errorf("%w: bash start.sh", verify.ErrPermissionDenied)}
@@ -463,6 +500,7 @@ func TestVerifyPermissionDenied(t *testing.T) {
 
 // see SCENARIOS VF-31
 func TestVerifyAbsentIsUnchanged(t *testing.T) {
+	parallel(t)
 	t.Run("VF-31_a_project_without_verify_merges_as_before_and_runs_no_verify", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		rv := &fakeReviewer{f: r.f, posts: []forge.PR{greenAt(headFirst)}}
@@ -552,6 +590,7 @@ func (v *lockVerifier) runs() []int {
 
 // see SCENARIOS VF-51
 func TestVerifyLockHeldWaits(t *testing.T) {
+	parallel(t)
 	t.Run("VF-51_a_verify_that_finds_the_project_lock_held_waits_and_counts_no_attempt", func(t *testing.T) {
 		const first, second = 51, 52
 		r, _, _ := verifyRig(t, noVerifyPR(headFirst))
@@ -608,6 +647,7 @@ func TestVerifyLockHeldWaits(t *testing.T) {
 
 // see SCENARIOS VF-60
 func TestVerifyStatusLandsLate(t *testing.T) {
+	parallel(t)
 	t.Run("VF-60_a_verified_head_without_its_status_waits_and_merges_when_it_lands", func(t *testing.T) {
 		ok := withVerify(noVerifyPR(headFirst), forge.CheckSuccess)
 		// The verify run ends, but the forge still shows no verify status for the head.

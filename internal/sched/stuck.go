@@ -106,7 +106,7 @@ func (s *Reconciler) askUnasked(ctx context.Context, p config.Project, t model.T
 	if s.d.Owner == nil || !g.unasked {
 		return nil
 	}
-	ok, err := s.d.Owner.AskStuck(ctx, t.ID)
+	ok, err := s.d.Owner.AskStuck(ctx, t.ID, model.StopOther)
 	if err != nil {
 		s.logFor(p.Name, t.ID, "").ErrorContext(ctx, reconcileAskFailed, "err", err)
 		return nil
@@ -174,7 +174,7 @@ func (s *Reconciler) askStuckAt(ctx context.Context, task model.Task, seq int64)
 			return nil
 		}
 	}
-	asked, err := s.d.Owner.AskStuckWith(ctx, task.ID, before)
+	asked, err := s.d.Owner.AskStuckWith(ctx, task.ID, model.StopOther, before)
 	log := s.logFor(task.Project, task.ID, "")
 	if errors.Is(err, errAnsweredLater) {
 		return

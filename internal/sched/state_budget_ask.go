@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -15,21 +16,42 @@ import (
 )
 
 // fireStateBudget decides the task's phase again: not due yet arms it at the new end, past its budget records one
-// budget_exceeded and asks the owner once, or reminds them of an owner wait (SCENARIOS WD-28).
+// budget_exceeded and asks the owner once, or reminds them of an owner wait (SCENARIOS WD-28). A reported run whose
+// agent still works is looked at again after another budget (SCENARIOS WD-37).
 func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t store.Timer) error {
-	phase, since, mark, _, err := s.budgetState(ctx, t.TaskID)
+	v, err := s.budgetState(ctx, t.TaskID)
 	if err != nil {
 		return err
 	}
-	limit := stateBudget(p, phase)
-	if limit == 0 || mark.current {
+	limit := stateBudget(p, v.phase)
+	if limit == 0 || v.mark.current {
 		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	now := s.d.Clock.Now()
-	if due := since.Add(limit); now.Before(due) {
+	if s.logs.holds(t.TaskID, v.since, now, leaseTerm(p, model.LeaseGate)) {
+		s.budgets.held(t.TaskID, now)
+		return s.rearm(ctx, t, now.Add(SlotRepoll), nil)
+	}
+	if v.hold != "" {
+		s.d.Stats.BudgetHeld(v.hold)
+		if v.hold != model.BudgetHeldDrain {
+			s.budgets.held(t.TaskID, now)
+		}
+		return s.rearm(ctx, t, now.Add(SlotRepoll), nil)
+	}
+	if due := v.from.Add(limit); now.Before(due) {
 		return s.rearm(ctx, t, due, nil)
 	}
-	return s.exceedBudget(ctx, p, t, phase, since, limit)
+	if v.phase == model.PhaseReported {
+		run, err := s.latestRun(ctx, t.TaskID)
+		if err != nil {
+			return err
+		}
+		if s.watchOf(run.ID).working() {
+			return s.rearm(ctx, t, now.Add(limit), nil)
+		}
+	}
+	return s.exceedBudget(ctx, p, t, v.phase, v.since, limit, v.end)
 }
 
 // The texts of a budget question and reminder.
@@ -40,6 +62,9 @@ const (
 	budgetWait     = "Wait"
 	budgetWaitHint = "the checks are queued behind other jobs, not stuck; fanind keeps waiting and asks nothing more"
 )
+
+// unknownState names the state of an after task the store does not know.
+const unknownState = "unknown"
 
 // budgetAdvice is the recommended command per phase; none resumes without a changed input.
 var budgetAdvice = map[model.BudgetPhase]string{
@@ -55,10 +80,13 @@ var budgetAdvice = map[model.BudgetPhase]string{
 // exceedBudget records budget_exceeded for the phase, disarms t and asks the owner once; an owner wait or a daemon
 // without an owner channel gets a note instead.
 func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.Timer, phase model.BudgetPhase,
-	since time.Time, limit time.Duration) error {
+	since time.Time, limit time.Duration, end waitEnd) error {
 	age := s.d.Clock.Now().Sub(since).Round(time.Second)
 	text := fmt.Sprintf("Task %s has been in %s for %s without progress (budget %s).", t.TaskID, phase, age, limit)
 	advice := fmt.Sprintf(budgetAdvice[phase], t.TaskID)
+	if phase == model.PhaseQueuedBlocked && end.task != "" {
+		text += fmt.Sprintf(" It waits on %s, which is %s.", end.task, cmp.Or(string(end.state), unknownState))
+	}
 	record := func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.DisarmTimer(ctx, t.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
@@ -81,7 +109,7 @@ func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.
 		return nil
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: t.TaskID, Project: p.Name, Kind: model.QuestionBudget,
-		Question:    text + " Recommended: " + advice + ".",
+		Cause: model.StopOther, Question: text + " Recommended: " + advice + ".",
 		Options:     []model.Option{{Label: budgetDoLabel, Description: advice}, {Label: budgetAck, Description: budgetAckHint}},
 		Recommended: recommendAct}
 	if phase == model.PhaseCIBacklog {

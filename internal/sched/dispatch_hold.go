@@ -58,8 +58,16 @@ func (s *Admission) dispatchHold(ctx context.Context, p config.Project, t model.
 
 // notePassed appends hold_passed for task id past ci hold h and logs it, once per task.
 func (s *Admission) notePassed(ctx context.Context, p config.Project, id model.TaskID, h model.Hold) error {
+	// Every step asks again, so a pass already recorded opens no transaction (SCENARIOS SQ-51).
+	_, err := s.d.Store.LastTaskEvent(ctx, id, model.EventHoldPassed)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("sched: read task %s passing hold %s: %w", id, h.ID, err)
+	}
 	added := false
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.LastTaskEvent(ctx, id, model.EventHoldPassed); !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
@@ -93,9 +101,13 @@ func hookHold(p config.Project) (model.HoldKind, string) {
 	return model.HoldMerge, "merging"
 }
 
-// heldBack reports whether hold or a branch wait (SP-36, SP-37) keeps task t from a fresh worker.
+// heldBack reports whether its host (RH-31, LD-14), hold or a branch wait (SP-36, SP-37) keeps task t from a fresh
+// worker.
 func (s *Admission) heldBack(ctx context.Context, p config.Project, t model.Task,
 	hold func(context.Context, config.Project, model.Task) (model.Hold, bool, error)) (bool, error) {
+	if why, err := s.d.startHold(ctx, p, t); err != nil || why != "" {
+		return why != "", err
+	}
 	_, held, err := hold(ctx, p, t)
 	if err != nil {
 		return false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)

@@ -7,7 +7,6 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
-	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -23,25 +22,16 @@ func (s *Scheduler) retryHygieneOutage(ctx context.Context, p config.Project, ru
 	if !forge.Transient(cause) && !errors.Is(cause, hygiene.ErrStatus) {
 		return false, cause
 	}
+	due, spent := s.outageWait(p, s.hygieneDown, run.TaskID, cause)
+	if spent != nil {
+		return false, spent
+	}
 	now := s.d.Clock.Now()
-	out, ok := s.hygieneDown[run.TaskID]
-	if !ok {
-		out.since = now
-	}
-	out.fails++
-	ends := out.since.Add(p.Gate.NetworkOutage.Std())
-	if !now.Before(ends) {
-		delete(s.hygieneDown, run.TaskID)
-		return false, fmt.Errorf("%d reads over %s, gate.network_outage is %s: %w", out.fails, now.Sub(out.since),
-			p.Gate.NetworkOutage.Std(), cause)
-	}
-	s.hygieneDown[run.TaskID] = out
-	wait := min(gate.RetryInterval<<(out.fails-1), gate.NetworkBackoffMax, ends.Sub(now))
 	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: PR hygiene met a failed read, reading again",
-		"pr", ref, "fails", out.fails, "wait", wait, "err", cause)
+		"pr", ref, "fails", s.hygieneDown[run.TaskID].fails, "wait", due.Sub(now), "err", cause)
 	return true, s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: kind,
-			DueAt: now.Add(wait)}); err != nil {
+			DueAt: due}); err != nil {
 			return fmt.Errorf("arm %s: %w", kind, err)
 		}
 		return nil

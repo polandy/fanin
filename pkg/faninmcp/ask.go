@@ -27,6 +27,10 @@ const AskRoutineAnswer = "this is a routine question and fanin opened no questio
 // AskScopeAllowedFmt is the answer to a scope question whose paths allowed_paths already covers; %s lists them.
 const AskScopeAllowedFmt = "these paths are already in allowed_paths, so fanin opened no question: %s; go on with your work"
 
+// AskScopeHintFmt is the answer to a scope question in a project whose allowed_paths are a hint; %s lists the paths.
+const AskScopeHintFmt = "allowed_paths is only a hint in this project, so fanin opened no question for: %s; change each " +
+	"file the task needs and go on, the push is not refused for it"
+
 // AskPath is the daemon route that asks the owner a run's question and waits for the answer.
 func AskPath(run string) string { return "/api/v1/runs/" + url.PathEscape(run) + "/ask" }
 
@@ -53,8 +57,12 @@ type AskAnswer struct {
 	Answer string `json:"answer"`
 	// Option is the picked option counted from 1; 0 for free text or a close by fanin.
 	Option int `json:"option,omitempty"`
-	// Owner is true when the owner answered, false when fanin closed the question.
+	// Owner is true when the owner answered, false when fanind picked or fanin closed the question.
 	Owner bool `json:"owner,omitempty"`
+	// PickedByFanind is true when fanind answered with an option itself; an older daemon never sets it.
+	PickedByFanind bool `json:"picked_by_fanind,omitempty"`
+	// Widened lists the paths, comma-separated, that allowed_paths covers after fanind picked the widening.
+	Widened string `json:"widened,omitempty"`
 	// Routine is true when fanin opened no question (routine, or a scope question with nothing left to widen); Answer tells the worker what to do.
 	Routine bool `json:"routine,omitempty"`
 }
@@ -64,6 +72,12 @@ func (a AskAnswer) Text() string {
 	switch {
 	case a.Routine:
 		return a.Answer
+	case a.PickedByFanind:
+		s := fmt.Sprintf("fanind picked option %d: %s", a.Option, a.Answer)
+		if a.Widened != "" {
+			s += "; allowed_paths now covers: " + a.Widened
+		}
+		return s
 	case !a.Owner:
 		return fmt.Sprintf("fanin closed the question without an owner answer: %s; %s", a.Answer, askClosedHint)
 	case a.Option > 0:

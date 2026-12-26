@@ -10,7 +10,9 @@ import (
 // The descriptions of the stuck options, in the owner's terms; the verbs are filled when the question is built.
 const (
 	// DescResume describes StuckResume.
-	DescResume = "Queue it for a fresh run"
+	DescResume = "Queue it for a fresh run; a note reaches that run"
+	// DescResumePlan describes StuckResume of a plan task, whose planner takes no note.
+	DescResumePlan = "Queue it for a fresh run"
 	// DescRelease describes StuckRelease with the dead task IDs it waits on.
 	DescRelease = "Start it without waiting for %s"
 	// DescReleaseDependents describes StuckReleaseDependents with the number of tasks it releases.
@@ -90,6 +92,7 @@ type stuckFacts struct {
 	waiters    int
 	adoptPR    int
 	dirtyTree  bool
+	plan       bool
 }
 
 // describe returns the description of the stuck option label, filled from f.
@@ -99,6 +102,10 @@ func (f stuckFacts) describe(label string) string {
 		return fmt.Sprintf(DescAdopt, f.adoptPR)
 	}
 	switch label {
+	case StuckResume:
+		if f.plan {
+			return DescResumePlan
+		}
 	case StuckRetryGate:
 		if f.dirtyTree {
 			return DescRetryGateDirty

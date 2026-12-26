@@ -14,7 +14,7 @@ import (
 )
 
 func question(task model.TaskID) model.OwnerQuestion {
-	return model.OwnerQuestion{
+	return model.OwnerQuestion{Cause: model.StopOther,
 		TaskID: task, RunID: "r1", Question: "proj-a: ship the cache now or after the audit?",
 		Options:     []model.Option{{Label: nowLabel, Description: "ships today"}, {Label: laterLabel}},
 		Recommended: 0,
@@ -259,7 +259,7 @@ func TestCloseTaskQuestions(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
 	createTasks(t, s, "t1")
-	stuck := model.OwnerQuestion{TaskID: "t1", Kind: model.QuestionStuck, Question: "t1 waits on failed t0",
+	stuck := model.OwnerQuestion{Cause: model.StopOther, TaskID: "t1", Kind: model.QuestionStuck, Question: "t1 waits on failed t0",
 		Options: []model.Option{{Label: "release"}, {Label: "cancel"}}}
 	var stuckID, transcriptID string
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -548,5 +548,54 @@ func TestSetQuestionText(t *testing.T) {
 	err = s.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.SetQuestionText(ctx, "nope", "x") })
 	if !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown question: err = %v, want ErrNotFound", err)
+	}
+}
+
+// see SCENARIOS SC-46
+func TestAnswerCarriesTheRefusedRule(t *testing.T) {
+	const rule = "the newest rule"
+	refuse := func(id, rule string) func(context.Context, *Tx) error {
+		return func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventAutoRefused, Project: project, TaskID: "t1",
+				Attrs: model.Attrs{model.AttrRule: rule, model.AttrQuestion: id}})
+			return err
+		}
+	}
+	for name, tc := range map[string]struct {
+		seed func(t *testing.T, s *Store)
+		want string
+	}{
+		"SC-46_the_newest_refusal_of_the_question_wins": {func(t *testing.T, s *Store) {
+			mustTx(t, s, refuse("q1", "an older rule"))
+			mustTx(t, s, refuse("q1", rule))
+			mustTx(t, s, refuse("q2", "another question's rule"))
+		}, rule},
+		"SC-46_a_question_never_refused_has_no_rule": {func(t *testing.T, s *Store) {
+			mustTx(t, s, refuse("q2", "another question's rule"))
+		}, ""},
+		"SC-46_a_refusal_with_broken_attrs_does_not_block_the_answer": {func(t *testing.T, s *Store) {
+			rawEvent(t, s, model.EventAutoRefused, project, "t1", toDB(t0), "", "", "{broken")
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := newStore(t)
+			createTasks(t, s, "t1")
+			q := question("t1")
+			q.ID, q.Kind, q.WidenPaths = "q1", model.QuestionScope, []string{"docs/a.md"}
+			q.AllowText, q.Recommended = false, 0
+			q.Options = []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				_, err := tx.AskQuestion(ctx, q)
+				return err
+			})
+			tc.seed(t, s)
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				return tx.AnswerQuestion(ctx, "q1", model.ScopeLeave, model.AnsweredByOwner)
+			})
+			ev, err := s.LastTaskEvent(t.Context(), "t1", model.EventQuestionAnswered)
+			if err != nil || ev.Attrs[model.AttrRule] != tc.want {
+				t.Errorf("question_answered attrs = %v, %v; want rule %q", ev.Attrs, err, tc.want)
+			}
+		})
 	}
 }

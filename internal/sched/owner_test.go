@@ -34,6 +34,15 @@ func (h *harness) withOwner() *owner.Service {
 	return svc
 }
 
+// loseRun ends the loop and then fails the run: the task keeps its state without one, a gap WD-8 must not see.
+func (h *harness) loseRun(id model.RunID) {
+	h.t.Helper()
+	h.stop()
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetRunState(ctx, id, model.RunFailed, "worker gone")
+	})
+}
+
 // sendHeld is send for an event whose step fails: the retry holds the next step, so it waits only for the apply.
 func (h *harness) sendHeld(agent string, ev runtime.RunEvent) {
 	h.t.Helper()
@@ -41,7 +50,7 @@ func (h *harness) sendHeld(agent string, ev runtime.RunEvent) {
 	h.rt.mu.Lock()
 	feed := h.rt.feed(agent)
 	h.rt.mu.Unlock()
-	go func() { feed <- ev }()
+	h.feedEvent(feed, ev)
 	h.until(func() bool { return h.s.applied.Load() > n })
 }
 
@@ -80,6 +89,7 @@ func (f *flakyQuestions) AnsweredInPane(ctx context.Context, run model.RunID) (i
 }
 
 func TestDialogToOwner(t *testing.T) {
+	parallel(t)
 	t.Run("AW-9_a_dialog_becomes_an_owner_question_and_a_note", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -171,6 +181,7 @@ func TestDialogToOwner(t *testing.T) {
 }
 
 func TestAnsweredInPaneToOwner(t *testing.T) {
+	parallel(t)
 	t.Run("WA-3_an_answer_in_the_pane_closes_the_open_question", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -246,6 +257,7 @@ func TestAnsweredInPaneToOwner(t *testing.T) {
 }
 
 func TestOwnerDelivery(t *testing.T) {
+	parallel(t)
 	t.Run("OA-1_an_option_number_is_pressed_in_the_worker_pane", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := h.withOwner()
@@ -269,7 +281,7 @@ func TestOwnerDelivery(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		before := len(h.rt.sent(run.Worker.Agent))
-		if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, AllowText: true,
+		if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, AllowText: true,
 			Question: "ship now?", Options: []model.Option{{Label: "now"}, {Label: "later"}}}); err != nil {
 			t.Fatal(err)
 		}
@@ -292,9 +304,7 @@ func TestOwnerDelivery(t *testing.T) {
 			h.rt.mu.Unlock()
 		}, runtime.ErrPromptRefused},
 		{"OA-3_an_ended_run_records_nothing", func(h *harness, run model.Run) {
-			h.tx(func(ctx context.Context, tx *store.Tx) error {
-				return tx.SetRunState(ctx, run.ID, model.RunFailed, "worker gone")
-			})
+			h.loseRun(run.ID)
 		}, ErrNoWorker},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -323,7 +333,7 @@ func TestOwnerDelivery(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		before := len(h.rt.sent(run.Worker.Agent))
-		if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool,
+		if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool,
 			AllowText: true, Question: "release when?", Options: []model.Option{{Label: "today"}, {Label: "tomorrow"}}}); err != nil {
 			t.Fatal(err)
 		}
@@ -343,11 +353,9 @@ func TestOwnerDelivery(t *testing.T) {
 		h.withOwner()
 		h.start()
 		run := h.startOwner("a1")
-		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetRunState(ctx, run.ID, model.RunFailed, "worker gone")
-		})
+		h.loseRun(run.ID)
 		err := OwnerDelivery{Store: h.st, Runtime: h.rt}.Deliver(h.t.Context(), owner.Delivery{
-			Question: model.OwnerQuestion{ID: "q1", TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool},
+			Question: model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool},
 			Mode:     owner.DeliverPrompt, Text: "x"})
 		if !errors.Is(err, ErrNoWorker) {
 			t.Fatalf("Deliver = %v, want ErrNoWorker", err)
@@ -412,7 +420,7 @@ func TestOwnerDelivery(t *testing.T) {
 	t.Run("OA-3_a_question_without_a_run_cannot_be_delivered", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		err := OwnerDelivery{Store: h.st, Runtime: h.rt}.Deliver(h.t.Context(),
-			owner.Delivery{Question: model.OwnerQuestion{ID: "q1", TaskID: "a1"}, Mode: owner.DeliverPrompt, Text: "x"})
+			owner.Delivery{Question: model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "a1"}, Mode: owner.DeliverPrompt, Text: "x"})
 		if !errors.Is(err, ErrNoWorker) {
 			t.Errorf("Deliver = %v, want ErrNoWorker", err)
 		}

@@ -9,6 +9,7 @@ import (
 
 // see SCENARIOS MG-19
 func TestDraftPRWaitsForOwner(t *testing.T) {
+	parallel(t)
 	t.Run("MG-19_a_green_draft_PR_waits_in_gating_with_one_question_and_no_merge", func(t *testing.T) {
 		draft := greenPR()
 		draft.Draft = true

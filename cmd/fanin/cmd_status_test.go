@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 	"github.com/polandy/fanin/internal/version"
 )
 
@@ -242,8 +243,8 @@ func TestStatus(t *testing.T) {
 			t.Fatalf("exit %d, stderr %s", code, errOut)
 		}
 		want := "open: waits 2 (active PR #7 of a1)"
-		if len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
-			t.Errorf("status = %q, want it to end in %q", lines, want)
+		if len(lines) != 3 || !strings.HasSuffix(lines[0], want) || lines[1] != "  gating" {
+			t.Errorf("status = %q, want the project line to end in %q, then the gating task", lines, want)
 		}
 	})
 
@@ -329,4 +330,216 @@ func TestLimitLines(t *testing.T) {
 			t.Errorf("quotaLines(nil) = %q, want none", got)
 		}
 	})
+}
+
+// see SCENARIOS ST-8
+func TestStatusGatePhaseST8(t *testing.T) {
+	fixGateClock(t)
+	ci := gating("a1", 606, model.GatePhaseCI, "CI runs", "ci", 7*time.Minute)
+	eta := gateT0.Add(6 * time.Minute)
+	ci.Gate.CI = wire.GateCI{State: string(model.GateCIRunning), Green: 9, Total: 12}
+	ci.Gate.Review.State = string(model.GateReviewReady)
+	ci.Gate.ETA = &eta
+	owner := gating("a2", 0, model.GatePhaseGo, "Ready for your go", "owner", 95*time.Minute)
+	url := serveSnapshot(t, gateSnapshot(ci, owner))
+	status := func(t *testing.T, env map[string]string) string {
+		t.Helper()
+		env[envURL] = url
+		code, out, errOut := runArgs(t, defaultRegistry, env, "status", projAlpha)
+		if code != cli.ExitOK {
+			t.Fatalf("status = %d, stderr %q", code, errOut)
+		}
+		_, after, _ := strings.Cut(out, "open: ")
+		_, groups, _ := strings.Cut(after, "\n")
+		return groups
+	}
+	t.Run("ST-8_gate_groups_follow_the_project_line", func(t *testing.T) {
+		want := "  needs you\n" +
+			"    a2  Ready for your go  1 h 35 min  Ready for your go sentence.\n" +
+			"  gating\n" +
+			"    a1  CI runs  7 min  #606  9/12, about 6 min; review ready\n"
+		if diff := cmp.Diff(want, status(t, map[string]string{})); diff != "" {
+			t.Errorf("status (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("ST-8_a_narrow_terminal_drops_the_detail", func(t *testing.T) {
+		want := "  needs you\n" +
+			"    a2  Ready for your go  1 h 35 min\n" +
+			"  gating\n" +
+			"    a1  CI runs  7 min  #606\n"
+		if diff := cmp.Diff(want, status(t, map[string]string{envColumns: "40"})); diff != "" {
+			t.Errorf("status (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("ST-8_an_unreadable_width_means_no_limit", func(t *testing.T) {
+		if got := status(t, map[string]string{envColumns: "wide"}); !strings.Contains(got, "review ready") {
+			t.Errorf("status = %q, want the detail", got)
+		}
+	})
+}
+
+// see SCENARIOS RH-30, RH-31: status names each probed host with its state, the cause and the runs it hides.
+func TestRH30StatusHostLines(t *testing.T) {
+	since := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	hosts := []wire.Host{
+		{Name: "local", Local: true},
+		{Name: "w1", State: string(model.HostUp), StateSince: &since},
+		{Name: "w2", State: string(model.HostTunnelDown), StateSince: &since, StateCause: "refused\nby peer",
+			Workers: []wire.Worker{{Agent: "a-1-r1", TaskID: "a-1", Status: wire.WorkerUnknown}}},
+		{Name: "observed", Observe: true},
+	}
+	want := []string{
+		"host w1" + fieldSpacer + "up since 2026-12-23T09:00:00Z",
+		"host w2" + fieldSpacer + "tunnel_down since 2026-12-23T09:00:00Z: refused by peer" + fieldSpacer +
+			"status unknown: a-1-r1 (a-1)",
+	}
+	if d := cmp.Diff(want, hostLines(hosts)); d != "" {
+		t.Errorf("host lines (-want +got):\n%s", d)
+	}
+}
+
+// see SCENARIOS RH-42: status names the other build of an up host after its state.
+func TestRH42StatusHostLines(t *testing.T) {
+	since := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	hosts := []wire.Host{
+		{Name: "w1", State: string(model.HostUp), StateSince: &since, StateNote: "other build 1.3.0\nx"},
+		{Name: "w2", State: string(model.HostUp), StateSince: &since},
+		{Name: "w3", State: string(model.HostVersionMismatch), StateSince: &since, StateCause: "protocol 2"},
+	}
+	want := []string{
+		"host w1" + fieldSpacer + "up since 2026-12-23T09:00:00Z (other build 1.3.0 x)",
+		"host w2" + fieldSpacer + "up since 2026-12-23T09:00:00Z",
+		"host w3" + fieldSpacer + "version_mismatch since 2026-12-23T09:00:00Z: protocol 2",
+	}
+	if d := cmp.Diff(want, hostLines(hosts)); d != "" {
+		t.Errorf("host lines (-want +got):\n%s", d)
+	}
+}
+
+const (
+	loadEnforce = "enforce"
+	loadObserve = "observe"
+)
+
+func num(v, limit float64) *wire.LoadNumber { return &wire.LoadNumber{Value: v, Limit: limit} }
+
+// see SCENARIOS ST-11: a full host's line has the numbers and the tasks it holds; in observe mode it would hold them.
+func TestST11StatusLoadLines(t *testing.T) {
+	held := time.Date(2026, 12, 24, 14, 2, 30, 0, time.UTC)
+	age := 12.0
+	full := wire.HostLoad{State: string(model.HostLoadFull), Mode: loadEnforce, Measure: "load", Sentence: "Full: load 3.1 per core, limit 1.0",
+		LoadPerCore: num(3.14, 1), MemoryAvailablePct: num(12.4, 10), DiskFreeBytes: num(40<<30, 10<<30),
+		Workers: *num(6, 6), HeldTasks: []string{"t1", "t2", "t3", "t4"}, HeldSince: &held, ReadingAgeSeconds: &age}
+	observe := full
+	observe.Mode = loadObserve
+	one := full
+	one.HeldTasks = []string{"t1"}
+	room := wire.HostLoad{State: string(model.HostLoadRoom), Mode: loadEnforce, Sentence: "Has room", Workers: *num(2, 6), HeldTasks: []string{}}
+	nothing := wire.HostLoad{State: string(model.HostLoadUnknown), Mode: loadEnforce, Sentence: "No reading: the host has given no reading yet",
+		Workers: *num(0, 6), HeldTasks: []string{}}
+	newer := wire.HostLoad{State: "overheated", Mode: loadEnforce, Workers: *num(1, 6), HeldTasks: []string{}}
+	hosts := []wire.Host{
+		{Name: "A", Load: &full}, {Name: "B", Load: &observe}, {Name: "C", Load: &one},
+		{Name: "D", Load: &room}, {Name: "E", Load: &nothing}, {Name: "F", Load: &newer},
+		{Name: "G"},
+	}
+	sp := fieldSpacer
+	want := []string{
+		"host A" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "holds 4 tasks since 14:02",
+		"host B" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "would hold 4 tasks since 14:02",
+		"host C" + sp + "full" + sp + "load 3.1 per core" + sp + "memory 12 %" + sp + "disk 40 GiB" + sp + "workers 6 of 6" + sp + "holds 1 task since 14:02",
+		"host D" + sp + "has room" + sp + "workers 2 of 6",
+		"host E" + sp + "no reading" + sp + "workers 0 of 6",
+		"host F" + sp + "no reading" + sp + "workers 1 of 6",
+	}
+	if d := cmp.Diff(want, loadLines(hosts)); d != "" {
+		t.Errorf("load lines (-want +got):\n%s", d)
+	}
+}
+
+// see SCENARIOS ST-12: a top-ranked project's line says top; a normal one's does not.
+func TestST12StatusLineShowsTopRank(t *testing.T) {
+	snap := wire.Snapshot{Projects: []string{projAlpha, "beta"},
+		ProjectInfo: []wire.ProjectInfo{{Name: projAlpha, Rank: "top"}, {Name: "beta"}}}
+	top, err := statusLine(snap, projAlpha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(top, projAlpha+fieldSpacer+"top"+fieldSpacer+"loop=") {
+		t.Errorf("line = %q, want top after the name", top)
+	}
+	normal, err := statusLine(snap, "beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(normal, "top") || strings.Contains(normal, "normal") {
+		t.Errorf("line = %q, want no rank", normal)
+	}
+}
+
+// fleetOf answers fixed hosts.
+type fleetOf []wire.Host
+
+func (f fleetOf) Hosts(context.Context) ([]wire.Host, error) { return f, nil }
+
+// see SCENARIOS ST-11: the status command prints the load line of the snapshot it reads from a daemon.
+func TestST11StatusPrintsTheLoadLineFromTheDaemon(t *testing.T) {
+	clk := clock.NewManual(statusT0)
+	st := storetest.Open(t, clk)
+	reg := api.NewRegistry()
+	api.RegisterBuiltins(reg)
+	block := wire.HostLoad{State: string(model.HostLoadFull), Mode: loadObserve, Sentence: "Full: load 3.1 per core, limit 1.0",
+		Workers: wire.LoadNumber{Value: 6, Limit: 6}, HeldTasks: []string{"t1"}}
+	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
+		Projects: fixed([]string{projAlpha}), Fleet: fleetOf{{Name: "A"}},
+		HostLoads: func(host string) (wire.HostLoad, bool) { return block, host == "A" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	code, lines, errOut := statusRun(t, srv.URL)
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	want := "host A" + fieldSpacer + "full" + fieldSpacer + "workers 6 of 6" + fieldSpacer + "would hold 1 task"
+	if !slices.Contains(lines, want) {
+		t.Errorf("status lines = %q, want one equal to %q", lines, want)
+	}
+}
+
+// see SCENARIOS LD-22: status prints the idle sentence of each idle host under the host lines, and nothing for a host
+// that is not idle.
+func TestLD22StatusPrintsTheIdleSentence(t *testing.T) {
+	clk := clock.NewManual(statusT0)
+	st := storetest.Open(t, clk)
+	reg := api.NewRegistry()
+	api.RegisterBuiltins(reg)
+	sentence := "Host A: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running."
+	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
+		Projects: fixed([]string{projAlpha}), Fleet: fleetOf{{Name: "A"}, {Name: "B"}},
+		HostIdle: func(host string) (wire.HostIdle, bool) {
+			return wire.HostIdle{Since: statusT0, Free: 3, Waiting: 5, Kind: "predecessor", Sentence: sentence}, host == "A"
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	code, lines, errOut := statusRun(t, srv.URL)
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	n := 0
+	for _, l := range lines {
+		if strings.HasPrefix(l, "Host ") {
+			n++
+		}
+	}
+	if !slices.Contains(lines, sentence) || n != 1 {
+		t.Errorf("status lines = %q, want the one sentence %q", lines, sentence)
+	}
+	if got := idleLines([]wire.Host{{Name: "B"}}); len(got) != 0 {
+		t.Errorf("idle lines without an idle host = %q", got)
+	}
 }

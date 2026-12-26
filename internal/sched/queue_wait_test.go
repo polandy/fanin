@@ -40,6 +40,7 @@ func (h *harness) queueKinds(id model.TaskID) []string {
 
 // see SCENARIOS SF-31
 func TestQueueWaiting(t *testing.T) {
+	parallel(t)
 	t.Run("SF-31_a_queued_task_records_its_wait_kind_once_per_change", func(t *testing.T) {
 		h := gatingConfig(2)(t)
 		h.start()
@@ -133,7 +134,7 @@ func TestQueueWaiting(t *testing.T) {
 	t.Run("SF-31_a_new_third_kind_is_recorded_at_once", func(t *testing.T) {
 		h := waitingBehindAHold(t)
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q-a2", TaskID: "a2", Project: projAlpha, Question: "which?",
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q-a2", TaskID: "a2", Project: projAlpha, Question: "which?",
 				Options: []model.Option{{Label: "a"}, {Label: "b"}}})
 			return err
 		})

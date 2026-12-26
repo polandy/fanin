@@ -26,7 +26,31 @@ const (
 	SkipParkedCeiling SkipKind = "parked_ceiling"
 	SkipHold          SkipKind = "hold"
 	SkipFixLane       SkipKind = "fix_lane"
+	// SkipHost is a task whose worker host is not up (SCENARIOS RH-31).
+	SkipHost SkipKind = "host"
+	// SkipHostFull is a task that no host of its project takes, though not only because one is down (SCENARIOS LD-17).
+	SkipHostFull SkipKind = "host_full"
 )
+
+// HostWait is why no host takes the start of a ready task.
+type HostWait struct {
+	// NotUp is set when a host that is not up is a cause.
+	NotUp bool
+	// Short joins the reason of each host; Text is the wait of the task as a sentence body.
+	Short, Text string
+}
+
+// HostSkip is the skip of task by w; fanind asks the hosts again by itself.
+func HostSkip(task TaskID, w HostWait) Skip {
+	sk := Skip{Task: task, Kind: SkipHostFull, Class: ReasonSelf, Event: "a host takes the task", Live: true,
+		Detail: w.Short, Text: w.Text,
+		Action: "change what the reason names on a host of the project, or cancel " + string(task)}
+	if w.NotUp {
+		sk.Kind, sk.Event = SkipHost, "the host is up"
+		sk.Action = "check the host's ssh access, tunnel and fanin version; fanind probes it again by itself"
+	}
+	return sk
+}
 
 // Skip is why one ready task is not started: its class, the event that clears it and whether something drives it.
 type Skip struct {
@@ -40,15 +64,19 @@ type Skip struct {
 	Live bool
 	// Detail is the reason line for the board and the log.
 	Detail string
+	// Text is the waiting line of a host skip.
+	Text string
 	// Action is what the owner can do about it.
 	Action string
 	// Wait is the active PR a SkipActivePR waits behind.
 	Wait OpenPR
 	// Serial is true when Wait holds a serial project, whatever its class (SCENARIOS CH-58).
 	Serial bool
-	// Overlap, Unscoped and Holders carry the serial_parallel disjoint refusal of Admission (SCENARIOS CH-60).
+	// Overlap, Unscoped and Holders carry the serial_parallel disjoint refusal of Admission (SCENARIOS CH-60);
+	// Optimistic marks Holders as the optimistic one (SCENARIOS CH-92).
 	Overlap, Unscoped bool
 	Holders           int
+	Optimistic        bool
 	// Lane is the busy lane of a serial_parallel lanes refusal (SCENARIOS CH-64).
 	Lane string
 }
@@ -80,6 +108,8 @@ type LivenessInput struct {
 	FixDepth map[TaskID]int
 	// LaneUnreadable is true when the store could not say whether the lane is free.
 	LaneUnreadable bool
+	// HostWaits is why no host takes a ready task, for each such task (SCENARIOS RH-31, LD-14, LD-17).
+	HostWaits map[TaskID]HostWait
 }
 
 // FixBlockReason names why a ready fix-lane task that has a lane slot still cannot start.
@@ -151,6 +181,9 @@ func Evaluate(in LivenessInput) Liveness {
 }
 
 func skipOf(in LivenessInput, t Task) (Skip, bool) {
+	if w, ok := in.HostWaits[t.ID]; ok {
+		return HostSkip(t.ID, w), true
+	}
 	switch adm := Admit(t, in.Open, in.Limits, in.FixLane[t.ID]); {
 	case adm.Ceiling:
 		return ceilingSkip(in, t, adm), true
@@ -162,7 +195,7 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 		}
 		return Skip{Task: t.ID, Kind: SkipActivePR, Class: class, Event: "merge of PR " + o.Label(),
 			Live: live, Detail: adm.Reason(), Wait: o, Serial: adm.Serial, Overlap: adm.Overlap, Unscoped: adm.Unscoped,
-			Holders: adm.Holders, Lane: adm.Lane,
+			Holders: adm.Holders, Optimistic: adm.Optimistic, Lane: adm.Lane,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
 	if in.FixDepth[t.ID] > MaxFixDepth {

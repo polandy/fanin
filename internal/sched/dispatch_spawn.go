@@ -32,15 +32,16 @@ func (s *Admission) handoverDoc(ctx context.Context, p config.Project, task mode
 	return ho.Markdown(), nil
 }
 
-// writeRun creates task's next run in slot, sets the task running and closes its stuck questions.
-func writeRun(ctx context.Context, tx *store.Tx, task model.Task, slot int, hint, branch string,
+// writeRun creates task's next run in slot on host, which the task keeps from its first run on (LD-14), sets the task
+// running and closes its stuck questions.
+func writeRun(ctx context.Context, tx *store.Tx, task model.Task, host string, slot int, hint, branch string,
 	choice config.ModelChoice) (model.Run, error) {
 	n, err := nextRunNumber(ctx, tx, task.ID)
 	if err != nil {
 		return model.Run{}, err
 	}
 	run := model.Run{ID: RunID(task.ID, n), TaskID: task.ID, Number: n, Slot: slot, Hint: hint, Branch: branch,
-		Token: model.Token(rand.Text()), Worker: model.Worker{Agent: AgentName(task.ID, n)}}
+		Token: model.Token(rand.Text()), Worker: newWorker(host, AgentName(task.ID, n))}
 	if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, fmt.Sprintf("slot %d", slot)); err != nil {
 		return model.Run{}, err
 	}
@@ -55,7 +56,16 @@ func writeRun(ctx context.Context, tx *store.Tx, task model.Task, slot int, hint
 	if err := tx.SetTaskModelChoice(ctx, task.ID, choice.Model, choice.Rule); err != nil {
 		return model.Run{}, err
 	}
+	if err := tx.PlaceTask(ctx, task.ID, host); err != nil {
+		return model.Run{}, err
+	}
 	return run, tx.CreateRun(ctx, run)
+}
+
+// newWorker is the worker of a run created on host: a run whose start fails still names the host its files are on
+// (SCENARIOS RH-26).
+func newWorker(host, agent string) model.Worker {
+	return model.Worker{Host: remoteHost(config.Project{Host: host}), Agent: agent}
 }
 
 // spec builds the run spec of task without the run's ID, agent and MCP config; a follow-up run's prompt ends
@@ -66,6 +76,9 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 	if wk, ok := s.d.Config.WorkerKinds[kind]; !ok || wk.Runtime != config.RuntimeHerdr {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: worker kind %q has runtime %q; workers run on %s",
 			ErrWorkerKind, task.ID, kind, wk.Runtime, config.RuntimeHerdr)
+	}
+	if err := checkRemoteKind(p, task.ID, kind); err != nil {
+		return runtime.RunSpec{}, config.ModelChoice{}, err
 	}
 	forgeKind := s.d.Config.Forges[p.Forge].Kind
 	if kind == intake.KindOpencode && (forgeKind != config.ForgeGitHub || task.Shape != model.ShapePR) {
@@ -80,7 +93,7 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	spec := runtime.RunSpec{TaskID: task.ID, Project: p.Name, Worktree: p.Path, Title: task.Title, Model: choice.Model,
-		Base: p.Base, Runtime: p.WorkerRuntime}
+		Base: p.Base, Runtime: p.WorkerRuntime, Host: remoteHost(p)}
 	if kind == intake.KindOpencode {
 		spec.Kind = runtime.KindOpencode
 	}
@@ -91,12 +104,13 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 	if ok {
 		spec.Worktree, spec.Branch, spec.Adopt = tree.Path, tree.Branch, tree.Adopt
 	}
-	rules, err := p.LoadInstructions()
+	// fanind reads the file itself, in its own clone, whatever host the task is on (LD-21).
+	rules, err := p.OnHost(config.HostLocal).LoadInstructions()
 	if err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
-		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText(),
+		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText(), ScopeHint: p.ScopeAdvises(task),
 		RedCauses: s.host.taskRedCauses(ctx, p, task), Memory: s.host.taskMemory(ctx, p, task)}
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
@@ -137,4 +151,21 @@ func promptName(kind string, shape model.Shape, forge string) prompt.Name {
 		return prompt.WorkerGitea
 	}
 	return prompt.Worker
+}
+
+// checkRemoteKind refuses every worker on a remote host but Claude in hc (RH-17).
+func checkRemoteKind(p config.Project, task model.TaskID, kind string) error {
+	if !isRemote(p) || (p.WorkerRuntime == config.WorkerRuntimeHC && kind != intake.KindOpencode) {
+		return nil
+	}
+	return fmt.Errorf("%w: task %s: worker kind %q on runtime %q on remote host %s; a remote host runs Claude workers with "+
+		"worker_runtime: %s only", ErrWorkerKind, task, kind, p.WorkerRuntime, p.Host, config.WorkerRuntimeHC)
+}
+
+// remoteHost is the worker host of p, empty for a local project.
+func remoteHost(p config.Project) string {
+	if isRemote(p) {
+		return p.Host
+	}
+	return ""
 }

@@ -76,14 +76,15 @@ func (s *Service) ReleaseTask(ctx context.Context, id, drop model.TaskID, reason
 }
 
 // AskStuck asks the owner about a task that stopped without a result the scheduler acts on, unless it has an
-// open question; asked is false when there was nothing to ask (see SCENARIOS OA-13, OA-14, OA-16).
-func (s *Service) AskStuck(ctx context.Context, id model.TaskID) (asked bool, err error) {
-	return s.AskStuckWith(ctx, id, nil)
+// open question; asked is false when there was nothing to ask (see SCENARIOS OA-13, OA-14, OA-16). The question
+// takes the cause its stop recorded, cause when it recorded none (AU-1).
+func (s *Service) AskStuck(ctx context.Context, id model.TaskID, cause model.StopCause) (asked bool, err error) {
+	return s.AskStuckWith(ctx, id, cause, nil)
 }
 
 // AskStuckWith is AskStuck that first runs before, if set, in the same transaction (see SCENARIOS OA-16).
-func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func(context.Context, *store.Tx) error) (
-	asked bool, err error) {
+func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, cause model.StopCause,
+	before func(context.Context, *store.Tx) error) (asked bool, err error) {
 	var a askedQuestion
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		asked = false
@@ -96,7 +97,7 @@ func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func
 		if err != nil {
 			return err
 		}
-		a, asked, err = askStuckTx(ctx, tx, task)
+		a, asked, err = askStuckTx(ctx, tx, task, cause)
 		return err
 	})
 	if err != nil {
@@ -132,14 +133,17 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Text, by); err != nil {
 			return err
 		}
-		if asked, err = runStuckCommandNote(ctx, tx, q, d, reason, hand); err != nil {
+		if asked, err = runStuckCommandNote(ctx, tx, q, d, reason, hand, auto); err != nil {
 			return err
 		}
 		if !auto {
 			return nil
 		}
+		// A stuck question names no paths, so no guard path can change its class.
+		class := Classify(q, task, ClassProject{}).Class
 		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventAutoAnswered, Project: task.Project, TaskID: q.TaskID,
-			Detail: fmt.Sprintf(AutoAnswerDetail, q.TaskID, d.Text)})
+			RunID: q.RunID, Detail: fmt.Sprintf(AutoAnswerDetail, q.TaskID, d.Text),
+			Attrs: model.Attrs{model.AttrClass: string(class), model.AttrStopCause: string(q.Cause), model.AttrOption: d.Text}})
 		return err
 	})
 	if err != nil {
@@ -205,7 +209,8 @@ func releaseTx(ctx context.Context, tx *store.Tx, id, drop model.TaskID, reason 
 
 // stuckQuestion builds the stuck question of task; ok is false when the task is not stuck.
 func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.OwnerQuestion, ok bool, err error) {
-	q = model.OwnerQuestion{TaskID: task.ID, Kind: model.QuestionStuck}
+	// Cause stays empty when the stop recorded none; askStuckTx fills it.
+	q = model.OwnerQuestion{TaskID: task.ID, Kind: model.QuestionStuck, Cause: ""}
 	switch task.State {
 	case model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed:
 		if parked, err := parkedOnCIHold(ctx, tx, task); err != nil || parked {
@@ -217,7 +222,9 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		switch {
 		case err == nil && ev.Detail != "":
 			q.Question += ": " + ev.Detail
-			q.Retryable = ev.Attrs[model.AttrRetryable] == model.AttrTrue
+			if q.Cause, _, err = model.StopCauseOf(ev.Attrs); err != nil {
+				return q, false, fmt.Errorf("the cause of the last stop: %w", err)
+			}
 			resume = ev.Attrs[model.AttrResume] == model.AttrTrue
 		case err != nil && !errors.Is(err, store.ErrNotFound):
 			return q, false, err
@@ -226,7 +233,7 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		if err != nil {
 			return q, false, err
 		}
-		facts := stuckFacts{waiters: waiters, dirtyTree: strings.Contains(q.Question, DirtyTreeMarker)}
+		facts := stuckFacts{waiters: waiters, plan: task.Shape == model.ShapePlan, dirtyTree: strings.Contains(q.Question, DirtyTreeMarker)}
 		labels, rec := []string{StuckResume}, StuckResume
 		ship, shipRec, err := shipOffer(ctx, tx, task, ev)
 		if err != nil {
@@ -283,9 +290,9 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			rec = StuckRetryGate // cancel would drop the uncommitted work (PH-22)
 		case strings.Contains(q.Question, MissingScopeMarker):
 			rec = StuckMarkDone // the PR is fine; only the token cannot merge it
-		case !q.Retryable && (keep || task.FixLane || facts.dependents > 0):
+		case q.Cause != model.StopTransient && (keep || task.FixLane || facts.dependents > 0):
 			// open tasks wait on it, the owner accepted its blockers, it is a fix-lane task or has an open PR: never cancel (OA-54, OA-59, OA-60)
-		case !q.Retryable:
+		case q.Cause != model.StopTransient:
 			rec = StuckCancel // a plain retry or resume ends the same way
 		}
 		q.Options, q.Recommended = facts.options(rec, append(labels, StuckCancel)...)

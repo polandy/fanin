@@ -375,6 +375,9 @@
   Needs you column, never in the queued fold, with the pill "asks you" and its question as the sub line; a PR that
   waits for the go keeps its gating stage. The column head's title names the items that are not tasks of that column
   (UI-R13 tests: `attention_test.go`, `scripts/render/pipeline.test.js`, `needs.test.js`).
+- The attention `go` ends with the recorded go, not with the merge: once an `owner_go` is newer than the verdict,
+  `gate_verdict.ready` is false in the snapshot, the task list and the task read, and the PR leaves `board.ready`, until a newer ready verdict asks again
+  (UI-R13 tests: `gate_head_test.go`, `board_stages_test.go`).
 - A red gate names its real cause. `gateRedKind` (`internal/api/attention.go`) sorts a gating task's red verdict into
   `review_open` (summary has "review: not ready" or "no review for head", "review has no verdict"; reason "Review not ready yet: the reviewer
   or the worker continues"), `conflict` ("CONFLICTING"; "Merge conflict: the worker rebases") `ci_red` (summary has
@@ -757,6 +760,8 @@
   the row ("Move c1 and the 5 tasks chained to it (6 in all) to pick #4?") and sends nothing until "Move 6 tasks";
   Cancel sends nothing. A drop above the fix lane opens the expedite confirm on the row. On the phone the confirm and
   the toggle are 44 px targets inside the screen; axe finds nothing.
+  Up and Down step past a ready task of the other side of the fix lane edge to the next one on the task's side
+  ("UI-R36 Up and Down step past a task of the other side"); with none, they offer nothing.
 - Source: owner task fanin-806 (queue view 6/7). Test: `scripts/render/queuedrag.test.js`,
   `scripts/render/queueplan.test.js`, `scripts/render/queueactions.test.js`, `scripts/render/queuekeys.test.js`. Mark:
   CHANGES (new).
@@ -1041,6 +1046,9 @@
   with its body; the Queue view reads the queue again and shows the effect line; a refusal (owner only, invalid lane, not
   queued) stays in the bar with the API's message and the order is kept; a running task has no button; targets are 44 px
   and nothing scrolls sideways.
+  Before and After with no other ready task on the task's side of the fix lane edge show no task select but the cause
+  ("Reading the queue…" while the read is pending, the read's error after a failed one) and Apply is disabled ("UI-R58
+  before with no other task on its side names the cause and Apply is off").
 - Source: owner task fanin-1138. Test: `scripts/render/queuecmd.test.js`. Mark: CHANGES (new).
 
 **UI-R59**
@@ -1074,3 +1082,87 @@
   typing and a settled check keep the same task textarea node with its scroll and a hand-resized height.
 - Source: owner task fanin-1139. Test: `scripts/render/newtask.test.js`, `scripts/render/a11y.test.js`,
   `scripts/render/shoot.js`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
+
+**UI-R61**
+- Given: an open page, with a dialog holding a half-written answer or not, at 1280x800, 360x800, 390x844 and 1194x834.
+- When: the build read (UI-R64) reports another build than at load.
+- Then: the banner "A new version is available" (lead word "Update") shows with **Reload**, which loads the page again; the page never
+  reloads by itself, the dialog stays open with its text and caret, the footer keeps the page's build, and nothing
+  scrolls sideways; the same build shows no banner.
+- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-R62**
+- Given: the update banner.
+- When: the owner presses **Dismiss**.
+- Then: it stays hidden for that build and shows again for a third one; a rollback to the page's build shows none. Focus on a button of a
+  banner that hides moves to `main`.
+- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-R63**
+- Given: a build read that fails (HTTP error, dropped connection) or names no commit or `unknown`; reconnects in a
+  row; a hidden tab.
+- Then: no banner and no error, and a later readable build still counts; the build is read at most once a minute, a
+  reconnect after it reads again, and a hidden tab reads nothing.
+- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-R64**
+- Given: an open page; a fanind whose public `GET /api/v1/health` names the commit, or one whose public answer is
+  trimmed and whose owner route `GET /api/v1/health/detail` names it.
+- When: the page reads the build.
+- Then: the footer shows the version and commit; a public answer with a commit causes no owner read; without a commit
+  anywhere the footer shows the version alone; a failed read keeps the footer's text and shows no error.
+- Source: owner task fanin-1153. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-38**
+- Extends UI-23 and UI-9. With `placement.load` observe or enforce, a host of `snapshot.hosts` carries `load`
+  ([api](../spec/api.md#host-load)), built by the keeper alone: `state`, `mode`, the deciding `measure`, the `sentence`, the
+  four numbers each with its limit, `reading_age_seconds`, `settling`, `held_tasks` and `held_since`. The judge gives the
+  numbers (`Load.Numbers`); an old reading shows its age and no number. The Hosts view prints a chip (Has room, Full,
+  Settling, No reading, Unreachable), the sentence ("Full: load 3.1 per core, limit 1.0"), each number next to its
+  limit, "Holds 4 tasks since 14:02" with the tasks linked, and the age of the reading. The view judges nothing, and does
+  not scroll sideways at 360, 390 and 1194 px.
+- Source: owner task fanin-1669. Test: `internal/hostload/numbers_test.go`; `cmd/fanind/hostload_snapshot_test.go`
+  `TestUI38SnapshotOfAFullHost`, `TestUI38HeldTasksLeave`, `TestUI38SentenceByMeasure`; `internal/api/hosts_load_test.go`
+  `TestUI38SnapshotCarriesTheKeepersBlock`; `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`.
+  Mark: CHANGES (new).
+
+**UI-39**
+- Extends UI-38. In observe mode the Hosts view says "Would hold 4 tasks" and the queue shows no chip. A host with no
+  reading, or one the keeper has no entry for, has state `unknown` with the sentence "No reading: ..." and no number but its
+  workers; the chip is "No reading" with "No reading yet" or the age, never "Has room". A `state` from a newer daemon that
+  the view does not know is shown as "No reading", not as room and not as an error page.
+- Source: owner task fanin-1669. Test: `cmd/fanind/hostload_snapshot_test.go` `TestUI39SnapshotWithoutAReading`;
+  `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
+
+**UI-40**
+- Extends UI-38. With `placement.load: off` no host has a `load` key; the golden `internal/api/testdata/hosts.golden.json`
+  is unchanged, the Hosts view has no chip and no load block, and `fanin status` has no load line. The change only adds
+  fields, so `make api-breaking` stays green.
+- Source: owner task fanin-1669. Test: `cmd/fanind/hostload_snapshot_test.go` `TestUI40SnapshotOffHasNoBlock`;
+  `internal/api/hosts_load_test.go` `TestUI40OffHasNoLoadKey`; `internal/api/hosts_test.go` `TestHostLoad`;
+  `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
+
+**UI-41**
+- Extends UI-38. In enforce mode a queued task a host holds (its id is in that host's `held_tasks`) shows the chip
+  "host A full" (or "no reading" for an unknown state, never for room) in the Queue view; a task no host holds, and every task in observe mode, shows none. A project with
+  `rank: top` has `rank: "top"` in `project_info` and the chip "top" in its Projects header and its phone and tablet card; a normal project has neither.
+- Source: owner task fanin-1669. Test: `cmd/fanind/projectinfo_test.go` `TestUI41ProjectInfoRank`;
+  `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
+
+**UI-42**
+- Given a host whose snapshot entry has `idle`
+- When the Hosts view shows it
+- Then its card shows `idle.sentence` as it is under the slots, in the attention tone, and the task ID in it links to
+  that task's page, also for a task of another project. A host without `idle` shows neither.
+- Source: owner task fanin-1708. Test: `internal/api/renderfixture/fixture_test.go` `TestUI42_FixtureHostIsIdle`; `scripts/render/hostload.test.js`; `scripts/render/hostload-view.test.js`.
+  Mark: CHANGES (new).
+
+**UI-43**
+- Extends UI-42. A new snapshot after a `host_idle` event changes the sentence without a reload, and removes the line
+  once `idle` is gone.
+- Source: owner task fanin-1708. Test: `internal/api/renderfixture/fixture_test.go` `TestUI42_FixtureHostIsIdle`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
+
+**UI-44**
+- Extends UI-42. A sentence of 200 characters wraps inside the card at 360 px and nothing scrolls sideways, in the light
+  and the dark scheme; the link has a 44 px high touch area.
+- Source: owner task fanin-1708. Test: `internal/api/renderfixture/fixture_test.go` `TestUI42_FixtureHostIsIdle`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).

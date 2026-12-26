@@ -77,7 +77,7 @@ func (s *Store) LastTaskEvents(ctx context.Context, task model.TaskID, limit int
 
 // TaskEventsOfType returns every event of type typ of task, in append order.
 func (s *Store) TaskEventsOfType(ctx context.Context, task model.TaskID, typ model.EventType) ([]model.Event, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND +e.type_id = `+typeID+`
+	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND e.type_id = `+typeID+`
 		ORDER BY e.seq`,
 		string(task), string(typ))
 	if err != nil {

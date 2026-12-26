@@ -10,7 +10,7 @@ interface, defined next to it and implemented by `Scheduler`; `New` binds each t
 
 | Component | Files | State it owns | Host |
 | --- | --- | --- | --- |
-| `MergeQueue` (MG) | `merge_queue.go`, `merge_serial.go`, `merge_after.go`, `merge_ci.go`, `merge_policy.go`, `merge_regate.go`, `pre_go.go` | `goAgain`, `readyHead`, `goHead`, `mergeErr`, `policyRefused`, `movedRounds` | `mergeHost` |
+| `MergeQueue` (MG) | `merge_queue.go`, `merge_serial.go`, `merge_after.go`, `merge_ci.go`, `merge_policy.go`, `merge_regate.go`, `pre_go.go` | `goAgain`, `readyHead`, `askedHead`, `goHead`, `mergeErr`, `policyRefused`, `movedRounds`, `syncs` | `mergeHost` |
 | `GateControl` (GH) | `gate_control.go`, `gated.go`, `gate_ungated.go`, `regate.go`, `broken_gate.go`, `review.go`, `review_record.go`, `review_blockers.go`, `review_nudge.go`, `shape_pr.go`, `shape_pr_red.go`, `shape_pr_read.go`, `head_retry.go`, `ci_hold.go`, `ci_adopt.go` | `headReads`, `filesReads`, `reviewed`, `reviewFails`, `nudgedReview`, `fresh`, `descOnly`, `reviewDrain`, `ciReading`, `ciUnread`, `sharedReds` | `gateHost` |
 | `Timers` (WD, AW) | `timers.go`, `timer.go`, `timer_fire.go`, `nudge.go`, `nudge_record.go`, `stalled.go`, `timeout.go`, `runaway.go`, `liveness.go`, `fix_waiters.go` | `stalled`, `stallCause`, `stallWake`, `deadlocked`, `fixBlocked` | `timerHost` |
 | `Reconciler` (RP, WD-8, WD-9, WD-16, WD-30) | `reconciler.go`, `progress.go`, `repairs.go`, `driver.go`, `reconcile_defer.go`, `restart.go`, `restart_result.go`, `restart_hook.go`, `resume.go`, `stuck.go`, `lease.go` | `reconcileAt`, `deferredSince`, `inflight`, `unreported`, `cutReviews`, `hookResults`, `repairs`, `quiet`, `gateSince`, `undriven`, `driverless`, `prReading`, `saving` | `reconcileHost` |
@@ -63,6 +63,7 @@ what nil does.
 | `OCDeliver`, `OCReview` | required with an opencode project (`worker_kind`, `fallback`, `review_kind` or a quota candidate `opencode`) | the owner is asked (OC-1, OC-6): an opencode task never delivers |
 | `Log`, `Beat`, `Waiting`, `BeforeSpawn` | optional, no-op in `New` | discarded logs, no watchdog beat, no hooks |
 | `Notify` | optional, log notifier in `New` | the note is only logged |
+| `Temp` | optional, nil leaves each worker fanind's `TMPDIR` | no run temp directories (SP-39, SW-22) |
 | `Planner`, `Worktrees`, `Skills`, `Legacy`, `Installer` | optional, nil is the stated behaviour | plan, Claude-spawn or verify-init tasks fail closed (PL-2, SP-12, VF-24); no skill cleanup (VF-58); a setup pauses (VF-59) |
 | `Merger` with `Hook` and `StateDir` | optional; set together | merges nothing; otherwise `ErrMergeDeps` |
 | `Gates`, `Unpushed`, `Busy`, `Cleaner`, `PreGo`, `BaseCI`, `Outages`, `Triage`, `CIFixes`, `Usage`, `FailLog`, `MainTests`, `ReviewText`, `Branches`, `Opener`, `PRs`, `Reviewer`, `Verifier`, `Arbiter`, `Scopes`, `Clashes`, `BaseSync`, `Hygiene`, `Owner`, `Milestones` | optional, nil is the stated behaviour | the feature is off or left to the owner (field comments in `deps.go`) |
@@ -83,15 +84,31 @@ Between steps the loop blocks on the next store commit (`Store.Changed`), a runt
 start, the earliest armed timer, the next reconciliation pass, or ctx. Only Run's goroutine touches the
 scheduler's state. Pickers, starts and observers run in `safego.Go` and hand their result back to the loop.
 
+A step that changes no row parks: `Store.Changed` moves only when a commit changed one, so the loop does not wake
+itself and the next step waits for an outside wake. A check that runs on every step reads before it opens a
+transition: `hold_passed` of an expedited task under a ci hold is looked up first, and a recorded pass writes nothing
+(SQ-51).
+
+A step reads the tasks of a project once, whoever asks (SQ-52). `Scheduler.view` keeps the project's tasks and the
+runs of its unfinished ones together with the `Store.WriteCount()` taken before the read, and answers from memory
+while the count stands; the slots of the ended tasks (`loadOf`) and the start now tasks (one read for all projects)
+are kept the same way. Any counted commit, of the loop or of another goroutine, drops them all: the next reader reads
+again, also within the same step. The count moves right after the commit and `Store.Changed` after the count, so a
+step that ran between the two is followed by one that sees the write. A failed read keeps nothing. A kept view is
+read-only: a caller that sorts or changes tasks works on a copy (`Store.ReadyOf` returns one). Only the loop goroutine
+uses the kept reads; a background read, such as the clash listing through `openPRs`, reads the store itself.
+
 A store read or write that fails is logged as `sched: step failed, retrying` and retried after `RetryAfter` (30 s,
 on the injected clock). The failed write changes nothing, so a run is never ended because the store refused a
 write. The retry also runs the reconciliation pass, so a step cut off by the failure (a lost lease, a missed
 timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
 
-- **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, its timer, its slot fill, a
-  hand-off to the owner of one of its runs, its merge) holds that project only, logged with its `project`. A held
-  project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
-  at the hold's end. A store read that serves every project (the events, the due timers) holds the whole loop.
+- **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, a store fault of its timer,
+  its slot fill, a hand-off to the owner of one of its runs, its merge) holds that project only, logged with its
+  `project`. A held project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
+  at the hold's end. A timer of one task whose handler fails for another reason than the store holds only that timer
+  ([sched-timers](sched-timers.md#a-timer-whose-handler-fails-wd-41), WD-41). A store read that serves every
+  project (the events, the due timers) holds the whole loop.
 - **Event cursor (FP-10).** Each scheduled project has its own cursor in `event_cursors`: every event of the
   project up to it is applied. An event moves its project's cursor once its handler returns; the cursor is
   written in the transaction of the loop's next transition or after the step (`Store.SaveEventCursors`, which
@@ -101,10 +118,12 @@ timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unrea
   last event.
 - **Loop goroutine (CH-41, WD-26).** The loop makes no forge, `gh`, git or `hc` call for the overlap rank; it
   reads the cache that background reads fill. Calls still made inline, each a follow-up to move off the loop the
-  same way: `PRGates.For` and the gate reader's `PR`, the red-verdict reads (`ReviewText`, `FailedLog`,
-  `BaseChecks`), `BusyProbe.Busy`, `WorkerRuntime.Observe`/`Prompt`/`Stop`, the reaper's `Worktrees.Remove`/
-  `DeleteBranch`/`RemoveDetached` and `Notifier.Notify`. The test fakes fail any other adapter call made on the
-  loop goroutine (`internal/sched/loopguard_test.go`).
+  same way: `PRGates.For` and the gate reader's `PR`, the red-verdict reads (`ReviewText`,
+  `BaseChecks`), `BusyProbe.Busy`, `WorkerRuntime.Observe`/`Prompt` and `Notifier.Notify`. The forge reads among them
+  resolve the repo with `git remote get-url`, which waits for the clone's git lock. The test fakes fail any other
+  adapter call made on the loop goroutine, every removal of the reaper included (`internal/sched/loopguard_test.go`).
+  A failed CI log is never read inline (GH-114): the test harness wraps every log reader with the guard, so a fake
+  that does not report itself is caught too.
 - **Slow step (OB-24).** Each step phase and each posted result is timed on the injected clock; one that takes
   `SlowStep` (5 s) or longer logs `sched: slow loop step` at warn with `phase` and `took`.
 - **Poison event (FP-11).** An event whose handler fails `EventAttempts` (5) times in a row is quarantined: an

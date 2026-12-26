@@ -136,7 +136,7 @@ func TestStuckOptionsExplainThemselves(t *testing.T) {
 // asked asks the stuck question of id and returns it.
 func (e *env) asked(t *testing.T, id model.TaskID) model.OwnerQuestion {
 	t.Helper()
-	if asked, err := e.svc.AskStuck(context.Background(), id); err != nil || !asked {
+	if asked, err := e.svc.AskStuck(context.Background(), id, model.StopOther); err != nil || !asked {
 		t.Fatalf("AskStuck(%s) = %v %v, want asked", id, asked, err)
 	}
 	qs := e.openOf(t, id)

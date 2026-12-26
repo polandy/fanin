@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -42,9 +43,14 @@ func (s *GateControl) openCIHold(ctx context.Context, p config.Project, log *slo
 	if fix != "" {
 		s.logFor(p.Name, fix, "").InfoContext(ctx, CIFixAdoptedLog, "sha", head.SHA)
 	}
-	_, err = s.host.setCIHold(ctx, p, red, head, fix)
-	if errors.Is(err, forge.ErrRunPending) {
-		return err, nil
+	var d digest.Digest
+	if fix == "" {
+		if d, err = s.host.baseFailLog(ctx, p, head.SHA); errors.Is(err, forge.ErrRunPending) {
+			return fmt.Errorf("set the ci hold of %s: %w", p.Name, err), nil
+		}
+	}
+	if err == nil {
+		_, err = s.host.setCIHold(ctx, p, red, head, fix, d)
 	}
 	if err != nil || fix == "" {
 		return nil, err

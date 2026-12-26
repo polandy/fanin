@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,6 +41,7 @@ func (h *harness) pausedWithQuestion(task model.Task) model.OwnerQuestion {
 }
 
 func TestAutoAnswer(t *testing.T) {
+	parallel(t)
 	t.Run("OA-23_the_recommended_option_is_applied_after_the_grace_period_and_recorded", func(t *testing.T) {
 		h := autoHarness(t, true)
 		q := h.retryableQuestion(ownerTask("a1"))
@@ -72,18 +74,14 @@ func TestAutoAnswer(t *testing.T) {
 			t.Errorf("open questions = %d, want the stuck question", got)
 		}
 	})
-	t.Run("OA-25_a_high_priority_task_waits_for_the_owner", func(t *testing.T) {
+	t.Run("OA-25_a_high_priority_task_is_answered_like_any_other", func(t *testing.T) {
 		h := autoHarness(t, true)
 		task := ownerTask("a1")
 		task.Priority = model.PriorityHigh
 		h.retryableQuestion(task)
-		h.advance(10 * autoGrace)
-		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
-			t.Errorf("auto_answered events = %v, want none", got)
-		}
-		if got := h.questionsOf("a1"); got != 1 {
-			t.Errorf("open questions = %d, want the stuck question", got)
-		}
+		h.advance(autoGrace)
+		h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+		h.quiet()
 	})
 	t.Run("OA-50_a_task_waiting_on_a_hold_or_fix_is_not_answered", func(t *testing.T) {
 		h := autoHarness(t, true)
@@ -108,7 +106,17 @@ func TestAutoAnswer(t *testing.T) {
 		h.retryableQuestion(ownerTask("a1"))
 		h.sqlOnLoop(`ALTER TABLE suspect_waits RENAME TO suspect_waits_gone`)
 		h.clk.Advance(autoGrace)
-		h.until(h.logged(stepFailed))
+		// The next-wake read logs the same failure before the due step runs, so each read is called here.
+		var due, wake error
+		h.onLoop(func(ctx context.Context) {
+			due = h.s.autoAnswerDue(ctx)
+			_, wake = h.s.nextAutoAnswer(ctx)
+		})
+		for name, err := range map[string]error{"due answer": due, "next wake": wake} {
+			if err == nil || !strings.Contains(err.Error(), "read the suspect waits of a1") {
+				t.Errorf("%s error = %v, want the unreadable suspect waits of a1", name, err)
+			}
+		}
 		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
 			t.Errorf("auto_answered events of a1 = %v, want none while the waits are unreadable", got)
 		}
@@ -120,8 +128,8 @@ func (h *harness) retryableQuestion(task model.Task) model.OwnerQuestion {
 	h.t.Helper()
 	h.addTask(task)
 	h.until(h.runIn(RunID(task.ID, 1), model.RunWorking))
-	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskStateRetryable(ctx, task.ID, model.TaskNeedsOwner, "gate: forge read failed", true)
+	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, model.StopOther, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateCause(ctx, task.ID, model.TaskNeedsOwner, model.StopTransient, "gate: forge read failed")
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -130,6 +138,7 @@ func (h *harness) retryableQuestion(task model.Task) model.OwnerQuestion {
 }
 
 func TestAutoAnswerNeedsChangedInput(t *testing.T) {
+	parallel(t)
 	t.Run("OA-25_a_spent_budget_and_a_spawn_failure_stay_open_while_a_routine_question_is_answered", func(t *testing.T) {
 		h := autoHarness(t, true)
 		budget := h.pausedWithQuestion(ownerTask("a1"))
@@ -144,13 +153,13 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 		h.rt.mu.Unlock()
 		routine := h.retryableQuestion(ownerTask("a3"))
 		for _, q := range []model.OwnerQuestion{budget, spawn} {
-			if q.Retryable || q.Options[q.Recommended].Label != owner.StuckCancel {
-				t.Errorf("question of %s: retryable %v, recommends %q, want false and %q", q.TaskID, q.Retryable,
+			if (q.Cause == model.StopTransient) || q.Options[q.Recommended].Label != owner.StuckCancel {
+				t.Errorf("question of %s: retryable %v, recommends %q, want false and %q", q.TaskID, (q.Cause == model.StopTransient),
 					q.Options[q.Recommended].Label, owner.StuckCancel)
 			}
 		}
-		if !routine.Retryable || routine.Options[routine.Recommended].Label != owner.StuckResume {
-			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", routine.Retryable,
+		if routine.Cause != model.StopTransient || routine.Options[routine.Recommended].Label != owner.StuckResume {
+			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", (routine.Cause == model.StopTransient),
 				routine.Options[routine.Recommended].Label)
 		}
 		h.advance(autoGrace)
@@ -166,6 +175,176 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 			if got := h.questionsOf(id); got != 1 {
 				t.Errorf("open questions of %s = %d, want the stuck question", id, got)
 			}
+		}
+	})
+}
+
+func TestAutoRefusalUnreadableTask(t *testing.T) {
+	parallel(t)
+	t.Run("OA-25_an_unreadable_task_fails_the_step_and_records_no_refusal", func(t *testing.T) {
+		h := autoHarness(t, true)
+		h.pausedWithQuestion(ownerTask("a1"))
+		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title TO title_gone`)
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			clear(h.s.autoRefused)
+			err = h.s.autoAnswerDue(ctx)
+		})
+		if err == nil || !strings.Contains(err.Error(), "record auto_refused for question") {
+			t.Errorf("autoAnswerDue = %v, want the unreadable task", err)
+		}
+		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title_gone TO title`)
+	})
+}
+
+func TestAutoAnswerUnreadableSettingAU25(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.retryableQuestion(ownerTask("a1"))
+	setOwner := func(value string) {
+		t.Helper()
+		if err := h.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
+				Value: value})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setOwner("sometimes")
+	// A held project reads no events, so the hold itself is the signal that AutoAnswer was tried and failed.
+	held := func() bool { _, ok := h.last.Load().held[projAlpha]; return ok }
+	h.clk.Advance(autoGrace)
+	h.until(held)
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Fatalf("auto_answered = %q, open = %d; want the question left open", got, h.questionsOf("a1"))
+	}
+	setOwner("autopilot")
+	h.clk.Advance(RetryAfter)
+	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+}
+
+// limitNotes counts the notes about a limit that was hit.
+func (h *harness) limitNotes() int {
+	n := 0
+	for _, note := range h.nt.sent() {
+		if strings.HasSuffix(note.State, ":limit") {
+			n++
+		}
+	}
+	return n
+}
+
+// atTheAnswerLimit stops a task fanin already answered up to the built-in limit on a transient cause.
+func (h *harness) atTheAnswerLimit(id model.TaskID) model.OwnerQuestion {
+	h.t.Helper()
+	return h.stoppedAfterAnswers(id, owner.BuiltinAutonomy().Limits.AnswersPerTask)
+}
+
+// stoppedAfterAnswers stops a task fanin already answered n times on a transient cause.
+func (h *harness) stoppedAfterAnswers(id model.TaskID, n int) model.OwnerQuestion {
+	h.t.Helper()
+	h.addTask(ownerTask(id))
+	h.until(h.runIn(RunID(id, 1), model.RunWorking))
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		for range n {
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventAutoAnswered, Project: projAlpha,
+				TaskID: id}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	_, err := h.questions.AskStuckWith(h.t.Context(), id, model.StopOther, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateCause(ctx, id, model.TaskNeedsOwner, model.StopTransient, "gate: forge read failed")
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return h.stuckQuestion(id)
+}
+
+// restarted stops the loop and starts a new Scheduler and owner Service over the same store.
+func (h *harness) restarted() {
+	h.t.Helper()
+	h.stop()
+	h.reopen()
+	h.withOwner()
+	h.start()
+}
+
+func TestAutoAnswerCountsAfterRestartAU7(t *testing.T) {
+	parallel(t)
+	t.Run("AU-7_a_new_service_and_scheduler_count_the_same", func(t *testing.T) {
+		h := autoHarness(t, true)
+		h.atTheAnswerLimit("a1")
+		h.restarted()
+		h.advance(autoGrace)
+		h.until(func() bool { return len(h.events("a1", model.EventAutoRefused)) == 1 })
+		h.quiet()
+		if got := h.events("a1", model.EventAutoAnswered); len(got) != 4 || h.questionsOf("a1") != 1 {
+			t.Errorf("auto_answered = %q, open = %d; want no new answer and the question", got, h.questionsOf("a1"))
+		}
+	})
+}
+
+func TestOA25_a_restart_records_no_second_refusal(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.atTheAnswerLimit("a1")
+	h.advance(autoGrace)
+	h.until(func() bool { return h.limitNotes() == 1 })
+	h.restarted()
+	h.advance(autoGrace)
+	h.onLoop(func(ctx context.Context) {
+		if err := h.s.autoAnswerDue(ctx); err != nil {
+			h.t.Error(err)
+		}
+		if len(h.s.autoRefused) != 1 {
+			h.t.Errorf("refused in memory = %v, want the second pass to have refused it", h.s.autoRefused)
+		}
+	})
+	if got := h.events("a1", model.EventAutoRefused); len(got) != 1 {
+		t.Errorf("auto_refused = %q, want still one", got)
+	}
+	if h.limitNotes() != 1 {
+		t.Errorf("limit notes = %d, want one across the restart", h.limitNotes())
+	}
+}
+
+func TestAutoRefusalOfACauseIsRecordedOnceAU7(t *testing.T) {
+	parallel(t)
+	t.Run("OA-25_a_restart_records_no_second_refusal_of_a_cause", func(t *testing.T) {
+		h := autoHarness(t, true)
+		h.pausedWithQuestion(ownerTask("a1"))
+		h.until(func() bool { return len(h.events("a1", model.EventAutoRefused)) == 1 })
+		h.restarted()
+		h.onLoop(func(ctx context.Context) {
+			clear(h.s.autoRefused)
+			if err := h.s.autoAnswerDue(ctx); err != nil {
+				h.t.Error(err)
+			}
+		})
+		if got := h.events("a1", model.EventAutoRefused); len(got) != 1 {
+			t.Errorf("auto_refused = %q, want still one", got)
+		}
+	})
+}
+
+func TestAutoAnswerStoredLimitAU8(t *testing.T) {
+	parallel(t)
+	t.Run("AU-8_the_projects_stored_limit_holds_instead_of_the_built_in_one", func(t *testing.T) {
+		h := autoHarness(t, true)
+		one := 1
+		svc := h.questions.(*owner.Service)
+		if err := svc.SetAutonomy(t.Context(), projAlpha, owner.AutonomyChange{AnswersPerTask: &one}); err != nil {
+			t.Fatal(err)
+		}
+		h.stoppedAfterAnswers("a1", one)
+		h.advance(autoGrace)
+		h.until(func() bool { return len(h.events("a1", model.EventAutoRefused)) == 1 })
+		h.quiet()
+		if got := h.events("a1", model.EventAutoAnswered); len(got) != one || h.questionsOf("a1") != 1 {
+			t.Errorf("auto_answered = %q, open = %d; want no new answer and the question", got, h.questionsOf("a1"))
 		}
 	})
 }

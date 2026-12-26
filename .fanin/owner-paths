@@ -5,7 +5,9 @@
 internal/scope/
 internal/sched/scope.go
 internal/sched/scope_widen.go
+internal/sched/scope_companion.go
 internal/owner/auto_widen.go
+internal/owner/widen_round.go
 internal/owner/scope.go
 
 # the gate and its verdicts
@@ -51,5 +53,17 @@ internal/sched/dispatch_hold.go
 
 # the config keys that switch any of these
 internal/config/gate.go
+internal/config/companion.go
 config/schema/project.schema.json
 config/schema/settings.schema.json
+
+# the second guard check and what it rests on
+internal/guardcheck/
+internal/sched/guard_check*.go
+cmd/fanind/guard_check*.go
+internal/config/guard_check*.go
+internal/store/guard_check*.go
+internal/model/guard_check*.go
+internal/pathglob/
+internal/runtime/headless/
+internal/sched/gate_go_test.go

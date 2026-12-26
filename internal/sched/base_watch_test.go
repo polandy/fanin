@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -37,6 +38,7 @@ func unsettledBase() forge.BranchHead {
 }
 
 func TestBaseWatchOpensCIHold(t *testing.T) {
+	parallel(t)
 	t.Run("MG-24_a_red_base_head_opens_one_ci_hold_and_a_second_tick_opens_no_second", func(t *testing.T) {
 		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
 		r.start()
@@ -75,6 +77,171 @@ func TestBaseWatchOpensCIHold(t *testing.T) {
 }
 
 // see SCENARIOS MG-24
+func TestBaseWatchSkipsTheRead(t *testing.T) {
+	parallel(t)
+	watch := func(r *mergeRig) (readErr, err error) {
+		var p config.Project
+		r.onLoop(func(context.Context) { p = r.alpha() })
+		return r.s.watchBase(r.t.Context(), p)
+	}
+	for _, tc := range []struct {
+		name    string
+		arrange func(*mergeRig)
+		logs    string
+	}{
+		{"MG-24_a_held_project_lock_skips_the_read", func(r *mergeRig) {
+			if err := r.st.AcquireLock(r.t.Context(), store.LockRequest{Project: projAlpha, Holder: "merge/a1",
+				Lease: BaseWatchEvery}); err != nil {
+				r.t.Fatal(err)
+			}
+		}, BaseWatchLockedLog},
+		{"MG-24_a_standing_ci_hold_skips_the_read", func(r *mergeRig) {
+			r.addTask(ownerTask("f1"))
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: CIFixTitle + baseMain,
+					FixTask: "f1", BaseSHA: redSHA})
+				return err
+			})
+		}, BaseWatchHeldLog},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}, started: make(chan struct{}, 1)}
+			r := watchRig(t, base, nil)
+			r.start()
+			tc.arrange(r)
+			readErr, err := watch(r)
+			if readErr != nil || err != nil {
+				t.Fatalf("watchBase = %v, %v, want a silent skip", readErr, err)
+			}
+			if !r.logged(tc.logs)() {
+				t.Errorf("log lacks %q:\n%s", tc.logs, r.logs.String())
+			}
+			if len(base.started) != 0 {
+				t.Error("the base was read")
+			}
+		})
+	}
+
+	t.Run("MG-24_an_unwritable_project_lock_is_an_error", func(t *testing.T) {
+		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
+		r.start()
+		r.fault("project_locks", "INSERT")
+		if readErr, err := watch(r); readErr != nil || err == nil || !strings.Contains(err.Error(), "take the project lock of "+projAlpha) {
+			t.Errorf("watchBase = %v, %v, want only the lock error", readErr, err)
+		}
+	})
+
+	t.Run("MG-24_an_unreadable_ci_hold_is_an_error_before_the_read", func(t *testing.T) {
+		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}, started: make(chan struct{}, 1)}
+		r := watchRig(t, base, nil)
+		r.unchecked.Store(true)
+		r.start()
+		var p config.Project
+		r.onLoop(func(context.Context) { p = r.alpha() })
+		restore := r.renamed(tableHolds)
+		readErr, err := r.s.watchBase(t.Context(), p)
+		restore()
+		if readErr != nil || err == nil || !strings.Contains(err.Error(), tableHolds) {
+			t.Errorf("watchBase = %v, %v, want only the hold read error", readErr, err)
+		}
+		if len(base.started) != 0 {
+			t.Error("the base was read")
+		}
+	})
+
+	t.Run("MG-24_a_lock_that_cannot_be_released_is_left_to_its_lease", func(t *testing.T) {
+		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}, nil)
+		r.start()
+		r.fault("project_locks", "DELETE")
+		if readErr, err := watch(r); readErr != nil || err != nil {
+			t.Fatalf("watchBase = %v, %v, want none", readErr, err)
+		}
+		if !r.logged("base watch lock not released")() {
+			t.Errorf("log lacks the release failure:\n%s", r.logs.String())
+		}
+	})
+}
+
+// see SCENARIOS MG-24, MG-26
+func TestBaseWatchFailsAfterTheRead(t *testing.T) {
+	parallel(t)
+	const (
+		lastBase  = "SELECT base_sha FROM holds"
+		holdsRead = "FROM holds WHERE project = ? AND lifted_at = 0"
+		// taskCount numbers the fix task in the transaction that opens the hold.
+		taskCount = "FROM task_tombstones WHERE project"
+	)
+	for _, tc := range []struct {
+		name         string
+		after, match string
+		look         bool // the failure is the unread base's, not the watch's
+		want         string
+		held         int
+	}{
+		{"MG-24_an_unreadable_last_hold_base_is_an_error", "", lastBase, false, "read the last ci hold base", 0},
+		{"MG-26_unreadable_open_tasks_are_a_failed_look_for_the_fix", "", "FROM tasks WHERE state NOT IN", true,
+			readOpenTasks, 0},
+		{"MG-26_unreadable_holds_are_a_failed_look_for_the_fix", lastBase, holdsRead, true, "read the holds of", 0},
+		{"MG-24_an_unreadable_hold_after_it_opened_is_an_error", taskCount, holdsRead, false, "read the holds of", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
+			q := &queryFault{}
+			r.storeOpts = append(r.storeOpts, store.WithReadHook(q.read))
+			r.reopen()
+			r.unchecked.Store(true)
+			r.start()
+			var p config.Project
+			r.onLoop(func(context.Context) { p = r.alpha() })
+			r.noBackground()
+			q.setAfter(tc.after, tc.match, 0)
+			readErr, err := r.s.watchBase(t.Context(), p)
+			q.set("", 0)
+			got, other := err, readErr
+			if tc.look {
+				got, other = readErr, err
+			}
+			if other != nil || !errors.Is(got, errStoreFault) || !strings.Contains(got.Error(), tc.want) {
+				t.Errorf("watchBase = %v, %v, want one error with %q (failed look: %t)", readErr, err, tc.want, tc.look)
+			}
+			if n := r.ciHoldsSet(); n != tc.held {
+				t.Errorf("hold_set events = %d, want %d", n, tc.held)
+			}
+		})
+	}
+}
+
+// see SCENARIOS MG-24
+func TestBaseWatchCannotBeArmed(t *testing.T) {
+	parallel(t)
+	for _, tc := range []struct {
+		name  string
+		fault func(*harness, *queryFault)
+		want  string
+	}{
+		{"unreadable_timers", func(_ *harness, q *queryFault) { q.set("FROM timers", 0) }, readArmed},
+		{"unwritable_timers", func(h *harness, _ *queryFault) { h.fault(tableTimers, "INSERT") }, "arm the base watch of " + projAlpha},
+	} {
+		t.Run("MG-24_"+tc.name+"_fail_the_arming", func(t *testing.T) {
+			h, q := queryFaulted(t, testConfig())
+			h.start()
+			h.quiet()
+			tc.fault(h, q)
+			var err error
+			h.onLoop(func(ctx context.Context) {
+				h.s.d.BaseCI = &fakeBaseCI{} // set after the start, so no timer is armed yet
+				err = h.s.armBaseWatch(ctx, projAlpha)
+				h.s.d.BaseCI = nil
+			})
+			q.set("", 0)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("armBaseWatch = %v, want an error with %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS MG-24
 func TestBaseWatchOneReadAtATime(t *testing.T) {
 	base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}, started: make(chan struct{}, 1), release: make(chan struct{})}
 	r := watchRig(t, base, nil)
@@ -94,6 +261,7 @@ func TestBaseWatchOneReadAtATime(t *testing.T) {
 }
 
 func TestBaseWatchOpensNoHold(t *testing.T) {
+	parallel(t)
 	headOnly := func(c *config.Config) { c.Projects[0].Merge.HeadOnlyChecks = []string{checkTrailer} }
 	for _, tc := range []struct {
 		name string
@@ -196,6 +364,7 @@ func (f *pendingThenLog) FailedLogOn(ctx context.Context, p config.Project, sha 
 
 // see SCENARIOS GH-74
 func TestBaseWatchWaitsForTheRunLog(t *testing.T) {
+	parallel(t)
 	const failLines = "--- FAIL: TestClashMergeBackstop/CH-37 (0.01s)\n    clash_test.go:263: want 1 got 0\nFAIL\n"
 	t.Run("GH-74_a_run_that_concludes_after_the_red_check_gives_a_fix_task_with_its_log", func(t *testing.T) {
 		fl := &pendingThenLog{fakeBaseLog: fakeBaseLog{log: failLines}, pending: 1}

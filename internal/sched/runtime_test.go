@@ -14,6 +14,7 @@ import (
 // TestWorkerRuntimeHC17 covers SCENARIOS HC-17: the project's worker_runtime goes into the spec, and a run keeps
 // the runtime it started in across a restart and a config switch.
 func TestWorkerRuntimeHC17(t *testing.T) {
+	parallel(t)
 	t.Run("HC-17_project_on_hc_starts_hc_and_resumes_in_hc_after_the_switch_back", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].WorkerRuntime = config.WorkerRuntimeHC

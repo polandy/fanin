@@ -3,6 +3,7 @@ package owner
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/model"
@@ -26,7 +27,7 @@ func (e *env) gatedAt(t *testing.T, gated string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj, Kind: model.QuestionGated,
+	if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, Project: proj, Kind: model.QuestionGated,
 		Question: "alpha: PR #7 is green at head " + askedHead, Head: askedHead,
 		Options: []model.Option{{Label: model.GatedGo}, {Label: "Leave it"}}}); err != nil {
 		t.Fatal(err)
@@ -76,6 +77,32 @@ func TestGatedGoHead(t *testing.T) {
 		}
 		if n := len(e.openOf(t, taskID)); n != 1 {
 			t.Errorf("open questions = %d, want the gated question still open", n)
+		}
+	})
+	t.Run("CF-7_a_go_on_a_PR_that_left_ready_for_go_for_a_conflict_is_refused_with_the_reason", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatedAt(t, askedHead)
+		v := model.GateVerdict{State: model.VerdictPending, PR: 7, Head: askedHead, Reason: model.ReasonConflict,
+			BaseConflict: true}
+		detail, attrs, err := v.Record()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: proj, TaskID: taskID,
+				Detail: detail, Attrs: attrs})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		_, answered := e.svc.Answer(context.Background(), taskID, "1", Ref{})
+		for _, err := range []error{e.svc.Go(context.Background(), taskID), answered} {
+			if !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "conflicts with its base") {
+				t.Errorf("go = %v, want ErrNotReady naming the conflict", err)
+			}
+		}
+		if got := e.goHeads(t); len(got) != 0 {
+			t.Errorf("owner_go heads = %v, want none", got)
 		}
 	})
 	t.Run("MG-34_leave_it_stays_an_acknowledgement", func(t *testing.T) {

@@ -27,13 +27,17 @@ type Questions interface {
 	AskDialog(ctx context.Context, d owner.Dialog) (string, error)
 	AnsweredInPane(ctx context.Context, run model.RunID) (int, error)
 	// AskStuck asks about a task that stopped without a result, unless it has an open question (OA-13, OA-14).
-	AskStuck(ctx context.Context, task model.TaskID) (bool, error)
+	AskStuck(ctx context.Context, task model.TaskID, cause model.StopCause) (bool, error)
 	// AskStuckWith is AskStuck that first runs before in the same transaction (OA-16).
-	AskStuckWith(ctx context.Context, task model.TaskID, before func(ctx context.Context, tx *store.Tx) error) (bool, error)
+	AskStuckWith(ctx context.Context, task model.TaskID, cause model.StopCause,
+		before func(ctx context.Context, tx *store.Tx) error) (bool, error)
 	// CloseStale closes the stuck questions of a task that is no longer stuck, all of an ended one (OA-18).
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
-	// AutoAnswer answers an open stuck question with its recommended option; owner.ErrAutoRefused leaves it open (OA-23).
-	AutoAnswer(ctx context.Context, question string) error
+	// AutoAnswer answers an open stuck question with its recommended option within limits; owner.ErrAutoRefused leaves
+	// it open (OA-23).
+	AutoAnswer(ctx context.Context, question string, limits owner.Limits) error
+	// Autonomy reads the owner settings that hold for a project (AU-23).
+	Autonomy(ctx context.Context, project string) (owner.Autonomy, bool, error)
 	// AskNote asks about a project's stalled loop without moving the task (WD-13); CloseNote closes it once it runs.
 	AskNote(ctx context.Context, q model.OwnerQuestion) (string, error)
 	CloseNote(ctx context.Context, task model.TaskID) error
