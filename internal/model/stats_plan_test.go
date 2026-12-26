@@ -15,7 +15,7 @@ func ph(h float64) time.Time { return planT0.Add(time.Duration(h * float64(time.
 
 // pt is a quill task created at hour c; ended at hour e when e > 0.
 func pt(id string, c float64, st TaskState, e float64, by string) PlanTask {
-	t := PlanTask{ID: TaskID(id), Project: "quill", State: st, SupersededBy: TaskID(by), CreatedAt: ph(c)}
+	t := PlanTask{ID: TaskID(id), Project: crossHome, State: st, SupersededBy: TaskID(by), CreatedAt: ph(c)}
 	if e > 0 {
 		t.EndedAt = ph(e)
 	}
@@ -44,7 +44,7 @@ func with(t PlanTask, f func(*PlanTask)) PlanTask { f(&t); return t }
 // TestPlanItemsSF108: see SCENARIOS SF-108. Replaced tasks fold into one item; the others stay their own.
 func TestPlanItemsSF108(t *testing.T) {
 	q := func(id string, c float64, e PlanEnd, ended float64) planSum {
-		s := planSum{Last: TaskID(id), Project: "quill", AddedAt: ph(c), End: e}
+		s := planSum{Last: TaskID(id), Project: crossHome, AddedAt: ph(c), End: e}
 		if ended > 0 {
 			s.EndedAt = ph(ended)
 		}
@@ -63,7 +63,7 @@ func TestPlanItemsSF108(t *testing.T) {
 		{"replaced once", []PlanTask{pt("q1", 1, TaskCanceled, 2, "q2"), pt("q2", 2, TaskRunning, 0, "")},
 			[]planSum{q("q2", 1, PlanOpen, 0)}},
 		{"a chain of three", []PlanTask{first, pt("q2", 2, TaskCanceled, 3, "q3"), merged},
-			[]planSum{{Last: "q3", Project: "quill", Origin: OriginPlanned, AddedAt: ph(1), EndedAt: ph(5), End: PlanDone, Merged: true}}},
+			[]planSum{{Last: "q3", Project: crossHome, Origin: OriginPlanned, AddedAt: ph(1), EndedAt: ph(5), End: PlanDone, Merged: true}}},
 		{"three folded into one", []PlanTask{pt("q1", 1, TaskCanceled, 4, "q4"), pt("q2", 2, TaskCanceled, 4, "q4"),
 			pt("q3", 3, TaskCanceled, 4, "q4"), pt("q4", 4, TaskQueued, 0, "")},
 			[]planSum{q("q2", 2, PlanDropped, 4), q("q3", 3, PlanDropped, 4), q("q4", 1, PlanOpen, 0)}},
@@ -72,8 +72,8 @@ func TestPlanItemsSF108(t *testing.T) {
 		{"a replacement older than what it replaces", []PlanTask{pt("q2", 1, TaskRunning, 0, ""),
 			pt("q1", 2, TaskCanceled, 3, "q2")}, []planSum{q("q2", 1, PlanOpen, 0), q("q1", 2, PlanDropped, 3)}},
 		{"a replacement in another project", []PlanTask{pt("q1", 1, TaskCanceled, 2, "h1"),
-			with(pt("h1", 2, TaskRunning, 0, ""), func(p *PlanTask) { p.Project = "harbor" })},
-			[]planSum{q("q1", 1, PlanDropped, 2), {Last: "h1", Project: "harbor", AddedAt: ph(2)}}},
+			with(pt("h1", 2, TaskRunning, 0, ""), func(p *PlanTask) { p.Project = crossThird })},
+			[]planSum{q("q1", 1, PlanDropped, 2), {Last: "h1", Project: crossThird, AddedAt: ph(2)}}},
 		{"a replacement that is missing", []PlanTask{pt("q1", 1, TaskCanceled, 2, "q9")}, []planSum{q("q1", 1, PlanDropped, 2)}},
 		{"failed and replaced", []PlanTask{pt("q1", 1, TaskFailed, 0, "q2"), pt("q2", 3, TaskRunning, 0, "")},
 			[]planSum{q("q2", 1, PlanOpen, 0)}},
@@ -83,7 +83,7 @@ func TestPlanItemsSF108(t *testing.T) {
 		{"a cycle", []PlanTask{pt("q1", 1, TaskCanceled, 2, "q2"), pt("q2", 1, TaskCanceled, 2, "q1")},
 			[]planSum{q("q1", 1, PlanDropped, 2), q("q2", 1, PlanDropped, 2)}},
 		{"unknown creation time", []PlanTask{with(pt("q1", 0, TaskRunning, 0, ""), func(p *PlanTask) { p.CreatedAt = time.Time{} })},
-			[]planSum{{Last: "q1", Project: "quill"}}},
+			[]planSum{{Last: "q1", Project: crossHome}}},
 	} {
 		t.Run("SF-108_items_"+tc.name, func(t *testing.T) {
 			if diff := cmp.Diff(tc.want, sumItems(PlanItems(tc.tasks))); diff != "" {
@@ -123,8 +123,8 @@ func TestPlanRetryAddsNothingSF108(t *testing.T) {
 		task PlanTask
 		want PlanWindow
 	}{
-		{"running", pt("q1", 1, TaskRunning, 0, ""), PlanWindow{Added: 1, OpenEnd: 1}},
-		{"failed", pt("q1", 1, TaskFailed, 0, ""), PlanWindow{Added: 1, OpenEnd: 1}},
+		{"still running", pt("q1", 1, TaskRunning, 0, ""), PlanWindow{Added: 1, OpenEnd: 1}},
+		{"failed once", pt("q1", 1, TaskFailed, 0, ""), PlanWindow{Added: 1, OpenEnd: 1}},
 		{"queued again", pt("q1", 1, TaskQueued, 0, ""), PlanWindow{Added: 1, OpenEnd: 1}},
 		{"reopened and done", pt("q1", 1, TaskDone, 6, ""), PlanWindow{Added: 1, Finished: 1}},
 	} {
@@ -195,7 +195,7 @@ func openAt(items []PlanItem, t time.Time) int {
 }
 
 func randomHistory(r *rand.Rand) []PlanTask {
-	projects, origins := []string{"quill", "harbor", "lumen"}, Origins
+	projects, origins := []string{crossHome, crossThird, "lumen"}, Origins
 	states := []TaskState{TaskRunning, TaskFailed, TaskDone, TaskDone, TaskCanceled, TaskCanceled}
 	tasks := make([]PlanTask, 40)
 	for i := range tasks {
@@ -244,7 +244,7 @@ func TestPlanOpenIsPlannedMinusDoneSF108(t *testing.T) {
 			for _, n := range p.ByOrigin {
 				byOrigin += n
 			}
-			for _, proj := range []string{"quill", "harbor", "lumen"} {
+			for _, proj := range []string{crossHome, crossThird, "lumen"} {
 				var mine []PlanItem
 				for _, it := range items {
 					if it.Project == proj {

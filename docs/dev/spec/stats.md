@@ -124,6 +124,36 @@ tasks. `GET /api/v1/stats/causes?range=7d&project=p` and `fanin stats causes [--
 an unreadable store is a 500, never an empty table. `fanin stats report` ends with the block "Recurring costs", the
 first five rows; a failed read prints its error there and the rest of the report stays.
 
+## The plan: planned in total, done and open
+
+The plan counts tasks, one each whatever its size (SF-108; concept section 22 of the report mockups, BU-1 to BU-10).
+`internal/model/stats_plan.go` is pure: it reads no store and no clock.
+
+- **Done**: a task in state done, merged or finished without a PR; it counts at its end. **Dropped**: a canceled task
+  that nothing took over. **Open**: everything else, a failed task too (it can go back to the queue).
+- **Added**: an item's first task was created. A zero creation time is before the first recorded moment: the item is
+  in every opening figure and never in Added.
+- **Planned in total** = open at the start + added - dropped, so **open = planned in total - done** and
+  OpenEnd = OpenStart + Added - Dropped - Finished hold at every moment.
+
+`model.PlanItems` turns tasks into items. Every task starts as its own item. A canceled or failed task with
+`superseded_by` hands over to that task when the replacement is in the list, in the same project, created no earlier
+(equal is allowed), and not already chosen by another task. Of several tasks that name the same replacement the one
+created first wins, a tie by ID; the others end as their own state says (canceled: dropped, failed: open). A chain is
+one item: project, origin and creation of its first task, end, end time, merge and last task of its last. A task that
+hands over neither adds nor drops; a retry, a second run or a reopened task changes nothing, since only the first
+creation and the present end count. A task whose chain comes back to it is on a cycle and hands nothing over, so two
+tasks that name each other are two items; the walk is linear and has no hop limit. An end recorded before the item's
+creation counts at the creation. Items come in the input order of their last task. A supersede link set later
+corrects the past: the two tasks are one item from then on. Callers filter items by project, never tasks.
+
+`model.PlanOver(items, window)` counts moments in `(from, to]`: open at both edges, added (split by origin), dropped,
+finished and merged. `model.PlanSeries(items, span, now, recordedFrom)` gives one point per bucket of the span,
+counting `(start, end]` from the bucket start, also when the first bucket starts before the window. A bucket that ends
+at or before `recordedFrom` (`model.PlanRecordedFrom`: the earliest known creation) is not recorded and stays zero;
+the bucket that holds now is a part and ends at now. Planned starts at the number open at the start of the first
+recorded bucket and Done at 0.
+
 ## Slot occupancy (metrics M04)
 
 Scenarios SF-9 to SF-12. `capacity_changed` (attrs `host`, `slots`, `reachable`) is a daemon event: fanind records
