@@ -126,7 +126,8 @@ func (f firstAnswer) note() string {
 		"further blocker with its kind. The blockers below stay open and at least as strong as first given, whatever this "+
 		"answer says; none becomes minor, done or a follow-up, and none is dropped. "+
 		"So list each again and keep the verdict `%s`. If no kind fits one, leave its `impact` out: fanind then "+
-		"posts not ready itself, and the next full review, on a new head, can call the finding minor.\nBlockers of your first answer:\n%s\n",
+		"posts not ready itself, and the next full review, on a new head, can call the finding minor.\n"+
+		"Blockers of your first answer:\n%s\n",
 		idsOf(standing), NotReady, cut(string(raw), EarlierLimit))
 }
 
