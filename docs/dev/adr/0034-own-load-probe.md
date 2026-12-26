@@ -32,3 +32,5 @@ Option A. Prometheus stays the dashboard.
 
 The fields are fanin's to define and to keep true on both systems ([placement](../spec/placement.md)). A new field
 raises `faninmcp.Protocol`.
+A reading is a sample of 30 s, so the load fills a host only after four readings in a row
+([hysteresis](../spec/placement.md#hysteresis)); a single high sample is what one test run gives.
