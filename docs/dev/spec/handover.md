@@ -1,7 +1,7 @@
 # Handover spec
 
 Status: implemented in `internal/prompt` (`Handover.Markdown`) and `internal/sched` (`handOver`).
-Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, AW-35 to AW-38, AW-64, the C-BUDGET row.
+Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, AW-35 to AW-38, AW-64, AW-72, the C-BUDGET row.
 
 A run that has spent a budget is not nudged on and on. The scheduler ends it `rolled_over` and starts a fresh run
 of the same task. The fresh run's prompt is the task's worker prompt with the same hint, followed by the handover
@@ -94,6 +94,13 @@ not start over.
 - <fanin resumed this task: take the option your blocked report recommends, …>
 - <The run was asked to push its commits and did not report; check for unpushed commits first.>
 
+### Answers of the owner
+
+<These questions were asked by earlier runs of this task and answered. An answered question is settled: do not ask it
+again, act on the answer.>
+
+- <question> → <answer> (note: <note>)
+
 ### Branch
 
 `<branch>`
@@ -154,6 +161,15 @@ verify step `<step>`: <fail|timeout>
   once the run got `NUDGE_SECURE`. When fanin's newest
   auto answer for the task has class `undecided` and names this run ([autopilot](autopilot.md#classes)), Open also says
   to take the option the blocked report recommends, record it with `fanin_decide` (`important`) and not ask again.
+- **Answers of the owner** lists, oldest first and from all earlier runs of the task, each answered question of a
+  worker (kinds `transcript`, `dialog`, `tool`, `scope`) with its answer and, when the answer came with a note for the
+  next run (`owner_note` event of the same transaction), the note. fanind's own questions (stuck, parked, gated, the
+  unknown-status question of a worker, ...), questions fanin closed itself, a question closed with `answered in the
+  pane` (no answer was recorded) and a pane-only dialog stay out. fanind's own scope question stays in: the owner's
+  widen or leave decision binds later runs. An answer is listed whether or not it reached its run. A question,
+  answer or note is put on one line and cut at `HandoverAnswerMax` (400) runes with `…`. The section says that an
+  answered question is settled; without an answer it says `No answers recorded.` An unreadable store fails the
+  handover like the other facts of the task (AW-72).
 - **Branch** is the run's branch: the one stored on the run, else the branch of its first report, else the
   prepared worktree's branch. Without one,
   the section tells the worker to find it with `git branch` and `git worktree list`.

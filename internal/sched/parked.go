@@ -44,13 +44,17 @@ func (s *Admission) watchParked(ctx context.Context, p config.Project, open []mo
 	}
 	tasks := v.tasks
 	need := ownerParked(open, qs)
+	text := func() string { return ceilingText(p, open, need) }
+	if capped := model.OwnerCapped(open, limits(p)); len(capped) > 0 {
+		need, text = capped, func() string { return ownerCapText(p, capped) }
+	}
 	asked, err := s.closeParks(ctx, p, qs, tasks, ceilingTask != "" && len(need) > 0 || !ceilingPass)
 	if err != nil {
 		return err
 	}
 	if ceilingPass && ceilingTask != "" && len(need) > 0 && !s.askedCeiling(tasks, asked) &&
 		!s.keptWaiting(ctx, ceilingTask, tasks) {
-		if err := s.askParked(ctx, p, ceilingTask, ceilingText(p, open, need), parkedAct); err != nil {
+		if err := s.askParked(ctx, p, ceilingTask, text(), parkedAct); err != nil {
 			return err
 		}
 	}
@@ -240,6 +244,17 @@ func ceilingText(p config.Project, open, need []model.OpenPR) string {
 	}
 	fmt.Fprintf(&b, "Recommended: resolve PR %s.", need[0].Label())
 	return b.String()
+}
+
+// ownerCapText names the cap, the count and each holder of a serial_parallel project that waits on the owner
+// (SCENARIOS CH-113).
+func ownerCapText(p config.Project, waiting []model.OpenPR) string {
+	ids := make([]string, len(waiting))
+	for i, o := range waiting {
+		ids[i] = string(o.Task)
+	}
+	return fmt.Sprintf("Project %s: %d tasks wait for you (%s), the cap max_parked_prs is %d, so no new ordinary "+
+		"task starts. Recommended: answer %s.", p.Name, len(waiting), strings.Join(ids, ", "), p.MaxParkedPRs, ids[0])
 }
 
 // fixParkText names the chain a parked fix-lane task blocks: the tasks paused until its fix merges.
