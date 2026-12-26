@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
@@ -41,12 +42,15 @@ func TestAU31SharedScopeQuestionStaysOpen(t *testing.T) {
 // see SCENARIOS AU-3
 func TestAU3BlockerFixStartsAFreshRun(t *testing.T) {
 	parallel(t)
-	r, _, _ := decisionPark(t)
-	svc := r.questions.(*owner.Service)
-	autopilot := owner.PolicyAutopilot
-	if err := svc.SetAutonomy(t.Context(), projAlpha, owner.AutonomyChange{Policy: &autopilot}); err != nil {
-		t.Fatal(err)
-	}
+	cfg := mergeConfig()
+	cfg.Projects[0].AutoAnswer = nil
+	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+	r, _ := blockerRigCfg(t, cfg, []model.Blocker{openBlocker("B1", model.BlockerOwnerDecision)})
+	r.withOwner()
+	r.start()
+	run := r.startPR("a1", "")
+	r.report(run, donePR)
+	r.until(r.taskIn("a1", model.TaskPaused))
 	r.advance(autoGrace)
 	r.until(func() bool { return len(r.events("a1", model.EventAutoAnswered)) == 1 })
 	if got := r.promptOfRun(2); !strings.Contains(got, openBlockerFix) {
@@ -63,6 +67,12 @@ func TestAU3ParkedIsOfferedAfterTheGrace(t *testing.T) {
 	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 	var qid string
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetTaskFixLane(ctx, "a1", false); err != nil {
+			return err
+		}
+		if err := tx.SetTaskStateCause(ctx, "a1", model.TaskPaused, model.StopParked, "parked"); err != nil {
+			return err
+		}
 		var err error
 		qid, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a1", Project: projAlpha, Kind: model.QuestionParked,
 			Cause: model.StopParked, Question: "alpha: a1 is parked", Recommended: 0,

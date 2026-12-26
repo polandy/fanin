@@ -16,7 +16,10 @@ import (
 	"github.com/polandy/fanin/internal/storetest"
 )
 
-const blockerText = "alpha: the review of PR #7 needs your decision:\n"
+const (
+	blockerText = "alpha: the review of PR #7 needs your decision:\n"
+	plainFile   = "internal/gate/gate.go"
+)
 
 // blockerAsk pauses t1 and asks its blocker question over the blockers of ids, recommending option rec.
 func (e *env) blockerAsk(t *testing.T, rec int, ids ...string) string {
@@ -58,7 +61,7 @@ func TestAU3BlockerFix(t *testing.T) {
 	if got := e.state(t); got != model.TaskQueued {
 		t.Errorf("task = %s, want %s", got, model.TaskQueued)
 	}
-	if d := cmp.Diff([]string{ResumeDetail + ": " + AutoAnswerReason + qid}, e.events(t, model.EventTaskResumed)); d != "" {
+	if d := cmp.Diff([]string{BlockerFixDetail + ": " + AutoAnswerReason + qid}, e.events(t, model.EventTaskResumed)); d != "" {
 		t.Errorf("task_resumed events (-want +got):\n%s", d)
 	}
 	if d := cmp.Diff([]string{"auto-answered t1: " + model.BlockerFix}, e.events(t, model.EventAutoAnswered)); d != "" {
@@ -210,10 +213,10 @@ func TestAU3FailedCommandLeavesTheQuestionOpen(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			path := storetest.Path(t)
-			st := storetest.OpenFile(t, path, clock.NewManual(time.Unix(0, 0)), nil)
+			st := storetest.OpenFile(t, path, clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)), nil)
 			e := &env{st: st, svc: New(st, &fakeDeliverer{}, nil), retryable: true}
 			e.edit(t, func(ctx context.Context, tx *store.Tx) error {
-				if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "build",
+				if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: titleNext,
 					Shape: model.ShapePR}); err != nil {
 					return err
 				}
@@ -256,8 +259,8 @@ func TestAU31SharedPathIsGuard(t *testing.T) {
 		routine bool
 	}{
 		{"a_shared_file", []string{shared}, false},
-		{"a_shared_file_beside_a_plain_one", []string{"internal/gate/gate.go", shared}, false},
-		{"a_plain_file", []string{"internal/gate/gate.go"}, true},
+		{"a_shared_file_beside_a_plain_one", []string{plainFile, shared}, false},
+		{"a_plain_file", []string{plainFile}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := Classify(model.OwnerQuestion{Kind: model.QuestionScope, Cause: model.StopScope, WidenPaths: tc.paths,

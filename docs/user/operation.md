@@ -604,7 +604,7 @@ The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per
 global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
 The settings live in fanin's database, not in a config file.
 
-The policy decides what fanin does with a routine stuck question: under `autopilot` it answers it with its
+The policy decides what fanin does with a routine stuck, review blocker or parked question: under `autopilot` it answers it with its
 recommendation after `auto_answer_grace` and records each answer as a [decision](#autonomy-decisions), under `ask` it
 leaves every question to you (a worker still records its routine choices). If a stored setting cannot be
 read, `fanin autonomy` reports the scope and key, and fanin answers no question of the affected project until you set
@@ -1008,9 +1008,17 @@ recommendation fits the kind of stop:
 A paused, blocked or failed task that nothing waits on and that has no PR usually recommends `cancel`, a failed task
 whose worker was lost included: it stays with you. A run resumed after a `needs_decision` report is told to take its
 own recommendation and record it. Cancel, release, mark done, a failed task of any other cause, a task labelled
-`release`, `high-impact`, `secrets`, `deletion` or `deploy`, every other kind of question and a stop past a limit stay
-with you; a stuck question left to you for one of these reasons is logged once as `auto_refused` after the grace
+`release`, `high-impact`, `secrets`, `deletion` or `deploy`, every other kind of question but the two below and a stop
+past a limit stay with you; a question left to you for one of these reasons is logged once as `auto_refused` after the grace
 period. A task waiting on a hold or a fix is skipped: the lift moves it on.
+
+Under the same policy and grace period fanind also answers:
+
+- a review's blocker question with `Fix it in this PR`, never `Accept as it is`: the task is queued again and a fresh
+  run fixes the blockers. Each blocker is answered once; if the review brings it back, the question is yours.
+- a parked question with its recommendation (`Keep waiting`, or queue the parked fix task), once per task.
+
+A scope question that names a `scope_shared_paths` file is always yours.
 
 The limits on what fanind answers by itself for one task:
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -17,8 +18,12 @@ import (
 const openUndecided = "fanin resumed this task: take the option your blocked report recommends, record it with " +
 	"fanin_decide (important: true), and do not ask it again."
 
-// autoAnswerDue answers the open stuck questions of projects with the policy on whose grace period has passed;
-// a question fanin must not answer is left open and not offered again (SCENARIOS OA-23, OA-25).
+// openBlockerFix is the handover note of a run fanin queued by answering a blocker question.
+const openBlockerFix = "fanin answered the review's blocker question with \"" + model.BlockerFix + "\": fix " +
+	"those blockers on this branch and report done_pr."
+
+// autoAnswerDue answers the open stuck, blocker and parked questions of projects with the policy on whose grace period
+// has passed; a question fanin must not answer is left open and not offered again (SCENARIOS OA-23, OA-25).
 func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 	if s.d.Owner == nil {
 		return nil
@@ -54,7 +59,7 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 			continue
 		}
 		log := s.logFor(p.Name, q.TaskID, q.RunID)
-		switch err := s.answerWithinLimits(ctx, p.Name, q.ID); {
+		switch err := s.answerWithinLimits(ctx, p, q.ID); {
 		case errors.Is(err, owner.ErrPolicyAsk):
 			// The policy changed after the offer: the question is offered again under autopilot.
 			log.InfoContext(ctx, "sched: the policy is ask, question left to the owner", "question", q.ID)
@@ -72,20 +77,20 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 	return nil
 }
 
-// answerWithinLimits offers question to the auto answer with the limits in effect for project.
-func (s *Scheduler) answerWithinLimits(ctx context.Context, project, question string) error {
-	a, _, err := s.d.Owner.Autonomy(ctx, project)
+// answerWithinLimits offers question to the auto answer with the limits in effect for project p.
+func (s *Scheduler) answerWithinLimits(ctx context.Context, p config.Project, question string) error {
+	a, _, err := s.d.Owner.Autonomy(ctx, p.Name)
 	if err != nil {
 		return err
 	}
-	return s.d.Owner.AutoAnswer(ctx, question, a.Limits)
+	return s.d.Owner.AutoAnswer(ctx, question, a.Limits, p.ScopeSharedPaths...)
 }
 
-// autoPolicy reports whether fanin may answer q, a stuck question not yet refused, of project p; policies keeps what
-// this pass read. An unreadable setting answers nothing and holds the project for the retry delay (SCENARIOS AU-25).
+// autoPolicy reports whether fanin may answer q, of owner.AutoKinds and not yet refused, of project p; policies keeps
+// what this pass read. An unreadable setting answers nothing and holds the project for the retry delay (SCENARIOS AU-25).
 func (s *Scheduler) autoPolicy(ctx context.Context, p config.Project, q model.OwnerQuestion,
 	policies map[string]bool) (bool, error) {
-	if q.Kind != model.QuestionStuck || s.autoRefused[q.ID] {
+	if !slices.Contains(owner.AutoKinds, q.Kind) || s.autoRefused[q.ID] {
 		return false, nil
 	}
 	if on, read := policies[p.Name]; read {
@@ -124,7 +129,7 @@ func (s *Scheduler) waitsOnFix(ctx context.Context, id model.TaskID) (bool, erro
 	return len(waits) > 0, nil
 }
 
-// noteUndecided adds openUndecided to h when fanin's newest answer for the task resumed run as an undecided stop.
+// noteUndecided adds openUndecided or openBlockerFix to h when fanin's newest answer for the task resumed run.
 func (s *Scheduler) noteUndecided(ctx context.Context, run model.Run, h *prompt.Handover) error {
 	evs, err := s.d.Store.TaskEventsOfType(ctx, run.TaskID, model.EventAutoAnswered)
 	if err != nil {
@@ -134,8 +139,14 @@ func (s *Scheduler) noteUndecided(ctx context.Context, run model.Run, h *prompt.
 		return nil
 	}
 	newest := evs[len(evs)-1]
-	if newest.RunID == run.ID && model.StopClass(newest.Attrs[model.AttrClass]) == model.StopClassUndecided {
+	if newest.RunID != run.ID {
+		return nil
+	}
+	switch model.StopClass(newest.Attrs[model.AttrClass]) {
+	case model.StopClassUndecided:
 		h.Open = append(h.Open, openUndecided)
+	case model.StopClassBlocker:
+		h.Open = append(h.Open, openBlockerFix)
 	}
 	return nil
 }

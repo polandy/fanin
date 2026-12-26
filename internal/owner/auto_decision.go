@@ -11,10 +11,10 @@ import (
 // autoDecisionWhy is the why of the decision on an auto answer: the class, this answer's number and the class limit.
 const autoDecisionWhy = "routine: %s, %d of %d"
 
-// recordAutoAnswer appends auto_answered for fanin's answer to the stuck question q of task and stores it as a
+// recordAutoAnswer appends auto_answered for fanin's answer to the question q of task and stores it as a
 // pending decision by fanind (AU-3).
 func recordAutoAnswer(ctx context.Context, tx *store.Tx, task model.Task, q model.OwnerQuestion, option string) error {
-	// A stuck question names no paths, so no guard path can change its class.
+	// No question fanin answers names paths, so the project cannot change its class.
 	class := Classify(q, task, ClassProject{}).Class
 	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventAutoAnswered, Project: task.Project, TaskID: q.TaskID,
 		RunID: q.RunID, Detail: fmt.Sprintf(AutoAnswerDetail, q.TaskID, option),
@@ -27,8 +27,13 @@ func recordAutoAnswer(ctx context.Context, tx *store.Tx, task model.Task, q mode
 	if err != nil {
 		return err
 	}
+	n, limit := done.class, classLimits[class]
+	if class == model.StopClassBlocker {
+		// The limit is per blocker, not per task.
+		n, limit = 1, 1
+	}
 	_, err = tx.AddDecision(ctx, model.Decision{TaskID: q.TaskID, RunID: q.RunID, Question: q.Question,
-		Options: q.Options, Chosen: q.Recommended, Why: fmt.Sprintf(autoDecisionWhy, class, done.class, classLimits[class]),
+		Options: q.Options, Chosen: q.Recommended, Why: fmt.Sprintf(autoDecisionWhy, class, n, limit),
 		DecidedBy: model.ActorFanind})
 	return err
 }

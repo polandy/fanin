@@ -30,9 +30,9 @@ type Questions interface {
 		before func(ctx context.Context, tx *store.Tx) error) (bool, error)
 	// CloseStale closes the stuck questions of a task that is no longer stuck, all of an ended one (OA-18).
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
-	// AutoAnswer answers an open stuck question with its recommended option within limits; owner.ErrAutoRefused leaves
-	// it open (OA-23).
-	AutoAnswer(ctx context.Context, question string, limits owner.Limits) error
+	// AutoAnswer answers an open question of owner.AutoKinds with its recommended option within limits;
+	// owner.ErrAutoRefused leaves it open (OA-23).
+	AutoAnswer(ctx context.Context, question string, limits owner.Limits, sharedPaths ...string) error
 	// Autonomy reads the owner settings that hold for a project (AU-23).
 	Autonomy(ctx context.Context, project string) (owner.Autonomy, bool, error)
 	// PolicyInEffect is whether fanin answers routine stops of project (AU-22); owner.ErrUnreadableSetting is no answer.

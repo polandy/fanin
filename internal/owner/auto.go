@@ -31,15 +31,19 @@ var ErrPolicyAsk = fmt.Errorf("%w: policy %s", ErrAutoRefused, PolicyAsk)
 // HighImpactLabels mark a task whose questions only the owner answers.
 var HighImpactLabels = []string{"release", "high-impact", "secrets", "deletion", "deploy"}
 
+// AutoKinds are the question kinds fanin runs a command for.
+var AutoKinds = []model.QuestionKind{model.QuestionStuck, model.QuestionBlocker, model.QuestionParked}
+
 // autoStates are the task states of the routine stuck rows; a failed task has a row of its own.
 var autoStates = []model.TaskState{model.TaskPaused, model.TaskNeedsOwner}
 
 // AutoAnswer answers the open question id with its recommended option when the class table (Classify) makes it
 // routine and no limit on self-help is hit, the task's limits being l; any other question is ErrAutoRefused, stays
-// open and is recorded once as auto_refused with its class. Only a stuck question has a command fanin runs (see
-// SCENARIOS OA-23..OA-25, AU-2, AU-4, AU-7 to AU-10).
+// open and is recorded once as auto_refused with its class. Only stuck, blocker and parked questions have a command
+// fanin runs (see SCENARIOS OA-23..OA-25, AU-2 to AU-4, AU-7 to AU-10). sharedPaths are the project's
+// scope_shared_paths.
 // Under the stored policy ask it is ErrPolicyAsk and writes nothing (AU-5).
-func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits) error {
+func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits, sharedPaths ...string) error {
 	s.answering.Lock()
 	defer s.answering.Unlock()
 	q, err := s.store.Question(ctx, id)
@@ -65,15 +69,14 @@ func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits) error {
 	if s.guardPaths != nil {
 		guard = s.guardPaths(task.Project)
 	}
-	c := Classify(q, task, ClassProject{GuardPaths: guard})
+	c := Classify(q, task, ClassProject{GuardPaths: guard, SharedPaths: sharedPaths})
 	why := autoRefusal(q, c)
 	var hit limitRefusal
 	if why == "" {
-		done, err := countSelfHelp(ctx, s.store, q.TaskID, c.Class, q.Cause)
-		if err != nil {
+		if hit, err = s.limitOn(ctx, q, c.Class, l); err != nil {
 			return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 		}
-		if hit = limitHit(l, done, c.Class, q.Cause, recommended(q)); hit.limit != "" {
+		if hit.limit != "" {
 			why = fmt.Sprintf(limitWhy, hit.limit)
 		}
 	}
@@ -93,11 +96,36 @@ func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits) error {
 			q.RunID = runs[len(runs)-1].ID
 		}
 	}
-	if _, err := s.answerStuck(ctx, q, Delivery{Question: q, Mode: DeliverPrompt, Option: q.Recommended + 1,
-		Text: recommended(q)}, true, ""); err != nil {
-		return err
+	return s.applyAuto(ctx, q, Delivery{Question: q, Mode: DeliverPrompt, Option: q.Recommended + 1,
+		Text: recommended(q)})
+}
+
+// limitOn is the limit fanin's answer to q of class would hit, if any.
+func (s *Service) limitOn(ctx context.Context, q model.OwnerQuestion, class model.StopClass,
+	l Limits) (limitRefusal, error) {
+	done, err := countSelfHelp(ctx, s.store, q.TaskID, class, q.Cause)
+	if err != nil {
+		return limitRefusal{}, err
 	}
-	return nil
+	hit := limitHit(l, done, class, q.Cause, recommended(q))
+	if hit.limit != "" || q.Kind != model.QuestionBlocker {
+		return hit, nil
+	}
+	return s.blockerLimit(ctx, q)
+}
+
+// applyAuto runs the command of fanin's answer d to q by the question's kind.
+func (s *Service) applyAuto(ctx context.Context, q model.OwnerQuestion, d Delivery) error {
+	var err error
+	switch q.Kind {
+	case model.QuestionBlocker:
+		err = s.answerBlocker(ctx, q, d, AutoAnswerReason+q.ID)
+	case model.QuestionParked:
+		_, err = s.answerParked(ctx, q, d, model.AnsweredByFanin, AutoAnswerReason+q.ID)
+	default:
+		_, err = s.answerStuck(ctx, q, d, true, "")
+	}
+	return err
 }
 
 // autoRefusal says why fanin must not answer q of class c, whatever it did before; empty means it may.
@@ -107,7 +135,7 @@ func autoRefusal(q model.OwnerQuestion, c Classification) string {
 		return fmt.Sprintf("is of the owner-only class %s", c.Class)
 	case !slices.Contains(c.Answers, recommended(q)):
 		return fmt.Sprintf("is of class %s, which does not pick %q", c.Class, recommended(q))
-	case q.Kind != model.QuestionStuck:
+	case !slices.Contains(AutoKinds, q.Kind):
 		return fmt.Sprintf("is a %s question, for which fanin runs no command", q.Kind)
 	}
 	return ""

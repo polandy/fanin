@@ -83,22 +83,25 @@ var parkedStates = []model.TaskState{model.TaskPaused, model.TaskNeedsOwner, mod
 
 // answerParked records the answer to a parked question; any option but Keep waiting queues a parked fix-lane
 // task for a fresh run, Keep waiting leaves every task as it is (see SCENARIOS CH-8).
-func (s *Service) answerParked(ctx context.Context, q model.OwnerQuestion, d Delivery) (note string, err error) {
+func (s *Service) answerParked(ctx context.Context, q model.OwnerQuestion, d Delivery, by model.AnsweredBy,
+	reason string) (note string, err error) {
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), by); err != nil {
 			return err
-		}
-		if d.Text == model.ParkedKeep {
-			return nil
 		}
 		task, err := tx.Task(ctx, q.TaskID)
 		if err != nil {
 			return err
 		}
-		if !task.FixLane || !slices.Contains(parkedStates, task.State) {
+		if d.Text != model.ParkedKeep && task.FixLane && slices.Contains(parkedStates, task.State) {
+			if err := resumeKeeping(ctx, tx, q.TaskID, reason, nil, model.QuestionBlocker); err != nil {
+				return err
+			}
+		}
+		if by != model.AnsweredByFanin {
 			return nil
 		}
-		return resumeKeeping(ctx, tx, q.TaskID, StuckAnswerReason+q.ID, nil, model.QuestionBlocker)
+		return recordAutoAnswer(ctx, tx, task, q, d.Text)
 	})
 	if err != nil {
 		return "", fmt.Errorf("owner: answer parked question %q of task %q: %w", q.ID, q.TaskID, err)
