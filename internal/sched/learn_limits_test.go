@@ -454,3 +454,24 @@ func TestLR28TheFixBeingJudgedOpensTheBreaker(t *testing.T) {
 		t.Errorf("breaker logged %d times, want once:\n%s", got, h.logs.String())
 	}
 }
+
+// TestLR30ALearnPRYieldsAClash: a learn task's high priority keeps no contested slot (SCENARIOS LR-30).
+func TestLR30ALearnPRYieldsAClash(t *testing.T) {
+	parallel(t)
+	fc := newFakeClashes()
+	fc.set(10, adrEarly)
+	fc.set(20, adrLater)
+	h := newHarness(t, mergeConfig())
+	h.clashes = fc
+	h.seedPR("c1", model.TaskGating, model.PriorityNormal, 10)
+	h.seedPR("c2", model.TaskGating, model.PriorityHigh, 20)
+	h.sql(`UPDATE tasks SET labels = '["learn"]' WHERE id = 'c2'`)
+	h.start()
+	notes, err := h.s.clashRead(t.Context(), h.alpha(), 10)
+	if err != nil {
+		t.Fatalf("clashRead = %v", err)
+	}
+	if len(notes) != 1 || notes[0].c.Keep.Task != "c1" {
+		t.Errorf("clash notes = %+v, want one kept by the older c1", notes)
+	}
+}

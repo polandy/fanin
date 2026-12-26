@@ -143,3 +143,20 @@ func TestLD25HostRunsHoldSlot(t *testing.T) {
 		})
 	}
 }
+
+// TestLR30LearnRunIsNoPriorityStart: a learn task's high priority marks no priority start (SCENARIOS LR-30).
+func TestLR30LearnRunIsNoPriorityStart(t *testing.T) {
+	s, clk := newStore(t)
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		k := model.Task{ID: "l1", Project: project, Title: "learn", Shape: model.ShapePR, Priority: model.PriorityHigh,
+			Labels: []string{model.LabelLearn}}
+		if err := tx.CreateTask(ctx, k); err != nil {
+			return err
+		}
+		return tx.CreateRun(ctx, model.Run{ID: "l1-run-1", TaskID: "l1", Number: 1, Branch: "b", Token: "t"})
+	})
+	got, err := s.HostRuns(context.Background(), clk.Now().Add(-time.Hour))
+	if err != nil || len(got) != 1 || got[0].Priority {
+		t.Errorf("HostRuns = %+v, %v; want one run without priority", got, err)
+	}
+}
