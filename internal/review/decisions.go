@@ -55,7 +55,7 @@ func Decisions(body string) []string {
 }
 
 // IsSpecDoc reports whether file is a spec or concept document: Markdown below a docs, doc, spec or specs
-// directory, or Markdown whose name contains spec, concept or requirements.
+// directory (a folder word split at - _ . counts), or Markdown whose name contains spec, concept or requirements.
 func IsSpecDoc(file string) bool {
 	if !strings.EqualFold(path.Ext(file), ".md") {
 		return false
@@ -66,13 +66,29 @@ func IsSpecDoc(file string) bool {
 			return true
 		}
 	}
-	dirs := strings.Split(strings.ToLower(path.Dir(file)), "/")
-	for _, d := range specDirs {
-		if slices.Contains(dirs, d) {
-			return true
+	words := strings.FieldsFunc(strings.ToLower(path.Dir(file)), func(r rune) bool {
+		return r == '/' || r == '-' || r == '_' || r == '.'
+	})
+	return slices.ContainsFunc(specDirs, func(d string) bool { return slices.Contains(words, d) })
+}
+
+// mdPathRe finds the Markdown paths a decision links.
+var mdPathRe = regexp.MustCompile(`[A-Za-z0-9_./\-]+\.md\b`)
+
+// rejectedLinks names each Markdown path the decision links that no changed spec document accounts for, and why.
+func rejectedLinks(decision string, files []string) string {
+	var out []string
+	for _, p := range mdPathRe.FindAllString(decision, -1) {
+		reason := "not a spec document"
+		if !slices.ContainsFunc(files, func(f string) bool { return strings.Contains(p, f) }) {
+			reason = "not changed in this PR"
 		}
+		out = append(out, p+" ("+reason+")")
 	}
-	return false
+	if len(out) == 0 {
+		return ""
+	}
+	return " [not accepted: " + strings.Join(out, "; ") + "]"
 }
 
 // sameSpecRe marks a decision that continues the previous one: it says "same spec" or "same section".
@@ -99,7 +115,7 @@ func undocumented(decisions, files []string) []string {
 		case linked && sameSpecRe.MatchString(d):
 		default:
 			linked = false
-			out = append(out, d)
+			out = append(out, d+rejectedLinks(d, files))
 		}
 	}
 	return out

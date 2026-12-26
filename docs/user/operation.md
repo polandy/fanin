@@ -1532,7 +1532,7 @@ for each run; without them the command refuses to start and names the missing va
   or concept document of the affected feature in the same PR (an architecture decision with a rationale also gets an
   ADR, which the spec links), and the PR description's `## Decisions (self)` section names every recorded decision with
   a link to the spec section it changed, or with `no spec impact: <reason>`. fanin's review blocks a decision whose
-  link names no spec or concept document the PR changes (Markdown below `docs/`, `doc/`, `spec/` or `specs/`, or a
+  link names no spec or concept document the PR changes (Markdown below a folder with `docs`, `doc`, `spec` or `specs` as a word of its name, such as `dev-docs/` or `ui-spec/`, or a
   file named `*spec*`, `*concept*` or `*requirements*`), and a PR that names fewer decisions than the worker recorded.
   Only the worker's own decisions count, each question and choice once: what fanin recorded itself (a scope widening) is
   left out. The blocker lists the recorded questions the description does not quote, as candidates.
