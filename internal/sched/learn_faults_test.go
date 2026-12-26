@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // The query fragments the learn fault tests fail.
@@ -42,15 +41,9 @@ type learnRig struct {
 
 func newLearnRig(t *testing.T, owner Questions) *learnRig {
 	t.Helper()
-	raw, err := migrated()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := &learnRig{t: t, path: filepath.Join(t.TempDir(), "fanin.db")}
-	if err := os.WriteFile(r.path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	r := &learnRig{t: t, path: storetest.Path(t)}
 	clk := clock.NewManual(epoch)
+	var err error
 	r.st, err = store.Open(t.Context(), r.path, clk, store.WithoutSync(), store.WithReadHook(r.read))
 	if err != nil {
 		t.Fatal(err)
