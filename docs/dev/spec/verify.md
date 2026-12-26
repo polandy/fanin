@@ -306,6 +306,11 @@ with `verify_run`, configured by `verify_run.maintain`:
   prompt naming `maintain-verify-skill` and why it was queued. Its ID names the trigger
   (`<project>-verify-maintain-<due unix>`, `<project>-verify-maintain-m<event seq>`), so a replay after a crash queues
   nothing more.
+- **The limits of a feature file.** The prompt of this task, and of the repair task of a `skill_broken` run (VF-12),
+  states what `featuremap.Load` accepts (`featuremap.Rules`): only the frontmatter keys `name` and `paths`, a unique
+  name, valid repo-relative globs, at least one and at most `pathglob.MaxPaths` of them (the number comes from the
+  constant), and wider globs or a second feature file at the limit. No command checks the feature files of a worktree
+  (`fanin doctor` reads those of `origin/<base>`), so the prompt has the worker check them itself before the push.
 - **Dedupe.** No task is queued while a `verify-maintain` task of the project is not in a terminal state (queued,
   running, gating on its open PR, needs owner); this includes the repair task of a `skill_broken` verify run (VF-12).
 - **Skill dir missing.** A weekly trigger whose skill dir is not on `origin/<base>` queues nothing and records one
