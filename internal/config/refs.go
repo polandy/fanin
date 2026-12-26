@@ -86,7 +86,22 @@ func (t tree) checkRefs(c Config) error {
 	if err := c.checkSelfDeploy(t.path(fileFanin)); err != nil {
 		return err
 	}
+	if err := c.checkOperator(t.path(fileFanin)); err != nil {
+		return err
+	}
 	return t.checkTriggers(c)
+}
+
+// checkOperator checks that operator.fix_project, when set, names a configured project.
+func (c Config) checkOperator(path string) error {
+	if c.Operator.FixProject == "" {
+		return nil
+	}
+	if _, ok := c.Project(c.Operator.FixProject); !ok {
+		return refErr(path, "/operator/fix_project", c.Operator.FixProject, ruleProjectKnown,
+			"not a project of "+dirProjects, "name the project of fanin's own repo or remove the key")
+	}
+	return nil
 }
 
 // checkSelfDeploy checks that self_deploy names a configured project.

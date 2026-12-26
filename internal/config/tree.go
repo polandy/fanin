@@ -245,6 +245,7 @@ type faninFile struct {
 	Subscription         []SubscriptionFee `yaml:"subscription"`
 	Stats                Stats             `yaml:"stats"`
 	Metrics              Metrics           `yaml:"metrics"`
+	Operator             Operator          `yaml:"operator"`
 	Defaults             map[string]any    `yaml:"defaults"`
 	TrustedProxy         *TrustedProxy     `yaml:"trusted_proxy"`
 	OIDC                 *OIDC             `yaml:"oidc"`
@@ -278,7 +279,7 @@ func (t tree) build() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, QueueTokenEnv: f.QueueTokenEnv, OwnerConfirmTokenEnv: f.OwnerConfirmTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
-		Models: f.Models, Prices: f.Prices, Subscription: f.Subscription, Stats: f.Stats, Metrics: f.Metrics, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
+		Models: f.Models, Prices: f.Prices, Subscription: f.Subscription, Stats: f.Stats, Metrics: f.Metrics, Operator: f.Operator, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
 		TelemetryRetention: cmp.Or(f.TelemetryRetention, Duration(model.DefaultTelemetryRetention)),
 		EventRate: EventRate{MaxPerType: cmp.Or(f.EventRate.MaxPerType, DefaultEventRateMax),
 			Window: cmp.Or(f.EventRate.Window, Duration(DefaultEventRateWindow))},

@@ -193,6 +193,14 @@
     "owner_token_env": {"description": "environment variable that holds the owner token", "$ref": "secret.schema.json"},
     "owner_confirm_token_env": {"description": "environment variable that holds the confirm token, which only approves or denies a go or cancel; it differs from the owner token", "$ref": "secret.schema.json"},
     "queue_token_env": {"description": "environment variable that holds the queue token, which only adds tasks", "$ref": "secret.schema.json"},
+    "operator": {
+      "description": "what fanind does about the owner's own recurring work (SCENARIOS LR-21)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fix_project": {"description": "the project of fanind's own repository, where the diagnosis task of a recurring owner cost is queued; unset turns the route off", "type": "string", "minLength": 1}
+      }
+    },
     "self_deploy": {
       "description": "deploy fanind's own project onto fanind after each merge of it (SCENARIOS DP-8)",
       "type": "object",
