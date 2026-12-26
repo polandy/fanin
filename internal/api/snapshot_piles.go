@@ -177,8 +177,8 @@ type ownerStep struct {
 }
 
 // ownerStepOf asks model.AwaitsOwner about gating task t from its events and its open gated question asked. A ready
-// verdict newer than a go that names no head is the owner's again (SCENARIOS UI-7). An unreadable question or
-// verdict is an error that names the task (SCENARIOS BR-19, CH-110).
+// verdict newer than its newest go, given or carried, that names no head is the owner's again (SCENARIOS UI-7). An
+// unreadable question or verdict is an error that names the task (SCENARIOS BR-19, CH-110).
 func ownerStepOf(ctx context.Context, src Source, t wire.Task, events []model.Event, asked string) (ownerStep, error) {
 	if t.State != string(model.TaskGating) {
 		return ownerStep{}, nil
@@ -203,7 +203,11 @@ func ownerStepOf(ctx context.Context, src Source, t wire.Task, events []model.Ev
 	if err != nil {
 		return ownerStep{}, fmt.Errorf("read whether task %q waits for the owner: %w", t.ID, err)
 	}
-	again := v.Ready && w.Go.Seq < w.Verdict.Seq && w.Go.Attrs[model.AttrHead] == ""
+	g := w.Go
+	if w.Carried.Seq > g.Seq {
+		g = w.Carried
+	}
+	again := v.Ready && g.Seq < w.Verdict.Seq && g.Attrs[model.AttrHead] == ""
 	if !awaits && !again {
 		return ownerStep{}, nil
 	}

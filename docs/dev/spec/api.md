@@ -348,8 +348,9 @@ given or carried go that stands.
 
 - A PR that is ready for the go stays under `ready` while a hold stops merges: the go is still the owner's. Admission
   keeps the place of such a holder (CH-110), so a task behind it waits as planned.
-- A ready verdict newer than a go that names no head is `ready` again (UI-7): such a go cannot be shown to be for
-  the verdict's head. A go that names the verdict's head stands, whichever of the two is newer.
+- A ready verdict newer than its newest go, given (`owner_go`) or carried (`go_carried`), is `ready` again when that
+  go names no head (UI-7): such a go cannot be shown to be for the verdict's head. A go that names the verdict's
+  head stands, whichever of the two is newer; so a carried go for the head stands after a given go without one.
 - `needs_owner`, `paused` and `failed` tasks are under `waiting` as before, with their open question or, without
   one, the detail of their stop as `reason`; the owner answers or resumes.
 - Failure paths: the events and the go question of a gating task are read per task, and a read that fails is a 500
@@ -358,9 +359,11 @@ given or carried go that stands.
   read of the go events that marks the holders for the waiting reasons (`markOwnerWaits`) stays logged when it fails
   and keeps every holder's place (CH-110); the board's own read of the same events then decides the lists.
 
-A queued task behind the reservation of a holder that waits for the owner (CH-112), or behind any holder the rule
-names, has `wait_kind` `stuck` on the board and in `waiting`, and `wait_on` names the holder's PR. Behind a holder
-whose go stands it stays `planned`.
+In a `serial_parallel` project, a queued task behind the reservation of a holder that waits for the owner (CH-112),
+or behind any holder the rule names, has `wait_kind` `stuck` on the board and in `waiting`, and `wait_on` names the
+holder's PR. Behind a holder whose go stands it stays `planned`. In a project without `serial_parallel` the holders
+are not marked (`markOwnerWaits`), so a task behind a PR that waits for the go stays `planned` there, while the board
+still lists that PR under `ready` or `waiting`.
 
 ## Gate verdict and PR link
 

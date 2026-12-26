@@ -341,10 +341,11 @@ and answer 410.
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
   predecessor, an open question, a hold, a pause, a PR that waits for you and holds a file the task may touch):
   `fanin overview` lists them in a `waiting as planned (n)` and a
-  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. The PR
-  a stuck task waits behind is itself listed for you: under ready for go with `give the go for head <head>`, or
-  under waiting for owner with what to do (`give the go for head <head>: the PR changes a guarded path`, or `answer
-  question <id>`). You
+  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. When
+  the PR a stuck task waits behind waits for you, that PR is itself listed for you: under ready for go with `give the
+  go for head <head>`, or under waiting for owner with what to do (`give the go for head <head>: the PR changes a
+  guarded path`, or `answer question <id>`). A PR whose gate is red with nobody fixing it also makes the wait stuck,
+  but it is on neither of those lists. You
   get one question only for a parked PR that waits for you and has no open question of its own, naming it and
   why it is parked; a PR held by a
   hold or red outside its diff unparks without you. Only PRs that wait for you count toward `max_parked_prs`: a PR
