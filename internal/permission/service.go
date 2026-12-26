@@ -202,7 +202,8 @@ type waited struct {
 
 // wait waits for question id to close; at deadline it closes the question as denied by rule, unless the owner
 // answered first.
-func (s *Service) wait(ctx context.Context, task model.TaskID, id string, deadline time.Time, kind string) (model.OwnerQuestion, error) {
+func (s *Service) wait(ctx context.Context, task model.TaskID, id string, deadline time.Time,
+	kind string) (model.OwnerQuestion, error) {
 	timer := s.d.Clock.At(deadline)
 	if s.asked != nil {
 		s.asked(id)

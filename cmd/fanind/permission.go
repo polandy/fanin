@@ -18,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -27,8 +28,8 @@ var errNoProject = errors.New("fanind: project is not configured")
 // usePermissions gives the hooks the service that approves a worker's permission prompts from its project's allowlist
 // and the move and delete forms, asks the owner about the rest and denies an unanswered one by rule (PM-3, PM-4,
 // PM-10 to PM-14); open questions past their deadline are denied at start-up.
-func usePermissions(ctx context.Context, cfg config.Source, reports *report.Service, st *store.Store, svc *owner.Service,
-	fg *forges, log *slog.Logger, d deps) error {
+func usePermissions(ctx context.Context, cfg config.Source, reports *report.Service, st *store.Store,
+	svc *owner.Service, fg *forges, log *slog.Logger, d deps) error {
 	allow := func(project string) ([]string, bool) {
 		p, ok := cfg.Current().Project(project)
 		return p.Permissions.Allow, ok
@@ -50,7 +51,8 @@ func runPlaces(cfg config.Source, st *store.Store, temp sched.RunTemp, hosts fun
 	read baseFile) func(
 	context.Context, model.Run, model.Task, string) (allowrule.Places, allowrule.Host, error) {
 	tree := sched.WorktreeOf(st)
-	return func(ctx context.Context, run model.Run, task model.Task, cwd string) (allowrule.Places, allowrule.Host, error) {
+	return func(ctx context.Context, run model.Run, task model.Task,
+		cwd string) (allowrule.Places, allowrule.Host, error) {
 		base, ok := cfg.Current().Project(task.Project)
 		if !ok {
 			return allowrule.Places{}, allowrule.Host{}, fmt.Errorf("%w: %q of task %s", errNoProject, task.Project, task.ID)
@@ -108,12 +110,15 @@ func baseFileOf(f *forges) baseFile {
 	}
 }
 
-// guardedGlobs are the paths no move form touches: the built-in guard lists, the release files, quality.guard_paths
-// and the owner-path list with the list itself, read from the base branch; a list that cannot be read or parsed is an
-// error.
+// nestedClaude is every agent settings directory below the worktree root, which ProtectedPaths names only at the root.
+const nestedClaude = "**/.claude/"
+
+// guardedGlobs are the paths no move form touches: the built-in guard lists, the secret-like paths, every .claude
+// directory, the release files, quality.guard_paths and the owner-path list with the list itself, read from the base
+// branch; a list that cannot be read or parsed is an error.
 func guardedGlobs(ctx context.Context, p config.Project, read baseFile) ([]string, error) {
 	out := slices.Concat(pathglob.WorkflowDirs, pathglob.CIGuardPaths, pathglob.ProtectedPaths, pathglob.VerifyScripts,
-		sched.ReleaseFiles)
+		scope.SecretLike, []string{nestedClaude}, sched.ReleaseFiles)
 	for _, g := range sched.ReleaseFiles {
 		out = append(out, g+"/**") // a settings pattern that matches a directory denies the files below it too
 	}
@@ -126,8 +131,8 @@ func guardedGlobs(ctx context.Context, p config.Project, read baseFile) ([]strin
 	}
 	body, err := read(ctx, p, name)
 	if err != nil {
-		return nil, fmt.Errorf("fanind: read gate.owner_paths_file %q of %s on %s: %w; add the file to the base branch or drop the key",
-			name, p.Name, p.Base, err)
+		return nil, fmt.Errorf("fanind: read gate.owner_paths_file %q of %s on %s: %w; "+
+			"add the file to the base branch or drop the key", name, p.Name, p.Base, err)
 	}
 	globs, err := gate.ParseOwnerPaths(body)
 	if err != nil {

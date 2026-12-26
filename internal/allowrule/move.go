@@ -199,16 +199,17 @@ type mover struct {
 }
 
 // placed reports whether p lies strictly inside wt or scratch, not at or below .git and, in wt, clear of the guarded
-// globs; both compare lower-cased, as a case-insensitive file system does.
+// globs; .git compares lower-cased, as a case-insensitive file system does, and a glob meets either the path as
+// written or both lower-cased, so a negated class still guards.
 func (m mover) placed(p string) bool {
 	for _, root := range []string{m.wt, m.scratch} {
 		rel, ok := below(root, p)
-		rel = strings.ToLower(rel)
-		if !ok || slices.Contains(strings.Split(rel, "/"), gitDir) {
+		lower := strings.ToLower(rel)
+		if !ok || slices.Contains(strings.Split(lower, "/"), gitDir) {
 			continue
 		}
 		if root == m.wt && slices.ContainsFunc(m.guarded, func(g string) bool {
-			return pathglob.Intersects(strings.ToLower(g), rel)
+			return pathglob.Intersects(g, rel) || pathglob.Intersects(strings.ToLower(g), lower)
 		}) {
 			return false
 		}

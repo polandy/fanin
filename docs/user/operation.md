@@ -958,7 +958,7 @@ task's worktree or the run's temp directory, after resolving symlinks on the wor
 directory and `mv` of a directory are approved only after fanind has listed every file below it on the worker's
 host and none of them is refused; a listing that fails or holds more than 10000 entries is not approved. An `mv`
 into an existing directory is checked where the file lands. `.git`, the roots themselves, guarded and owner paths,
-release files and lockfiles (`CHANGELOG*`, the release-please manifest, `package-lock.json` and the other lockfiles
+secret-like files (`.env*`, `*.key`, `*.pem` and the like) and anything in a `.claude/` directory at any depth, release files and lockfiles (`CHANGELOG*`, the release-please manifest, `package-lock.json` and the other lockfiles
 the worker settings keep from edits) and any file below a directory of such a name (`CHANGELOG.d/x.md`), each in
 any letter case, a directory that holds one of them or a nested `.git`, quotes, globs, variables and any other
 option are never approved this way. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
