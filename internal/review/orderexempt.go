@@ -20,9 +20,12 @@ const (
 // metaHeaders mark a file change that is no change of lines.
 var metaHeaders = []string{"old mode ", "new mode ", "copy from ", "copy to ", "Binary files ", "GIT binary patch"}
 
+// noReplaceObjects keeps a local replace ref from changing a blob, tree or commit the proof reads.
+const noReplaceObjects = "--no-replace-objects"
+
 // diffFlags pin every diff.* key of the git config the proof's diff would read: no filter, prefix, algorithm or
 // context of the config changes what parseDiff reads.
-var diffFlags = []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
+var diffFlags = []string{noReplaceObjects, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
 	"--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=0",
 	"--inter-hunk-context=0"}
 
@@ -48,7 +51,7 @@ func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdi
 		return orderBroken, refused(trailers[0]), nil
 	}
 	t := trailers[i]
-	mb, err := r.gitOut(ctx, dir, "merge-base", remote+"/"+base, head)
+	mb, err := r.gitOut(ctx, dir, noReplaceObjects, "merge-base", remote+"/"+base, head)
 	if mb = strings.TrimSpace(mb); err == nil && mb == "" {
 		err = fmt.Errorf("%w: git merge-base answered no commit", ErrUnreadable)
 	}
@@ -72,7 +75,7 @@ func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdi
 
 // trailers reads the Test-First trailers of the first-parent non-merge commits of head above the base, oldest first.
 func (r *Reviewer) trailers(ctx context.Context, dir, base, head string) ([]trailer, error) {
-	out, err := r.gitOut(ctx, dir, "log", "-z", "--reverse", "--first-parent", "--no-merges", "--format=%H%n%B",
+	out, err := r.gitOut(ctx, dir, noReplaceObjects, "log", "-z", "--reverse", "--first-parent", "--no-merges", "--format=%H%n%B",
 		remote+"/"+base+".."+head)
 	if err != nil {
 		return nil, fmt.Errorf("review: the commit messages of %s for the Test-First trailer: %w", short(head), err)
@@ -275,9 +278,9 @@ func parseDiff(diff string) []fileChange {
 			f.newPath = sidePath(strings.TrimPrefix(l, "+++ "), "b/")
 			f.quoted = f.quoted || strings.HasPrefix(l, `+++ "`)
 		case strings.HasPrefix(l, "new file mode "):
-			f.oldPath = ""
+			f.oldPath, f.meta = "", f.meta || !plainMode(l)
 		case strings.HasPrefix(l, "deleted file mode "):
-			f.newPath = ""
+			f.newPath, f.meta = "", f.meta || !plainMode(l)
 		case strings.HasPrefix(l, "rename from "), strings.HasPrefix(l, "rename to "):
 			name, p, _ := strings.Cut(strings.TrimPrefix(l, "rename "), " ")
 			f.quoted = f.quoted || strings.HasPrefix(p, `"`)
@@ -291,6 +294,11 @@ func parseDiff(diff string) []fileChange {
 		}
 	}
 	return files
+}
+
+// plainMode reports whether a `new file mode` or `deleted file mode` line names a regular file.
+func plainMode(l string) bool {
+	return strings.HasSuffix(l, " 100644") || strings.HasSuffix(l, " 100755")
 }
 
 // headerPath is the path of `a/<p> b/<p>`, empty when the two differ or git quotes them.

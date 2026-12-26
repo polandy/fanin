@@ -124,7 +124,7 @@ func (r *Reviewer) readSides(ctx context.Context, p *moveProof, dir, base, head 
 		if s.side.file == "" {
 			continue
 		}
-		src, err := r.gitOut(ctx, dir, "cat-file", "blob", s.rev+":"+s.side.file)
+		src, err := r.gitOut(ctx, dir, noReplaceObjects, "cat-file", "blob", s.rev+":"+s.side.file)
 		if err != nil {
 			return "", fmt.Errorf("review: %s at %s for the pure move: %w", s.side.file, short(s.rev), err)
 		}

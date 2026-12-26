@@ -255,7 +255,9 @@ The prompt keeps what fanind read itself apart from what the worker says:
     fails with `test file <file> changes`, any other source file with `<file> changes, and a pure move changes Go
     files only` (`package.json`, `.github/actions/*/action.yml`, a migration). Files that are no source (docs) do
     not count. A file git quotes fails (`a file with a path git quotes changes`), and so does a mode or binary
-    change.
+    change, a new or deleted file whose mode is not `100644` or `100755` (a symlink, a gitlink) included. Every git
+    read of the proof runs with `--no-replace-objects`, so a local replace ref of a blob, tree or commit changes
+    nothing it reads.
   - All changed `.go` files lie in one directory (`the move spans more than one directory: ...`) and declare the same
     package at both revisions (`<file> declares package t, not x`). A rename goes to the same directory (`<old> is
     renamed to <new>, another directory`) and keeps the build of its name: the `_GOOS`/`_GOARCH` suffix and the
