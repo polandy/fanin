@@ -12,6 +12,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/decide"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/report"
@@ -194,13 +195,15 @@ func TestAutoRefusalUnreadableTask(t *testing.T) {
 	t.Run("OA-25_an_unreadable_task_fails_the_step_and_records_no_refusal", func(t *testing.T) {
 		h := autoHarness(t, true)
 		h.pausedWithQuestion(ownerTask("a1"))
+		h.clk.Advance(autoGrace)
+		h.until(h.hasEvent("a1", model.EventAutoRefused))
 		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title TO title_gone`)
 		var err error
 		h.onLoop(func(ctx context.Context) {
 			clear(h.s.autoRefused)
 			err = h.s.autoAnswerDue(ctx)
 		})
-		if err == nil || !strings.Contains(err.Error(), "record auto_refused for question") {
+		if err == nil || !strings.Contains(err.Error(), "auto-answer question") {
 			t.Errorf("autoAnswerDue = %v, want the unreadable task", err)
 		}
 		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title_gone TO title`)
@@ -379,6 +382,7 @@ func TestAutoRefusalOfACauseIsRecordedOnceAU7(t *testing.T) {
 	t.Run("OA-25_a_restart_records_no_second_refusal_of_a_cause", func(t *testing.T) {
 		h := autoHarness(t, true)
 		h.pausedWithQuestion(ownerTask("a1"))
+		h.advance(autoGrace)
 		h.until(func() bool { return len(h.events("a1", model.EventAutoRefused)) == 1 })
 		h.restarted()
 		h.onLoop(func(ctx context.Context) {
@@ -475,4 +479,280 @@ func TestAU5WorkerDecideUnderAsk(t *testing.T) {
 	if err != nil || d.State != model.DecisionPending || d.TaskID != "a1" {
 		t.Errorf("decision = %+v (%v), want a pending one of a1", d, err)
 	}
+}
+
+// stuckOn moves a running task into state on cause, with a task waiting on it so the question recommends resume; a
+// reported PR makes it recommend retry gate. It returns the open stuck question.
+func (h *harness) stuckOn(task model.Task, state model.TaskState, cause model.StopCause, pr bool) model.OwnerQuestion {
+	h.t.Helper()
+	h.addTask(task)
+	h.until(h.runIn(RunID(task.ID, 1), model.RunWorking))
+	dependent := ownerTask("after-" + task.ID)
+	dependent.After = []model.TaskID{task.ID}
+	h.addTask(dependent)
+	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, model.StopOther,
+		func(ctx context.Context, tx *store.Tx) error {
+			if pr {
+				if err := tx.SetRunResult(ctx, RunID(task.ID, 1),
+					model.Result{Kind: model.ResultDonePR, PR: prNumber}); err != nil {
+					return err
+				}
+				if err := tx.SetRunState(ctx, RunID(task.ID, 1), model.RunReported, ""); err != nil {
+					return err
+				}
+			}
+			return tx.SetTaskStateCause(ctx, task.ID, state, cause, "stopped")
+		})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return h.stuckQuestion(task.ID)
+}
+
+func TestAU3SchedulerAnswersEveryStuckClass(t *testing.T) {
+	parallel(t)
+	for _, tc := range []struct {
+		class   model.StopClass
+		cause   model.StopCause
+		state   model.TaskState
+		pr      bool
+		option  string
+		command model.EventType
+	}{
+		{model.StopClassTransient, model.StopTransient, model.TaskNeedsOwner, false, owner.StuckResume, model.EventTaskResumed},
+		{model.StopClassBudget, model.StopBudget, model.TaskPaused, false, owner.StuckResume, model.EventTaskResumed},
+		{model.StopClassWorker, model.StopWorker, model.TaskPaused, false, owner.StuckResume, model.EventTaskResumed},
+		{model.StopClassUndecided, model.StopUndecided, model.TaskNeedsOwner, false, owner.StuckResume, model.EventTaskResumed},
+		{model.StopClassEnv, model.StopEnv, model.TaskPaused, false, owner.StuckResume, model.EventTaskResumed},
+		{model.StopClassOwnRed, model.StopOwnRed, model.TaskPaused, false, owner.StuckResume, model.EventTaskResumed},
+		{model.StopClassGate, model.StopGate, model.TaskNeedsOwner, true, owner.StuckRetryGate, model.EventGateRetried},
+		{model.StopClassFailed, model.StopWorker, model.TaskFailed, false, owner.StuckResume, model.EventTaskResumed},
+	} {
+		t.Run(string(tc.class), func(t *testing.T) {
+			h := autoHarness(t, true)
+			q := h.stuckOn(ownerTask("a1"), tc.state, tc.cause, tc.pr)
+			if got := q.Options[q.Recommended].Label; got != tc.option {
+				t.Fatalf("recommended = %q, want %q", got, tc.option)
+			}
+			h.advance(autoGrace - time.Second)
+			if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
+				t.Fatalf("auto_answered before the grace period ends = %v, want none", got)
+			}
+			h.advance(time.Second)
+			h.until(h.hasEvent("a1", model.EventAutoAnswered))
+			evs, err := h.st.TaskEventsOfType(t.Context(), "a1", model.EventAutoAnswered)
+			if err != nil || len(evs) != 1 || evs[0].Attrs[model.AttrClass] != string(tc.class) ||
+				evs[0].Attrs[model.AttrOption] != tc.option {
+				t.Errorf("auto_answered = %+v (%v), want one of class %s picking %s", evs, err, tc.class, tc.option)
+			}
+			if got := h.events("a1", tc.command); len(got) != 1 {
+				t.Errorf("%s events = %v, want one", tc.command, got)
+			}
+		})
+	}
+}
+
+// refusedOnce checks a refused question across a new Scheduler on the same store: one auto_refused, no second run.
+func (h *harness) refusedOnce(id model.TaskID) {
+	h.t.Helper()
+	h.advance(autoGrace)
+	h.until(h.hasEvent(id, model.EventAutoRefused))
+	h.restarted()
+	h.advance(autoGrace)
+	h.onLoop(func(ctx context.Context) {
+		if err := h.s.autoAnswerDue(ctx); err != nil {
+			h.t.Error(err)
+		}
+	})
+	h.quiet()
+	if got := h.events(id, model.EventAutoRefused); len(got) != 1 {
+		h.t.Errorf("auto_refused = %q, want one", got)
+	}
+	if runs, open := h.runs(id), h.questionsOf(id); len(runs) != 1 || open != 1 {
+		h.t.Errorf("runs = %d, open questions = %d; want one run and the question", len(runs), open)
+	}
+}
+
+func TestAU8RefusedNotOfferedAgain(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.atTheAnswerLimit("a1")
+	h.refusedOnce("a1")
+}
+
+func TestAU9ResumedByFaninCountsTowardTheLimit(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.addTask(ownerTask("a1"))
+	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		for range owner.BuiltinAutonomy().Limits.ResumesPerTask {
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventAutoResumed, Project: projAlpha,
+				TaskID: "a1"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if _, err := h.questions.AskStuckWith(t.Context(), "a1", model.StopOther,
+		func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskStateCause(ctx, "a1", model.TaskNeedsOwner, model.StopTransient, "forge read failed")
+		}); err != nil {
+		t.Fatal(err)
+	}
+	h.refusedOnce("a1")
+}
+
+func TestAU33FailedOtherCauseWaits(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.stuckOn(ownerTask("a1"), model.TaskFailed, model.StopEnv, false)
+	h.stuckOn(ownerTask("a2"), model.TaskFailed, model.StopWorker, false)
+	h.stuckOn(ownerTask("a3"), model.TaskFailed, model.StopTransient, false)
+	h.advance(autoGrace)
+	for _, id := range []model.TaskID{"a2", "a3"} {
+		h.until(h.hasEvent(id, model.EventAutoAnswered))
+	}
+	h.until(h.hasEvent("a1", model.EventAutoRefused))
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Errorf("auto_answered of a1 = %v, open = %d; want the question left open", got, h.questionsOf("a1"))
+	}
+}
+
+func TestOA50HeldTaskSkipped(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.stuckOn(ownerTask("a1"), model.TaskPaused, model.StopBudget, false)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.AddSuspectWait(ctx, projAlpha, redTest, "a1")
+	})
+	h.stuckOn(ownerTask("a2"), model.TaskPaused, model.StopBudget, false)
+	h.advance(autoGrace)
+	h.until(h.hasEvent("a2", model.EventAutoAnswered))
+	h.quiet()
+	answered, refused := h.events("a1", model.EventAutoAnswered), h.events("a1", model.EventAutoRefused)
+	if len(answered) != 0 || len(refused) != 0 || h.questionsOf("a1") != 1 {
+		t.Errorf("a1: answered %v, refused %v, open %d; want the question untouched", answered, refused,
+			h.questionsOf("a1"))
+	}
+}
+
+// awaitingApproval puts task id into needs_owner with a question of kind and a task queued after it.
+func (h *harness) awaitingApproval(id model.TaskID, kind model.QuestionKind, cause model.StopCause) {
+	h.t.Helper()
+	h.addTask(ownerTask(id))
+	h.until(h.runIn(RunID(id, 1), model.RunWorking))
+	dependent := ownerTask("after-" + id)
+	dependent.After = []model.TaskID{id}
+	h.addTask(dependent)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetTaskStateCause(ctx, id, model.TaskNeedsOwner, cause, "waits for approval"); err != nil {
+			return err
+		}
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: id, Kind: kind, Cause: cause,
+			Question: "approve?", Options: []model.Option{{Label: "approve"}, {Label: "reject"}}})
+		return err
+	})
+}
+
+func TestAU26OwnerKindsNeverAnswered(t *testing.T) {
+	parallel(t)
+	kinds := []model.QuestionKind{model.QuestionMockup, model.QuestionPlan, model.QuestionMilestone}
+	for _, policy := range []owner.Policy{owner.PolicyAutopilot, owner.PolicyAsk} {
+		t.Run(string(policy), func(t *testing.T) {
+			cfg := testConfig()
+			cfg.Projects[0].MaxParallel = 8
+			cfg.Projects[0].Merge.Policy = config.MergePolicyAuto
+			cfg.Projects[0].AutoAnswer = nil
+			cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+			h := newHarness(t, cfg)
+			if err := h.withOwner().SetAutonomy(t.Context(), projAlpha, owner.AutonomyChange{Policy: &policy}); err != nil {
+				t.Fatal(err)
+			}
+			h.start()
+			for _, kind := range kinds {
+				h.awaitingApproval(model.TaskID(kind), kind, model.StopApproval)
+			}
+			h.retryableQuestion(ownerTask("routine"))
+			h.advance(autoGrace)
+			if policy == owner.PolicyAutopilot {
+				h.until(h.hasEvent("routine", model.EventAutoAnswered))
+			}
+			h.quiet()
+			for _, kind := range kinds {
+				id := model.TaskID(kind)
+				if got := h.events(id, model.EventAutoAnswered); len(got) != 0 || h.questionsOf(id) != 1 {
+					t.Errorf("%s: answered %v, open %d; want the question open", kind, got, h.questionsOf(id))
+				}
+				if got := h.task("after-" + id).State; got != model.TaskQueued {
+					t.Errorf("after-%s = %s, want queued", kind, got)
+				}
+			}
+		})
+	}
+}
+
+func TestAU27GoQuestionsWait(t *testing.T) {
+	parallel(t)
+	for name, rig := range map[string]func(t *testing.T) *mergeRig{
+		"release_PR": func(t *testing.T) *mergeRig { return releaseRig(t, config.MergePolicyAuto, nil) },
+		"guard_loosening": func(t *testing.T) *mergeRig {
+			r := prRig(t, mergeConfig())
+			r.f.files = []string{guardedMakefile}
+			r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
+			r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
+			return r
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := rig(t)
+			autopilot := owner.PolicyAutopilot
+			if err := r.withOwner().SetAutonomy(t.Context(), projAlpha,
+				owner.AutonomyChange{Policy: &autopilot}); err != nil {
+				t.Fatal(err)
+			}
+			r.start()
+			r.report(r.startPR("a1", ""), donePR)
+			r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+			r.retryableQuestion(ownerTask("a2"))
+			r.advance(time.Hour)
+			r.until(r.hasEvent("a2", model.EventAutoAnswered))
+			r.noMerge()
+			if got := r.gatedQuestions(); len(got) != 1 || len(r.events("a1", model.EventAutoAnswered)) != 0 {
+				t.Errorf("go questions = %+v, want the one of a1 still open", got)
+			}
+		})
+	}
+}
+
+func TestAU28PausedProjectNotResumed(t *testing.T) {
+	parallel(t)
+	const span = 2 * time.Hour
+	h := autoHarness(t, true)
+	h.retryableQuestion(ownerTask("a1"))
+	h.addTask(ownerTask("a2"))
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.RequestPauseUntil(ctx, projAlpha, h.clk.Now().Add(span)); err != nil {
+			return err
+		}
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionStalled,
+			Cause: model.StopProject, Question: "continue?", Options: []model.Option{{Label: "wait"}}})
+		return err
+	})
+	paused := func() bool {
+		p, err := h.st.Paused(t.Context(), projAlpha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	h.advance(autoGrace)
+	h.until(h.hasEvent("a1", model.EventAutoAnswered))
+	h.quiet()
+	if !paused() || len(h.stallQuestions()) != 1 {
+		t.Fatalf("paused = %t, stall questions = %d; want still paused and the question open", paused(),
+			len(h.stallQuestions()))
+	}
+	h.advance(span - autoGrace)
+	h.until(func() bool { return !paused() })
 }
