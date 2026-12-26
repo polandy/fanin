@@ -354,7 +354,9 @@ given or carried go that stands.
   one, the detail of their stop as `reason`; the owner answers or resumes.
 - Failure paths: the events and the go question of a gating task are read per task, and a read that fails is a 500
   whose error names the task, never a task missing from the lists. A verdict detail that does not parse lists the
-  task under `waiting` as `unparsed` ([below](#gate-verdict-and-pr-link)); it does not fail the answer.
+  task under `waiting` as `unparsed` ([below](#gate-verdict-and-pr-link)); it does not fail the answer. The batch
+  read of the go events that marks the holders for the waiting reasons (`markOwnerWaits`) stays logged when it fails
+  and keeps every holder's place (CH-110); the board's own read of the same events then decides the lists.
 
 A queued task behind the reservation of a holder that waits for the owner (CH-112), or behind any holder the rule
 names, has `wait_kind` `stuck` on the board and in `waiting`, and `wait_on` names the holder's PR. Behind a holder
