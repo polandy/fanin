@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -68,9 +69,14 @@ func (brokenTaskRef) TaskRef(context.Context, model.TaskID) (model.Task, error) 
 
 var errBrokenTaskRef = errors.New("database is locked")
 
-// see SCENARIOS DP-16: a task that cannot be read is an error, never an empty title.
+// see SCENARIOS DP-16: a task that cannot be read fails the snapshot, never an empty title.
 func TestDP16PendingTitleReadError(t *testing.T) {
-	if _, err := taskTitle(context.Background(), brokenTaskRef{}, "t1"); !errors.Is(err, errBrokenTaskRef) {
-		t.Fatalf("taskTitle error = %v, want %v", err, errBrokenTaskRef)
+	stateDir := t.TempDir()
+	e := newEnvConfig(t, func(cfg *Config) { cfg.StateDir = stateDir; cfg.Source = brokenTaskRef{cfg.Source} })
+	if err := deploy.MarkMerged(stateDir, "abc1234", missingTask); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.get(t, "/api/v1/snapshot", nil, nil); r.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500: %s", r.StatusCode, r.Body)
 	}
 }
