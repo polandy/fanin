@@ -30,6 +30,7 @@ const pushAgain = "fix it and call fanin_push again"
 // pushVerifier runs a run's verify tier; *verify.Service is the real one.
 type pushVerifier interface {
 	Run(ctx context.Context, id model.RunID, token string) (faninmcp.VerifyResult, error)
+	OwnerHint(ctx context.Context, id model.RunID, token string) string
 }
 
 // pushGuard is fanin_push's sched.PushGuard: the checks of a worker's git push (RH-22).
@@ -40,7 +41,7 @@ type pushGuard struct {
 }
 
 // Check runs the test-first order check and the merge check where the worktree is, then the verify tier, which checks
-// the scope first; it returns the tier's note.
+// the scope first; it returns the tier's note and the files that need the owner's go (SCENARIOS SC-57, GD-17).
 func (g pushGuard) Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) (string, error) {
 	if err := (guard.Order{Runner: g.runner, Config: g.live}).PushTool(ctx, p, id, tree); err != nil {
 		return "", fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
@@ -51,13 +52,13 @@ func (g pushGuard) Check(ctx context.Context, p config.Project, id model.RunID, 
 	res, err := g.verify.Run(ctx, id, token)
 	switch {
 	case errors.Is(err, verify.ErrNotConfigured):
-		return res.Note, nil
+		return faninmcp.JoinNotes(res.Note, g.verify.OwnerHint(ctx, id, token)), nil
 	case err != nil:
 		return "", fmt.Errorf("%w: the verify tier could not run: %w; %s", faninmcp.ErrPushRefused, err, pushAgain)
 	case res.Outcome != faninmcp.OutcomePass:
 		return "", fmt.Errorf("%w: %s\n%s", faninmcp.ErrPushRefused, res.Text(), pushAgain)
 	}
-	return res.Note, nil
+	return faninmcp.JoinNotes(res.Note, g.verify.OwnerHint(ctx, id, token)), nil
 }
 
 // pushDeliverer is fanin_push's Deliverer: pushDelivery, or sched.NoDeliverer when fanind runs without forges.

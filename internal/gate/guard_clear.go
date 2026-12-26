@@ -48,7 +48,7 @@ func (h hold) result(res Result, cleared string) Result {
 	return out
 }
 
-// guardHold is the hold of the quality.guard_paths files the PR changed, those it moved away and its loosenings.
+// guardHold is the hold of the guarded files the PR changed, those it moved away and its loosenings.
 func guardHold(changed, gone []string, found []loosen.Finding, patches []forge.FilePatch) hold {
 	h := hold{reasons: movedReasons(gone), ownerOnly: len(gone) > 0 || ownerOnlyKind(changed)}
 	for _, f := range found {

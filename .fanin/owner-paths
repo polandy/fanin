@@ -83,15 +83,18 @@ internal/review/
 
 # the forge code that reads a PR's diff, files, head, base, checks and required contexts
 internal/forge/diff.go
+internal/forge/completefiles.go
 internal/forge/contexts.go
 internal/forge/latest.go
 internal/forge/github/files.go
+internal/forge/github/complete_files.go
 internal/forge/github/read.go
 internal/forge/github/mergebase.go
 internal/forge/github/basesync.go
 internal/forge/github/required.go
 internal/forge/github/workflows.go
 internal/forge/gitea/read.go
+internal/forge/gitea/complete_files.go
 internal/forge/gitea/mergebase.go
 internal/forge/gitea/basesync.go
 internal/forge/gitea/required.go

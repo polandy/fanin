@@ -35,9 +35,11 @@ const (
 	orderSteps     = 200
 	// orderCoverFuzzSeeds is FuzzSchedOrder's corpus in the coverage run, where TestRandomOrder runs every seed.
 	orderCoverFuzzSeeds = 4
-	orderOpenTasks      = 3
-	orderMaxAdvance     = 15
-	orderFirstPR        = 100
+	// orderRaceFuzzSeeds is its corpus under -race, where TestRandomOrder runs the same seeds.
+	orderRaceFuzzSeeds = 1
+	orderOpenTasks     = 3
+	orderMaxAdvance    = 15
+	orderFirstPR       = 100
 	// orderSettleRounds bounds the loop steps settle waits for the scheduler's goroutines to end.
 	orderSettleRounds = 10_000
 )
@@ -98,6 +100,10 @@ func (w *orderWorld) PR(_ context.Context, _ string, number int) (forge.PR, erro
 }
 
 func (w *orderWorld) Files(context.Context, string, int) ([]string, error) { return nil, nil }
+
+func (w *orderWorld) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
+	return nil, nil
+}
 
 func (w *orderWorld) Merge(_ context.Context, _ config.Project, number int, head string) error {
 	w.mu.Lock()
@@ -490,7 +496,10 @@ func TestRandomOrder(t *testing.T) {
 // see SCENARIOS RP-8
 func FuzzSchedOrder(f *testing.F) {
 	seeds := orderSeeds()
-	if testing.CoverMode() != "" {
+	switch {
+	case raceDetector:
+		seeds = seeds[:orderRaceFuzzSeeds]
+	case testing.CoverMode() != "":
 		seeds = seeds[:orderCoverFuzzSeeds]
 	}
 	for _, seed := range seeds {
