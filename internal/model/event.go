@@ -78,6 +78,9 @@ const (
 	// EventGoEnded records an owner's go for the head in the from attr that head is not covered by; its detail says why
 	// (SCENARIOS MG-43).
 	EventGoEnded EventType = "go_ended"
+	// EventOwnerSentBack records the owner's "Send it back" answer to a gated question: the head in the head attr
+	// never merges and the detail is the owner's finding for the worker (SCENARIOS MG-51).
+	EventOwnerSentBack EventType = "owner_sent_back"
 	// EventOwnerIntervened records an owner workaround, with its kind key in the kind attr (SCENARIOS OA-52).
 	EventOwnerIntervened EventType = "owner_intervened"
 	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
@@ -332,7 +335,7 @@ var AllEventTypes = []EventType{
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
-	EventGreenDiscarded, EventTimerFailed,
+	EventGreenDiscarded, EventTimerFailed, EventOwnerSentBack,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

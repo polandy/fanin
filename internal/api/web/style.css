@@ -83,6 +83,7 @@ button.recommended { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 button small { display: block; color: var(--muted); }
 form.free { display: flex; gap: .4rem; margin-top: .6rem; }
+form.free[hidden] { display: none; }
 form.free textarea { flex: 1; min-width: 0; font-family: inherit; font-size: max(16px, 1rem); resize: vertical; padding: .4rem; border: 1px solid var(--line); border-radius: 6px;
   background: var(--bg); color: var(--fg); }
 ul.plain { list-style: none; padding: 0; margin: 0; }

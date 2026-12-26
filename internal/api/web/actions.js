@@ -47,9 +47,11 @@ export function actionResumeProject(project) {
 
 
 // actionAnswer sends the question and task revision the card shows, so the daemon refuses it once they are stale.
-export function actionAnswer(q, text) {
-  return post('/tasks/' + encodeURIComponent(q.task_id) + '/answer',
-    { answer: text, question_id: q.id, revision: q.task_revision }, q.id);
+// text goes with an option that takes text (free_text).
+export function actionAnswer(q, answer, text) {
+  const body = { answer, question_id: q.id, revision: q.task_revision };
+  if (text) body.text = text;
+  return post('/tasks/' + encodeURIComponent(q.task_id) + '/answer', body, q.id);
 }
 
 // REPAIR_LABELS word the repair an undriven task names (wire Attention.repair); the daemon runs exactly that one.

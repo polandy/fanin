@@ -267,6 +267,8 @@ func (s *Scheduler) applyStoreEvent(ctx context.Context, ev model.Event) error {
 		delete(s.stopped, ev.Project)
 	case model.EventOwnerIntervened, model.EventOwnerGo:
 		return s.ownerEvent(ctx, p, ev)
+	case model.EventOwnerSentBack:
+		return s.ownerSentBack(ctx, p, ev)
 	case model.EventHoldSet:
 		if err := s.armHolds(ctx, ev.Project); err != nil {
 			return err

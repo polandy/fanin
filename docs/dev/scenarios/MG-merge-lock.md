@@ -636,3 +636,30 @@ These scenarios cover how merges are serialised and what happens after one.
   merges straight away, an analysis PR on its go too.
 - Source: guard checks of PR #968. Test: `internal/sched/merge_decided_test.go`, `internal/sched/go_review_test.go`, `internal/sched/merge_queue_test.go`,
   `internal/store/merge_turn_test.go`. Mark: NEW.
+
+**MG-51**
+- Given: a green PR that waits for the owner's go with its `gated` question open for head H. The question offers
+  `Go`, `Leave it` and `Send it back` (`model.GatedSendBack`, a free-text option).
+- Then: `Send it back` with a text closes the question and appends `owner_sent_back` (attr `head` H, the trimmed
+  text as detail); it is no go and appends no `owner_go`. Without a text, or with a blank one, it is refused
+  (`ErrInvalidAnswer`, naming the option that takes text) and records nothing; a head that moved
+  (`ErrHeadMoved`), a task no longer in `gating` (`ErrNotReady`) or a note for the next run (`ErrNoNextRun`) is
+  refused too. fanind ends a go for H, sends the worker back to work with the review nudge naming H and the
+  owner's text (`OwnerFindingLead`), counting no review nudge, and hands a cold or gone worker over to a fresh run with
+  it. Nothing merges; the worker's new head is gated in the normal way, with a fresh review, and asks again. The
+  same answer works through the API (`answer` 3 with `text`), `fanin answer <task> 3 --text TEXT`, the owner MCP's
+  `fanin_answer` and the web UI, where the option opens a text field and sends nothing without a text, by mouse and
+  by touch, with no sideways scroll at 360, 390 and 1194 px.
+- Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`,
+  `cmd/fanin/cmd_answer_back_test.go`, `internal/ownermcp/ownermcp_test.go`, `scripts/render/sendback.test.js`.
+  Mark: NEW.
+
+**MG-52**
+- Given: the owner sent head H back (MG-51).
+- Then: H never merges. `fanin go`, a `Go` answer or the approval of a go confirmation asked before the send back is
+  refused (`ErrNotReady`, which closes that confirmation) while the task's gated head, else its newest verdict head, is
+  H or unknown; a go for the worker's new head is taken. A gate turn that finds H green asks for no go: before the worker
+  was sent to work it sends the worker back (as after a restart or a slot wait); after, the worker reported H again
+  without a push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`).
+- Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`.
+  Mark: NEW.

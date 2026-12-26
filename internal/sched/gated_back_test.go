@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const (
@@ -107,6 +109,33 @@ func TestSentBackHeadNeverMerges(t *testing.T) {
 		}
 		if err := svc.Go(r.ctx(), "a1"); err == nil {
 			t.Error("Go on the sent back head = nil, want it refused")
+		}
+	})
+	t.Run("MG-52_a_send_back_the_loop_left_alone_applies_at_the_next_gate_turn_on_that_head", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.f.files = []string{guardedMakefile}
+		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
+		r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerSentBack, Project: projAlpha, TaskID: "a1",
+				Detail: ownerFinding, Attrs: model.Attrs{model.AttrHead: greenPR().HeadSHA}})
+			return err
+		})
+		r.quiet()
+		if n := len(r.rt.sent(run.Worker.Agent)); n != 0 {
+			t.Fatalf("nudges = %d, want none while the task runs", n)
+		}
+		r.report(run, donePR)
+		text := r.backAtWork(run, 1)
+		if !strings.Contains(text, ownerFinding) {
+			t.Errorf("nudge = %q, want the owner's finding", text)
+		}
+		r.noMerge()
+		if n := len(r.gatedQuestions()); n != 0 {
+			t.Errorf("open gated questions = %d, want none for the sent back head", n)
 		}
 	})
 }

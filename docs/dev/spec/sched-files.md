@@ -29,6 +29,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `gate_control.go` | GateControl: the gate turn, review and PR-shape follow-ups of gated tasks | `gate_control_test.go` |
 | `gate_ungated.go` | Handles a gating task whose runs name no done_pr PR | - |
 | `gated.go` | Green PRs that wait for the owner's go, asked once | `step_faults_test.go` |
+| `send_back.go` | A gated PR the owner sent back: the worker gets the finding, that head never merges | `gated_back_test.go` |
 | `head_retry.go` | Reads a PR head again after transient errors with doubling backoff | `gate_control_test.go` |
 | `ready_conflict.go` | Sends a PR that waits for the go and conflicts with its base back to its worker | `ready_conflict_test.go` |
 | `regate.go` | Reads the green gate again for a merge job | `gate_control_test.go` |

@@ -252,7 +252,8 @@ A new ci-hold fix task gets the failed run of the red base head, read off the lo
 
 A green PR that waits for the owner's go raises one `gated` question (`askGated`). The question stores the PR head it
 was asked for (`model.OwnerQuestion.Head`, column `owner_questions.head`), the head of the green verdict. Its options
-are `Go` (`model.GatedGo`) and `Leave it`; `Leave it` only acknowledges it.
+are `Go` (`model.GatedGo`), `Leave it` and `Send it back` (`model.GatedSendBack`, a free-text option); `Leave it`
+only acknowledges it, `Send it back` is described below.
 
 `Go` is the owner's go for that head: `owner.Service` records the answer and appends `owner_go` with the attr `head`
 in one transaction (`answerGatedGo`). Before it does, it reads the task's known heads (`Tx.PRHeads`: `gated_head`, the
@@ -262,6 +263,33 @@ the question stays open. The scheduler binds a go that names a head to that head
 head, and drops it, starting no merge, when the task's gated head is already another one; the re-gate under the merge
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
 `owner_go` too. `fanin go` names no head and binds to the asked head, else the ready head (MG-12).
+
+#### Send it back (MG-51, MG-52, `send_back.go`)
+
+`Send it back` hands a green PR back to its worker when the owner's second look finds a flaw. It needs a text: the
+option without one, or with a blank one, is `ErrInvalidAnswer` naming the option, and nothing is recorded. It is never
+a go and never merges.
+
+- Owner side (`owner.answerSendBack`): the task must be in `gating` (else `ErrNotReady`) and the question's head current
+  (`headCurrent`, the same check as `Go`, else `ErrHeadMoved`). One transaction answers the question (`Send it back:
+  <text>`) and appends `owner_sent_back` with the attr `head` (the question's head, else the gated or verdict head; none
+  known is `ErrNotReady`) and the trimmed text as detail. A note for the next run is refused (`ErrNoNextRun`): the
+  text is the note.
+- The head never merges (MG-52): `checkGo` refuses a go (`fanin go`, a `Go` answer, the approval of a go confirmation
+  asked before, which then closes as stale) while the task's gated head, else its newest verdict head, is the sent-back
+  head or unknown. A go for the worker's new head is taken.
+- Scheduler (`ownerSentBack`): a gating PR task's latest run goes back to work through `sendBack`: it waits for a slot
+  like any gate return, ends a go for that head (`go_ended`, `the owner sent the PR back`), closes the gated question and
+  forgets the head's review, then nudges with `nudge-review` whose hint names the PR, the head and the owner's text after
+  `OwnerFindingLead`. It counts no review nudge. A cold or gone worker is handed over to a fresh run with that nudge
+  (`nudgeRed`, AW-64). A task that is no longer in `gating` is left alone.
+- A gate turn that reads the sent-back head green or owner-red (`gatedSentBack`, before `settleGo`) neither merges nor
+  asks: when no run was put to work since the event (a slot wait, a restart, a task that was running) it sends the worker
+  back; when one was, the worker reported that head again without a push and the task goes to the owner
+  (`needs_owner`, `SentBackUnmovedDetail`). The worker's new head is gated in the normal way, with a fresh review, and
+  the gated question is asked again for it.
+- The worker's text reuses `nudge-review` instead of a template of its own: the owner's finding is a review finding,
+  so the worker fixes it on the same branch and pushes, exactly as for a review red.
 
 #### The question is asked on a current head (MG-43, `go_current.go`)
 

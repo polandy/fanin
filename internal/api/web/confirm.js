@@ -89,7 +89,8 @@ export function ageText(iso) {
   return Math.floor(secs / size) + unit;
 }
 
-// answerUI builds the options of a question. send(text) answers and resolves true on success.
+// answerUI builds the options of a question. send(answer, text) answers and resolves true on success; text goes with an
+// option that takes text (free_text), such as a gated question's "Send it back", which never sends without it.
 // Mouse: an option sends at once; a digit in review only marks it (class picked). Touch: the options are radios with the
 // recommended one preselected, and the returned send button sends the choice. nodes go in the body, send (touch only) in the footer.
 export function answerUI(q, send) {
@@ -97,17 +98,27 @@ export function answerUI(q, send) {
   const group = 'a-' + q.id + '-' + (++answerSeq);
   const chosen = () => answerPicks.get(q.id) || (coarse ? q.recommended : 0) || 0;
   const controls = [];
-  const lock = async (text) => {
+  const lock = async (answer, text) => {
     controls.forEach((c) => { c.disabled = true; });
-    if (!(await send(text))) controls.forEach((c) => { c.disabled = false; });
+    const ok = await send(answer, text);
+    if (!ok) controls.forEach((c) => { c.disabled = false; });
+    return ok;
   };
   const note = (o) => (o.description ? el('small', {}, o.description) : null);
   const caption = (o, i) => (i + 1) + ') ' + o.label + (i + 1 === q.recommended ? ' (recommended)' : '');
+  const texts = q.options.map((o, i) => (o.free_text ? optionText(q, o, i, lock, controls) : null));
+  const typed = (n) => (texts[n - 1] ? texts[n - 1].value() : '');
   let sendBtn = null;
   let opts;
   if (coarse) {
-    sendBtn = el('button', { type: 'button', class: 'send', 'data-act': true, disabled: !chosen(), onclick: () => lock(String(chosen())) });
-    const paint = () => { sendBtn.textContent = chosen() ? 'Send: ' + q.options[chosen() - 1].label : 'Send'; sendBtn.disabled = !chosen(); };
+    sendBtn = el('button', { type: 'button', class: 'send', 'data-act': true, disabled: !chosen(), onclick: () => lock(String(chosen()), typed(chosen())) });
+    const paint = () => {
+      const n = chosen();
+      sendBtn.textContent = n ? 'Send: ' + q.options[n - 1].label : 'Send';
+      sendBtn.disabled = !n || (texts[n - 1] && !typed(n));
+      texts.forEach((f, i) => { if (f) f.show(n === i + 1); });
+    };
+    texts.forEach((f) => { if (f) f.onInput(paint); });
     opts = q.options.map((o, i) => {
       const radio = el('input', { type: 'radio', 'data-act': true, name: group, value: String(i + 1), checked: chosen() === i + 1,
         onchange: () => { answerPicks.set(q.id, i + 1); paint(); } });
@@ -118,9 +129,9 @@ export function answerUI(q, send) {
     controls.push(sendBtn);
   } else {
     opts = q.options.map((o, i) => {
-      const b = el('button', { type: 'button', 'data-act': true, 'data-qid': q.id,
+      const b = el('button', { type: 'button', 'data-act': true, 'data-qid': q.id, 'aria-expanded': o.free_text ? 'false' : null,
         class: 'opt' + (i + 1 === q.recommended ? ' recommended' : '') + (chosen() === i + 1 ? ' picked' : ''),
-        onclick: () => lock(String(i + 1)) }, caption(o, i), note(o));
+        onclick: () => { if (texts[i]) { texts[i].show(true); b.setAttribute('aria-expanded', 'true'); } else lock(String(i + 1)); } }, caption(o, i), note(o));
       controls.push(b);
       return b;
     });
@@ -131,5 +142,30 @@ export function answerUI(q, send) {
     if (text && await send(text)) setDraft(q.id, '');
   } }, el('textarea', { name: 'text', rows: '2', 'data-qid': q.id, placeholder: 'Free-text answer', 'aria-label': 'Free-text answer',
     value: drafts.get(q.id) || '', oninput: (ev) => setDraft(q.id, ev.target.value) }), el('button', { type: 'submit', 'data-act': true }, 'Send')) : null;
-  return { nodes: [el('div', { class: 'options' }, opts), free], send: sendBtn };
+  return { nodes: [el('div', { class: 'options' }, opts), ...texts.filter(Boolean).map((f) => f.node), free], send: sendBtn };
+}
+
+// optionText is the text field of option o (number i+1) that takes text: hidden until the option is picked, it sends
+// the option with the trimmed text and never an empty one; its draft survives a repaint like a free-text answer.
+function optionText(q, o, i, lock, controls) {
+  const key = q.id + ':' + (i + 1);
+  const coarse = touchInput();
+  let listener = () => {};
+  const area = el('textarea', { name: 'opt-text', rows: '2', required: true, 'data-qid': q.id, 'data-opt': String(i + 1),
+    placeholder: o.label + ': what must change', 'aria-label': o.label + ': what must change', value: drafts.get(key) || '',
+    oninput: (ev) => { setDraft(key, ev.target.value); button.disabled = !ev.target.value.trim(); listener(); } });
+  const button = el('button', { type: 'submit', 'data-act': true, disabled: !area.value.trim() }, o.label);
+  controls.push(area, button);
+  const node = el('form', { class: 'free opt-text', 'data-opt': String(i + 1), hidden: !drafts.get(key), onsubmit: async (ev) => {
+    ev.preventDefault();
+    const text = area.value.trim();
+    if (!text) { area.focus(); return; }
+    if (await lock(String(i + 1), text)) setDraft(key, '');
+  } }, area, coarse ? null : button);
+  return {
+    node,
+    value: () => area.value.trim(),
+    show: (on) => { node.hidden = !on && !area.value.trim(); if (on && !coarse) area.focus(); },
+    onInput: (f) => { listener = f; },
+  };
 }

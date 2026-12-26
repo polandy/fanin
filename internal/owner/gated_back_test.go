@@ -13,6 +13,12 @@ import (
 // gatedBackAt is gatedAt with the three options askGated offers, Send it back third.
 func (e *env) gatedBackAt(t *testing.T, gated string) {
 	t.Helper()
+	e.gatedBackFor(t, gated, askedHead)
+}
+
+// gatedBackFor is gatedBackAt with the question asked for head.
+func (e *env) gatedBackFor(t *testing.T, gated, head string) {
+	t.Helper()
 	ctx := context.Background()
 	if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetTaskState(ctx, taskID, model.TaskGating, "gated"); err != nil {
@@ -23,7 +29,7 @@ func (e *env) gatedBackAt(t *testing.T, gated string) {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{Cause: model.StopGuard, TaskID: taskID, Project: proj,
-		Kind: model.QuestionGated, Question: "alpha: PR #7 is green and waits for your go", Head: askedHead,
+		Kind: model.QuestionGated, Question: "alpha: PR #7 is green and waits for your go", Head: head,
 		Options: []model.Option{{Label: model.GatedGo}, {Label: "Leave it"},
 			{Label: model.GatedSendBack, FreeText: true}}}); err != nil {
 		t.Fatal(err)
@@ -122,6 +128,26 @@ func TestGatedSendBack(t *testing.T) {
 		}
 		_, err := e.svc.AnswerText(ctx, taskID, "3", "fix it", Ref{})
 		if !errors.Is(err, ErrNotReady) {
+			t.Fatalf("answer = %v, want ErrNotReady", err)
+		}
+		if got := e.sentBack(t); len(got) != 0 {
+			t.Errorf("owner_sent_back = %d events, want none", len(got))
+		}
+	})
+	t.Run("MG-51_a_question_without_a_head_sends_back_the_gated_head", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatedBackFor(t, movedHead, "")
+		if _, err := e.svc.AnswerText(ctx, taskID, "3", "fix it", Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.sentBack(t); len(got) != 1 || got[0].Attrs[model.AttrHead] != movedHead {
+			t.Errorf("owner_sent_back = %+v, want one for the gated head %s", got, movedHead)
+		}
+	})
+	t.Run("MG-51_send_it_back_without_any_known_head_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatedBackFor(t, "", "")
+		if _, err := e.svc.AnswerText(ctx, taskID, "3", "fix it", Ref{}); !errors.Is(err, ErrNotReady) {
 			t.Fatalf("answer = %v, want ErrNotReady", err)
 		}
 		if got := e.sentBack(t); len(got) != 0 {

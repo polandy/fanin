@@ -83,7 +83,9 @@ A named open question is answered whichever it is, and answering one never close
    picks it (the number in the answer, else the first one) and types the text: a key press, then the text typed
    into the dialog's text field and submitted (`WorkerRuntime.Type`, never a prompt: the worker is still blocked
    in the dialog); the answer is recorded as `<label>: <text>`. Text on a question without such an option, on a plain
-   option, or a free-text option without text is `ErrInvalidAnswer` and sends nothing (SCENARIOS OA-21). If the text fails after the key went in, the delivery fails and records nothing; the pane then shows the open text field, so type the text there.
+   option, or a free-text option without text is `ErrInvalidAnswer` and sends nothing (SCENARIOS OA-21). A mockup's `request changes` and a gated question's `Send it back` (`model.GatedSendBack`) are free-text options of
+   their own kind: the text goes with them as the answer's `Typed` part, nothing is typed into a pane, and the option
+   without text is refused naming it (`parseMockupText`, SCENARIOS MG-51). If the text fails after the key went in, the delivery fails and records nothing; the pane then shows the open text field, so type the text there.
 2. Deliver through the `owner.Deliverer`: a key press for a dialog, a prompt for a transcript answer. A failed
    delivery is `owner.ErrDelivery` and records nothing (SCENARIOS OA-3).
 3. Record: in one transition the question is answered and marked as the owner's (`AnsweredBy` `owner`; a pane answer is `pane`,

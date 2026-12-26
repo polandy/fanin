@@ -62,7 +62,7 @@ func resumeNumber(q model.OwnerQuestion) int {
 
 // parseTyped reads text as the answer to a free-text dialog option, or to a question that allows text.
 func parseTyped(q model.OwnerQuestion, raw, text string) (Delivery, error) {
-	if q.Kind == model.QuestionMockup || q.Kind == model.QuestionMilestone || (q.Kind == model.QuestionStuck && slices.ContainsFunc(q.Options,
+	if q.Kind == model.QuestionMockup || q.Kind == model.QuestionMilestone || q.Kind == model.QuestionGated || (q.Kind == model.QuestionStuck && slices.ContainsFunc(q.Options,
 		func(o model.Option) bool { return o.FreeText })) {
 		return parseMockupText(q, raw, text)
 	}
@@ -122,8 +122,12 @@ func parseMockupText(q model.OwnerQuestion, raw, text string) (Delivery, error) 
 			return Delivery{Question: q, Mode: DeliverPrompt, Option: i + 1, Text: o.Label, Typed: text}, nil
 		}
 	}
+	label := MockupChanges
+	if i := slices.IndexFunc(q.Options, func(o model.Option) bool { return o.FreeText }); i >= 0 {
+		label = q.Options[i].Label
+	}
 	return Delivery{}, fmt.Errorf("%w: %q to question %q takes no text; only %q does, pick one of %s",
-		ErrInvalidAnswer, raw, q.ID, MockupChanges, optionList(q))
+		ErrInvalidAnswer, raw, q.ID, label, optionList(q))
 }
 
 // parseStuckNote reads text as the note that goes with the resume option of a stuck question.

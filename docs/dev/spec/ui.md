@@ -667,7 +667,11 @@ and project Pause open a sheet with their consequence; project Resume acts at on
 - **Answers.** `answerUI` builds the options of a question. Mouse: an option is one click. Keyboard (review): a digit
   marks the option (`picked`), Enter sends it. Touch (`pointer: coarse`): the options are radios, the recommended one is
   preselected and labelled, and a button "Send: <choice>" sends; it sits in the Now box of the task page, the review footer or under
-  the review card. A tap on an option sends nothing. After an answer the task page stays on its task; review advances as before. *Replaced by select then
+  the review card. A tap on an option sends nothing. After an answer the task page stays on its task; review advances as before. An
+  option that takes text (`free_text`, e.g. a gated question's `Send it back`, MG-51) sends nothing when picked: it opens
+  its own text field (`optionText`, `form.opt-text`) with a submit button named after the option (on touch "Send: <choice>"
+  waits for the text), and sends the option number with the trimmed text (`answer` plus `text`); an empty or blank text
+  cannot be sent. Its draft lives under `<question id>:<n>` like a free-text answer's. *Replaced by select then
   send on every device in the [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-10): a click or a
   digit only selects, the send button or Enter sends.*
 - **Lists and banners never act.** A phone row and a card banner hold one real button (44 px, right) that navigates and
