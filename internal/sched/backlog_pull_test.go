@@ -287,7 +287,7 @@ func pullChecks() []pullCheck {
 			p.Serial, p.SerialParallel = true, config.SerialParallelDisjoint
 		}, setup: func(h *harness, f1 model.Task) func() {
 			holder := ownerTask("a1")
-			holder.AllowedPaths, f1.AllowedPaths = []string{"web/**"}, []string{"web/app.ts"}
+			holder.AllowedPaths, f1.AllowedPaths = []string{webPaths}, []string{"web/app.ts"}
 			h.addTogether(holder, f1)
 			return func() { h.cancelTask("a1") }
 		}},
@@ -297,7 +297,7 @@ func pullChecks() []pullCheck {
 			setup: holds("a1", func(*model.Task) {})},
 		{name: "a_busy_lane", runs: "a1", cfg: func(p *config.Project) {
 			p.Serial, p.SerialParallel = true, config.SerialParallelLanes
-			p.Lanes = []config.Lane{{Name: "ui", Paths: []string{"web/**"}}, {Name: pullLane}}
+			p.Lanes = []config.Lane{{Name: "ui", Paths: []string{webPaths}}, {Name: pullLane}}
 		}, setup: func(h *harness, f1 model.Task) func() {
 			h.addTask(inLane("a1", "ui"))
 			f1.Lane = "ui"
