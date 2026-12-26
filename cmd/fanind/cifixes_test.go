@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -14,7 +15,9 @@ import (
 
 const (
 	ciYML      = ".github/workflows/ci.yml"
+	checkedGo  = "internal/sched/sched.go"
 	releaseYML = ".github/workflows/release-please.yml"
+	movedYML   = "docs/release-please.yml"
 
 	checkLint    = "lint"
 	checkRelease = "release-please"
@@ -24,44 +27,44 @@ const (
 // see SCENARIOS MG-8
 func TestTouchesJob(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		change forge.FileChange
-		job    sched.RedJob
-		want   bool
+		name string
+		file string
+		job  sched.RedJob
+		want bool
 	}{
-		{"MG-8_the_workflow_file_of_the_failing_job", forge.FileChange{Path: ciYML},
+		{"MG-8_the_workflow_file_of_the_failing_job", ciYML,
 			sched.RedJob{Check: checkLint, Workflow: ciYML}, true},
-		{"MG-8_another_workflow_file", forge.FileChange{Path: ciYML},
+		{"MG-8_another_workflow_file", ciYML,
 			sched.RedJob{Check: checkRelease, Workflow: releaseYML}, false},
-		{"MG-8_a_workflow_file_when_the_workflow_is_unknown", forge.FileChange{Path: ciYML},
+		{"MG-8_a_workflow_file_when_the_workflow_is_unknown", ciYML,
 			sched.RedJob{Check: checkLint}, false},
 		{"MG-8_a_workflow_file_named_like_the_check_when_the_workflow_is_unknown",
-			forge.FileChange{Path: releaseYML}, sched.RedJob{Check: checkRelease}, false},
-		{"MG-8_a_gitea_workflow_file_when_the_workflow_is_unknown", forge.FileChange{Path: ".gitea/workflows/golangci.yaml"},
+			releaseYML, sched.RedJob{Check: checkRelease}, false},
+		{"MG-8_a_gitea_workflow_file_when_the_workflow_is_unknown", ".gitea/workflows/golangci.yaml",
 			sched.RedJob{Check: "golangci"}, false},
-		{"MG-8_the_failing_workflow_renamed_by_the_PR", forge.FileChange{Path: ".github/workflows/checks.yml", From: ciYML},
-			sched.RedJob{Check: checkLint, Workflow: ciYML}, true},
-		{"MG-8_another_workflow_renamed_by_the_PR", forge.FileChange{Path: ".github/workflows/checks.yml", From: ciYML},
+		{"MG-8_the_failing_workflow_under_a_new_name", ".github/workflows/checks.yml",
+			sched.RedJob{Check: checkLint, Workflow: ciYML}, false},
+		{"MG-8_the_failing_workflow_moved_out_of_the_workflow_directory", movedYML,
 			sched.RedJob{Check: checkRelease, Workflow: releaseYML}, false},
-		{"MG-8_a_file_named_like_the_failing_check", forge.FileChange{Path: "scripts/Playwright.sh"},
+		{"MG-8_a_file_named_like_the_failing_check", "scripts/Playwright.sh",
 			sched.RedJob{Check: "e2e / playwright (1/4)"}, true},
-		{"MG-8_a_name_inside_another_word", forge.FileChange{Path: "internal/port/cover.go"},
+		{"MG-8_a_name_inside_another_word", "internal/port/cover.go",
 			sched.RedJob{Check: "recovery"}, false},
-		{"MG-8_a_name_whose_first_sighting_is_inside_a_word", forge.FileChange{Path: "scripts/smoke.sh"},
+		{"MG-8_a_name_whose_first_sighting_is_inside_a_word", "scripts/smoke.sh",
 			sched.RedJob{Check: "nosmoke / smoke"}, true},
-		{"MG-8_an_unrelated_file", forge.FileChange{Path: "internal/sched/sched.go"}, sched.RedJob{Check: "golangci"}, false},
-		{"MG-8_a_file_without_a_name", forge.FileChange{Path: "."}, sched.RedJob{Check: "a.b"}, false},
-		{"MG-8_a_short_name", forge.FileChange{Path: "scripts/e2e.sh"}, sched.RedJob{Check: "e2e"}, false},
-		{"MG-8_the_generic_name_ci", forge.FileChange{Path: "scripts/ci.sh"}, sched.RedJob{Check: "ci / x"}, false},
-		{"MG-8_the_generic_name_test", forge.FileChange{Path: "a/test.go"}, sched.RedJob{Check: "x / test"}, false},
-		{"MG-8_the_generic_name_build", forge.FileChange{Path: "scripts/build.sh"}, sched.RedJob{Check: "ci / build"}, false},
-		{"MG-8_the_generic_name_main", forge.FileChange{Path: "cmd/x/main.go"}, sched.RedJob{Check: "x / main"}, false},
-		{"MG-8_the_generic_name_index", forge.FileChange{Path: "ui/Index.ts"}, sched.RedJob{Check: "index"}, false},
-		{"MG-8_the_generic_name_release", forge.FileChange{Path: "docs/release.md"}, sched.RedJob{Check: checkRelease}, false},
+		{"MG-8_an_unrelated_file", checkedGo, sched.RedJob{Check: "golangci"}, false},
+		{"MG-8_a_file_without_a_name", ".", sched.RedJob{Check: "a.b"}, false},
+		{"MG-8_a_short_name", "scripts/e2e.sh", sched.RedJob{Check: "e2e"}, false},
+		{"MG-8_the_generic_name_ci", "scripts/ci.sh", sched.RedJob{Check: "ci / x"}, false},
+		{"MG-8_the_generic_name_test", "a/test.go", sched.RedJob{Check: "x / test"}, false},
+		{"MG-8_the_generic_name_build", "scripts/build.sh", sched.RedJob{Check: "ci / build"}, false},
+		{"MG-8_the_generic_name_main", "cmd/x/main.go", sched.RedJob{Check: "x / main"}, false},
+		{"MG-8_the_generic_name_index", "ui/Index.ts", sched.RedJob{Check: "index"}, false},
+		{"MG-8_the_generic_name_release", "docs/release.md", sched.RedJob{Check: checkRelease}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := touchesJob(tc.change, tc.job); got != tc.want {
-				t.Errorf("touchesJob(%+v, %+v) = %v, want %v", tc.change, tc.job, got, tc.want)
+			if got := touchesJob(tc.file, tc.job); got != tc.want {
+				t.Errorf("touchesJob(%q, %+v) = %v, want %v", tc.file, tc.job, got, tc.want)
 			}
 		})
 	}
@@ -74,11 +77,10 @@ type prForge struct {
 	viewErr  error
 	files    []string
 	filesErr error
-	changes  []forge.FileChange
-	// changesErr fails CompleteFiles.
-	changesErr error
-	paths      map[int64]string
-	reads      int
+	// stale is the pull request's own file list, which can answer for the old base commit (SC-55).
+	stale []forge.FileChange
+	paths map[int64]string
+	reads int
 }
 
 var errPath = errors.New("no such run")
@@ -88,7 +90,7 @@ func (f *prForge) PR(context.Context, string, int) (forge.PR, error) { return f.
 func (f *prForge) Files(context.Context, string, int) ([]string, error) { return f.files, f.filesErr }
 
 func (f *prForge) CompleteFiles(context.Context, string, int) ([]forge.FileChange, error) {
-	return f.changes, f.changesErr
+	return f.stale, nil
 }
 
 func (f *prForge) RunWorkflow(_ context.Context, _ string, run int64) (string, error) {
@@ -99,19 +101,8 @@ func (f *prForge) RunWorkflow(_ context.Context, _ string, run int64) (string, e
 	return "", errPath
 }
 
-// plainForge is a forge that reads neither renames nor workflow paths.
-type plainForge struct {
-	forge.Forge
-	pr *prForge
-}
-
-func (f plainForge) PR(ctx context.Context, repo string, n int) (forge.PR, error) {
-	return f.pr.PR(ctx, repo, n)
-}
-
-func (f plainForge) Files(ctx context.Context, repo string, n int) ([]string, error) {
-	return f.pr.Files(ctx, repo, n)
-}
+// plainForge is a forge that reads no workflow paths.
+type plainForge struct{ forge.Forge }
 
 // openPR is an open PR whose checks have states.
 func openPR(states ...forge.CheckState) forge.PR {
@@ -135,7 +126,7 @@ func TestFixesRedChecks(t *testing.T) {
 		{"MG-8_no_check_yet_is_no_fix_and_is_not_red", nil, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fs, p := assetRig(t, &prForge{view: openPR(tc.states...), changes: []forge.FileChange{{Path: ciYML}}}, 2)
+			fs, p := assetRig(t, &prForge{view: openPR(tc.states...), files: []string{ciYML}}, 2)
 			got, err := fs.FixesRed(context.Background(), p, 7, []sched.RedJob{{Check: checkLint, Workflow: ciYML}})
 			if err != nil || got != tc.fixes {
 				t.Errorf("FixesRed = %v, %v, want %v", got, err, tc.fixes)
@@ -159,16 +150,22 @@ func TestFixesRedFiles(t *testing.T) {
 		err  error
 	}{
 		{name: "MG-8_a_PR_that_changes_one_of_two_red_workflows_fixes_not_both",
-			f: prForge{changes: []forge.FileChange{{Path: ciYML}}}, red: []sched.RedJob{lint, release}},
+			f: prForge{files: []string{ciYML}}, red: []sched.RedJob{lint, release}},
 		{name: "MG-8_a_PR_that_changes_both_red_workflows",
-			f: prForge{changes: []forge.FileChange{{Path: ciYML}, {Path: releaseYML}}}, red: []sched.RedJob{lint, release}, want: true},
-		{name: "MG-8_no_red_job_is_fixed_by_nothing", f: prForge{changes: []forge.FileChange{{Path: ciYML}}}},
-		{name: "MG-8_a_list_too_long_to_be_complete_falls_back_to_the_paths",
-			f: prForge{changesErr: forge.ErrUnreadable, files: []string{ciYML}}, red: []sched.RedJob{lint}, want: true},
-		{name: "MG-8_an_unreadable_file_list_is_an_error",
-			f: prForge{changesErr: forge.ErrUnreadable, filesErr: forge.ErrNetwork}, red: []sched.RedJob{lint}, err: forge.ErrNetwork},
-		{name: "MG-8_a_file_list_the_network_kept_is_an_error",
-			f: prForge{changesErr: forge.ErrNetwork, files: []string{ciYML}}, red: []sched.RedJob{lint}, err: forge.ErrNetwork},
+			f: prForge{files: []string{ciYML, releaseYML}}, red: []sched.RedJob{lint, release}, want: true},
+		{name: "MG-8_no_red_job_is_fixed_by_nothing", f: prForge{files: []string{ciYML}}},
+		{name: "MG-8_a_stale_pull_request_list_makes_an_unrelated_PR_no_fix",
+			f: prForge{stale: []forge.FileChange{{Path: ciYML}}, files: []string{checkedGo}}, red: []sched.RedJob{lint}},
+		{name: "MG-8_a_PR_that_moves_the_red_workflow_out_is_no_fix",
+			f:   prForge{stale: []forge.FileChange{{Path: movedYML, From: releaseYML}}, files: []string{movedYML}},
+			red: []sched.RedJob{release}},
+		{name: "MG-8_a_list_long_enough_to_come_from_the_pull_request_is_no_fix",
+			f: prForge{files: slices.Repeat([]string{ciYML}, 300)}, red: []sched.RedJob{lint}},
+		{name: "MG-8_a_list_just_short_of_that_is_judged",
+			f: prForge{files: slices.Repeat([]string{ciYML}, 299)}, red: []sched.RedJob{lint}, want: true},
+		{name: "MG-8_an_unreadable_file_list_is_an_error_and_reads_no_other_list",
+			f: prForge{filesErr: forge.ErrNetwork, stale: []forge.FileChange{{Path: ciYML}}}, red: []sched.RedJob{lint},
+			err: forge.ErrNetwork},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.f.view = openPR(forge.CheckSuccess)
@@ -179,12 +176,6 @@ func TestFixesRedFiles(t *testing.T) {
 			}
 		})
 	}
-	t.Run("MG-8_a_forge_without_renames_lists_the_paths", func(t *testing.T) {
-		fs, p := assetRig(t, plainForge{pr: &prForge{view: openPR(forge.CheckSuccess), files: []string{ciYML}}}, 1)
-		if got, err := fs.FixesRed(ctx, p, 7, []sched.RedJob{lint}); !got || err != nil {
-			t.Errorf("FixesRed = %v, %v, want true", got, err)
-		}
-	})
 }
 
 func TestBrokenPR(t *testing.T) {
@@ -235,7 +226,7 @@ func TestRedJobs(t *testing.T) {
 		}
 	})
 	t.Run("MG-8_a_forge_without_run_paths_knows_no_workflow", func(t *testing.T) {
-		fs, p := assetRig(t, plainForge{pr: &prForge{}}, 0)
+		fs, p := assetRig(t, plainForge{}, 0)
 		got, err := fs.RedJobs(ctx, p, red[:1])
 		if diff := cmp.Diff([]sched.RedJob{{Check: checkLint}}, got); err != nil || diff != "" {
 			t.Errorf("RedJobs err %v (-want +got):\n%s", err, diff)
