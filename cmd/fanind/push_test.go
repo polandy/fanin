@@ -166,6 +166,66 @@ func TestRH22PushGuard(t *testing.T) {
 	}
 }
 
+// orderGit answers the history log and passes every other command, or fails them all with err.
+type orderGit struct {
+	log string
+	err error
+}
+
+func (g orderGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	args := strings.Join(cmd.Argv, " ")
+	switch {
+	case g.err != nil:
+		return runtime.Result{}, g.err
+	case strings.Contains(args, "--name-only --format="):
+		return runtime.Result{Stdout: []byte(g.log)}, nil
+	case strings.Contains(args, "--name-only -z"):
+		return runtime.Result{Stdout: []byte("Makefile\x00")}, nil
+	}
+	return runtime.Result{}, nil
+}
+
+// see SCENARIOS RH-22
+func TestRH22PushGuardChecksTheTestFirstOrder(t *testing.T) {
+	const (
+		sourceFirst = "\x1eaaaaaaaaaaaaaaaa\n\nMakefile\n\x1ebbbbbbbbbbbbbbbb\n\ntests/t.sh\n"
+		testFirst   = "\x1ebbbbbbbbbbbbbbbb\n\ntests/t.sh\n\x1eaaaaaaaaaaaaaaaa\n\nMakefile\n"
+		gh          = "gh"
+	)
+	cfg := config.Config{Forges: map[string]config.Forge{gh: {Kind: config.ForgeGitHub}}}
+	for _, tc := range []struct {
+		name    string
+		git     orderGit
+		skip    []string
+		mention string
+	}{
+		{name: "broken_order", git: orderGit{log: sourceFirst}, mention: "commit aaaaaaaaaaaa changes source"},
+		{name: "host_unreachable", git: orderGit{err: sshexec.ErrHostUnreachable}, mention: "cannot check the test-first order"},
+		{name: "exempt_change", git: orderGit{log: sourceFirst}, skip: []string{"Makefile"}},
+		{name: "correct_order", git: orderGit{log: testFirst}},
+	} {
+		for _, host := range []string{config.HostLocal, hostBox} {
+			t.Run(tc.name+"_on_"+host, func(t *testing.T) {
+				v := fakePushVerify{res: faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}}
+				p := config.Project{Name: project, Host: host, Forge: gh, Base: baseBranch, ReviewSkipPaths: tc.skip}
+				_, err := pushGuard{live: cfg, runner: tc.git, verify: &v}.Check(t.Context(), p, "r1", "run-secret", "/srv/worktrees/alpha-t1")
+				if tc.mention == "" {
+					if err != nil || v.calls != 1 {
+						t.Fatalf("RH-22: Check = %v after %d verify runs, want a pass after one", err, v.calls)
+					}
+					return
+				}
+				if !errors.Is(err, faninmcp.ErrPushRefused) || v.calls != 0 {
+					t.Fatalf("RH-22: Check = %v after %d verify runs, want a refusal before the tier", err, v.calls)
+				}
+				if !strings.Contains(err.Error(), tc.mention) || !strings.HasSuffix(err.Error(), pushAgain) {
+					t.Errorf("RH-22: message %q, want it to name %q and end with the way on", err, tc.mention)
+				}
+			})
+		}
+	}
+}
+
 // see SCENARIOS RH-22
 func TestRH22PushHeadsReadTheWorktreeOnItsHost(t *testing.T) {
 	cfg := config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox, Address: pushAddr}}}
