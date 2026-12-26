@@ -73,7 +73,7 @@ func (h *harness) rawDB() (*sql.DB, error) {
 	h.dbMu.Lock()
 	defer h.dbMu.Unlock()
 	if h.db == nil {
-		db, err := sql.Open("sqlite", "file:"+h.path+"?_pragma=busy_timeout(5000)")
+		db, err := sql.Open("sqlite", "file:"+h.path+"?_pragma=busy_timeout(5000)&_pragma=synchronous(OFF)")
 		if err != nil {
 			return nil, err
 		}

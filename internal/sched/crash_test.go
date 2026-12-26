@@ -218,12 +218,11 @@ func (d *orderDriver) guard(fn func()) {
 // at the end and checks the extra invariants.
 func runFaulted(t *testing.T, seed uint64, steps int, inject func(int, string) error) *orderDriver {
 	t.Helper()
-	d := newOrderDriver(t, seed)
-	d.faults = newFaultState(inject)
-	d.faults.arm()
-	d.r.faults, d.r.storeOpts = d.faults, []store.Option{store.WithWriteHook(d.faults.hook)}
-	d.r.reopen()
-	d.svc = d.r.withOwner()
+	faults := newFaultState(inject)
+	faults.arm()
+	opts := []store.Option{store.WithWriteHook(faults.hook)}
+	d := newOrderDriver(t, seed, opts...)
+	d.faults, d.r.faults, d.r.storeOpts = faults, faults, opts
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("seed %d, fault at %s\n%s", seed, d.faults.firedAt(), strings.Join(d.trace, "\n"))

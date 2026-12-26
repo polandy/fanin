@@ -374,9 +374,11 @@ Notes on the targets:
   sorts its rows in a temp B-tree, one `malloc` per row under that lock, so the scheduler's per-step reads walk an
   index instead (SQ-21). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
   happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
-  fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does; every
-  other package opens its test stores from that template through `storetest` (`Open`, `OpenFile`, `Path`,
-  `CopyTo`), and the test files that still migrate with `store.Open` are a baseline that only shrinks (SQ-44).
+  fresh database from one migrated template file instead of migrating per test; every
+  other package opens its test stores from such a template through `storetest` (`Open`, `OpenFile`, `Path`,
+  `CopyTo`), without fsync. `storetest` copies the template in the kernel, because the race detector checks a Go
+  buffer of its size (850 kB) on each read and write: 3 ms per store instead of 0.5 ms. The test files that still
+  call `store.Open` are a baseline that only shrinks (SQ-44).
   Migrating per subtest took `intake` past its 2m timeout under `-race -shuffle=on` on a loaded runner, with no
   goroutine blocked: a package timeout with only a migration running is slowness, not a hang. Budget:
   every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds. The
@@ -390,7 +392,9 @@ Notes on the targets:
   same statements as the full size. `make test-crash` (in `ci-test`) replays every index without `-race` or cover,
   one part per `go test` under `SHUFFLE_TIMEOUT`. The heavy top-level tests of `sched` (the crash, random-order and
   fault-sweep drivers) call `parallel(t)`, so they overlap instead of running one after another. The harness
-  reopens the store file on each restart on purpose: a restart is what the crash tests model.
+  reopens the store file on each restart on purpose: a restart is what the crash tests model. A replay gives its
+  write hook to the first open, so it opens the store once before its start. The tests of `sched` run with a GC
+  percent of 400: the crash replay spent 7% of its CPU in the collector, for 200 MB less memory.
 - **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and a host shared with
   other workers (load average 30 on 16 cores) up to 5x; `sched` and `owner` ran within 10% of the 120s timeout on a
   slow one, and four shards timed out on the shared host (task fanin-901).
