@@ -96,6 +96,16 @@ func (r *Reviewer) recall(ctx context.Context, req Request, head string, before 
 	return login, holdUnmarked(ctx, req, firstAnswer{}, stand), nil
 }
 
+// post announces fanind's own blocker, posts the verdict of res on the head and then settles it.
+func (r *Reviewer) post(ctx context.Context, req Request, pr forge.PR, res *Result) error {
+	r.announce(ctx, req, res)
+	if err := postStatus(ctx, r.forge, req.Repo, pr, *res); err != nil {
+		return err
+	}
+	r.settle(ctx, req)
+	return nil
+}
+
 // settle ends the memory of a head whose verdict is posted: from here on the ledger holds its blockers.
 func (r *Reviewer) settle(ctx context.Context, req Request) {
 	if r.texts == "" {

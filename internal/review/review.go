@@ -252,11 +252,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		res, err = r.run(ctx, req, pr, wt, before, ev, inc)
 	}
 	if err == nil {
-		r.announce(ctx, req, &res)
-		err = postStatus(ctx, r.forge, req.Repo, pr, res)
-	}
-	if err == nil {
-		r.settle(ctx, req)
+		err = r.post(ctx, req, pr, &res)
 	}
 	err = errors.Join(err, r.releaseWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, res.Usage))
 	if err != nil {
