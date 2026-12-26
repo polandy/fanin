@@ -88,9 +88,9 @@ func readParkFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapF
 // goEventsUnread is logged when the go events a holder's owner wait reads cannot be read; every holder keeps its place.
 const goEventsUnread = "api: read the go events of the open tasks; every holder keeps its place"
 
-// goFacts are the newest go_carried and go_ended event of each open task (SCENARIOS MG-43).
+// goFacts are the newest go_carried, go_ended and task_resumed event of each open task (SCENARIOS MG-43, CH-110).
 type goFacts struct {
-	carried, ended map[model.TaskID]model.Event
+	carried, ended, resumed map[model.TaskID]model.Event
 }
 
 // markOwnerWaits sets the unpark trigger and AwaitsOwner of the holders of each serial_parallel project in open, by
@@ -108,6 +108,9 @@ func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[strin
 	var err error
 	if g.carried, err = s.Source().LatestEventsOf(ctx, model.EventGoCarried, ids); err == nil {
 		g.ended, err = s.Source().LatestEventsOf(ctx, model.EventGoEnded, ids)
+	}
+	if err == nil {
+		g.resumed, err = s.Source().LatestEventsOf(ctx, model.EventTaskResumed, ids)
 	}
 	if err != nil {
 		s.Logger().WarnContext(ctx, goEventsUnread, "err", err)
@@ -142,7 +145,8 @@ func ownerWaitOf(f snapFacts, g goFacts, t model.Task, o model.OpenPR, undriven 
 		return model.OwnerWait{}, false
 	}
 	w := model.OwnerWait{State: t.State, LastState: f.states[t.ID], Verdict: f.verdicts[t.ID], Go: f.goes[t.ID],
-		Carried: g.carried[t.ID], Ended: g.ended[t.ID]}
+		Carried: g.carried[t.ID], Ended: g.ended[t.ID],
+		Resumed: g.resumed[t.ID]}
 	if t.State != model.TaskGating {
 		w.Unpark = model.UnparkOf(false, undriven[t.ID], f.suspects[t.ID])
 	}

@@ -939,8 +939,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   owner clears with no green verdict; `gating` with a green verdict and no go since that is ready for the go (with or
   without a question) or that an open `gated` question for its head asks about; or `gating` with a red
   `guarded_path` verdict. A gating holder whose CI, review or fix still runs, whose green merges on its own, whose go
-  stands (given, or carried to its head, and not ended since), or that is held for its merge does not; a go that
-  ended frees it again. The board reads the same, also after a restart. An unreadable verdict or go event is an
+  stands (given, or carried to its head, and neither ended nor dropped by a resume since), or that is held for its
+  merge does not; a go that ended, or that a resume dropped after a given-up merge, frees it again. The board reads the same, also after a restart. An unreadable verdict or go event is an
   error that keeps the holder's place.
 - Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/api/serial_test.go`,
   `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).

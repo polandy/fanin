@@ -61,9 +61,9 @@ func UnparkOf(mergeHeld, undriven bool, waits []string) Unpark {
 type OwnerWait struct {
 	State  TaskState
 	Unpark Unpark
-	// LastState, Verdict, Go, Carried and Ended are the task's newest task_state, gate_verdict, owner_go,
-	// go_carried and go_ended event.
-	LastState, Verdict, Go, Carried, Ended Event
+	// LastState, Verdict, Go, Carried, Ended and Resumed are the task's newest task_state, gate_verdict, owner_go,
+	// go_carried, go_ended and task_resumed event.
+	LastState, Verdict, Go, Carried, Ended, Resumed Event
 	// GoAsked marks an open gated question of the task and GoHead is the head it was asked for (SCENARIOS MG-34).
 	GoAsked bool
 	GoHead  string
@@ -102,14 +102,14 @@ func AwaitsOwner(w OwnerWait) (bool, error) {
 	return v.State == VerdictRed && v.Reason == ReasonGuardedPath, nil
 }
 
-// goStands reports whether the newest go of w, given or carried and not ended since, is for head; a go that names
-// no head stands for any (SCENARIOS MG-43, CH-110).
+// goStands reports whether the newest go of w, given or carried and neither ended nor dropped by a resume since, is
+// for head; a go that names no head stands for any (SCENARIOS MG-43, CH-110).
 func goStands(w OwnerWait, head string) bool {
 	g := w.Go
 	if w.Carried.Seq > g.Seq {
 		g = w.Carried
 	}
-	if g.Seq == 0 || g.Seq < w.Ended.Seq {
+	if g.Seq == 0 || g.Seq < max(w.Ended.Seq, w.Resumed.Seq) {
 		return false
 	}
 	h := g.Attrs[AttrHead]

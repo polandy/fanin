@@ -114,10 +114,11 @@ whose next step is the owner's (CH-110):
   ordinary PR that waits for the go, with or without a question) or an open `gated` question was asked for its head
   (`OwnerQuestion.Head`, MG-34: a guard loosening, MG-15, or a stuck green, MG-16); or with a red verdict of reason
   `guarded_path`. A go stands when the newest `owner_go` or `go_carried` event (MG-43) is not older than the newest
-  `go_ended` and names the verdict's head or no head; so a given go, one carried over a pure base merge and one a later
-  ready verdict merges on hold the holder's place until it merges, and a go that ended frees it again. The rule reads
-  only these events, so the scheduler, the board and a restart agree; a go the loop dropped without a `go_ended`
-  still stands, which keeps the place. A gating task whose CI,
+  `go_ended` or `task_resumed` and names the verdict's head or no head; so a given go, one carried over a pure base
+  merge and one a later ready verdict merges on hold the holder's place until it merges, and a go that ended frees it
+  again. A resume drops the loop's go (a given-up merge, then the owner's resume, appends no `go_ended`), so a go older
+  than the newest `task_resumed` no longer stands and a PR ready for go again frees its place. The rule reads only
+  these events, so the scheduler, the board and a restart agree. A gating task whose CI,
   review or fix still runs (pending, red for another reason, green that merges on its own, a stuck-green question for
   an older head) and one behind a merge hold do not wait for the owner. An unreadable verdict is an error: the pass
   fails and the holder keeps its place.
