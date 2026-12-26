@@ -992,3 +992,12 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   CH-113 still holds, and the overlap rank (CH-41) only orders.
 - Source: owner task fanin-1773 (2026-12-26). Test: `internal/model/owner_wait_test.go`,
   `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).
+
+**CH-117**
+- Given: a project with `reserve_numbers: true`, a PR task that holds a number of a gapless series, no lower holders
+  (CH-71), and a branch that lacks the number right below its own; it reports `verify_red_outside_diff`.
+- Then: no suspect test and no fix task; the run goes back to `working` with one `nudge-reserve-gap` naming the number.
+  A second such report with the gap pauses the task. With the number on the branch, or an unreadable base or worktree
+  (logged), the report is handled as BR-2.
+- Source: owner task fanin-1777. Test: `internal/sched/reserve_gap_test.go`, `internal/prompt/own_red_test.go`. Mark:
+  CHANGES (new).

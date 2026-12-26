@@ -258,6 +258,15 @@ for a clash, never a failure and never a question.
   `after` waits keep the series order: 0107 waits on the holders of 0105 and 0106, 0106 only on 0105. Its next run
   is a continuation whose handover reason is that detail, so the worker merges `origin/<base>` first. A `failed`
   holder keeps its number and the queued task waits on it, which asks the owner as for any failed predecessor.
+- A lower number that already merged is no longer held, yet a branch that has not merged the base since still has the
+  gap. So before a `verify_red_outside_diff` report of a PR task counts towards a suspect test (BR-2), and after the
+  own red check (BR-18), `gapRed` (`internal/sched/reserve_gap.go`) takes, for each gapless series the task holds a
+  number in, the number right below its lowest one and reads off the loop whether a base file with that number is
+  tracked in the run's worktree. If not, no suspect test is recorded and no fix task queued: the run goes back to
+  `working` with `nudge-reserve-gap` (merge `origin/<base>`, verify, finish). After `ReserveGapNudges` (1) such nudge
+  the next report with the gap pauses the task with `ReserveGapDetail`. A number not on the base and held by nobody
+  counts as a gap too, until the gap scan below moves the holder down. An unreadable base or worktree is logged and
+  leaves the report to BR-2 (CH-117).
 - The wait is read from the reservations, not from the worker's words: no blocked reason of its own, so the MCP
   contract stays as it is and a worker that only says `verify_red_outside_diff` parks all the same.
 - A `needs_secret` or `env_broken` block is never parked: it needs the owner or the machine whatever the series.
@@ -278,6 +287,23 @@ for a clash, never a failure and never a question.
   logged, moves nothing and is not retried until the next given-back number.
 - The worker prompt adds `SeriesWaitInstruction` to the reserve block: commit, push, report `blocked` with reason
   `verify_red_outside_diff`, never ask.
+
+## Archived fix tasks (BR-19)
+
+`suspect_tests`, `suspect_waits` and the `after` waits keep a task's id after retention moved the task to
+`task_tombstones` ([store](store.md#archive)). The scheduler reads such an id with `TaskRef`, live row or tombstone:
+
+- `queueSuspectFix` (`fixEnded`): an archived fix task is finished, so the namings since it count as after any finished
+  one. An id in neither table counts as finished too and is logged once per process as a warning (`FixUnknownLog`).
+- `joinFixLane`: an archived predecessor of the fix task has ended and joins no lane.
+- `resumeTestWaiters`: the wait of an archived waiter is dropped and the other waiters move on.
+- `waitedOnFix`: an archived fix task that ended `done` has merged, so the same red after it asks the owner; an
+  unknown one has not.
+
+Any other store error stays an error. A fix task of an active hold is never archived, so the hold readers use the live
+row; `LaneMatch` reads `fix_causes` only for tasks it listed from `tasks`, and `FixedSuspects` reads no task.
+
+A row that is missing while the start resumes a task stops only that task ([restart](sched-restart.md), BR-20).
 
 ## Open
 
