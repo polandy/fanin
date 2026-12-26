@@ -177,6 +177,13 @@ func TestPlanSeriesSF108(t *testing.T) {
 	if diff := cmp.Diff(want, PlanSeries(items, s, now, from)); diff != "" {
 		t.Errorf("SF-108_series_part_and_not_recorded (-want +got):\n%s", diff)
 	}
+	late := PlanItems([]PlanTask{pt("q3", 4.5, TaskDone, 5.6, "")})
+	cut := Span{Window: Window{From: ph(4), To: ph(5.5)}, Loc: time.UTC, Bucket: BucketHour}
+	wantCut := []PlanPoint{{Start: ph(4), End: ph(5), Recorded: true, Added: 1, Planned: 1, Open: 1},
+		{Start: ph(5), End: ph(5.5), Part: true, Recorded: true, Planned: 1, Open: 1}}
+	if diff := cmp.Diff(wantCut, PlanSeries(late, cut, ph(5.75), PlanRecordedFrom(late))); diff != "" {
+		t.Errorf("SF-108_series_window_end_cuts_last_bucket (-want +got):\n%s", diff)
+	}
 }
 
 // openAt counts the items open at t straight from the definition.
