@@ -653,6 +653,7 @@ These scenarios cover how merges are serialised and what happens after one.
   that go, for example a red review of H.
 - Then: the go ends with the next green verdict that needs a go, also for a PR without an owner finding: nothing merges,
   `go_ended` says `go for <H> ended: it was given before the head was ready for the go, and the gate gave a verdict since`,
-  and the PR waits for a new go. The go is not carried over a base merge fanind made either. A go given on the ready
-  verdict of H stays valid as in MG-39 and MG-43.
+  and the PR waits for a new go. A go given on the ready verdict of H stays valid as in MG-39 and MG-43.
+- Such a go is never carried over a base merge fanind made, also when the gate gave no verdict since the go: `go_ended`
+  then ends with `so it is not carried to another head`, and the new head waits for a new go.
 - Source: owner round on PR #1020. Test: `internal/sched/early_go_test.go`. Mark: NEW.

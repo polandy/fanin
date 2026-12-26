@@ -78,7 +78,7 @@ func (s *Scheduler) settleGo(ctx context.Context, p config.Project, run model.Ru
 	if from == "" || head == "" || from == head {
 		return next(ctx)
 	}
-	short, err := s.goShort(ctx, id, res)
+	short, err := s.goShort(ctx, id, from, res)
 	if err != nil {
 		return err
 	}

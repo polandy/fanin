@@ -25,9 +25,13 @@ func (s *GateControl) goCovers(ctx context.Context, id model.TaskID) (bool, erro
 	return f.GoCovers, nil
 }
 
-// goShort is why the newest go of task id does not reach the green answer res: it was not given on a verdict ready for
-// the go on its head, and res has an owner finding or a verdict followed the go; "" when it does (SCENARIOS MG-52).
-func (s *GateControl) goShort(ctx context.Context, id model.TaskID, res gate.Result) (goEnd, error) {
+// uncarriedGo is why a go given before the ready verdict of its head ends once the PR has another head.
+const uncarriedGo goEnd = "it was given before the head was ready for the go, so it is not carried to another head"
+
+// goShort is why the newest go of task id, given for head from, does not reach the green answer res: it came before the
+// ready verdict of from, and res has an owner finding or another head, or a verdict followed the go; "" when it does
+// (SCENARIOS MG-52).
+func (s *GateControl) goShort(ctx context.Context, id model.TaskID, from string, res gate.Result) (goEnd, error) {
 	f, err := s.d.Store.DecisionFacts(ctx, id)
 	if err != nil {
 		return "", fmt.Errorf("sched: read whether the go of %s still holds: %w", id, err)
@@ -39,6 +43,8 @@ func (s *GateControl) goShort(ctx context.Context, id model.TaskID, res gate.Res
 		return earlyGo, nil
 	case f.GoSeq <= f.VerdictSeq:
 		return lapsedGo, nil
+	case from != res.Head:
+		return uncarriedGo, nil
 	}
 	return "", nil
 }
@@ -48,7 +54,7 @@ func (s *GateControl) endEarlyGo(ctx context.Context, p config.Project, run mode
 	if !s.host.standingGo(run.TaskID, res.Head) {
 		return nil
 	}
-	why, err := s.goShort(ctx, run.TaskID, res)
+	why, err := s.goShort(ctx, run.TaskID, res.Head, res)
 	if err != nil || why == "" {
 		return err
 	}

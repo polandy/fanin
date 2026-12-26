@@ -346,8 +346,8 @@ re-gate under the lock reads the guards and owner paths (`GuardGo` is off); a fi
 ends the go with a `go_ended` event and asks for the head.
 
 Such an earlier go lasts only until the gate's next verdict (MG-52, `goShort`): when a verdict was recorded after it, a
-green answer that needs a go ends it with a `go_ended` event instead of merging, and `settleGo` does not carry it to the
-head of a base merge.
+green answer that needs a go ends it with a `go_ended` event instead of merging. `settleGo` never carries it to the head
+of a base merge, whether a verdict followed it or not.
 
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the
