@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -189,6 +190,41 @@ func TestConfirmationsCarryTheirEffects(t *testing.T) {
 			t.Errorf("snapshot (-want +got):\n%s", diff)
 		}
 	})
+	t.Run("UT-16 a wait on a broken superseded chain keeps the other dependents and the answer", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			for _, task := range []model.Task{
+				{ID: "c1", Project: projAlpha, Title: "loop"},
+				{ID: "c2", Project: projAlpha, Title: "back"},
+				{ID: "t2", Project: projAlpha, Title: "second", After: []model.TaskID{"t1"}},
+				{ID: "t4", Project: projAlpha, Title: "lost", After: []model.TaskID{"c1"}},
+			} {
+				task.Shape = model.ShapePR
+				if err := tx.CreateTask(ctx, task); err != nil {
+					return err
+				}
+			}
+			for _, pair := range [][2]model.TaskID{{"c1", "c2"}, {"c2", "c1"}} {
+				if err := tx.SetTaskState(ctx, pair[0], model.TaskCanceled, ""); err != nil {
+					return err
+				}
+				if err := tx.SetTaskSupersededBy(ctx, pair[0], pair[1]); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.owner().RequestGo(context.Background(), "t1")
+		if err != nil {
+			t.Fatalf("RequestGo: %v", err)
+		}
+		want := []wire.ConfirmationDependent{{ID: "t2", Title: "second", Project: projAlpha}}
+		if diff := cmp.Diff(want, got.Dependents); diff != "" {
+			t.Errorf("dependents (-want +got):\n%s", diff)
+		}
+	})
 	t.Run("UT-16 an unreadable dependents read fails the request with 500; no confirmation is served without its effects",
 		func(t *testing.T) {
 			e := newConfirmEnv(t, confirmToken)
@@ -217,3 +253,36 @@ func TestConfirmationsCarryTheirEffects(t *testing.T) {
 type noOpenTasks struct{ *store.Store }
 
 func (noOpenTasks) OpenTasks(context.Context) ([]model.Task, error) { return nil, errDiskGone }
+
+func TestConfirmationPullRequest(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		other model.Task
+		line  bool
+	}{
+		{"UT-16 the PR the task was queued with is closed by the cancel", model.Task{ID: "o1"}, true},
+		{"UT-16 a PR another open task holds stays open", model.Task{ID: "o1", PR: 41}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newConfirmEnv(t, confirmToken)
+			if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+				for _, task := range []model.Task{{ID: "p1", PR: 41}, tc.other} {
+					task.Project, task.Title, task.Shape = projAlpha, "queued", model.ShapePR
+					if err := tx.CreateTask(ctx, task); err != nil {
+						return err
+					}
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := e.owner().RequestCancel(context.Background(), "p1", "", "", false)
+			if err != nil {
+				t.Fatalf("RequestCancel: %v", err)
+			}
+			if got.PR != 41 || slices.Contains(got.Effects, "Its pull request #41 is closed; its branch is kept.") != tc.line {
+				t.Errorf("pr %d effects %q, want pr 41 and the closing line: %t", got.PR, got.Effects, tc.line)
+			}
+		})
+	}
+}

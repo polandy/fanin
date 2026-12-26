@@ -1363,6 +1363,24 @@ paths:
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/confirmations/session:
+    get:
+      summary: Whether approvals are unlocked in this browser
+      description: >-
+        Reads the cookie fanin_confirm and never sets or extends it (SCENARIOS UT-17). No cookie, an expired or a
+        tampered one answers unlocked false. 500 when no confirm token is configured.
+      operationId: get_confirmations_session
+      x-fanin-auth: read
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmSession'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
     post:
       summary: Unlock approvals in this browser
       description: >-
@@ -3913,7 +3931,7 @@ components:
       description: >-
         Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of
         POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
-      required: [id, action, task, expires_at]
+      required: [id, action, task, expires_at, project, task_title, title, effects, dependents, verb, danger]
       properties:
         id:
           type: string
@@ -3938,6 +3956,55 @@ components:
           description: >-
             Set on the answer of go and cancel only; false when an identical pending request was returned
             (SCENARIOS UT-3).
+        project:
+          type: string
+          description: The project of the task.
+        task_title:
+          type: string
+        pr:
+          type: integer
+          description: The task's open pull request; absent without one.
+        title:
+          type: string
+          description: What approving asks, in words (SCENARIOS UT-16).
+        effects:
+          type: array
+          description: What approving will do, one sentence each (SCENARIOS UT-16).
+          items:
+            type: string
+        dependents:
+          type: array
+          description: The open tasks that wait for the task, directly or through others, oldest first.
+          items:
+            $ref: '#/components/schemas/ConfirmationDependent'
+        verb:
+          type: string
+          description: The label of the approving button.
+        danger:
+          type: boolean
+          description: Approving ends work; true for a cancel.
+    ConfirmationDependent:
+      type: object
+      description: ConfirmationDependent is a task that waits for the task of a confirmation.
+      required: [id, title, project]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        project:
+          type: string
+    ConfirmSession:
+      type: object
+      description: ConfirmSession is the answer of GET /api/v1/confirmations/session (SCENARIOS UT-17).
+      required: [unlocked]
+      properties:
+        unlocked:
+          type: boolean
+        until:
+          type: string
+          format: date-time
+          description: When the cookie expires; absent unless unlocked.
     ConfirmSessionRequest:
       type: object
       description: >-

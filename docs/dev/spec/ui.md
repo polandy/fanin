@@ -859,9 +859,10 @@ This is the one place for the rule; the other documents refer to it.
 
 ### Approvals (D40, D41)
 
-- `confirmations[]` gains `requested_at`, `requested_by` (`web`, `cli`, `mcp`, `api`), `status` (`pending`,
-  `expired`), `project`, `task_title`, `pr`, `title`, `effects[]`, `dependents[]` (`{id, title}`), `verb` and
-  `danger`. The snapshot lists the pending ones and, for 24 hours after `expires_at`
+- Built (UT-16): `confirmations[]` carries `project`, `task_title`, `pr`, `title`, `effects[]`, `dependents[]`
+  (`{id, title, project}`), `verb` and `danger`
+  ([owner](owner.md#confirmation-of-go-and-cancel)). Not built: `confirmations[]` gains `requested_at`,
+  `requested_by` (`web`, `cli`, `mcp`, `api`) and `status` (`pending`, `expired`). The snapshot lists the pending ones and, for 24 hours after `expires_at`
   (`model.ConfirmationShown`), each expired one that was not dismissed and has no newer confirmation of the same
   action and task. `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
 - Built (UT-3): the requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer

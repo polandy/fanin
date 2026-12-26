@@ -86,6 +86,8 @@ type Config struct {
 	Registry     *Registry
 	// Projects answers the configured project names in config order, as of the last reload (SCENARIOS CR-8).
 	Projects func() []string
+	// ClosesPRs says whether fanind closes the PR of a cancelled task of project; nil: every project.
+	ClosesPRs func(project string) bool
 	// ConfigGeneration counts the config reloads; the snapshot's ETag names it (SCENARIOS AC-18). Nil is always 0.
 	ConfigGeneration func() uint64
 	// Kinds resolves the kind and runtime of a run; without it both stay empty.
