@@ -13,7 +13,8 @@ var findingsInstruction = fmt.Sprintf("Before the verdict line, add one fenced b
 
 func noCommentCorrection() string {
 	return fmt.Sprintf("\n%s: you posted no review comment with the marker line of your run. Post it "+
-		"with gh pr comment so its first line is `## %s` and its last line `%s: %s` or `%s: %s`.\n%s", CorrectionNote, CommentMark, VerdictLabel, Ready, VerdictLabel,
+		"with gh pr comment so its first line is `## %s` and its last line `%s: %s` or `%s: %s`.\n%s",
+		CorrectionNote, CommentMark, VerdictLabel, Ready, VerdictLabel,
 		NotReady, findingsInstruction+blockersInstruction)
 }
 
