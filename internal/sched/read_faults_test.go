@@ -344,7 +344,7 @@ func actUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option, ac
 	h.unchecked.Store(true)
 	h.retryFaults(f)
 	h.noBackground()
-	before := h.marker()
+	before := h.cursor.Load()
 	f.past = func() bool { return h.cursor.Load() > before }
 	f.arm(at)
 	act(h, run)
