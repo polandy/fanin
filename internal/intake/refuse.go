@@ -97,6 +97,6 @@ func (r TaskRequest) covers(id model.TaskID) (covered, started bool) {
 
 // startedWaitError refuses a text that needs id on main when r waits for it only until it has started.
 func startedWaitError(id model.TaskID, what string) error {
-	return invalidf("the text needs task %s (%s), and --after %s%s%s does not wait for its merge; use --after %s", id, what, id,
-		model.AfterLevelSep, model.AfterStarted, id)
+	return invalidf("the text needs task %s (%s), and --after %s%s%s does not wait for its merge; "+
+		"use --after %s", id, what, id, model.AfterLevelSep, model.AfterStarted, id)
 }
