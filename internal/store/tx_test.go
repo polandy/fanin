@@ -203,7 +203,7 @@ func TestRunLifecycle(t *testing.T) {
 	norm := result.Normalize()
 	want := []model.Run{{
 		ID: "r1", TaskID: "t1", Number: 1, Slot: 2, Branch: "feat/x", Token: "secret", Budget: budget,
-		State: model.RunSucceeded, Result: &norm, StartedAt: t0, EndedAt: t0.Add(time.Hour),
+		State: model.RunSucceeded, Result: &norm, ReportedPR: 7, StartedAt: t0, EndedAt: t0.Add(time.Hour),
 	}}
 	if d := cmp.Diff(want, runs); d != "" {
 		t.Errorf("runs (-want +got):\n%s", d)

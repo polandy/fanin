@@ -84,6 +84,25 @@ func (r *mergeRig) asksForBlock(res model.Result) {
 	}
 }
 
+// blockAfterRed has run 1 of a1 report its PR, sends it back on a red gate and has the same run report res.
+func blockAfterRed(t *testing.T, res model.Result) *mergeRig {
+	t.Helper()
+	r := prRig(t, guardedGate())
+	r.withOwner()
+	r.f.answer(redPR())
+	r.start()
+	run := r.startPR("a1", "")
+	r.report(run, donePR)
+	r.until(r.hasEvent("a1", model.EventWorkerNudged))
+	r.noBackground()
+	if got := r.run(run.ID).State; got != model.RunWorking {
+		t.Fatalf("run 1 = %s after the red gate, want %s", got, model.RunWorking)
+	}
+	r.report(run, res)
+	r.asksForBlock(res)
+	return r
+}
+
 // guardedGate is a merge config whose gate waits on pending checks.
 func guardedGate() config.Config {
 	cfg := mergeConfig()
@@ -116,6 +135,28 @@ func TestStandingBlockNeverMerges(t *testing.T) {
 			r.asksForBlock(res)
 		})
 	}
+
+	t.Run("MG-41_a_block_after_the_run_s_own_done_pr_never_merges_on_a_green_head", func(t *testing.T) {
+		r := prRig(t, guardedGate())
+		r.withOwner()
+		r.f.answer(redPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.hasEvent("a1", model.EventWorkerNudged))
+		r.noBackground()
+		r.f.answer(headed(pendingPR(), headSecond))
+		r.advance(ReconcileEvery)
+		r.gateStarts(2)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		r.noBackground()
+		res := blockedFor(model.ReasonNeedsDecision)
+		r.report(run, res)
+		r.asksForBlock(res)
+		r.f.answer(headed(greenPR(), headSecond))
+		r.advance(ReconcileEvery)
+		r.asksForBlock(res)
+	})
 
 	t.Run("MG-41_a_block_reported_during_a_gate_read_asks_once_the_read_is_green", func(t *testing.T) {
 		r := prRig(t, guardedGate())
@@ -441,6 +482,13 @@ func TestGateRetryOfTheBlock(t *testing.T) {
 		r.asksForBlock(res)
 		r.f.answer(greenPR())
 		r.retryCutOff()
+		merges(t, r)
+	})
+
+	t.Run("MG-41_the_run_that_reported_the_pr_and_then_the_block_is_gated_not_asked_about_again", func(t *testing.T) {
+		r := blockAfterRed(t, res)
+		r.f.answer(headed(greenPR(), headSecond))
+		r.retryGate()
 		merges(t, r)
 	})
 
