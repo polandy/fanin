@@ -256,3 +256,69 @@ test('UI-R10 the task page', async (t) => {
     } finally { await context.close(); }
   });
 });
+
+// UI-T12: plain words on the task page.
+const T12_VERDICT = { gate: 'gitea', state: 'green', ready: false, pr: 12, head: HEAD, summary: 'ok', at: iso('2026-12-05T10:40:00Z') };
+const T12_HASHES = ['#task/run1', '#task/gat1', '#task/ask', '#task/lnk1', '#task/old1'];
+
+async function t12Stub() {
+  const snap = () => H.snapshotOf({
+    tasks: [
+      H.task('run1', 'p', 'running', { title: 'Working task', branch: 'feat/page', created_at: H.at(0) }),
+      H.task('gat1', 'p', 'gating', { title: 'Checking task', pr: 12, branch: 'feat/g', created_at: H.at(1), gate_verdict: T12_VERDICT }),
+      H.task('ask', 'p', 'needs_owner', { created_at: H.at(2) }),
+    ],
+    runs: [{ id: 'r1', task_id: 'run1', number: 1, state: 'running', branch: 'feat/page', started_at: iso('2026-12-05T10:22:00Z') }],
+  });
+  const daemon = await H.startDaemon({ snapshot: snap });
+  daemon.state.events.run1 = runEvents();
+  daemon.state.details.old1 = doneDetail;
+  daemon.state.details.lnk1 = linkedDetail(LINKS);
+  return daemon;
+}
+
+test('UI-T12 plain words on the task page', async (t) => {
+  const daemon = await t12Stub();
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+
+  await t.test('UI-T12 the step bar reads Queued, Working, Checks, Merge, Done', async () => {
+    const { context, page } = await open(browser, daemon, '#task/run1');
+    try {
+      const labels = await page.locator('#taskpage .stages > div').allInnerTexts();
+      assert.deepStrictEqual(labels.filter((l) => l !== 'verify'), ['Queued', 'Working', 'Checks', 'Merge', 'Done']);
+      assert.strictEqual(await page.locator('#taskpage .stages div.on').innerText(), 'Working');
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-T12 a running task says working and a gating task in checks', async () => {
+    const run = await open(browser, daemon, '#task/run1');
+    try { assert.match(await text(run.page, '#taskpage .pill'), /\bworking\b/); } finally { await run.context.close(); }
+    const gat = await open(browser, daemon, '#task/gat1');
+    try { assert.match(await text(gat.page, '#taskpage .pill'), /\bin checks\b/); } finally { await gat.context.close(); }
+    const ask = await open(browser, daemon, '#task/ask');
+    try { assert.match(await text(ask.page, '#taskpage .pill'), /\bwaits for you\b/); } finally { await ask.context.close(); }
+  });
+
+  await t.test('UI-T12 the facts list says Checks and Pull request', async () => {
+    const { context, page } = await open(browser, daemon, '#task/gat1');
+    try {
+      const keys = await page.locator('#taskpage dl.facts dt').allInnerTexts();
+      assert.ok(keys.includes('Checks'), 'dt ' + keys);
+      assert.ok(keys.includes('Pull request'), 'dt ' + keys);
+      assert.ok(!keys.includes('Gate') && !keys.includes('PR'), 'dt ' + keys);
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-T12 none of the words slot, gate, Needs you appears in the visible text of the task page fixtures', async () => {
+    for (const hash of T12_HASHES) {
+      const { context, page } = await open(browser, daemon, hash);
+      try {
+        const shown = await page.locator('#taskpage').innerText();
+        assert.doesNotMatch(shown, /\bslots?\b|\bgate\b|Needs you/i, hash + ': ' + shown);
+        const stages = await page.locator('#taskpage .stages > div').allInnerTexts();
+        if (stages.length) assert.deepStrictEqual(stages.filter((l) => l !== 'verify'), ['Queued', 'Working', 'Checks', 'Merge', 'Done'], hash);
+      } finally { await context.close(); }
+    }
+  });
+});

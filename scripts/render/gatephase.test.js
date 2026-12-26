@@ -108,6 +108,15 @@ test('UI-34 the task page shows sentence, condition bar and rows, time split and
   } finally { await context.close(); }
 });
 
+test('UI-T12 the bar is named What the merge needs', async (t) => {
+  const { page, context, errors } = await setup(t, DESKTOP, '#task/g-ci');
+  try {
+    assert.strictEqual(await page.locator('.gstages').getAttribute('aria-label'), 'What the merge needs');
+    assert.strictEqual(await page.locator('.gsplit').getAttribute('aria-label'), 'Time in checks, by step');
+    assert.deepStrictEqual(errors, []);
+  } finally { await context.close(); }
+});
+
 test('UI-35 a long check list wraps inside the container at 700 px and the phone row names the phase', async (t) => {
   const open = Array.from({ length: 30 }, (_, i) => 'integration-suite-shard-' + i + '-linux-amd64-with-a-long-name');
   const g = gate('ci_runs', 'CI runs', { ci: { state: 'running', green: 1, total: 31, open } });
