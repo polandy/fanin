@@ -258,6 +258,15 @@ for a clash, never a failure and never a question.
   `after` waits keep the series order: 0107 waits on the holders of 0105 and 0106, 0106 only on 0105. Its next run
   is a continuation whose handover reason is that detail, so the worker merges `origin/<base>` first. A `failed`
   holder keeps its number and the queued task waits on it, which asks the owner as for any failed predecessor.
+- A lower number that already merged is no longer held, yet a branch that has not merged the base since still has the
+  gap. So before a `verify_red_outside_diff` report of a PR task counts towards a suspect test (BR-2), and after the
+  own red check (BR-18), `gapRed` (`internal/sched/reserve_gap.go`) takes, for each gapless series the task holds a
+  number in, the number right below its lowest one and reads off the loop whether a base file with that number is
+  tracked in the run's worktree. If not, no suspect test is recorded and no fix task queued: the run goes back to
+  `working` with `nudge-reserve-gap` (merge `origin/<base>`, verify, finish). After `ReserveGapNudges` (1) such nudge
+  the next report with the gap pauses the task with `ReserveGapDetail`. A number not on the base and held by nobody
+  counts as a gap too, until the gap scan below moves the holder down. An unreadable base or worktree is logged and
+  leaves the report to BR-2 (CH-117).
 - The wait is read from the reservations, not from the worker's words: no blocked reason of its own, so the MCP
   contract stays as it is and a worker that only says `verify_red_outside_diff` parks all the same.
 - A `needs_secret` or `env_broken` block is never parked: it needs the owner or the machine whatever the series.
