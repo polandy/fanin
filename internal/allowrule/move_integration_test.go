@@ -21,6 +21,31 @@ func (p pathFirst) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, er
 	return exec.Runner{}.Run(ctx, cmd)
 }
 
+// see SCENARIOS PM-14: the host scripts, run by a real sh, give the local resolver's answer for every symlink case.
+func TestMovesSymlinkedDirRemote(t *testing.T) { checkSymCases(t, OnHost(exec.Runner{})) }
+
+// see SCENARIOS PM-14: a directory whose name is a root's name plus a newline is no root: command substitution would
+// drop the newline, so the resolve script keeps it and the answer has a line too many.
+func TestHostResolveNewlineName(t *testing.T) {
+	tr := newTree(t)
+	twin := tr.wt + "\n"
+	if err := os.MkdirAll(twin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(twin, "victim.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := HostResolve(exec.Runner{})(t.Context(), []string{twin}); err == nil {
+		t.Errorf("HostResolve = %q, nil; want an error for a name that ends in a newline", got)
+	}
+	if err := os.Symlink(twin, filepath.Join(tr.wt, "l")); err != nil {
+		t.Fatal(err)
+	}
+	if Moves(t.Context(), bashTool, "rm l/victim.txt", tr.places(), OnHost(exec.Runner{})) {
+		t.Error("rm l/victim.txt allowed, with l pointing at a directory outside the worktree")
+	}
+}
+
 // see SCENARIOS PM-13: the host listing script, run by a real sh, lists a tree and refuses a find that fails or is
 // killed, also after partial output, because the end mark follows only a find that succeeded.
 func TestHostListScript(t *testing.T) {

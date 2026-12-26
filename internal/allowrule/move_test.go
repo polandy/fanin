@@ -126,7 +126,7 @@ func TestMoves(t *testing.T) {
 		{"PM-14_through_symlink_outside", "rm link/x", false},
 		{"PM-14_mv_through_symlink", "mv a.txt link/a.txt", false},
 		{"PM-14_mv_onto_symlinked_dir", "mv a.txt link", false},
-		{"PM-14_symlink_itself", "rm link", true},
+		{"PM-14_symlink_to_a_dir_itself", "rm link", false},
 		{"PM-14_unresolvable_parent", "rm nodir/a.txt", false},
 	}
 	for _, tc := range tests {
@@ -450,6 +450,66 @@ func FuzzMoves(f *testing.F) {
 		}
 	})
 }
+
+// symTree is a tree with symlinks: to a directory in the worktree, into the scratch, to a file, a dangling one, one
+// as the hook's cwd, and links to directories inside trees, at depth one and three.
+func symTree(t *testing.T) tree {
+	t.Helper()
+	tr := newTree(t)
+	for _, d := range []string{"tree", "deep/a/b"} {
+		if err := os.MkdirAll(filepath.Join(tr.wt, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(tr.wt, "tree/f.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{"ldir": tr.wt + "/sub", "lscr": tr.scratch + "/x", "lfile": tr.wt + "/a.txt",
+		"dangling": tr.wt + "/gone", "cwdl": tr.wt + "/sub", "tree/inner": tr.wt + "/sub", "deep/a/b/inner": tr.out} {
+		if err := os.Symlink(target, filepath.Join(tr.wt, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return tr
+}
+
+// symCase is one command with the hook's cwd below the worktree and whether a person is spared.
+type symCase struct {
+	cmd, cwd string
+	want     bool
+}
+
+// symCases are the PM-14 symlink cases: a symlink to a directory, or one that does not resolve, as source,
+// destination, parent component, cwd or anywhere in a moved or removed tree asks a person.
+func symCases(tr tree) []symCase {
+	return []symCase{
+		{"rm ldir", "", false}, {"rm -f ldir", "", false}, {"rm -r ldir", "", false},
+		{"mv ldir scripts", "", false}, {"mv ldir moved", "", false}, {"mv lscr moved", "", false},
+		{"mv a.txt ldir", "", false}, {"mv a.txt ldir/a.txt", "", false}, {"rm ldir/c.txt", "", false},
+		{"rm " + tr.wt + "/ldir/c.txt", "", false}, {"rm c.txt", "cwdl", false},
+		{"rm dangling", "", false}, {"mv dangling d2", "", false}, {"mv a.txt dangling", "", false},
+		{"rm -r tree", "", false}, {"mv tree moved", "", false}, {"rm -r deep", "", false},
+		{"mv deep " + tr.scratch + "/deep", "", false},
+		{"rm lfile", "", true}, {"mv lfile l2", "", true}, {"rm -rf sub", "", true}, {"mv sub moved", "", true},
+		{"rm c.txt", "sub", true},
+	}
+}
+
+// checkSymCases runs the symlink cases through host.
+func checkSymCases(t *testing.T, host Host) {
+	t.Helper()
+	tr := symTree(t)
+	for _, tc := range symCases(tr) {
+		pl := tr.places()
+		pl.Cwd = filepath.Join(tr.wt, tc.cwd)
+		if got := Moves(t.Context(), bashTool, tc.cmd, pl, host); got != tc.want {
+			t.Errorf("PM-14: %q in %q = %v, want %v", tc.cmd, tc.cwd, got, tc.want)
+		}
+	}
+}
+
+// TestMovesSymlinkedDirLocal covers PM-14 on fanind's own host: a symlink to a directory asks a person.
+func TestMovesSymlinkedDirLocal(t *testing.T) { checkSymCases(t, Local) }
 
 // TestMovesUncleanCwd covers PM-14: a hook cwd that is no literal path word, such as one with a backslash and a quote
 // that a fish login shell would end the quoted word at, is refused before anything reaches the worker host.
