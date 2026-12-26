@@ -61,7 +61,7 @@ func answersHarness(t *testing.T) *harness {
 func TestHandoverAnswers(t *testing.T) {
 	parallel(t)
 	const section = "### Answers of the owner\n\n"
-	t.Run("AW-70_the_answers_of_all_earlier_runs_come_oldest_first_with_their_notes", func(t *testing.T) {
+	t.Run("AW-72_the_answers_of_all_earlier_runs_come_oldest_first_with_their_notes", func(t *testing.T) {
 		h := answersHarness(t)
 		h.seedAnswer(RunID("a1", 1), model.QuestionTool, "805 lines: one PR or split?", "One PR", "", model.AnsweredByOwner)
 		h.seedAnswer(RunID("a1", 2), model.QuestionDialog, "repair the branch?", "I push it", "keep the tests apart",
@@ -76,7 +76,7 @@ func TestHandoverAnswers(t *testing.T) {
 			t.Errorf("handover lacks the two answers oldest first, the note and the settled rule:\n%s", got)
 		}
 	})
-	t.Run("AW-70_a_fanind_question_and_an_open_one_stay_out", func(t *testing.T) {
+	t.Run("AW-72_a_fanind_question_and_an_open_one_stay_out", func(t *testing.T) {
 		h := answersHarness(t)
 		h.seedAnswer("", model.QuestionStuck, "stuck: resume?", "resume", "", model.AnsweredByOwner)
 		h.seedAnswer("", model.QuestionParked, "parked: keep?", model.ParkedKeep, "", model.AnsweredByOwner)
@@ -95,7 +95,7 @@ func TestHandoverAnswers(t *testing.T) {
 			}
 		}
 	})
-	t.Run("AW-70_a_long_question_answer_and_note_are_cut_at_the_limit", func(t *testing.T) {
+	t.Run("AW-72_a_long_question_answer_and_note_are_cut_at_the_limit", func(t *testing.T) {
 		h := answersHarness(t)
 		long := strings.Repeat("x", 3*HandoverAnswerMax)
 		h.seedAnswer(RunID("a1", 1), model.QuestionTool, long, long, long, model.AnsweredByOwner)
@@ -107,7 +107,7 @@ func TestHandoverAnswers(t *testing.T) {
 			t.Errorf("handover keeps a long text whole:\n%s", got)
 		}
 	})
-	t.Run("AW-70_an_unreadable_store_fails_the_handover", func(t *testing.T) {
+	t.Run("AW-72_an_unreadable_store_fails_the_handover", func(t *testing.T) {
 		h, q := queryFaulted(t, testConfig())
 		h.start()
 		h.addTask(ownerTask("a1"))

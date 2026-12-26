@@ -1,7 +1,7 @@
 # Handover spec
 
 Status: implemented in `internal/prompt` (`Handover.Markdown`) and `internal/sched` (`handOver`).
-Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, AW-35 to AW-38, AW-64, AW-70, the C-BUDGET row.
+Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, AW-35 to AW-38, AW-64, AW-72, the C-BUDGET row.
 
 A run that has spent a budget is not nudged on and on. The scheduler ends it `rolled_over` and starts a fresh run
 of the same task. The fresh run's prompt is the task's worker prompt with the same hint, followed by the handover
@@ -164,7 +164,7 @@ verify step `<step>`: <fail|timeout>
   and questions fanin closed itself stay out; an answer is listed whether or not it reached its run. A question,
   answer or note is put on one line and cut at `HandoverAnswerMax` (400) runes with `…`. The section says that an
   answered question is settled; without an answer it says `No answers recorded.` An unreadable store fails the
-  handover like the other facts of the task (AW-70).
+  handover like the other facts of the task (AW-72).
 - **Branch** is the run's branch: the one stored on the run, else the branch of its first report, else the
   prepared worktree's branch. Without one,
   the section tells the worker to find it with `git branch` and `git worktree list`.

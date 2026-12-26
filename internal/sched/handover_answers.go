@@ -18,7 +18,7 @@ const (
 )
 
 // handoverAnswers lists the answers to the worker questions of the task's runs, oldest first, with the note that
-// came with each (SCENARIOS AW-70); an unreadable store fails the handover.
+// came with each (SCENARIOS AW-72); an unreadable store fails the handover.
 func (s *Scheduler) handoverAnswers(ctx context.Context, id model.TaskID) ([]string, error) {
 	qs, err := s.d.Store.TaskQuestions(ctx, id)
 	if err != nil {

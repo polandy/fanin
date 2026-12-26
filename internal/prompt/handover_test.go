@@ -120,7 +120,7 @@ func TestHandover(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-70_the_answers_section_follows_open_and_says_an_answered_question_is_settled", func(t *testing.T) {
+	t.Run("AW-72_the_answers_section_follows_open_and_says_an_answered_question_is_settled", func(t *testing.T) {
 		with := Handover{FromRun: 1, Answers: []string{"q → a"}}.Markdown()
 		if !strings.Contains(with, "### Answers of the owner\n\n"+AnswersSettled+"\n\n- q → a\n\n### Branch") ||
 			strings.Index(with, "### Open") > strings.Index(with, "### Answers of the owner") {
