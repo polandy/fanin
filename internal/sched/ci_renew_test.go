@@ -25,6 +25,7 @@ func adoptedRig(t *testing.T) (r *mergeRig, base *fakeBaseCI, fixes *fakeCIFixes
 	r.goMerge("a2")
 	r.until(r.hasEvent("a2", model.EventMergeHeld))
 	r.fixIs("a1")
+	r.holdArmed("a1")
 	return r, base, fixes
 }
 
@@ -36,6 +37,12 @@ func (r *mergeRig) fixIs(id model.TaskID) {
 	}
 }
 
+// holdArmed waits until the ci hold timer of fix task id is armed.
+func (r *mergeRig) holdArmed(id model.TaskID) {
+	r.t.Helper()
+	r.until(func() bool { _, ok := r.timers(id)[TimerCIHold]; return ok })
+}
+
 // renewed waits until the hold left fix task old and returns the new one, checked to be the hold's own.
 func (r *mergeRig) renewed(old model.TaskID) model.Task {
 	r.t.Helper()
@@ -44,6 +51,7 @@ func (r *mergeRig) renewed(old model.TaskID) model.Task {
 	if !strings.HasPrefix(fix.Title, CIFixTitle) || !strings.Contains(fix.Title, checkBuild) || !fix.FixLane {
 		r.t.Errorf("fix task = %+v, want a fix-lane ci fix of %s", fix, checkBuild)
 	}
+	r.holdArmed(fix.ID)
 	return fix
 }
 
@@ -201,6 +209,7 @@ func (r *mergeRig) adoptRunning() model.Run {
 		digest.Digest{}); err != nil {
 		r.t.Fatal(err)
 	}
+	r.holdArmed("f1")
 	return run
 }
 

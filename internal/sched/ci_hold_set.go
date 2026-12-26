@@ -14,19 +14,16 @@ import (
 )
 
 // setCIHold opens the ci hold of the red base head on fix, or on a new fix task with the digest d of the head's failed
-// log when fix is empty, in one transaction; it returns the fix task the hold points at.
+// log when fix is empty, in one transaction; a task it did not create gets an event that names it as adopted. It
+// returns the fix task the hold points at.
 func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []string, head forge.BranchHead,
 	fix model.TaskID, d digest.Digest) (model.TaskID, error) {
 	title := CIFixTitle + p.Base + ": " + strings.Join(red, ", ")
 	held := fix
-	taskTitle, text := title, title+CIFixGuide
-	var cause model.FixCause
-	if fix == "" {
-		taskTitle, text, cause = ciFixTask(title, d)
-	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		id := fix
+		id, created := fix, false
 		if id == "" {
+			_, _, cause := ciFixTask(title, d)
 			m, dup, err := tx.LaneMatch(ctx, p.Name, "", cause)
 			if err != nil {
 				return err
@@ -37,29 +34,42 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 		}
 		if id == "" {
 			var err error
-			if id, err = tx.NextTaskID(ctx, p.Name); err != nil {
+			if id, err = newCIFix(ctx, tx, p, title, d, head); err != nil {
 				return err
 			}
-			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: taskTitle,
-				Prompt: text, OwnerTask: true, FoundBy: model.FoundByCIMain}); err != nil {
-				return err
-			}
-			if err := tx.SetFixCause(ctx, id, cause); err != nil {
-				return err
-			}
-			if _, err := tx.AppendEvent(ctx, fixOriginEvent(p, id, head)); err != nil {
-				return err
-			}
+			created = true
 		}
-		_, err := tx.SetHold(ctx, model.Hold{Project: p.Name, Kind: model.HoldCI, Reason: title, FixTask: id,
+		hold, err := tx.SetHold(ctx, model.Hold{Project: p.Name, Kind: model.HoldCI, Reason: title, FixTask: id,
 			BaseSHA: head.SHA})
 		held = id
-		return err
+		if err != nil || created {
+			return err
+		}
+		return appendFixReused(ctx, tx, p.Name, id, "", id, strings.Join(red, ", "), model.Attrs{model.AttrHoldID: hold})
 	})
 	if err != nil {
 		return "", fmt.Errorf("set the ci hold of %s: %w", p.Name, err)
 	}
 	return held, nil
+}
+
+// newCIFix queues the fix task titled title of the red base head with the digest d of its failed log.
+func newCIFix(ctx context.Context, tx *store.Tx, p config.Project, title string, d digest.Digest,
+	head forge.BranchHead) (model.TaskID, error) {
+	id, err := tx.NextTaskID(ctx, p.Name)
+	if err != nil {
+		return "", err
+	}
+	title, text, cause := ciFixTask(title, d)
+	if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
+		Prompt: text, OwnerTask: true, FoundBy: model.FoundByCIMain}); err != nil {
+		return "", err
+	}
+	if err := tx.SetFixCause(ctx, id, cause); err != nil {
+		return "", err
+	}
+	_, err = tx.AppendEvent(ctx, fixOriginEvent(p, id, head))
+	return id, err
 }
 
 // fixOriginEvent records which merge turned the base branch red: the PR number the head's headline names, else the

@@ -12,16 +12,29 @@ import (
 	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/store"
 )
 
 // CIFixes judges the pull requests of a project against a red base branch (SCENARIOS MG-8).
 type CIFixes interface {
-	// FixesRed reports whether open PR pr has only successful, skipped or pending checks and its diff touches a
+	// RedJobs names the workflow file of each failing check of red; the jobs hold also when err names files that could
+	// not be read.
+	RedJobs(ctx context.Context, p config.Project, red []forge.Check) ([]RedJob, error)
+	// FixesRed reports whether open PR pr has only successful, skipped or pending checks and its diff touches every
 	// failing job of red.
-	FixesRed(ctx context.Context, p config.Project, pr int, red []string) (bool, error)
+	FixesRed(ctx context.Context, p config.Project, pr int, red []RedJob) (bool, error)
+	// Broken reports whether PR pr has a failed check or is closed unmerged.
+	Broken(ctx context.Context, p config.Project, pr int) (bool, error)
 	// Merged reports whether PR pr is merged, by fanind or by anyone else.
 	Merged(ctx context.Context, p config.Project, pr int) (bool, error)
+}
+
+// CIWorkflowUnreadLog is logged when the workflow file of a failing check is unreadable; no workflow change counts then.
+const CIWorkflowUnreadLog = "sched: workflow file of a failing check unreadable; a workflow change is no fix of it"
+
+// RedJob is a failing check of a red base head and the repo path of its workflow file, "" when unknown.
+type RedJob struct {
+	Check    string
+	Workflow string
 }
 
 // openCIHold opens the ci hold of a red base head: none when a lifted hold already stood for that head, else on an
@@ -36,7 +49,7 @@ func (s *GateControl) openCIHold(ctx context.Context, p config.Project, log *slo
 		log.InfoContext(ctx, CIHoldSkippedLog, "sha", head.SHA)
 		return nil, nil
 	}
-	fix, lookErr := s.adoptableFix(ctx, p, red)
+	fix, lookErr := s.adoptableFix(ctx, p, head, red)
 	if lookErr != nil {
 		return lookErr, nil
 	}
@@ -52,18 +65,14 @@ func (s *GateControl) openCIHold(ctx context.Context, p config.Project, log *slo
 	if err == nil {
 		_, err = s.host.setCIHold(ctx, p, red, head, fix, d)
 	}
-	if err != nil || fix == "" {
-		return nil, err
-	}
-	return nil, s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return appendFixReused(ctx, tx, p.Name, fix, "", fix, strings.Join(red, ", "))
-	})
+	return nil, err
 }
 
 // adoptableFix returns an unfinished task of p that already fixes red: a fix task of an earlier hold, else a task
-// whose open PR has no failed or cancelled check (pending ones still gate) and touches a failing job; "" when
-// there is none (SCENARIOS MG-8).
-func (s *GateControl) adoptableFix(ctx context.Context, p config.Project, red []string) (model.TaskID, error) {
+// whose open PR has no failed or cancelled check (pending ones still gate) and touches every failing job on head; ""
+// when there is none (SCENARIOS MG-8).
+func (s *GateControl) adoptableFix(ctx context.Context, p config.Project, head forge.BranchHead,
+	red []string) (model.TaskID, error) {
 	tasks, err := s.openFixCandidates(ctx, p.Name)
 	if err != nil {
 		return "", err
@@ -76,6 +85,7 @@ func (s *GateControl) adoptableFix(ctx context.Context, p config.Project, red []
 	if s.d.CIFixes == nil {
 		return "", nil
 	}
+	var jobs []RedJob
 	for _, t := range tasks {
 		pr, err := s.taskPR(ctx, t)
 		if err != nil {
@@ -84,7 +94,12 @@ func (s *GateControl) adoptableFix(ctx context.Context, p config.Project, red []
 		if pr == 0 {
 			continue
 		}
-		ok, err := s.d.CIFixes.FixesRed(ctx, p, pr, red)
+		if jobs == nil {
+			if jobs, err = s.d.CIFixes.RedJobs(ctx, p, failedChecks(head, red)); err != nil {
+				s.logFor(p.Name, "", "").WarnContext(ctx, CIWorkflowUnreadLog, "sha", head.SHA, "err", err)
+			}
+		}
+		ok, err := s.d.CIFixes.FixesRed(ctx, p, pr, jobs)
 		if err != nil {
 			return "", fmt.Errorf("read PR #%d of %s: %w", pr, t.ID, err)
 		}
@@ -93,6 +108,13 @@ func (s *GateControl) adoptableFix(ctx context.Context, p config.Project, red []
 		}
 	}
 	return "", nil
+}
+
+// failedChecks are the failed checks of head named in red, one per workflow and name.
+func failedChecks(head forge.BranchHead, red []string) []forge.Check {
+	return slices.DeleteFunc(forge.LatestPerCheck(head.Checks), func(c forge.Check) bool {
+		return c.State != forge.CheckFailure || !slices.Contains(red, c.Name)
+	})
 }
 
 // openFixCandidates are the unfinished tasks of project that no active ci hold names as its fix task.
