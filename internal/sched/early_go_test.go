@@ -277,11 +277,16 @@ func TestGoCovers(t *testing.T) {
 		{"a_go_for_another_head", []any{ready, headSecond}, false},
 		{"a_go_without_a_head_on_the_ready_verdict", []any{ready, ""}, true},
 		{"the_newest_go_counts", []any{headFirst, ready, headFirst}, true},
+		{"a_go_after_the_task_left_gating", []any{ready, model.TaskRunning, model.TaskGating, headFirst}, false},
+		{"a_go_on_a_ready_verdict_since_the_task_came_back", []any{ready, model.TaskRunning, model.TaskGating, ready, headFirst}, true},
 	} {
 		t.Run("MG-51_"+tc.name, func(t *testing.T) {
 			st := carryStore(t, clock.NewManual(epoch))
-			for _, step := range tc.steps {
+			for _, step := range append([]any{model.TaskRunning, model.TaskGating}, tc.steps...) {
 				if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+					if to, ok := step.(model.TaskState); ok {
+						return tx.SetTaskState(ctx, "a1", to, "")
+					}
 					v, ok := step.(model.GateVerdict)
 					if !ok {
 						return addGo(ctx, tx, step.(string))

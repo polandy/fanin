@@ -667,3 +667,20 @@ These scenarios cover how merges are serialised and what happens after one.
   it. A go given on the ready verdict of H stays valid as in MG-39, MG-43 and GH-107. When the store cannot say which go
   it is, that is an error and no go stands.
 - Source: review of PR #1020. Test: `internal/sched/early_go_drop_test.go`. Mark: NEW.
+
+**MG-54**
+- Given: an owner's go for head H given before H has a verdict that is ready for the go, and an owner finding (a loosened
+  guard or an owner path) that only the re-gate of that go reads; the next gate read of H has no finding.
+- Then: the go ends at the re-gate, `go_ended` says `go for <H> ended: it was given before the head was ready for the
+  go, so it covers no owner finding`; nothing merges, and the PR waits for a new go for H, which merges it.
+- Source: guard check of PR #1020. Test: `internal/sched/early_go_resume_test.go`. Mark: NEW.
+
+**MG-55**
+- Given: a PR that was ready for the go at head H, then its task left `gating` (the owner resumed it, or a gate retry or
+  an automatic resume took it out), and its next run is gating on the same H without a new verdict.
+- Then: a go given now was not given on a ready verdict: it covers no owner finding and lasts only as MG-51 to MG-54 say,
+  and the bare confirm token is refused (OA-107). A finding the gate then reads on H ends the go and asks the owner. A
+  go on a ready verdict recorded since the task came back covers its findings again. An upgrade keeps it so for a task
+  that left `gating` before it.
+- Source: guard check of PR #1020. Test: `internal/sched/early_go_resume_test.go`, `internal/sched/early_go_test.go`,
+  `internal/owner/confirm_head_test.go`, `internal/store/confirmation_head_test.go`. Mark: NEW.

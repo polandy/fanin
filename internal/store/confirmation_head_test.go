@@ -46,6 +46,24 @@ func TestOA109OpenGoWithoutAHeadEndsAsStale(t *testing.T) {
 		ON CONFLICT (task_id) DO UPDATE SET go_seq = 5`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := old.db.ExecContext(ctx, `INSERT OR IGNORE INTO event_types (name) VALUES ('task_state')`); err != nil {
+		t.Fatal(err)
+	}
+	left := map[model.TaskState]int64{}
+	for _, to := range []model.TaskState{model.TaskGating, model.TaskQueued, model.TaskGating} {
+		if err := old.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			seq, err := tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: cursorAlpha, TaskID: "t1"})
+			if err != nil {
+				return err
+			}
+			left[to] = seq
+			_, err = tx.tx.ExecContext(ctx, `UPDATE events SET to_state = ?,
+				type_id = (SELECT id FROM event_types WHERE name = 'task_state') WHERE seq = ?`, string(to), seq)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	far := toDB(t0.Add(model.ConfirmationTTL))
 	for _, row := range []struct{ action, status string }{
 		{string(model.ConfirmGo), string(model.ConfirmPending)}, {string(model.ConfirmCancel), string(model.ConfirmPending)},
@@ -80,6 +98,13 @@ func TestOA109OpenGoWithoutAHeadEndsAsStale(t *testing.T) {
 	}
 	if f := decisionFacts(t, s, "t1"); f.GoSeq != 5 || f.GoCovers {
 		t.Errorf("MG-51 facts = go %d covers %v, want the old go kept and covering nothing", f.GoSeq, f.GoCovers)
+	}
+	var leftSeq int64
+	if err := s.db.QueryRowContext(ctx, `SELECT left_gating_seq FROM task_loop WHERE task_id = 't1'`).Scan(&leftSeq); err != nil {
+		t.Fatal(err)
+	}
+	if leftSeq == 0 || leftSeq != left[model.TaskQueued] {
+		t.Errorf("MG-55 left_gating_seq = %d, want %d: the last state out of gating", leftSeq, left[model.TaskQueued])
 	}
 	want := map[string]model.ConfirmStatus{staleGo: model.ConfirmDenied, "cf-2": model.ConfirmPending, "cf-3": model.ConfirmApproved}
 	if d := cmp.Diff(want, got); d != "" {

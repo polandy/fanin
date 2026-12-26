@@ -277,6 +277,37 @@ func TestOA107OwnerPathGoNeedsTheSession(t *testing.T) {
 			})
 		}
 	})
+	t.Run("OA-107_a_ready_verdict_from_before_a_resume_does_not_release_the_token", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatingAt(t, fullHeadA, "")
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, taskID, model.TaskNeedsOwner, "stuck")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.ResumeTask(ctx, taskID, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, taskID, model.TaskRunning, ""); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, taskID, model.TaskGating, "")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		c := e.goOn(t)
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); !errors.Is(err, ErrConfirmSession) {
+			t.Fatalf("Approve by the token = %v, want ErrConfirmSession", err)
+		}
+		if !e.confirmationIn(t, model.ConfirmPending, c.ID) || len(e.goHeads(t)) != 0 {
+			t.Fatalf("after the token: owner_go %v; want %s pending and no go", e.goHeads(t), c.ID)
+		}
+		e.verdict(t, model.GateVerdict{State: model.VerdictGreen, Ready: true, PR: goPR, Head: fullHeadA})
+		if err := e.svc.Approve(ctx, c.ID, model.ConfirmByToken); err != nil {
+			t.Errorf("Approve by the token after the new ready verdict: %v", err)
+		}
+	})
 	t.Run("OA-107_a_push_to_an_owner_path_pr_spends_the_confirmation_by_the_token_too", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatingAt(t, fullHeadA, model.ReasonGuardedPath)
