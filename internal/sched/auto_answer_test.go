@@ -194,7 +194,7 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 
 func TestAutoRefusalUnreadableTask(t *testing.T) {
 	parallel(t)
-	t.Run("OA-25_an_unreadable_task_fails_the_step_and_records_no_refusal", func(t *testing.T) {
+	t.Run("OA-25_an_unreadable_task_fails_the_step_of_a_refused_question", func(t *testing.T) {
 		h := autoHarness(t, true)
 		h.pausedWithQuestion(ownerTask("a1"))
 		h.clk.Advance(autoGrace)

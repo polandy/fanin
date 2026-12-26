@@ -94,11 +94,6 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
 - A paused project is never resumed by fanin except at the owner's own `resume_at`; a `stalled` question stays open.
 - Source: —. Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
 
-**AU-33**
-- A `failed` task is resumed when its cause is `worker` or `transient`; one of another cause, such as `env`, stays
-  open.
-- Source: —. Test: `internal/sched/auto_answer_test.go`, `internal/owner/auto_test.go`. Mark: CHANGES (new).
-
 **AU-23**
 - A project's policy and limits are, key by key, its own row, else the global row, else the built-in value
   (`autopilot`, 4, 2, 10, 30); `GET /settings` gives them per project with `own`. `SetAutonomy` stores the named keys
@@ -134,6 +129,7 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
 - Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
 
 **AU-33**
-- A `failed` task with another cause than `worker` or `transient` waits; one with the cause `transient` is resumed
-  and `auto_answered` recorded.
-- Source: —. Test: `internal/owner/classify_test.go`, `internal/owner/auto_test.go`. Mark: CHANGES (new).
+- A `failed` task with another cause than `worker` or `transient`, such as `env`, waits; one with either of these
+  causes is resumed and `auto_answered` recorded, when its question recommends `resume`.
+- Source: —. Test: `internal/owner/classify_test.go`, `internal/owner/auto_test.go`,
+  `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).

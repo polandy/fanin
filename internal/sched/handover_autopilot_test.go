@@ -1,10 +1,13 @@
 package sched
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 )
 
 // see SCENARIOS AU-3
@@ -28,6 +31,13 @@ func TestAU3UndecidedHandover(t *testing.T) {
 			}
 			if n := strings.Count(got, openUndecided); n != tc.want {
 				t.Errorf("undecided note appears %d times, want %d:\n%s", n, tc.want, got)
+			}
+			// The answer resumed run 1, so the handover of run 2 does not repeat the note.
+			var later prompt.Handover
+			var err error
+			h.onLoop(func(ctx context.Context) { later, err = h.s.handover(ctx, h.run(RunID("a1", 2)), "budget") })
+			if err != nil || slices.Contains(later.Open, openUndecided) {
+				t.Errorf("handover of run 2 = %q (%v), want no undecided note", later.Open, err)
 			}
 		})
 	}
