@@ -259,12 +259,12 @@ const sizeStep = sizeBase +
 	"When the limit is passed and work is still missing, push what you have, then report `blocked` with reason `needs_decision` and a proposed split: one line per part with its files."
 
 const sizeStepGitea = sizeBase +
-	"When the work is finished and its checks are green, finish as this prompt says even over the limit, and add a `## Size` section to the body of your first commit: " +
+	"When the work is finished and its checks are green, finish as this prompt says even over the limit, and add a `## Size` section to the body of the commit that finishes the work, or of a new `git commit --allow-empty` commit, never by amending or rebasing: " +
 	"the count, and one sentence why it is one piece. " +
 	"When the limit is passed and work is still missing, push what you have, then end with `BLOCKED: <reason>` and a proposed split: each part with its files."
 
 const sizeStepOC = sizeBase +
-	"When the work is finished and its checks are green, finish as this prompt says even over the limit, and add a `## Size` section to the body of your first commit: " +
+	"When the work is finished and its checks are green, finish as this prompt says even over the limit, and add a `## Size` section to the body of the commit that finishes the work, or of a new `git commit --allow-empty` commit, never by amending or rebasing: " +
 	"the count, and one sentence why it is one piece. " +
 	"When the limit is passed and work is still missing, commit what you have, then end with `BLOCKED: <reason>` and a proposed split: each part with its files."
 
@@ -300,10 +300,10 @@ func TestSizeStep(t *testing.T) {
 	t.Run("WI-6_gitea_and_opencode_name_no_action_they_lack", func(t *testing.T) {
 		for _, n := range []Name{WorkerGitea, WorkerOC} {
 			out := sizeLine(t, mustRender(t, n, vars))
-			if !strings.Contains(out, "first commit") {
+			if !strings.Contains(out, "git commit --allow-empty") {
 				t.Fatalf("%s prompt lacks the size step", n)
 			}
-			for _, bad := range []string{"report `done_pr`", "PR description", "report `blocked`"} {
+			for _, bad := range []string{"first commit", "report `done_pr`", "PR description", "report `blocked`"} {
 				if strings.Contains(out, bad) {
 					t.Errorf("%s prompt names %q, which that worker cannot do", n, bad)
 				}
