@@ -55,7 +55,7 @@ func timingGuard(ctx context.Context, r Reader, t Target, res Result) (Result, e
 }
 
 // timingNotJudged holds a PR for the owner alone when every file listed for its refused diff is a test file or a
-// Markdown doc, so the change could be timing-only (SCENARIOS QL-62).
+// Markdown doc, so the change could be timing-only (SCENARIOS QL-64).
 func timingNotJudged(listed []forge.FilePatch) hold {
 	for _, p := range listed {
 		if !timingfix.TestFile(p.Path) && path.Ext(p.Path) != ".md" {

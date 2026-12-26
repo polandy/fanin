@@ -415,6 +415,30 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   Mark: CHANGES (new).
 
 **QL-58**
+- Given: fanin's own owner-path list `.fanin/owner-paths` and the wall: the list and the agent instructions, CI and
+  checks, `internal/owner/`, `internal/pathglob/`, `internal/review/`, the gate and scope code, the forge reads of a
+  PR's diff, files, head, base, checks and required contexts on both forges, the scheduler files that answer,
+  carry, park, replay, bind, re-arm or accept a go, the kept GitHub diffs the gate reads and the store code of the
+  go state.
+- Then: every file of the wall, and every file below its directories, exists and an entry of the owner-only part
+  matches it; every entry matches a file of the repository and none is covered by a wider one. A PR on any of them
+  is RED with cause `owner` until the owner's go (QL-16).
+- Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`. Mark: CHANGES (new).
+
+**QL-59**
+- Given: a green PR that changes a file the owner-path list matches and that is an exact entry of
+  `scope_shared_paths` (fanin's: `scripts/scenario-open.txt`, `quality/baseline.json`).
+- Then: when its patch only tightens the file (`loosen.Ratchet`), the file is no changed owner path and a PR with
+  nothing else listed stays green on both forges. A loosened line, a missing, truncated or binary patch, a pure
+  rename, a file not on the base (moved in), a new, emptied or deleted file, a non-regular file, a forge without diffs
+  a listed file that is not an exact shared entry and the list file itself, even when it is a shared entry, keep it
+  an owner path, and so does an added line that is not a JSON value line swapping the number of a removed line
+  with the same key: a scenario ID swapped for a lower one (`VF-14` to `VF-9`) or a key renamed is a new entry, not a
+  tightening. A diff or base read that fails is an error, never a pass. The RED names only the files still matched.
+- Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`, `cmd/fanind/required_test.go`.
+  Mark: CHANGES (new).
+
+**QL-60**
 - Given: a green PR of any task without a go, in a project without `quality.guard_paths` and `gate.owner_paths_file`,
   that edits, adds, deletes or renames (old and new name) a file under `.github/workflows/`, `.gitea/workflows/`,
   `.forgejo/workflows/` or `secrets/`, whatever the change does.
@@ -424,7 +448,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: owner task fanin-1745 (decision of 2026-12-25). Test: `internal/gate/protected_test.go`,
   `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
 
-**QL-59**
+**QL-61**
 - Given: the same project and a PR that touches `Makefile`, `.golangci*`, `scripts/verify*`, `scripts/ci*`,
   `scripts/check-*` or `.claude/`.
 - Then: the loosening check of QL-6 judges it, on top of the project's own `guard_paths`: a loosening is RED with cause
@@ -434,7 +458,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: owner task fanin-1745. Test: `internal/gate/protected_test.go`, `internal/loosen/loosen_test.go`,
   `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
 
-**QL-60**
+**QL-62**
 - Given: the same PR, and its file list or diff cannot be read, the forge cannot read diffs, or the diff does not show a
   protected file the file list names.
 - Then: an error, never a pass. A protected file without hunks is RED. A path with a space is read without the tab git
@@ -444,19 +468,20 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   `internal/forge/diff_test.go`.
   Mark: CHANGES (new).
 
-**QL-61**
+**QL-63**
 - Given: the diff of a branch.
 - Then: `gate.ProtectedNeedingGo` names each file the gate would hold for the owner in every project, once: a workflow or
-  secret file, the owner-path list file, a loosened file of QL-59 and one moved away by its old name.
+  secret file, the owner-path list file, a loosened file of QL-61 and one moved away by its old name.
 - Source: owner task fanin-1745. Test: `internal/gate/protected_test.go`. Mark: CHANGES (new).
 
-**QL-62**
+**QL-64**
 - Given: a green PR whose diff the forge refuses for its size, on GitHub (HTTP 406) or Gitea (answer above the cap).
 - Then: the timing, protected-path, owner-path and `guard_paths` checks judge the complete file list, old names of renames
   included. Without a protected or guarded file or an owner path the PR stays green; with one it is RED with cause `owner`,
   a guarded file as `ambiguous change: no diff available`. A PR whose every file is a test file or a Markdown doc is RED with
-  cause `owner` and `gate.TimingNotJudged`, because the timing check (QL-39) saw no diff; only the owner's go releases it. A list that cannot be read, is empty or is shorter than the PR's
-  own count is an error, and so is any other failed diff read.
+  cause `owner` and `gate.TimingNotJudged`, because the timing check (QL-39) saw no diff; only the owner's go releases it.
+  A list that cannot be read, is empty or is shorter than the PR's own count is an error, and so is any other failed diff
+  read.
 - Source: review of owner task fanin-1745. Test: `internal/gate/patches_test.go`,
   `internal/forge/github/complete_files_test.go`, `internal/forge/gitea/complete_files_test.go`,
   `internal/sched/reader_forward_test.go`. Mark: CHANGES (new).

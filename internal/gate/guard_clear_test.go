@@ -203,7 +203,7 @@ func TestQL56DefiniteLoosening(t *testing.T) {
 }
 
 // fixedReasons are the reasons the fixed protected paths add for an ambiguous change of file, before and after those
-// of the owner-path list (SCENARIOS QL-58, QL-59).
+// of the owner-path list (SCENARIOS QL-60, QL-61).
 func fixedReasons(file string) (before, after []string) {
 	switch file {
 	case workflow, giteaFlow, forgejoFlow, "secrets/a":

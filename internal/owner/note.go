@@ -15,19 +15,8 @@ const MovedOnAnswer = "the project moved on"
 // AskNote stores q and notifies the owner without moving its task: the task keeps its state, so a queued task
 // stays ready (see SCENARIOS WD-13).
 func (s *Service) AskNote(ctx context.Context, q model.OwnerQuestion) (string, error) {
-	return s.AskNoteWith(ctx, q, nil)
-}
-
-// AskNoteWith is AskNote that first runs before, if set, in the same transaction (see SCENARIOS WD-28).
-func (s *Service) AskNoteWith(ctx context.Context, q model.OwnerQuestion,
-	before func(ctx context.Context, tx *store.Tx) error) (string, error) {
 	var id string
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if before != nil {
-			if err := before(ctx, tx); err != nil {
-				return err
-			}
-		}
 		var err error
 		id, err = tx.AskQuestion(ctx, q)
 		return err
@@ -121,10 +110,10 @@ func resumeTaskAt(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, rev 
 	return tx.SetTaskStateAt(ctx, q.TaskID, rev, model.TaskQueued, answeredDetail)
 }
 
-// BudgetClosedAnswer closes a budget question once its task made progress or left the phase.
-const BudgetClosedAnswer = "the task moved on"
+// BudgetClosedAnswer closes a budget question an older version asked; a note replaced it.
+const BudgetClosedAnswer = "superseded by the note"
 
-// CloseBudget closes the open budget questions of a task that made progress (see SCENARIOS WD-28).
+// CloseBudget closes the open budget questions of a task (see SCENARIOS WD-42).
 func (s *Service) CloseBudget(ctx context.Context, id model.TaskID) error {
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return tx.CloseTaskQuestions(ctx, id, model.QuestionBudget, BudgetClosedAnswer)

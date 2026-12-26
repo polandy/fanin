@@ -12,7 +12,7 @@ type FileChange struct {
 }
 
 // CompleteFiles is what a forge offers to list the changed files of a pull request whose diff it refuses for its size
-// (SCENARIOS QL-62).
+// (SCENARIOS QL-64).
 type CompleteFiles interface {
 	// CompleteFiles lists every changed file; a list the forge may have cut is ErrUnreadable.
 	CompleteFiles(ctx context.Context, repo string, number int) ([]FileChange, error)

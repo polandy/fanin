@@ -35,7 +35,7 @@ var (
 )
 
 // The fixed protected paths of every project, which no config removes: the gate holds a PR on them and no automatic
-// widening takes them (SCENARIOS QL-58, QL-59, SC-66).
+// widening takes them (SCENARIOS QL-60, QL-61, SC-66).
 var (
 	// OwnerGoPaths are the files whose every change needs the owner's go.
 	OwnerGoPaths = slices.Concat(WorkflowDirs, secretDirs)

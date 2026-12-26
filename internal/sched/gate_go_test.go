@@ -367,7 +367,7 @@ func TestOwnerPathsNeedGo(t *testing.T) {
 	})
 }
 
-// see SCENARIOS QL-58, QL-59
+// see SCENARIOS QL-60, QL-61
 func TestProtectedPathsNeedGo(t *testing.T) {
 	parallel(t)
 	// The task has no allowed_paths and the project neither guard_paths nor an owner-path list.
@@ -382,7 +382,7 @@ func TestProtectedPathsNeedGo(t *testing.T) {
 		return r
 	}
 	for _, file := range []string{workflowFile, guardedMakefile} {
-		t.Run("QL-58_a_pr_without_any_project_setting_waits_for_the_go_"+file, func(t *testing.T) {
+		t.Run("QL-60_a_pr_without_any_project_setting_waits_for_the_go_"+file, func(t *testing.T) {
 			r := rig(t, file, looseningPatch)
 			r.until(func() bool { return len(r.gatedQuestions()) == 1 })
 			if q := r.gatedQuestions()[0]; !strings.Contains(q.Question, file) {
@@ -392,14 +392,14 @@ func TestProtectedPathsNeedGo(t *testing.T) {
 			r.until(r.taskIn("a1", model.TaskDone))
 		})
 	}
-	t.Run("QL-59_a_neutral_change_of_the_makefile_merges_without_a_go", func(t *testing.T) {
+	t.Run("QL-61_a_neutral_change_of_the_makefile_merges_without_a_go", func(t *testing.T) {
 		r := rig(t, guardedMakefile, "@@ -1 +1 @@\n-# a\n+# b\n")
 		r.until(r.taskIn("a1", model.TaskDone))
 		if n := len(r.events("a1", model.EventQuestionAsked)); n != 0 {
 			t.Errorf("questions = %d, want none", n)
 		}
 	})
-	t.Run("QL-58_a_go_for_an_older_head_does_not_pass_a_newer_one", func(t *testing.T) {
+	t.Run("QL-60_a_go_for_an_older_head_does_not_pass_a_newer_one", func(t *testing.T) {
 		g := newGoRig(t)
 		g.gates = &fakeGates{forge: g.f}
 		g.f.files = []string{workflowFile}

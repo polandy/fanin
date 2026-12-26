@@ -17,7 +17,7 @@ var anyFile = []string{"**"}
 const ProtectedNeedGo = "changes a workflow or secret file; it needs the owner's go for this PR"
 
 // protectedHold holds a PR that changes or moves away a workflow or secret file, whatever the project's config says
-// (SCENARIOS QL-58).
+// (SCENARIOS QL-60).
 func protectedHold(files, old []string) hold {
 	matched := scope.Inside(pathglob.OwnerGoPaths, slices.Concat(files, old))
 	if len(matched) == 0 {
@@ -39,7 +39,7 @@ func touched(files []string, patches []forge.FilePatch) []string {
 }
 
 // guardedFiles returns the files on a guard glob of the project or on the fixed pathglob.LoosenCheckPaths, which leave
-// out the feature maps (SCENARIOS QL-59).
+// out the feature maps (SCENARIOS QL-61).
 func guardedFiles(guard, files []string) []string {
 	return slices.DeleteFunc(slices.Clone(files), func(f string) bool {
 		one := []string{f}
@@ -70,7 +70,7 @@ func judged(guard []string, patches []forge.FilePatch, lists []string) []loosen.
 }
 
 // ProtectedNeedingGo names the files of a diff the gate holds for the owner in every project, each once: the fixed
-// protected paths and ownerPathsFile, "" for none (SCENARIOS QL-61).
+// protected paths and ownerPathsFile, "" for none (SCENARIOS QL-63).
 func ProtectedNeedingGo(patches []forge.FilePatch, ownerPathsFile string) []string {
 	files, old := touched(nil, patches), oldPaths(patches)
 	out := protectedHold(files, old).files

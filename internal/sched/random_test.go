@@ -172,9 +172,9 @@ var orderActions = []orderAction{
 	(*orderDriver).restart,
 }
 
-func newOrderDriver(t *testing.T, seed uint64) *orderDriver {
+func newOrderDriver(t *testing.T, seed uint64, opts ...store.Option) *orderDriver {
 	t.Helper()
-	r := newMergeRig(t, mergeConfig())
+	r := newMergeRig(t, mergeConfig(), opts...)
 	w := &orderWorld{prs: map[int]forge.PR{}, log: r.log, merged: map[string]int{}}
 	r.gates, r.merger = w, w
 	d := &orderDriver{r: r, w: w, rng: rand.New(rand.NewPCG(seed, seed))}

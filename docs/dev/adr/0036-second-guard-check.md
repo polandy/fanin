@@ -43,7 +43,7 @@ Owner additions of 2026-12-25:
 - Before mode `on`, a fixture set of loosening diffs, prompt injection included, must all be caught.
 - The normal review reads its instructions from the base (fanin-1702).
 - Some files are guarded in every project, whatever its config says
-  ([fixed protected paths](../spec/gate.md#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66)): workflows and `secrets/`
+  ([fixed protected paths](../spec/gate.md#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66)): workflows and `secrets/`
   on every change, build, lint, verify and agent files on a loosening. The check clears them only by the rules above.
 
 ## Consequences

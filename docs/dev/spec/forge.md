@@ -142,7 +142,7 @@ short. A failed compare is an error and reads no fallback.
 A PR merged by a merge commit has its head in the base, so its list is empty; fanind merges by squash, which keeps
 the list.
 
-## A diff that is too large (SCENARIOS QL-62)
+## A diff that is too large (SCENARIOS QL-64)
 
 `Patches` answers `forge.ErrTooLarge` when `gh pr diff` fails with HTTP 406 (GitHub refuses a diff over 300 files or
 20,000 lines) or a Gitea answer exceeds `gitea.MaxBody` (8 MiB). `CompleteFiles` then lists every changed file with the
@@ -151,7 +151,7 @@ list shorter than that count (GitHub stops at 3000 files), a PR without the coun
 without its old path are `forge.ErrUnreadable`.
 
 `forge.SplitDiff` reads a path git quotes (one with a quote, a control byte or bytes outside ASCII) unquoted in every
-header line; a broken quoted path is `forge.ErrUnreadable` (QL-60).
+header line; a broken quoted path is `forge.ErrUnreadable` (QL-62).
 
 ## Squash merge (SCENARIOS MG-6)
 

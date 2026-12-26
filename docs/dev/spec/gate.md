@@ -256,7 +256,7 @@ What stays held (SC-65, SC-35): `scope.Held` names the files outside that `advis
 protected paths (`scope.Protected` without the project's guard paths: forge directories, `Makefile`, `.golangci*`, check, ci and
 verify scripts, `.claude/` except feature maps, secret-like files) and a `scope_shared_paths` file whose patch does not tighten
 it. They fail `fanin_verify`, the push guard and `fanin/scope`, no rule widens them, and the owner gets a scope question that names
-only them. Widening the list is no go: the gate still holds the head for the [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66).
+only them. Widening the list is no go: the gate still holds the head for the [fixed protected paths](#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66).
 A question on a held file stays open on a mode change. The points below are about the other files outside.
 
 - Verify and push: `verify.Service.Run` passes the scope check and names the files once in `note` (`scope.Advice`, at most 20
@@ -530,7 +530,7 @@ changes nothing. The cap of `scope.MaxPaths` entries is not per round.
   this answer as fanind's pick with the widened paths, not as a close (SC-56, [worker contract](worker-contract.md#ask)).
   `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
   `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, with the gate's
-  [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66) among them (SC-66), a glob or directory
+  [fixed protected paths](#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66) among them (SC-66), a glob or directory
   counting when it may cover one (`scope.Overlaps`). An exact feature map file (`scope.FeatureMapGlob`, `.claude/skills/verify-<project>/features/*.md`), which a project's review rules require to be kept up to date, is a doc file and not protected, on a refused push and on a scope question alike; every other file under `.claude/` stays protected (SC-33). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
   never answered. A scope question fanind raised itself after a refusal (`sched.ScopeAskText`,
@@ -683,7 +683,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Fixed protected paths (SCENARIOS QL-58 to QL-62, SC-66)
+## Fixed protected paths (SCENARIOS QL-60 to QL-64, SC-66)
 
 Every project has these, whether or not it sets `quality.guard_paths` or `gate.owner_paths_file` and whether or not the
 task has `allowed_paths`. The list is code (`internal/pathglob`), so no config, PR or task removes an entry; a project
@@ -707,10 +707,10 @@ The project's owner-path list file itself is held on every change too ([owner pa
   are errors wrapping `ErrUnreadable`. A guarded file without hunks, one that is or was a symlink or submodule, and one
   renamed onto a guarded path (the diff hides the content it brings) are ambiguous changes, so they need the go.
 - A diff the forge refuses for its size (`forge.ErrTooLarge`: GitHub above 300 files or 20,000 lines, Gitea above
-  `gitea.MaxBody`) is replaced by the complete file list (`forge.CompleteFiles`, [forge](forge.md#a-diff-that-is-too-large-scenarios-ql-61)),
+  `gitea.MaxBody`) is replaced by the complete file list (`forge.CompleteFiles`, [forge](forge.md#a-diff-that-is-too-large-scenarios-ql-64)),
   old names of renames included, as patches without hunks. A PR without a protected or guarded file and off the owner
   paths passes, unless it changes only tests and docs ([timing-only fixes](#timing-only-fixes-scenarios-ql-37-to-ql-40)); one with such a file is RED for the owner's go, never the second check's. A list that cannot be read,
-  is empty or may be cut is an error wrapping `ErrUnreadable` (QL-62).
+  is empty or may be cut is an error wrapping `ErrUnreadable` (QL-64).
 - The second guard check keeps its rules ([below](#what-the-second-guard-check-may-clear-scenarios-ql-55-ql-56)): a file
   of the first list is the owner's alone; of the second list, only an ambiguous change of `Makefile` or `.golangci*` is
   checkable.
@@ -722,7 +722,7 @@ auto-merge under the project's branch protection, as before. A task that takes s
 so its workflow change needs the go; the gate never exempts a PR by its author or branch name, which a worker's later
 push would inherit.
 
-## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56, QL-58, QL-59)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -754,16 +754,47 @@ every entry of both parts: a PR on a checkable path is RED with cause `owner` un
 `[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
 entry, so a rollback stays safe.
 
-fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
-verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
-deny pushes, and the config code and schema that switch any of these.
+Shared ratchet files (SCENARIOS QL-59): a matched file that is an exact entry of `projects.<p>.scope_shared_paths`
+(`Target.SharedPaths`) and that the PR only tightens is no changed owner path. The judgement is `loosen.Ratchet`
+through `scope.DropTightened`, the same as the scope check (SC-34), and it fails closed: the file stays an owner path
+when the forge offers no diff (`forge.Patches`), when the diff has no patch or more than one for it, when the file is
+or was no regular file or the diff shows no mode (a pure rename), when a hunk's lines do not match its header counts
+(a truncated patch, or a binary file with no hunks), when a hunk range starts at line 0 (a new, emptied or deleted
+file), when the file is not on the base branch (moved in), when an added line is not a JSON value line
+(`"key": N`) that swaps the number of a removed line with the same key in its hunk (so a number in a scenario ID or a
+key, such as `VF-14` turned into `VF-9`, is never read as a limit; a patch of removals alone passes), and when any
+line loosens. A diff or base read that fails is
+an error wrapping `ErrUnreadable`. The list file itself and every glob entry are never exempt. The RED keeps its form
+and names only the files still matched, so a PR on gate code that also tightens a shared file names only the gate
+code.
+
+fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths), the whole wall of code that can give, carry,
+skip or judge a go (SCENARIOS QL-58): scope checks and widening, the gate and its verdicts, quality guards, owner-only
+actions and their authorisation (all of `internal/owner/`), merge policy, hold handling, the hooks that deny pushes, the
+config code and schema that switch any of these, the list itself with the agent instructions (`.fanin/`, `.claude/`,
+`CLAUDE.md`), CI and checks (`.github/`, `Makefile`, `scripts/`, `quality/`, `.golangci.yml`), path matching and the
+review (`internal/pathglob/`, `internal/review/`), the forge code that reads a PR's diff, files, head, base, checks and
+required contexts, the kept GitHub diffs and compare answers the gate reads (`internal/forge/github/cache.go`), the
+scheduler readers that forward the owner-path list and the PR diff to the gate (`ci.go`, `reader_forward.go`,
+`shape_pr_read.go`), the scheduler files that answer, carry, park, replay, bind, re-arm or accept a go (merge turn and
+queue, the go's re-gate and review, held merges, repairs and phases of a standing go, the refusal of an overtaken go,
+the replay after a restart, the learn task's go event, the analysis PR's standing go), and the store code that keeps the
+go state (`internal/store/loop.go`, `internal/store/loopfacts.go`, `internal/store/restartfacts.go`). The scheduler
+files that only route or count the `owner_go` event (`events.go`, `reconciler.go`, `state_budget.go`) stay outside: a
+change there can lose a go, never give one, since the listed files decide what a go does. The present groups come first;
+a new group is appended at the end of the file. An entry a wider entry covers is dropped.
+`internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its directories,
+must exist and be matched by the owner-only part, every entry must match a file of the repository (`.git` and `vendor/`
+aside; the entries of the second guard check's code that is not built yet are the one exception), and no entry may be
+covered by another. `internal/owner/` is one directory entry that holds every file below it, new and
+nested ones too, and no entry names a single file of it (owner decision, 2026-12-25).
 
 ### What the second guard check may clear (SCENARIOS QL-55, QL-56)
 
 `Target.GuardCleared` is the head the second guard check ([guard-check](guard-check.md)) cleared, empty for none.
 Nothing sets it yet, so nothing passes that did not pass before; fanin's own list already names the paths of that
 code. For a green PR without a go the gate evaluates both guard settings, `gate.owner_paths_file` and
-`quality.guard_paths`, together with the [fixed protected paths](#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66),
+`quality.guard_paths`, together with the [fixed protected paths](#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66),
 joins their reasons and decides in this order. "Guarded by either setting" includes the fixed paths:
 
 1. The owner's alone, never `Result.Checkable`: a file of the first part of the list or the list itself; a list that is
@@ -810,7 +841,7 @@ and `gate.TimingFixReason`. The scheduler treats it like a CI red: a `nudge-fix`
 question. The check runs before the owner-path and guard checks, so the worker fixes the diff before the owner is
 asked for a go. A forge without `Patches` or any other diff read that fails is an error wrapping `ErrUnreadable`, never a pass.
 
-A diff the forge refuses for its size cannot be judged either (QL-62). When every file of the complete file list is a
+A diff the forge refuses for its size cannot be judged either (QL-64). When every file of the complete file list is a
 test file or a Markdown doc by its new name, the otherwise green PR is RED with cause `owner` and reason
 `gate.TimingNotJudged`, joined after the findings of the owner-path and guard checks. Only the owner's go for that head
 releases it, never the second guard check. With any other file the gate stays as it was.

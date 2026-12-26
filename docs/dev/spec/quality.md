@@ -154,9 +154,12 @@ scheduler's background work blocks until the loop waits again or the background 
 for that call on the fake's own channel (`await`), or the fake posts the harness's signal itself, as the branch work
 fake does once it recorded a salvage. A test of the package fails when one of its files yields in a loop.
 
-The progress check (SCENARIOS WD-8, RP-48) runs at every loop wait. It keeps the tasks, questions and holds it read
-until the store's `WriteCount` moves, and judges them anew each time. It reads leases and phases at every wait, because
-`Store.EndLease` changes both without moving the count. A test that writes past the store calls
+The progress check (SCENARIOS WD-8, RP-48) runs at every loop wait. It keeps the questions and holds it read
+until the store's `WriteCount` moves, and judges them anew each time. It reads the phase rows at every wait, because
+`Store.EndLease` changes leases and phases without moving the count, and takes the task states and leases of the timer
+check from the same rows. Nearly every loop step commits something, so keeping more rows saves nothing. The harness
+reads the store under a context without an end (`harness.ctx`): the SQLite driver starts goroutines for each query
+under a context that can end. A test that writes past the store calls
 `touched`, as `exec` does. `exec` runs its raw statements on one connection per harness.
 
 A top-level test whose subtests build harnesses starts with `parallel(t)`. Without it only its own subtests overlap,
@@ -175,7 +178,7 @@ and the package runs such tests one after the other with cores idle.
   added, a check step removed) is not mergeable on a green gate alone: the gate is RED with cause `owner` (event
   reason `guarded_path`), the task goes to the owner, and the owner's go for that PR head releases it. The gate
   reads the PR's files and diff after every other check is green. The same check runs in every project on the
-  [fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66), also without `guard_paths`.
+  [fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66), also without `guard_paths`.
   fanind never adds a `guard_paths` file to a task's `allowed_paths` on its own: such a widening is always the
   owner's scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-5).
   Detection is deterministic from the hunks of each guarded file (`internal/loosen`):
@@ -187,7 +190,7 @@ and the package runs such tests one after the other with cores idle.
   - a removed workflow step (`- run:`, `- name:`, `- uses:`) or Makefile recipe line is a check step removed;
   - anything else that is not a comment, a blank line, a removed exception, an added enable or an added step is
     ambiguous and counts as a loosening, as does a guarded file the forge gave no hunks for;
-  - no comment, so ambiguous (QL-59): a `#!` line, and a `//` line of a file without extension or a shell, make, Python,
+  - no comment, so ambiguous (QL-61): a `#!` line, and a `//` line of a file without extension or a shell, make, Python,
     YAML or TOML file. In a Markdown file every changed text line that is no other loosening is ambiguous, headings and
     removed lines too, because agents follow it as an instruction; only a number that moves the strict way passes;
   - a guarded file that is or was no regular file, or that was renamed from an unguarded path, is ambiguous whatever its

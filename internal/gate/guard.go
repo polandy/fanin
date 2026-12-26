@@ -14,7 +14,7 @@ import (
 // GuardNeedsGo is the last reason of a RED for a diff that loosens a guarded file.
 const GuardNeedsGo = "loosens a quality guard; it needs the owner's go for this PR"
 
-// guard holds a PR that changes a file of quality.guard_paths or of the fixed list (SCENARIOS QL-59) when the change
+// guard holds a PR that changes a file of quality.guard_paths or of the fixed list (SCENARIOS QL-61) when the change
 // loosens it or moves the file away. A suppression list is judged by its content, every other file by its diff; an
 // unreadable diff or list is an error wrapping ErrUnreadable, never a pass (SCENARIOS QL-6).
 func guard(ctx context.Context, r Reader, t Target, files []string,

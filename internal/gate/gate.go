@@ -194,13 +194,15 @@ type Target struct {
 	// AdvisoryDone says the advisory wait is used up, so pending checks outside Required hold nothing.
 	AdvisoryDone bool
 	// GuardPaths are the quality.guard_paths globs; a green PR whose diff loosens one of them, or one of the fixed
-	// pathglob.LoosenCheckPaths, is RED (QL-6, QL-59).
+	// pathglob.LoosenCheckPaths, is RED (QL-6, QL-61).
 	GuardPaths []string
 	// Mirror, when set, judges a Gitea PR by the project's CI mirror run on its head instead of the forge's
 	// checks (SCENARIOS GT-11).
 	Mirror Mirror
 	// OwnerPathsFile is the repo file on Base listing the paths whose change needs the owner's go (QL-16).
 	OwnerPathsFile string
+	// SharedPaths are the project's scope_shared_paths; one the PR only tightens is no changed owner path (QL-59).
+	SharedPaths []string
 	// GuardGo says the owner gave the go for this PR, so neither a loosening guarded diff nor an owner path holds it.
 	GuardGo bool
 	// GuardCleared is the head the second guard check cleared, "" for none; it releases a checkable PR on exactly

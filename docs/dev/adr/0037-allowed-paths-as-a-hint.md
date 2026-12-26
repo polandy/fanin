@@ -26,7 +26,7 @@ Option B, as `scope_mode: advise`; the default stays `enforce`. The floor has tw
 - At the gate, as in every mode: the owner paths and `quality.guard_paths` a project lists, the review and CI.
 - In `fanin/scope`, `fanin_verify` and the push guard, as under `enforce`: a fixed protected path outside `allowed_paths` and a
   loosened `scope_shared_paths` file are refused and asked about (`scope.Held`). The gate checks the fixed
-  protected paths in every project as well ([spec](../spec/gate.md#fixed-protected-paths-scenarios-ql-57-to-ql-61-sc-66)).
+  protected paths in every project as well ([spec](../spec/gate.md#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66)).
 
 A file only in `quality.guard_paths` is not held by the scope: the gate holds it when the change loosens it. The review gets the names of the files outside as data and judges them against the task
 text. PR hygiene catches files checked in by accident. A learn, a webhook and a verify-maintain task keep the

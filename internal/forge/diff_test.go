@@ -41,8 +41,8 @@ index 777..000
 `
 
 // TestQL6SplitDiff: a full git diff splits into one patch body per file; a binary file has an empty body.
-// see SCENARIOS QL-60
-func TestQL60PathWithASpace(t *testing.T) {
+// see SCENARIOS QL-62
+func TestQL62PathWithASpace(t *testing.T) {
 	const diff = "diff --git a/scripts/ci x.sh b/scripts/ci x.sh\nindex 1..2 100644\n" +
 		"--- a/scripts/ci x.sh\t\n+++ b/scripts/ci x.sh\t\n@@ -1 +1 @@\n-a\n+b\n" +
 		"diff --git a/old x.sh b/old x.sh\ndeleted file mode 100644\n--- a/old x.sh\t\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n"
@@ -201,8 +201,8 @@ func TestQL51RenameWithoutOldPathUnreadable(t *testing.T) {
 	}
 }
 
-// TestSplitDiffQuotedPathsQL60: git quotes a path outside plain ASCII in every header line (SCENARIOS QL-60).
-func TestSplitDiffQuotedPathsQL60(t *testing.T) {
+// TestSplitDiffQuotedPathsQL62: git quotes a path outside plain ASCII in every header line (SCENARIOS QL-62).
+func TestSplitDiffQuotedPathsQL62(t *testing.T) {
 	const (
 		quoted = `docs/\303\274ber \"x\".md`
 		plain  = `docs/über "x".md`
@@ -225,7 +225,7 @@ func TestSplitDiffQuotedPathsQL60(t *testing.T) {
 		"renamed_from": {`diff --git "a/` + quoted + "\" b/y\nsimilarity index 100%\nrename from \"" + quoted + "\"\nrename to y\n",
 			forge.FilePatch{Path: "y", From: plain, ModeUnknown: true}},
 	} {
-		t.Run("QL-60_"+name, func(t *testing.T) {
+		t.Run("QL-62_"+name, func(t *testing.T) {
 			got, err := forge.SplitDiff(tc.diff)
 			if err != nil {
 				t.Fatal(err)
@@ -240,7 +240,7 @@ func TestSplitDiffQuotedPathsQL60(t *testing.T) {
 		"new_file":  "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ \"b/x\\q\"\n" + hunk,
 		"rename_to": "diff --git a/x b/y\nrename from x\nrename to \"y\\q\"\n",
 	} {
-		t.Run("QL-60_a_broken_quoted_path_is_unreadable_"+name, func(t *testing.T) {
+		t.Run("QL-62_a_broken_quoted_path_is_unreadable_"+name, func(t *testing.T) {
 			if got, err := forge.SplitDiff(in); !errors.Is(err, forge.ErrUnreadable) {
 				t.Errorf("SplitDiff = %v, %v; want ErrUnreadable", got, err)
 			}

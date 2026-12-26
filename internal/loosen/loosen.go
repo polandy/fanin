@@ -200,7 +200,7 @@ func judgeRemoved(file, line string) []Finding {
 // slashCode are the extensions whose // lines run or are data instead of a comment, "" for a Makefile or a script.
 var slashCode = []string{"", ".sh", ".bash", ".mk", ".py", ".yml", ".yaml", ".toml"}
 
-// neutral reports whether the changed line t of file is a comment, so it can loosen nothing (SCENARIOS QL-59).
+// neutral reports whether the changed line t of file is a comment, so it can loosen nothing (SCENARIOS QL-61).
 func neutral(file, t string) bool {
 	switch {
 	case isProse(file) || strings.HasPrefix(t, "#!"):

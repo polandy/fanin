@@ -73,28 +73,19 @@ type timerSnap struct {
 	logLen    int
 }
 
-// snapTimers reads the store state the timer progress check compares.
-func (h *harness) snapTimers(ctx context.Context) (timerSnap, error) {
-	sn := timerSnap{at: h.clk.Now(), states: map[model.TaskID]model.TaskState{},
+// snapTimers takes the store state the timer progress check compares from the last event seq and the phase rows, which
+// hold every task and lease, and reads the open questions.
+func (h *harness) snapTimers(ctx context.Context, seq int64, rows []store.PhaseRow) (timerSnap, error) {
+	sn := timerSnap{seq: seq, at: h.clk.Now(), states: map[model.TaskID]model.TaskState{},
 		leases: map[string]bool{}, questions: map[string]bool{}}
 	sn.logLen = h.logs.size()
-	var err error
-	if sn.seq, err = h.st.LastEventSeq(ctx); err != nil {
-		return sn, err
-	}
-	tasks, err := keptRead(h, "tasks", func() ([]model.Task, error) { return h.st.OpenTasks(ctx) })
-	if err != nil {
-		return sn, err
-	}
-	for _, t := range tasks {
-		sn.states[t.ID] = t.State
-	}
-	leases, err := h.st.Leases(ctx)
-	if err != nil {
-		return sn, err
-	}
-	for _, l := range leases {
-		sn.leases[l.Token] = true
+	for _, r := range rows {
+		if !r.Task.State.Terminal() {
+			sn.states[r.Task.ID] = r.Task.State
+		}
+		for _, l := range r.Leases {
+			sn.leases[l.Token] = true
+		}
 	}
 	qs, err := h.keptQuestions(ctx)
 	if err != nil {
@@ -108,9 +99,9 @@ func (h *harness) snapTimers(ctx context.Context) (timerSnap, error) {
 
 // timerProgress fails the test for each timer that fired since the last wait without an event other than
 // reconciled, a task state change, a lease start or a question; a stall timer that only re-arms logs "stall spared".
-func (h *harness) timerProgress(ctx context.Context) {
-	now, err := h.snapTimers(ctx)
-	if err != nil || ctx.Err() != nil {
+func (h *harness) timerProgress(ctx context.Context, seq int64, rows []store.PhaseRow) {
+	now, err := h.snapTimers(ctx, seq, rows)
+	if err != nil {
 		return
 	}
 	prev := h.snap
@@ -267,17 +258,22 @@ func (h *harness) progressSince(ctx context.Context, prev *timerSnap, now timerS
 }
 
 // checkProgress checks the progress invariant (WD-8) on the loop goroutine before it blocks, on settled steps only.
-func (h *harness) checkProgress(ctx context.Context) {
+// It reads the last event and the phase rows once for all its checks.
+func (h *harness) checkProgress(loop context.Context) {
 	if h.beforeCheck != nil {
 		h.beforeCheck()
 	}
-	h.checkPhases(ctx)
-	h.timerProgress(ctx)
+	ctx := context.WithoutCancel(loop) // see harness.ctx
+	seq, err := h.st.LastEventSeq(ctx)
+	if err == nil && loop.Err() == nil {
+		if rows, ok := h.checkPhases(ctx); ok {
+			h.timerProgress(ctx, seq, rows)
+		}
+	}
 	h.passed, h.passAt = !h.s.reconcileAt.Equal(h.passAt), h.s.reconcileAt
-	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
+	if h.unchecked.Load() || loop.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
 		return
 	}
-	seq, err := h.st.LastEventSeq(ctx)
 	if err != nil || seq != h.s.cursor {
 		return
 	}
@@ -324,16 +320,13 @@ func (h *harness) checkProgress(ctx context.Context) {
 }
 
 // checkPhases asserts that every task's stored phase is the one DerivePhase gives for its stored rows (SCENARIOS
-// RP-48); an unreadable store is left to the progress checks.
-func (h *harness) checkPhases(ctx context.Context) {
-	if ctx.Err() != nil {
-		return
-	}
+// RP-48), and returns the rows; an unreadable store is left to the progress checks and not ok.
+func (h *harness) checkPhases(ctx context.Context) (rows []store.PhaseRow, ok bool) {
 	h.rawMu.RLock()
 	rows, err := h.st.PhaseRows(ctx)
 	h.rawMu.RUnlock()
 	if err != nil {
-		return
+		return nil, false
 	}
 	h.phaseMu.Lock()
 	if h.phasesSeen == nil {
@@ -348,6 +341,7 @@ func (h *harness) checkPhases(ctx context.Context) {
 			h.violated(fmt.Sprintf("task %s (%s): stored phase %q, derived %q", r.Task.ID, r.Task.State, r.Phase, want))
 		}
 	}
+	return rows, true
 }
 
 // violations lists what keeps task t from progress after a step.

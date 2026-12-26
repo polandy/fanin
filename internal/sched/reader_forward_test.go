@@ -100,20 +100,20 @@ func (completeFilesFake) CompleteFiles(context.Context, string, int) ([]forge.Fi
 	return []forge.FileChange{{Path: "b", From: "a"}}, nil
 }
 
-// see SCENARIOS QL-62
+// see SCENARIOS QL-64
 func TestGateReaderWrappersForwardTheCompleteFiles(t *testing.T) {
 	wrappers := map[string]func(gate.Reader) forge.CompleteFiles{
 		"ciTap":      func(r gate.Reader) forge.CompleteFiles { return &ciTap{Reader: r} },
 		"headReader": func(r gate.Reader) forge.CompleteFiles { return &headReader{Reader: r} },
 	}
 	for name, wrap := range wrappers {
-		t.Run("QL-62_"+name+"_forwards_the_complete_file_list", func(t *testing.T) {
+		t.Run("QL-64_"+name+"_forwards_the_complete_file_list", func(t *testing.T) {
 			got, err := wrap(completeFilesFake{&fakeForge{}}).CompleteFiles(t.Context(), "o/r", 7)
 			if err != nil || len(got) != 1 || got[0].From != "a" {
 				t.Errorf("CompleteFiles = %v, %v; want the forge's list", got, err)
 			}
 		})
-		t.Run("QL-62_"+name+"_over_a_forge_without_it_is_unreadable", func(t *testing.T) {
+		t.Run("QL-64_"+name+"_over_a_forge_without_it_is_unreadable", func(t *testing.T) {
 			_, err := wrap(struct{ gate.Reader }{&fakeForge{}}).CompleteFiles(t.Context(), "o/r", 7)
 			if !errors.Is(err, gate.ErrUnreadable) {
 				t.Errorf("err = %v, want ErrUnreadable", err)
