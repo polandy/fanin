@@ -171,8 +171,12 @@ type RunEvent struct {
 	Reason StallReason
 	// Dialog is the question and its options on RunEventDialog, or DialogUnreadable.
 	Dialog string
-	// Options are the dialog's option labels in order, without their numbers; none when unreadable.
+	// Options are the dialog's option labels in order, without their numbers; none when no number answers it.
 	Options []string
+	// Screen is the dialog as the terminal shows it, set on RunEventDialog.
+	Screen string
+	// Repeat is set on RunEventDialog when the page was sent before and still shows (AW-71).
+	Repeat bool
 	// LastWords (input box and footer dropped) and Tail are set on RunEventIdle and RunEventStalled.
 	LastWords string
 	Tail      string
