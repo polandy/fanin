@@ -87,7 +87,7 @@ type BaseFailLogs interface {
 	FailedLogOn(ctx context.Context, p config.Project, sha string) (string, error)
 }
 
-// ReviewTexts reads the text of the latest review comment of PR pr of a project, whole, Blockers first.
+// ReviewTexts reads the text fanind kept of the latest review of PR pr of a project, whole, Blockers first.
 type ReviewTexts interface {
 	ReviewText(ctx context.Context, p config.Project, pr int) (string, error)
 }

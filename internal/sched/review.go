@@ -119,8 +119,10 @@ func (s *GateControl) review(ctx context.Context, p config.Project, run model.Ru
 	if err != nil {
 		return err
 	}
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	since := s.reviewed[run.TaskID]
+	log, since := s.logFor(p.Name, run.TaskID, run.ID), s.reviewed[run.TaskID]
+	if since == head { // reviewed again (OC-84): only this review's end marks the head, as reviewOutran expects
+		delete(s.reviewed, run.TaskID)
+	}
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
 	lctx, treeFree := ctx, s.host.reviewTreeFree(p.Name)
 	s.host.goCounted(actx, log, func(ctx context.Context) {
@@ -190,17 +192,15 @@ func (s *GateControl) reviewReturned(ctx context.Context, log *slog.Logger, r re
 	}
 }
 
-// keepGateWait marks task id as waiting on its gate when a step failed before it armed the next read, so the
-// reconciler reads the gate again and a review retry has a driver.
+// keepGateWait marks task id, whose step failed before it armed the next read, for the reconciler to read its gate.
 func (s *GateControl) keepGateWait(id model.TaskID) {
 	if _, waits := s.host.gateStates()[id]; !waits {
 		s.host.gateStates()[id] = gate.State{}
 	}
 }
 
-// reviewFailed counts a failed review run on head: the gate retries it after gate.RetryInterval, and the
-// ReviewAttempts-th failure on one head moves the task to the owner instead. A head that is not settled counts
-// nothing and is read again after gate.WatchInterval.
+// reviewFailed counts a failed review run on head: the gate retries it after gate.RetryInterval, the ReviewAttempts-th
+// goes to the owner instead. A head that is not settled counts nothing and is read again after gate.WatchInterval.
 func (s *GateControl) reviewFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
