@@ -44,13 +44,17 @@ func (s *Admission) watchParked(ctx context.Context, p config.Project, open []mo
 	}
 	tasks := v.tasks
 	need := ownerParked(open, qs)
+	text := func() string { return ceilingText(p, open, need) }
+	if capped := model.OwnerCapped(open, limits(p)); len(capped) > 0 {
+		need, text = capped, func() string { return ownerCapText(p, capped) }
+	}
 	asked, err := s.closeParks(ctx, p, qs, tasks, ceilingTask != "" && len(need) > 0 || !ceilingPass)
 	if err != nil {
 		return err
 	}
 	if ceilingPass && ceilingTask != "" && len(need) > 0 && !s.askedCeiling(tasks, asked) &&
 		!s.keptWaiting(ctx, ceilingTask, tasks) {
-		if err := s.askParked(ctx, p, ceilingTask, ceilingText(p, open, need), parkedAct); err != nil {
+		if err := s.askParked(ctx, p, ceilingTask, text(), parkedAct); err != nil {
 			return err
 		}
 	}
@@ -107,7 +111,7 @@ func (s *Admission) askFixPark(ctx context.Context, p config.Project, t model.Ta
 	if live, err := s.holdFixLive(ctx, cur); err != nil || live {
 		return err
 	}
-	if asked, err := s.hasScopeQuestion(ctx, cur.ID); err != nil || asked {
+	if open, err := s.hasOpenQuestion(ctx, cur.ID); err != nil || open {
 		return err
 	}
 	t = cur
@@ -118,16 +122,16 @@ func (s *Admission) askFixPark(ctx context.Context, p config.Project, t model.Ta
 	return s.askParked(ctx, p, t.ID, text, "Unpark "+string(t.ID))
 }
 
-// hasScopeQuestion reports whether task has an open scope question, which already asks the owner about the park.
-func (s *Admission) hasScopeQuestion(ctx context.Context, task model.TaskID) (bool, error) {
-	q, err := s.d.Store.OpenTaskQuestion(ctx, task)
+// hasOpenQuestion reports whether task has an open question of any kind, which already asks the owner about it.
+func (s *Admission) hasOpenQuestion(ctx context.Context, task model.TaskID) (bool, error) {
+	_, err := s.d.Store.OpenTaskQuestion(ctx, task)
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
 		return false, fmt.Errorf("sched: read the open question of %s before asking about its park: %w", task, err)
 	}
-	return q.Kind == model.QuestionScope, nil
+	return true, nil
 }
 
 // holdFixLive reports whether t waits only on base checks of an active ci hold whose fix task is another task that
@@ -242,6 +246,17 @@ func ceilingText(p config.Project, open, need []model.OpenPR) string {
 	return b.String()
 }
 
+// ownerCapText names the cap, the count and each holder of a serial_parallel project that waits on the owner
+// (SCENARIOS CH-113).
+func ownerCapText(p config.Project, waiting []model.OpenPR) string {
+	ids := make([]string, len(waiting))
+	for i, o := range waiting {
+		ids[i] = string(o.Task)
+	}
+	return fmt.Sprintf("Project %s: %d tasks wait for you (%s), the cap max_parked_prs is %d, so no new ordinary "+
+		"task starts. Recommended: answer %s.", p.Name, len(waiting), strings.Join(ids, ", "), p.MaxParkedPRs, ids[0])
+}
+
 // fixParkText names the chain a parked fix-lane task blocks: the tasks paused until its fix merges.
 func (s *Admission) fixParkText(ctx context.Context, p config.Project, fix model.Task) (string, error) {
 	ids, err := s.d.Store.FixWaiters(ctx, fix.ID)
@@ -256,8 +271,12 @@ func (s *Admission) fixParkText(ctx context.Context, p config.Project, fix model
 	if len(waiting) > 0 {
 		chain = "blocks " + strings.Join(waiting, ", ")
 	}
-	return fmt.Sprintf("Project %s: fix-lane task %s (%s) is %s and %s. The fix lane is stuck until you answer. "+
-		"Recommended: unpark it.", p.Name, fix.ID, fix.Title, fix.State, chain), nil
+	waits, err := s.parkedWait(ctx, p, fix)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Project %s: fix-lane task %s (%s) is %s and %s. %s The fix lane is stuck until you answer. "+
+		"Recommended: unpark it.", p.Name, fix.ID, fix.Title, fix.State, chain, waits), nil
 }
 
 // countOwnerParked counts the parked PRs the owner unparks, the ones max_parked_prs counts (SCENARIOS CH-38).

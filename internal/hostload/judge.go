@@ -17,8 +17,10 @@ const (
 	SettleTime = 3 * time.Minute
 	// RoomReadings is how many readings in a row under the lower limit give room again.
 	RoomReadings = 2
-	// SwapFullReadings is how many readings in a row over the swap limit make a host full; any other measure needs one.
+	// SwapFullReadings is how many readings in a row over the swap limit make a host full.
 	SwapFullReadings = 2
+	// LoadFullAfter is how many readings in a row at or over LoadFullAt make a host full; disk and memory need one.
+	LoadFullAfter = 4
 )
 
 // Class is how a start meets the limits of a host.
@@ -65,18 +67,23 @@ type State struct {
 type latch struct {
 	full        bool
 	over, under int
-	gauge       gauge
+	// overFrom is when the row over the upper limit began.
+	overFrom time.Time
+	gauge    gauge
 	// missing is why the last reading does not judge the measure.
 	missing string
 }
 
-func (l latch) next(g gauge, missing string, fullReadings int) latch {
+func (l latch) next(g gauge, missing string, fullReadings int, at time.Time) latch {
 	if g.kind == LimitHard && (g.full || l.full && !g.clear) {
 		// What is there already holds every start, whatever the missing input is.
 		missing = ""
 	}
 	l.gauge, l.missing = g, missing
 	l.over, l.under = streak(l.over, missing == "" && g.full), streak(l.under, missing == "" && g.clear)
+	if l.over == 1 {
+		l.overFrom = at
+	}
 	switch {
 	case l.over >= fullReadings:
 		l.full = true
@@ -108,22 +115,22 @@ func (h Load) Observe(r Reading, at time.Time) State {
 	s.reading, s.at = r, at
 	n := h.unsettled(at)
 	g, missing := diskGauge(r, h.Disks)
-	s.disk = s.disk.next(g, missing, 1)
+	s.disk = s.disk.next(g, missing, 1, at)
 	g, missing = memoryGauge(r, n)
-	s.memory = s.memory.next(g, missing, 1)
+	s.memory = s.memory.next(g, missing, 1, at)
 	g, missing = loadGauge(r, n)
-	s.load = s.load.next(g, missing, 1)
+	s.load = s.load.next(g, missing, LoadFullAfter, at)
 	return s.observeSwap(r.SwapOut, at)
 }
 
 func (s State) observeSwap(counter *uint64, at time.Time) State {
 	switch {
 	case counter == nil:
-		s.swap = s.swap.next(gauge{}, "the reading has no swap_out", SwapFullReadings)
+		s.swap = s.swap.next(gauge{}, "the reading has no swap_out", SwapFullReadings, at)
 		return s
 	case s.swapOut != nil:
 		g, missing := swapGauge(*s.swapOut, *counter, at.Sub(s.swapAt))
-		s.swap = s.swap.next(g, missing, SwapFullReadings)
+		s.swap = s.swap.next(g, missing, SwapFullReadings, at)
 	default:
 		// The first counter gives no rate yet and holds nothing.
 		s.swap.missing = ""
@@ -142,6 +149,8 @@ type Verdict struct {
 	Kind         LimitKind
 	// Path is the judged path of a disk verdict.
 	Path string
+	// For is how long the load of a full host has been over its limit, to the newest reading; zero otherwise.
+	For time.Duration
 	// Reason says why the state is unknown; empty otherwise.
 	Reason string
 }
@@ -213,7 +222,11 @@ func (h Load) holds(now time.Time, workers bool) []Verdict {
 		case m.missing != "":
 			out = append(out, Verdict{State: model.HostLoadUnknown, Measure: m.name, Kind: LimitSoft, Reason: m.missing})
 		case m.full:
-			out = append(out, verdictOf(m.name, m.gauge))
+			v := verdictOf(m.name, m.gauge)
+			if m.name == model.HostMeasureLoad && m.over > 0 {
+				v.For = s.at.Sub(m.overFrom)
+			}
+			out = append(out, v)
 		}
 	}
 	return out

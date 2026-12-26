@@ -107,7 +107,7 @@ func newHostLoads(ctx context.Context, d hostLoadDeps) (*hostLoads, error) {
 	}
 	for _, r := range runs {
 		e := k.entry(hostOfRun(cfg, r))
-		if r.Live {
+		if holdsSlot(r) {
 			e.workers++
 		}
 		if r.StartedAt.After(since) {
@@ -159,7 +159,12 @@ func (e *hostEntry) explain(v hostload.Verdict) hostload.Verdict {
 	return v
 }
 
-// liveWorkers counts the live workers of every project by host.
+// holdsSlot reports whether r is a live worker of its host; one whose task cannot be read counts (SCENARIOS LD-32).
+func holdsSlot(r store.HostRun) bool {
+	return r.Live && model.HoldsSlot(model.Task{State: r.TaskState}, model.Run{State: r.RunState})
+}
+
+// liveWorkers counts the live workers of every project by host: the runs that hold a slot.
 func (k *hostLoads) liveWorkers(ctx context.Context, cfg config.Config) (map[string]int, error) {
 	runs, err := k.d.Store.HostRuns(ctx, k.d.Clock.Now())
 	if err != nil {
@@ -167,7 +172,7 @@ func (k *hostLoads) liveWorkers(ctx context.Context, cfg config.Config) (map[str
 	}
 	out := map[string]int{}
 	for _, r := range runs {
-		if r.Live {
+		if holdsSlot(r) {
 			out[hostOfRun(cfg, r)]++
 		}
 	}

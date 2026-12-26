@@ -48,6 +48,16 @@ func (j *judgeWatch) read(perCore float64, diskFree uint64) {
 	j.readWith(perCore, diskFree, func(*hostload.Reading) {})
 }
 
+// fill reads perCore as often as a load needs to fill the host, a probe apart on h's clock.
+func (j *judgeWatch) fill(h *harness, perCore float64) {
+	for i := range hostload.LoadFullAfter {
+		if i > 0 {
+			h.clk.Advance(hostload.ProbeInterval)
+		}
+		j.read(perCore, 500)
+	}
+}
+
 func (j *judgeWatch) readWith(perCore float64, diskFree uint64, edit func(*hostload.Reading)) {
 	cores, load1, avail, total, swap := holdCores, perCore*holdCores, 64*holdGiB, 128*holdGiB, uint64(0)
 	r := hostload.Reading{OS: "linux", Arch: "amd64", Cores: &cores, Load1: &load1, MemoryAvailable: &avail,
@@ -127,7 +137,7 @@ func holdHarness(t *testing.T, ranks map[string]model.ProjectRank) (*harness, *j
 // readings under the room limit let it start.
 func TestLD2EnforceHoldsAStartWhileTheHostIsFull(t *testing.T) {
 	h, j := holdHarness(t, nil)
-	j.read(1.2, 500)
+	j.fill(h, 1.2)
 	h.addTask(model.Task{ID: "a1", Title: titlePicked})
 	h.start()
 	h.until(func() bool { return len(h.waitsOf("a1", model.WaitHostFull)) == 1 })
@@ -135,7 +145,7 @@ func TestLD2EnforceHoldsAStartWhileTheHostIsFull(t *testing.T) {
 	if runs, picks := len(h.runs("a1")), h.pk.calls(); runs != 0 || picks != 0 {
 		t.Errorf("a1 has %d runs and %d picks, want none while the host is full", runs, picks)
 	}
-	want := []string{"host local is full (load 1.2 per core, limit 1.0)"}
+	want := []string{"host local is full (load 1.2 per core for 2 min, limit 1.0)"}
 	if diff := gocmp.Diff(want, h.waitsOf("a1", model.WaitHostFull)); diff != "" {
 		t.Errorf("waits (-want +got):\n%s", diff)
 	}

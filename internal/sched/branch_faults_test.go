@@ -456,8 +456,12 @@ func TestUnwritableStoreBranches(t *testing.T) {
 		h.unchecked.Store(true)
 		h.start()
 		var err error
-		h.onLoop(func(ctx context.Context) { err = h.s.watchFixPark(ctx, h.alpha()) })
-		if err != nil || len(h.openQuestions()) == 0 {
+		h.onLoop(func(ctx context.Context) {
+			// another open question of l1 would hold the parked one back (CH-115)
+			h.sql(`UPDATE owner_questions SET answered_at = 1, answer = 'closed' WHERE kind != 'parked' AND answered_at = 0`)
+			err = h.s.watchFixPark(ctx, h.alpha())
+		})
+		if err != nil || len(h.parkedQuestions()) != 1 {
 			t.Fatalf("watchFixPark = %v with questions %v, want the parked fix asked about", err, h.openQuestions())
 		}
 		h.sql(`UPDATE tasks SET state = 'queued' WHERE id = 'l1'`)

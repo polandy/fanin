@@ -110,6 +110,26 @@ func (s *Scheduler) reportPushOf(ctx context.Context, p config.Project, run mode
 	}, nil
 }
 
+// aheadRead reads run's worktree against a pushed head, off the loop.
+type aheadRead func(ctx context.Context, head string) (TreeAhead, error)
+
+// aheadOf is the worktree read of run; ok is false without an open worktree or a BranchWork that reads one (GH-117).
+func (s *Scheduler) aheadOf(ctx context.Context, p config.Project, run model.Run) (aheadRead, bool, error) {
+	ar, ok := s.d.Branches.(AheadReaders)
+	if !ok {
+		return nil, false, nil
+	}
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return nil, false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	tree, kept, err := s.keptTree(ctx, p, task, run)
+	if err != nil || !kept {
+		return nil, false, err
+	}
+	return func(ctx context.Context, head string) (TreeAhead, error) { return ar.Ahead(ctx, tree.Path, head) }, true, nil
+}
+
 // landedHead expects the head origin has now that a retry after the refused push last found nothing left to push; it
 // may be newer than the worktree's. An unread origin is one more refused try (SCENARIOS GH-100).
 func (s *Scheduler) landedHead(ctx context.Context, tree string, last expectedHead, gated string) (expectedHead, error) {

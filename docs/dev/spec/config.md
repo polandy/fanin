@@ -89,7 +89,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `oidc.allowed_subjects` | list of strings | none | `sub` values that may sign in |
 | `oidc.allowed_emails` | list of strings | none | verified `email` values that may sign in; at least one of the two lists is required (rule `oidc`) |
 | `local_labels` | list of label names | none | what this host offers, as `hosts.<name>.labels` does for a remote one ([placement](placement.md#labels)); live |
-| `local_max_workers` | int >= 1 | sum of `max_parallel` of the projects on `local` | how many workers may live on this host, as `hosts.<name>.max_workers` for a remote one ([placement](placement.md#the-rule)); live |
+| `local_max_workers` | int >= 1 | sum of `max_parallel` of the projects on `local` | how many workers that hold a slot may live on this host ([placement](placement.md#the-keeper)), as `hosts.<name>.max_workers` for a remote one ([placement](placement.md#the-rule)); live |
 | `placement.load` | `off`, `observe`, `enforce` | `off` | what the load of a host does to a start there ([placement](placement.md#the-modes)); live |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 
@@ -267,7 +267,7 @@ Settings, in a project file or under `defaults`:
 | `budgets.state.gate_read` | duration | `2m` | a gating task without a verdict or a CI wait (WD-28) |
 | `budgets.state.review_start` | duration | `10m` | a head that misses only the review, with no review run (WD-28) |
 | `budgets.state.ci_pending` | duration | `2h` | pending checks that run without a new verdict or a changed reading (WD-28, WD-33) |
-| `budgets.state.ci_backlog` | duration | `8h` | a head whose pending check runs all wait for a runner, none running: one question that recommends waiting (WD-33) |
+| `budgets.state.ci_backlog` | duration | `8h` | a head whose pending check runs all wait for a runner, none running: one note that recommends waiting (WD-33) |
 | `budgets.state.queued_blocked` | duration | `24h` | a queued task behind a stuck `after` task, a stuck PR that blocks it or the parked ceiling (WD-28, WD-38) |
 | `budgets.state.owner_reminder` | duration | `24h` | a non-retryable `needs_owner` or `paused` task: a reminder note (WD-28) |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | a run with an open PR that is behind the base may stop: `overlap` refuses only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (an unreadable answer refuses); `always` refuses every behind branch (GD-9) |

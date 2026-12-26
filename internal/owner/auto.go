@@ -25,6 +25,9 @@ const (
 // ErrAutoRefused is an auto answer fanin must not give: the question is not a routine one, so it stays open.
 var ErrAutoRefused = errors.New("owner: question is not auto-answerable")
 
+// ErrPolicyAsk is the refusal under the policy ask: fanin records nothing for it.
+var ErrPolicyAsk = fmt.Errorf("%w: policy %s", ErrAutoRefused, PolicyAsk)
+
 // HighImpactLabels mark a task whose questions only the owner answers.
 var HighImpactLabels = []string{"release", "high-impact", "secrets", "deletion", "deploy"}
 
@@ -35,6 +38,7 @@ var autoStates = []model.TaskState{model.TaskPaused, model.TaskNeedsOwner}
 // routine and no limit on self-help is hit, the task's limits being l; any other question is ErrAutoRefused, stays
 // open and is recorded once as auto_refused with its class. Only a stuck question has a command fanin runs (see
 // SCENARIOS OA-23..OA-25, AU-2, AU-4, AU-7 to AU-10).
+// Under the stored policy ask it is ErrPolicyAsk and writes nothing (AU-5).
 func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits) error {
 	s.answering.Lock()
 	defer s.answering.Unlock()
@@ -42,16 +46,20 @@ func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits) error {
 	if err != nil {
 		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 	}
-	if !q.AnsweredAt.IsZero() {
-		return fmt.Errorf("%w: question %q of task %q is already closed", ErrAutoRefused, id, q.TaskID)
-	}
 	task, err := s.store.Task(ctx, q.TaskID)
 	if err != nil {
 		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 	}
 	// Fail closed: nothing is answered while the project's settings do not read (SCENARIOS AU-25).
-	if _, _, err := s.Autonomy(ctx, task.Project); err != nil {
+	settings, _, err := s.Autonomy(ctx, task.Project)
+	if err != nil {
 		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
+	}
+	if settings.Policy == PolicyAsk {
+		return fmt.Errorf("%w: question %q of task %q", ErrPolicyAsk, id, q.TaskID)
+	}
+	if !q.AnsweredAt.IsZero() {
+		return fmt.Errorf("%w: question %q of task %q is already closed", ErrAutoRefused, id, q.TaskID)
 	}
 	var guard []string
 	if s.guardPaths != nil {
@@ -74,6 +82,16 @@ func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits) error {
 			return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 		}
 		return fmt.Errorf("%w: question %q of task %q %s; the owner answers it", ErrAutoRefused, id, q.TaskID, why)
+	}
+	// A stuck question names no run; the answer is about the task's latest one.
+	if q.RunID == "" {
+		runs, err := s.store.Runs(ctx, q.TaskID)
+		if err != nil {
+			return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
+		}
+		if len(runs) > 0 {
+			q.RunID = runs[len(runs)-1].ID
+		}
 	}
 	if _, err := s.answerStuck(ctx, q, Delivery{Question: q, Mode: DeliverPrompt, Option: q.Recommended + 1,
 		Text: recommended(q)}, true, ""); err != nil {

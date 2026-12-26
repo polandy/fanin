@@ -132,3 +132,6 @@ func (s *Scheduler) mergeFacts(ctx context.Context, p config.Project, tree strin
 	}
 	return out
 }
+
+// savedNote is the open note of a spent run's work that fanind committed as hash and pushed to branch.
+func savedNote(hash, branch string) string { return fmt.Sprintf(openSaved, hash, branch) }
