@@ -178,6 +178,10 @@ func TestAutoAnswerRefused(t *testing.T) {
 			}
 			return e.openOf(t, nextID)[0].ID
 		}},
+		{"PH-22_a_dirty_worktree_question_stays_with_the_owner", func(t *testing.T, e *env) string {
+			e.to(t, DirtyTreeDetail("/srv/x", []string{"a.go"}, false), model.TaskPaused)
+			return e.stuckOf(t)
+		}},
 		{"OA-25_a_transcript_question_stays_with_the_owner", func(t *testing.T, e *env) string {
 			return e.ask(t, model.QuestionTranscript, true)
 		}},
