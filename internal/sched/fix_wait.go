@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -73,7 +74,7 @@ func joinFixLane(ctx context.Context, tx *store.Tx, ids []model.TaskID) error {
 			return nil
 		}
 		seen[id] = true
-		t, err := tx.Task(ctx, id)
+		t, err := tx.TaskRef(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -123,12 +124,39 @@ func (s *Scheduler) waitedOnFix(ctx context.Context, id model.TaskID, tasks []mo
 	for _, t := range tasks {
 		merged[t.ID] = t.State == model.TaskDone || t.State == model.TaskPostMerge
 	}
-	return slices.ContainsFunc(evs, func(ev model.Event) bool {
+	for _, ev := range evs {
 		was, ids := fixWaitOf(ev.Detail)
-		return slices.ContainsFunc(ids, func(fix model.TaskID) bool {
-			return slices.Contains(fixes, fix) || was == key && merged[fix]
-		})
-	}), nil
+		for _, fix := range ids {
+			if slices.Contains(fixes, fix) {
+				return true, nil
+			}
+			if was != key {
+				continue
+			}
+			done, live := merged[fix]
+			if !live {
+				if done, err = s.archivedDone(ctx, fix); err != nil {
+					return false, err
+				}
+			}
+			if done {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// archivedDone reports whether archived task id ended done; an unknown id did not (SCENARIOS BR-19).
+func (s *Scheduler) archivedDone(ctx context.Context, id model.TaskID) (bool, error) {
+	t, err := s.d.Store.TaskRef(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("sched: read the fix task %s: %w", id, err)
+	}
+	return t.State == model.TaskDone, nil
 }
 
 // fixWaitOf reads the key and the fix tasks of a fix wait detail; no tasks for any other detail.

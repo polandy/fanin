@@ -1010,6 +1010,10 @@ A run whose worker was never started (every spawn try failed, or fanind stopped 
 running: when fanind restarts it ends as failed with `never started`, and its task is queued and spawned again. A
 cancel stops a spawn that is still retrying.
 
+When the store lacks a row one task needs at the start, only that task stops: it is paused with `not resumed after the
+restart: <error>` (a merged one waits in `needs_owner`) and you get a question to resume or cancel it. All other tasks
+start. A store that cannot be read stops the scheduler instead.
+
 A run without a sign of work for `worker_timeout` is handed over to a fresh run while the task has runs left; a
 run that had reported a PR before a nudge sent it back to work gets that PR gated instead. Only the last run's
 timeout fails the task. A task that waits for you is the exception: see
@@ -1344,7 +1348,8 @@ It is read only and has no deploy button. It shows:
 - **Last deploy**: when it happened, or "not recorded".
 - **Self-deploy**: *Not draining*, *Draining* (with the number of verify runs and activities in flight) or *Ready*
   (draining with none of those in flight). Before a restart by hand, still check `fanin deploy ready`.
-- **Merged, not deployed**: each merged task that no deploy has built, with its merge commit and live runs.
+- **Merged, not deployed**: each merged task that no deploy has built, with its title, merge commit and
+  live runs.
 
 A merge that waits for the deploy can wait on `merge`, `post_merge`, `activity`, `spawn`, `build`, `retry` or
 `interval` (the `deploy_waiting` event's `reason`). `interval` means `self_deploy.min_interval` holds it: the event
@@ -1352,7 +1357,7 @@ says when the last deploy was and when the next may start, and the merges that a
 `fanin status` shows the same as `deploy: waiting (interval): ...`.
 
 The main head and its CI are read again at most every 30 seconds. Without `self_deploy` in `fanin.yaml` the view
-only says that self-deploy is off.
+only says that self-deploy is off. Setting `self_deploy` takes effect after a restart of fanind.
 
 ### Watching a worker live
 
@@ -1796,6 +1801,13 @@ key or signed-in person); events within 15 s are one touch. Steering is not a to
 any time, and, before the task's first run, a task edit, a scope widening or a hold added, lifted or changed. The
 measure has a default target of at least 40 % (`stats.targets.touch_free_ratio`).
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
+To tune what fanin decides by itself, `auto_answers` counts the questions it answered with its own
+recommendation, `auto_refusals` the questions it left to you (not the scope questions its widening rules
+refused), and `owner_wait` is the mean time a real question waited for you. All three break down by `project`
+and by `class`, the autopilot class of the stop, and `auto_refusals` also by the `limit` that was hit: `fanin
+stats breakdown --metric auto_refusals --by class|limit`. Under `by limit`, `none` is a refusal that hit no
+limit. Events from before this version count under `other`. The numbers come from the event log, so pruned
+events drop out of them.
 To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
 and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's
 Routing card). Tokens count for the model of the run that used them, review and
