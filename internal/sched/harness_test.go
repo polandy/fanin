@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -45,36 +47,13 @@ const (
 
 var epoch = time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
 
-// migrated is a store file with every migration applied: a copy opens far faster than a fresh migration.
-var migrated = sync.OnceValues(func() ([]byte, error) {
-	dir, err := os.MkdirTemp("", "fanin-sched-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(dir) //nolint:errcheck // a leftover temp dir fails no test
-	path := filepath.Join(dir, "fanin.db")
-	st, err := store.Open(context.Background(), path, clock.NewManual(epoch))
-	if err != nil {
-		return nil, err
-	}
-	if err := st.Close(); err != nil {
-		return nil, err
-	}
-	return os.ReadFile(path)
-})
+// The package's live heap is small and its garbage large, so the default setting collects all the time.
+var _ = debug.SetGCPercent(400)
 
 // closedStore returns a store seeded from the migrated template and already closed, so every call on it fails.
 func closedStore(t *testing.T, clk clock.Clock) *store.Store {
 	t.Helper()
-	raw, err := migrated()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "fanin.db")
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.Open(t.Context(), path, clk, store.WithoutSync())
+	st, err := store.Open(t.Context(), storetest.Path(t), clk, store.WithoutSync())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +264,8 @@ func parallel(t *testing.T) {
 	}
 }
 
-func newHarness(t *testing.T, cfg config.Config) *harness {
+// newHarness opens a migrated store with opts and wires fakes around it; start runs the scheduler on it.
+func newHarness(t *testing.T, cfg config.Config, opts ...store.Option) *harness {
 	t.Helper()
 	parallel(t)
 	clk := clock.NewManual(epoch)
@@ -300,21 +280,15 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 		}
 	})
 	path := filepath.Join(dir, "fanin.db")
-	raw, err := migrated()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.Open(t.Context(), path, clk, store.WithoutSync(),
-		store.WithMaintenanceLimits(store.VacuumPageCap, store.VacuumFreelistMin, 0, store.WALCheckpointMin))
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := &harness{t: t, cfg: cfg, path: path, st: st, clk: clk, rt: newFakeRuntime(), wt: &fakeWorktrees{}, pk: &fakePicker{},
+	storetest.CopyTo(t, path)
+	h := &harness{t: t, cfg: cfg, path: path, clk: clk, rt: newFakeRuntime(), wt: &fakeWorktrees{}, pk: &fakePicker{},
 		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1", Write: atomicfile.WriteUnsynced}, logs: &syncBuffer{}, stats: &metrics.Loop{}, timings: metrics.NewTimings(), seen: map[string]bool{},
 		ended: make(signal, 1), past: make(chan struct{})}
+	h.st, err = store.Open(t.Context(), path, clk, append([]store.Option{store.WithoutSync(),
+		store.WithMaintenanceLimits(store.VacuumPageCap, store.VacuumFreelistMin, 0, store.WALCheckpointMin)}, opts...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		h.stop()
 		h.closeRaw()
@@ -359,7 +333,7 @@ func (h *harness) start() {
 			h.parks.Store(changed == h.lastChanged && bg == 0)
 			h.lastChanged = changed
 			h.cursor.Store(h.s.cursor)
-			seq, err := h.st.LastEventSeq(ctx)
+			seq, err := h.st.LastEventSeq(h.ctx())
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
 			h.held.Store(!h.s.retryAt.IsZero() || len(h.s.errHold) > 0)
 			h.last.Store(&loopState{now: h.clk.Now(), pass: h.s.reconcileAt, retry: h.s.retryAt, held: maps.Clone(h.s.errHold),
@@ -841,9 +815,12 @@ func (h *harness) giveUp(msg string) {
 	h.onStuck(msg)
 }
 
+// ctx is the test's context without its end: a query under a context that can end costs two goroutines.
+func (h *harness) ctx() context.Context { return context.WithoutCancel(h.t.Context()) }
+
 func (h *harness) tx(fn func(ctx context.Context, tx *store.Tx) error) {
 	h.t.Helper()
-	if err := h.st.Transition(h.t.Context(), func(ctx context.Context, tx *store.Tx) error {
+	if err := h.st.Transition(h.ctx(), func(ctx context.Context, tx *store.Tx) error {
 		if err := fn(ctx, tx); err != nil {
 			return err
 		}
@@ -867,7 +844,7 @@ func (h *harness) addTask(task model.Task) {
 
 func (h *harness) task(id model.TaskID) model.Task {
 	h.t.Helper()
-	task, err := h.st.Task(h.t.Context(), id)
+	task, err := h.st.Task(h.ctx(), id)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -876,7 +853,7 @@ func (h *harness) task(id model.TaskID) model.Task {
 
 func (h *harness) runs(id model.TaskID) []model.Run {
 	h.t.Helper()
-	runs, err := h.st.Runs(h.t.Context(), id)
+	runs, err := h.st.Runs(h.ctx(), id)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -885,7 +862,7 @@ func (h *harness) runs(id model.TaskID) []model.Run {
 
 func (h *harness) run(id model.RunID) model.Run {
 	h.t.Helper()
-	run, err := h.st.Run(h.t.Context(), id)
+	run, err := h.st.Run(h.ctx(), id)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -894,7 +871,7 @@ func (h *harness) run(id model.RunID) model.Run {
 
 func (h *harness) timers(id model.TaskID) map[string]time.Time {
 	h.t.Helper()
-	all, err := h.st.ArmedTimers(h.t.Context())
+	all, err := h.st.ArmedTimers(h.ctx())
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -909,7 +886,7 @@ func (h *harness) timers(id model.TaskID) map[string]time.Time {
 
 func (h *harness) runIn(id model.RunID, states ...model.RunState) func() bool {
 	return func() bool {
-		run, err := h.st.Run(h.t.Context(), id)
+		run, err := h.st.Run(h.ctx(), id)
 		if err != nil {
 			return false
 		}

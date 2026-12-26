@@ -365,15 +365,15 @@ func hasReview(pr forge.PR) bool {
 	return slices.ContainsFunc(pr.Checks, func(c forge.Check) bool { return c.Name == gate.ReviewContext && !c.Expected })
 }
 
-// endReviews cancels each running review of task id on a head other than keep, "" for all, when the project
-// reviews in parallel; its late result is dropped by its lease token (SCENARIOS GH-45, GH-47).
+// endReviews cancels each running review of task id on a head other than keep, "" for all, never the arbiter, when
+// the project reviews in parallel; its late result is dropped by its lease token (SCENARIOS GH-45, GH-47, OC-80).
 func (s *GateControl) endReviews(ctx context.Context, p config.Project, id model.TaskID, keep string) error {
 	if !p.Gate.ReviewParallel {
 		return nil
 	}
 	for token, a := range s.host.inflightLeases() {
 		l := a.lease
-		if l.TaskID != id || l.Kind != model.LeaseReview || (keep != "" && l.Subject == keep) {
+		if !cancelledReview(l, id, keep) {
 			continue
 		}
 		if _, err := s.d.Store.EndLease(ctx, l); err != nil {

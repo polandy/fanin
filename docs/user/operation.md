@@ -348,7 +348,8 @@ and answer 410.
   (default 2); a lane task that parks (paused, needs-owner, failed, or gating behind a hold that stops its merge) frees its slot, and the fix task of an active ci hold always starts, on one extra slot past the lane's if need be; a task added with `--fix-for` a running lane task starts without a free lane slot, one level deep (a fix of that fix is refused and you get one question, `fix_blocked` reason `depth`); a lane task that waits for a slot says which lane tasks hold them: the fix task of a ci hold, the
   suspect fix fanind queues (not for a test that passes on main: then the red is the branch's own and its worker is nudged instead), and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
   or PR, that task waits until the fix merges and is then queued again once. If a fix-lane task parks, you get a
-  question naming the chain it blocks. If main's CI goes red on its own, fanind opens the ci hold itself within 5
+  question naming the chain it blocks and what it waits for (a ci hold, a predecessor, its PR, else you); none while
+  it has another open question, so it follows once you answered that. If main's CI goes red on its own, fanind opens the ci hold itself within 5
   minutes (see Holds and pauses); `fanin hold add ci --project <p> --fix <task>` opens one by hand at once.
 - A ready lane task that has a lane slot but cannot start (a stop hold, no free physical slot, an unreadable store) is reported at once: one `fix_blocked` event with the reason and one owner question naming the cause and the command that clears it (for a stop hold, `fanin hold lift`). A `no_slot` question stays open while no slot is free and closes when the task starts, which happens on its own as soon as a running task frees a slot; you need not answer it. A lane task that waits for a lane slot behind running lane tasks is not reported. The snapshot's per-project `fix_lane` shows the oldest lane task with its `blocked_reason`.
 - A lane task you resume after it parked does not keep its old slot: it waits in lane order and takes the next free lane slot, so two tasks resumed at once never wait on each other. On every pass fanind checks that no lane slot is held by a task that has no active run while other lane tasks wait, and that no tasks wait on each other in a circle (through `after`, the lane or a hold). A stale slot is freed at once and the oldest waiting lane task starts; a circle of `after` edges or holds is left for you to break. Either way you get one note starting `scheduler invariant violated` and the task carries a `sched_invariant_violated` event.
@@ -691,7 +692,8 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   the head and, for a diff that needs one, a passed verify on that head. Four things still wait for `fanin go <task>`: a release PR (a
   head branch `release-please--branches--*` or `merge.release_branches`, not its title), a PR that loosens a `quality.guard_paths` file (RED,
   cause `owner`), a PR that changes a path the repo's `gate.owner_paths_file` lists, or that list itself (RED,
-  cause `owner`; a missing list holds every PR), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
+  cause `owner`; a missing list holds every PR; an exact `scope_shared_paths` file the PR only tightens does not count,
+  the list itself always does), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
   keeps its old rule: docs-only merges, code changes or no CI wait for your go. The gate and sched specs have the
   details. Green PRs of a project merge one at a time, in the order they first turned green. Only the first in line is
   updated with the base branch, and it keeps its turn while CI and the review run on the new head; the others wait with
@@ -1089,28 +1091,27 @@ Each project's `budgets.state` bounds how long an open task may sit in one phase
 answer (2 minutes), a PR whose review does not start (10 minutes), started CI checks without progress (2 hours), CI
 runs that all wait for a runner (8 hours), a queued task behind a stuck `after` task, a stuck open PR or the parked
 ceiling (24 hours; a wait whose blocker moves never counts, a wait that nothing blocks any more counts from when a
-task last ended, merged or parked, or a started one was queued again or put back to backlog, and the question names
-the stuck task). Past the budget fanind writes one
-`budget_exceeded` event, counts `fanin_state_budget_exceeded_total{phase}` and asks you once: a `budget` question
-whose recommended option names what to check or run. It never recommends a resume, since nothing about the task
-changed; answering only acknowledges it. A task that waits on you and is not retryable gets one reminder note after 24
-hours instead. It asks again only after the task made progress and stalls anew; a restart keeps every deadline. A
+task last ended, merged or parked, or a started one was queued again or put back to backlog, and the note names the stuck task). Past the budget fanind writes one
+`budget_exceeded` event, counts `fanin_state_budget_exceeded_total{phase}` and sends you one note: the
+task, the phase, how long it has lasted, the budget, what it waits for and what to check or run. It asks no question,
+there is nothing to answer, and it never recommends a resume, since nothing about the task changed. A task that waits
+on you and is not retryable gets the same note after 24 hours. You get another one only after the task made progress and
+stalls anew; a restart keeps every deadline. A `budget` question an older version left open is closed at start. A
 check that starts, finishes or restarts on a new head (a merge to main updated the branch) is progress. While every
 pending check run of the head is queued and none runs, the runners are busy, not the run stuck: the gate shows `CI on
-<head> waits for runners since HH:MM UTC` and only the `ci_backlog` budget counts; its question recommends `Wait`,
+<head> waits for runners since HH:MM UTC` and only the `ci_backlog` budget counts; its note recommends waiting,
 never a re-run, which would only add to the queue. A PR waiting for your go has no budget: its age shows in the web UI
 and in `fanin_task_state_age_seconds`.
 
 A budget does not count while the task only waits for fanind: a drain that refuses its next step, a verify of its
-reported run, or a fix round of a red PR waiting for a worker slot. You get no budget question and no `stalled`
-question then, and `fanin why` names the wait. After a drain the short budgets
+reported run, or a fix round of a red PR waiting for a worker slot. You get no budget note and no `stalled` question then, and `fanin why` names the wait. After a drain the short budgets
 (reported run, gate read, review start, red CI) start anew; the 24-hour queued wait is not restarted. A verify or slot
 wait restarts a budget only if it was due during the wait. The wait is bounded: a drain holds
 nothing past `drain_timeout` (a deploy drain past its `--for` time), a verify nothing past `push_verify_timeout`.
 
 A reported run whose agent is still seen at work (it is working, was answered in the pane, or has background work) is
-not asked about either: fanind looks again after another budget. The question comes once the agent has stopped or its
-status cannot be read.
+not noted either: fanind looks again after another budget. The note comes once the agent has stopped or its status
+cannot be read.
 
 ## What makes a review not ready
 

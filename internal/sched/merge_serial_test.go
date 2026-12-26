@@ -253,10 +253,10 @@ type mergeRig struct {
 	bw *fakeBranchWork
 }
 
-func newMergeRig(t *testing.T, cfg config.Config) *mergeRig {
+func newMergeRig(t *testing.T, cfg config.Config, opts ...store.Option) *mergeRig {
 	t.Helper()
 	log := &mergeLog{}
-	r := &mergeRig{harness: newHarness(t, cfg), log: log, m: &fakeMerger{log: log},
+	r := &mergeRig{harness: newHarness(t, cfg, opts...), log: log, m: &fakeMerger{log: log},
 		hr: &fakeHookRunner{log: log, in: make(chan struct{}, 4)}, f: &fakeForge{prs: []forge.PR{greenPR()}},
 		waits: make(chan struct{}, 1)}
 	r.gates = &fakeGates{forge: r.f}
