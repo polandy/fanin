@@ -182,12 +182,13 @@ func parseMove(input string) (paths []string, mv, ok bool) {
 	return rest, mv, true
 }
 
-// absPath is word made absolute against cwd; a relative word needs a clean absolute cwd.
+// absPath is word made absolute against cwd; a relative word needs a clean absolute cwd that is one literal path word,
+// since the cwd reaches the worker host's command line.
 func absPath(word, cwd string) (string, bool) {
 	if filepath.IsAbs(word) {
 		return word, true
 	}
-	if cwd == "" || !filepath.IsAbs(cwd) || filepath.Clean(cwd) != cwd {
+	if !filepath.IsAbs(cwd) || filepath.Clean(cwd) != cwd || !pathWord.MatchString(cwd) {
 		return "", false
 	}
 	return filepath.Join(cwd, word), true

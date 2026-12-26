@@ -133,7 +133,8 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		return faninmcp.HookAnswer{}, nil
 	}
 	call := describe(h.Tool, h.Input)
-	if s.allowed(task.Project, h, log) || s.moves(ctx, run, task, h, log) {
+	listed := s.allowed(task.Project, h, log)
+	if listed || s.moves(ctx, run, task, h, log) {
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPermissionApproved, Project: task.Project,
 				TaskID: task.ID, RunID: id, Detail: model.CapField(call)})
@@ -142,7 +143,11 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		if err != nil {
 			return faninmcp.HookAnswer{}, fmt.Errorf("permission: record the approval of %s for run %q: %w", call, id, err)
 		}
-		log.InfoContext(ctx, "permission: approved by the allowlist", "tool", h.Tool)
+		by := "a move or delete form"
+		if listed {
+			by = "the allowlist"
+		}
+		log.InfoContext(ctx, "permission: approved", "tool", h.Tool, "by", by)
 		return faninmcp.HookAnswer{Allow: true}, nil
 	}
 	denied, err := s.deniedByRule(ctx, id, task.ID, question(task, h))
