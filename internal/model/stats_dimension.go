@@ -51,8 +51,9 @@ func ParseDimension(m Measure, s string) (Dimension, error) {
 	if !ok {
 		return "", fmt.Errorf("%w by %q for metric %s; use project (host for slot_utilisation and peak_workers, model "+
 			"for tokens, model or size for tokens_per_merge, first_review_ready_ratio and runs_per_merge, class for "+
-			"slot_occupancy, auto_answers, auto_refusals and owner_wait, limit for auto_refusals, kind for queued_wait, owner_interventions, owner_touches and red_causes, cause for "+
-			"owner_touches, found_by for escaped_defects)", ErrUnknownDimension, s, m)
+			"slot_occupancy, auto_answers, auto_refusals and owner_wait, limit for auto_refusals, kind for "+
+			"queued_wait, owner_interventions, owner_touches and red_causes, cause for owner_touches, found_by for "+
+			"escaped_defects)", ErrUnknownDimension, s, m)
 	}
 	return d, nil
 }

@@ -102,7 +102,8 @@ func TestAutonomyStatsAU40(t *testing.T) {
 		rawEvent(t, s, model.EventQuestionAnswered, project, "t1", at, "", "", `{"kind":"real"}`)
 		clk.Advance(2 * time1m)
 		got := autonomyRows(t, s, clk)
-		if len(got) != 2 || got[0].Class != "other" || got[0].Limit != "other" || got[1].Class != "other" ||
+		other := string(model.StopClassOther)
+		if len(got) != 2 || got[0].Class != other || got[0].Limit != other || got[1].Class != other ||
 			got[1].Measure != model.MeasureOwnerWait {
 			t.Errorf("rows = %+v; want a refusal and a wait under other", got)
 		}

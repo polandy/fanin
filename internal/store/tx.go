@@ -53,7 +53,8 @@ func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx 
 		if before, err = totalChanges(ctx, tx); err != nil {
 			return err
 		}
-		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), stopClass: s.stopClass, budget: s.budget,
+		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(),
+			stopClass: s.stopClass, budget: s.budget,
 			phaser: s.phaser(), names: s.names}
 		if err := fn(ctx, t); err != nil {
 			return err

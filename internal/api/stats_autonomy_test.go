@@ -12,6 +12,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const byClass = string(model.DimClass)
+
 // TestStatsAutonomyAU40: see SCENARIOS AU-40. The summary and the breakdown answer the three measures, by class
 // and, for the refusals, by limit; the drill-down adds up to them.
 func TestStatsAutonomyAU40(t *testing.T) {
@@ -33,11 +35,11 @@ func TestStatsAutonomyAU40(t *testing.T) {
 		by     string
 		want   map[string]any
 	}{
-		{model.MeasureAutoAnswers, "class", map[string]any{"worker": 1.0, "budget": 1.0}},
+		{model.MeasureAutoAnswers, byClass, map[string]any{"worker": 1.0, "budget": 1.0}},
 		{model.MeasureAutoAnswers, paramProject, map[string]any{projAlpha: 1.0, projBeta: 1.0}},
-		{model.MeasureAutoRefusals, "class", map[string]any{"worker": 1.0, "secret": 1.0}},
+		{model.MeasureAutoRefusals, byClass, map[string]any{"worker": 1.0, "secret": 1.0}},
 		{model.MeasureAutoRefusals, "limit", map[string]any{"class": 1.0, model.LimitNone: 1.0}},
-		{model.MeasureOwnerWait, "class", map[string]any{"secret": 200.0}},
+		{model.MeasureOwnerWait, byClass, map[string]any{"secret": 200.0}},
 		{model.MeasureOwnerWait, paramProject, map[string]any{projAlpha: 100.0, projBeta: 300.0}},
 	} {
 		t.Run("AU-40_"+string(tc.metric)+"_by_"+tc.by, func(t *testing.T) {
