@@ -92,6 +92,7 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 	if err != nil {
 		return evidence{}, err
 	}
+	writeOutside(&b, req.Scope)
 	writeWaivers(&b, req.Waivers)
 	writeKnownKeys(&b, req.KnownKeys)
 	writeClaim(&b, req.Claim)
