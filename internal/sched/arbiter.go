@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -39,7 +40,8 @@ type arbiterCall struct {
 }
 
 // arbitrate runs the arbiter in the background under a review lease, outside the worker slots. An escalation that
-// the arbiter cannot rule on goes to the owner as it did without one (fail closed); a failed dispute is only logged.
+// the arbiter cannot rule on goes to the owner as it did without one (fail closed); a failed dispute reads the gate
+// again.
 func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.Run, call arbiterCall) error {
 	if held, err := s.hasLease(ctx, run.TaskID, model.LeaseReview); err != nil || held {
 		return err
@@ -94,7 +96,8 @@ func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.R
 	return nil
 }
 
-// arbiterFailed handles an arbiter run that gave no ruling: an escalation goes to the owner with the arbiter's error.
+// arbiterFailed handles an arbiter run that gave no ruling: an escalation goes to the owner with the arbiter's error,
+// a dispute leaves the task gating and arms a gate_retry due at once (SCENARIOS OC-37, OC-80).
 func (s *Scheduler) arbiterFailed(ctx context.Context, p config.Project, run model.Run, call arbiterCall,
 	cause error) error {
 	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: arbiter failed", "pr", call.pr, "err", cause)
@@ -102,7 +105,7 @@ func (s *Scheduler) arbiterFailed(ctx context.Context, p config.Project, run mod
 		return err
 	}
 	if !call.escalated {
-		return nil
+		return s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
 	}
 	return s.toOwner(ctx, p, run, model.TaskNeedsOwner, model.StopOther, call.why+ArbiterFailedDetail+cause.Error())
 }
@@ -186,7 +189,16 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 		return nil
 	case rung == arbiter.RungPark:
 		log.InfoContext(ctx, "sched: arbiter ruled", "pr", call.pr, "detail", detail)
-		if err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return save(ctx, tx, "") }); err != nil {
+		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := save(ctx, tx, ""); err != nil {
+				return err
+			}
+			// The task stays gating: a review that waited for this lease starts on the next read (OC-80).
+			_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerRetry,
+				DueAt: s.d.Clock.Now()})
+			return err
+		})
+		if err != nil {
 			return err
 		}
 		logFollowUps(ctx, log, call.pr, queued)
@@ -326,4 +338,11 @@ func (s *Scheduler) staleGate(ctx context.Context, run model.Run) (bool, error) 
 		return superseded, err
 	}
 	return s.leftGating(ctx, run.TaskID)
+}
+
+// cancelledReview reports whether endReviews cancels lease l: a review of task id on a head other than keep, "" for
+// all. The arbiter's lease is never one: its ruling reads the gate again itself (SCENARIOS OC-80).
+func cancelledReview(l store.Lease, id model.TaskID, keep string) bool {
+	return l.TaskID == id && l.Kind == model.LeaseReview && l.Subject != arbiterSubject &&
+		(keep == "" || l.Subject != keep)
 }

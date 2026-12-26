@@ -973,3 +973,11 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a PR of CH-110 that waits for the go, and a task that started in its lane meanwhile.
 - Then: the go merges the PR while the other task runs; no `sched_invariant_violated` event.
 - Source: owner task fanin-1699. Test: `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).
+
+**CH-115**
+- Given: a parked fix-lane task (CH-8).
+- Then: no parked question is asked while the task has an open question of any kind; once that one is answered and
+  the task is still parked, the next pass asks as before. The parked question names what the task waits for: the ci
+  hold (ID and reason), the predecessor or suspect-test fix (ID and title), its PR (number and title), else the owner.
+- Source: owner task fanin-1701 (2026-12-25). Test: `internal/sched/parked_once_test.go`,
+  `internal/sched/pileup_test.go`. Mark: CHANGES (new).

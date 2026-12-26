@@ -11,6 +11,10 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// ReviewLeaseWaits is logged when a review or verify is due while a lease of its kind runs; that lease's end reads the
+// gate again (OC-80).
+const ReviewLeaseWaits = "sched: fanin review waits for the running lease of its kind, its end reads the gate again"
+
 // catchUpThenReview merges the base into the branch when it is behind, in the background, before the review: a
 // merge is a new head whose CI must finish first, so the review waits for it and reviews the merged head once
 // (SCENARIOS OC-21). Without Hygiene the review starts at once.
@@ -29,8 +33,11 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 	if s.catchingUp[run.TaskID] {
 		return nil
 	}
-	if running, err := s.hasLease(ctx, run.TaskID, kind); err != nil || running {
+	if running, err := s.hasLease(ctx, run.TaskID, kind); err != nil {
 		return err
+	} else if running {
+		s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, ReviewLeaseWaits, "pr", pr, "head", head, "kind", kind)
+		return nil
 	}
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
