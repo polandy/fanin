@@ -30,6 +30,8 @@ type Texts string
 type kept struct {
 	Head string `json:"head"`
 	Body string `json:"body"`
+	// Held is set when the review did not finish and only its not ready stands (SCENARIOS OC-85).
+	Held bool `json:"held,omitempty"`
 }
 
 // WithTexts keeps the text of each review in t and takes the earlier review of an incremental one from it.
@@ -39,12 +41,12 @@ func (t Texts) path(project string, number int) string {
 	return filepath.Join(string(t), project, strconv.Itoa(number)+".json")
 }
 
-// keep replaces the text kept for PR number of project by the review body of head.
-func (t Texts) keep(project string, number int, head, body string) error {
+// keep replaces the review kept for PR number of project by k.
+func (t Texts) keep(project string, number int, k kept) error {
 	if t == "" {
 		return nil
 	}
-	return write(t.path(project, number), kept{Head: head, Body: body}, project, number)
+	return write(t.path(project, number), k, project, number)
 }
 
 // write replaces the file at path, which belongs to PR number of project, by v as JSON.
@@ -94,7 +96,17 @@ func (t Texts) Latest(project string, number int) (string, error) {
 	return blockersFirst(text), nil
 }
 
-// notReady returns the kept review of the request's PR when it reviewed head since and was not ready.
+// unfinished reports whether no finished review of req.Since is kept: the newest did not finish, is of another head or
+// cannot be read. The next review then builds on none (SCENARIOS OC-85).
+func (t Texts) unfinished(req Request) bool {
+	k, err := t.read(req.Project, req.Number)
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist)
+	}
+	return k.Held || req.Since != "" && k.Head != req.Since
+}
+
+// notReady returns the kept review of the request's PR when it finished, reviewed head since and was not ready.
 func (t Texts) notReady(ctx context.Context, req Request, since string) (string, bool) {
 	k, err := t.read(req.Project, req.Number)
 	if err != nil {
@@ -105,5 +117,5 @@ func (t Texts) notReady(ctx context.Context, req Request, since string) (string,
 		return "", false
 	}
 	v, _, err := Parse(k.Body)
-	return k.Body, err == nil && v == NotReady && k.Head == since
+	return k.Body, err == nil && v == NotReady && k.Head == since && !k.Held
 }

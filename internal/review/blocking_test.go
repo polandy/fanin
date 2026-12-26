@@ -103,7 +103,7 @@ func TestBlockingKindOC73(t *testing.T) {
 			})
 			t.Run("OC-73_a_"+string(c)+"_with_"+name+"_kind_twice_is_not_ready", func(t *testing.T) {
 				got, _, err := runReview(t, request(), bad, bad)
-				if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 1 || got.Blockers[0].ID != "B7" {
+				if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 1 || ownIDs(got)[0].ID != "B7" {
 					t.Errorf("Review = %+v, %v; want not ready with B7", got, err)
 				}
 			})

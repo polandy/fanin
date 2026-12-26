@@ -15,6 +15,7 @@ import (
 // result is not ready, so no later review of the head can pass it (SCENARIOS OC-85).
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence, inc *earlier) (Result, error) {
+	req.full = r.texts.unfinished(req)
 	res, first, err := r.tries(ctx, req, pr, wt, before, ev, inc)
 	if err == nil || !first.holds() || ctx.Err() != nil {
 		return res, err
@@ -32,7 +33,7 @@ func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt strin
 	if inc != nil {
 		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
 	}
-	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA) + blockersOnly(req.Round)
+	base += deltaNote(req, pr.HeadSHA) + blockersOnly(req.Round)
 	login, first, err := r.recall(ctx, req, pr.HeadSHA, before)
 	if err != nil {
 		return res, first, err
@@ -50,9 +51,9 @@ func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt strin
 		if err != nil {
 			return res, first, runError(req, mark.redact(err))
 		}
-		after, err := r.commentsAfter(ctx, req)
+		after, err := r.readAfter(ctx, req, pr.HeadSHA, last, login)
 		if err != nil {
-			return res, first, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
+			return res, first, err
 		}
 		first = holdUnmarked(ctx, req, first, unmarkedComments(last, after, login, mark))
 		last = after
@@ -104,6 +105,9 @@ func (r *Reviewer) accept(ctx context.Context, req Request, posted []forge.Comme
 	if res.Blockers, err = readBlockers(ctx, req, body, verdict, first); err != nil {
 		return err
 	}
+	if req.full {
+		inFixDiff(res.Blockers)
+	}
 	if err := uninspected(body, ev.files); err != nil {
 		return err
 	}
@@ -119,7 +123,7 @@ func (r *Reviewer) accept(ctx context.Context, req Request, posted []forge.Comme
 		text = oneLine(text, TextLimit-len([]rune(add))) + add
 		body = BlockerComment(own, ev.undocumented)
 	}
-	if err := r.texts.keep(req.Project, req.Number, res.HeadSHA, body); err != nil {
+	if err := r.texts.keep(req.Project, req.Number, kept{Head: res.HeadSHA, Body: body}); err != nil {
 		return err
 	}
 	res.Verdict, res.CommentURL, res.Text = verdict, posted[0].URL, oneLine(text, TextLimit)

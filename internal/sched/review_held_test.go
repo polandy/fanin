@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -75,7 +76,8 @@ func (r *realReviewer) Review(ctx context.Context, p config.Project, run model.R
 	if res.Verdict == review.Ready {
 		verdict = model.ReviewReady
 	}
-	return ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Blockers: res.Blockers, Description: res.Description}, nil
+	return ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Blockers: res.Blockers, Description: res.Description,
+		Held: res.Held}, nil
 }
 
 // Run answers git, gh and claude.
@@ -260,8 +262,12 @@ func TestHeldNotReadyIsNoRoundOC85(t *testing.T) {
 			if prog.Rounds != 1 {
 				t.Errorf("rounds = %d, want the 1 of before: a held review is no round", prog.Rounds)
 			}
+			file := filepath.Join(r.files.RunDir(run.ID), "review-"+heldHead+".json")
+			if out, err := readReviewResult(file, run, prNumber, heldHead); err != nil || !out.Held {
+				t.Errorf("result file = %+v, %v; want it held, as a restart applies it", out, err)
+			}
 			evs, err := r.st.TaskEventsOfType(t.Context(), "a1", model.EventReviewResult)
-			if err != nil || len(evs) != 1 || evs[0].Attrs["held"] != model.AttrTrue {
+			if err != nil || len(evs) != 1 || !strings.HasSuffix(evs[0].Detail, HeldDetail) {
 				t.Errorf("review results = %+v, %v; want one marked as held", evs, err)
 			}
 		})

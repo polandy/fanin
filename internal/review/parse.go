@@ -309,19 +309,23 @@ func checkFinding(f model.Finding) error {
 	return nil
 }
 
-// withoutFindings drops the FindingsFence blocks from lines: the canonical text carries the prose, not the data.
+// withoutFindings drops the FindingsFence blocks from lines: the canonical text carries the prose, not the data. A
+// block that never closes stays, as it may hide a verdict (SCENARIOS OC-82).
 func withoutFindings(lines []string) []string {
 	out := make([]string, 0, len(lines))
-	open := false
-	for _, l := range lines {
+	open, from := false, 0
+	for i, l := range lines {
 		switch {
 		case !open && (fenceOpen.MatchString(l) || blockersOpen.MatchString(l)):
-			open = true
+			open, from = true, i
 		case open && fencePattern.MatchString(l):
 			open = false
 		case !open:
 			out = append(out, l)
 		}
+	}
+	if open {
+		out = append(out, lines[from:]...)
 	}
 	return out
 }

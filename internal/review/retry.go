@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -53,10 +54,10 @@ func readFirsts(ctx context.Context, req Request, first firstAnswer, comments []
 }
 
 // holdUnmarked adds to first what comments of the review login without the run's marker hold against the PR: their
-// standing blockers, or a not ready that names none. Nothing in them lets the PR pass (SCENARIOS OC-82).
+// standing blockers, or a verdict that is not a readable Ready. Nothing in them lets the PR pass (SCENARIOS OC-82).
 func holdUnmarked(ctx context.Context, req Request, first firstAnswer, comments []forge.Comment) firstAnswer {
 	for _, c := range comments {
-		one := readFirst(c).onlyHolds()
+		one := readUnmarked(c).onlyHolds()
 		if one.unparsed || len(one.blockers) > 0 {
 			slog.WarnContext(ctx, UnmarkedHeld, append(retryAttrs(req, describe(one.blockers)), "comment", c.URL)...)
 		}
@@ -69,10 +70,15 @@ func holdUnmarked(ctx context.Context, req Request, first firstAnswer, comments 
 // in the fix diff, so that the ledger turns none into a follow-up task (SCENARIOS OC-82).
 func (f firstAnswer) onlyHolds() firstAnswer {
 	f.blockers = standingOf(f.blockers)
-	for i := range f.blockers {
-		f.blockers[i].InFixDiff = true
-	}
+	inFixDiff(f.blockers)
 	return f
+}
+
+// inFixDiff marks blockers as in the fix diff, so that the ledger turns none into a follow-up.
+func inFixDiff(blockers []model.Blocker) {
+	for i := range blockers {
+		blockers[i].InFixDiff = true
+	}
 }
 
 // add returns f with what the comment behind one holds.
@@ -94,6 +100,19 @@ func readFirst(c forge.Comment) firstAnswer {
 	if f.holds() {
 		f.url = c.URL
 	}
+	return f
+}
+
+// readUnmarked is readFirst of a comment that nothing says is the run's own: with the review header, everything but a
+// readable Ready is not ready (SCENARIOS OC-82).
+func readUnmarked(c forge.Comment) firstAnswer {
+	f := readFirst(c)
+	verdict, _, err := Parse(c.Body)
+	if errors.Is(err, errNoHeader) || err == nil && verdict == Ready {
+		return f
+	}
+	f.notReady, f.url = true, c.URL
+	f.unparsed = f.unparsed || len(standingOf(f.blockers)) == 0
 	return f
 }
 

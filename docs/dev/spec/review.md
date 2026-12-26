@@ -92,9 +92,11 @@ Every comment of another login or of an app is ignored.
 never the verdict, but its standing blockers count as part of the first answer, and so does a `Not ready` that names none
 (`holdUnmarked` in `internal/review/retry.go`). [The correction retry can only add](#the-blocking-rule-scenarios-oc-73)
 to them: the retry prompt names them, a marked `Ready` of this or the next try is unreadable while one stands, and fanind
-logs each such comment (`review.UnmarkedHeld`). A comment is not ready when its verdict says so. Without a readable verdict it is when an unquoted line gives it under
-`Verdict` or `Merge readiness`, or when it has the review header and the words "not ready" (`saysNotReady`). Any other
-comment without a blocker block holds nothing.
+logs each such comment (`review.UnmarkedHeld`). With the
+review header, an unmarked comment is not ready unless it reads as `Ready` (`readUnmarked`): no verdict, an unknown one
+such as "blocked", or one below a `fanin-*` block that never closes all hold, as unknown never means ready. Without the
+header it holds only when an unquoted line gives `Not ready` under `Verdict` or `Merge readiness`. Any other comment
+without a blocker block holds nothing.
 Its other blockers, a `follow-up` or a `done` one, are dropped. A standing one counts as `in_fix_diff`, so a later round
 does not turn it into a follow-up task; only an arbiter ruling can. The same holds for the blockers of several comments
 that all carry the marker, as any of them may be a copy. Cost: whoever has the review's login can block a PR's review run this way, never pass it.
@@ -108,15 +110,24 @@ into a ready one, so what stands at the end of a call does not depend on whether
 - When the call ends in an error (no marked comment, an unreadable one, several, a timeout, a quota notice) while a not
   ready answer or an open blocker stands, fanind posts `fanin/review` `failure` and returns a not ready review instead of
   the error. Its blockers are the standing ones, each `in_fix_diff`. A not ready without a readable open blocker, marked or
-  not, becomes the must-fix blocker `fanind-not-ready`, whose evidence is the comment's link. The kept text lists these
-  blockers. The cause is logged (`review.HeldPosted`).
-- The call may fail before that: the first run times out after its comment, or a comment read, the status post or fanind
-  itself fails. So the first call on a head keeps the comments it started from in
-  `state/reviews/<project>/<pr>.start.json`. A later call on that head holds every not ready of the review login that is new
-  or edited since, as an unmarked one, and its first prompt names the blockers. A file that cannot be read is an error that
-  names it, and no run starts.
-- A posted verdict removes the file: the blockers are in the ledger then, and a later review of the same head, such as
-  one after an edit of the PR text, must set each `done` or `open`. A new head replaces the file.
+  not, becomes a must-fix blocker whose evidence is the comment's link. The kept text lists these blockers. The cause is
+  logged (`review.HeldPosted`).
+- Each of these blockers gets an ID of its own, `fanind-held-<hash>-<n>`; the hash covers the head, the comment and the
+  blockers, and the summary names the reviewer's ID. The ledger never reopens an accepted ID, so a reused one would pass a
+  new objection. A blocker the ledger holds open under its ID keeps it.
+- Such a held review did not finish, so nothing builds on it. The kept text carries `held`, and the ledger takes the
+  blockers without counting a round, a stall or the cap. The next review covers the whole PR (`Texts.unfinished`): no
+  incremental note, no diff to look at, no late-finding rule, and its blockers count as `in_fix_diff`. This is also the
+  rule when the kept review is unreadable or not the one of the head fanin reviewed last. Cost: one full review more.
+- The call may fail before that: the first run times out after its comment, a comment read or the status post fails, a push
+  cancels the review, or fanind stops. So each head has a memory in `state/reviews/<project>/<pr>.<head>.start.json`: the
+  comments the first call on it started from, and each comment that holds the head back, written as soon as it is read. An
+  edit or a deletion of the comment after that changes nothing. A later call on that head holds them all as unmarked ones,
+  with every comment new or edited since the start, and its first prompt names the blockers. A memory that cannot be read
+  or written is an error that names it.
+- A posted verdict removes the file of its head: the blockers are in the ledger then, and a later review of the same head,
+  such as one after an edit of the PR text, must set each `done` or `open`. A review of another head leaves it alone, so a
+  force-push back finds it. The file of a head that never got a verdict stays; it is small and nothing else reads it.
 
 **No review is read back from the PR.** When a run gives its verdict, fanind keeps the comment's text, without the marker, in
 `state/reviews/<project>/<pr>.json` next to the store (`review.Texts`), replacing that of the round before, and only
@@ -533,7 +544,7 @@ Besides `fanin-findings`, a fanin review comment carries one `fanin-blockers` bl
 required for a Not ready verdict and for a delta review, and a wrong one is `ErrUnreadable` with the one correction
 attempt as for the findings. Both blocks are first checked against the embedded `internal/review/review.schema.json`
 (OC-49); the retry's correction note carries the schema error, and a second failure is `review_failed` with it.
-From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-48): a minor
+From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-48; a held one of OC-85 does not count): a minor
 finding is left out, except a line the prompt asks for by name (such as an unfetched screenshot) and a real defect
 outside the PR, a `follow-up` with its impact.
 

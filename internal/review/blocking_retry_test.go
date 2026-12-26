@@ -94,7 +94,7 @@ func TestCorrectionRetryOnlyAddsOC73(t *testing.T) {
 			if err != nil || got.Verdict != review.NotReady {
 				t.Fatalf("Review = %+v, %v; want not ready", got, err)
 			}
-			if !slices.ContainsFunc(got.Blockers, func(b model.Blocker) bool { return b.ID == tt.lost && b.Open() }) ||
+			if !slices.ContainsFunc(ownIDs(got), func(b model.Blocker) bool { return b.ID == tt.lost && b.Open() }) ||
 				!strings.Contains(logs.String(), tt.lost) {
 				t.Errorf("blockers %+v and log %q; want %s open in both", got.Blockers, logs.String(), tt.lost)
 			}
@@ -229,7 +229,7 @@ func TestCorrectionRetryNeverLoosensOC73(t *testing.T) {
 						if !posted {
 							readable++
 						}
-						if lost := lostOf(held, got.Blockers, !posted); got.Verdict != review.NotReady || len(lost) > 0 {
+						if lost := lostOf(held, ownIDs(got), !posted); got.Verdict != review.NotReady || len(lost) > 0 {
 							t.Errorf("first %s, retry %s %s: %s without %v", first, verdict, second, got.Verdict, lost)
 						}
 					}

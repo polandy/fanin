@@ -57,19 +57,6 @@ type PRReviewer interface {
 	Accept(ctx context.Context, p config.Project, pr int, head string) error
 }
 
-// ReviewOutcome is a posted review: the head it reviewed, its verdict and the findings of its comment.
-type ReviewOutcome struct {
-	Head     string
-	Verdict  model.ReviewVerdict
-	Findings []model.Finding
-	// Blockers are the blockers of the comment's block; nil when it carried none.
-	Blockers []model.Blocker
-	// Description is the review.Fingerprint of the PR title and body the review saw.
-	Description string
-	// Facts are the verdicts fanind computed for the review and stated as facts (SCENARIOS OC-63).
-	Facts []model.Fact
-}
-
 // reviewable reports whether res is a head without a review that fanin has not reviewed yet, or an unmarked one.
 func (s *GateControl) reviewable(id model.TaskID, res gate.Result) bool {
 	return s.d.Reviewer != nil && res.Verdict == gate.Red && res.Cause == gate.CauseNoReview &&

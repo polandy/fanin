@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
@@ -99,7 +100,7 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 		verdict = model.ReviewReady
 	}
 	return sched.ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Findings: res.Findings,
-		Blockers: res.Blockers, Description: res.Description, Facts: res.Facts}, nil
+		Blockers: res.Blockers, Description: res.Description, Facts: res.Facts, Held: res.Held}, nil
 }
 
 // request is the review request of PR pr of p with what the store holds for it.
@@ -315,7 +316,7 @@ func prLedger(ctx context.Context, st *store.Store, project string, pr int) ([]m
 	return l, err
 }
 
-// reviewRound is the number of the next review of task id: its posted reviews plus one.
+// reviewRound is the number of the next review of task id: its posted reviews that finished plus one.
 func reviewRound(ctx context.Context, st *store.Store, id model.TaskID) (int, error) {
 	if st == nil {
 		return 0, nil
@@ -326,7 +327,8 @@ func reviewRound(ctx context.Context, st *store.Store, id model.TaskID) (int, er
 	}
 	round := 1
 	for _, ev := range evs {
-		if ev.Type == model.EventReviewResult && model.ReviewVerdict(ev.Attrs[model.AttrVerdict]) != model.ReviewFailed {
+		if ev.Type == model.EventReviewResult && model.ReviewVerdict(ev.Attrs[model.AttrVerdict]) != model.ReviewFailed &&
+			!strings.HasSuffix(ev.Detail, sched.HeldDetail) {
 			round++
 		}
 	}

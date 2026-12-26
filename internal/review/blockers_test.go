@@ -3,6 +3,7 @@ package review_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -143,9 +144,20 @@ func runReview(t *testing.T, req review.Request, bodies ...string) (review.Resul
 	return got, rr, err
 }
 
-// onlyFanindBlocker reports whether res has the one blocker fanind raises for a not ready without a readable one.
+// ownIDs returns the blockers of res with the IDs and summaries the reviewer gave them, also after a held review.
+func ownIDs(res review.Result) []model.Blocker {
+	out := slices.Clone(res.Blockers)
+	for i, b := range out {
+		if id, summary, ok := strings.Cut(b.Summary, review.HeldNote); ok {
+			out[i].ID, out[i].Summary = id, summary
+		}
+	}
+	return out
+}
+
+// onlyFanindBlocker reports whether res has the one blocker fanind raises for a held not ready without a readable one.
 func onlyFanindBlocker(res review.Result) bool {
-	return len(res.Blockers) == 1 && res.Blockers[0].ID == review.BlockerNotReady && res.Blockers[0].Open()
+	return len(res.Blockers) == 1 && res.Held && strings.HasPrefix(res.Blockers[0].ID, review.HeldPrefix) && res.Blockers[0].Open()
 }
 
 // see SCENARIOS OC-23
@@ -185,20 +197,20 @@ func TestReviewBlockers(t *testing.T) {
 	t.Run("OC-23_a_second_review_without_ids_is_not_ready_with_a_blocker_of_fanind", func(t *testing.T) {
 		got, _, err := runReview(t, request(), noIDsBody, noIDsBody)
 		if err != nil || got.Verdict != review.NotReady || !onlyFanindBlocker(got) {
-			t.Errorf("Review = %+v, %v; want not ready with %s", got, err, review.BlockerNotReady)
+			t.Errorf("Review = %+v, %v; want not ready with %s", got, err, review.HeldPrefix)
 		}
 	})
 	t.Run("OC-23_a_not_ready_review_without_an_open_blocking_blocker_gets_one_of_fanind", func(t *testing.T) {
 		got, _, err := runReview(t, request(), withBlockers("["+followUpJSON+"]", "Not ready"),
 			withBlockers("["+doneJSON+"]", "Not ready"))
 		if err != nil || got.Verdict != review.NotReady || !onlyFanindBlocker(got) {
-			t.Errorf("Review = %+v, %v; want not ready with %s", got, err, review.BlockerNotReady)
+			t.Errorf("Review = %+v, %v; want not ready with %s", got, err, review.HeldPrefix)
 		}
 	})
 	t.Run("OC-23_a_ready_review_with_an_open_must_fix_blocker_is_not_ready", func(t *testing.T) {
 		got, _, err := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Ready"),
 			withBlockers("["+mustFixJSON+"]", "Ready"))
-		if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 1 || got.Blockers[0].ID != "B1" {
+		if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 1 || ownIDs(got)[0].ID != "B1" {
 			t.Errorf("Review = %+v, %v; want not ready with B1", got, err)
 		}
 	})

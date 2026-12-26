@@ -2,6 +2,8 @@ package review
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,8 +27,14 @@ const (
 	StartKept = "review: the comments the review started from stay on disk; a later review of this head reads them again"
 )
 
-// BlockerNotReady is the ID of the blocker fanind raises for a not ready answer without a readable open blocker.
-const BlockerNotReady = "fanind-not-ready"
+// HeldPrefix starts the ID of each blocker of a held not ready.
+const HeldPrefix = "fanind-held-"
+
+// heldHashLen is how many hex digits of its hash tell one held not ready from another.
+const heldHashLen = 8
+
+// HeldNote stands between the reviewer's own ID and the summary of a held blocker.
+const HeldNote = " of a review that did not finish: "
 
 var (
 	// labelledNotReady is a line, not a quoted one, that gives the verdict not ready, also below its label.
@@ -46,54 +54,90 @@ func saysNotReady(body string) bool {
 	return labelledNotReady.MatchString(text) || errors.Is(err, errNoVerdict) && anyNotReady.MatchString(text)
 }
 
-// started is what the first review call of a head read before its run.
+// started is what the review calls of a head keep until its verdict is posted.
 type started struct {
-	Head     string          `json:"head"`
+	Head string `json:"head"`
+	// Comments are the PR's comments before the first call's run.
 	Comments []forge.Comment `json:"comments"`
+	// Held are the comments that hold the head back, each as it was when it was read.
+	Held []forge.Comment `json:"held,omitempty"`
 }
 
-func (t Texts) startPath(project string, number int) string {
-	return filepath.Join(string(t), project, strconv.Itoa(number)+".start.json")
+// startPath is the memory of head of PR number of project; each head has its own, as reviews of two may overlap.
+func (t Texts) startPath(project string, number int, head string) string {
+	return filepath.Join(string(t), project, strconv.Itoa(number)+"."+head+".start.json")
 }
 
-// start returns the comments PR number of project had when the first review call of head began; now when this is it.
-func (t Texts) start(project string, number int, head string, now []forge.Comment) ([]forge.Comment, error) {
+// start returns the memory of head of PR number of project; one that starts from now when this is its first call.
+func (t Texts) start(project string, number int, head string, now []forge.Comment) (started, error) {
+	first := started{Head: head, Comments: now}
 	if t == "" {
-		return now, nil
+		return first, nil
 	}
-	path := t.startPath(project, number)
+	path := t.startPath(project, number, head)
 	data, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("review: read the comments the review of PR #%d of project %s started from: %w", number,
+	if errors.Is(err, os.ErrNotExist) {
+		return first, write(path, first, project, number)
+	}
+	if err != nil {
+		return started{}, fmt.Errorf("review: read the comments the review of PR #%d of project %s started from: %w", number,
 			project, err)
 	}
-	if err == nil {
-		var s started
-		if err := json.Unmarshal(data, &s); err != nil {
-			return nil, fmt.Errorf("%w: %s; delete it if no not ready comment on the PR's head is open: %w", ErrUnreadable,
-				path, err)
-		}
-		if s.Head == head {
-			return s.Comments, nil
+	var s started
+	if err := json.Unmarshal(data, &s); err != nil {
+		return started{}, fmt.Errorf("%w: %s; delete it if no not ready comment on the PR's head is open: %w", ErrUnreadable,
+			path, err)
+	}
+	return s, nil
+}
+
+// remember keeps those of comments that hold head back, before anything else can fail, be cancelled or edit them, and
+// returns every comment kept for head. The marker of an earlier call is gone, so all are read as unmarked ones.
+func (t Texts) remember(req Request, head string, s started, comments []forge.Comment) ([]forge.Comment, error) {
+	known := len(s.Held)
+	for _, c := range comments {
+		if readUnmarked(c).holds() && !slices.Contains(s.Held, c) {
+			s.Held = append(s.Held, c)
 		}
 	}
-	return now, write(path, started{Head: head, Comments: now}, project, number)
+	if t == "" || len(s.Held) == known {
+		return s.Held, nil
+	}
+	return s.Held, write(t.startPath(req.Project, req.Number, head), s, req.Project, req.Number)
 }
 
 // recall returns the login the run posts as and what its not ready answers since the first review call of head hold
-// against it. The markers of those calls are gone, so each only holds the PR back.
+// against it.
 func (r *Reviewer) recall(ctx context.Context, req Request, head string, before []forge.Comment) (string, firstAnswer,
 	error) {
 	login, err := r.login(ctx, req)
 	if err != nil {
 		return "", firstAnswer{}, err
 	}
-	from, err := r.texts.start(req.Project, req.Number, head, before)
+	s, err := r.texts.start(req.Project, req.Number, head, before)
 	if err != nil {
 		return "", firstAnswer{}, err
 	}
-	stand := slices.DeleteFunc(changedBy(from, before, login), func(c forge.Comment) bool { return !readFirst(c).holds() })
-	return login, holdUnmarked(ctx, req, firstAnswer{}, stand), nil
+	held, err := r.texts.remember(req, head, s, changedBy(s.Comments, before, login))
+	if err != nil {
+		return "", firstAnswer{}, err
+	}
+	return login, holdUnmarked(ctx, req, firstAnswer{}, held), nil
+}
+
+// readAfter returns the PR's comments after a run on head and keeps those that login changed since last and that hold
+// the head back.
+func (r *Reviewer) readAfter(ctx context.Context, req Request, head string, last []forge.Comment, login string) (
+	[]forge.Comment, error) {
+	after, err := r.commentsAfter(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
+	}
+	s, err := r.texts.start(req.Project, req.Number, head, last)
+	if err == nil {
+		_, err = r.texts.remember(req, head, s, changedBy(last, after, login))
+	}
+	return after, err
 }
 
 // post announces fanind's own blocker, posts the verdict of res on the head and then settles it.
@@ -102,16 +146,16 @@ func (r *Reviewer) post(ctx context.Context, req Request, pr forge.PR, res *Resu
 	if err := postStatus(ctx, r.forge, req.Repo, pr, *res); err != nil {
 		return err
 	}
-	r.settle(ctx, req)
+	r.settle(ctx, req, pr.HeadSHA)
 	return nil
 }
 
 // settle ends the memory of a head whose verdict is posted: from here on the ledger holds its blockers.
-func (r *Reviewer) settle(ctx context.Context, req Request) {
+func (r *Reviewer) settle(ctx context.Context, req Request, head string) {
 	if r.texts == "" {
 		return
 	}
-	if err := os.Remove(r.texts.startPath(req.Project, req.Number)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(r.texts.startPath(req.Project, req.Number, head)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.WarnContext(ctx, StartKept, "project", req.Project, "task_id", req.TaskID, "run_id", req.RunID, "pr", req.Number,
 			"err", err)
 	}
@@ -121,11 +165,12 @@ func (r *Reviewer) settle(ctx context.Context, req Request) {
 func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firstAnswer, cause error) (Result, error) {
 	blockers := first.onlyHolds().blockers
 	if first.unparsed || len(blockers) == 0 {
-		blockers = append(blockers, model.Blocker{ID: BlockerNotReady, Class: model.BlockerMustFix,
+		blockers = append(blockers, model.Blocker{Class: model.BlockerMustFix,
 			Summary:    "a review comment on this head is not ready and names no readable open blocker",
 			Evidence:   "the review comment " + first.url,
 			Acceptance: "every finding of that comment that blocks is fixed", Status: model.BlockerOpen, InFixDiff: true})
 	}
+	blockers = heldIDs(blockers, req.Ledger, res.HeadSHA, first.url)
 	lines := make([]string, len(blockers))
 	for i, b := range blockers {
 		lines[i] = "- " + blockerLine(b)
@@ -134,7 +179,7 @@ func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firs
 		"%s\n\n%s: %s\n", CommentMark, first.url, strings.Join(lines, "\n"), VerdictLabel, NotReady)
 	_, text, err := Parse(body)
 	if err == nil {
-		err = r.texts.keep(req.Project, req.Number, res.HeadSHA, body)
+		err = r.texts.keep(req.Project, req.Number, kept{Head: res.HeadSHA, Body: body, Held: true})
 	}
 	if err != nil {
 		return res, errors.Join(cause, err)
@@ -142,5 +187,22 @@ func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firs
 	slog.WarnContext(ctx, HeldPosted, append(retryAttrs(req, describe(blockers)), "comment", first.url, "err", cause)...)
 	res.Verdict, res.Blockers, res.CommentURL, res.Text = NotReady, blockers, first.url, oneLine(text, TextLimit)
 	res.Findings, res.Own, res.OwnMissing, res.StatusText = nil, nil, nil, blockers[0].Summary
+	res.Held = true
 	return res, nil
+}
+
+// heldIDs gives each blocker of a held not ready on head an ID of its own, so that nothing the owner accepted before
+// covers it. A blocker that is open in ledger keeps its ID.
+func heldIDs(blockers, ledger []model.Blocker, head, url string) []model.Blocker {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%+v", head, url, blockers))
+	key := hex.EncodeToString(sum[:])[:heldHashLen]
+	out := slices.Clone(blockers)
+	for i, b := range out {
+		if slices.ContainsFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID && l.Open() }) {
+			continue
+		}
+		out[i].ID = HeldPrefix + key + "-" + strconv.Itoa(i+1)
+		out[i].Summary = strings.TrimSpace(b.ID + HeldNote + b.Summary)
+	}
+	return out
 }

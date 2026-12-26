@@ -708,9 +708,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   no error text. An unreadable review login starts no run.
 - Then: a comment of the review login (no app) that is new or edited in the run and lacks the marker can only hold the PR
   back: its standing blockers, or its not ready without any, join the first answer (OC-73), are logged and named in the retry
-  prompt, and a marked ready is then unreadable. Not ready is also a line `Verdict: Not ready` without the
-  `Merge readiness` label, and the words "not ready" below the review header when no verdict can be read. One of another
-  login or an app, a quoted verdict, or one that gives no verdict holds nothing.
+  prompt, and a marked ready is then unreadable. With the review header, every such comment that does not read as Ready is
+  not ready: no verdict, an unknown one, or one below a block that never closes. Without the header, only a line
+  `Verdict: Not ready` is. One of another login or an app, a quoted verdict, or a plain comment holds nothing.
 - Then: a `follow-up` or `done` blocker of such a comment, or of one of several with the marker, is dropped, and a standing
   one is never demoted to a follow-up: neither queues a task (OC-28).
 - Source: owner task fanin-1783 (finding A1). Test: `internal/review/marker_test.go`, `internal/review/marker_held_test.go`, `internal/forge/github/read_test.go`.
@@ -736,10 +736,18 @@ These scenarios cover sandboxed opencode workers and the PR review.
   not ready answer or an open blocker of the review login stands, marked or not.
 - Then: the call ends as a not ready review with the standing blockers and no error: `fanin/review` is a failure on the
   head, the ledger takes the blockers and the worker is nudged. A not ready without a readable open blocker, marked ones
-  included, counts as the must-fix blocker `fanind-not-ready`. The cause is logged (`review.HeldPosted`).
-- Then: when even that was not possible (the first run timed out, the status or a read failed, fanind stopped), the next
-  call on the same head reads every not ready of the review login since the first call began. It is named in the prompt,
-  and no ready passes over it: only a not ready follows. An unreadable memory of the first call starts no run.
-- Then: a new head, or a posted verdict, ends the memory. From then on the ledger holds the blockers (OC-24).
-- Source: two guard checks of PR #1053. Test: `internal/sched/review_held_test.go`, `internal/review/hold_test.go`,
+  included, counts as a must-fix blocker too. The cause is logged (`review.HeldPosted`).
+- Then: each blocker of such a held review has an ID of its own, `fanind-held-<hash>-<n>`, so nothing the owner accepted
+  before covers it. Only one that is open in the ledger under its ID keeps it.
+- Then: a held review is no round: the round counts of the ledger and of the blockers-only prompt (OC-48) stay, and its
+  `review_result` detail says so (`sched.HeldDetail`). The next review covers the whole PR: it is no incremental one (OC-16), its prompt
+  has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24). The same holds when the kept
+  review is unreadable or of another head than the last reviewed one.
+- Then: when even that was not possible (the first run timed out, the status or a read failed, a push cancelled the
+  review, fanind stopped), the next call on the same head holds every comment of the review login that held the head back
+  since the first call began. One that was read stays as it was read, also when it was edited or deleted since. It is
+  named in the prompt, and no ready passes over it: only a not ready follows. An unreadable memory starts no run.
+- Then: each head has its own memory, which a review of another head leaves alone, and which ends with a posted verdict on
+  its head. From then on the ledger holds the blockers (OC-24).
+- Source: three guard checks of PR #1053. Test: `internal/sched/review_held_test.go`, `internal/review/hold_test.go`,
   `internal/review/marker_held_test.go`. Mark: CHANGES (new).

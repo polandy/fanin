@@ -135,6 +135,8 @@ type Request struct {
 	// Scope is what the review judges files outside an advisory allowed_paths by; the zero value adds nothing.
 	Scope     OutsideScope
 	KnownKeys []RuleKey // the rule keys a finding should reuse (SCENARIOS LR-21)
+	// full is set when the last review did not finish: this one covers the whole PR as a first one does (SCENARIOS OC-85).
+	full bool
 }
 
 // Result is a posted verdict.
@@ -166,6 +168,9 @@ type Result struct {
 	// Own is the blocker fanind raised itself on a ready comment, with the decisions it names.
 	Own        *model.Blocker
 	OwnMissing []string
+	// Held is set when the review did not finish and only a not ready answer it read stands: it is no round and no later
+	// review builds on it (SCENARIOS OC-85).
+	Held bool
 	// StatusText is the blocker summary the status describes instead of DescriptionNotReady.
 	StatusText string
 	// BlockerURL is the follow-up comment that carries the blocker; empty when it could not be posted.

@@ -124,7 +124,7 @@ func (o *Opencode) Review(ctx context.Context, req OpencodeRequest) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	if err := o.cfg.Texts.keep(req.Project, req.Number, pr.HeadSHA, res.Text); err != nil {
+	if err := o.cfg.Texts.keep(req.Project, req.Number, kept{Head: pr.HeadSHA, Body: res.Text}); err != nil {
 		return Result{}, err
 	}
 	url, err := o.forge.PostComment(ctx, req.Repo, req.Number, res.Text+OCFooter(model))

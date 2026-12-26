@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -38,7 +39,7 @@ func TestReviewRound(t *testing.T) {
 				}
 			}
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: project, TaskID: "t1",
-				Attrs: model.Attrs{model.AttrVerdict: string(model.ReviewNotReady), "held": model.AttrTrue}})
+				Detail: "#42" + sched.HeldDetail, Attrs: model.Attrs{model.AttrVerdict: string(model.ReviewNotReady)}})
 			return err
 		})
 		if err != nil {

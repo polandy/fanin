@@ -183,9 +183,15 @@ func TestReviewAfterAHeldOneIsFullOC85(t *testing.T) {
 	done := strings.Replace(string(answer), `"status":"open"`, `"status":"done"`, 1)
 	body := "## PR quality review\n\n```fanin-findings\n[]\n```\n\n```fanin-blockers\n[" + done + "," + newInOld +
 		"]\n```\n\nMerge readiness: Not ready"
-	s, rr = againOn(t, texts, nil, body, 1)
+	s, _ = againOn(t, texts, nil, body, 1)
 	req := request()
 	req.Since, req.Ledger = parentSHA, []model.Blocker{b}
+	s.forge.postErr = forge.ErrNetwork
+	if _, err := s.reviewer().Review(context.Background(), req); !errors.Is(err, forge.ErrNetwork) {
+		t.Fatalf("err = %v, want the failed status post", err)
+	}
+	// The finished review was never posted, so the next call still builds on none.
+	s, rr = againOn(t, texts, nil, body, 1)
 	got, err := s.reviewer().Review(context.Background(), req)
 	if err != nil || got.Verdict != review.NotReady {
 		t.Fatalf("Review = %+v, %v; want not ready", got, err)
