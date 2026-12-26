@@ -117,7 +117,7 @@ func (s *Scheduler) createLearnTask(ctx context.Context, p config.Project, v lea
 		if err := tx.CreateTask(ctx, task); err != nil {
 			return err
 		}
-		return tx.CreateLearn(ctx, model.LearnTask{TaskID: id, Project: p.Name, Cause: cause, Count: v.Count,
+		return tx.CreateLearn(ctx, model.LearnTask{TaskID: id, Project: p.Name, Cause: cause, Count: v.Hits,
 			Threshold: p.Learn.Threshold, Window: window, Dropped: dropped})
 	})
 	return id, dropped, skip, err

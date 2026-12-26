@@ -53,6 +53,17 @@ func distinctTasks(hits []causeHit, since time.Time) int {
 	return len(tasks)
 }
 
+// hitsAfter counts the hits after since.
+func hitsAfter(hits []causeHit, since time.Time) int {
+	n := 0
+	for _, h := range hits {
+		if h.at.After(since) {
+			n++
+		}
+	}
+	return n
+}
+
 // learnCandidate is the cause of p, with its evidence, that the most tasks hit among those at learn.threshold with no
 // learn task open or cooling down; a tie takes the key that sorts first. Its Cause is "" when there is none
 // (SCENARIOS LR-24, LR-25).
@@ -83,7 +94,7 @@ func (s *Scheduler) learnCandidate(ctx context.Context, p config.Project, now ti
 		if n < p.Learn.Threshold || n <= best.Count {
 			continue
 		}
-		best.Cause, best.Count, bestSince = cause, n, since
+		best.Cause, best.Count, best.Hits, bestSince = cause, n, hitsAfter(list, since), since
 	}
 	if best.Cause == "" {
 		return best, nil

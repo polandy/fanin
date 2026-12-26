@@ -21,7 +21,7 @@ End the PR body with this section and trailer; the gate refuses the PR without t
 - Cause: coverage
 - Evidence: 5 tasks with a red verdict within 7d
 - Prevention: <what now prevents it>
-- Expected effect: coverage count drops below 5 per window
+- Expected effect: coverage hits fewer than 5 tasks per window
 
 Learned-Cause: coverage
 

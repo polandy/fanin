@@ -4,7 +4,7 @@ A red cause that keeps coming back in one project becomes one learn task through
 ([learn](../spec/learn.md), [ADR-0020](../adr/0020-learning-loop.md), [config](../spec/config.md)).
 
 **LR-1**
-- Given: a project with `learn.allowed_paths` (or `learn.enabled: true`), `learn.threshold` (default `5`) and the
+- Given: a project with `learn.allowed_paths` (or `learn.enabled: true`), `learn.threshold` (default `10`) and the
   lessons window.
 - Then:
   - After a red gate verdict of cause `c`, fanind counts the distinct tasks with a red of `c` in the project within the window; at the
@@ -73,7 +73,8 @@ A red cause that keeps coming back in one project becomes one learn task through
 **LR-9**
 - Given: learn tasks.
 - Then: `GET /api/v1/stats/learn[?project=p]`, `fanin stats learn [--project p]` and the Stats view's Learning card
-  list them newest first with cause, state, PR, the count that queued them, the reds of the cause since the merge
+  list them newest first with cause, state, PR, the reds of the cause counted when they were queued (not the tasks),
+  the reds of the cause since the merge
   (at most one window; none before the merge) and the verdict of LR-11 (none before it). An unreadable store is a 500, never an empty list; a failed read stays
   inside the card.
 - Test: `internal/api/stats_learn_test.go`, `cmd/fanin/cmd_stats_learn_test.go`, `internal/store/learn_task_test.go`,

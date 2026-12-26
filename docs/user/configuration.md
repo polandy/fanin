@@ -910,7 +910,7 @@ Settings, in a project file or under `defaults`:
 | `learn.threshold` | 2–100 | `10` | different tasks hit by one cause within `lessons.window` that queue a learn task; no second one for the cause while one is open, or within the window after one merged or ended. With several causes over it, the one hitting the most tasks goes first. Learn and curate tasks count in nothing |
 | `learn.max_open` | 1–5 | `1` | open learn tasks of the project at once, curate tasks included |
 | `learn.max_per_week` | 1–20 | `3` | learn tasks created in the last 7 days |
-| `learn.max_tokens_per_week` | ≥ 1000000 | `20000000` | billable tokens of learn tasks in the last 7 days; at or over it nothing more is queued. A skipped task is logged once a day with `limit_open`, `limit_week`, `limit_tokens` or `breaker`. The breaker opens when the last two learn fixes failed, were canceled or did not help: nothing is queued for 4 windows and you get one note |
+| `learn.max_tokens_per_week` | ≥ 1000000 | `20000000` | billable tokens of learn tasks in the last 7 days; at or over it nothing more is queued |
 | `learn.evidence` | 1–10 | `5` | newest red verdict texts the learn task quotes, redacted, capped and fenced as data |
 | `learn.min_tasks` | 1–1000 | `5` | tasks that must run in the project after a learn task merged before fanind judges whether its fix worked; with fewer the verdict is `inconclusive` and is tried again a window later, at most 3 times |
 | `learn.curate_after` | 1–100 | `5` | after this many merged learn tasks since the last curate task, fanind queues one curate task that merges duplicate learned rules, replaces prose by checks where it can and removes learned rules a check now enforces or that did not help; owner-written lines stay untouched. Never more than one is open |
@@ -961,6 +961,10 @@ Settings, in a project file or under `defaults`:
 | `gate.review_parallel` | bool | `true` | GitHub: fanin's review of a new head starts at once, in parallel with CI, instead of after green CI; the PR is green only when CI and the review are green on the same head. Review blockers reach the worker while CI still runs; `false` keeps the old order |
 | `gate.owner_paths_file` | repo-relative path | none | a file in the project's repo listing the paths whose change needs your go: one glob per line (`allowed_paths` syntax), `#` comments, and an optional `[checkable]` part (see below). The gate reads it from the base branch; a green PR that changes a listed path or the file itself turns RED with cause `owner`, names the matched paths and waits in ready for go until `fanin go`. An exact `scope_shared_paths` file that the PR only tightens does not count, unless its patch is unreadable, truncated, binary, or of a moved, new or deleted file; the list file itself is never exempt. A file missing on the base or with an invalid line holds every PR the same way until fixed. fanin's own repo ships `.fanin/owner-paths` |
 | `gate.guard_check` | block | off | the guard check of this project, see [below](#guard-check). A project key only |
+
+A learn task a limit forbids is logged once a day with `limit_open`, `limit_week`, `limit_tokens` or `breaker`. The
+breaker opens when the last two learn fixes failed, were canceled or did not help: nothing is queued for 4 windows and
+you get one note. A revert task is never refused.
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 

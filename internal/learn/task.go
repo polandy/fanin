@@ -86,6 +86,7 @@ type Vars struct {
 	Project      string
 	Cause        model.RedCause
 	Count        int // distinct tasks
+	Hits         int // every red or workaround, as the stats count them
 	Threshold    int
 	Window       time.Duration
 	AllowedPaths []string
@@ -200,7 +201,7 @@ func Missing(body string, cause model.RedCause) []string {
 		}
 		m := effectRe.FindStringSubmatch(section)
 		if m == nil || !strings.Contains(m[1], string(cause)) {
-			out = append(out, "the line \"Expected effect: "+string(cause)+" count drops below <n> per window\" "+
+			out = append(out, "the line \"Expected effect: "+string(cause)+" hits fewer than <n> tasks per window\" "+
 				"in the Learned section")
 		}
 	}

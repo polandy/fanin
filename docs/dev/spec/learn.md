@@ -107,7 +107,7 @@ that merges through fanind writes one note too; one merged outside fanind writes
     restate what a check or an existing instruction already enforces; never an environment failure or "tool X does
     not work" as a rule;
   - a PR body that ends with the `## Learned` section (cause, evidence count, what now prevents it, and the line
-    `Expected effect: <cause> count drops below <threshold> per window`) and the trailer `Learned-Cause: <cause>`.
+    `Expected effect: <cause> hits fewer than <threshold> tasks per window`) and the trailer `Learned-Cause: <cause>`.
 - **Evidence** (LR-4): the newest `learn.evidence` red verdicts of `(p, c)` in the counted range, one line each:
   `- task <id>, PR #<n>: <excerpt>`. An excerpt is the verdict's cause and summary on one line, passed through the
   forge secret redaction (`forge.Redact`) and cut to 300 runes. An excerpt that still looks like a secret after it
@@ -135,13 +135,13 @@ paragraph (LR-8). The worker gets the fix nudge with the missing parts. The squa
 
 ## Provenance and the counts
 
-Table `learn_tasks` (one row per learn task): project, cause, task id, the count that queued it, the dropped
+Table `learn_tasks` (one row per learn task): project, cause, task id, the reds counted when it was queued, the dropped
 excerpts, the threshold and window that queued it, created time, merge commit (the merged head) and merge time. The
 merge records both in the same transaction as the `merged` event; a merge made outside fanin records the time and no
 commit.
 
 `GET /api/v1/stats/learn[?project=p]` and `fanin stats learn [--project p]` list the learn tasks, newest first, with
-task state, PR, cause, `before` (the count that queued it), `after` (the reds of the cause since the merge, capped
+task state, PR, cause, `before` (the reds of the cause counted when it was queued, not the tasks), `after` (the reds of the cause since the merge, capped
 at one window; null before the merge), `kind` and `verdict` (below). The Stats view shows the same as the card
 "Learning" (LR-9, LR-11).
 

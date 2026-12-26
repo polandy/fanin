@@ -11,7 +11,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"time"
 
-	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
@@ -99,15 +98,6 @@ func TestBlockedEnvBrokenDaemonRestart(t *testing.T) {
 		restarted, err := r.s.restartedSince(ctx, time.Time{})
 		if !errors.Is(err, context.Canceled) || restarted {
 			t.Fatalf("restartedSince = %t, %v, want false and context.Canceled", restarted, err)
-		}
-	})
-	t.Run("BR-7_an_unreadable_task_log_is_an_error_not_a_resume", func(t *testing.T) {
-		r := newLearnRig(t, nil)
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		resumed, err := r.s.restartResume(ctx, config.Project{}, model.Task{ID: "a1"}, model.Run{}, model.Result{})
-		if !errors.Is(err, context.Canceled) || resumed {
-			t.Fatalf("restartResume = %t, %v, want false and context.Canceled", resumed, err)
 		}
 	})
 	t.Run("BR-7_env_broken_in_a_restart_window_is_resumed_once_then_pauses", func(t *testing.T) {

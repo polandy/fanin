@@ -21,7 +21,7 @@ End the PR body with this section and trailer; the gate refuses the PR without t
 - Cause: {{CAUSE}}
 - Evidence: owner interventions on {{COUNT}} tasks within {{WINDOW}}
 - Prevention: <what now makes fanind do it itself>
-- Expected effect: {{CAUSE}} count drops below {{THRESHOLD}} per window
+- Expected effect: {{CAUSE}} hits fewer than {{THRESHOLD}} tasks per window
 
 Learned-Cause: {{CAUSE}}
 
