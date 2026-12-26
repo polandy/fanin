@@ -70,6 +70,8 @@ type OpencodeRequest struct {
 	Repo    string
 	Number  int
 	Dir     string
+	// Scope is what the review judges files outside an advisory allowed_paths by.
+	Scope OutsideScope
 }
 
 // Opencode reviews opencode PRs read-only in the sandbox and posts the comment itself (concept D2).
@@ -116,7 +118,7 @@ func (o *Opencode) Review(ctx context.Context, req OpencodeRequest) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	res, err := o.runPlaced(ctx, req, pr, in, model, OCPrompt(pr, diff)+in.note())
+	res, err := o.runPlaced(ctx, req, pr, in, model, OCPrompt(pr, diff)+req.Scope.section()+in.note())
 	if err != nil {
 		return Result{}, err
 	}
