@@ -53,8 +53,8 @@ func (s *GateControl) goShort(ctx context.Context, id model.TaskID, from string,
 const unmergedEarlyGo goEnd = "it was given before the head was ready for the go, and its merge ended without merging"
 
 // standGo keeps the go of merge j for the next final gate answer, which merges on it or judges it (settleGo); a go
-// given before the ready verdict of its head ends here (SCENARIOS MG-53).
-func (s *Scheduler) standGo(ctx context.Context, j mergeJob) error {
+// given before the ready verdict of its head ends here because of why (SCENARIOS MG-53, MG-54).
+func (s *Scheduler) standGo(ctx context.Context, j mergeJob, why goEnd) error {
 	id := j.run.TaskID
 	if s.goHead[id] == "" {
 		return nil
@@ -64,7 +64,7 @@ func (s *Scheduler) standGo(ctx context.Context, j mergeJob) error {
 		return err
 	}
 	if !covers {
-		return s.endGo(ctx, j.p, j.run, "", unmergedEarlyGo)
+		return s.endGo(ctx, j.p, j.run, "", why)
 	}
 	s.goAgain[id] = true
 	return nil

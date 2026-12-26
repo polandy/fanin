@@ -342,7 +342,7 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		s.goAgain[j.run.TaskID] = true
 		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.pending:
-		err = s.gateAnew(ctx, j, end.limited)
+		err = s.gateAnew(ctx, j, end)
 	case end.outdated:
 		err = s.decideAnew(ctx, j)
 	case end.draft:

@@ -184,7 +184,8 @@ other commands stay immediate.
   confirm cookie without a bearer). The bare confirm token (`model.ConfirmByToken`) is `ErrConfirmSession` (403,
   naming the session); the row stays `pending`, so the owner approves the same head from the confirm page. The gate
   reads the owner paths only of a head that is otherwise green, so before the ready verdict nobody knows whether the go
-  needs the session, and the token also needs the latest verdict to be ready for the go on the stored head: before that it is the same
+  needs the session, and the token also needs the latest verdict to be ready for the go on the stored head, and recorded since the task last left
+  `gating` (`CurrentPR.Ready`, MG-55; a verdict from before a resume says nothing about the owner paths now): before that it is the same
   `ErrConfirmSession`, the row stays `pending`, and the token works once the ready verdict is there. A moved or unknown
   head and a task out of `gating` are checked first and close the row whoever approves. Cancels and every other go stay
   confirmable by the token. `Approve(id, by)` takes `by` from the route's authentication, never from

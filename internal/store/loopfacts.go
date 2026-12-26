@@ -31,7 +31,8 @@ type DecisionFacts struct {
 	Reported []model.RunID
 	// AskedSeq is the newest result_reported or gate_retried event; GoSeq the newest owner_go one; 0 when none.
 	AskedSeq, GoSeq int64
-	// GoCovers says the newest owner_go was given on a verdict ready for the go on its head (SCENARIOS MG-51).
+	// GoCovers says the newest owner_go was given on a verdict ready for the go on its head, recorded since the task
+	// last left gating (SCENARIOS MG-51, MG-55).
 	GoCovers bool
 	// OwnerGoHead is the head the newest owner_go was given for; empty when it named none.
 	OwnerGoHead string
@@ -133,7 +134,9 @@ func (t *Tx) noteFact(ctx context.Context, ev model.Event, seq int64) error {
 		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET review_rounds = review_rounds + 1 WHERE task_id = ?`,
 			ev.TaskID)
 	case model.EventTaskState:
-		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET reported_runs = '' WHERE task_id = ?`, ev.TaskID)
+		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET reported_runs = '',
+			left_gating_seq = CASE WHEN ? THEN left_gating_seq ELSE ? END WHERE task_id = ?`,
+			ev.To == model.TaskGating, seq, ev.TaskID)
 	case model.EventWorkerNudged:
 		err = t.updateFact(ctx, ev.TaskID, "nudges", func(raw string) (string, error) {
 			n, err := decodeFact[map[string]int](raw)
@@ -202,8 +205,9 @@ func encodeFact(v any, err error) (string, error) {
 
 // factColumns are the task_loop columns that hold facts, kept when the loop state is dropped.
 var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdict_attrs", "review_rounds", "nudges",
-	"reported_runs", "asked_seq", "go_seq", "go_covers", "owner_go_head", "merged_head", "hook_starts", "hook_status",
-	"hook_detail", "verify_step", "failed_step", "failed_outcome", "run_errors", "auto_answers", "arbiter_rulings"}
+	"reported_runs", "asked_seq", "go_seq", "go_covers", "left_gating_seq", "owner_go_head", "merged_head",
+	"hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step", "failed_outcome",
+	"run_errors", "auto_answers", "arbiter_rulings"}
 
 // CurrentPR is what the store knows of a task's PR now: the head the scheduler last gated and its latest verdict.
 type CurrentPR struct {
@@ -213,16 +217,20 @@ type CurrentPR struct {
 	Gated, Verdict string
 	// Reason is the latest verdict's gate reason.
 	Reason model.GateReason
-	// Ready says the latest verdict is ready for the go; a NOCI verdict is too, without a read of the owner paths.
+	// Ready says the latest verdict is ready for the go and the task has not left gating since (SCENARIOS MG-55); a NOCI
+	// verdict is too, without a read of the owner paths.
 	Ready bool
 }
 
 // CurrentPR reads the PR facts of task id inside the transaction (SCENARIOS MG-34, OA-106, OA-107).
 func (t *Tx) CurrentPR(ctx context.Context, id model.TaskID) (CurrentPR, error) {
 	var cur CurrentPR
-	var attrs string
-	err := t.tx.QueryRowContext(ctx, `SELECT gated_head, verdict_attrs FROM task_loop WHERE task_id = ?`,
-		id).Scan(&cur.Gated, &attrs)
+	var (
+		attrs string
+		since bool
+	)
+	err := t.tx.QueryRowContext(ctx, `SELECT gated_head, verdict_attrs, verdict_seq > left_gating_seq FROM task_loop
+		WHERE task_id = ?`, id).Scan(&cur.Gated, &attrs, &since)
 	if err != nil {
 		return CurrentPR{}, notFound(err, "task loop", string(id))
 	}
@@ -231,7 +239,7 @@ func (t *Tx) CurrentPR(ctx context.Context, id model.TaskID) (CurrentPR, error) 
 		return CurrentPR{}, fmt.Errorf("%w: gate verdict attrs of task %s: %w", ErrCorrupt, id, err)
 	}
 	cur.Verdict, cur.Reason = a[model.AttrHead], model.GateReason(a[model.AttrReason])
-	cur.Ready = a[model.AttrReady] == model.AttrTrue
+	cur.Ready = since && a[model.AttrReady] == model.AttrTrue
 	if raw := a[model.AttrPR]; raw != "" {
 		if cur.PR, err = strconv.Atoi(raw); err != nil {
 			return CurrentPR{}, fmt.Errorf("%w: gate verdict PR %q of task %s: %w", ErrCorrupt, raw, id, err)

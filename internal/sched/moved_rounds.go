@@ -21,7 +21,7 @@ func (s *Scheduler) headMoved(ctx context.Context, j mergeJob, end mergeEnd) err
 			return err
 		}
 	}
-	if err := s.standGo(ctx, j); err != nil {
+	if err := s.standGo(ctx, j, unmergedEarlyGo); err != nil {
 		return err
 	}
 	return s.gateTurn(ctx, j.p, j.run, j.pr)

@@ -370,9 +370,10 @@ and answer 410.
   A PR that changes owner paths or loosens a guard (cause `owner`) is released only from the web UI's confirm page in
   a signed-in confirm session: `fanin confirm` with the confirm token is refused with a message naming the session,
   and the confirmation stays pending for the web UI. The answer `Go` to the PR's question is refused too. `fanin confirm` is refused the same way while the PR is not ready
-  for the go yet (checks still running or red): confirm again once it is ready, or approve it in the confirm session.
+  for the go yet (checks still running or red, or the task was resumed and the gate has not judged the PR again): confirm
+  again once it is ready, or approve it in the confirm session.
   A go approved that early merges the PR only when it changes no owner path, loosens no guard and has CI, and when the
-  gate gives no other verdict (such as a red review) after it and the head stays the same, also when fanind
+  gate finds none of that and gives no other verdict (such as a red review) after it and the head stays the same, also when fanind
   merged the base in; otherwise it ends, and the PR waits for a new go once it is green. A head that moved away and came
   back, a branch update without effect, and a restart that cuts the merge off while the forge is rate limited end it too.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to

@@ -108,7 +108,10 @@ func TestQueueWaitCoalesceMigration(t *testing.T) {
 
 	t.Run("SQ-53_facts_equal", func(t *testing.T) {
 		s, _ := waitStore(t, repeats)
+		// Today's code notes a state change in a column this old schema lacks.
+		mustExec(t, s.db, "ALTER TABLE task_loop ADD COLUMN left_gating_seq INTEGER NOT NULL DEFAULT 0")
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetTaskState(ctx, "t1", model.TaskRunning, "") })
+		mustExec(t, s.db, "ALTER TABLE task_loop DROP COLUMN left_gating_seq")
 		facts := func() model.TaskFacts {
 			if _, err := s.RebuildStats(t.Context()); err != nil {
 				t.Fatal(err)

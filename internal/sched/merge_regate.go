@@ -35,8 +35,8 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 		case res.Verdict == gate.Pending:
 			return mergeEnd{pending: true}, "", true
 		case res.Cause == gate.CauseOwner && j.goHead != "" && j.shape == model.ShapePR:
-			// The go does not cover the finding (MG-51): the gate turn asks for one that does.
-			return mergeEnd{pending: true}, "", true
+			// The go does not cover the finding (MG-51, MG-54): the gate turn asks for one that does.
+			return mergeEnd{pending: true, finding: true}, "", true
 		}
 		return mergeEnd{red: &res}, "", true
 	}
@@ -94,18 +94,22 @@ func (s *MergeQueue) policyRefusedBefore(id model.TaskID, head string) bool {
 
 // gateAnew ends merge j and takes a normal gate turn. A rate-limited merge a restart cut off keeps only a go given on
 // the ready verdict of its head (SCENARIOS MG-53) and is noted, so finding its PR merged still runs the hook (SCENARIOS
-// GH-107).
-func (s *MergeQueue) gateAnew(ctx context.Context, j mergeJob, limited bool) error {
+// GH-107). A re-gate that met an owner finding keeps only such a go too (SCENARIOS MG-54).
+func (s *MergeQueue) gateAnew(ctx context.Context, j mergeJob, end mergeEnd) error {
 	id := j.run.TaskID
-	cut := limited && j.resume == resumeMerge
+	cut := end.limited && j.resume == resumeMerge
 	if cut {
 		if err := s.noteCutMerge(ctx, j); err != nil {
 			return err
 		}
 	}
-	s.goAgain[id] = !cut
-	if cut {
-		if err := s.host.standGo(ctx, j); err != nil {
+	s.goAgain[id] = !cut && !end.finding
+	if !s.goAgain[id] {
+		why := unmergedEarlyGo
+		if end.finding {
+			why = earlyGo
+		}
+		if err := s.host.standGo(ctx, j, why); err != nil {
 			return err
 		}
 	}

@@ -104,7 +104,7 @@ type mergeHost interface {
 	refuseGo(ctx context.Context, p config.Project, id model.TaskID, head string, why goEnd) error
 	retryDone(id model.TaskID, kind model.LeaseKind)
 	reviewable(id model.TaskID, res gate.Result) bool
-	standGo(ctx context.Context, j mergeJob) error
+	standGo(ctx context.Context, j mergeJob, why goEnd) error
 	syncMoved(ctx context.Context, j mergeJob) bool
 	stickyRed(ctx context.Context, id model.TaskID, res gate.Result) (gate.Result, error)
 	takeLease(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind,
