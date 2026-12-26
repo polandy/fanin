@@ -246,18 +246,95 @@ func TestMovesAnyDepthGlob(t *testing.T) {
 func TestMovesNegatedClass(t *testing.T) {
 	tr := newTree(t)
 	pl := tr.places()
-	pl.Guarded = []string{"[^a-z]*"}
-	if !Moves(t.Context(), bashTool, "rm -f a.txt", pl, Local) {
-		t.Fatal("rm -f a.txt refused; the glob guards only names that start outside a-z")
+	pl.Guarded = []string{"[^a-z]*.txt"}
+	if !Moves(t.Context(), bashTool, "rm -f sub/c.txt", pl, Local) {
+		t.Fatal("rm -f sub/c.txt refused; the glob guards only names at the root")
 	}
 	for _, cmd := range []string{"rm -f A.txt", "mv a.txt B.txt", "mv -f Zeta.txt sub/z.txt"} {
 		if Moves(t.Context(), bashTool, cmd, pl, Local) {
-			t.Errorf("PM-13: %q allowed, want it refused for [^a-z]*", cmd)
+			t.Errorf("PM-13: %q allowed, want it refused for [^a-z]*.txt", cmd)
 		}
 	}
 }
 
-// hostRunner answers the host scripts with out or err and records the call.
+// endMark starts the line the list script prints after a find that succeeded.
+const endMark = "fanin-list-end-"
+
+// classGlob guards upper-case Markdown names in docs; a case-insensitive host finds docs/Intro.md as docs/intro.md.
+const classGlob = "docs/[^a-z]*.md"
+
+// TestMovesClassGlobLocal covers PM-13: a path that meets a guarded glob with its character class read as any
+// character is refused for rm, rm -r and both ends of mv, as a case-insensitive host may hold it in another case.
+func TestMovesClassGlobLocal(t *testing.T) {
+	tr := newTree(t)
+	if err := os.MkdirAll(tr.wt+"/docs", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tr.wt+"/docs/intro.md", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pl := tr.places()
+	pl.Guarded = []string{classGlob}
+	for _, cmd := range []string{"rm -f a.txt", "rm docs/notes.txt", "mv a.txt docs/notes.txt"} {
+		if !Moves(t.Context(), bashTool, cmd, pl, Local) {
+			t.Errorf("%q refused; it meets no guarded glob", cmd)
+		}
+	}
+	for _, cmd := range []string{"rm docs/intro.md", "rm -r docs", "mv docs/intro.md b.txt", "mv a.txt docs/intro.md",
+		"mv -n docs other"} {
+		if Moves(t.Context(), bashTool, cmd, pl, Local) {
+			t.Errorf("PM-13: %q allowed, want it refused for %s", cmd, classGlob)
+		}
+	}
+}
+
+// TestMovesClassGlobRemote covers PM-13 on a case-insensitive worker host: DOCS resolves to docs, which holds
+// Intro.md, so a command in another case than the disk is refused for rm, rm -r and both ends of mv.
+func TestMovesClassGlobRemote(t *testing.T) {
+	host := OnHost(caseHost{"/srv/wt": {"a.txt", "docs", "docs/Intro.md"}, "/srv/wt/docs": {"Intro.md"}, "/srv/run": nil})
+	pl := Places{Cwd: "/srv/wt", Worktree: "/srv/wt", Scratch: "/srv/run", Guarded: []string{classGlob}}
+	for _, cmd := range []string{"rm a.txt", "rm docs/notes.txt", "mv a.txt /srv/run/a.txt"} {
+		if !Moves(t.Context(), bashTool, cmd, pl, host) {
+			t.Errorf("%q refused; it meets no guarded glob", cmd)
+		}
+	}
+	for _, cmd := range []string{"rm docs/intro.md", "rm -r DOCS", "mv DOCS /srv/run/d", "mv a.txt docs/intro.md"} {
+		if Moves(t.Context(), bashTool, cmd, pl, host) {
+			t.Errorf("PM-13: %q allowed, want it refused for %s", cmd, classGlob)
+		}
+	}
+}
+
+// caseHost answers the host scripts like a case-insensitive worker host: a path resolves to the directory it names in
+// any case, and a directory lists its entries, then the end mark.
+type caseHost map[string][]string
+
+func (h caseHost) Run(_ context.Context, c runtime.Cmd) (runtime.Result, error) {
+	var b strings.Builder
+	if c.Argv[2] == listScript {
+		for _, e := range h[h.dir(c.Argv[4])] {
+			b.WriteString("./" + e + "\n")
+		}
+		b.WriteString(c.Argv[len(c.Argv)-1] + "\n")
+		return runtime.Result{Stdout: []byte(b.String())}, nil
+	}
+	for _, p := range c.Argv[4:] {
+		b.WriteString(h.dir(p) + "\n")
+	}
+	return runtime.Result{Stdout: []byte(b.String())}, nil
+}
+
+// dir is the directory p names in any case, "" when it names none.
+func (h caseHost) dir(p string) string {
+	for d := range h {
+		if strings.EqualFold(d, p) {
+			return d
+		}
+	}
+	return ""
+}
+
+// hostRunner answers the host scripts with out, {end} replaced by the last argument, or err and records the call.
 type hostRunner struct {
 	out  string
 	err  error
@@ -266,7 +343,7 @@ type hostRunner struct {
 
 func (h *hostRunner) Run(_ context.Context, c runtime.Cmd) (runtime.Result, error) {
 	h.argv = c.Argv
-	return runtime.Result{Stdout: []byte(h.out)}, h.err
+	return runtime.Result{Stdout: []byte(strings.ReplaceAll(h.out, "{end}", c.Argv[len(c.Argv)-1]))}, h.err
 }
 
 // TestHostResolve covers PM-14: a remote host resolves the paths through its runner; no answer refuses.
@@ -309,12 +386,16 @@ func TestHostList(t *testing.T) {
 		want      []string
 		wantErr   bool
 	}{
-		{"PM-13_entries", "./a\n./b/c\n", nil, []string{"a", "b/c"}, false},
-		{"PM-13_empty_dir", "", nil, nil, false},
-		{"PM-13_error_line", "./a\nfind: ./b: Permission denied\n", nil, nil, true},
-		{"PM-13_newline_in_name", "./a\nCHANGELOG\n", nil, nil, true},
-		{"PM-13_over_the_limit", "./a\n./b\n./c\n", nil, nil, true},
-		{"PM-13_no_final_newline", "./a", nil, nil, true},
+		{"PM-13_entries", "./a\n./b/c\n{end}\n", nil, []string{"a", "b/c"}, false},
+		{"PM-13_empty_dir", "{end}\n", nil, nil, false},
+		{"PM-13_find_killed_without_output", "", nil, nil, true},
+		{"PM-13_find_killed_after_partial_output", "./a\n./b\n", nil, nil, true},
+		{"PM-13_forged_end_mark", "./a\n" + endMark + "x\n", nil, nil, true},
+		{"PM-13_error_line", "./a\nfind: ./b: Permission denied\n{end}\n", nil, nil, true},
+		{"PM-13_newline_in_name", "./a\nCHANGELOG\n{end}\n", nil, nil, true},
+		{"PM-13_over_the_limit", "./a\n./b\n./c\n{end}\n", nil, nil, true},
+		{"PM-13_cut_at_the_limit", "./a\n./b\n./c\n./d\n", nil, nil, true},
+		{"PM-13_no_final_newline", "./a\n{end}", nil, nil, true},
 		{"PM-13_host_down", "", errors.New("ssh: connect refused"), nil, true},
 	}
 	for _, tc := range tests {
@@ -324,8 +405,9 @@ func TestHostList(t *testing.T) {
 			if (err != nil) != tc.wantErr || !slices.Equal(got, tc.want) {
 				t.Errorf("HostList = %q, %v; want %q, error %v", got, err, tc.want, tc.wantErr)
 			}
-			if len(r.argv) < 3 || r.argv[0] != "sh" || !slices.Contains(r.argv, "/srv/wt/sub") || !slices.Contains(r.argv, "3") {
-				t.Errorf("argv = %q, want a sh script with the directory and the limit plus one", r.argv)
+			if len(r.argv) < 3 || r.argv[0] != "sh" || !slices.Contains(r.argv, "/srv/wt/sub") || !slices.Contains(r.argv, "4") ||
+				!strings.HasPrefix(r.argv[len(r.argv)-1], endMark) {
+				t.Errorf("argv = %q, want a sh script with the directory, the limit plus two and an end mark", r.argv)
 			}
 		})
 	}
