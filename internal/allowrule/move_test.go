@@ -58,7 +58,8 @@ func TestMoves(t *testing.T) {
 		{"PM-12_mv_file", "mv a.txt b.txt", true},
 		{"PM-12_mv_n", "mv -n a.txt sub/a.txt", true},
 		{"PM-12_mv_f_to_scratch", "mv -f " + wt + "/a.txt " + sc + "/a.txt", true},
-		{"PM-12_mv_into_dir", "mv a.txt sub", true},
+		{"PM-14_mv_into_existing_dir", "mv a.txt sub", false},
+		{"PM-14_mv_f_into_existing_dir", "mv -f a.txt " + sc + "/x", false},
 		{"PM-12_mv_dir", "mv other " + sc + "/other", true},
 		{"PM-13_semicolon", "rm a.txt; rm b.txt", false},
 		{"PM-13_ampersand", "rm a.txt & rm b.txt", false},
@@ -202,7 +203,7 @@ func TestMovesPlaces(t *testing.T) {
 		}
 	})
 	t.Run("PM-14_a_listing_error_refuses_a_tree", func(t *testing.T) {
-		fail := func(context.Context, string, int) ([]string, error) { return nil, errors.New("host down") }
+		fail := func(context.Context, string, int) (Listing, error) { return Listing{}, errors.New("host down") }
 		if !Moves(ctx, bashTool, "rm -r other", tr.places(), Local) {
 			t.Fatal("rm -r other refused with a working listing")
 		}
@@ -375,6 +376,18 @@ func TestHostResolve(t *testing.T) {
 			t.Error("an unreachable host allowed the command")
 		}
 	})
+	t.Run("PM-14_host_symlink_source_refuses_an_mv", func(t *testing.T) {
+		const head = "/srv/wt\n/tmp/fanin-run-1/quill-1-run-1\n/srv/wt\n"
+		for out, want := range map[string]bool{head + "\n/srv/wt\n\n": true, head + "symlink\n/srv/wt\n\n": false,
+			head + "symlnk\n/srv/wt\n\n": false} {
+			if got := Moves(t.Context(), bashTool, "mv a.txt b.txt", pl, OnHost(&hostRunner{out: out})); got != want {
+				t.Errorf("mv a.txt b.txt with answer %q = %v, want %v", out, got, want)
+			}
+		}
+		if !Moves(t.Context(), bashTool, "rm a.txt", pl, OnHost(&hostRunner{out: head + "symlink\n"})) {
+			t.Error("rm of a symlink to a file was refused")
+		}
+	})
 	t.Run("PM-14_host_short_answer_refuses", func(t *testing.T) {
 		r := &hostRunner{out: "/srv/wt\n"}
 		if Moves(t.Context(), bashTool, "rm a.txt", pl, OnHost(r)) {
@@ -390,25 +403,29 @@ func TestHostList(t *testing.T) {
 		err       error
 		want      []string
 		wantErr   bool
+		wantLink  bool
 	}{
-		{"PM-13_entries", "./a\n./b/c\n{end}\n", nil, []string{"a", "b/c"}, false},
-		{"PM-13_empty_dir", "{end}\n", nil, nil, false},
-		{"PM-13_find_killed_without_output", "", nil, nil, true},
-		{"PM-13_find_killed_after_partial_output", "./a\n./b\n", nil, nil, true},
-		{"PM-13_forged_end_mark", "./a\n" + endMark + "x\n", nil, nil, true},
-		{"PM-13_error_line", "./a\nfind: ./b: Permission denied\n{end}\n", nil, nil, true},
-		{"PM-13_newline_in_name", "./a\nCHANGELOG\n{end}\n", nil, nil, true},
-		{"PM-13_over_the_limit", "./a\n./b\n./c\n{end}\n", nil, nil, true},
-		{"PM-13_cut_at_the_limit", "./a\n./b\n./c\n./d\n", nil, nil, true},
-		{"PM-13_no_final_newline", "./a\n{end}", nil, nil, true},
-		{"PM-13_host_down", "", errors.New("ssh: connect refused"), nil, true},
+		{"PM-13_entries", "./a\n./b/c\n{end}\n", nil, []string{"a", "b/c"}, false, false},
+		{"PM-14_symlink_to_a_file", "./a\n./b\nsymlink ./b\n{end}\n", nil, []string{"a", "b"}, false, true},
+		{"PM-14_symlink_to_a_dir", "./a\n./b\nlink ./b\n{end}\n", nil, nil, true, false},
+		{"PM-14_symlink_line_without_entry", "symlink b\n{end}\n", nil, nil, true, false},
+		{"PM-13_empty_dir", "{end}\n", nil, nil, false, false},
+		{"PM-13_find_killed_without_output", "", nil, nil, true, false},
+		{"PM-13_find_killed_after_partial_output", "./a\n./b\n", nil, nil, true, false},
+		{"PM-13_forged_end_mark", "./a\n" + endMark + "x\n", nil, nil, true, false},
+		{"PM-13_error_line", "./a\nfind: ./b: Permission denied\n{end}\n", nil, nil, true, false},
+		{"PM-13_newline_in_name", "./a\nCHANGELOG\n{end}\n", nil, nil, true, false},
+		{"PM-13_over_the_limit", "./a\n./b\n./c\n{end}\n", nil, nil, true, false},
+		{"PM-13_cut_at_the_limit", "./a\n./b\n./c\n./d\n", nil, nil, true, false},
+		{"PM-13_no_final_newline", "./a\n{end}", nil, nil, true, false},
+		{"PM-13_host_down", "", errors.New("ssh: connect refused"), nil, true, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := &hostRunner{out: tc.out, err: tc.err}
 			got, err := HostList(r)(t.Context(), "/srv/wt/sub", 2)
-			if (err != nil) != tc.wantErr || !slices.Equal(got, tc.want) {
-				t.Errorf("HostList = %q, %v; want %q, error %v", got, err, tc.want, tc.wantErr)
+			if (err != nil) != tc.wantErr || !slices.Equal(got.Entries, tc.want) || got.Link != tc.wantLink {
+				t.Errorf("HostList = %+v, %v; want %q, link %v, error %v", got, err, tc.want, tc.wantLink, tc.wantErr)
 			}
 			if len(r.argv) < 3 || r.argv[0] != "sh" || !slices.Contains(r.argv, "/srv/wt/sub") || !slices.Contains(r.argv, "4") ||
 				!strings.HasPrefix(r.argv[len(r.argv)-1], endMark) {
@@ -422,8 +439,14 @@ func TestHostList(t *testing.T) {
 func TestLocalList(t *testing.T) {
 	tr := newTree(t)
 	got, err := LocalList(t.Context(), tr.wt+"/nested", 2)
-	if err != nil || !slices.Equal(got, []string{".git"}) {
-		t.Errorf("LocalList = %q, %v; want [.git]", got, err)
+	if err != nil || !slices.Equal(got.Entries, []string{".git"}) || got.Link {
+		t.Errorf("LocalList = %+v, %v; want [.git] without a symlink", got, err)
+	}
+	if err := os.Symlink("../a.txt", tr.wt+"/other/la"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LocalList(t.Context(), tr.wt+"/other", 3); err != nil || !got.Link || len(got.Entries) != 2 {
+		t.Errorf("LocalList = %+v, %v; want two entries and a symlink to a file", got, err)
 	}
 	if _, err := LocalList(t.Context(), tr.wt, 2); err == nil {
 		t.Error("a tree over the limit was listed")
@@ -456,17 +479,25 @@ func FuzzMoves(f *testing.F) {
 }
 
 // symTree is a tree with symlinks: to a directory in the worktree, into the scratch, to a file, a dangling one, one
-// as the hook's cwd, and links to directories inside trees, at depth one and three.
+// as the hook's cwd, links to directories inside trees, at depth one and three, and the relative links of the mv
+// reports on PR #985.
 func symTree(t *testing.T) tree {
 	t.Helper()
 	tr := newTree(t)
-	for _, d := range []string{"tree", "deep/a/b"} {
+	for _, d := range []string{"tree", "deep/a/b", "deploy", "real", "k", "d/e", "k2", "plain"} {
 		if err := os.MkdirAll(filepath.Join(tr.wt, d), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(tr.wt, "tree/f.txt"), nil, 0o600); err != nil {
-		t.Fatal(err)
+	for _, f := range []string{"tree/f.txt", "prod", "k/s", "t", "plain/p.txt"} {
+		if err := os.WriteFile(filepath.Join(tr.wt, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{"deploy/prod": "../real", "k/l": "s", "k2/prod": "../t"} {
+		if err := os.Symlink(target, filepath.Join(tr.wt, link)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for link, target := range map[string]string{"ldir": tr.wt + "/sub", "lscr": tr.scratch + "/x", "lfile": tr.wt + "/a.txt",
 		"dangling": tr.wt + "/gone", "cwdl": tr.wt + "/sub", "tree/inner": tr.wt + "/sub", "deep/a/b/inner": tr.out} {
@@ -484,7 +515,8 @@ type symCase struct {
 }
 
 // symCases are the PM-14 symlink cases: a symlink to a directory, or one that does not resolve, as source,
-// destination, parent component, cwd or anywhere in a moved or removed tree asks a person.
+// destination, parent component, cwd or anywhere in a moved or removed tree asks a person; an mv also asks for an
+// existing directory as destination and for a symlink of any kind as source or anywhere in its tree.
 func symCases(tr tree) []symCase {
 	return []symCase{
 		{"rm ldir", "", false}, {"rm -f ldir", "", false}, {"rm -r ldir", "", false},
@@ -494,8 +526,13 @@ func symCases(tr tree) []symCase {
 		{"rm dangling", "", false}, {"mv dangling d2", "", false}, {"mv a.txt dangling", "", false},
 		{"rm -r tree", "", false}, {"mv tree moved", "", false}, {"rm -r deep", "", false},
 		{"mv deep " + tr.scratch + "/deep", "", false},
-		{"rm lfile", "", true}, {"mv lfile l2", "", true}, {"rm -rf sub", "", true}, {"mv sub moved", "", true},
+		{"rm lfile", "", true}, {"mv lfile l2", "", false}, {"rm -rf sub", "", true}, {"mv sub moved", "", true},
 		{"rm c.txt", "sub", true},
+		{"mv prod deploy", "", false}, {"mv prod deploy/prod", "", false}, {"mv prod prod2", "", true},
+		{"mv k/l scripts", "", false}, {"mv k/l moved", "", false}, {"mv k/s moved", "", true},
+		{"mv k d/e/deploy", "", false}, {"mv k2 d/e/deploy", "", false}, {"mv plain d/e/deploy", "", true},
+		{"mv a.txt d/e/a.txt", "", true}, {"mv a.txt d/e", "", false}, {"mv plain d", "", false},
+		{"rm k/l", "", true}, {"rm -r k", "", true}, {"rm -r k2", "", true},
 	}
 }
 
@@ -533,18 +570,20 @@ func TestMovesUncleanCwd(t *testing.T) {
 	}
 }
 
-// TestMovesDestinationRoot covers PM-13: an mv is judged where it lands, a file moved into a directory by its new path
-// and a directory by each entry below the destination, so a guarded glob that meets only the destination refuses.
+// TestMovesDestinationRoot covers PM-13 and PM-14: an mv is judged where it lands, a file by its new path and a
+// directory by each entry below the destination, so a guarded glob that meets only the destination refuses; an
+// existing directory as destination asks a person.
 func TestMovesDestinationRoot(t *testing.T) {
 	tr := newTree(t)
 	pl := tr.places()
 	pl.Guarded = []string{"sub/a.txt", "moved/d.txt"}
-	for _, cmd := range []string{"mv a.txt other", "mv other elsewhere"} {
+	for _, cmd := range []string{"mv a.txt other/a.txt", "mv other elsewhere"} {
 		if !Moves(t.Context(), bashTool, cmd, pl, Local) {
 			t.Errorf("%q refused; its destination meets no guarded glob", cmd)
 		}
 	}
-	for _, cmd := range []string{"mv a.txt sub", "mv other moved", "mv -n other " + tr.wt + "/moved"} {
+	for _, cmd := range []string{"mv a.txt sub", "mv a.txt sub/a.txt", "mv a.txt other", "mv other moved",
+		"mv -n other " + tr.wt + "/moved"} {
 		if Moves(t.Context(), bashTool, cmd, pl, Local) {
 			t.Errorf("PM-13: %q allowed, want it refused for %q", cmd, pl.Guarded)
 		}

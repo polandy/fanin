@@ -58,15 +58,29 @@ func TestHostListScript(t *testing.T) {
 	}
 	t.Run("PM-13_real_find_lists_the_tree", func(t *testing.T) {
 		got, err := HostList(pathFirst{t.TempDir()})(t.Context(), tree, MaxTreeEntries)
-		slices.Sort(got)
-		if err != nil || !slices.Equal(got, []string{"sub", "sub/a.txt", "sub/deep"}) {
-			t.Errorf("HostList = %q, %v; want the three entries", got, err)
+		slices.Sort(got.Entries)
+		if err != nil || !slices.Equal(got.Entries, []string{"sub", "sub/a.txt", "sub/deep"}) || got.Link {
+			t.Errorf("HostList = %+v, %v; want the three entries and no symlink", got, err)
+		}
+	})
+	t.Run("PM-14_real_find_reports_a_symlink_to_a_file", func(t *testing.T) {
+		linked := t.TempDir()
+		if err := os.WriteFile(filepath.Join(linked, "s"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("s", filepath.Join(linked, "l")); err != nil {
+			t.Fatal(err)
+		}
+		got, err := HostList(pathFirst{t.TempDir()})(t.Context(), linked, MaxTreeEntries)
+		if err != nil || !got.Link || len(got.Entries) != 2 {
+			t.Errorf("HostList = %+v, %v; want two entries and a symlink", got, err)
 		}
 	})
 	for name, script := range map[string]string{
 		"PM-13_find_killed_after_partial_output": "echo ./a\nkill -9 $$\n",
 		"PM-13_find_killed_without_output":       "kill -9 $$\n",
 		"PM-13_find_fails_after_partial_output":  "echo ./a\nexit 1\n",
+		"PM-13_entry_find_fails_link_find_works": "case \"$*\" in *-type*) exit 0;; esac\necho ./a\nexit 1\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			bin := t.TempDir()
