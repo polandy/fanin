@@ -32,7 +32,7 @@ var (
 	// labelledNotReady is a line, not a quoted one, that gives the verdict not ready, also below its label.
 	labelledNotReady = regexp.MustCompile("(?im)^[ \\t#*_`\\d.-]*(?:verdict|merge[- ]?readiness)" +
 		"[\\s*_`:=–—-]*not[\\s-]+ready\\b")
-	anyNotReady = regexp.MustCompile("(?i)\\bnot[\\s*_-]+ready\\b")
+	anyNotReady = regexp.MustCompile(`(?i)\bnot[\s*_-]+ready\b`)
 )
 
 // saysNotReady reports whether a comment gives the verdict not ready. One Parse cannot read does when it has the review
@@ -80,16 +80,20 @@ func (t Texts) start(project string, number int, head string, now []forge.Commen
 	return now, write(path, started{Head: head, Comments: now}, project, number)
 }
 
-// recall returns what not ready answers of login since the first review call of head hold against it. The markers of
-// those calls are gone, so each only holds the PR back.
-func (r *Reviewer) recall(ctx context.Context, req Request, head string, before []forge.Comment, login string) (
-	firstAnswer, error) {
+// recall returns the login the run posts as and what its not ready answers since the first review call of head hold
+// against it. The markers of those calls are gone, so each only holds the PR back.
+func (r *Reviewer) recall(ctx context.Context, req Request, head string, before []forge.Comment) (string, firstAnswer,
+	error) {
+	login, err := r.login(ctx, req)
+	if err != nil {
+		return "", firstAnswer{}, err
+	}
 	from, err := r.texts.start(req.Project, req.Number, head, before)
 	if err != nil {
-		return firstAnswer{}, err
+		return "", firstAnswer{}, err
 	}
 	stand := slices.DeleteFunc(changedBy(from, before, login), func(c forge.Comment) bool { return !readFirst(c).holds() })
-	return holdUnmarked(ctx, req, firstAnswer{}, stand), nil
+	return login, holdUnmarked(ctx, req, firstAnswer{}, stand), nil
 }
 
 // settle ends the memory of a head whose verdict is posted: from here on the ledger holds its blockers.

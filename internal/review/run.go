@@ -25,19 +25,16 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 // tries runs the skill and reads its comment, once more with CorrectionNote and a new marker when there is no comment
 // of its own or it has no verdict (SCENARIOS OC-82).
 func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
-	ev evidence, inc *earlier) (res Result, first firstAnswer, err error) {
-	res = Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
+	ev evidence, inc *earlier) (Result, firstAnswer, error) {
+	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
 		Facts: ev.facts}
 	base := Prompt(r.cfg.Skill, pr) + ev.text
 	if inc != nil {
 		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
 	}
 	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA) + blockersOnly(req.Round)
-	login, err := r.login(ctx, req)
+	login, first, err := r.recall(ctx, req, pr.HeadSHA, before)
 	if err != nil {
-		return res, first, err
-	}
-	if first, err = r.recall(ctx, req, pr.HeadSHA, before, login); err != nil {
 		return res, first, err
 	}
 	note := first.note()

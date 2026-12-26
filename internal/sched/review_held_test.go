@@ -22,6 +22,7 @@ import (
 const (
 	heldHead  = "abc1234def5678"
 	heldLogin = "review-account"
+	heldSkill = "/held-review"
 	heldOK    = `{"is_error":false,"result":"done","usage":{"input_tokens":1,"output_tokens":1}}`
 	heldReady = "## PR quality review\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Ready"
 	heldNot   = "## PR quality review\n\n```fanin-findings\n[]\n```\n\n```fanin-blockers\n" +
@@ -56,7 +57,7 @@ type realReviewer struct {
 func newRealReviewer(t *testing.T, r *mergeRig, tries []heldTry, postFails int) *realReviewer {
 	t.Helper()
 	rr := &realReviewer{fakeReviewer: &fakeReviewer{f: r.f}, tries: tries, postFails: postFails}
-	rr.rev = review.New(headless.New(rr), rr, rr, rr, review.Config{Skill: "/pr-review", Model: "sonnet", Timeout: time.Hour},
+	rr.rev = review.New(headless.New(rr), rr, rr, rr, review.Config{Skill: heldSkill, Model: "sonnet", Timeout: time.Hour},
 		review.WithTexts(review.Texts(t.TempDir())))
 	r.reviewer = rr
 	return rr
@@ -65,7 +66,7 @@ func newRealReviewer(t *testing.T, r *mergeRig, tries []heldTry, postFails int) 
 func (r *realReviewer) Review(ctx context.Context, p config.Project, run model.Run, pr int,
 	head, since string) (ReviewOutcome, error) {
 	res, err := r.rev.Review(ctx, review.Request{Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Repo: repoAlpha,
-		Number: pr, Head: head, Since: since, Dir: "/srv/alpha"})
+		Number: pr, Head: head, Since: since, Dir: p.Path})
 	if err != nil {
 		return ReviewOutcome{}, err
 	}
