@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/learn"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -356,4 +357,25 @@ func TestLR24GateReason(t *testing.T) {
 	if c := model.ClassifyRed(got, nil, "edits scripts/a.sh"); c != model.RedOther {
 		t.Errorf("ClassifyRed = %q, want other", c)
 	}
+}
+
+// TestLR24RedNudgesTheWorker: see SCENARIOS LR-24. A learn PR that edits code sends the worker back with the file named.
+func TestLR24RedNudgesTheWorker(t *testing.T) {
+	parallel(t)
+	r := prRig(t, mergeConfig())
+	r.f.changes = []forge.FileChange{{Status: "modified", Path: "scripts/run.sh"}}
+	r.gates = &fakeGates{forge: r.f, learnPR: true}
+	r.start()
+	run := r.startPR("a1", "")
+	text := r.redRound(run, 1)
+	if !strings.Contains(text, "scripts/run.sh") {
+		t.Errorf("nudge lacks the file:\n%s", text)
+	}
+	if diff := cmp.Diff([]string{string(prompt.NudgeFix)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+		t.Errorf("nudges (-want +got):\n%s", diff)
+	}
+	if qs, err := r.st.OpenQuestions(t.Context()); err != nil || len(qs) != 0 {
+		t.Errorf("owner questions = %+v, %v; want none", qs, err)
+	}
+	r.noMerge()
 }

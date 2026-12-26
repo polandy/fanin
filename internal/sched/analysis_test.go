@@ -81,6 +81,8 @@ type fakeForge struct {
 	filesOK   int
 	filesRead int
 	patches   []forge.FilePatch
+	// changes are the complete file list CompleteFiles answers.
+	changes []forge.FileChange
 	reads     int
 	// calls counts every PR read, queued or by number.
 	calls int
@@ -208,6 +210,12 @@ func (f *fakeForge) Files(context.Context, string, int) ([]string, error) {
 	return f.files, nil
 }
 
+func (f *fakeForge) CompleteFiles(context.Context, string, int) ([]forge.FileChange, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.changes, nil
+}
+
 // answer replaces the queue with prs, as a post on the forge would.
 func (f *fakeForge) answer(prs ...forge.PR) {
 	f.mu.Lock()
@@ -265,6 +273,8 @@ type fakeGates struct {
 	verifyRequired bool
 	// timing is the gate's TimingCheck.
 	timing bool
+	// learnPR is the gate's LearnPR.
+	learnPR bool
 }
 
 func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
@@ -281,7 +291,7 @@ func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reade
 		kind = forge.KindGitHub
 	}
 	return f.forge, gate.Target{Kind: kind, Repo: repoAlpha, Number: pr, Base: baseMain, Required: f.required,
-		GuardPaths: f.guard, OwnerPathsFile: f.ownerList, VerifyRequired: f.verifyRequired, TimingCheck: f.timing}, nil
+		GuardPaths: f.guard, OwnerPathsFile: f.ownerList, VerifyRequired: f.verifyRequired, TimingCheck: f.timing, LearnPR: f.learnPR}, nil
 }
 
 // greenPR is an open, mergeable PR whose CI and review passed.

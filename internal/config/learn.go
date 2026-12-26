@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/polandy/fanin/internal/pathglob"
 )
@@ -57,14 +56,14 @@ func learnGuards(q *Quality) []string {
 	return out
 }
 
-// validate refuses an allowed_paths entry that is no scope path or that covers or sits inside a guarded path.
+// validate refuses an allowed_paths entry that is no scope path or that shares a file with a guarded path.
 func (l Learn) validate(file string, q *Quality) error {
 	if err := pathglob.Validate(l.AllowedPaths); err != nil {
 		return fmt.Errorf("%s: learn.allowed_paths: %w", file, err)
 	}
 	for _, e := range l.AllowedPaths {
 		for _, g := range learnGuards(q) {
-			if pathglob.Match(e, probe(g)) || pathglob.Match(g, probe(e)) {
+			if pathglob.Intersects(e, g) {
 				return fmt.Errorf("%w: %s: learn.allowed_paths entry %q reaches %q; a learn task never touches "+
 					"workflows, CI guards, build or lint config, worker settings, the review skill, guard_paths or secrets, so name "+
 					"narrower paths (a skill is .claude/skills/<skill>/)", ErrLearnPath, file, e, g)
@@ -72,13 +71,4 @@ func (l Learn) validate(file string, q *Quality) error {
 		}
 	}
 	return nil
-}
-
-// probe is one file a path or glob holds: wildcards become a name and a directory gets a file.
-func probe(p string) string {
-	p = strings.NewReplacer("**", "x", "*", "x", "?", "x").Replace(p)
-	if strings.HasSuffix(p, "/") {
-		p += "x.yml"
-	}
-	return p
 }
