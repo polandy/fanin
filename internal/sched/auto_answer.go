@@ -10,8 +10,12 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
-	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/prompt"
 )
+
+// openUndecided is the handover note of a run fanin resumed although its report asked for a decision.
+const openUndecided = "fanin resumed this task: take the option your blocked report recommends, record it with " +
+	"fanin_decide (important: true), and do not ask it again."
 
 // autoAnswerDue answers the open stuck questions of projects with the policy on whose grace period has passed;
 // a question fanin must not answer is left open and not offered again (SCENARIOS OA-23, OA-25).
@@ -35,12 +39,6 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 			return fmt.Errorf("sched: auto answer question %s: %w", q.ID, err)
 		}
 		if !on {
-			continue
-		}
-		if q.Cause != model.StopTransient {
-			if err := s.refuseAuto(ctx, p, q); err != nil {
-				return err
-			}
 			continue
 		}
 		if s.errHeld(p.Name) {
@@ -116,38 +114,6 @@ func (s *Scheduler) holdUnreadable(ctx context.Context, project string, log *slo
 	log.ErrorContext(ctx, "sched: the autonomy policy does not read", "project", project, "err", err)
 }
 
-// refuseAuto leaves the stuck question q, whose cause no retry can clear, to the owner and records auto_refused
-// once, also across restarts (SCENARIOS OA-25).
-func (s *Scheduler) refuseAuto(ctx context.Context, p config.Project, q model.OwnerQuestion) error {
-	task, err := s.d.Store.Task(ctx, q.TaskID)
-	if err != nil {
-		return fmt.Errorf("sched: record auto_refused for question %s: %w", q.ID, err)
-	}
-	done, err := owner.Refused(ctx, s.d.Store, q.TaskID, q.ID)
-	if err != nil {
-		return fmt.Errorf("sched: record auto_refused for question %s: %w", q.ID, err)
-	}
-	if done {
-		s.autoRefused[q.ID] = true
-		return nil
-	}
-	// A stuck question names no paths, so no guard path can change its class.
-	class := owner.Classify(q, task, owner.ClassProject{}).Class
-	detail := fmt.Sprintf(owner.AutoRefusedDetail, q.TaskID, q.ID, "has a cause a retry cannot clear")
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventAutoRefused, Project: p.Name, TaskID: q.TaskID,
-			RunID: q.RunID, Detail: detail,
-			Attrs: model.Attrs{model.AttrClass: string(class), model.AttrQuestion: q.ID}})
-		return err
-	})
-	if err != nil {
-		return fmt.Errorf("sched: record auto_refused for question %s: %w", q.ID, err)
-	}
-	s.autoRefused[q.ID] = true
-	s.logFor(p.Name, q.TaskID, q.RunID).InfoContext(ctx, "sched: question left to the owner", "question", q.ID)
-	return nil
-}
-
 // waitsOnFix reports whether task id waits on a hold or a fix: its question is answered by the lift, not by fanin
 // (SCENARIOS OA-50).
 func (s *Scheduler) waitsOnFix(ctx context.Context, id model.TaskID) (bool, error) {
@@ -156,6 +122,22 @@ func (s *Scheduler) waitsOnFix(ctx context.Context, id model.TaskID) (bool, erro
 		return false, fmt.Errorf("read the suspect waits of %s: %w", id, err)
 	}
 	return len(waits) > 0, nil
+}
+
+// noteUndecided adds openUndecided to h when fanin's newest answer for the task resumed run as an undecided stop.
+func (s *Scheduler) noteUndecided(ctx context.Context, run model.Run, h *prompt.Handover) error {
+	evs, err := s.d.Store.TaskEventsOfType(ctx, run.TaskID, model.EventAutoAnswered)
+	if err != nil {
+		return fmt.Errorf("sched: read the auto answers of %s: %w", run.TaskID, err)
+	}
+	if len(evs) == 0 {
+		return nil
+	}
+	newest := evs[len(evs)-1]
+	if newest.RunID == run.ID && model.StopClass(newest.Attrs[model.AttrClass]) == model.StopClassUndecided {
+		h.Open = append(h.Open, openUndecided)
+	}
+	return nil
 }
 
 // nextAutoAnswer returns the earliest grace-period end of an open question fanin may answer, or the zero time.
@@ -171,7 +153,7 @@ func (s *Scheduler) nextAutoAnswer(ctx context.Context) (time.Time, error) {
 	policies := map[string]bool{}
 	for _, q := range qs {
 		p, ok := s.project(q.Project)
-		if !ok || q.Cause != model.StopTransient || s.errHeld(p.Name) {
+		if !ok || s.errHeld(p.Name) {
 			continue
 		}
 		on, err := s.autoPolicy(ctx, p, q, policies)

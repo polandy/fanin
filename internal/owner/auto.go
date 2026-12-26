@@ -83,6 +83,16 @@ func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits) error {
 		}
 		return fmt.Errorf("%w: question %q of task %q %s; the owner answers it", ErrAutoRefused, id, q.TaskID, why)
 	}
+	// A stuck question names no run; the answer is about the task's latest one.
+	if q.RunID == "" {
+		runs, err := s.store.Runs(ctx, q.TaskID)
+		if err != nil {
+			return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
+		}
+		if len(runs) > 0 {
+			q.RunID = runs[len(runs)-1].ID
+		}
+	}
 	if _, err := s.answerStuck(ctx, q, Delivery{Question: q, Mode: DeliverPrompt, Option: q.Recommended + 1,
 		Text: recommended(q)}, true, ""); err != nil {
 		return err
