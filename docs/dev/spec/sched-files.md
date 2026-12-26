@@ -174,6 +174,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `continuation.go` | Reads whether a queued task continues its last run | `eventsguard_test.go` |
 | `handover.go` | Hands a spent run over to a fresh one, with provisioned skills | `handover_facts_test.go` |
 | `handover_facts.go` | Saves uncommitted work and reads branch facts for the handover | `handover_facts_test.go` |
+| `handover_answers.go` | Lists the owner's answers to earlier worker questions for the handover | `handover_answers_test.go` |
 | `handover_opts.go` | Options of a handover: upgrade model, open items and counters | - |
 | `keep_work.go` | Marks a stuck question to resume when there is work to keep | `keep_work_test.go` |
 | `salvage.go` | Pushes the work of a cancelled task's worktree to wip and holds its replacement until then | `replace_keep_test.go` |
