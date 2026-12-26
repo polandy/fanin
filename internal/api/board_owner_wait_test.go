@@ -12,8 +12,21 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// ownerGoQuestion is the id of a1's gated question in the owner-wait board tests.
-const ownerGoQuestion = "go-a1"
+// The fixtures of the owner-wait board tests.
+const (
+	// ownerGoQuestion is the id of a1's gated question.
+	ownerGoQuestion = "go-a1"
+	// listReady and listWaiting name the two owner lists.
+	listReady, listWaiting = "ready", "waiting"
+	// heldPaths are a1's allowed_paths and heldFile is a file of a2 inside them.
+	heldPaths, heldFile = "src/**", "src/a.vue"
+	// uiLaneBusy is the wait behind a1's lane.
+	uiLaneBusy = "waits on a1: lane ui busy"
+	// badVerdict is a verdict detail that does not parse.
+	badVerdict = "garbage"
+	// holdReason is the reason of the merge hold.
+	holdReason = "merge broke"
+)
 
 // a1Event appends an event of a1 with attrs.
 func a1Event(ctx context.Context, tx *store.Tx, typ model.EventType, attrs model.Attrs) error {
@@ -126,7 +139,7 @@ func TestBoardListsWhomAwaitsOwnerNames(t *testing.T) {
 		}
 	}
 	mergeHold := func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.SetHold(ctx, model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldMerge, Reason: "merge broke"})
+		_, err := tx.SetHold(ctx, model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldMerge, Reason: holdReason})
 		return err
 	}
 	for _, tc := range []struct {
@@ -135,18 +148,18 @@ func TestBoardListsWhomAwaitsOwnerNames(t *testing.T) {
 		// list is "ready", "waiting" or "" for neither; reason is part of the entry's reason and question its question.
 		list, reason, question string
 	}{
-		{name: "a_pr_ready_for_the_go_is_ready", seed: verdict(ready), list: "ready"},
-		{name: "a_red_guarded_path_verdict_waits_for_the_go", list: "waiting", reason: "give the go for head h1",
+		{name: "a_pr_ready_for_the_go_is_ready", seed: verdict(ready), list: listReady},
+		{name: "a_red_guarded_path_verdict_waits_for_the_go", list: listWaiting, reason: "give the go for head h1",
 			seed: verdict(model.GateVerdict{State: model.VerdictRed, Reason: model.ReasonGuardedPath})},
-		{name: "a_green_verdict_with_a_go_question_for_its_head_waits_for_the_answer", list: "waiting",
+		{name: "a_green_verdict_with_a_go_question_for_its_head_waits_for_the_answer", list: listWaiting,
 			seed: verdict(green, asked("h1")), reason: "answer question " + ownerGoQuestion, question: ownerGoQuestion},
-		{name: "a_ready_pr_whose_go_ended_is_ready_again", list: "ready",
+		{name: "a_ready_pr_whose_go_ended_is_ready_again", list: listReady,
 			seed: verdict(ready, event(model.EventOwnerGo, "h1"), event(model.EventGoEnded, "h1"))},
-		{name: "a_ready_pr_whose_go_a_resume_dropped_is_ready_again", list: "ready",
+		{name: "a_ready_pr_whose_go_a_resume_dropped_is_ready_again", list: listReady,
 			seed: verdict(ready, event(model.EventOwnerGo, ""), event(model.EventTaskResumed, ""))},
-		{name: "a_needs_owner_task_waits_with_its_cause", list: "waiting", reason: "asks the owner",
+		{name: "a_needs_owner_task_waits_with_its_cause", list: listWaiting, reason: "asks the owner",
 			seed: state(model.TaskNeedsOwner, "asks the owner")},
-		{name: "a_ready_verdict_the_gate_left_behind_waits_under_its_head", list: "waiting", reason: "give the go for head h1",
+		{name: "a_ready_verdict_the_gate_left_behind_waits_under_its_head", list: listWaiting, reason: "give the go for head h1",
 			seed: verdict(ready, func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateStarted, Project: projAlpha, TaskID: "a1",
 					Detail: "#159 at h2"})
@@ -168,7 +181,7 @@ func TestBoardListsWhomAwaitsOwnerNames(t *testing.T) {
 		{name: "a_carried_go_is_on_no_owner_list",
 			seed: verdict(ready, event(model.EventOwnerGo, "h0"), event(model.EventGoCarried, "h1"))},
 		{name: "a_merge_behind_a_hold_is_on_no_owner_list", seed: verdict(green, mergeHold)},
-		{name: "a_pr_ready_for_the_go_behind_a_hold_is_still_ready", list: "ready", seed: verdict(ready, mergeHold)},
+		{name: "a_pr_ready_for_the_go_behind_a_hold_is_still_ready", list: listReady, seed: verdict(ready, mergeHold)},
 	} {
 		t.Run("BR-19_"+tc.name, func(t *testing.T) {
 			e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = lanesInfo })
@@ -194,12 +207,12 @@ func TestBoardListsWhomAwaitsOwnerNames(t *testing.T) {
 			}
 			var reason, question string
 			switch {
-			case tc.list == "ready" && len(ready) == 1 && len(waiting) == 0:
+			case tc.list == listReady && len(ready) == 1 && len(waiting) == 0:
 				if !ready[0].GateVerdict.Ready || ready[0].GateVerdict.Head != "h1" {
 					t.Errorf("ready a1 = %+v, want its verdict ready for head h1", ready[0])
 				}
 				return
-			case tc.list == "waiting" && len(waiting) == 1 && len(ready) == 0:
+			case tc.list == listWaiting && len(waiting) == 1 && len(ready) == 0:
 				reason, question = waiting[0].Reason, waiting[0].QuestionID
 			case tc.list == "":
 				return
@@ -220,8 +233,8 @@ func TestBoardStuckBehindAnOwnerWaitingHolder(t *testing.T) {
 	seed := func(t *testing.T, then func(context.Context, *store.Tx) error) wire.Snapshot {
 		t.Helper()
 		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = lanesInfo })
-		seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, Lane: "ui", AllowedPaths: []string{"src/**"}},
-			model.Task{ID: "a2", Lane: "ui", AllowedPaths: []string{"src/a.vue"}})
+		seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, Lane: "ui", AllowedPaths: []string{heldPaths}},
+			model.Task{ID: "a2", Lane: "ui", AllowedPaths: []string{heldFile}})
 		e.tx(t, then)
 		return snapshot(t, e)
 	}
@@ -236,7 +249,7 @@ func TestBoardStuckBehindAnOwnerWaitingHolder(t *testing.T) {
 	t.Run("BR-19_CH-112_a_task_behind_a_reservation_is_stuck_and_its_holder_is_ready_for_the_go", func(t *testing.T) {
 		snap := seed(t, readyForGo)
 		w := waitingOf(t, snap, "a2")
-		if want := model.ReservedBy("a1", "src/**"); w == nil || w.Text != want || w.WaitKind != string(model.WaitStuck) {
+		if want := model.ReservedBy("a1", heldPaths); w == nil || w.Text != want || w.WaitKind != string(model.WaitStuck) {
 			t.Errorf("a2 waiting = %+v, want class stuck and text %q", w, want)
 		}
 		b := boardOf(t, snap, projAlpha)
@@ -256,7 +269,7 @@ func TestBoardStuckBehindAnOwnerWaitingHolder(t *testing.T) {
 			return readyForGo(ctx, tx)
 		})
 		w := waitingOf(t, snap, "a2")
-		if w == nil || w.Text != "waits on a1: lane ui busy" || w.WaitKind != string(model.WaitPlanned) {
+		if w == nil || w.Text != uiLaneBusy || w.WaitKind != string(model.WaitPlanned) {
 			t.Errorf("a2 waiting = %+v, want it planned behind a1's lane", w)
 		}
 		b := boardOf(t, snap, projAlpha)
@@ -323,7 +336,7 @@ func TestBoardOwnerWaitFailsClosed(t *testing.T) {
 		}
 	})
 	t.Run("BR-19_an_unreadable_verdict_is_an_error_that_names_the_task", func(t *testing.T) {
-		events := []model.Event{{Seq: 3, Type: model.EventGateVerdict, TaskID: "a1", Detail: "garbage"}}
+		events := []model.Event{{Seq: 3, Type: model.EventGateVerdict, TaskID: "a1", Detail: badVerdict}}
 		step, err := ownerStepOf(context.Background(), nil, gating, events, "")
 		if err == nil || !strings.Contains(err.Error(), `"a1"`) || step.awaits {
 			t.Errorf("ownerStepOf = %+v, %v, want an error that names a1", step, err)
@@ -334,7 +347,7 @@ func TestBoardOwnerWaitFailsClosed(t *testing.T) {
 		seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, Lane: "ui"})
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1",
-				Detail: "garbage"})
+				Detail: badVerdict})
 			return err
 		})
 		waiting, ready := ownerEntries(boardOf(t, snapshot(t, e), projAlpha), "a1")

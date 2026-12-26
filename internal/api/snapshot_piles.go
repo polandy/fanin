@@ -183,14 +183,7 @@ func ownerStepOf(ctx context.Context, src Source, t wire.Task, events []model.Ev
 	if t.State != string(model.TaskGating) {
 		return ownerStep{}, nil
 	}
-	w := model.OwnerWait{State: model.TaskGating}
-	newest := map[model.EventType]*model.Event{model.EventGateVerdict: &w.Verdict, model.EventOwnerGo: &w.Go,
-		model.EventGoCarried: &w.Carried, model.EventGoEnded: &w.Ended, model.EventTaskResumed: &w.Resumed}
-	for _, e := range events {
-		if at, ok := newest[e.Type]; ok && e.Seq >= at.Seq {
-			*at = e
-		}
-	}
+	w := gatingOwnerWait(events)
 	if asked != "" {
 		qs, err := src.TaskQuestions(ctx, model.TaskID(t.ID))
 		if err != nil {
@@ -214,17 +207,30 @@ func ownerStepOf(ctx context.Context, src Source, t wire.Task, events []model.Ev
 	if !awaits && !again {
 		return ownerStep{}, nil
 	}
+	if v.State == model.VerdictGreen && !v.Ready {
+		return ownerStep{awaits: true, reason: answerStep + asked, question: asked}, nil
+	}
 	step := ownerStep{awaits: true, reason: goStep}
 	if v.Head != "" {
 		step.reason += goForHead + v.Head
 	}
-	switch {
-	case v.State == model.VerdictRed:
+	if v.State == model.VerdictRed {
 		step.reason += guardedStep
-	case !v.Ready:
-		step.reason, step.question = answerStep+asked, asked
 	}
 	return step, nil
+}
+
+// gatingOwnerWait is what model.AwaitsOwner reads of a gating task's events: the newest of each kind.
+func gatingOwnerWait(events []model.Event) model.OwnerWait {
+	w := model.OwnerWait{State: model.TaskGating}
+	newest := map[model.EventType]*model.Event{model.EventGateVerdict: &w.Verdict, model.EventOwnerGo: &w.Go,
+		model.EventGoCarried: &w.Carried, model.EventGoEnded: &w.Ended, model.EventTaskResumed: &w.Resumed}
+	for _, e := range events {
+		if at, ok := newest[e.Type]; ok && e.Seq >= at.Seq {
+			*at = e
+		}
+	}
+	return w
 }
 
 // classify gives each open PR the class of its task (SCENARIOS CH-8).

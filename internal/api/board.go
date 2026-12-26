@@ -247,18 +247,29 @@ type gateRead struct {
 	step    ownerStep
 }
 
-// readGate reads task t's gate from its latest verdict (SCENARIOS UI-7, UI-11): ready waits on the go; a go after it,
-// a green verdict that merges on its own or post_merge is merging; any other is checking. Whether the owner is next
-// is model.AwaitsOwner's answer (SCENARIOS BR-19).
+// readGate reads the gate of task t from its events; whether the owner is next is model.AwaitsOwner's answer, asked
+// names the task's open gated question (SCENARIOS BR-19).
 func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run, asked string) (gateRead, error) {
+	events, err := src.Events(ctx, model.TaskID(t.ID))
+	if err != nil {
+		return gateRead{}, fmt.Errorf("read events of task %q: %w", t.ID, err)
+	}
+	g := gateOfEvents(t, run, events)
+	if g.step, err = ownerStepOf(ctx, src, t, events, asked); err != nil {
+		return gateRead{}, err
+	}
+	g.ready = g.ready && g.step.awaits
+	g.readyPR.GateVerdict.Ready = g.ready
+	return g, nil
+}
+
+// gateOfEvents is task t's gate by its latest verdict (SCENARIOS UI-7, UI-11): ready waits on the go; a go after it,
+// a green verdict that merges on its own or post_merge is merging; any other is checking.
+func gateOfEvents(t wire.Task, run wire.Run, events []model.Event) gateRead {
 	g := gateRead{gate: wire.BoardGate{ID: t.ID, Title: t.Title, State: t.State, Shape: t.Shape, UpdatedAt: t.UpdatedAt,
 		PR: t.PR, Stage: wire.GateStageChecking}}
 	if g.gate.PR == 0 && run.Result != nil {
 		g.gate.PR = run.Result.PR
-	}
-	events, err := src.Events(ctx, model.TaskID(t.ID))
-	if err != nil {
-		return gateRead{}, fmt.Errorf("read events of task %q: %w", t.ID, err)
 	}
 	wentGo := false
 	var started model.Event
@@ -292,15 +303,10 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run, asked 
 		}
 		break
 	}
-	if g.step, err = ownerStepOf(ctx, src, t, events, asked); err != nil {
-		return gateRead{}, err
-	}
-	g.ready = g.ready && g.step.awaits
-	g.readyPR.GateVerdict.Ready = g.ready
 	if t.State == string(model.TaskPostMerge) {
 		g.gate.Stage = wire.GateStageMerging
 	}
-	return g, nil
+	return g
 }
 
 // hostsDTO orders each host's workers: those waiting on the owner first, then managed before owner sessions,
