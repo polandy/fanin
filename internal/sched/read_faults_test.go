@@ -344,7 +344,7 @@ func actUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option, ac
 	h.unchecked.Store(true)
 	h.retryFaults(f)
 	h.noBackground()
-	before := h.marker()
+	before := h.cursor.Load()
 	f.past = func() bool { return h.cursor.Load() > before }
 	f.arm(at)
 	act(h, run)
@@ -392,6 +392,24 @@ func ownerResults() []struct {
 		}{string(res.Kind) + string(res.Reason), ownerRig, res})
 	}
 	return out
+}
+
+// see SCENARIOS WD-8
+func TestFaultWindow(t *testing.T) {
+	parallel(t)
+	t.Run("WD-8_a_fault_window_opens_after_the_loop_read_every_event", func(t *testing.T) {
+		opt := func(f *storeFault) store.Option { return store.WithReadHook(f.read) }
+		actUnder(t, ownerRig, opt, func(h *harness, run model.Run) {
+			last, err := h.st.LastEventSeq(h.ctx())
+			if err != nil {
+				t.Fatalf("read the last event seq: %v", err)
+			}
+			if read := h.cursor.Load(); read != last {
+				t.Errorf("fault window opened with the loop at event %d of %d", read, last)
+			}
+			h.report(run, donePR)
+		}, 0, "")
+	})
 }
 
 // see SCENARIOS WD-8

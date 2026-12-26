@@ -19,6 +19,8 @@ type Tx struct {
 	actor string
 	// cost is the alias and price table at the start of the transition.
 	cost model.CostTable
+	// stopClass is Store.stopClass; nil stamps none.
+	stopClass StopClassFunc
 	// written lists the event types appended, for the write hook's op.
 	written []string
 	// quiet marks a Quiet transaction: it signals no change and appends no event.
@@ -51,7 +53,8 @@ func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx 
 		if before, err = totalChanges(ctx, tx); err != nil {
 			return err
 		}
-		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), budget: s.budget,
+		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(),
+			stopClass: s.stopClass, budget: s.budget,
 			phaser: s.phaser(), names: s.names}
 		if err := fn(ctx, t); err != nil {
 			return err
@@ -331,37 +334,6 @@ func (t *Tx) SetRunWorker(ctx context.Context, id model.RunID, w model.Worker) e
 		return fmt.Errorf("%w: run %q", ErrNotFound, id)
 	}
 	return nil
-}
-
-// SetRunBudget stores what the run has spent so far as the run's running total and queues a budget check for the
-// scheduler; it appends no event (SCENARIOS UI-R09).
-func (t *Tx) SetRunBudget(ctx context.Context, id model.RunID, b model.Budget) error {
-	run, project, err := t.runWithProject(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := t.writeBudget(ctx, id, b); err != nil {
-		return err
-	}
-	return t.queueBudgetCheck(ctx, id, project, run.TaskID)
-}
-
-// SetRunCounts stores the run's ladder counts (fix rounds, nudges, stalls, footer waits, compactions) and appends no
-// event; the token and context columns stay as SetRunBudget last wrote them.
-func (t *Tx) SetRunCounts(ctx context.Context, id model.RunID, b model.Budget) error {
-	return t.setRun(ctx, id, "counts", `UPDATE runs SET fix_rounds = ?, review_nudges = ?, stalls = ?,
-		footer_waits = ?, continue_nudges = ?, secure_nudges = ?, compactions = ?, compacting = ?, effort = ? WHERE id = ?`,
-		b.FixRounds, b.ReviewNudges, b.Stalls, b.FooterWaits, b.ContinueNudges, b.SecureNudges, b.Compactions,
-		b.Compacting, b.Effort, string(id))
-}
-
-func (t *Tx) writeBudget(ctx context.Context, id model.RunID, b model.Budget) error {
-	return t.setRun(ctx, id, "budget", `UPDATE runs SET fix_rounds = ?, review_nudges = ?, stalls = ?,
-		input_tokens = ?, output_tokens = ?, total_tokens = ?, context_pct = ?, footer_waits = ?, continue_nudges = ?,
-		secure_nudges = ?, seen_input = ?, seen_output = ?, billable_tokens = ?, compactions = ?, compacting = ?
-		WHERE id = ?`, b.FixRounds, b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens,
-		b.ContextPct, b.FooterWaits, b.ContinueNudges, b.SecureNudges, b.SeenInput, b.SeenOutput, b.BillableTokens,
-		b.Compactions, b.Compacting, string(id))
 }
 
 // setRun runs one UPDATE of a run row; a missing run is ErrNotFound.

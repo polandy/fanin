@@ -16,6 +16,12 @@ The decision to resume from store rows: [ADR-0017](../adr/0017-restart-resumptio
 - Any other run without a stored pane (a corrupt row) has unknown status. It keeps its slot, nothing is started or observed for it, and it is logged as `status of <agent>
   unknown, no second worker started`.
 
+A store read that ends in `store.ErrNotFound` while `resumeLoop` resumes one task stops only that task (`stopResumed`,
+BR-20): it is paused with `not resumed after the restart: <error>`, its run ends canceled and the owner gets the stuck
+question. A `post_merge` task goes to `needs_owner` instead, as it cannot be paused, and a task that already waits on
+the owner stays. Every other task and project starts. Any other store error, and a task without a run to end, stops the
+scheduler.
+
 A stop by ctx is never a task failure:
 
 - a task whose picker is still running stays queued;
