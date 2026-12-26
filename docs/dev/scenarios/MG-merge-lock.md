@@ -657,3 +657,13 @@ These scenarios cover how merges are serialised and what happens after one.
 - Such a go is never carried over a base merge fanind made, also when the gate gave no verdict since the go: `go_ended`
   then ends with `so it is not carried to another head`, and the new head waits for a new go.
 - Source: owner round on PR #1020. Test: `internal/sched/early_go_test.go`. Mark: NEW.
+
+**MG-53**
+- Given: an owner's go for head H given before H has a verdict that is ready for the go, whose merge ends without merging
+  and without a verdict: the PR has another head by then (also when a restart follows while that head is pending), the
+  branch update before the merge has no effect, or a restart cuts the merge off while the forge is rate limited.
+- Then: the go ends there, `go_ended` says `go for <H> ended: it was given before the head was ready for the go, and its
+  merge ended without merging`. Once H is green again nothing merges and the PR waits for a new go for H, which merges
+  it. A go given on the ready verdict of H stays valid as in MG-39, MG-43 and GH-107. When the store cannot say which go
+  it is, that is an error and no go stands.
+- Source: review of PR #1020. Test: `internal/sched/early_go_drop_test.go`. Mark: NEW.
