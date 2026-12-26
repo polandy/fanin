@@ -14,6 +14,9 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+// firstBlocker is how a retry prompt names the blocker of notReadyBody.
+const firstBlocker = `"id":"B1"`
+
 // bareNotReadyBody is a not ready review that names no blocker.
 const bareNotReadyBody = "## PR quality review\n\n- internal/x.go:3 lacks a test.\n\n```fanin-findings\n[]\n```\n\n" +
 	"Merge readiness: Not ready"
@@ -42,13 +45,13 @@ func TestUnmarkedOwnCommentOnlyHoldsOC82(t *testing.T) {
 		prompt string         // the retry prompt carries it
 	}{
 		"OC-82_not_ready_without_marker_then_marked_ready_is_no_verdict": {
-			first: comment(9, notReadyBody), markAt: 2, second: readyBody, prompt: `"id":"B1"`},
+			first: comment(9, notReadyBody), markAt: 2, second: readyBody, prompt: firstBlocker},
 		"OC-82_a_bare_not_ready_without_marker_then_marked_ready_is_no_verdict": {
 			first: comment(9, bareNotReadyBody), markAt: 2, second: readyBody, prompt: "a ready verdict now is unreadable"},
 		"OC-82_not_ready_without_marker_next_to_a_marked_ready_is_no_verdict": {
-			first: comment(9, notReadyBody), markAt: 1, second: readyBody, prompt: `"id":"B1"`},
+			first: comment(9, notReadyBody), markAt: 1, second: readyBody, prompt: firstBlocker},
 		"OC-82_not_ready_without_marker_then_marked_not_ready_is_not_ready": {
-			first: comment(9, notReadyBody), markAt: 2, second: notReadyBody, want: review.NotReady, prompt: `"id":"B1"`},
+			first: comment(9, notReadyBody), markAt: 2, second: notReadyBody, want: review.NotReady, prompt: firstBlocker},
 		"OC-82_a_plain_comment_without_marker_holds_nothing": {
 			first: comment(9, "Pushed the fix."), markAt: 2, second: readyBody, want: review.Ready},
 		"OC-82_not_ready_of_another_login_holds_nothing": {

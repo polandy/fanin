@@ -17,7 +17,7 @@ const (
 	RetryBlockersHeld = "review: the correction retry cannot close the first answer's open blockers"
 	RetryBlockersKept = "review: the correction retry left out or closed blockers of the first answer; they stay open"
 	// UnmarkedHeld is logged for a comment of the review login without the run's marker that holds the PR back.
-	UnmarkedHeld = "review: a comment of the review login without the run's marker is not ready; it can only hold the PR back"
+	UnmarkedHeld = "review: a not ready comment of the review login lacks the run's marker; it only holds the PR back"
 )
 
 // firstAnswer is what the correction retry of an unreadable answer builds on; the zero value is no earlier answer.
@@ -95,7 +95,8 @@ func (f firstAnswer) note() string {
 	if err != nil {
 		raw = []byte(strings.Join(describe(standing), "\n"))
 	}
-	return unparsed + fmt.Sprintf("\nYour first answer blocked on %v, given below. This answer can only add to it: give a blocker "+
+	return unparsed + fmt.Sprintf("\nYour first answer blocked on %v, given below. This answer can only add to it: give "+
+		"a blocker "+
 		"without a valid `impact` its kind, make one stronger (a stronger `class`, `in_fix_diff`, `rule_quote`), or list a "+
 		"further blocker with its kind. The blockers below stay open and at least as strong as first given, whatever this "+
 		"answer says; none becomes minor, done or a follow-up, and none is dropped. So list each again and keep the verdict `%s`. If no kind fits one, leave its `impact` out: this review is then unreadable, and the "+
