@@ -1,5 +1,5 @@
 'use strict';
-// SCENARIOS UI-38 to UI-41: the Hosts view, the queue chip and the project rank print the keeper's load block.
+// SCENARIOS UI-38 to UI-44: the Hosts view, the queue chip and the project rank print the keeper's blocks.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
@@ -98,4 +98,58 @@ test('UI-41 the queue chip names the holding host; the project shows its rank', 
   await open(browser, snapWith([host(null)]), '#projects', O.VIEWPORTS[2], async ({ page }) => {
     assert.strictEqual(await page.locator('.chip.rank').count(), 0);
   });
+});
+
+const SENTENCE = 'Host A: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind q1 in other, which is running.';
+const idle = (sentence = SENTENCE) => ({ since: H.at(-900), free: 3, waiting: 5, kind: 'predecessor', task: 'q1', project: 'other', sentence });
+
+// see SCENARIOS UI-42
+test('UI-42 an idle host shows the sentence with the task link; a host without idle shows neither', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  await open(browser, snapWith([host(null, { idle: idle() }), host(null, { name: 'B' })]), '#hosts', O.VIEWPORTS[1], async ({ page }) => {
+    const lines = page.locator('.host-idle');
+    assert.strictEqual(await lines.count(), 1);
+    assert.strictEqual(await lines.innerText(), SENTENCE);
+    assert.strictEqual(await lines.locator('a').getAttribute('href'), '#task/q1');
+    assert.strictEqual(await lines.locator('a').innerText(), 'q1');
+    assert.match(await lines.getAttribute('class'), /warn-text/);
+  });
+});
+
+// see SCENARIOS UI-43
+test('UI-43 a host_idle event changes and removes the line without a reload', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  let current = idle();
+  const daemon = await H.startDaemon({ snapshot: () => snapWith([host(null, current ? { idle: current } : {})])() });
+  t.after(() => daemon.close());
+  await H.withPage(browser, daemon.base, { hash: '#hosts', ready: '.host-idle', clock: true, viewport: O.VIEWPORTS[1] }, async ({ page }) => {
+    await page.locator('#live.on').waitFor();
+    for (const [seq, next] of [[101, idle('Host A: 1 of 4 places free.')], [102, null]]) {
+      current = next;
+      daemon.push({ seq, type: 'host_idle', task_id: '' });
+      await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot')), page.clock.runFor(5000)]);
+      if (next) await page.locator('.host-idle', { hasText: '1 of 4' }).waitFor();
+      else await page.locator('.host-idle').waitFor({ state: 'detached' });
+    }
+  });
+});
+
+// see SCENARIOS UI-44
+test('UI-44 a 200 character sentence wraps at every width in both schemes; the link is 44 px high', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const long = (SENTENCE + ' ' + 'waiting'.repeat(20)).slice(0, 200);
+  for (const colorScheme of ['light', 'dark']) {
+    for (const width of [360, 412, 744, 768, 1280]) {
+      const daemon = await H.startDaemon({ snapshot: snapWith([host(null, { idle: idle(long) })]) });
+      try {
+        await H.withPage(browser, daemon.base, { hash: '#hosts', ready: '.host-idle', viewport: { width, height: 800 }, colorScheme }, async ({ page }) => {
+          assert.ok((await page.locator('.host-idle a').boundingBox()).height >= 44, `link height at ${width}px`);
+          await O.assertNoSidewaysScroll(page, `#hosts ${colorScheme} at ${width}px`);
+        });
+      } finally { daemon.close(); }
+    }
+  }
 });
