@@ -458,6 +458,27 @@ sees its auto-merge on (at most `BotHoldRecheck` for one opened or switched on d
 its own API call, without the forge's auto-merge, is not stopped; and auto-merge that a person switches off during the
 hold comes back on the lift.
 
+### A green head whose review is due keeps a driver (OC-80, `catchup.go`, `arbiter.go`)
+
+A green head without a `fanin/review` status that fanin has not reviewed reaches the merge only through its review.
+The gate turn, a go's re-gate (`goReview`) and a parallel gate turn (`reviewEarly`) all start it through
+`catchUpThenReview`, and every way out of it leaves the task a driver (WD-30) or a reason:
+
+- A catch-up of the task in flight: that catch-up is the driver. Its end re-gates a merged or moved head, re-gates
+  a conflict after `gate.WatchInterval`, starts the review or asks the owner (OC-21, PH-4).
+- A lease of the same kind held: the arbiter runs in the `review` lease too (OC-31), so a review due while it rules
+  waits like one due while a review runs. `ReviewLeaseWaits` is logged with the PR, the head and the kind, nothing
+  starts, and the lease is the driver. Every end of that lease that leaves the task gating arms a `gate_retry` due
+  at once, which reviews the head: a posted or failed review (OC-14), an arbiter ruling that only stores the ledger
+  (no handover, no park, no question) and a dispute ruling that fails. A ruling that hands over, parks or asks leaves
+  the run, the pause or the question as the driver.
+- `review` itself: a quota backoff or a forge rate hold arms a `gate_retry` at its end (GH-66, GH-95); a cancelled
+  review that is still on its way back re-gates when it returns (GH-47).
+
+The gap this closes (fanin-1698): a worker's `disputed` line sent a Not ready review to the arbiter, a new head
+without a review was gated while it ruled, `catchUpThen` found the `review` lease held, and the ruling stored the
+ledger and returned without a timer, so the task sat in gating with no driver until the undriven watchdog flagged it.
+
 ## Cleanup after the merge (MG-7)
 
 After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,

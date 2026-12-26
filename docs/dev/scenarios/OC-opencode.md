@@ -159,6 +159,16 @@ These scenarios cover sandboxed opencode workers and the PR review.
   report of 2026-12-02 (42 'not ready' verdicts: 23 'CI still running', 19 'branch behind main'). Test:
   `internal/sched/review_catchup_test.go`. Mark: CHANGES.
 
+**OC-80**
+- Given: a gating PR task whose worker disputed a blocker, so the arbiter rules on the Not ready review in the
+  task's `review` lease, and a new head with green CI and no `fanin/review` (the base moved, or a gate retry) is
+  gated meanwhile.
+- Then: no review starts while the arbiter rules (`ReviewLeaseWaits` is logged); a ruling that leaves the task gating,
+  or a dispute arbiter that fails, arms a `gate_retry` due at once and the new head is reviewed once. The task never
+  stays in gating without a driver (WD-30).
+- Source: owner task fanin-1760 (fanin-1698, PR #985: twice undriven in the catch-up phase). Test:
+  `internal/sched/review_catchup_test.go`. Mark: CHANGES (new).
+
 **OC-22**
 - Given: a worker of a PR task that opens its own PR (not opencode) reports `committed`, e.g. an interim report while its verify still runs in a background shell.
 - Then: the first such report sends one `nudge-pushed` (same budget as GH-16) and the run works again with its timers rearmed; no owner question. A `done_pr` after it is gated as usual. A further `committed` goes to the owner as the ERROR of OC-2.

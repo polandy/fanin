@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -102,7 +103,7 @@ func (s *Scheduler) arbiterFailed(ctx context.Context, p config.Project, run mod
 		return err
 	}
 	if !call.escalated {
-		return nil
+		return s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
 	}
 	return s.toOwner(ctx, p, run, model.TaskNeedsOwner, model.StopOther, call.why+ArbiterFailedDetail+cause.Error())
 }
@@ -186,7 +187,16 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 		return nil
 	case rung == arbiter.RungPark:
 		log.InfoContext(ctx, "sched: arbiter ruled", "pr", call.pr, "detail", detail)
-		if err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return save(ctx, tx, "") }); err != nil {
+		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := save(ctx, tx, ""); err != nil {
+				return err
+			}
+			// The task stays gating: a review that waited for this lease starts on the next read (OC-80).
+			_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerRetry,
+				DueAt: s.d.Clock.Now()})
+			return err
+		})
+		if err != nil {
 			return err
 		}
 		logFollowUps(ctx, log, call.pr, queued)

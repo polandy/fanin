@@ -185,6 +185,9 @@ func TestReviewAfterArbiterLease(t *testing.T) {
 			if got := rv.reviewed(); slices.Contains(got, "h3") {
 				t.Fatalf("reviewed heads = %v, want no review of h3 while the arbiter holds the review lease", got)
 			}
+			if !r.logged(ReviewLeaseWaits)() {
+				t.Errorf("logs lack %q for h3:\n%s", ReviewLeaseWaits, r.logs)
+			}
 			close(tc.ar.wait)
 			r.until(func() bool { return slices.Contains(rv.reviewed(), "h3") })
 			if diff := cmp.Diff([]string{"h1", "h2", "h3"}, rv.reviewed()[:3]); diff != "" {

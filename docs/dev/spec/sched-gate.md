@@ -344,7 +344,8 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
 `review.Reviewer` with the project's `review_skill`, `review_model` and `review_timeout`, see
 [`review.md`](review.md)) in the background:
 
-- One run per task at a time; a gate read while it runs starts none. The run takes no worker slot.
+- One run per task at a time; a gate read while it runs, or while the arbiter rules in the same lease, starts none
+  and logs `ReviewLeaseWaits`; the lease's end reads the gate again (OC-80). The run takes no worker slot.
 - Before the run starts, fanind catches the branch up (OC-21): with `Deps.Hygiene` set it merges `origin/<base>` into a
   behind branch and pushes it, in the background. A merge is a new head, so no review starts for the old one
   (`ReviewCatchUp`); a `gate_retry` due at once reads the PR, waits for CI on the merged head and reviews it. A
