@@ -20,11 +20,11 @@ import (
 
 // The git program, the remote it works against and the porcelain keys of `git worktree list`.
 const (
-	gitProgram   = "git"
-	remote       = "origin"
-	headsRef     = "refs/heads/"
-	keyWorktree  = "worktree "
-	keyBranch    = "branch "
+	gitProgram  = "git"
+	remote      = "origin"
+	headsRef    = "refs/heads/"
+	keyWorktree = "worktree "
+	keyBranch   = "branch "
 )
 
 var (
