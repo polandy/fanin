@@ -498,7 +498,7 @@ func TestUnreadableLoopSteps(t *testing.T) {
 	t.Run("WD-8_unreadable_suspect_waits_fail_the_due_auto_answer_and_it_is_retried", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
-		cfg.Projects[0].AutoAnswer = true
+		cfg.Projects[0].AutoAnswer = nil
 		cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
 		h, q := queryFaulted(t, cfg)
 		h.withOwner()

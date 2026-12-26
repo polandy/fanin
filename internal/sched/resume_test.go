@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -120,6 +121,10 @@ func (h *harness) restartWith(set func(*fakeRuntime)) {
 	h.t.Helper()
 	h.reopen()
 	set(h.rt)
+	// The owner service reads the store, as fanind's does, so it moves to the new one.
+	if _, ok := h.questions.(*owner.Service); ok {
+		h.withOwner()
+	}
 	h.start()
 }
 
