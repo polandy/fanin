@@ -493,3 +493,20 @@ These scenarios cover how a hung loop is detected and killed.
   a new note. A task that nothing drives still gets its question (WD-30).
 - Source: owner task fanin-1701 (2026-12-25). Test: `internal/sched/state_budget_note_test.go`,
   `internal/sched/state_budget_test.go`. Mark: CHANGES (new).
+
+**WD-43**
+- Given: a live run that asks the owner (a `fanin_ask` or scope question, a dialog, a transcript or permission
+  question) and waits for the answer.
+- Then: the time from the question until it is answered or closed is added to the run's `worker_max_wall`: a run that
+  works 10 minutes, is answered after 5 hours and works on is handed over 90 minutes of its own time after its start
+  plus the 5 hours, not before and not later. With several open questions the wait lasts until the last answer; time
+  that a drain (WD-39) or the model quota (GH-65) covers as well counts once. A question still open ends now, and the
+  timer looks again by the moved limit at the latest (`SlotRepoll` at the earliest); a restart of fanind keeps the
+  credit, also when the worker repeats its ask and its hook beats. A question of an earlier run of the task, fanind's
+  own unknown-status question, a question of another kind (`stuck`, ...) and a question the run worked through (a
+  progress event after it and before the answer, not a `stall spared` one; heartbeats never decide) credit nothing.
+  `worker_timeout`, the runs budget and the `wall time spent` reason stay as they are.
+- Source: owner task fanin-1764 (two runs answered after five hours were paused minutes after the answer with
+  `wall time spent`, having worked under half an hour). Test: `internal/sched/wall_asked_test.go`
+  (`TestWallAskedCredit`, `TestWallAskedKinds`, `TestWallAskedCreditFaults`), `internal/sched/timer_failed_test.go`
+  (`TestTimeoutWhileOwnerAsked`). Mark: NEW.
