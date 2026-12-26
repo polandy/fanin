@@ -61,10 +61,10 @@ func (checkedOut) HeadCommit(context.Context, string) (string, error) { return "
 // blockingGuard signals in as a tier starts and passes once release closes.
 type blockingGuard struct{ in, release chan struct{} }
 
-func (g blockingGuard) Check(context.Context, config.Project, model.RunID, string, string) error {
+func (g blockingGuard) Check(context.Context, config.Project, model.RunID, string, string) (string, error) {
 	g.in <- struct{}{}
 	<-g.release
-	return nil
+	return "", nil
 }
 
 // see SCENARIOS RH-22 and RP-20
@@ -104,8 +104,8 @@ func TestRH22PushTierIsCountedInTheDrain(t *testing.T) {
 // guardAnswer is a push guard answering err.
 type guardAnswer struct{ err error }
 
-func (g guardAnswer) Check(context.Context, config.Project, model.RunID, string, string) error {
-	return g.err
+func (g guardAnswer) Check(context.Context, config.Project, model.RunID, string, string) (string, error) {
+	return "", g.err
 }
 
 func newPushServer(t *testing.T, d sched.Deliverer) string {

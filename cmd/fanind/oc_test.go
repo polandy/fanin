@@ -16,6 +16,7 @@ import (
 
 const (
 	ocBetaBranch = "oc/fix-beta"
+	ocModel      = "cloud/model-x"
 	ocHead       = "0123456789abcdef0123456789abcdef01234567"
 )
 
@@ -28,7 +29,7 @@ var (
 	ocDiff    = []string{gitBin, "-C", betaDir, "diff", "origin/main..." + ocHead}
 	ocState   = []string{"sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox, projectBeta, "--script"}
 	ocRunArgv = []string{"timeout", "1800", "sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox,
-		projectBeta, "--run", "--model", "cloud/model-x", "--title", "review PR 7"}
+		projectBeta, "--run", "--model", ocModel, "--title", "review PR 7"}
 )
 
 // ocSeam builds fanind's opencode delivery and sandbox review over the forges of a fanin config.
@@ -39,7 +40,7 @@ func ocSeam(t *testing.T) (ocDelivery, ocReviews, config.Project, *testutil.Reco
 		t.Fatal(err)
 	}
 	p := betaOf(t, cfg)
-	p.ReviewKind, p.ReviewModel = config.ReviewKindOpencode, "cloud/model-x"
+	p.ReviewKind, p.ReviewModel = config.ReviewKindOpencode, ocModel
 	return ocDelivery{forges: f, cfg: cfg.Forges, runner: r}, ocReviews{forges: f, runner: r}, p, r
 }
 

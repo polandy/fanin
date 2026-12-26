@@ -64,6 +64,8 @@ const (
 	NudgeOwnRed Name = "nudge-own-red"
 	// NudgeScopeWidened tells a blocked worker that fanind widened its scope by the files in the hint (SCENARIOS SC-8).
 	NudgeScopeWidened Name = "nudge-scope-widened"
+	// NudgeScopeHint tells a worker to go on with the files in the hint: allowed_paths fences nothing (SCENARIOS SC-59).
+	NudgeScopeHint Name = "nudge-scope-hint"
 	// NudgeHygiene names the broken pr_title_pattern or commit_trailers rule in its hint (SCENARIOS PH-10).
 	NudgeHygiene Name = "nudge-hygiene"
 	// NudgeQuotaResumed tells a worker the model's usage limit has lifted, so it carries on (SCENARIOS GH-67).
@@ -79,7 +81,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeCIGreen,
-	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeOwnRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed, NudgeHeadMoved, NudgeNoPush}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeOwnRed, NudgeClash, NudgeScopeWidened, NudgeScopeHint, NudgeHygiene, NudgeQuotaResumed, NudgeHeadMoved, NudgeNoPush}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")
@@ -117,6 +119,8 @@ type Vars struct {
 	Series []string
 	// Shared, when set, are the project's scope_shared_paths a worker may tighten without owning them (SC-34, SC-36).
 	Shared []string
+	// ScopeHint adds the block that makes allowed_paths a hint instead of a fence (SCENARIOS SC-59).
+	ScopeHint bool
 	// RedCauses, when set, are the project's recent red causes, appended after PRRules as one capped section (RC-5).
 	RedCauses []Lesson
 	// Memory, when set, is appended as it is right after RedCauses: the project's lessons memory (SCENARIOS RC-12).
@@ -140,6 +144,14 @@ const LintInstruction = "Fix each finding the way its message says; do not disab
 
 // PRRulesHeading leads the PR rules block of a worker prompt.
 const PRRulesHeading = "PR rules of this project:"
+
+// ScopeHintBlock is the block of a worker whose allowed_paths are a hint.
+const ScopeHintBlock = "Scope of this project: the task's `allowed_paths` are a hint, not a fence. Change every file the task " +
+	"needs, also outside the list, and leave unrelated files alone; the review judges each file outside against the task. " +
+	"Never ask to widen the list, never report `blocked` for a file outside it, and skip `widen_paths`: this replaces " +
+	"every other line of this prompt that says so. One exception stays fenced: CI, Makefile, lint, check, verify, " +
+	"`.claude/` and secret files outside the list, and a shared path you loosen. The push is refused for them; when the " +
+	"task needs one, ask with `widen_paths` naming exactly those files. Owner paths and guard paths are still checked at the gate."
 
 // SharedHeading leads the shared-paths block of a worker prompt.
 const SharedHeading = "Shared paths of this project (any task may change them, only to tighten them):"
@@ -289,6 +301,9 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	}
 	if v.Lessons != "" {
 		out += "\n" + strings.TrimRight(v.Lessons, "\n") + "\n"
+	}
+	if v.ScopeHint {
+		out += "\n" + ScopeHintBlock + "\n"
 	}
 	if v.Handover != "" {
 		out += "\n" + strings.TrimRight(v.Handover, "\n") + "\n"

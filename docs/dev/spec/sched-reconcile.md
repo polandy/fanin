@@ -65,7 +65,9 @@ than the run's last `result_reported`, whatever question was answered last. `Wid
 run sends it back to work with a `run_state` event: a `done_pr` the worker reported while the run still waited
 (a `late_result` with its `pr` attr) becomes the run's result and is gated, else the worker gets
 `nudge-scope-widened`. Its next `fanin_report` is an ordinary `result_reported`. `Leave as is` never sends the run
-back: a `blocked` run goes to the stuck question, a `done_pr` is gated with `fanin/scope` red (SC-6).
+back: a `blocked` run goes to the stuck question, a `done_pr` is gated with `fanin/scope` red (SC-6). A question superseded by
+`scope_mode: advise` (`model.ScopeHinted`) resumes a `blocked` run with `nudge-scope-hint` and posts `fanin/scope` again for a
+`done_pr` (SC-60).
 
 ## Reconciliation (WD-8)
 
