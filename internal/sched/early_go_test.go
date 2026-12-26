@@ -154,6 +154,72 @@ func TestEarlyGoCoversNoOwnerFinding(t *testing.T) {
 	})
 }
 
+// redAfterGo gives the early go for a1 and has the review turn its head red after it.
+func (r *mergeRig) redAfterGo() {
+	r.t.Helper()
+	r.approveGo()
+	r.quiet()
+	r.noBackground()
+	verdicts := len(r.events("a1", model.EventGateVerdict))
+	r.f.answer(reviewRedPR())
+	r.readAgain()
+	r.verdicts(verdicts + 1)
+	r.noBackground()
+	r.onLoop(func(context.Context) {
+		if !r.s.standingGo("a1", greenPR().HeadSHA) {
+			r.t.Fatal("the early go does not stand after the red, want it judged on the next green")
+		}
+	})
+}
+
+// endedEarly checks that the early go ended once, naming the later verdict, and was carried nowhere.
+func (r *mergeRig) endedEarly() {
+	r.t.Helper()
+	want := []string{"go for " + greenPR().HeadSHA + " ended: it was given before the head was ready for the go, " +
+		"and the gate gave a verdict since"}
+	if diff := cmp.Diff(want, r.events("a1", model.EventGoEnded)); diff != "" {
+		r.t.Errorf("go_ended (-want +got):\n%s", diff)
+	}
+	if got := r.events("a1", model.EventGoCarried); len(got) != 0 {
+		r.t.Errorf("go_carried = %q, want none", got)
+	}
+}
+
+// see SCENARIOS MG-52
+func TestEarlyGoEndsWithTheNextVerdict(t *testing.T) {
+	parallel(t)
+	t.Run("MG-52_a_red_on_the_same_head_after_the_early_go_ends_it_and_the_green_asks", func(t *testing.T) {
+		r := earlyGoRig(t, false)
+		r.redAfterGo()
+		r.f.answer(greenPR())
+		r.advance(time.Minute)
+		r.until(func() bool { return r.lastVerdict("a1").Ready })
+		r.noBackground()
+		r.noMerge()
+		r.endedEarly()
+		r.approveGo()
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges after the go on the ready verdict (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("MG-52_an_early_go_is_not_carried_over_a_base_merge_after_a_red", func(t *testing.T) {
+		r := earlyGoRig(t, false)
+		r.redAfterGo()
+		bw := &pureBranches{parents: map[string]string{goM1: greenPR().HeadSHA}}
+		r.onLoop(func(context.Context) {
+			r.s.d.Branches = bw
+			r.s.madeMerge("a1", goM1)
+		})
+		r.f.answer(headed(greenPR(), goM1))
+		r.advance(time.Minute)
+		r.until(func() bool { v := r.lastVerdict("a1"); return v.Ready && v.Head == goM1 })
+		r.noBackground()
+		r.noMerge()
+		r.endedEarly()
+	})
+}
+
 // goFor records the owner's go for a1 bound to head.
 func (r *mergeRig) goFor(head string) {
 	r.t.Helper()
@@ -232,6 +298,31 @@ func TestGoCovers(t *testing.T) {
 				t.Errorf("%s = nil, want the read error", name)
 			}
 		}
+	})
+}
+
+// see SCENARIOS MG-52
+func TestAnUnreadableGoIsNotCarried(t *testing.T) {
+	parallel(t)
+	t.Run("MG-52_an_unreadable_store_neither_carries_nor_ends_the_go", func(t *testing.T) {
+		g := newGoRig(t).asked()
+		run := g.run(RunID("a1", 1))
+		g.onLoop(func(ctx context.Context) {
+			dead, cancel := context.WithCancel(ctx)
+			cancel()
+			g.s.goHead["a1"] = goH0
+			err := g.s.settleGo(dead, g.alpha(), run, gate.Result{Head: goM1}, func(context.Context) error {
+				t.Error("the step after the unread go ran")
+				return nil
+			})
+			if err == nil || !strings.Contains(err.Error(), "whether the go of a1 still holds") {
+				t.Errorf("settleGo = %v, want the unread go", err)
+			}
+			if g.s.goHead["a1"] != goH0 {
+				t.Errorf("go head = %q, want it unchanged", g.s.goHead["a1"])
+			}
+			delete(g.s.goHead, "a1")
+		})
 	})
 }
 
