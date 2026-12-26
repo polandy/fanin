@@ -22,8 +22,8 @@ func (s *server) cancel(ctx context.Context, _ *mcp.CallToolRequest, in CancelIn
 	if res := confirmed(ToolCancel, "cancel task "+in.Task, in.Confirm); res != nil {
 		return res, nil, nil
 	}
-	c, err := s.c.RequestCancelAs(ctx, in.Task, wire.CancelRequest{Reason: in.Reason, Replacement: in.Replacement, Cascade: in.Cascade,
-		Origin: client.OriginMCP})
+	c, err := s.c.RequestCancelAs(ctx, in.Task, wire.CancelRequest{
+		Reason: in.Reason, Replacement: in.Replacement, Cascade: in.Cascade, Origin: client.OriginMCP})
 	if err != nil {
 		return s.fail(ToolCancel+" "+in.Task, err), nil, nil
 	}

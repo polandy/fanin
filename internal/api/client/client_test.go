@@ -182,7 +182,10 @@ func TestAC19ClientSkipsHeartbeats(t *testing.T) {
 func TestUT6RequestGoAndCancelKeepOriginAPI(t *testing.T) {
 	var got []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read body: %v", err)
+		}
 		got = append(got, string(b))
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)

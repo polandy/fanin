@@ -35,7 +35,8 @@ func (c *Client) RequestGoAs(ctx context.Context, task string, req wire.GoReques
 
 // RequestCancel asks for a cancel with origin api; RequestCancelAs names the origin.
 func (c *Client) RequestCancel(ctx context.Context, task, replacement, reason string, cascade bool) (wire.Confirmation, error) {
-	return c.RequestCancelAs(ctx, task, wire.CancelRequest{Reason: reason, Replacement: replacement, Cascade: cascade, Origin: originAPI})
+	return c.RequestCancelAs(ctx, task,
+		wire.CancelRequest{Reason: reason, Replacement: replacement, Cascade: cascade, Origin: originAPI})
 }
 
 // RequestCancelAs calls POST /api/v1/tasks/{id}/cancel with req as body: a pending confirmation, as RequestGoAs.

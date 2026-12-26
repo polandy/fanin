@@ -20,7 +20,10 @@ func TestUT6GoAndCancelSendOriginMCPAndNeverApprovesNow(t *testing.T) {
 		t.Run(tool, func(t *testing.T) {
 			var got map[string]any
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				raw, _ := io.ReadAll(r.Body)
+				raw, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Errorf("read body: %v", err)
+				}
 				if err := json.Unmarshal(raw, &got); err != nil {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return

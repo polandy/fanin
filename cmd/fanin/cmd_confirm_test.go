@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/cli"
 )
 
@@ -47,7 +48,10 @@ func newConfirmDaemon(t *testing.T, replies map[string]fakeReply) (*confirmDaemo
 		key := r.Method + " " + r.URL.Path
 		d.mu.Lock()
 		d.got = append(d.got, key+" "+strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-		raw, _ := io.ReadAll(r.Body)
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read body: %v", err)
+		}
 		if d.bodies == nil {
 			d.bodies = map[string]string{}
 		}
@@ -194,13 +198,13 @@ func TestUT6GoSendsOriginCLIAndApprovesNow(t *testing.T) {
 	path := "/api/v1/tasks/a1/go"
 	t.Run("UT-6 fanin go sends origin cli and approves_now false", func(t *testing.T) {
 		body, code, text := requestBody(t, path, fakeReply{http.StatusAccepted, pendingGo}, "go", "a1")
-		if code != cli.ExitOK || body["origin"] != "cli" || body["approves_now"] == true {
+		if code != cli.ExitOK || body["origin"] != client.OriginCLI || body["approves_now"] == true {
 			t.Errorf("exit %d body %v output %q; want origin cli and approves_now false", code, body, text)
 		}
 	})
 	t.Run("UT-6 fanin go --confirm sends approves_now true", func(t *testing.T) {
 		body, code, text := requestBody(t, path, fakeReply{http.StatusAccepted, pendingGo}, "go", "a1", confirmArg)
-		if code != cli.ExitOK || body["origin"] != "cli" || body["approves_now"] != true {
+		if code != cli.ExitOK || body["origin"] != client.OriginCLI || body["approves_now"] != true {
 			t.Errorf("exit %d body %v output %q; want origin cli and approves_now true", code, body, text)
 		}
 	})
@@ -210,7 +214,7 @@ func TestUT6GoSendsOriginCLIAndApprovesNow(t *testing.T) {
 func TestUT6TaskCancelSendsOriginCLIWithItsFieldsUnchanged(t *testing.T) {
 	body, code, text := requestBody(t, "/api/v1/tasks/a1/cancel", fakeReply{http.StatusAccepted, pendingCancel},
 		cmdTask, taskCancel, "a1", "--reason", "obsolete", "--replacement", "a2", "--cascade")
-	want := map[string]any{"origin": "cli", "reason": "obsolete", "replacement": "a2", "cascade": true}
+	want := map[string]any{"origin": client.OriginCLI, "reason": "obsolete", "replacement": "a2", "cascade": true}
 	if diff := cmp.Diff(want, body); diff != "" || code != cli.ExitOK {
 		t.Errorf("exit %d output %q body (-want +got):\n%s", code, text, diff)
 	}
