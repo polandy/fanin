@@ -399,3 +399,56 @@ func TestMissingDecisionsAW66(t *testing.T) {
 		})
 	}
 }
+
+// TestSpecFolderWordsOC52 covers SCENARIOS OC-52: a folder counts when one of its words is docs, doc, spec or specs.
+func TestSpecFolderWordsOC52(t *testing.T) {
+	tests := []struct {
+		file string
+		want bool
+	}{
+		{"dev-docs/prd-addendum/3.31-excursions.md", true},
+		{"dev-docs/ui-spec/global-patterns.md", true},
+		{"my_specs/x.md", true},
+		{"a.doc/x.md", true},
+		{"mydocs/x.md", false},
+		{"inspect/x.md", false},
+		{"dev-docs/x.go", false},
+	}
+	for _, tt := range tests {
+		t.Run("OC-52_folder_words_"+tt.file, func(t *testing.T) {
+			if got := review.IsSpecDoc(tt.file); got != tt.want {
+				t.Errorf("IsSpecDoc(%q) = %v, want %v", tt.file, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestMissingDecisionsRejectedLinkOC52 covers SCENARIOS OC-52: a missing decision names the linked path that was
+// not accepted and why.
+func TestMissingDecisionsRejectedLinkOC52(t *testing.T) {
+	const (
+		changed   = "dev-docs/ui-spec/global-patterns.md"
+		unchanged = "dev-docs/prd-addendum/3.31-excursions.md"
+		plainMD   = "notes/todo.md"
+	)
+	files := []string{changed, plainMD}
+	tests := []struct {
+		name, item string
+		want       []string
+	}{
+		{"accepted", "Kept it: " + changed, nil},
+		{"unchanged", "Kept it: " + unchanged, []string{"Kept it: " + unchanged +
+			" [not accepted: " + unchanged + " (not changed in this PR)]"}},
+		{"not_a_spec", "Kept it: " + plainMD, []string{"Kept it: " + plainMD +
+			" [not accepted: " + plainMD + " (not a spec document)]"}},
+		{"no_link", "Kept it", []string{"Kept it"}},
+	}
+	for _, tt := range tests {
+		t.Run("OC-52_"+tt.name, func(t *testing.T) {
+			got := review.MissingDecisions("## Decisions (self)\n- "+tt.item+"\n", nil, files)
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("MissingDecisions (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
