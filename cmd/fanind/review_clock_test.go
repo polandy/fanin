@@ -23,6 +23,9 @@ const (
 	parentHead = "def5678abc1234def5678abc1234def5678abc12"
 )
 
+// ghLogin reads the login a review run posts as.
+const ghLogin = "gh api user --jq .login"
+
 // lostComments answers a review's commands; every comments read after the first meets a network failure.
 type lostComments struct{ reads int }
 
@@ -33,6 +36,8 @@ func (l *lostComments) Run(_ context.Context, c runtime.Cmd) (runtime.Result, er
 		return runtime.Result{Stdout: []byte(origin.Stdout)}, nil
 	case strings.HasPrefix(argv, "gh pr view"):
 		return runtime.Result{Stdout: []byte(strings.Replace(ghView("SUCCESS"), `"abc123"`, `"`+hexHead+`"`, 1))}, nil
+	case argv == ghLogin:
+		return runtime.Result{Stdout: []byte("octo\n")}, nil
 	case strings.Contains(argv, "/comments"):
 		l.reads++
 		if l.reads == 1 {

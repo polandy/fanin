@@ -232,14 +232,15 @@ func TestListOpen(t *testing.T) {
 
 func TestComments(t *testing.T) {
 	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/issues/42/comments", jqFlag,
-		".[] | {id, body, html_url} | @json"}
+		".[] | {id, body, html_url, login: .user.login, app: (.performed_via_github_app != null or " +
+			".user.type == \"Bot\")} | @json"}
 	t.Run("OC-3_one_comment_per_line", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: `{"id":7,"body":"first","html_url":"https://github.com/c/7"}` + "\n" +
-			`{"id":9,"body":"## PR quality review\nok","html_url":"https://github.com/c/9"}` + "\n"})
+		r.Expect(argv, testutil.Reply{Stdout: `{"id":7,"body":"first","html_url":"https://github.com/c/7","login":"octo","app":true}` + "\n" +
+			`{"id":9,"body":"## PR quality review\nok","html_url":"https://github.com/c/9","login":null,"app":false}` + "\n"})
 		got, err := c.Comments(context.Background(), repo, number)
 		want := []forge.Comment{
-			{ID: 7, Body: "first", URL: "https://github.com/c/7"},
+			{ID: 7, Body: "first", URL: "https://github.com/c/7", Login: "octo", App: true},
 			{ID: 9, Body: "## PR quality review\nok", URL: "https://github.com/c/9"},
 		}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
@@ -254,10 +255,11 @@ func TestComments(t *testing.T) {
 		}
 	})
 	for name, line := range map[string]string{
-		"GH-5_broken_json_is_unreadable": `{"id":7,`,
-		"GH-5_missing_id_is_unreadable":  `{"body":"x","html_url":"u"}`,
-		"GH-5_missing_url_is_unreadable": `{"id":7,"body":"x"}`,
-		"GH-5_empty_line_is_unreadable":  "",
+		"GH-5_broken_json_is_unreadable":  `{"id":7,`,
+		"GH-5_missing_id_is_unreadable":   `{"body":"x","html_url":"u","app":false}`,
+		"OC-82_missing_app_is_unreadable": `{"id":7,"body":"x","html_url":"u","login":"octo"}`,
+		"GH-5_missing_url_is_unreadable":  `{"id":7,"body":"x","app":false}`,
+		"GH-5_empty_line_is_unreadable":   "",
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, r := newClient(t)

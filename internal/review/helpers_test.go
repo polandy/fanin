@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -81,9 +82,20 @@ var (
 	start = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 )
 
-func comment(id int64, body string) forge.Comment {
-	return forge.Comment{ID: id, Body: body, URL: commentURL}
+// unmarked is a prompt with a fixed text in place of its random marker line.
+func unmarked(prompt []byte) string {
+	return markerLine.ReplaceAllString(string(prompt), "<marker line>")
 }
+
+func comment(id int64, body string) forge.Comment {
+	return forge.Comment{ID: id, Body: body, URL: commentURL, Login: reviewLogin}
+}
+
+// reviewLogin is the account the review run posts as.
+const reviewLogin = "review-account"
+
+// markerLine finds the marker line in a run's prompt.
+var markerLine = regexp.MustCompile("<!-- fanin-review-run: [A-Z0-9]+ -->")
 
 // fakeForge answers PR from its state, Comments from a script (the last answer repeats) and records statuses.
 type fakeForge struct {
@@ -95,8 +107,14 @@ type fakeForge struct {
 	// commentsErrFrom is the first Comments call that fails with commentsErr.
 	commentsErrFrom int
 	commentCalls    int
-	postErr         error
-	statuses        []forge.Status
+	// marker is the marker line of the newest run. A comment of reviewLogin that the script adds or edits after a run
+	// gets it, unless noMarks is set; seen and marks hold what the calls answered so far.
+	marker   string
+	noMarks  bool
+	seen     map[int64]string
+	marks    map[int64]string
+	postErr  error
+	statuses []forge.Status
 	// blockerComments are the follow-up comments PostComment took; commentPostErr fails it.
 	blockerComments []string
 	commentPostErr  error
@@ -203,7 +221,32 @@ func (f *fakeForge) Comments(_ context.Context, _ string, _ int) ([]forge.Commen
 	}
 	i := min(f.commentCalls, len(f.comments)-1)
 	f.commentCalls++
-	return f.comments[i], nil
+	return f.marked(f.comments[i]), nil
+}
+
+// ran takes the marker line of a run's prompt.
+func (f *fakeForge) ran(prompt []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.marker = string(markerLine.Find(prompt))
+}
+
+// marked is list with each comment of reviewLogin under the marker of the run that posted or edited it; f.mu is held.
+func (f *fakeForge) marked(list []forge.Comment) []forge.Comment {
+	if f.seen == nil {
+		f.seen, f.marks = map[int64]string{}, map[int64]string{}
+	}
+	out := slices.Clone(list)
+	for i, c := range list {
+		if body, ok := f.seen[c.ID]; (!ok || body != c.Body) && f.marker != "" && !f.noMarks {
+			f.marks[c.ID] = f.marker
+		}
+		f.seen[c.ID] = c.Body
+		if head, rest, _ := strings.Cut(c.Body, "\n"); f.marks[c.ID] != "" && c.Login == reviewLogin && !c.App {
+			out[i].Body = head + "\n" + f.marks[c.ID] + "\n" + rest
+		}
+	}
+	return out
 }
 
 // PostComment records a follow-up comment and answers its URL.
@@ -370,11 +413,27 @@ const (
 // without a changed instruction file; fail names the step that exits 128.
 type instructionGit struct {
 	runtime.Runner
+	// forge learns each run's marker; nil is a review that posts no comment itself.
+	forge *fakeForge
+	// echo fails the claude run with an answer that quotes its marker line.
+	echo bool
+	// loginErr fails the login read of the run; login replaces reviewLogin.
+	loginErr               error
+	login                  string
 	base, list, diff, fail string
 	steps                  []string
 }
 
 func (g *instructionGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	if slices.Equal(cmd.Argv, loginArgv) {
+		return runtime.Result{Stdout: []byte(cmp.Or(g.login, reviewLogin) + "\n")}, g.loginErr
+	}
+	if cmd.Argv[0] == headless.Command && g.forge != nil {
+		g.forge.ran(cmd.Stdin)
+	}
+	if cmd.Argv[0] == headless.Command && g.echo {
+		return runtime.Result{Stdout: []byte("I was told " + string(markerLine.Find(cmd.Stdin)))}, nil
+	}
 	call := strings.Join(cmd.Argv, " ") + " " + strings.ReplaceAll(string(cmd.Stdin), "'", "")
 	call = strings.Replace(strings.TrimSpace(call), "-C "+repoDir+" ", "", 1)
 	call = strings.Replace(call, "-C "+worktree+" ", "", 1)
@@ -400,6 +459,9 @@ func (g *instructionGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Resu
 	return g.Runner.Run(ctx, cmd)
 }
 
+// loginArgv reads the login the review run posts as.
+var loginArgv = []string{"gh", "api", "user", "--jq", ".login"}
+
 type setup struct {
 	runner runtime.Runner
 	clock  *clock.Manual
@@ -411,17 +473,20 @@ type setup struct {
 }
 
 func newSetup(r runtime.Runner, f *fakeForge) *setup {
-	return &setup{runner: &instructionGit{Runner: r}, clock: clock.NewManual(start), forge: f, events: &fakeEvents{},
+	return &setup{runner: &instructionGit{Runner: r, forge: f}, clock: clock.NewManual(start), forge: f, events: &fakeEvents{},
 		cfg: review.Config{Skill: reviewSkill, Model: reviewModel, Timeout: reviewTimeout}}
 }
 
-func (s *setup) reviewer() *review.Reviewer {
+func (s *setup) reviewer() *review.Reviewer { return s.reviewerOn(s.forge) }
+
+// reviewerOn is the reviewer over f in place of the setup's forge.
+func (s *setup) reviewerOn(f review.Forge) *review.Reviewer {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var opts []review.Option
 	if s.http != nil {
 		opts = append(opts, review.WithHTTP(s.http))
 	}
-	return review.New(headless.New(runtime.Timed(s.runner, s.clock, logger)), s.runner, s.forge, s.events, s.cfg,
+	return review.New(headless.New(runtime.Timed(s.runner, s.clock, logger)), s.runner, f, s.events, s.cfg,
 		opts...)
 }
 

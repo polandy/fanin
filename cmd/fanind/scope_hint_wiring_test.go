@@ -84,6 +84,8 @@ func (r *promptRunner) Run(_ context.Context, c runtime.Cmd) (runtime.Result, er
 	fmt.Fprintf(&r.seen, "%s\n%s\n", strings.Join(c.Argv, " "), c.Stdin)
 	out := ""
 	switch {
+	case strings.Join(c.Argv, " ") == ghLogin:
+		out = "octo\n"
 	case slices.Contains(c.Argv, gitGetURL):
 		out = origin.Stdout
 	case slices.Contains(c.Argv, "rev-list"):
