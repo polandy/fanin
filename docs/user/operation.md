@@ -1311,6 +1311,10 @@ view lists the workers per host with its slots in use out of its capacity (the s
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
 
+### Install it as an app
+
+Open the HTTPS address of the UI, sign in, then use the browser menu and choose Install (or Add to Home Screen). This also works behind a reverse proxy that asks for a login: the browser fetches the manifest with your session cookie. Plain http is not installable; that is the browser's rule, and the UI stays usable in a tab.
+
 ### Deploy status view
 
 **Deploy status** in the ⋯ menu opens `#deploy`, which answers whether main is deployed and whether it is healthy.
