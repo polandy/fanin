@@ -37,6 +37,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime/hc"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/storetest"
 	"github.com/polandy/fanin/internal/version"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -588,6 +589,94 @@ func TestRH39GitWorkInARemoteWorktree(t *testing.T) {
 	if _, _, err := work.PushUnpushed(t.Context(), tree, branch); !errors.Is(err, sched.ErrPushRejected) {
 		t.Errorf("PushUnpushed over a newer origin = %v, want ErrPushRejected", err)
 	}
+}
+
+// countingDeliverer answers a PR and counts the pushes that passed the guard.
+type countingDeliverer struct{ calls int }
+
+func (d *countingDeliverer) Deliver(context.Context, sched.PushRequest) (faninmcp.PushAnswer, error) {
+	d.calls++
+	return faninmcp.PushAnswer{PR: rhPR, URL: "https://hub.example.org/pull/7"}, nil
+}
+
+// TestRH22RemotePushOfABrokenOrderIsRefused pushes a source commit without a test first from a worktree on the host, and
+// again with the test before it: only the second push reaches the delivery.
+// see SCENARIOS RH-22
+func TestRH22RemotePushOfABrokenOrderIsRefused(t *testing.T) {
+	const branch, hub = "feat/1-x", "hub"
+	b := newRHBox(t, "https://tea.example.org", filepath.Join(t.TempDir(), "acme", rhProjectName+".git"), 7421)
+	cfg, err := config.Load(b.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(cfg.Projects, func(p config.Project) bool { return p.Name == rhProjectName })
+	if i < 0 {
+		t.Fatal("no project " + rhProjectName)
+	}
+	cfg.Projects[i].Forge = hub // only a GitHub project's review states the order
+	cfg.Forges[hub] = config.Forge{Kind: config.ForgeGitHub}
+	p, runner := cfg.Projects[i], exec.Runner{}
+	fg := &forges{runner: runner, mirrorDir: func(p config.Project) string {
+		return mirror.Path(filepath.Join(b.dir, StateDir), cfg.HostOf(p), p.Name)
+	}}
+	fg.feed = newMirrorFeed(cfg, runner, fg.mirrorDir)
+	if err := fg.feed.Feed(t.Context(), p, p.Base); err != nil {
+		t.Fatal(err)
+	}
+	tree := b.clone() + "-1-x"
+	b.git(b.clone(), "worktree", "add", "-q", "-b", branch, tree, "origin/main")
+
+	owner := func(_ context.Context, dir string) (config.Project, bool, error) { return p, dir == tree, nil }
+	delivered := &countingDeliverer{}
+	pusher, err := sched.NewPusher(sched.PusherDeps{
+		Runs:   rhRuns{branch: branch},
+		Config: cfg, Deliverer: delivered, Heads: sched.GitBranchWork{Runner: runner}, HostHeads: pushHeads(cfg, runner),
+		Worktree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+			return tree, true, nil
+		},
+		Store: storetest.Open(t, clock.NewManual(t0)), Log: slog.New(slog.DiscardHandler),
+		Guard: pushGuard{live: cfg, runner: hostGit{local: runner, live: cfg, owner: owner, hosts: hostRunners(cfg, runner)}, verify: thVerify{}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	push := func() error {
+		_, err := pusher.Push(t.Context(), "r1", "run-token", faninmcp.Push{Branch: branch})
+		return err
+	}
+	commit := func(file, body, subject string) string {
+		b.write(filepath.Join(tree, "x", file), body, 0o600)
+		b.git(tree, "add", ".")
+		b.git(tree, "commit", "-q", "-m", subject)
+		return b.git(tree, "rev-parse", "HEAD")
+	}
+	const source, test = "package x\n\nfunc A() int { return 1 }\n", "package x\n\nvar _ = A()\n"
+	sha := commit("x.go", source, "feat: x")
+	commit("x_test.go", test, "test: x")
+	err = push()
+	if !errors.Is(err, faninmcp.ErrPushRefused) || !strings.Contains(err.Error(), sha[:12]) || !strings.Contains(err.Error(), "x/x.go") {
+		t.Errorf("RH-22: push of a broken order = %v, want a refusal naming %s and its file", err, sha[:12])
+	}
+	if delivered.calls != 0 {
+		t.Errorf("RH-22: the refused push was delivered %d times", delivered.calls)
+	}
+
+	b.git(tree, "reset", "-q", "--hard", "origin/main")
+	commit("x_test.go", test, "test: x")
+	commit("x.go", source, "feat: x")
+	if err := push(); err != nil || delivered.calls != 1 {
+		t.Errorf("RH-22: push of the reordered commits = %v after %d deliveries, want one", err, delivered.calls)
+	}
+	if calls := b.records("ssh", false); !slices.ContainsFunc(calls, func(c string) bool { return strings.Contains(c, "'--first-parent'") }) {
+		t.Errorf("RH-22: ssh calls %q never read the history on the host", calls)
+	}
+}
+
+// rhRuns is a run of the remote project on branch.
+type rhRuns struct{ branch string }
+
+func (r rhRuns) Current(context.Context, model.RunID, string) (model.Run, model.Task, error) {
+	return model.Run{ID: "r1", TaskID: "t1", Branch: r.branch}, model.Task{ID: "t1", Project: rhProjectName, Host: rhHostName}, nil
 }
 
 // TestRH38HeadlessRunsSeeOriginsCurrentBase lets origin move after the mirror's clone: a run reads the new file in the
