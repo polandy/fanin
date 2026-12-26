@@ -9,6 +9,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const skeletonText = "feat(tui): skeleton"
+
 const needsSkeleton = "feat(tui): slice 2\n\nNeeds slice 1 (feat(tui): skeleton) on main."
 
 // wantStartedRefusal checks err is the refusal that names id and the started level.
@@ -26,7 +28,7 @@ func TestIN30WaitLevel(t *testing.T) {
 	}
 	t.Run("IN-30_add_check_and_lint_refuse_a_started_wait_and_queue_a_merge_wait", func(t *testing.T) {
 		svc, st := newService(t)
-		first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "feat(tui): skeleton"})
+		first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: skeletonText})
 		if err != nil {
 			t.Fatalf("Enqueue: %v", err)
 		}
@@ -48,7 +50,7 @@ func TestIN30WaitLevel(t *testing.T) {
 	})
 	t.Run("IN-30_a_text_naming_nobody_may_wait_at_started", func(t *testing.T) {
 		svc, _ := newService(t)
-		first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "feat(tui): skeleton"})
+		first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: skeletonText})
 		if err != nil {
 			t.Fatalf("Enqueue: %v", err)
 		}
@@ -60,7 +62,7 @@ func TestIN30WaitLevel(t *testing.T) {
 	})
 	t.Run("IN-30_edit_refuses_a_started_wait_for_a_named_task", func(t *testing.T) {
 		svc, _ := newService(t)
-		first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "feat(tui): skeleton"})
+		first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: skeletonText})
 		if err != nil {
 			t.Fatalf("Enqueue: %v", err)
 		}

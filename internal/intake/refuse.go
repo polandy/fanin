@@ -71,8 +71,8 @@ func refuseNamedForeign(ctx context.Context, tx *store.Tx, cfg config.Config, r 
 				continue
 			}
 			if started {
-				return invalidf("the text needs task %s (project %s), and --after %s%s%s does not wait for its merge; use --after %s",
-					p.ID, project, p.ID, model.AfterLevelSep, model.AfterStarted, p.ID)
+				return invalidf("the text needs task %s (project %s), and --after %s%s%s does not wait for its merge; "+
+					"use --after %s", p.ID, project, p.ID, model.AfterLevelSep, model.AfterStarted, p.ID)
 			}
 			return invalidf("the text needs task %s (project %s), which is still open; queue it with --after %s",
 				p.ID, project, p.ID)
