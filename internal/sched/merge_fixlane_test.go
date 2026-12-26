@@ -25,6 +25,7 @@ func laneRig(t *testing.T) (*mergeRig, model.Hold) {
 
 // see SCENARIOS MG-19
 func TestCIHoldAdmitsFixLane(t *testing.T) {
+	parallel(t)
 	t.Run("MG-19_a_fix_lane_PR_other_than_the_fix_task_merges_under_a_ci_hold_and_the_hold_stays", func(t *testing.T) {
 		r, h := laneRig(t)
 		r.goMerge("a2")

@@ -113,6 +113,7 @@ func seedPhase(t *testing.T, st *store.Store, id model.TaskID, f phaseFixture) {
 
 // see SCENARIOS RP-50
 func TestRP50RestartResumesEveryPhase(t *testing.T) {
+	parallel(t)
 	t.Run("RP-50_one_fixture_per_phase_resumes_to_the_action_of_before", func(t *testing.T) {
 		var phases []model.TaskPhase
 		for _, f := range phaseFixtures {
@@ -241,6 +242,7 @@ func (p refusingPhaser) Derive(task model.Task, loop store.LoopState, leases []s
 
 // see SCENARIOS RP-49
 func TestRP49RefusedPhaseFailsTheStep(t *testing.T) {
+	parallel(t)
 	t.Run("RP-49_a_transition_outside_the_table_fails_the_step_retries_and_quarantines_the_event", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -275,6 +277,7 @@ func TestRP49RefusedPhaseFailsTheStep(t *testing.T) {
 
 // see SCENARIOS RP-51
 func TestRP51GoWhileDownWithoutTheEventLog(t *testing.T) {
+	parallel(t)
 	// goDown gives a go for head while fanind is down and before the cursor, prunes the go event and restarts.
 	goDown := func(t *testing.T, head string) *mergeRig {
 		t.Helper()

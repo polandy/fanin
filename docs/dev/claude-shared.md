@@ -18,6 +18,9 @@ the project text in the overlay. A slot the overlay leaves out keeps the default
 is an error. Settings merge by key; arrays are concatenated without duplicates. `settings.json` is rendered only
 when the overlay has one.
 
+The blocking rule in section 7 of `pr-review.base.md` is `prompt.BlockingRule` word for word (SCENARIOS OC-73): change
+the const and the base together, a test in `internal/review` compares them. No slot may add a blocking rule of its own.
+
 The markers live only in the source and overlay: the rendered skill has no HTML comment (`make skills-check`).
 
 ## Workflow

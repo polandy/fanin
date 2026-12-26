@@ -19,7 +19,7 @@ func useGuard(cfg config.Source, reports *report.Service, verifier *verify.Servi
 	if runner == nil {
 		runner = exec.Runner{Secrets: d.secrets}
 	}
-	gd := guard.Deps{Config: cfg, Runs: reports, Verify: verifier, Runner: runner, Tree: sched.WorktreeOf(st), Log: log}
+	gd := guard.Deps{Config: cfg, Runs: reports, Verify: verifier, Runner: runner, Tree: sched.WorktreeOf(st), OnHost: sched.OnTaskHost, Log: log}
 	if fg != nil {
 		gd.PRs = fg
 	}

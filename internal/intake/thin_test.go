@@ -40,6 +40,13 @@ func thinCodes(ws []model.IntakeWarning) []string {
 	return out
 }
 
+// acceptReq is thinReq with the findings accepted, so the task queues with them.
+func acceptReq(text string, paths ...string) TaskRequest {
+	r := thinReq(text, paths...)
+	r.AcceptWarnings = true
+	return r
+}
+
 func thinReq(text string, paths ...string) TaskRequest {
 	return TaskRequest{Project: projGH, Task: text, AllowedPaths: paths, Check: true}
 }
@@ -72,7 +79,7 @@ func TestThinTaskIN14(t *testing.T) {
 	} {
 		t.Run("IN-14_"+tc.name+"_alone", func(t *testing.T) {
 			svc, st := thinService(t, false)
-			got, err := svc.Enqueue(context.Background(), thinReq(tc.text, tc.paths...))
+			got, err := svc.Enqueue(context.Background(), acceptReq(tc.text, tc.paths...))
 			if err != nil {
 				t.Fatalf("Enqueue: %v; a finding warns and still queues", err)
 			}
@@ -141,7 +148,7 @@ func TestThinTaskStrictIN15(t *testing.T) {
 	})
 	t.Run("IN-15_not_strict_queues_with_every_warning", func(t *testing.T) {
 		svc, st := thinService(t, false)
-		got, err := svc.Enqueue(context.Background(), thinReq("fix it"))
+		got, err := svc.Enqueue(context.Background(), acceptReq("fix it"))
 		if err != nil || len(got.Warnings) != 5 {
 			t.Fatalf("Enqueue = %+v, %v; want five warnings", got.Warnings, err)
 		}
@@ -159,7 +166,7 @@ func TestThinTaskFixLaneIN17(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Enqueue target: %v", err)
 		}
-		r := thinReq("fix main", "a/")
+		r := acceptReq("fix main", "a/")
 		r.FixFor = string(target.ID)
 		fix, err := svc.Enqueue(ctx, r)
 		if err != nil || !fix.FixLane {

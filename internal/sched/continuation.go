@@ -19,7 +19,8 @@ const ResumedReason = "resumed"
 // continued is the continuation of a queued task with earlier runs: its last run and that run's handover.
 type continued struct {
 	ok bool
-	// held is set when a fresh review holds the task from a worker (SCENARIOS OC-64).
+	// held is set when a fresh review (SCENARIOS OC-64), a reserve gap scan or the read of the failed CI log (GH-114)
+	// holds the task from a worker.
 	held     bool
 	last     model.Run
 	handover prompt.Handover
@@ -41,6 +42,9 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 	if err != nil {
 		return continued{}, fmt.Errorf("sched: read the events of %s: %w", task.ID, err)
 	}
+	if startsFresh(runs, evs) {
+		return continued{}, nil
+	}
 	reason, ship := ResumedReason, false
 	note := clashNoteOf(evs)
 	for _, ev := range evs {
@@ -61,6 +65,9 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 		ho.Open = append(ho.Open, note)
 	}
 	if pr := reportedPROf(task, last); pr != 0 && resumedOwnFailure(evs) {
+		if !s.logReady(ctx, p, last, pr) {
+			return continued{held: true}, nil
+		}
 		ho.Failures = s.ciDigest(ctx, p, last, pr).Render(digest.MaxBytes)
 	}
 	s.logFor(p.Name, task.ID, last.ID).InfoContext(ctx, "sched: continuing the last run", "reason", reason)

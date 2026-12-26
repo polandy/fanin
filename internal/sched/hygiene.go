@@ -35,38 +35,47 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 	if err := s.refuseInDrain(ctx, p, run.TaskID, hygieneKind, ref); err != nil {
 		return fmt.Errorf("sched: tidy the head of %s of %s: %w", ref, run.TaskID, err)
 	}
+	if waits, err := s.awaitTree(ctx, p, run, ref, TimerHeadRetry); waits || err != nil {
+		return err
+	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
-		rep, err := s.d.Hygiene.Tidy(ctx, p, task, head)
+	s.headStep(ctx, log, p, run.TaskID, func(ctx context.Context) {
+		rep, err := s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, head)
 		outside := err != nil && s.mergedAfterFail(ctx, r, target)
 		next := head
 		if err == nil && rep.Changed() {
 			next, err = r.PR(ctx, target.Repo, target.Number)
 		}
 		s.post(ctx, func(ctx context.Context) {
+			delete(s.treeWaits, run.TaskID)
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
 			if outside {
 				err = s.mergedOutsideHook(ctx, p, run, pr)
+			} else if err == nil && rep.InUse != nil {
+				err = s.treeInUse(ctx, p, run, ref, TimerHeadRetry, *rep.InUse)
 			} else if err == nil {
 				delete(s.hygieneDown, run.TaskID)
+				if rep.Merged {
+					s.madeMerge(run.TaskID, rep.Commit)
+				}
 				log.InfoContext(ctx, "sched: PR hygiene done", "pr", pr, "title", rep.Title, "merged", rep.Merged,
 					"conflict", rep.Conflict)
-				var nudged bool
-				if nudged, err = s.ruleNudge(ctx, p, run, rep.Violations); err == nil && !nudged {
-					err = s.scopeOrGate(ctx, p, run, task, pr, next)
+				if s.heads.moving[run.TaskID] == head.HeadSHA {
+					s.heads.moving[run.TaskID] = next.HeadSHA
 				}
-			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
+				err = s.tidied(ctx, p, run, task, pr, next, rep.Violations)
+			} else if deferred, derr := s.deferForge(ctx, p, run, ref, err); deferred {
 				err = derr
-			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried {
+			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, TimerHeadRetry, err); retried {
 				err = rerr
 			} else {
-				err = s.askOwnerErr(ctx, p, run, rerr, HygieneFailedDetail+ref+": "+rerr.Error())
+				err = s.askOwnerErr(ctx, p, run, model.StopGate, rerr, HygieneFailedDetail+ref+": "+rerr.Error())
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: tidy the head of %s of %s: %w", ref, run.TaskID, err))
@@ -74,6 +83,20 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 		})
 	})
 	return nil
+}
+
+// tidied goes on with the repaired head: a broken PR rule sends the worker back on it, else the scope is checked.
+func (s *Scheduler) tidied(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
+	head forge.PR, violations []string) error {
+	nudged, err := s.ruleNudge(ctx, p, run, violations)
+	if err != nil {
+		return err
+	}
+	if nudged {
+		s.sentBackOn(run.TaskID, head.HeadSHA)
+		return nil
+	}
+	return s.scopeOrGate(ctx, p, run, task, pr, head)
 }
 
 // RuleNudges is how many pr_title_pattern and commit_trailers nudges a task gets; a head still in violation after

@@ -53,6 +53,7 @@ func (h *harness) nextPass() time.Time {
 
 // see SCENARIOS WD-25
 func TestReconcileDriver(t *testing.T) {
+	parallel(t)
 	t.Run("WD-25_a_running_task_whose_run_ended_gets_a_fresh_run_in_one_pass", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.unchecked.Store(true)

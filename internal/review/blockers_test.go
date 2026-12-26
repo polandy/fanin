@@ -26,15 +26,16 @@ func withBlockers(blockers, verdict string) string {
 const noIDsBody = "## PR quality review\n\n- x.go:3 lacks a test.\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Not ready"
 
 const (
-	mustFixJSON = `{"id":"B1","class":"must-fix","summary":"no test","evidence":"internal/x.go:3",` +
+	mustFixJSON = `{"id":"B1","class":"must-fix","impact":"untested-behaviour","summary":"no test","evidence":"internal/x.go:3",` +
 		`"acceptance":"a test cites the scenario","status":"open"}`
-	doneJSON = `{"id":"B1","class":"must-fix","summary":"no test","evidence":"internal/x.go:3",` +
+	doneJSON = `{"id":"B1","class":"must-fix","impact":"untested-behaviour","summary":"no test","evidence":"internal/x.go:3",` +
 		`"acceptance":"a test cites the scenario","status":"done"}`
 	followUpJSON = `{"id":"B2","class":"follow-up","summary":"rename","evidence":"CLAUDE.md: names",` +
 		`"acceptance":"renamed","status":"open"}`
 )
 
-var wantMustFix = model.Blocker{ID: "B1", Class: model.BlockerMustFix, Summary: "no test", Evidence: "internal/x.go:3",
+var wantMustFix = model.Blocker{ID: "B1", Class: model.BlockerMustFix,
+	Impact: model.ImpactUntestedBehaviour, Summary: "no test", Evidence: "internal/x.go:3",
 	Acceptance: "a test cites the scenario", Status: model.BlockerOpen}
 
 // see SCENARIOS OC-23
@@ -62,6 +63,23 @@ func TestParseBlockers(t *testing.T) {
 		got, err := review.ParseBlockers(withBlockers(j, "Not ready"), true)
 		if err != nil || !got[0].InFixDiff || got[0].RuleQuote != "No magic strings." {
 			t.Errorf("ParseBlockers = %+v, %v; want in_fix_diff and the rule quote", got, err)
+		}
+	})
+	t.Run("OC-23_the_impact_is_read_and_a_wrong_or_missing_one_is_no_error", func(t *testing.T) {
+		for raw, want := range map[string]model.BlockerImpact{`"wrong-behaviour"`: model.ImpactWrongBehaviour,
+			`"data-loss"`: model.ImpactDataLoss, `"security"`: model.ImpactSecurity, `"nit"`: "", `null`: "", `7`: "", ``: ""} {
+			b := followUpJSON
+			if raw != "" {
+				b = strings.TrimSuffix(b, "}") + `,"impact":` + raw + "}"
+			}
+			got, err := review.ParseBlockers(withBlockers("["+b+"]", "Ready"), true)
+			if err != nil || len(got) != 1 {
+				t.Errorf("impact %s: ParseBlockers = %+v, %v; want the follow-up", raw, got, err)
+				continue
+			}
+			if got[0].Impact.Valid() != (want != "") || want != "" && got[0].Impact != want {
+				t.Errorf("impact %s: got %q, want %q", raw, got[0].Impact, want)
+			}
 		}
 	})
 	t.Run("OC-23_a_missing_block_is_no_blockers_unless_required", func(t *testing.T) {

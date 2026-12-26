@@ -168,3 +168,22 @@ A red cause that keeps coming back in one project becomes one learn task through
 - Then: its `allowed_paths` are `learn.allowed_paths`, so a PR that touches a forge workflow or a CI guard path is
   outside its scope and red by `fanin/scope`.
 - Test: `internal/sched/learn_curate_test.go` (`TestCurateScope`). Mark: NEW.
+
+**LR-21**
+- Given: `review_finding` events of a project and a review of one of its PRs.
+- Then: the prompt lists the 40 keys with the most distinct tasks of the last 28 days under "Known rule keys of this
+  project; reuse one when it fits, write a new key only for a new rule", one per line with the layer of its newest
+  finding, ties by key, at most 2000 bytes cut by whole lines.
+- Test: `internal/store/rulekeys_test.go`, `internal/review/rulekey_test.go` (`TestLRKnownKeysBlock`),
+  `cmd/fanind/review_rulekeys_test.go`. Mark: NEW.
+
+**LR-22**
+- Given: no finding in the window, or a store whose findings cannot be read.
+- Then: the prompt has no key block; the unreadable store logs a warning and the review runs.
+- Test: `cmd/fanind/review_rulekeys_test.go` (`TestLRKnownKeysAbsent`), `internal/review/rulekey_test.go`. Mark: NEW.
+
+**LR-23**
+- Given: a new finding with any rule text.
+- Then: its key is lowercase, each run outside `a-z0-9` is `-`, outer `-` are trimmed, it is at most 40 bytes without a
+  trailing `-`, and an empty key is `unkeyed`; stored events keep their keys.
+- Test: `internal/review/rulekey_test.go` (`TestLRRuleKeyNormalise`). Mark: NEW.

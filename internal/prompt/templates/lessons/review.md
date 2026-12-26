@@ -1,1 +1,1 @@
-Check your diff against the task, the specs, the docs and the scenario tests before you finish, because the review returns anything missing as not ready.
+Check your diff against the task, the specs and the user docs before you finish, because the review blocks an unmet requirement, wrong behaviour, a missing effective test and wrong user docs.

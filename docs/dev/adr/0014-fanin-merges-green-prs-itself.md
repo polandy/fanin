@@ -35,5 +35,8 @@ stays a gate fanin respects, never the merger. This supersedes concept D4.
 - One merge path and one set of holds for every forge; the post-merge hook and the failed-hook hold sit on it.
 - fanin needs merge rights on the forge, and a bug in the merge path merges wrongly instead of the forge refusing.
 - Bot PRs keep their own path ([ADR-0011](0011-input-modules.md)); the module sets the forge's auto-merge.
-- This repository's own PRs are a separate rule: they merge only on the owner's explicit go (CLAUDE.md).
+- This repository's own PRs are a separate rule: they merge only on the owner's explicit go (CLAUDE.md). The exception
+  is the PR of a learn or curate task (label `learn`, [ADR-0020](0020-learning-loop.md)): fanind merges it on a green
+  gate without the owner (owner decision of 2026-12-22). One that loosens a quality guard or touches CI or secrets still
+  waits for the go.
 - Revisit if a forge offers a merge queue that can require `fanin/review` and the owner's go as statuses.

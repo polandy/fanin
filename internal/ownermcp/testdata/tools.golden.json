@@ -349,7 +349,7 @@
       "additionalProperties": false,
       "properties": {
         "after": {
-          "description": "ids of tasks that must finish first",
+          "description": "ids of tasks that must finish first; \u003cid\u003e@started waits only for the start of that task, \u003cid\u003e@verified also for its post-merge hook",
           "items": {
             "type": "string"
           },
@@ -456,7 +456,7 @@
       "additionalProperties": false,
       "properties": {
         "after": {
-          "description": "the task ids it waits on; an empty list drops all waits",
+          "description": "the task ids it waits on, with an optional level: \u003cid\u003e@started, \u003cid\u003e@merged (the default) or \u003cid\u003e@verified; an empty list drops all waits",
           "items": {
             "type": "string"
           },

@@ -44,10 +44,18 @@ type fakeNotifier struct {
 	mu    sync.Mutex
 	notes []notify.Note
 	err   error
+	// begin, when set, keeps Notify from recording its note until it is closed.
+	begin chan struct{}
 }
 
 func (f *fakeNotifier) Notify(_ context.Context, n notify.Note) error {
 	offLoop("Notifier.Notify")
+	f.mu.Lock()
+	begin := f.begin
+	f.mu.Unlock()
+	if begin != nil {
+		<-begin
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.notes = append(f.notes, n)
@@ -69,6 +77,8 @@ type fakeForge struct {
 	filesErr error
 	// filesFail is how many Files reads fail with filesErr before one succeeds; 0 fails every read.
 	filesFail int
+	// filesOK is how many Files reads succeed before filesErr fails them.
+	filesOK   int
 	filesRead int
 	patches   []forge.FilePatch
 	reads     int
@@ -84,6 +94,8 @@ type fakeForge struct {
 	runs forge.RunState
 	// behind is how many base commits BaseAhead says every head lacks.
 	behind int
+	// edits is how often the PR body was edited; every edit changes the body of each answer.
+	edits int
 	// holdOn, when set, holds the first read whose answer it matches: held is signalled, then hold is awaited.
 	holdOn func(forge.PR) bool
 	held   chan struct{}
@@ -112,9 +124,9 @@ func (f *fakeForge) BaseAhead(context.Context, string, string, string) (forge.Ba
 	return forge.BaseDiff{Commits: f.behind}, nil
 }
 
-func (f *fakeForge) UpdateBranch(context.Context, string, int, string) error {
+func (f *fakeForge) UpdateBranch(context.Context, string, int, string) (string, error) {
 	offLoop("Forge.UpdateBranch")
-	return nil
+	return "", nil
 }
 
 // setRuns answers every later Runs read with st.
@@ -131,6 +143,8 @@ func (f *fakeForge) TokenScopes(context.Context) (forge.TokenScopeInfo, error) {
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
 	offLoop("Forge.Patches")
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.patches, nil
 }
 
@@ -149,6 +163,7 @@ func (f *fakeForge) PR(_ context.Context, _ string, n int) (forge.PR, error) {
 	offLoop("Forge.PR")
 	pr, err := f.nextPR(n)
 	f.mu.Lock()
+	pr.Body += editedBody(f.edits)
 	match := f.holdOn != nil && f.holdOn(pr)
 	held, hold := f.held, f.hold
 	if match {
@@ -187,7 +202,7 @@ func (f *fakeForge) Files(context.Context, string, int) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.filesRead++
-	if f.filesErr != nil && (f.filesFail == 0 || f.filesRead <= f.filesFail) {
+	if f.filesErr != nil && f.filesRead > f.filesOK && (f.filesFail == 0 || f.filesRead <= f.filesOK+f.filesFail) {
 		return nil, f.filesErr
 	}
 	return f.files, nil
@@ -198,6 +213,16 @@ func (f *fakeForge) answer(prs ...forge.PR) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prs, f.errs, f.reads = prs, nil, 0
+}
+
+// editedBody is what n edits add to the body of an answer.
+func editedBody(n int) string { return strings.Repeat("edited\n", n) }
+
+// editBody changes the body of every later answer, so a report on the same head goes to the gate (SCENARIOS GH-111).
+func (f *fakeForge) editBody() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.edits++
 }
 
 // answerFor answers every later read of PR pr.Number with pr.
@@ -228,6 +253,8 @@ type fakeGates struct {
 	forge *fakeForge
 	kind  forge.Kind
 	err   error
+	// once fails the next call only.
+	once error
 	// required are the gate's required check names.
 	required []string
 	// guard are the gate's quality.guard_paths.
@@ -242,6 +269,10 @@ type fakeGates struct {
 
 func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
 	offLoop("Gates.For")
+	if err := f.once; err != nil {
+		f.once = nil
+		return nil, gate.Target{}, err
+	}
 	if f.err != nil {
 		return nil, gate.Target{}, f.err
 	}
@@ -308,6 +339,7 @@ func (h *harness) hasEvent(id model.TaskID, typ model.EventType) func() bool {
 }
 
 func TestAnalysisResults(t *testing.T) {
+	parallel(t)
 	ends := []struct {
 		name   string
 		res    model.Result
@@ -435,6 +467,7 @@ func gateConfig() config.Config {
 }
 
 func TestAnalysisPR(t *testing.T) {
+	parallel(t)
 	ready := []struct {
 		name  string
 		files []string
@@ -450,7 +483,8 @@ func TestAnalysisPR(t *testing.T) {
 	for _, tc := range ready {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, testConfig())
-			h.gates = &fakeGates{forge: &fakeForge{prs: []forge.PR{greenPR()}, files: tc.files, filesErr: tc.err}}
+			h.gates = &fakeGates{forge: &fakeForge{prs: []forge.PR{greenPR()}, files: tc.files, filesErr: tc.err,
+				filesOK: 2}} // the token scope check and the gate itself read them first
 			h.start()
 			run := h.startAnalysis("a1")
 			h.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber})

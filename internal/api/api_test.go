@@ -394,7 +394,7 @@ func fill(t *testing.T, e *env) {
 		if err := tx.AddWorkerTokens(ctx, "r1", 40, 4); err != nil {
 			return err
 		}
-		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "t2", Project: projBeta,
+		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "t2", Project: projBeta,
 			Question: "beta: which?", Options: []model.Option{{Label: "a"}, {Label: "b"}}, Recommended: 1}); err != nil {
 			return err
 		}

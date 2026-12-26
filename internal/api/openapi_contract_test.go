@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/polandy/fanin/internal/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -267,5 +269,53 @@ func TestResponsesMatchSchemasAP3(t *testing.T) {
 				t.Errorf("GET %s against %s: %s; fix the schema in %s or the handler", path, schema, msg, openAPIPath)
 			}
 		})
+	}
+}
+
+var specWord = regexp.MustCompile(`[a-z0-9_]+`)
+
+// see SCENARIOS SF-60 and SF-61: every metric parameter names each measure, and by names each measure it splits by cause.
+func TestOpenAPIStatsParamsNameTheMeasuresSF61(t *testing.T) {
+	raw, err := os.ReadFile(openAPIPath)
+	if err != nil {
+		t.Fatalf("read the API contract: %v", err)
+	}
+	var doc struct {
+		Paths map[string]struct {
+			Get struct {
+				Parameters []struct{ Name, Description string } `yaml:"parameters"`
+			} `yaml:"get"`
+		} `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("parse %s: %v", openAPIPath, err)
+	}
+	seen := map[string]int{}
+	for path, ops := range doc.Paths {
+		for _, p := range ops.Get.Parameters {
+			var want []model.Measure
+			switch p.Name {
+			case "metric":
+				want = model.Measures
+			case "by":
+				for _, m := range model.Measures {
+					if _, err := model.ParseDimension(m, string(model.DimCause)); err == nil {
+						want = append(want, m)
+					}
+				}
+			default:
+				continue
+			}
+			seen[p.Name]++
+			words := specWord.FindAllString(p.Description, -1)
+			for _, m := range want {
+				if !slices.Contains(words, string(m)) {
+					t.Errorf("GET %s: parameter %s does not name %q; add it to the description", path, p.Name, m)
+				}
+			}
+		}
+	}
+	if seen["metric"] == 0 || seen["by"] == 0 {
+		t.Fatalf("parameters checked = %v; want metric and by parameters", seen)
 	}
 }

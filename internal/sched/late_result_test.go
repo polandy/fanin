@@ -40,6 +40,7 @@ func reconciledWith(h *harness, prefix string) func() bool {
 
 // TestLateResult covers SCENARIOS WD-10: the reconciliation pass adopts a late result the task has no newer result for.
 func TestLateResult(t *testing.T) {
+	parallel(t)
 	t.Run("WD-10_a_late_PR_result_is_adopted_and_gated", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		spent, cur := h.handedOver()

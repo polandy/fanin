@@ -20,7 +20,7 @@ const (
 
 // The values of PRAGMA auto_vacuum.
 const (
-	// AutoVacuumNone is a database whose freed pages stay in the file until a manual VACUUM.
+	// AutoVacuumNone is a database whose freed pages stay in the file until compactOnce rewrites it.
 	AutoVacuumNone = 0
 	// AutoVacuumIncremental is a database that gives freed pages back through incremental_vacuum.
 	AutoVacuumIncremental = 2
@@ -93,7 +93,7 @@ func (s *Store) Maintain(ctx context.Context) (Maintenance, error) {
 	return m, nil
 }
 
-// AutoVacuum reports the auto_vacuum mode of the database: AutoVacuumNone until the owner runs a VACUUM.
+// AutoVacuum reports the auto_vacuum mode of the database: AutoVacuumNone until a start compacted the file.
 func (s *Store) AutoVacuum(ctx context.Context) (int, error) {
 	n, err := s.pragmaInt(ctx, "auto_vacuum")
 	return int(n), err

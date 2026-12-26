@@ -97,7 +97,7 @@ func TestDecide(t *testing.T) {
 			t.Errorf("events = %d (last %s), want %d with a worker_decided last", len(evs), evs[len(evs)-1].Type, before+1)
 		}
 	})
-	t.Run("OA-41_a_high_impact_task_is_refused_and_records_nothing", func(t *testing.T) {
+	t.Run("OA-41_AU-29_a_high_impact_task_is_refused_and_records_nothing", func(t *testing.T) {
 		for _, label := range []string{"release", "high-impact", "secrets", "deletion", "deploy"} {
 			st, svc := newEnv(t, "docs", label)
 			before := len(events(t, st))

@@ -85,6 +85,11 @@ const ScopeWiden = "Widen allowed_paths"
 // ScopeLeave is the label of the option of fanind's scope question that leaves allowed_paths as it is (SCENARIOS SC-6).
 const ScopeLeave = "Leave as is"
 
+// ScopeHinted is fanin's own close of a scope question once its project treats allowed_paths as a hint (SCENARIOS
+// SC-60).
+const ScopeHinted = "superseded: allowed_paths is only a hint in this project now (scope_mode: advise); change the files " +
+	"the task needs and go on"
+
 // ParkedKeep is the label of the option of a parked question that leaves the task and the project as they are.
 const ParkedKeep = "Keep waiting"
 
@@ -119,7 +124,22 @@ type Option struct {
 }
 
 // FreeTextLabels are the labels of the dialog options that open a text field.
-var FreeTextLabels = []string{"Type something.", "Chat about this"}
+var FreeTextLabels = []string{"Type something.", "Chat about this", "Type something else"}
+
+// The options of a question about a dialog page that no option number answers; neither presses a key (AW-70).
+const (
+	PaneAnswered  = "Answered in the pane"
+	PaneLookAgain = "Look at the pane again"
+)
+
+// RecommendedMark is how a worker marks the option it recommends in a dialog label.
+const RecommendedMark = "(Recommended)"
+
+// PaneOnly reports whether q asks for an answer in the worker's pane, so its own answer reaches no worker.
+func (q OwnerQuestion) PaneOnly() bool {
+	return q.Kind == QuestionDialog && len(q.Options) == 2 && q.Options[0].Label == PaneAnswered &&
+		q.Options[1].Label == PaneLookAgain
+}
 
 // OwnerQuestion is a decision a task waits for while it is needs_owner.
 type OwnerQuestion struct {
@@ -135,9 +155,9 @@ type OwnerQuestion struct {
 	Options  []Option
 	// WidenPaths are the globs the worker names on a scope question; the ScopeWiden option adds them.
 	WidenPaths []string
-	// Retryable says a retry can clear the cause the question is about (a transient forge read); fanin auto-answers
-	// only such a question, and never recommends a plain retry or resume for another.
-	Retryable bool
+	// Cause says why the task stops; fanin auto-answers only a StopTransient question, and never recommends a
+	// plain retry or resume for another.
+	Cause StopCause
 	// Arbiter marks a question raised from an arbiter ruling; only its events carry it, no column stores it.
 	Arbiter bool
 	// Head is the PR head a gated question was asked for; its GatedGo answer binds the go to it (SCENARIOS MG-34).
@@ -165,6 +185,9 @@ func (q OwnerQuestion) Binding() bool {
 func (q OwnerQuestion) Validate() error {
 	if _, err := ParseQuestionKind(string(q.Kind)); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidQuestion, err)
+	}
+	if _, err := ParseStopCause(string(q.Cause)); err != nil {
+		return fmt.Errorf("%w: %w; give the question the cause its task stops for", ErrInvalidQuestion, err)
 	}
 	if q.Kind == QuestionDialog && q.AllowText {
 		return fmt.Errorf("%w: a dialog takes only an option number; clear AllowText", ErrInvalidQuestion)

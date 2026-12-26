@@ -16,6 +16,7 @@ type noDeliver struct{}
 func (noDeliver) Deliver(context.Context, owner.Delivery) error { return nil }
 
 func TestExpediteStartsAtOnce(t *testing.T) {
+	parallel(t)
 	t.Run("OA-32_an_expedited_task_bypasses_max_active_prs_and_spawns", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.seedOpenPR("a1", model.TaskGating)

@@ -138,6 +138,17 @@ func normalized(s string) string {
 	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }
 
+// MissingDecisions are the decisions the PR description body does not carry: its items without a changed spec
+// document among files, and the recorded questions it names too few of (SCENARIOS OC-52, OC-68, AW-66).
+func MissingDecisions(body string, recorded, files []string) []string {
+	items := Decisions(body)
+	missing := undocumented(items, files)
+	if u := unlisted(recorded, items); u != "" {
+		missing = append(missing, u)
+	}
+	return missing
+}
+
 // writeDecisionSpecs adds the run's recorded decisions and the PR body's decisions that link no changed spec
 // document and returns the missing ones; a body and run without decisions read nothing, an unreadable file list
 // is an error.
@@ -153,18 +164,15 @@ func (r *Reviewer) writeDecisionSpecs(ctx context.Context, b *strings.Builder, r
 			fmt.Fprintf(b, "- %s\n", oneLine(d, TextLimit))
 		}
 	}
-	var missing []string
+	var files []string
 	if len(decisions) > 0 {
-		files, err := r.forge.Files(ctx, req.Repo, req.Number)
-		if err != nil {
+		var err error
+		if files, err = r.forge.Files(ctx, req.Repo, req.Number); err != nil {
 			return nil, fmt.Errorf("review: read the files of %s#%d for the decision spec check: %w", req.Repo,
 				req.Number, err)
 		}
-		missing = undocumented(decisions, files)
 	}
-	if u := unlisted(req.Decisions, decisions); u != "" {
-		missing = append(missing, u)
-	}
+	missing := MissingDecisions(body, req.Decisions, files)
 	if len(missing) == 0 {
 		return nil, nil
 	}
@@ -175,10 +183,11 @@ func (r *Reviewer) writeDecisionSpecs(ctx context.Context, b *strings.Builder, r
 	}
 	b.WriteString("Each decision a worker or the owner took belongs in the spec, concept or requirements document " +
 		"of the affected feature, changed in the same PR, and the section links it; a decision that changes nothing " +
-		"a spec states says \"no spec impact: <reason>\" instead. Name them in the verdict comment as a blocker " +
-		"and mark the PR not ready. Fanind computed this list; do not recompute it. For the decisions not listed, " +
-		"check that the linked spec change really states the chosen behaviour. A decision whose only link is a spec " +
-		"section the PR does not change, saying the spec already states it, stays a blocker: the worker moves it out " +
+		"a spec states says \"no spec impact: <reason>\" instead. Name them in the verdict comment as one open " +
+		"must-fix blocker with the id `" + decisionBlockerID + "` and mark the PR not ready: fanind requires this link itself, " +
+		"apart from the blocking rule, so the blocker needs no impact. Fanind computed this list; do not recompute it. For the decisions not listed, " +
+		"check that the linked spec change really states the chosen behaviour; a gap there is a minor finding. A decision whose only link is a spec " +
+		"section the PR does not change, saying the spec already states it, stays on this list: the worker moves it out " +
 		"of Decisions (self) as a note.\n")
 	return missing, nil
 }

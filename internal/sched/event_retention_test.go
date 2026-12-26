@@ -46,6 +46,7 @@ func (h *harness) taskEvents(id model.TaskID) int {
 
 // see SCENARIOS OB-38
 func TestEventRetentionPass(t *testing.T) {
+	parallel(t)
 	window := model.DefaultEventRetention
 	t.Run("OB-38_the_daily_pass_prunes_a_finished_task_past_the_window_and_logs_the_rows", func(t *testing.T) {
 		cfg := testConfig()

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -43,5 +44,27 @@ func TestOpenSynchronous(t *testing.T) {
 				t.Errorf("PRAGMA synchronous = %d, want %d", got, tt.want)
 			}
 		})
+	}
+}
+
+// see SCENARIOS RP-12: PRAGMA auto_vacuum rewrites and syncs the header of a file with pages, whatever synchronous says.
+func TestWithoutSyncOpenOfAnExistingFileWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	for _, first := range []bool{true, false} {
+		s, err := Open(ctx, path, clock.NewManual(t0), WithoutSync())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mode int
+		if err := s.db.QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode); err != nil || mode != AutoVacuumIncremental {
+			t.Errorf("first open %t: auto_vacuum = %d, %v; want %d", first, mode, err, AutoVacuumIncremental)
+		}
+		if info, err := os.Stat(path + "-wal"); !first && (err != nil || info.Size() != 0) {
+			t.Errorf("WAL after reopening = %v, %v; want it empty", info, err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

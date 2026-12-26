@@ -49,6 +49,7 @@ func (h *harness) loopEnded() error {
 
 // see SCENARIOS RP-16
 func TestDrainRefusesNewWork(t *testing.T) {
+	parallel(t)
 	t.Run("RP-16_in_drain_a_finished_run_starts_no_review", func(t *testing.T) {
 		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		r.drainSw = drain.New()
@@ -112,6 +113,7 @@ func TestDrainRefusesNewWork(t *testing.T) {
 
 // see SCENARIOS RP-17
 func TestDrainStopWaitsForActivity(t *testing.T) {
+	parallel(t)
 	t.Run("RP-17_a_stop_during_a_review_lets_it_post_before_the_loop_ends", func(t *testing.T) {
 		release := make(chan struct{})
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
@@ -153,6 +155,7 @@ func TestDrainStopWaitsForActivity(t *testing.T) {
 
 // see SCENARIOS RP-18
 func TestDrainDeadlineCuts(t *testing.T) {
+	parallel(t)
 	t.Run("RP-18_the_deadline_cancels_a_review_and_records_it_as_cut", func(t *testing.T) {
 		release := released(t)
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
@@ -183,6 +186,7 @@ func TestDrainDeadlineCuts(t *testing.T) {
 
 // see SCENARIOS RP-18
 func TestDrainDeadlineBeforeStart(t *testing.T) {
+	parallel(t)
 	for i := range 20 {
 		t.Run(fmt.Sprintf("RP-18_the_deadline_is_set_before_drain_started_%d", i), func(t *testing.T) {
 			r := newMergeRig(t, mergeConfig())
@@ -214,6 +218,7 @@ func TestDrainDeadlineBeforeStart(t *testing.T) {
 
 // see SCENARIOS DP-13
 func TestDrainCancelStartsWorkAgain(t *testing.T) {
+	parallel(t)
 	t.Run("DP-13_a_queued_task_spawns_once_the_drain_is_canceled", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.drainSw = drain.New()
@@ -248,6 +253,7 @@ func TestDrainCancelStartsWorkAgain(t *testing.T) {
 
 // see SCENARIOS RP-41
 func TestDrainKeepsGatesAndMerges(t *testing.T) {
+	parallel(t)
 	t.Run("RP-41_in_drain_a_green_PR_is_gated_and_merged", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.drainSw = drain.New()
@@ -341,6 +347,7 @@ func TestDrainKeepsGatesAndMerges(t *testing.T) {
 
 // see SCENARIOS RP-42
 func TestDrainHoldsRedFixRound(t *testing.T) {
+	parallel(t)
 	t.Run("RP-42_a_red_gate_in_drain_nudges_once_the_drain_ends", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		r.drainSw = drain.New()

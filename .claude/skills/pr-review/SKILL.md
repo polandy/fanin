@@ -19,13 +19,13 @@ Work through all sections in order, collect findings, fix what the sections say 
 - `gh pr view <PR> --json title,body,baseRefName,headRefName,mergeStateStatus,statusCheckRollup` and `gh pr diff <PR>`.
 - Work in the PR's worktree (`../fanin-<slug>`) so you can build and test.
 - Read the PR description, linked ADRs and specs first: the review checks the code against its stated intent.
-- `CLAUDE.md` and `docs/dev/guidelines.md` are the standard. If they disagree with this skill, the files win. Never read or search `vendor/`.
+- `CLAUDE.md` and `docs/dev/guidelines.md` are the standard. If they disagree with this skill, the files win, except on what blocks: there the blocking rule of section 7 wins. Never read or search `vendor/`.
 
 ## 1. Docs and spec sync
 
 - Doc comments on exported symbols match the behaviour.
 - A behaviour change starts in a spec under `docs/dev/` (`concept.md`, `scenarios.md`); the spec ships with the code.
-- Decisions live in the spec, not in a decision log: every decision named in the PR description's `## Decisions (self)` section (one the worker took or an owner answer that decides behaviour) is reflected in a spec, concept or requirements doc diff of this PR, as normal spec text, and the item links that spec section, or the item says `no spec impact: <reason>` with a reason that holds; an architecture decision that needs a rationale has an ADR the spec links. A decision without its spec change or reason is a blocker, and so is a PR that names fewer items than the decisions fanind lists as recorded with `fanin_decide`. No owner reviews decisions: the merge confirms them.
+- Decisions live in the spec, not in a decision log: every decision named in the PR description's `## Decisions (self)` section (one the worker took or an owner answer that decides behaviour) is reflected in a spec, concept or requirements doc diff of this PR, as normal spec text, and the item links that spec section, or the item says `no spec impact: <reason>` with a reason that holds; an architecture decision that needs a rationale has an ADR the spec links. A decision without its spec change or reason is a finding, and so is a PR that names fewer items than the decisions fanind lists as recorded with `fanin_decide`; the blocking rule of section 7 judges it. No owner reviews decisions: the merge confirms them.
 - User-facing config, flags and operation changes appear in `docs/user/`. Docs must not describe behaviour the PR removed.
 - Docs live only in `docs/user/` and `docs/dev/`.
 - A finished roadmap item is removed from its todo file in the same PR.
@@ -69,9 +69,9 @@ Read only the sections of the concept that match the change (`grep -n '^#'`, the
 - States: loading, empty and error of each touched view, with cause and next step; hover, focus, disabled and busy of each new control; an error never drawn as empty.
 - Wording and tone: sentence case, glossary terms, verb-first buttons, the one time format, no daemon jargon.
 - Accessibility: contrast in light and dark, state as word plus colour, names and roles, reduced motion, the view covered by `scripts/render/a11y.test.js`.
-- Responsive: phone (390 px, no overflow at 320 px), tablet and desktop. A UI project's e2e suite must assert no sideways scroll (`scrollingElement.scrollWidth <= clientWidth`, no element past the viewport) for every route it touches at 360x800, 390x844 and 1194x834, with a named reason for each allowlisted element (fanin: `scripts/render/overflow.test.js`, `data-hscroll`). A UI PR without that check at the phone viewport, or with an allowlist entry that has no reason, is a blocker.
+- Responsive: phone (390 px, no overflow at 320 px), tablet and desktop. A UI project's e2e suite must assert no sideways scroll (`scrollingElement.scrollWidth <= clientWidth`, no element past the viewport) for every route it touches at 360x800, 390x844 and 1194x834, with a named reason for each allowlisted element (fanin: `scripts/render/overflow.test.js`, `data-hscroll`). A UI PR without that check at the phone viewport, or with an allowlist entry that has no reason, is a finding, judged by the blocking rule of section 7.
 
-A deviation that neither the concept, an ADR nor an approved mockup covers is a blocker. A deliberate new pattern or a changed rule updates `docs/dev/design-concept.md` in the same PR; a PR that fixes an entry of the concept's follow-up list removes that entry. The verdict names the concept sections checked. If a needed section does not exist, say so, check consistency against the existing UI and the secondary sources, and do not block on it.
+A deviation that neither the concept, an ADR nor an approved mockup covers is a finding, judged by the blocking rule of section 7. A deliberate new pattern or a changed rule updates `docs/dev/design-concept.md` in the same PR; a PR that fixes an entry of the concept's follow-up list removes that entry. The verdict names the concept sections checked. If a needed section does not exist, say so, check consistency against the existing UI and the secondary sources, and do not block on it.
 
 Deterministic checks that exist: the browser tests and render shots (`make ui-unit`, `scripts/ci-ui.sh`). No lint flags raw colour or px values: check those by reading the diff.
 
@@ -94,15 +94,30 @@ Deterministic checks that exist: the browser tests and render shots (`make ui-un
 
 ## 7. Verdict
 
+Blocking rule (owner rule): a finding blocks, so that the verdict is Not ready, only when it is one of these:
+
+1. wrong behaviour of the product, or a requirement of the task that is not met (`wrong-behaviour`);
+2. a security problem (`security`) or a possible loss of data (`data-loss`);
+3. a guard, check, CI rule or test that is weakened without the owner's approval (`weakened-guard`);
+4. changed behaviour without an effective test, one that fails without the change (`untested-behaviour`);
+5. user documentation that is wrong after the change (`wrong-user-docs`).
+
+Everything else is minor: style, naming, wording, developer docs, commit order, more tests for behaviour that already has an effective one, refactoring ideas. Name a minor finding in the comment. It never makes the verdict Not ready and never becomes a follow-up task. It is fixed only when a blocking finding needs a fix round anyway; otherwise it is dropped.
+
+The rule wins over `CLAUDE.md`, the project's docs and the other sections of this skill. It changes nothing about CI,
+branch freshness or who may merge.
+
+The verdict has these parts:
+
 1. **Summary**: what the PR does.
 2. **Findings** per section: ok / issue (file:line) / fixed by me (commit). Section 3a names the concept sections checked, or "UI: not touched".
-3. **Blockers**: what must change and you could not fix.
+3. **Blockers**: the findings that block by the rule above and that you could not fix. Minor findings stay under Findings.
 4. **Findings block**: one fenced block labelled `fanin-findings` before the verdict line, a JSON array with one
    object per finding: `rule` (a catalogue id or a new key), `layer` (`compiler`, `check`, `verify`, `review`,
    `human`: the lowest rung that could hold the rule), `path` (repo path) and `severity` (`blocker`, `major`,
-   `minor`), plus an optional `lesson`: one line of at most 200 bytes, the rule as a later worker should follow it.
+   `minor`; `blocker` exactly for a finding that blocks), plus an optional `lesson`: one line of at most 200 bytes, the rule as a later worker should follow it.
    `[]` when there are none. fanind reads it; a missing or malformed block makes the review unreadable.
-5. **Merge readiness**: ready / not ready. Never merge: the owner merges (squash, hand-written Conventional Commit, no attribution lines).
+5. **Merge readiness**: ready / not ready; not ready when a blocker stands, never for a minor finding. Never merge: the owner merges (squash, hand-written Conventional Commit, no attribution lines).
 
 ## 8. Post the verdict
 

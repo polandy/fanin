@@ -6,6 +6,7 @@ import "testing"
 // scratchpad and extra arguments never do.
 func TestScratch(t *testing.T) {
 	const sp = "/tmp/claude-1026/-srv-x/s1/scratchpad"
+	const run = "/tmp/fanin-run-1026/fanin-7-run-1/claude-1026/-srv-x/s1/scratchpad"
 	tests := []struct {
 		name, cmd string
 		want      bool
@@ -25,6 +26,13 @@ func TestScratch(t *testing.T) {
 		{"PM-7_unzip_overwrite_flag", "unzip -o -d " + sp + "/x t.zip", false},
 		{"PM-7_unzip_not_a_zip", "unzip -d " + sp + "/x /srv/secret", false},
 		{"PM-7_mktemp_outside_scratch", "mktemp -d -p /srv", false},
+		{"PM-7_mktemp_in_the_run_directory", "mktemp -d -p " + run, true},
+		{"PM-7_unzip_into_the_run_directory", "unzip -q -d " + run + "/x.abc trace.zip", true},
+		{"PM-7_run_directory_traversal", "unzip -q -d " + run + "/../../../../../b-run-1/x k.zip", false},
+		{"PM-7_run_name_traversal", "mktemp -d -p /tmp/fanin-run-1026/../claude-1026/s1/scratchpad", false},
+		{"PM-7_run_directory_outside_the_scratchpad", "mktemp -d -p /tmp/fanin-run-1026/fanin-7-run-1", false},
+		{"PM-7_run_root_with_no_run_name", "mktemp -d -p /tmp/fanin-run-1026/notes/claude-1026/p/s1/scratchpad", false},
+		{"PM-7_run_root_elsewhere", "mktemp -d -p /srv/fanin-run-1026/fanin-7-run-1/claude-1026/p/s1/scratchpad", false},
 		{"PM-7_other_uid_dir", "mktemp -d -p /tmp/claude-x/p/s/scratchpad", false},
 	}
 	for _, tc := range tests {

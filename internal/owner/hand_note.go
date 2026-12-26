@@ -17,6 +17,33 @@ var (
 	ErrNoNextRun = errors.New("owner: no next run")
 )
 
+// ResumeWithoutNote is the note of the next run when the owner resumes a blocked task without one (SCENARIOS OA-104).
+const ResumeWithoutNote = "The owner resumed this task without a note: take the option your blocked report recommended " +
+	"and record it as your decision; do not ask the same question again."
+
+// noteForBlocked is ResumeWithoutNote if task id's latest run reported blocked and it is no plan task, else "".
+// Call it before the resume cancels that run.
+func noteForBlocked(ctx context.Context, tx *store.Tx, id model.TaskID) (string, error) {
+	task, err := tx.Task(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if task.Shape == model.ShapePlan {
+		return "", nil
+	}
+	run, err := tx.LatestRun(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if run.Result == nil || run.Result.Kind != model.ResultBlocked {
+		return "", nil
+	}
+	return ResumeWithoutNote, nil
+}
+
 // cleanNote is the trimmed note, or ErrEmptyNote for a given but blank one; nil is no note.
 func cleanNote(note *string) (string, error) {
 	if note == nil {
@@ -50,20 +77,26 @@ func appendNote(ctx context.Context, tx *store.Tx, id model.TaskID, note string)
 	return err
 }
 
-// ResumeTaskNote is ResumeTask that also hands note, if set, to the task's next run (SCENARIOS OA-100).
+// ResumeTaskNote is ResumeTask that also hands note to the task's next run; without one a blocked task gets
+// ResumeWithoutNote (SCENARIOS OA-100, OA-104).
 func (s *Service) ResumeTaskNote(ctx context.Context, id model.TaskID, reason string, note *string) error {
 	n, err := cleanNote(note)
 	if err != nil {
 		return err
 	}
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		hand := n
+		if note == nil {
+			var err error
+			if hand, err = noteForBlocked(ctx, tx, id); err != nil {
+				return err
+			}
+		}
 		if err := resumeTx(ctx, tx, id, reason); err != nil {
 			return err
 		}
-		if note != nil {
-			if err := appendNote(ctx, tx, id, n); err != nil {
-				return err
-			}
+		if err := appendNote(ctx, tx, id, hand); err != nil {
+			return err
 		}
 		return interveneTask(ctx, tx, id, model.InterventionTaskResume)
 	}); err != nil {
@@ -139,8 +172,16 @@ func closeStale(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, task m
 	return note, nil
 }
 
-// runStuckCommandNote is runStuckCommand followed by the owner's note for the next run, if any.
-func runStuckCommandNote(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d Delivery, reason, hand string) ([]askedQuestion, error) {
+// runStuckCommandNote is runStuckCommand followed by the note for the next run, if any: the owner's, or
+// ResumeWithoutNote for their plain resume of a blocked task. auto marks fanind's own answer, which adds none.
+func runStuckCommandNote(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d Delivery, reason, hand string,
+	auto bool) ([]askedQuestion, error) {
+	if !auto && d.Text == StuckResume && hand == "" && strings.TrimSpace(d.Typed) == "" {
+		var err error
+		if hand, err = noteForBlocked(ctx, tx, q.TaskID); err != nil {
+			return nil, err
+		}
+	}
 	asked, err := runStuckCommand(ctx, tx, q, d, reason)
 	if err != nil {
 		return nil, err

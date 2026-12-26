@@ -61,6 +61,7 @@ func (r *mergeRig) mergesOnNewHead(run model.Run) {
 }
 
 func TestStickyRed(t *testing.T) {
+	parallel(t)
 	t.Run("GH-83_a_green_attempt_on_a_head_that_was_red_keeps_the_gate_red_and_never_merges", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		r.start()
@@ -116,6 +117,7 @@ func descriptionGreenPR() forge.PR {
 }
 
 func TestStickyRedDescriptionOnly(t *testing.T) {
+	parallel(t)
 	t.Run("GH-93_a_red_on_the_description_check_only_goes_green_on_the_same_head_after_a_body_edit", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), descriptionRedPR())
 		r.start()
@@ -139,6 +141,7 @@ func TestStickyRedDescriptionOnly(t *testing.T) {
 }
 
 func TestTriageFlakyNeverReruns(t *testing.T) {
+	parallel(t)
 	const diag = "TestX races on a timer"
 	flaky := triage.Result{Class: triage.ClassFlaky, Diagnosis: diag}
 
@@ -190,6 +193,7 @@ func TestTriageFlakyNeverReruns(t *testing.T) {
 
 // A green read of a head without an earlier CI red is returned unchanged, read directly so the branch never depends on timers.
 func TestStickyRedNoEarlierRed(t *testing.T) {
+	parallel(t)
 	t.Run("GH-83_a_green_read_of_a_head_without_a_red_stays_green", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.seedOpenPR("a1", model.TaskRunning)

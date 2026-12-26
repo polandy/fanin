@@ -111,7 +111,11 @@ func (m *Maker) runner(p config.Project) (runtime.Runner, error) {
 // run) after its dependency links that lead outside it are removed (SP-33); else origin/<base> is fetched and `git worktree add -b` creates both. A path or branch taken by another
 // worktree is ErrInUse, a local branch without a worktree ErrBranchExists, any git failure ErrGit. With t.Adopt the
 // new worktree checks out origin/<t.Branch> instead; a branch origin lacks is ErrBranchMissing (SP-17).
+// Else t.From, when set, is the new branch's start after a fetch of t.FromBranch; a remote project refuses it.
 func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
+	if err := refuseRemoteFrom(p, t); err != nil {
+		return err
+	}
 	lock := m.lock(p)
 	lock.Lock()
 	defer lock.Unlock()
@@ -149,7 +153,25 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	case !errors.As(err, &exit) || exit.Code != showRefMissing:
 		return err
 	}
+	return m.addBranch(ctx, p, t)
+}
+
+// refuseRemoteFrom refuses a start commit on a remote project: the mirror feeds only the base.
+func refuseRemoteFrom(p config.Project, t Tree) error {
+	if t.From == "" || t.Adopt || !isRemote(p) {
+		return nil
+	}
+	return fmt.Errorf("%w: project %s: a branch from %s needs a local project; the mirror feeds only the base",
+		ErrGit, p.Name, t.FromBranch)
+}
+
+// addBranch creates t.Branch with its worktree, at the start that Prepare describes.
+func (m *Maker) addBranch(ctx context.Context, p config.Project, t Tree) error {
 	from := p.Base
+	stacked := t.From != "" && !t.Adopt
+	if stacked {
+		from = t.FromBranch
+	}
 	if t.Adopt {
 		from = t.Branch
 		if err := m.onRemote(ctx, p, t.Branch); err != nil {
@@ -163,7 +185,11 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	} else if _, err := m.git(ctx, p, "fetch", "--quiet", remote, from); err != nil {
 		return err
 	}
-	_, err = m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, remote+"/"+from)
+	start := remote + "/" + from
+	if stacked {
+		start = t.From
+	}
+	_, err := m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, start)
 	return err
 }
 

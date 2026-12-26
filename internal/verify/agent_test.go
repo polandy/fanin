@@ -886,6 +886,39 @@ func TestVerifyRefusesAnUnreadableHead(t *testing.T) {
 	}
 }
 
+// see SCENARIOS VF-61: a head the clone cannot fetch or check out, or one that moved, is an error and never a verdict.
+func TestVF61AHeadThatCannotBeCheckedOutIsNoVerdict(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		setup func(r *rig)
+		want  error
+		locks bool
+	}{
+		{"VF-61_the_fetch_of_the_head_fails", func(r *rig) { r.runner.failOn["fetch"] = errForge }, errForge, true},
+		{"VF-61_the_gated_sha_is_not_in_the_clone", func(r *rig) { r.runner.failOn["worktree"] = errForge }, errForge, true},
+		{"VF-61_the_head_moved_past_the_gated_sha", func(r *rig) { r.forge.pr.HeadSHA = "fed987cba6543210" },
+			verify.ErrHeadMoved, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRig(t)
+			c.setup(r)
+			if _, err := r.verify(); !errors.Is(err, c.want) {
+				t.Fatalf("err = %v, want %v", err, c.want)
+			}
+			if r.runner.has(claudeBin) {
+				t.Errorf("the verify agent ran: %q", r.runner.argvs())
+			}
+			r.assertNoStatus()
+			if c.locks {
+				r.assertLockFreed()
+			}
+			if got := r.events.rows; len(got) != 0 {
+				t.Errorf("verify runs recorded = %+v, want none", got)
+			}
+		})
+	}
+}
+
 func TestVerifyRejectsInvalidRequestAndConfig(t *testing.T) {
 	r := newRig(t)
 	r.req.Evidence = ""
@@ -1054,5 +1087,25 @@ func TestVF56_PromptNamesTheAllowedCallsFromVerifyTools(t *testing.T) {
 		if !strings.Contains(stdin, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, stdin)
 		}
+	}
+}
+
+// see SCENARIOS SP-39
+func TestVerifyRunsInTheRunsTempDir(t *testing.T) {
+	r := newRig(t)
+	r.req.TempDir = "/srv/tmp/fanin-run-1000/a1-run-1"
+	pass := r.runner.claude
+	var env []string
+	r.runner.claude = func(cmd runtime.Cmd) (runtime.Result, error) {
+		env = cmd.Env
+		return pass(cmd)
+	}
+	if _, err := r.verify(); err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	want := []string{verify.LFSSkipEnv, verify.EvidenceEnv + "=" + r.req.Evidence, "TMPDIR=" + r.req.TempDir,
+		"CLAUDE_CODE_TMPDIR=" + r.req.TempDir}
+	if diff := cmp.Diff(want, env); diff != "" {
+		t.Errorf("claude env (-want +got):\n%s", diff)
 	}
 }

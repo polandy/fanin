@@ -12,6 +12,8 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const (
@@ -121,4 +123,62 @@ func TestSnapshotDeployCarriesDeployedAt(t *testing.T) {
 	if snap.Deploy == nil || !snap.Deploy.DeployedAt.Equal(at) {
 		t.Fatalf("after a deploy deploy = %+v, want deployed_at %v", snap.Deploy, at)
 	}
+}
+
+// see SCENARIOS DP-32: the snapshot's deploy block carries the wait min_interval holds, until a deploy starts.
+func TestDP32SnapshotDeployCarriesIntervalWait(t *testing.T) {
+	dir := t.TempDir()
+	e := newEnvConfig(t, func(cfg *Config) {
+		cfg.StateDir = dir
+		cfg.Source = cfg.Source.(*store.Store).Reader() // as fanind wires it
+	})
+	if err := deploy.Mark(dir, deployedSHA, false, t0); err != nil {
+		t.Fatal(err)
+	}
+	var snap wire.Snapshot
+	e.get(t, "/api/v1/snapshot", &snap, nil)
+	if snap.Deploy == nil || snap.Deploy.Wait != nil {
+		t.Fatalf("without a wait deploy = %+v, want no wait", snap.Deploy)
+	}
+	detail := "the last deploy was at 10:00; next not before 12:00"
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDeployWaiting, Project: selfProject, Detail: detail,
+			Attrs: model.Attrs{model.AttrReason: string(model.WaitInterval)}})
+		return err
+	})
+	e.get(t, "/api/v1/snapshot", &snap, nil)
+	want := &wire.DeployWait{Reason: string(model.WaitInterval), Detail: detail, At: t0}
+	if snap.Deploy == nil {
+		t.Fatal("no deploy block")
+	}
+	if diff := cmp.Diff(want, snap.Deploy.Wait); diff != "" {
+		t.Fatalf("wait mismatch (-want +got):\n%s", diff)
+	}
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDeployStarted, Project: selfProject})
+		return err
+	})
+	snap = wire.Snapshot{}
+	e.get(t, "/api/v1/snapshot", &snap, nil)
+	if snap.Deploy == nil || snap.Deploy.Wait != nil {
+		t.Fatalf("after deploy_started deploy = %+v, want no wait", snap.Deploy)
+	}
+}
+
+// waitFailSource fails the deploy wait read.
+type waitFailSource struct{ Source }
+
+func (waitFailSource) CurrentDeployWait(context.Context) (model.Event, error) {
+	return model.Event{}, errStore
+}
+
+// see SCENARIOS DP-32: an unreadable wait fails the snapshot.
+func TestDP32SnapshotDeployWaitReadFailsClosed(t *testing.T) {
+	t.Run("unreadable", func(t *testing.T) {
+		dir := t.TempDir()
+		e := newEnvConfig(t, func(cfg *Config) { cfg.StateDir = dir; cfg.Source = waitFailSource{cfg.Source} })
+		if r := e.get(t, "/api/v1/snapshot", nil, nil); r.StatusCode != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500: %s", r.StatusCode, r.Body)
+		}
+	})
 }

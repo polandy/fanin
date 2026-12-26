@@ -30,6 +30,7 @@ func (h *harness) endedRun(id model.TaskID, res *model.Result) model.Run {
 }
 
 func TestRestartReadsTaskLoop(t *testing.T) {
+	parallel(t)
 	t.Run("RP-35_timers_handover_and_restart_decide_from_task_loop_and_runs_not_from_the_event_log", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

@@ -3,6 +3,7 @@ package headless_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"slices"
 	"strings"
@@ -256,6 +257,65 @@ func TestRunPassesPermissionsAndReadsDenials(t *testing.T) {
 		want := []headless.Denial{{Tool: "Bash", Command: "bash start.sh"}, {Tool: "Write"}}
 		if diff := cmp.Diff(want, got.Denials); diff != "" {
 			t.Errorf("denials (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// see SCENARIOS SF-93, SF-94, SF-96
+func TestRunUsageReading(t *testing.T) {
+	const zero = `"usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}`
+	const models = `"modelUsage":{"a":{"inputTokens":7,"outputTokens":4,"cacheReadInputTokens":2,"cacheCreationInputTokens":3},` +
+		`"b":{"inputTokens":3,"outputTokens":1}}`
+	read := headless.Usage{Input: 10, Output: 5, CacheCreation: 3, CacheRead: 2}
+	tests := []struct {
+		name  string
+		reply testutil.Reply
+		want  headless.Usage
+		fails bool
+	}{
+		{"SF-93_a_zero_usage_is_read_from_modelUsage",
+			testutil.Reply{Stdout: `{"result":"ok",` + zero + `,` + models + `}`}, read, false},
+		{"SF-93_a_usage_with_tokens_wins_over_modelUsage",
+			testutil.Reply{Stdout: strings.TrimSuffix(okJSON, "}") + `,"modelUsage":{"a":{"inputTokens":999}}}`}, read, false},
+		{"SF-94_a_zero_usage_without_modelUsage_is_missing",
+			testutil.Reply{Stdout: `{"result":"ok",` + zero + `}`}, headless.Usage{Missing: true}, false},
+		{"SF-96_an_error_answer_keeps_its_usage",
+			testutil.Reply{Stdout: `{"is_error":true,"result":"x",` + models + `}`}, read, true},
+		{"SF-96_a_non_zero_exit_keeps_the_usage_of_its_answer",
+			testutil.Reply{Stdout: `{"is_error":true,"result":"x",` + models + `}`, ExitCode: 1}, read, true},
+		{"SF-96_a_usage_limit_keeps_the_usage_of_its_answer",
+			testutil.Reply{Stdout: `{"is_error":true,"result":"Claude AI usage limit reached|1765551600",` + models + `}`}, read, true},
+		{"SF-96_an_answer_that_is_no_JSON_is_missing", testutil.Reply{Stdout: "hello"}, headless.Usage{Missing: true}, true},
+		{"SF-96_a_program_that_never_started_has_no_usage",
+			testutil.Reply{Err: runtime.ErrProgramMissing}, headless.Usage{}, true},
+		{"SF-96_a_missing_working_directory_has_no_usage",
+			testutil.Reply{Err: runtime.ErrDirMissing}, headless.Usage{}, true},
+		{"SF-96_a_program_that_cannot_be_executed_has_no_usage",
+			testutil.Reply{Err: &fs.PathError{Op: "fork/exec", Path: "claude", Err: fs.ErrPermission}}, headless.Usage{}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := testutil.NewRecordingRunner(t)
+			rr.Expect(wantArgv, tc.reply)
+			got, err := newRuntime(rr, clock.NewManual(time.Unix(0, 0))).Run(context.Background(), spec())
+			if (err != nil) != tc.fails {
+				t.Fatalf("Run err = %v, want an error: %t", err, tc.fails)
+			}
+			if diff := cmp.Diff(tc.want, got.Usage); diff != "" {
+				t.Errorf("usage (-want +got):\n%s", diff)
+			}
+		})
+	}
+	t.Run("SF-96_a_run_canceled_before_it_started_has_no_usage", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		rr := testutil.NewRecordingRunner(t)
+		got, err := headless.New(rr).Run(ctx, spec())
+		if !errors.Is(err, context.Canceled) || got.Usage != (headless.Usage{}) {
+			t.Errorf("Run = %+v, %v; want context.Canceled without usage", got.Usage, err)
+		}
+		if n := len(rr.Calls()); n != 0 {
+			t.Errorf("claude was started %d times, want none", n)
 		}
 	})
 }

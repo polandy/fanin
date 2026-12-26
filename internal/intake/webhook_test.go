@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -135,6 +136,21 @@ func TestWebhookSignature(t *testing.T) {
 		h.Set(HeaderGiteaSignature, sign(issueBody))
 		if d := receive(t, w, hookIssues, h, issueBody); d.Outcome != OutcomeQueued || len(tasks()) != 1 {
 			t.Errorf("Receive = %+v with %d tasks; want one queued", d, len(tasks()))
+		}
+	})
+
+	t.Run("SC-61_a_webhook_task_is_marked_and_fenced", func(t *testing.T) {
+		w, _, tasks := newWebhooks(t)
+		receive(t, w, hookIssues, signed(hookIssues, issueBody), issueBody)
+		receive(t, w, hookAlerts, signed("", alertBody), alertBody)
+		got := tasks()
+		if len(got) != 2 {
+			t.Fatalf("queued %d tasks, want 2", len(got))
+		}
+		for _, task := range got {
+			if !slices.Contains(task.Labels, model.LabelWebhook) || !task.Fenced() {
+				t.Errorf("task %s has labels %q, want it marked %q and fenced", task.ID, task.Labels, model.LabelWebhook)
+			}
 		}
 	})
 

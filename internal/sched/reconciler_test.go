@@ -22,6 +22,14 @@ type fakeReconcileHost struct {
 	projects []config.Project
 	failed   []error
 	posted   int
+	events   []model.Event
+}
+
+func (f *fakeReconcileHost) cursorOf(string) int64 { return 0 }
+
+func (f *fakeReconcileHost) onStoreEvent(_ context.Context, ev model.Event) error {
+	f.events = append(f.events, ev)
+	return nil
 }
 
 func (f *fakeReconcileHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {
@@ -39,6 +47,9 @@ func (f *fakeReconcileHost) project(name string) (config.Project, bool) {
 
 func (f *fakeReconcileHost) projectList() []config.Project { return f.projects }
 func (f *fakeReconcileHost) stopping() bool                { return false }
+func (f *fakeReconcileHost) waitDriver(model.Task, []model.Run) model.DriverKind {
+	return ""
+}
 func (f *fakeReconcileHost) fail(_ context.Context, err error) {
 	f.failed = append(f.failed, err)
 }

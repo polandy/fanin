@@ -52,7 +52,7 @@ type PrunedMark struct {
 // version differs from model.FactsVersion it deletes nothing.
 func (s *Store) PruneEvents(ctx context.Context, b EventPrune) (EventsPruned, error) {
 	var out EventsPruned
-	err := s.inTx(ctx, named("PruneEvents"), func(tx *sql.Tx) error {
+	err := s.inTx(ctx, named("PruneEvents"), nil, func(tx *sql.Tx) error {
 		out = EventsPruned{}
 		var last int64
 		var version int

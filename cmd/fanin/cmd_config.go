@@ -32,7 +32,7 @@ func runConfig(ctx context.Context, g Globals, out cli.Output, args []string) er
 	}
 	switch args[0] {
 	case "validate":
-		return configValidate(g, out, args[1:])
+		return configValidate(ctx, g, out, args[1:])
 	case "effective":
 		return configEffective(g, out, args[1:])
 	case "reload":
@@ -43,7 +43,7 @@ func runConfig(ctx context.Context, g Globals, out cli.Output, args []string) er
 
 // configValidate loads the directory and prints one ok line and a warning for each setting that defeats its
 // purpose, or each broken timing relation as an error; an invalid config is an error naming file, key path and rule.
-func configValidate(g Globals, out cli.Output, args []string) error {
+func configValidate(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) > 1 {
 		return cli.Usagef("config validate takes at most one directory, got %s", strings.Join(args, " "))
 	}
@@ -58,8 +58,12 @@ func configValidate(g Globals, out cli.Output, args []string) error {
 	if err != nil {
 		return err
 	}
-	for _, w := range cfg.Warnings() {
+	noEffect, closeStore := movedKeys(ctx, cfg)
+	for _, w := range append(cfg.Warnings(), cfg.MovedKeys(noEffect)...) {
 		out.Printf("warning: %s\n", w)
+	}
+	if err := closeStore(); err != nil {
+		return fmt.Errorf("config validate: close the store %s: %w", cfg.Store, err)
 	}
 	vs := cfg.TimingViolations()
 	for _, v := range vs {

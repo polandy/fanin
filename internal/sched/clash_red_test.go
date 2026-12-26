@@ -41,6 +41,7 @@ func (r *mergeRig) lastNudge(id model.TaskID) string {
 
 // see SCENARIOS CH-70
 func TestClashRedFixRound(t *testing.T) {
+	parallel(t)
 	t.Run("CH-70_a_red_clash_hands_the_worker_the_clash_and_reads_no_CI_log", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), clashRedPR("h1"))
 		fl := &fakeFailLog{log: "build\tgo test\tFAIL x\n"}

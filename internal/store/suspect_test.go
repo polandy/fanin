@@ -152,6 +152,14 @@ func TestFixWaiters(t *testing.T) {
 		if diff := cmp.Diff([]string{suspectFile}, waits); err != nil || diff != "" {
 			t.Errorf("waits of a2 = %v, %v (-want +got):\n%s", waits, err, diff)
 		}
+		of, err := s.SuspectWaitsOf(t.Context(), []model.TaskID{"a1", "a2", "f1"})
+		want := map[model.TaskID][]string{"a1": {suspectFile}, "a2": {suspectFile}}
+		if diff := cmp.Diff(want, of); err != nil || diff != "" {
+			t.Errorf("SuspectWaitsOf = %v, %v (-want +got):\n%s", of, err, diff)
+		}
+		if of, err := s.SuspectWaitsOf(t.Context(), nil); err != nil || len(of) != 0 {
+			t.Errorf("SuspectWaitsOf(nil) = %v, %v; want empty", of, err)
+		}
 		if none, err := s.FixWaiters(t.Context(), "a1"); err != nil || len(none) != 0 {
 			t.Errorf("waiters of a task that fixes nothing = %v, %v; want none", none, err)
 		}
@@ -167,6 +175,9 @@ func TestFixWaiters(t *testing.T) {
 		}
 		if _, err := s.TaskSuspectWaits(t.Context(), "a1"); err == nil {
 			t.Error("TaskSuspectWaits on a closed store = nil error, want one")
+		}
+		if _, err := s.SuspectWaitsOf(t.Context(), []model.TaskID{"a1"}); err == nil {
+			t.Error("SuspectWaitsOf on a closed store = nil error, want one")
 		}
 	})
 }

@@ -26,7 +26,8 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 	for _, p := range info {
 		limits[p.Name] = model.Limits{Active: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
 			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs), Serial: p.Serial,
-			Disjoint: p.Serial && p.SerialParallel == wire.SerialParallelDisjoint, Slots: p.MaxParallel,
+			Disjoint:   p.Serial && p.SerialParallel == wire.SerialParallelDisjoint,
+			Optimistic: p.Serial && p.SerialParallel == wire.SerialParallelOptimistic, Slots: p.MaxParallel,
 			Overlap: scope.PathsOverlapExcept(p.SharedPaths)}
 		if p.Serial && p.SerialParallel == wire.SerialParallelLanes {
 			l := limits[p.Name]
@@ -72,6 +73,91 @@ func serialOpen(idx taskIndex, info []wire.ProjectInfo) map[string][]model.OpenP
 	return out
 }
 
+// readParkFacts reads what decides whether a parked task waits on the owner (SCENARIOS CH-77).
+func readParkFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapFacts) error {
+	var err error
+	if f.states, err = src.LatestEventsOf(ctx, model.EventTaskState, ids); err != nil {
+		return fmt.Errorf("read the newest states of the open tasks: %w", err)
+	}
+	if f.suspects, err = src.SuspectWaitsOf(ctx, ids); err != nil {
+		return fmt.Errorf("read the suspect waits of the open tasks: %w", err)
+	}
+	return nil
+}
+
+// goEventsUnread is logged when the go events a holder's owner wait reads cannot be read; every holder keeps its place.
+const goEventsUnread = "api: read the go events of the open tasks; every holder keeps its place"
+
+// goFacts are the newest go_carried, go_ended and task_resumed event of each open task (SCENARIOS MG-43, CH-110).
+type goFacts struct {
+	carried, ended, resumed map[model.TaskID]model.Event
+}
+
+// markOwnerWaits sets the unpark trigger and AwaitsOwner of the holders of each serial_parallel project in open, by
+// the scheduler's rule. A malformed verdict or unreadable go events are logged and keep the holder's place
+// (SCENARIOS CH-77, CH-110).
+func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[string][]model.OpenPR,
+	info []wire.ProjectInfo) {
+	tasks := map[model.TaskID]model.Task{}
+	ids := make([]model.TaskID, 0, len(f.tasks))
+	for _, t := range f.tasks {
+		tasks[t.ID] = t
+		ids = append(ids, t.ID)
+	}
+	var g goFacts
+	var err error
+	if g.carried, err = s.Source().LatestEventsOf(ctx, model.EventGoCarried, ids); err == nil {
+		g.ended, err = s.Source().LatestEventsOf(ctx, model.EventGoEnded, ids)
+	}
+	if err == nil {
+		g.resumed, err = s.Source().LatestEventsOf(ctx, model.EventTaskResumed, ids)
+	}
+	if err != nil {
+		s.Logger().WarnContext(ctx, goEventsUnread, "err", err)
+		return
+	}
+	undriven := undrivenIDs(f)
+	for _, p := range info {
+		if !p.Serial || p.SerialParallel == "" {
+			continue
+		}
+		for i, o := range open[p.Name] {
+			t := tasks[o.Task]
+			w, ok := ownerWaitOf(f, g, t, o, undriven)
+			if !ok {
+				continue
+			}
+			awaits, err := model.AwaitsOwner(w)
+			if err != nil {
+				s.logUnparsed(ctx, f.verdicts[t.ID], err)
+			}
+			open[p.Name][i].Unpark, open[p.Name][i].AwaitsOwner = w.Unpark, awaits
+		}
+	}
+}
+
+// ownerWaitOf is what model.AwaitsOwner reads of holder t with open PR o; false for a task that cannot wait on the
+// owner, such as a gating one behind a merge hold or without a driver (SCENARIOS CH-110).
+func ownerWaitOf(f snapFacts, g goFacts, t model.Task, o model.OpenPR, undriven map[model.TaskID]bool) (model.OwnerWait,
+	bool) {
+	if !model.OwnerWaitState(t.State) || t.State == model.TaskGating &&
+		(undriven[t.ID] || mergeHeld(f.holds, t.Project, t.ID, o.PR)) {
+		return model.OwnerWait{}, false
+	}
+	w := model.OwnerWait{State: t.State, LastState: f.states[t.ID], Verdict: f.verdicts[t.ID], Go: f.goes[t.ID],
+		Carried: g.carried[t.ID], Ended: g.ended[t.ID],
+		Resumed: g.resumed[t.ID]}
+	if t.State != model.TaskGating {
+		w.Unpark = model.UnparkOf(false, undriven[t.ID], f.suspects[t.ID])
+	}
+	if i := slices.IndexFunc(f.questions, func(q model.OwnerQuestion) bool {
+		return q.TaskID == t.ID && q.Kind == model.QuestionGated
+	}); i >= 0 {
+		w.GoAsked, w.GoHead = true, f.questions[i].Head
+	}
+	return w, true
+}
+
 // classify gives each open PR the class of its task (SCENARIOS CH-8).
 func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
 	undriven map[model.TaskID]bool) map[string][]model.OpenPR {
@@ -83,7 +169,7 @@ func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.Op
 	for project, prs := range open {
 		for _, o := range prs {
 			t := state[o.Task]
-			o.Paths, o.Lane, o.FixLane = t.AllowedPaths, t.Lane, t.FixLane
+			o.Paths, o.Lane, o.FixLane, o.Queued = t.AllowedPaths, t.Lane, t.FixLane, t.State == model.TaskQueued
 			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID, o.PR),
 				undriven[t.ID])
 			out[project] = append(out[project], o)

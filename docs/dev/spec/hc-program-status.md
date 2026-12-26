@@ -41,12 +41,28 @@ none.
 | Permission prompt | `working` -> `blocked`, `kind=permission`, `msg="approve Bash: touch /tmp/.../perm.txt"` | +1 on `blocked` | Tool name and command in `msg`; the options (`Yes`, `Yes, and always allow ...`, `... switch to auto mode`, `No`) are screen-only |
 | After approving | `working` -> `done`; `kind` and `msg` dropped | no change on `working`, +1 on `done` | `blocked` -> `working` is not a turn end |
 | Question tool (AskUserQuestion) | `working` -> `blocked`, `kind=question`, `msg="answer: Which colour do you prefer? (Red · Green · Blue)"` | +1 on `blocked` | Question and option labels in `msg`, options joined by ` · `. The auto-added "Type something." and "Chat about this" rows are screen-only |
+| Question tool, several questions | stays `blocked` from the first question to the submit | | Seen 2026-12-26. The status says nothing about the later pages; only the screen does (see below) |
 | After answering | `working` -> `done` | +1 on `done` | |
 | Background shell, turn ends | `working` -> `done`, no `msg`, no child record | +1 | "1 shell still running" shows only on the screen (turn summary and footer `· 1 shell`) |
 | Background shell exits | `working` -> `done` with no user input | +1 | Claude wakes itself to read the result: a new unprompted turn |
 | Subagent running | root `working`; child record `id=<agent id>`, `state=working`, `title="Read file and list directory"` | no change | The child record is replaced by an empty `records` when the subagent ends |
 | Subagent needs permission | child record stays `working`; root `blocked`, `kind=permission`, `msg="approve Bash: ..."` | +1 | The blocked state is on the root, not on the child |
 | Subagent finishes | records cleared, root `working` -> `done` | +1 on `done` | |
+
+### Pages of the question tool
+
+Read from the screen of Claude Code 2.1.354 on 2026-12-26 (default input, 140 columns):
+
+| Page | Screen | Keys |
+|---|---|---|
+| One question | header `Ask · <header>`, the question, numbered options, last `Type something else` | a number answers and ends the dialog |
+| One of several | tab bar `Ask  Colour ✔   Size   Submit`; `✔` marks an answered question | a number answers and opens the next page |
+| Free text | the `Type something else` row | its number, the text, Enter; then the next page |
+| Multi-select | options `[ ] Ham` / `[✔] Ham`, then an unnumbered `Next` or `Submit` row | a number only toggles; its tab gets `✔` at the first toggle |
+| Final page | every tab `✔`, one `<header>: <answer>` line each, `1. Submit answers`, `2. Cancel` | `1` submits |
+
+fanin follows these pages as SCENARIOS HC-26 and HC-27 say. A layout it does not know is never submitted: its options
+are asked as a normal question, or its screen text is (AW-70).
 
 ## Findings
 

@@ -296,6 +296,7 @@ func ParseFindings(body string) ([]model.Finding, error) {
 		if f == nil {
 			return nil, unreadableError{reason: fmt.Sprintf("has finding %d that is null", i)}
 		}
+		f.Rule = NormaliseRuleKey(f.Rule)
 		if err := checkFinding(*f); err != nil {
 			return nil, unreadableError{reason: fmt.Sprintf("has finding %d with %v", i, err)}
 		}
@@ -307,8 +308,6 @@ func ParseFindings(body string) ([]model.Finding, error) {
 // checkFinding says what is wrong with f, or nil.
 func checkFinding(f model.Finding) error {
 	switch {
-	case strings.TrimSpace(f.Rule) == "":
-		return fmt.Errorf("no rule")
 	case strings.TrimSpace(f.Path) == "":
 		return fmt.Errorf("no path")
 	case !slices.Contains(model.AllLayers, f.Layer):

@@ -206,9 +206,28 @@ func TestBoardStages(t *testing.T) {
 		b := boardOf(t, snap, projAlpha)
 		for _, r := range b.Ready {
 			g := gateOf(t, b, r.ID)
-			if (g.Stage != wire.GateStageReady && g.Stage != wire.GateStageMerging) || g.PR != r.PR {
-				t.Errorf("ready %s is gating as %+v, want stage ready, or merging after the go, and PR %d", r.ID, g, r.PR)
+			if g.Stage != wire.GateStageReady || g.PR != r.PR {
+				t.Errorf("ready %s is gating as %+v, want stage ready and PR %d", r.ID, g, r.PR)
 			}
+		}
+	})
+	t.Run("UI-7_a_PR_leaves_ready_with_the_recorded_go_until_a_newer_ready_verdict", func(t *testing.T) {
+		e := newFleetEnv(t, nil)
+		fillStages(t, e)
+		b := boardOf(t, snapshot(t, e), projAlpha)
+		isG3 := func(r wire.BoardReady) bool { return r.ID == "g3" }
+		g := gateOf(t, b, "g3")
+		if slices.ContainsFunc(b.Ready, isG3) || g.Stage != wire.GateStageMerging || g.GateVerdict == nil || g.GateVerdict.Ready {
+			t.Errorf("after the go: ready %+v, gate %+v, want g3 merging, not ready and not listed", b.Ready, g)
+		}
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "g3",
+				Detail: "ready #23: GREEN docs"})
+			return err
+		})
+		b = boardOf(t, snapshot(t, e), projAlpha)
+		if g := gateOf(t, b, "g3"); !slices.ContainsFunc(b.Ready, isG3) || g.Stage != wire.GateStageReady {
+			t.Errorf("after a newer ready verdict: ready %+v, gate %+v, want g3 listed again", b.Ready, g)
 		}
 	})
 	t.Run("UI-7_a_blocked_queued_task_stays_in_next", func(t *testing.T) {

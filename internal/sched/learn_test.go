@@ -52,6 +52,7 @@ func (h *harness) memoryOf(project string) []model.LearnEntry {
 
 // TestLearnOnMerge stores the Lessons of a merged PR and merges a PR without them unchanged (SCENARIOS RC-8, RC-12).
 func TestLearnOnMerge(t *testing.T) {
+	parallel(t)
 	t.Run("RC-8_a_merged_PR_leaves_its_lessons_with_provenance", func(t *testing.T) {
 		r := prRig(t, memoryConfig(mergeConfig()), lessonsPR())
 		r.start()
@@ -92,6 +93,7 @@ func TestLearnOnMerge(t *testing.T) {
 // TestMemoryInPrompts renders the lessons memory after the red-cause checklist of new PR workers and fix nudges
 // (SCENARIOS RC-12).
 func TestMemoryInPrompts(t *testing.T) {
+	parallel(t)
 	t.Run("RC-12_the_worker_prompt_carries_the_memory_after_the_checklist", func(t *testing.T) {
 		h := newHarness(t, memoryConfig(testConfig()))
 		h.appendEvents(redVerdictOf(projAlpha, "z1", model.RedLint))
@@ -133,6 +135,7 @@ func TestMemoryInPrompts(t *testing.T) {
 
 // TestLearnFromFailurePaths: an unreadable PR or store learns nothing and never fails the merge (SCENARIOS RC-8).
 func TestLearnFromFailurePaths(t *testing.T) {
+	parallel(t)
 	t.Run("RC-8_an_unreadable_PR_learns_nothing", func(t *testing.T) {
 		r := prRig(t, memoryConfig(mergeConfig()))
 		r.f.prs, r.f.errs = []forge.PR{{}}, []error{forge.ErrNotFound}

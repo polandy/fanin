@@ -45,12 +45,19 @@ func (s *Scheduler) releaseHolds(ctx context.Context, project string) ([]model.H
 	return out, nil
 }
 
-// armHolds arms the re-read timers of the project's ci and release holds.
+// armHolds arms the re-read timers of the project's ci and release holds and holds its bot PRs.
 func (s *Scheduler) armHolds(ctx context.Context, project string) error {
 	if err := s.armCIHolds(ctx, project); err != nil {
 		return err
 	}
-	return s.armReleaseHolds(ctx, project)
+	if err := s.armReleaseHolds(ctx, project); err != nil {
+		return err
+	}
+	p, ok := s.project(project)
+	if !ok {
+		return nil
+	}
+	return s.holdBots(ctx, p)
 }
 
 // armReleaseHolds arms the release PR timer of project when a release hold stands and none is armed.

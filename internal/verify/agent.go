@@ -108,6 +108,8 @@ type Request struct {
 	Head string
 	// Dir is the project's clone; the worktree goes below it.
 	Dir string
+	// TempDir is the run's temp directory, the verify process's TMPDIR; empty inherits fanind's.
+	TempDir string
 	// Evidence is runs/<run>/evidence/, which the run writes and fanin never deletes.
 	Evidence string
 	// EvidenceURL is where fanin serves the evidence; the status links to it. Empty is no link.
@@ -143,11 +145,6 @@ type Verifier struct {
 // NewVerifier returns a Verifier; Verify checks cfg.
 func NewVerifier(rt *headless.Runtime, runner runtime.Runner, f Forge, ev Events, l Locks, cfg Config) *Verifier {
 	return &Verifier{rt: rt, runner: runner, forge: f, events: ev, locks: l, cfg: cfg}
-}
-
-// Worktree is the path of the detached worktree a verify run of PR number runs in.
-func Worktree(dir string, number int) string {
-	return filepath.Join(dir, worktreeDir, worktreePrefix+strconv.Itoa(number))
 }
 
 // Verify runs the project's verify skill against the PR head in a detached worktree and posts fanin/verify on that
@@ -309,7 +306,7 @@ func (v *Verifier) attempt(ctx context.Context, req Request, pr forge.PR, wt str
 	out, err := v.rt.Run(ctx, headless.Spec{Model: v.cfg.Model, Prompt: v.prompt(req, pr, wt, res.Features, refused), Dir: wt,
 		AllowedTools: Tools(v.cfg.Skill, wt), DisallowedTools: DeniedTools, AddDirs: []string{req.Evidence, skills.Dir(wt)},
 		PermissionMode: headless.PermissionAcceptEdits, Timeout: v.cfg.Timeout,
-		Env: []string{LFSSkipEnv, EvidenceEnv + "=" + req.Evidence}})
+		Env: append([]string{LFSSkipEnv, EvidenceEnv + "=" + req.Evidence}, runtime.ClaudeTempEnv(req.TempDir)...)})
 	switch {
 	case errors.Is(err, headless.ErrTimeout):
 		res.Verdict = VerdictFail

@@ -147,7 +147,7 @@ func (s *Scheduler) acceptedReview(ctx context.Context, p config.Project, run mo
 	ok, err := s.ownerAccepted(ctx, p, run.TaskID, pr, res.Head)
 	switch {
 	case err != nil:
-		return true, s.askOwnerErr(ctx, p, run, err, GateErrorDetail+"#"+strconv.Itoa(pr)+": "+err.Error())
+		return true, s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+"#"+strconv.Itoa(pr)+": "+err.Error())
 	case !ok:
 		return false, nil
 	}
@@ -173,7 +173,7 @@ func (s *Scheduler) acceptReview(ctx context.Context, p config.Project, run mode
 				return
 			}
 			if err != nil {
-				err = s.askOwnerErr(ctx, p, run, err, GateErrorDetail+"#"+strconv.Itoa(pr)+": "+err.Error())
+				err = s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+"#"+strconv.Itoa(pr)+": "+err.Error())
 			} else {
 				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
 			}

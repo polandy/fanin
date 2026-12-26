@@ -11,6 +11,8 @@ Needs `$FANIN_URL` and `$FANIN_TOKEN` (or the fanin config); if they are unset, 
 
 - One task: `fanin task add --project <p> --task "<what to do>" [--model <m>] [--after <id>] [--allow <path>]`; it
   prints the task ID. `--analyze "<question>"` queues a question, `--plan "<goal>"` has the work planned first.
+- A thin task is refused with each finding and its fix (tests, docs and `Recommended model:` lines, `--allow`, length).
+  Complete the text; `--check` shows the findings without queuing, `--accept-warnings` only when the owner says so.
 - Several: write one `model|task` per line into a file in the scratchpad and run
   `fanin task import <file> --project <p>`. Each line waits for the one before it.
 - Check the project first (`fanin status <p>`): a paused project or a hold queues the task but starts nothing.

@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/pathglob"
 	"github.com/polandy/fanin/internal/scope"
 )
 
@@ -34,6 +35,16 @@ const (
 	frontmatter = "frontmatter"
 )
 
+const rules = `A feature file that breaks one of these rules makes the whole map unreadable,
+also to the review of your own PR:
+- it starts with a frontmatter block between %s lines with the keys name and paths, and no other frontmatter key;
+- it has a name of its own: no two files of features/ declare the same one;
+- paths lists at most %d paths or globs, and at least one;
+- each entry is a valid repo-relative glob ("*" stays in one directory, "**" spans directories): not empty or
+  absolute, no ".." segment, no control character, no drive prefix, no backslash except to escape [ ] * ?.
+At the limit, use wider globs or a second feature file with a name of its own. No command checks the files of your
+worktree, so check each one against these rules before you push.`
+
 // Feature is one file of the feature map.
 type Feature struct {
 	// Name identifies the feature; unique within the map.
@@ -50,6 +61,9 @@ type header struct {
 	Name  string   `yaml:"name"`
 	Paths []string `yaml:"paths"`
 }
+
+// Rules tells a worker that writes feature files what Load accepts.
+func Rules() string { return fmt.Sprintf(rules, fenceLine, pathglob.MaxPaths) }
 
 // Load parses every *.md file directly in fsys, in name order. dir is the repo-relative path of fsys's root and
 // prefixes Feature.File. A file with unknown frontmatter keys, no name or no valid paths is ErrInvalid, a

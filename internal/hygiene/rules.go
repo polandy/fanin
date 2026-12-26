@@ -80,5 +80,6 @@ func (t Tidy) violations(ctx context.Context, req Request, title string) ([]stri
 			return nil, fmt.Errorf("%w: %s#%d: %w; retry or check the forge token", ErrCommits, req.Repo, req.Head.Number, err)
 		}
 	}
-	return Check(p, title, commits), nil
+	left, err := t.leftovers(ctx, req)
+	return append(Check(p, title, commits), left...), err
 }

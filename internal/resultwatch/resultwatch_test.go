@@ -133,6 +133,7 @@ func TestReadMissingFile(t *testing.T) {
 var errHostDown = errors.New("fake: host unreachable")
 
 // TestRH11RemoteReadGoesThroughReadFunc: a remote run dir is read through the injected function, never the local fs.
+// see SCENARIOS RH-11
 func TestRH11RemoteReadGoesThroughReadFunc(t *testing.T) {
 	var asked string
 	read := func(_ context.Context, path string) ([]byte, bool, error) {
@@ -151,6 +152,7 @@ func TestRH11RemoteReadGoesThroughReadFunc(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-11
 func TestRH11RemoteMissingFileIsNotAResult(t *testing.T) {
 	read := func(context.Context, string) ([]byte, bool, error) { return nil, false, nil }
 	_, ok, err := Read(context.Background(), read, "/work/runs/r1")
@@ -160,6 +162,7 @@ func TestRH11RemoteMissingFileIsNotAResult(t *testing.T) {
 }
 
 // TestRH11UnreachableHostIsUnreadable: an unreachable host is an error, neither a missing nor a finished result.
+// see SCENARIOS RH-11
 func TestRH11UnreachableHostIsUnreadable(t *testing.T) {
 	read := func(context.Context, string) ([]byte, bool, error) { return nil, false, errHostDown }
 	f, ok, err := Read(context.Background(), read, "/work/runs/r1")
@@ -171,6 +174,7 @@ func TestRH11UnreachableHostIsUnreadable(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-11
 func TestRH11RemoteGarbageIsUnreadable(t *testing.T) {
 	read := func(context.Context, string) ([]byte, bool, error) {
 		return []byte(`{"token":"t","kind":"bl`), true, nil

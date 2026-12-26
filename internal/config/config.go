@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 // The config sentinels.
@@ -18,86 +20,6 @@ var (
 	ErrUnknownProject = errors.New("config: unknown project")
 	// ErrModel is returned when no model, or one the worker kind does not take, results for a worker.
 	ErrModel = errors.New("config: bad model")
-)
-
-// Log formats.
-const (
-	LogJSON = "json"
-	LogText = "text"
-)
-
-// Log levels.
-const (
-	LevelDebug = "debug"
-	LevelInfo  = "info"
-	LevelWarn  = "warn"
-	LevelError = "error"
-)
-
-// HostLocal is the built-in host name for the host fanind runs on.
-const HostLocal = "local"
-
-// Forge kinds.
-const (
-	ForgeGitHub = "github"
-	ForgeGitea  = "gitea"
-)
-
-// Worker runtimes.
-const (
-	RuntimeHerdr    = "herdr"
-	RuntimeHeadless = "headless"
-)
-
-// worker_runtime values: the terminal runtime of a project's interactive workers.
-const (
-	WorkerRuntimeHerdr = "herdr"
-	WorkerRuntimeHC    = "hc"
-)
-
-// WorkerKindOpencode is the worker kind the opencode sandbox runs; its wrapper only wraps herdr.
-const WorkerKindOpencode = "opencode"
-
-// oc_merge values.
-const (
-	OCMergeAuto   = "auto"
-	OCMergeManual = "manual"
-)
-
-// merge.policy values: auto merges a green PR, go leaves it ready for the owner's go (SCENARIOS MG-12).
-const (
-	MergePolicyAuto = "auto"
-	MergePolicyGo   = "go"
-)
-
-// merge.release_freeze values: auto opens a release hold on the owner's go for a release PR (SCENARIOS MG-31).
-const (
-	ReleaseFreezeOff  = "off"
-	ReleaseFreezeAuto = "auto"
-)
-
-// review_kind values: who reviews an opencode PR, the headless Claude review or the sandbox (SCENARIOS OC-11).
-const (
-	ReviewKindClaude   = "claude"
-	ReviewKindOpencode = "opencode"
-)
-
-// post_merge_fail values: what a failed post-merge hook holds (SCENARIOS MG-4, MG-9).
-const (
-	PostMergeFailHoldMerges = "hold_merges"
-	PostMergeFailStopAll    = "stop_all"
-)
-
-// stop_requires_base values: whether a run with an open PR may stop while behind the base (SCENARIOS GD-9).
-const (
-	StopRequiresBaseAlways  = "always"
-	StopRequiresBaseOverlap = "overlap"
-)
-
-// loop values: who drives a project's workers.
-const (
-	LoopBash  = "bash"
-	LoopFanin = "fanin"
 )
 
 // Config is the loaded config directory.
@@ -125,6 +47,12 @@ type Config struct {
 	Metrics      Metrics           // Metrics switches the Prometheus endpoint; it is off by default.
 	// Hosts are the remote hosts of hosts.yaml by name; local is not among them.
 	Hosts map[string]Host
+	// LocalLabels are the stated labels of this host.
+	LocalLabels []string
+	// LocalMaxWorkers is the worker limit of this host, 0 when unset; MaxWorkersOn has the default.
+	LocalMaxWorkers int
+	// Placement says what the load of a host does to a start.
+	Placement Placement
 	// Forges are the forges of forges.yaml by name.
 	Forges map[string]Forge
 	// WorkerKinds are the kinds of worker-kinds.yaml by name.
@@ -135,6 +63,8 @@ type Config struct {
 	Projects []Project
 	// Triggers are the intake sources of triggers.yaml.
 	Triggers Triggers
+	// DefaultAutoAnswer is the moved auto_answer under defaults, for the one-time take-over (AU-22).
+	DefaultAutoAnswer *MovedKey `yaml:"-"`
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
 	TrustedProxy *TrustedProxy
 	OIDC         *OIDC // browser sign-in through an identity provider; nil leaves it off
@@ -202,12 +132,26 @@ type Picker struct {
 
 // Project is one project file with the daemon and schema defaults applied.
 type Project struct {
-	Name     string `yaml:"-"`
-	Path     string `yaml:"path"`
-	Host     string `yaml:"host"`
-	Forge    string `yaml:"forge"`
-	Base     string `yaml:"base"`
-	Fallback string `yaml:"fallback,omitempty"`
+	Name string `yaml:"-"`
+	Path string `yaml:"path"`
+	// Host is the home, the first of Hosts; Load fills both from whichever key the file has.
+	Host  string   `yaml:"host"`
+	Hosts []string `yaml:"hosts,omitempty"`
+	// HostPaths give a listed host another clone or worktree dir; Path and WorktreeDir are those of this host, and
+	// of the host OnHost bound.
+	HostPaths map[string]HostDirs `yaml:"host_paths,omitempty"`
+	// Own are the file's own path and worktree_dir, set where HostPaths is.
+	Own HostDirs `yaml:"-"`
+	// Needs are the labels every task needs of a host; NeedsRules add some by task label.
+	Needs      []string    `yaml:"needs,omitempty"`
+	NeedsRules []NeedsRule `yaml:"needs_rules,omitempty"`
+	// HostCheck is the shell command fanin doctor runs on each host to prove the project's toolchain.
+	HostCheck string `yaml:"host_check,omitempty"`
+	// Rank orders the projects that wait for one host's free slot (LD-18).
+	Rank     model.ProjectRank `yaml:"rank"`
+	Forge    string            `yaml:"forge"`
+	Base     string            `yaml:"base"`
+	Fallback string            `yaml:"fallback,omitempty"`
 	// QuotaFallback are the kinds and models a run may move to when its own runway is too short, in order (QD-6).
 	QuotaFallback []QuotaCandidate `yaml:"quota_fallback,omitempty"`
 	WorkerKind    string           `yaml:"worker_kind"`
@@ -230,8 +174,9 @@ type Project struct {
 	ReturnSlots  int `yaml:"return_slots"`
 	// Serial runs one task at a time through its merge: an open PR or live run holds the project (CH-58).
 	Serial bool `yaml:"serial"`
-	// SerialParallel is off, disjoint or lanes: a serial project's task whose allowed_paths overlap no holder's takes a
-	// further slot, up to max_parallel holders (CH-60); under lanes one task per lane holds it (CH-64).
+	// SerialParallel is off, disjoint, lanes or optimistic: a serial project's task whose allowed_paths overlap no
+	// holder's takes a further slot, up to max_parallel holders (CH-60); under lanes one task per lane holds it (CH-64);
+	// under optimistic any task takes a further slot (CH-91).
 	SerialParallel string `yaml:"serial_parallel"`
 	// Lanes are the lanes of serial_parallel lanes; the lane without paths is the default lane (CH-64, CH-67).
 	Lanes        []Lane `yaml:"lanes,omitempty"`
@@ -249,14 +194,19 @@ type Project struct {
 	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked
 	// (SCENARIOS WD-13); zero turns the watchdog off.
 	LoopStallAfter Duration `yaml:"loop_stall_after"`
+	// ScopeMode says whether a task's allowed_paths are a fence or a hint (SCENARIOS SC-57).
+	ScopeMode ScopeMode `yaml:"scope_mode"`
 	// ScopeAutoWiden lets fanind add plain files outside a task's allowed_paths on its own (SCENARIOS SC-4, SC-5).
 	ScopeAutoWiden bool `yaml:"scope_auto_widen"`
 	// DefaultAllowedPaths is the allowed_paths of an owner task queued without --allow (SCENARIOS IN-22, IN-23).
 	DefaultAllowedPaths []string `yaml:"default_allowed_paths,omitempty"`
 	// ScopeSharedPaths are exact files any task may tighten without owning them (SCENARIOS SC-34, SC-35).
 	ScopeSharedPaths []string `yaml:"scope_shared_paths,omitempty"`
-	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).
-	AutoAnswer      bool     `yaml:"auto_answer"`
+	// ScopeCompanions let fanind widen onto a file another started task holds (SCENARIOS SC-37).
+	ScopeCompanions []ScopeCompanion `yaml:"scope_companions,omitempty"`
+	// AutoAnswer is a moved key: the policy is an owner setting and only the one-time take-over reads it (AU-22).
+	AutoAnswer *MovedKey `yaml:"auto_answer,omitempty"`
+	// AutoAnswerGrace is how long a routine stuck question waits before fanind answers it (OA-23).
 	AutoAnswerGrace Duration `yaml:"auto_answer_grace"`
 	Gate            Gate     `yaml:"gate"`
 	OCMerge         string   `yaml:"oc_merge"`
@@ -334,23 +284,6 @@ type Project struct {
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).
 const ReviewCheckRender = "render"
 
-// VerifyStep is one step of a project's verify tier.
-type VerifyStep struct {
-	Name string `yaml:"name"`
-	Run  string `yaml:"run"`
-	// Heavy takes the host's verify lease for the step (SCENARIOS AW-19).
-	Heavy bool `yaml:"heavy,omitempty"`
-}
-
-// ReviewCheck is one review_checks entry of a project file; the schema fills its defaults.
-type ReviewCheck struct {
-	Kind     string `yaml:"kind"`
-	Artifact string `yaml:"artifact"`
-	Widths   []int  `yaml:"widths"`
-	MaxFiles int    `yaml:"max_files"`
-	MaxBytes int64  `yaml:"max_bytes"`
-}
-
 // Load reads the config directory dir, validates every file against its embedded schema and the references
 // between the files, and applies the defaults.
 func Load(dir string) (Config, error) {
@@ -374,15 +307,6 @@ func Load(dir string) (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
-}
-
-// ProjectNames returns the project names in config order.
-func (c Config) ProjectNames() []string {
-	out := make([]string, 0, len(c.Projects))
-	for _, p := range c.Projects {
-		out = append(out, p.Name)
-	}
-	return out
 }
 
 // Project returns the project called name.

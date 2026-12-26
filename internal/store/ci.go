@@ -123,7 +123,7 @@ func (t *Tx) RecordCI(ctx context.Context, obs model.CIObservation) error {
 // CI-5).
 func (s *Store) PruneCI(ctx context.Context) error {
 	cutoff := s.clock.Now().Add(-model.CIRetention)
-	return s.inTx(ctx, named("PruneCI"), func(tx *sql.Tx) error {
+	return s.inTx(ctx, named("PruneCI"), nil, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM ci_daily WHERE day < ?`, toDB(cutoff.Truncate(model.Day))); err != nil {
 			return fmt.Errorf("store: prune daily CI counts: %w", err)
 		}

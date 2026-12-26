@@ -285,23 +285,24 @@ func scanDecision(sc scanner) (model.Decision, error) {
 	return d, nil
 }
 
-// AddSelfWidened records paths as files fanind added to task's allowed_paths on its own; a path recorded before
-// counts once (SCENARIOS SC-5).
+// AddSelfWidened records paths as files fanind added to task's allowed_paths on its own, at the task's newest event;
+// a path recorded before counts once, in the round that added it last (SCENARIOS SC-5, SC-39).
 func (t *Tx) AddSelfWidened(ctx context.Context, task model.TaskID, paths []string) error {
 	for _, p := range paths {
-		if _, err := t.tx.ExecContext(ctx, `INSERT OR IGNORE INTO scope_self_widened (task_id, path) VALUES (?, ?)`,
-			string(task), p); err != nil {
+		if _, err := t.tx.ExecContext(ctx, `INSERT INTO scope_self_widened (task_id, path, seq)
+			VALUES (?1, ?2, (SELECT COALESCE(MAX(seq), 0) FROM events WHERE task_id = ?1))
+			ON CONFLICT (task_id, path) DO UPDATE SET seq = excluded.seq`, string(task), p); err != nil {
 			return fmt.Errorf("store: record self-widened %q of task %q: %w", p, task, err)
 		}
 	}
 	return nil
 }
 
-// SelfWidened counts the files fanind added to task's allowed_paths on its own.
-func (t *Tx) SelfWidened(ctx context.Context, task model.TaskID) (int, error) {
+// SelfWidened counts the files fanind added to task's allowed_paths on its own after the event since; 0 counts all.
+func (t *Tx) SelfWidened(ctx context.Context, task model.TaskID, since int64) (int, error) {
 	var n int
-	if err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM scope_self_widened WHERE task_id = ?`,
-		string(task)).Scan(&n); err != nil {
+	if err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM scope_self_widened WHERE task_id = ?1
+		AND (?2 = 0 OR seq > ?2)`, string(task), since).Scan(&n); err != nil {
 		return 0, fmt.Errorf("store: count self-widened files of task %q: %w", task, err)
 	}
 	return n, nil

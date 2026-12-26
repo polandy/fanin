@@ -10,6 +10,7 @@ import (
 )
 
 func TestSupersededWait(t *testing.T) {
+	parallel(t)
 	t.Run("OA-22_a_cancel_with_a_replacement_points_the_dependent_at_it_and_asks_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := h.withOwner()

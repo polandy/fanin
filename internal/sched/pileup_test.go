@@ -95,10 +95,12 @@ func (h *harness) ownAsked(ids ...model.TaskID) {
 	})
 }
 
-// closeOwn closes the open questions of the tasks ids on the loop, the gap until the next reconcile asks again, then
-// lets a step run the ceiling pass.
+// closeOwn closes the open questions of the tasks ids on the loop once the first reconcile pass ran, then lets a step
+// run the ceiling pass.
 func (h *harness) closeOwn(ids ...model.TaskID) {
 	h.t.Helper()
+	// The first reconcile pass re-asks closed questions, so it must run before they are closed.
+	h.onLoopUntil(func() bool { return !h.s.reconcileAt.IsZero() })
 	h.unchecked.Store(true)
 	in := make([]string, len(ids))
 	for i, id := range ids {
@@ -107,6 +109,16 @@ func (h *harness) closeOwn(ids ...model.TaskID) {
 	h.sqlOnLoop(fmt.Sprintf(`UPDATE owner_questions SET answered_at = 1, answer = 'closed' WHERE task_id IN (%s)
 		AND answered_at = 0`, strings.Join(in, ", ")))
 	h.quiet()
+}
+
+// untilParked closes the other open questions of fixID, which hold the parked one back (CH-115), and waits for it.
+func (h *harness) untilParked() {
+	h.t.Helper()
+	h.onLoopUntil(func() bool { return !h.s.reconcileAt.IsZero() })
+	h.unchecked.Store(true)
+	h.sqlOnLoop(`UPDATE owner_questions SET answered_at = 1, answer = 'closed'
+		WHERE task_id = 'f1' AND kind != 'parked' AND answered_at = 0`)
+	h.until(func() bool { return len(h.parkedQuestions()) == 1 })
 }
 
 // ceilingPass runs one ceiling pass on the loop, which must start nothing, and returns why ready task id waits, as
@@ -146,6 +158,7 @@ func (h *harness) ceilingPass(id model.TaskID) model.Waiting {
 }
 
 func TestPileUpLimits(t *testing.T) {
+	parallel(t)
 	for _, state := range []model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed} {
 		t.Run("CH-8_a_"+string(state)+"_pr_is_parked_and_does_not_block_a_new_spawn", func(t *testing.T) {
 			h := newHarness(t, testConfig())
@@ -273,6 +286,7 @@ func TestPileUpLimits(t *testing.T) {
 }
 
 func TestParkedCeiling(t *testing.T) {
+	parallel(t)
 	t.Run("CH-8_the_parked_ceiling_starts_no_ordinary_task_and_asks_the_owner_once", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -344,6 +358,8 @@ func TestParkedCeiling(t *testing.T) {
 		h.addTask(ownerTask("a2"))
 		h.start()
 		h.ownAsked("a1", "a3")
+		// The first reconcile pass re-asks closed questions, so it must run before they are closed.
+		h.onLoopUntil(func() bool { return !h.s.reconcileAt.IsZero() })
 		nf.ask.Store(true)
 		h.unchecked.Store(true)
 		h.sqlOnLoop(`UPDATE owner_questions SET answered_at = 1, answer = 'closed' WHERE task_id IN ('a1', 'a3')`)
@@ -419,7 +435,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.seedFix("a1")
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 		h.start()
-		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.untilParked()
 		q := h.parkedQuestions()[0]
 		if q.TaskID != fixID || !strings.Contains(q.Question, "a1") || !strings.Contains(q.Question, string(fixID)) {
 			t.Errorf("question = %+v, want one for %s naming the chain a1", q, fixID)
@@ -436,7 +452,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.seedFix("a1")
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 		h.start()
-		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.untilParked()
 		if _, err := svc.Answer(h.t.Context(), fixID, "2", owner.Ref{QuestionID: h.parkedQuestions()[0].ID}); err != nil {
 			t.Fatal(err)
 		}
@@ -457,7 +473,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.seedFix("a1")
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 		h.start()
-		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.untilParked()
 		if _, err := svc.Answer(h.t.Context(), fixID, "1", owner.Ref{QuestionID: h.parkedQuestions()[0].ID}); err != nil {
 			t.Fatal(err)
 		}
@@ -474,7 +490,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.seedFix("a1")
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 		h.start()
-		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.untilParked()
 		kept := true
 		h.onLoop(func(ctx context.Context) { kept = h.s.keptWaiting(ctx, fixID, []model.Task{h.task(fixID)}) })
 		if kept {
@@ -484,6 +500,7 @@ func TestParkedCeiling(t *testing.T) {
 }
 
 func TestFixLane(t *testing.T) {
+	parallel(t)
 	t.Run("CH-8_a_suspect_fix_starts_beside_an_ordinary_task_and_a_third_waits", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.seedOpenPR("a1", model.TaskPaused)
@@ -539,6 +556,7 @@ func TestFixLane(t *testing.T) {
 }
 
 func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
+	parallel(t)
 	t.Run("CH-8_a_resumed_fix_lane_task_in_gating_raises_no_parked_question", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -568,7 +586,7 @@ func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
 		fix := h.seedFix("a1")
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 		h.start()
-		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.untilParked()
 		h.onLoop(func(ctx context.Context) {
 			if err := h.s.askFixPark(ctx, h.alpha(), fix); err != nil {
 				t.Errorf("askFixPark = %v", err)
@@ -622,6 +640,7 @@ func (h *harness) seedHoldPark(fixState model.TaskState) {
 }
 
 func TestFixParkOnCIHold(t *testing.T) {
+	parallel(t)
 	for _, st := range []model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating} {
 		t.Run("GH-82_a_live_fix_task_"+string(st)+"_raises_no_question", func(t *testing.T) {
 			h := newHarness(t, testConfig())
@@ -668,9 +687,10 @@ func TestFixParkOnCIHold(t *testing.T) {
 
 // see SCENARIOS CH-8 and SC-32
 func TestFixParkNeedsNoSecondQuestion(t *testing.T) {
+	parallel(t)
 	ask := func(h *harness, svc *owner.Service, kind model.QuestionKind) {
 		h.t.Helper()
-		_, err := svc.AskNote(h.t.Context(), model.OwnerQuestion{ID: "q-" + string(kind), TaskID: fixID,
+		_, err := svc.AskNote(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, ID: "q-" + string(kind), TaskID: fixID,
 			Project: projAlpha, Kind: kind, Question: "widen the scope?", WidenPaths: []string{"docs/dev/spec/sweep.md"},
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
 		if err != nil {
@@ -704,6 +724,6 @@ func TestFixParkNeedsNoSecondQuestion(t *testing.T) {
 		h.seedFix("a1")
 		h.sql(`UPDATE tasks SET state = 'needs_owner' WHERE id = 'f1'`)
 		h.start()
-		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.untilParked()
 	})
 }

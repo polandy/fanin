@@ -17,6 +17,7 @@ import (
 
 // see SCENARIOS GH-56
 func TestForgeOutageUnreadableStore(t *testing.T) {
+	parallel(t)
 	t.Run("GH-56_an_unreadable_store_is_an_error_never_a_lifted_hold", func(t *testing.T) {
 		h := newHarness(t, brokenGateConfig())
 		s := &Scheduler{d: Deps{Store: h.st, Clock: h.clk, Outages: &fakeOutages{}, Log: slog.New(slog.DiscardHandler)},
@@ -84,6 +85,7 @@ func outageCalls(t *testing.T, state model.TaskState, held bool) (*harness, *Sch
 
 // see SCENARIOS GH-56
 func TestForgeOutagePollGuards(t *testing.T) {
+	parallel(t)
 	p := brokenGateConfig().Projects[0]
 	p.Gate.GitHub.StatusInterval = config.Duration(statusEvery)
 
@@ -130,6 +132,7 @@ const (
 
 // see SCENARIOS GH-56
 func TestForgeOutageStoreFaults(t *testing.T) {
+	parallel(t)
 	p := brokenGateConfig().Projects[0]
 	p.Gate.GitHub.StatusInterval = config.Duration(statusEvery)
 	run := model.Run{ID: RunID("a1", 1), TaskID: "a1"}

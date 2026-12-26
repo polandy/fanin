@@ -79,7 +79,7 @@ func TestRelay(t *testing.T) {
 		if err := tx.SetTaskState(ctx, taskAsked, model.TaskNeedsOwner, "asked"); err != nil {
 			return err
 		}
-		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskAsked, Question: "which db?", Options: []model.Option{{Label: "sqlite"}, {Label: "postgres"}}})
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskAsked, Question: "which db?", Options: []model.Option{{Label: "sqlite"}, {Label: "postgres"}}})
 		return err
 	})
 	var holdID string
@@ -155,7 +155,7 @@ func TestRelayUndriven(t *testing.T) {
 
 func TestQuestionsOA7(t *testing.T) {
 	c := chanNotifier{notes: make(chan notify.Note, 1)}
-	q := model.OwnerQuestion{TaskID: taskFailed, Question: "ship it?"}
+	q := model.OwnerQuestion{Cause: model.StopOther, TaskID: taskFailed, Question: "ship it?"}
 	if err := (notify.Questions{N: c}).NotifyQuestion(context.Background(), "p", "q-1", q); err != nil {
 		t.Fatal(err)
 	}

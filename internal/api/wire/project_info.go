@@ -22,7 +22,7 @@ type ProjectInfo struct {
 	FixLaneSlots int `json:"fix_lane_slots,omitempty"`
 	// Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
 	Serial bool `json:"serial,omitempty"`
-	// SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).
+	// SerialParallel is serial_parallel, empty while off: disjoint, lanes or optimistic (SCENARIOS CH-60, CH-64, CH-91).
 	SerialParallel string `json:"serial_parallel,omitempty"`
 	// Lanes are the lane names of a serial_parallel lanes project in config order and DefaultLane the one without
 	// paths (SCENARIOS CH-64).
@@ -45,6 +45,8 @@ type ProjectInfo struct {
 	ResumeAt    *time.Time `json:"resume_at,omitempty"`
 	// PauseSource is PauseSourceOwner or PauseSourceAuto (a breaker, hold or limit); absent while not paused.
 	PauseSource string `json:"pause_source,omitempty"`
+	// Rank is "top" for a top-ranked project and empty for a normal one (SCENARIOS UI-41).
+	Rank string `json:"rank,omitempty"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
 	Color       string `json:"color"`
 	ColorSource string `json:"color_source"`
@@ -59,8 +61,9 @@ type ProjectInfo struct {
 	FixLane *FixLane `json:"fix_lane,omitempty"`
 }
 
-// The serial_parallel values ProjectInfo carries (SCENARIOS CH-60, CH-64).
+// The serial_parallel values ProjectInfo carries (SCENARIOS CH-60, CH-64, CH-91).
 const (
-	SerialParallelDisjoint = "disjoint"
-	SerialParallelLanes    = "lanes"
+	SerialParallelDisjoint   = "disjoint"
+	SerialParallelLanes      = "lanes"
+	SerialParallelOptimistic = "optimistic"
 )

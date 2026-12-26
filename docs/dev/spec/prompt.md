@@ -44,12 +44,26 @@ The nudges (`prompt.Nudges`) are templates of their own: `nudge-stall` (no progr
 `nudge-review` (HINT, the review text), `nudge-verify` (HINT, the findings of a failed verify run and where its evidence is; VF-11), `nudge-conflict` (HINT and BASE, merge `origin/<base>` in, never
 rebase), `nudge-pushed` (HINT, the pushed branch; open the PR and report `done_pr`, GH-16), `nudge-late` (HINT, the branch an earlier run reported late; continue from it, WD-10), `nudge-clash` (HINT, the clash note: other task and PR, path or number, next free number; renumber and report again, CH-32), `nudge-ci-fixed`
 (BASE, the base branch is green again; merge it in), `nudge-ci-green` (BASE, to a ci hold's fix task: the base is green
-without its fix; merge it in, keep a change of value, else close its PR and report `nothing`, MG-35), `nudge-hygiene` (HINT, the broken `pr_title_pattern` or `commit_trailers` rule, a PR body number the diff lacks or a duplicate series number, each with its correction; PH-10, PH-18, PH-19), `nudge-scope-widened` (HINT, the files fanind added to a blocked task's `allowed_paths`; finish and report, SC-8) and `nudge-verify-red` (HINT, the suspect test; BASE; finish
-and open the PR, the forge CI decides, BR-2), and `nudge-quota-resumed` (no vars; the usage limit has lifted, carry on where it stopped, GH-67). The red-PR nudges (`nudge-fix`, `nudge-review`, `nudge-verify`,
+without its fix; merge it in, keep a change of value, else close its PR and report `nothing`, MG-35), `nudge-hygiene` (HINT, the broken `pr_title_pattern` or `commit_trailers` rule, a PR body number the diff lacks or a duplicate series number, each with its correction; PH-10, PH-18, PH-19), `nudge-scope-widened` (HINT, the files fanind added to a blocked task's `allowed_paths`; finish and report, SC-8), `nudge-scope-hint` (HINT, the files a blocked worker named; BASE; `allowed_paths` is only a hint, go on, SC-59), `nudge-own-red` (HINT, the red test file; BASE; fix the red its own PR caused and report `done_pr`, BR-18) and `nudge-verify-red` (HINT, the suspect test; BASE; finish
+and open the PR, the forge CI decides, BR-2), and `nudge-quota-resumed` (no vars; the usage limit has lifted, carry on where it stopped, GH-67), and `nudge-head-moved` (HINT, the PR and the head an earlier run pushed; look at it, go on or report, GH-105), and `nudge-no-push` (HINT, the PR, its unmoved head and what is still open; BASE; `Vars.Log` as for `nudge-fix`; push the fix, GH-109). The red-PR nudges (`nudge-fix`, `nudge-review`, `nudge-verify`,
 `nudge-conflict`, `nudge-regate`) ask only to push the fix to the PR branch and never mention `done_pr` or `fanin_report`: the head trigger gates the
 new head (GH-60, GH-61). The worker prompt says to report `done_pr` once, when the PR exists.
 
 The worker templates put the task hint line last before the status-line part, so the hint is the last thing a worker reads before the format line.
+
+The size step (WI-6) is in the GitHub, Gitea and opencode worker prompts and in no analysis prompt or nudge. A size
+limit in the task text or the project's rules stops unfinished work only; the text is the same whatever the task
+text says about size. Work is finished only with its checks green: missing tests, open review findings or a red
+check are unfinished. Each prompt names only what its worker can do:
+
+- GitHub (`parts/worker-size.md`, after the ask step): finished work is reported as `done_pr` with a `## Size`
+  section in the PR description; unfinished work is pushed and reported `blocked` (`needs_decision`) with a split.
+- Gitea (`parts/worker-size-gitea.md`, step 6): the `## Size` section goes in the body of the commit that finishes
+  the work, or of a new `git commit --allow-empty` commit, never by amending or rebasing; every commit body goes
+  into the PR description. Unfinished work is pushed and ends `BLOCKED: <reason>` with a split.
+- opencode (`parts/worker-size-oc.md`, step 10): the same note in a commit body, which stays in the branch history;
+  the orchestrator opens the PR with its own fixed body. Unfinished work is only committed, since the sandbox has
+  no push.
 
 ## Rendering
 

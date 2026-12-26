@@ -82,7 +82,7 @@ func TestTaskAddReplaces(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, redoTitle, "--replaces", "old")
+		code, _, errOut := taskRun(t, url, "task", "add", flagAccept, "--project", projAlpha, flagTask, redoTitle, "--replaces", "old")
 		ts := queued(t, st)
 		if code != cli.ExitOK || len(ts) != 1 {
 			t.Fatalf("exit %d, stderr %q, tasks %+v; want one queued", code, errOut, ts)
@@ -98,7 +98,7 @@ func TestTaskAddReplaces(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, redoTitle, "--replaces", "live")
+		code, _, errOut := taskRun(t, url, "task", "add", flagAccept, "--project", projAlpha, flagTask, redoTitle, "--replaces", "live")
 		if code == cli.ExitOK || len(queued(t, st)) != 1 || !strings.Contains(errOut, "failed or canceled") {
 			t.Errorf("exit %d, stderr %q; want an error naming the rule and nothing queued", code, errOut)
 		}

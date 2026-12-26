@@ -59,9 +59,17 @@ type OpenPR struct {
 	// Lane is the holder's lane and FixLane marks a fix-lane holder, which holds no lane (SCENARIOS CH-64).
 	Lane    string
 	FixLane bool
-	// AwaitsOwner marks a needs_owner holder whose gate is not green: a lanes project parks it and frees its lane
-	// (SCENARIOS CH-77).
+	// AwaitsOwner marks a holder whose next step is the owner's (model.AwaitsOwner): a serial_parallel project frees
+	// its lane or place and keeps only its reservation (SCENARIOS CH-77, CH-111).
 	AwaitsOwner bool
+	// Files are the files the holder's PR changes, set with FilesRead once a read answered; without it the
+	// reservation is Paths (SCENARIOS CH-112).
+	Files     []string
+	FilesRead bool
+	// StackOn is the task whose PR branch the holder's branch builds on; the two never wait on each other (CH-79).
+	StackOn TaskID
+	// Queued marks a holder that waits for its own next run, such as a resumed one.
+	Queued bool
 }
 
 // Label names the PR for a reason line.
@@ -150,12 +158,20 @@ type Limits struct {
 	// Disjoint is serial_parallel disjoint: a serial project admits a task whose paths overlap no holder's, up to
 	// Slots (max_parallel) holders; Overlap judges two path lists, nil overlapping all (SCENARIOS CH-60).
 	Disjoint bool
-	Slots    int
-	Overlap  PathsOverlap
+	// Optimistic is serial_parallel optimistic: a serial project admits any task, whatever its paths, up to Slots
+	// holders (SCENARIOS CH-91).
+	Optimistic bool
+	Slots      int
+	Overlap    PathsOverlap
 	// Lanes are the lane names of serial_parallel lanes and DefaultLane the lane of a task or holder whose lane is
 	// none of them: a serial project admits one task per lane, whatever the other lanes hold (SCENARIOS CH-64, CH-69).
 	Lanes       []string
 	DefaultLane string
+}
+
+// Parallel reports whether a serial project runs serial_parallel lanes, disjoint or optimistic.
+func (l Limits) Parallel() bool {
+	return l.Serial && (len(l.Lanes) > 0 || l.Disjoint || l.Optimistic)
 }
 
 // LaneOf returns lane when it is one of the limits' lanes, else the default lane.
@@ -185,11 +201,18 @@ type Admission struct {
 	Serial bool
 	// Overlap is a serial_parallel disjoint refusal for paths shared with Wait; Unscoped marks a task without
 	// allowed_paths, which never counts as disjoint. Holders, when set, is the count that fills max_parallel
-	// (SCENARIOS CH-60).
+	// (SCENARIOS CH-60), with Optimistic under serial_parallel optimistic (SCENARIOS CH-92).
 	Overlap, Unscoped bool
 	Holders           int
+	Optimistic        bool
 	// Lane is the busy lane of a serial_parallel lanes refusal; Wait holds it (SCENARIOS CH-64).
 	Lane string
+	// Reserved is the first file of Wait's reservation that the task may touch; Wait waits on the owner
+	// (SCENARIOS CH-112).
+	Reserved string
+	// OwnerCap is a Ceiling of max_parked_prs (Cap) holders that wait on the owner, named in Parked (SCENARIOS CH-113).
+	OwnerCap bool
+	Cap      int
 }
 
 // LaneBusy is the waiting line of a task whose lane holder is busy (SCENARIOS CH-64).
@@ -200,6 +223,15 @@ func LaneBusy(holder TaskID, lane string) string {
 // Reason says why the task waits, for the board, the log and the overview.
 func (a Admission) Reason() string {
 	switch {
+	case a.Reserved != "":
+		return ReservedBy(a.Wait.Task, a.Reserved)
+	case a.OwnerCap:
+		ids := make([]string, len(a.Parked))
+		for i, o := range a.Parked {
+			ids[i] = string(o.Task)
+		}
+		return fmt.Sprintf("waits (%d tasks wait for the owner, max_parked_prs is %d: %s)", len(a.Parked), a.Cap,
+			strings.Join(ids, ", "))
 	case a.Lane != "":
 		return LaneBusy(a.Wait.Task, a.Lane)
 	case a.Unscoped:
@@ -235,20 +267,30 @@ func prLabels(prs []OpenPR) string {
 }
 
 // Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
-// continues a held PR (its own, or one it names by PR or branch) start whatever the counts. A high task passes the
-// parked ceiling but not the active limit. In a serial project any other open PR refuses it, whatever its class or
-// priority (SCENARIOS CH-58), unless limits.Disjoint lets serialDisjoint admit it (SCENARIOS CH-60). Any other task needs fewer active PRs than limits.Active and fewer parked
-// ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked; one that
-// waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
+// continues a held PR (its own, or one it names by PR or branch) start whatever the counts; a lanes project has its
+// own rule (admitInLanes). A high task passes the parked ceiling but not the active limit. In a serial project any
+// other open PR refuses it, whatever its class or priority (SCENARIOS CH-58), unless limits.Disjoint or
+// limits.Optimistic lets serialBeside admit it (SCENARIOS CH-60, CH-91). Any other task needs fewer active PRs than
+// limits.Active and fewer parked ones than limits.Parked; the active limit is checked first. Only a PR the owner
+// unparks counts as parked; one that waits on a hold or a fix is named in the reason but never raises the ceiling
+// (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
-	if fixLane || t.FixLane || t.Shape == ShapePlan || slices.ContainsFunc(prs, t.continues) {
+	if fixLane || t.FixLane || t.Shape == ShapePlan {
 		return Admission{Admit: true}
 	}
-	if limits.Serial && len(prs) > 0 && len(limits.Lanes) > 0 {
-		return serialLanes(t, prs, limits)
+	prs = withoutStackPartners(t.ID, prs)
+	prs, refusal, refused := besideOwnerWaits(t, prs, limits)
+	if refused {
+		return refusal
+	}
+	if limits.Serial && len(limits.Lanes) > 0 {
+		return admitInLanes(t, prs, limits)
+	}
+	if slices.ContainsFunc(prs, t.continues) {
+		return Admission{Admit: true}
 	}
 	if limits.Serial && len(prs) > 0 {
-		return serialDisjoint(t, prs, limits)
+		return serialBeside(t, prs, limits)
 	}
 	var active int
 	var parked, waiting []OpenPR
@@ -277,9 +319,16 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	return Admission{Admit: true}
 }
 
-// serialDisjoint admits t beside the holders prs of a serial project only under serial_parallel disjoint: its
-// allowed_paths overlap none of theirs and fewer than limits.Slots hold the project (SCENARIOS CH-60).
-func serialDisjoint(t Task, prs []OpenPR, limits Limits) Admission {
+// serialBeside admits t beside the holders prs of a serial project while fewer than limits.Slots hold it: under
+// serial_parallel optimistic any t (SCENARIOS CH-91), under disjoint one whose allowed_paths overlap none of theirs
+// (SCENARIOS CH-60).
+func serialBeside(t Task, prs []OpenPR, limits Limits) Admission {
+	if limits.Optimistic {
+		if len(prs) < limits.Slots {
+			return Admission{Admit: true}
+		}
+		return Admission{Wait: prs[0], Serial: true, Holders: len(prs), Optimistic: true}
+	}
 	if !limits.Disjoint {
 		return Admission{Wait: prs[0], Serial: true}
 	}
@@ -287,7 +336,7 @@ func serialDisjoint(t Task, prs []OpenPR, limits Limits) Admission {
 		return Admission{Wait: prs[0], Serial: true, Overlap: true, Unscoped: true}
 	}
 	for _, o := range prs {
-		if len(o.Paths) == 0 || limits.Overlap == nil || limits.Overlap(t.AllowedPaths, o.Paths) {
+		if overlaps(t, o, limits) {
 			return Admission{Wait: o, Serial: true, Overlap: true}
 		}
 	}
@@ -297,27 +346,9 @@ func serialDisjoint(t Task, prs []OpenPR, limits Limits) Admission {
 	return Admission{Admit: true}
 }
 
-// serialLanes admits t beside the holders prs of a serial_parallel lanes project when no holder outside the fix lane
-// is in t's lane; holders of other lanes never count against it, so each lane keeps its slot through its merge. A
-// holder's or task's unknown lane is the default lane (SCENARIOS CH-64, CH-69). A holder that waits on the owner
-// with no green gate is parked and holds no lane while at most limits.Parked such holders exist (SCENARIOS CH-77).
-func serialLanes(t Task, prs []OpenPR, limits Limits) Admission {
-	lane := limits.LaneOf(t.Lane)
-	var parkable int
-	for _, o := range prs {
-		if o.AwaitsOwner && o.Class == ClassParked && o.Unpark == UnparkOwner {
-			parkable++
-		}
-	}
-	for _, o := range prs {
-		if o.AwaitsOwner && parkable <= limits.Parked {
-			continue
-		}
-		if !o.FixLane && limits.LaneOf(o.Lane) == lane {
-			return Admission{Wait: o, Serial: true, Lane: lane}
-		}
-	}
-	return Admission{Admit: true}
+// overlaps reports whether t's allowed_paths may share a file with o's; unknown paths overlap.
+func overlaps(t Task, o OpenPR, limits Limits) bool {
+	return len(o.Paths) == 0 || limits.Overlap == nil || limits.Overlap(t.AllowedPaths, o.Paths)
 }
 
 // continues reports whether t is the holder of o or continues its PR by number or branch.

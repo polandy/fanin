@@ -71,6 +71,9 @@ h3 { font-size: var(--fs-body); margin: 1rem 0 .4rem; color: var(--muted); }
 .notice { margin: 0; padding: .5rem 1rem; background: var(--warn); color: var(--bg); }
 .band { position: sticky; top: 0; z-index: 5; }
 .notice.done { background: var(--ok); }
+.update:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--target-gap); }
+.update span { flex: 1; min-width: 0; }
+.update button { min-height: var(--target); min-width: var(--target); text-align: center; }
 .options { display: flex; flex-direction: column; gap: .4rem; margin-top: .6rem; }
 button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--fg);
   border-radius: 6px; padding: .4rem .7rem; text-align: left; }
@@ -868,7 +871,21 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 .cf-card h3 { margin: 0; font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .07em; }
 .cf-card p { margin: 0; }
 .cf-acts { display: flex; gap: var(--target-gap); flex-wrap: wrap; }
-.cf button.cf-approve { border-color: var(--accent); }
+.cf-k { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.cf-exp { --sc: var(--s-owner); --sb: var(--s-owner-bg); border: 1px solid currentColor; font-variant-numeric: tabular-nums; }
+.cf-exp.cf-urgent { --sc: var(--s-failed); --sb: var(--s-failed-bg); }
+.cf-title { margin: 0; overflow-wrap: anywhere; font-size: var(--fs-title); line-height: 1.3; }
+.cf-title b { font-weight: 600; }
+.cf-acts button { min-height: var(--target); padding: 0 var(--sp-4); }
+.cf-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-3);
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); font-size: var(--fs-sec); overflow-wrap: anywhere; }
+.cf-kv dt { color: var(--muted); }
+.cf-kv dd { margin: 0; }
+.cf-kv ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); }
+.cf-meta { font-size: var(--fs-meta); color: var(--muted); }
+.cf-id { font-family: ui-monospace, monospace; }
+.cf button.cf-approve, .review .rmain button.cf-approve { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
+.review .rmain button.cf-approve kbd { color: inherit; border-color: currentColor; }
 @media (pointer: coarse) { .cf button, .review .rmain button.cf-approve, .review .rmain button.cf-deny { min-height: var(--target-main); } }
 .unlock { margin: auto; padding: 16px; max-width: min(28rem, calc(100vw - 32px)); color: var(--fg); background: var(--overlay); border: 1px solid var(--line); border-radius: 12px; }
 .unlock::backdrop { background: rgba(10, 12, 16, .4); }
@@ -916,3 +933,15 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 .tp-sec + .tp-sec { border-top: 1px solid var(--line); }
 .tp-sec-b { padding: var(--sp-2) var(--sp-3) var(--sp-3); min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .disc-h .chev { transition: none; } }
+
+/* a host's load: the chip, the keeper's sentence, each number next to its limit (SCENARIOS UI-38) */
+.host-chip.full { border-color: var(--warn); color: var(--warn); }
+.host-chip.down, .host-chip.none { color: var(--muted); }
+.host-nums { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; }
+.host-nums dt { color: var(--muted); }
+.host-nums dd { margin: 0; overflow-wrap: anywhere; }
+.host-sentence, .host-held, .host-age { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
+.chip.rank { color: var(--muted); }
+.host-idle { margin: var(--sp-2) 0 var(--sp-1); overflow-wrap: anywhere; }
+/* the padding of an inline link widens its touch area without adding height to the line */
+.host-idle a { position: relative; padding: 14px 4px; margin: 0 -4px; color: inherit; text-decoration: underline; }

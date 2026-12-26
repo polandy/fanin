@@ -14,7 +14,7 @@ import (
 
 func TestToken(t *testing.T) {
 	listArgv := []string{"gh", "pr", verbList, flagRepo, repo, "--state", "open", flagLimit, "1000", flagJSON,
-		"number,title,url,state,headRefName,headRefOid,baseRefName"}
+		"number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"}
 	for _, tc := range []struct {
 		name        string
 		opts        []github.Option

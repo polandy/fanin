@@ -117,8 +117,8 @@ func TestNewOptionalDefaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s.d.Log == nil || s.d.Beat == nil || s.d.Waiting == nil || s.d.BeforeSpawn == nil || s.d.Notify == nil {
-			t.Errorf("Log, Beat, Waiting, BeforeSpawn or Notify is nil after New, want a no-op each")
+		if s.d.Log == nil || s.d.Beat == nil || s.d.Waiting == nil || s.d.BeforeSpawn == nil || s.d.Notify == nil || s.d.Placer == nil {
+			t.Errorf("Log, Beat, Waiting, BeforeSpawn, Notify or Placer is nil after New, want a no-op each")
 		}
 		s.d.Beat()
 		s.d.Waiting()

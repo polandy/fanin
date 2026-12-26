@@ -150,7 +150,7 @@ func runChain(t *testing.T, c chain, restart bool) chainEnd {
 	r.start()
 	for _, step := range steps {
 		step(r, svc)
-		r.quiet()
+		r.noBackground() // a PR head read holds no lease, so calm alone misses it
 		r.until(func() bool { return r.noSpawn() && r.calm() })
 		if restart {
 			r.stop()
@@ -197,6 +197,7 @@ func (r *mergeRig) noSpawn() bool {
 
 // see SCENARIOS SP-18, WD-8
 func TestChainRestart(t *testing.T) {
+	parallel(t)
 	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "the repo is not readable"}
 	chains := []chain{
 		{name: "SP-18_a_green_PR_merges",
@@ -247,6 +248,7 @@ func TestChainRestart(t *testing.T) {
 
 // see SCENARIOS SP-18
 func TestSettled(t *testing.T) {
+	parallel(t)
 	t.Run("SP-18_not_settled_between_the_gate_lease_and_the_merge_lease", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		var mu sync.Mutex

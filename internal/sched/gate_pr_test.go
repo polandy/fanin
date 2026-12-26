@@ -24,6 +24,7 @@ func gatingRig(t *testing.T, fix bool) (*mergeRig, model.Run) {
 }
 
 func TestGatingStoresPR(t *testing.T) {
+	parallel(t)
 	check := func(t *testing.T, fix bool) {
 		r, _ := gatingRig(t, fix)
 		if got := r.task("a1").PR; got != prNumber {
@@ -35,8 +36,10 @@ func TestGatingStoresPR(t *testing.T) {
 }
 
 func TestGateRefusesTaskWithoutPR(t *testing.T) {
+	parallel(t)
 	t.Run("GH-80_a_gating_task_without_pr_is_refused_and_recorded", func(t *testing.T) {
 		r, _ := gatingRig(t, true)
+		r.noBackground() // the first gate read has armed its timer before the clock moves
 		r.sql(`UPDATE tasks SET pr = 0 WHERE id = 'a1'`)
 		r.advance(ReconcileEvery)
 		r.until(func() bool { return len(r.events("a1", model.EventGateRefused)) > 0 })
@@ -49,6 +52,7 @@ func TestGateRefusesTaskWithoutPR(t *testing.T) {
 
 // A task that predates the stored PR still names it through its last done_pr run.
 func TestTaskPRFallsBackToRun(t *testing.T) {
+	parallel(t)
 	t.Run("GH-79_a_task_without_a_stored_pr_reads_it_from_its_done_pr_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.seedOpenPR("a1", model.TaskRunning)

@@ -81,6 +81,7 @@ func finding(rule string, layer model.Layer, text string) model.Finding {
 
 // see SCENARIOS QL-25, QL-26
 func TestReviewLessons(t *testing.T) {
+	parallel(t)
 	t.Run("QL-25_each_finding_hits_its_rule_as_a_lesson", func(t *testing.T) {
 		r, rv := reviewRig(t, qualityConfig(5, 3), noReviewPR(headFirst), greenAt(headFirst))
 		rv.findings = []model.Finding{finding(ruleWrap, model.LayerReview, "wrap errors with %w"),
@@ -139,6 +140,7 @@ func TestReviewLessons(t *testing.T) {
 
 // see SCENARIOS QL-29, QL-7, QL-9
 func TestLessonProposals(t *testing.T) {
+	parallel(t)
 	t.Run("QL-7_QL-29_an_enforceable_lesson_at_promote_after_opens_one_check_task", func(t *testing.T) {
 		r, rv := reviewRig(t, qualityConfig(2, 3), noReviewPR(headFirst), greenAt(headFirst))
 		rv.findings = []model.Finding{finding(ruleGofmt, model.LayerCheck, "run gofmt"),
@@ -195,6 +197,7 @@ func TestLessonProposals(t *testing.T) {
 
 // see SCENARIOS QL-28
 func TestLessonsInWorkerPrompt(t *testing.T) {
+	parallel(t)
 	specOf := func(h *harness) (string, error) {
 		var out string
 		var err error

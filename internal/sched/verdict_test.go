@@ -42,6 +42,7 @@ func (h *harness) records(id model.TaskID) []model.GateVerdict {
 
 // TestGateVerdictRecord covers the attrs and summary detail sched writes (see SCENARIOS UI-11).
 func TestGateVerdictRecord(t *testing.T) {
+	parallel(t)
 	t.Run("UI-11_a_green_GitHub_analysis_PR_records_gate_head_reviewer_and_repo", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.gates = &fakeGates{forge: &fakeForge{prs: []forge.PR{greenPR()}, files: []string{codeFile}}}

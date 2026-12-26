@@ -61,6 +61,7 @@ func (h *harness) checkStuck(q model.OwnerQuestion, want []string, text string) 
 }
 
 func TestStuckQuestion(t *testing.T) {
+	parallel(t)
 	stopped := []string{owner.StuckResume, owner.StuckCancel}
 
 	t.Run("OA-13_a_paused_task_frees_its_slot_and_asks_the_owner", func(t *testing.T) {
@@ -113,7 +114,7 @@ func TestStuckQuestion(t *testing.T) {
 					return err
 				}
 			}
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionTranscript,
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a2", Kind: model.QuestionTranscript,
 				Question: "what now?", Options: []model.Option{{Label: "x"}, {Label: "y"}}})
 			return err
 		})
@@ -137,7 +138,7 @@ func TestStuckQuestion(t *testing.T) {
 		var qid string
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			var err error
-			qid, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionStuck,
+			qid, err = tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a2", Kind: model.QuestionStuck,
 				Question: "a2 waits on failed a1", Options: []model.Option{{Label: owner.StuckRelease},
 					{Label: owner.StuckCancel}}})
 			if err != nil {
@@ -170,7 +171,7 @@ func TestStuckQuestion(t *testing.T) {
 		h.addTask(model.Task{ID: "a1", Title: "done by hand"})
 		h.addTask(model.Task{ID: "a2", Title: "spawn gone"})
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a1", Kind: model.QuestionTranscript,
+			if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", Kind: model.QuestionTranscript,
 				Question: "what now?", Options: []model.Option{{Label: "x"}, {Label: "y"}}}); err != nil {
 				return err
 			}
@@ -259,7 +260,7 @@ func TestStuckQuestion(t *testing.T) {
 			if err := tx.SetTaskState(ctx, "a1", model.TaskCanceled, "obsolete"); err != nil {
 				return err
 			}
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionStuck,
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a2", Kind: model.QuestionStuck,
 				Question: "a2 waits on canceled a1", Options: []model.Option{{Label: owner.StuckRelease},
 					{Label: owner.StuckCancel}}})
 			return err
@@ -312,7 +313,7 @@ func (h *harness) checkReleased(id model.TaskID) {
 // wantRecommended is the index a stuck question recommends: cancel when no retry can help (OA-25), else the first;
 // a block tagged resume (AW-48) recommends resume.
 func (h *harness) wantRecommended(q model.OwnerQuestion) int {
-	if q.Retryable || len(q.Options) == 0 || h.lastStateAttrs(q.TaskID)[model.AttrResume] == model.AttrTrue {
+	if (q.Cause == model.StopTransient) || len(q.Options) == 0 || h.lastStateAttrs(q.TaskID)[model.AttrResume] == model.AttrTrue {
 		return 0
 	}
 	if first := q.Options[0].Label; first != owner.StuckResume && first != owner.StuckRetryGate {

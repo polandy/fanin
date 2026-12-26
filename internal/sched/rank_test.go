@@ -28,6 +28,7 @@ func (h *harness) wantFirst(id model.TaskID, others ...model.TaskID) {
 }
 
 func TestDispatchRank(t *testing.T) {
+	parallel(t)
 	t.Run("CH-42_a_low_task_starts_after_a_newer_normal_one", func(t *testing.T) {
 		h := newHarness(t, oneSlot())
 		h.addTask(lowTask(ownerTask("a1")))

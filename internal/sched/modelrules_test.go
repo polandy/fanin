@@ -28,6 +28,7 @@ func ruledConfig() config.Config {
 // TestModelRules covers SCENARIOS MC-4 and MC-5: the model of a run follows the project's rules, the choice and
 // its rule are stored on the task, and a stored choice is kept by later runs.
 func TestModelRules(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name     string
 		task     model.Task
@@ -78,6 +79,7 @@ func TestModelRules(t *testing.T) {
 //
 // TestPlannerRole covers SCENARIOS MC-6: a plan run takes roles.planner.model; without it the task's worker model.
 func TestPlannerRole(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct{ name, role, want string }{
 		{"MC-6_planner_role", modelOpus, modelOpus},
 		{"MC-6_without_role_the_worker_model", "", modelSonnet},
@@ -106,6 +108,7 @@ func TestPlannerRole(t *testing.T) {
 // TestOptInModelRun covers SCENARIOS MC-7: an explicit owner model that the kind marks opt-in reaches the run, and the
 // run command line carries it.
 func TestOptInModelRun(t *testing.T) {
+	parallel(t)
 	const modelFable = "fable"
 	optIn := func() config.Config {
 		cfg := testConfig()
@@ -133,6 +136,7 @@ func TestOptInModelRun(t *testing.T) {
 // TestWorkerModelFixTask covers SCENARIOS MC-8: a ci-hold fix task fanind created (no explicit model) runs on the
 // project's worker_model; without it, on today's model.
 func TestWorkerModelFixTask(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name        string
 		workerModel string

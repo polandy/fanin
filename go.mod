@@ -5,7 +5,7 @@ go 1.26.12
 require (
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
-	github.com/charmbracelet/x/ansi v0.12.0
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/exp/teatest v0.0.0-20261201154430-9873cb51a918
 	github.com/google/go-cmp v0.7.0
 	github.com/google/jsonschema-go v0.4.4

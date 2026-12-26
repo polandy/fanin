@@ -44,15 +44,15 @@ func TestUpdateBranch(t *testing.T) {
 	t.Run("MG-29_a_refused_update_is_an_error", func(t *testing.T) {
 		f := newFake(t)
 		f.on(updatePath, raw(http.StatusConflict, "merge conflict"))
-		if err := f.client(t).UpdateBranch(context.Background(), repo, number, headSHA); err == nil {
+		if _, err := f.client(t).UpdateBranch(context.Background(), repo, number, headSHA); err == nil {
 			t.Error("err = nil, want an error")
 		}
 	})
 	t.Run("MG-29_merges_the_base_into_the_branch", func(t *testing.T) {
 		f := newFake(t)
 		f.on(updatePath, raw(http.StatusOK, ""))
-		if err := f.client(t).UpdateBranch(context.Background(), repo, number, headSHA); err != nil {
-			t.Errorf("UpdateBranch = %v", err)
+		if merge, err := f.client(t).UpdateBranch(context.Background(), repo, number, headSHA); err != nil || merge != "" {
+			t.Errorf("UpdateBranch = %q, %v; want no commit named", merge, err)
 		}
 		if got := f.callList(); len(got) != 1 || got[0] != updatePath {
 			t.Errorf("calls = %q, want one update", got)
@@ -60,7 +60,7 @@ func TestUpdateBranch(t *testing.T) {
 	})
 	t.Run("MG-29_an_empty_head_is_refused_before_the_call", func(t *testing.T) {
 		f := newFake(t)
-		if err := f.client(t).UpdateBranch(context.Background(), repo, number, ""); !errors.Is(err, forge.ErrInvalidRequest) {
+		if _, err := f.client(t).UpdateBranch(context.Background(), repo, number, ""); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("err = %v, want ErrInvalidRequest", err)
 		}
 	})

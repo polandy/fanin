@@ -213,6 +213,30 @@ func TestApplyMovesTasks(t *testing.T) {
 	})
 }
 
+func TestApplyRecordsStopCause(t *testing.T) {
+	for _, state := range []model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed} {
+		t.Run("AU-1_a_mirrored_"+string(state)+"_names_its_cause", func(t *testing.T) {
+			st := openStore(t, clock.NewManual(t0))
+			apply(t, st, []Project{{Label: alpha, Tasks: []Task{task("alpha-1", state, "stopped")}}})
+
+			events, err := st.Events(context.Background(), "shadow-alpha-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var last model.Event
+			for _, ev := range events {
+				if ev.Type == model.EventTaskState {
+					last = ev
+				}
+			}
+			cause, _, err := model.StopCauseOf(last.Attrs)
+			if err != nil || cause != model.StopOther {
+				t.Errorf("stop cause = %q, %v; want other", cause, err)
+			}
+		})
+	}
+}
+
 func TestApplyHolds(t *testing.T) {
 	ctx := context.Background()
 	st := openStore(t, clock.NewManual(t0))

@@ -25,7 +25,7 @@ Option C. The herdr and hc adapters start a Claude worker with `--permission-mod
 - `deniedClaude`: no `fanin answer`, `fanin task`, `gh pr merge`, status writes, the owner answer tool, force pushes,
   pushes to `main` or `master`, and edits of changelogs and lock files; the same commands as `deniedOpencode`;
 - `permissions.allow` from the project, and a `PermissionRequest` hook (`PermissionWait`, one day) that approves a
-  covered call and turns any other into an owner question;
+  covered call and turns any other into an owner question (none for `AskUserQuestion`, PM-9);
 - a guard hook on Bash that checks a push before it runs and fails closed when fanind is unreachable.
 
 The run's token is read from the MCP config file, so no command line carries it. Opencode workers get the same

@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // LabelLearn marks a learn task: the task fanind queues for a recurring red cause (SCENARIOS LR-1).
 const LabelLearn = "learn"
@@ -24,13 +27,33 @@ const (
 // LearnKind says why a learn task exists.
 type LearnKind string
 
-// The kinds of learn task: the first fix of a recurring cause, the follow-up after an ineffective fix and the
-// revert after an ineffective follow-up (SCENARIOS LR-12, LR-13).
+// The kinds of learn task: the first fix of a recurring cause, the follow-up after an ineffective fix, the revert
+// after an ineffective follow-up (SCENARIOS LR-12, LR-13) and the check task of a review rule (QL-42).
 const (
 	LearnFix      LearnKind = "fix"
 	LearnFollowUp LearnKind = "follow_up"
 	LearnRevert   LearnKind = "revert"
+	LearnCheck    LearnKind = "check"
 )
+
+// ReviewRuleCausePrefix leads the cause of a check task's learn row (SCENARIOS QL-42).
+const ReviewRuleCausePrefix = "review:"
+
+// ReviewRuleCause is the learn-row cause of the review rule; no red trigger reads it.
+func ReviewRuleCause(rule string) RedCause { return RedCause(ReviewRuleCausePrefix + rule) }
+
+// ReviewRuleOf is the rule of a cause built by ReviewRuleCause; ok is false for any other cause.
+func ReviewRuleOf(c RedCause) (string, bool) {
+	rule, ok := strings.CutPrefix(string(c), ReviewRuleCausePrefix)
+	return rule, ok && rule != ""
+}
+
+// RuleLeak is one finding of a review rule that a check did not stop: its task, PR and path (SCENARIOS QL-44).
+type RuleLeak struct {
+	TaskID TaskID
+	PR     int
+	Path   string
+}
 
 // LearnTask is the learn row of one learn task: what queued it and when its PR merged (SCENARIOS LR-1, LR-5).
 type LearnTask struct {

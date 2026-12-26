@@ -147,11 +147,12 @@ func TestOA86RequestCarriesTheQueueTokenAndTheBody(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, queueToken, nil), srv.URL)
 	text, isErr := call(t, cs, map[string]any{argProject: projAlpha, argTask: "fix it", "priority": "high",
-		"after": []string{"a1"}, "model": "opus"})
+		"after": []string{"a1"}, "model": "opus", "allowed_paths": []string{"a/"}})
 	if isErr || !strings.Contains(text, `"a9"`) {
 		t.Fatalf("isError %v, text %q; want the queued task", isErr, text)
 	}
-	want := wire.TaskRequest{Project: projAlpha, Task: "fix it", Priority: "high", After: []string{"a1"}, Model: "opus"}
+	want := wire.TaskRequest{Project: projAlpha, Task: "fix it", Priority: "high", After: []string{"a1"}, Model: "opus",
+		AllowedPaths: []string{"a/"}}
 	if diff := cmp.Diff([]wire.TaskRequest{want}, d.body); diff != "" {
 		t.Errorf("body (-want +got):\n%s", diff)
 	}

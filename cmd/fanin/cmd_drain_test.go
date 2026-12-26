@@ -20,6 +20,7 @@ import (
 const (
 	drainedLine  = api.DrainNotice + "\ndrained\n"
 	drainingLine = api.DrainNotice + "\nwaiting for:\n"
+	holdLine     = api.HoldNotice + " Waiting for:\n"
 	goingOnLine  = "gates and merges continue:\n"
 )
 
@@ -95,6 +96,44 @@ func TestDeployReadyVerify(t *testing.T) {
 	end()
 	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("after the verify: exit %d, out %q, stderr %s", code, out, errOut)
+	}
+}
+
+// see SCENARIOS RP-53, RP-54, DP-7: in the verify hold deploy ready fails and drain names the verify runs; both change
+// once the last verify ended.
+func TestDrainVerifyHold(t *testing.T) {
+	ds := drain.New()
+	st, url := startDrainDaemon(t, ds)
+	env := map[string]string{envURL: url, envToken: statusToken}
+	gatingTask(t, st, "g1")
+	lease := func(kind model.LeaseKind) {
+		t.Helper()
+		if _, err := st.TakeLease(context.Background(), store.LeaseRequest{Project: projAlpha, TaskID: "g1", Kind: kind,
+			Subject: "head1", Term: time.Hour}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end, err := ds.BeginVerify("r2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease(model.LeaseReview)
+	want := holdLine + "  verify of run r2 is in flight\n"
+	for range 2 {
+		if code, out, errOut := runArgs(t, defaultRegistry, env, "drain"); code != cli.ExitOK || out != want {
+			t.Fatalf("drain in the hold: exit %d, out %q, want %q, stderr %s", code, out, want, errOut)
+		}
+	}
+	if ds.On() {
+		t.Error("fanin drain began the full drain with a verify in flight")
+	}
+	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready")
+	if code == cli.ExitOK || !strings.Contains(errOut, "verify of run r2 is in flight") {
+		t.Errorf("deploy ready in the hold: exit %d, stderr %q", code, errOut)
+	}
+	end()
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "drain"); code != cli.ExitOK || !strings.HasPrefix(out, drainingLine) {
+		t.Errorf("drain after the verify: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 }
 

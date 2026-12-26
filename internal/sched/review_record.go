@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strconv"
 
 	"github.com/polandy/fanin/internal/config"
@@ -42,7 +43,7 @@ func recordFindings(ctx context.Context, tx *store.Tx, p config.Project, run mod
 			hits = append(hits, model.LessonHit{Rule: f.Rule, Text: f.Lesson, Layer: f.Layer,
 				Source: model.LessonSourceReview + string(run.TaskID)})
 		}
-		if err := lesson.Record(ctx, tx, p.Name, *p.Quality, hits); err != nil {
+		if err := lesson.Record(ctx, tx, p.Name, *p.Quality, p.Lessons.Window.Std(), hits); err != nil {
 			return err
 		}
 	}
@@ -59,26 +60,46 @@ func recordFindings(ctx context.Context, tx *store.Tx, p config.Project, run mod
 	return nil
 }
 
+// The log lines of follow-up blockers that queue no task (SCENARIOS OC-28).
+const (
+	// FollowUpNoImpactLog counts the follow-ups without a valid impact.
+	FollowUpNoImpactLog = "sched: follow-ups without an impact queue no task"
+	// FollowUpDuplicateLog counts the follow-ups whose title an open task of the project has.
+	FollowUpDuplicateLog = "sched: follow-ups an open task already covers queue no task"
+)
+
+// logFollowUps logs the follow-up blockers of PR pr that queued no task.
+func logFollowUps(ctx context.Context, log *slog.Logger, pr int, f store.FollowUpTasks) {
+	if n := len(f.NoImpact); n > 0 {
+		log.InfoContext(ctx, FollowUpNoImpactLog, "pr", pr, "count", n, "blockers", f.NoImpact)
+	}
+	if n := len(f.Duplicate); n > 0 {
+		log.InfoContext(ctx, FollowUpDuplicateLog, "pr", pr, "count", n, "blockers", f.Duplicate)
+	}
+}
+
 // saveReviewRound saves the blockers and the seen description of res's round in tx, or only the seen description
-// of res's PR without a round.
-func saveReviewRound(ctx context.Context, tx *store.Tx, p config.Project, run model.Run, res reviewResult) error {
+// of res's PR without a round; it returns what became of the round's follow-ups.
+func saveReviewRound(ctx context.Context, tx *store.Tx, p config.Project, run model.Run,
+	res reviewResult) (store.FollowUpTasks, error) {
+	var followUps store.FollowUpTasks
 	if res.round != nil {
 		task, err := tx.Task(ctx, run.TaskID)
 		if err != nil {
-			return err
+			return followUps, err
 		}
-		if _, err := tx.SaveBlockers(ctx, task, res.round.pr, res.round.out.Ledger,
+		if followUps, err = tx.SaveBlockers(ctx, task, res.round.pr, res.round.out.Ledger,
 			res.round.out.FollowUps, res.round.out.Progress); err != nil {
-			return err
+			return followUps, err
 		}
 		if err := tx.SaveDescriptionSeen(ctx, run.TaskID, p.Name, res.round.pr, res.round.desc); err != nil {
-			return err
+			return followUps, err
 		}
 	}
 	if res.round == nil && res.pr != 0 {
 		if err := tx.SaveDescriptionSeen(ctx, run.TaskID, p.Name, res.pr, res.desc); err != nil {
-			return err
+			return followUps, err
 		}
 	}
-	return nil
+	return followUps, nil
 }

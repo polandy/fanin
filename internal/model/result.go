@@ -96,7 +96,7 @@ type Result struct {
 	Text string
 	// Reason is the class of blocked.
 	Reason BlockedReason `json:",omitempty"`
-	// Test is the repo path of the red test of verify_red_outside_diff.
+	// Test is the repo path of the red test of verify_red_outside_diff, or of a needs_decision about a red test.
 	Test string `json:",omitempty"`
 	// WidenPaths are the files outside allowed_paths a push was refused on; blocked only (SCENARIOS SC-9).
 	WidenPaths []string `json:",omitempty"`
@@ -193,9 +193,9 @@ func (r Result) validReason() error {
 	switch {
 	case r.Reason == ReasonVerifyRedOutsideDiff && !hasTest:
 		return fmt.Errorf("%w: reason %s needs the red test's repo path in test", ErrInvalidResult, r.Reason)
-	case r.Reason != ReasonVerifyRedOutsideDiff && hasTest:
-		return fmt.Errorf("%w: reason %s takes no test; send test only with %s", ErrInvalidResult, r.Reason,
-			ReasonVerifyRedOutsideDiff)
+	case r.Reason != ReasonVerifyRedOutsideDiff && r.Reason != ReasonNeedsDecision && hasTest:
+		return fmt.Errorf("%w: reason %s takes no test; send test only with %s or %s", ErrInvalidResult, r.Reason,
+			ReasonVerifyRedOutsideDiff, ReasonNeedsDecision)
 	}
 	return nil
 }

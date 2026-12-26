@@ -1,5 +1,6 @@
 import { actionProjectMenu } from './actions.js';
 import { gateBrief } from './gatephase.js';
+import { rankText } from './hostload.js';
 import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel, whyText } from './pipeline.js';
 import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
@@ -211,7 +212,7 @@ function phoneCard(project, ctx) {
     'Changed: ' + shown.map(([k, label]) => l.counts[k] + ' ' + label(l.counts[k])).join(' · '));
   const head = el('h2', { class: 'mproj-t' }, discHead(SCOPE, project, null, 'mproj-h',
     el('span', { class: 'mph', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('span', { class: 'mname' }, project), marks,
-      milestoneChip(project, 'slotlbl'), el('span', { class: 'grow' }), slotsLabel(info, 'slotlbl'), prsLabel(info),
+      milestoneChip(project, 'slotlbl'), rankText(info) ? el('span', { class: 'chip rank' }, rankText(info)) : null, el('span', { class: 'grow' }), slotsLabel(info, 'slotlbl'), prsLabel(info),
       isOpen ? el('span', { class: 'disc-verb' }, 'Collapse') : null, el('span', { class: 'chev' + (isOpen ? ' open' : ''), 'aria-hidden': 'true' }, '›')),
     changed, sum));
   const body = () => [...phoneBanners(project, info), el('div', { class: 'acts mproj-acts' }, actionProjectMenu(project, !!info.paused), vfChip(project, 'chip')),

@@ -2,6 +2,7 @@ package permission
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -231,6 +232,65 @@ func TestDecide(t *testing.T) {
 		}
 		_ = ch
 	})
+	t.Run("PM-9_question_tool_prompt_returns_no_verdict_and_opens_no_question", func(t *testing.T) {
+		for name, allow := range map[string][]string{"unlisted": nil, "listed": {toolAskUserQuestion}} {
+			t.Run(name, func(t *testing.T) {
+				e := newEnv(t, allow...)
+				asks := &recordingQuestions{Questions: e.svc.d.Questions, refuse: true}
+				e.svc.d.Questions = asks
+				a, err := e.svc.Decide(t.Context(), runID, testToken,
+					faninmcp.Hook{Event: faninmcp.HookPermission, Tool: toolAskUserQuestion})
+				if err != nil || a != (faninmcp.HookAnswer{}) {
+					t.Fatalf("Decide = %+v, %v; want the empty answer", a, err)
+				}
+				if len(asks.asked) != 0 {
+					t.Errorf("AskRun calls = %+v, want none", asks.asked)
+				}
+				for _, typ := range []model.EventType{model.EventPermissionAsked, model.EventPermissionApproved} {
+					if evs := e.events(t, typ); len(evs) != 0 {
+						t.Errorf("%s events = %+v, want none", typ, evs)
+					}
+				}
+			})
+		}
+	})
+	t.Run("PM-9_question_tool_with_a_wrong_token_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		h := faninmcp.Hook{Event: faninmcp.HookPermission, Tool: toolAskUserQuestion}
+		if a, err := e.svc.Decide(t.Context(), runID, "wrong", h); err == nil {
+			t.Errorf("Decide with a wrong token = %+v, nil; want an error", a)
+		}
+	})
+	t.Run("PM-9_another_unlisted_tool_still_asks", func(t *testing.T) {
+		e := newEnv(t)
+		asks := &recordingQuestions{Questions: e.svc.d.Questions}
+		e.svc.d.Questions = asks
+		ch := e.decideAsync(t, faninmcp.Hook{Event: faninmcp.HookPermission, Tool: "WebFetch"})
+		q := e.waitQuestion(t)
+		if _, err := e.owner.Answer(t.Context(), taskID, "2", owner.Ref{QuestionID: q.ID}); err != nil {
+			t.Fatalf("Answer: %v", err)
+		}
+		<-ch
+		if len(asks.asked) != 1 {
+			t.Errorf("AskRun calls = %+v, want one", asks.asked)
+		}
+	})
+}
+
+// recordingQuestions records the AskRun calls it passes on.
+type recordingQuestions struct {
+	Questions
+	asked []model.OwnerQuestion
+	// refuse fails AskRun, so an unwanted question fails the test instead of waiting for the owner.
+	refuse bool
+}
+
+func (r *recordingQuestions) AskRun(ctx context.Context, q model.OwnerQuestion) (string, error) {
+	r.asked = append(r.asked, q)
+	if r.refuse {
+		return "", errors.New("unwanted question")
+	}
+	return r.Questions.AskRun(ctx, q)
 }
 
 // waitQuestion returns the run's question once Decide has stored it.

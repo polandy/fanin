@@ -72,6 +72,7 @@ func (r *mergeRig) progress(project string, pr int) model.BlockerProgress {
 
 // see SCENARIOS OC-26
 func TestBlockerProgressBudget(t *testing.T) {
+	parallel(t)
 	t.Run("OC-26_a_round_that_shrinks_the_open_must_fix_set_uses_no_budget", func(t *testing.T) {
 		r, _ := blockerRig(t,
 			[]model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix)},
@@ -92,6 +93,7 @@ func TestBlockerProgressBudget(t *testing.T) {
 
 // see SCENARIOS OC-27
 func TestBlockerEscalation(t *testing.T) {
+	parallel(t)
 	t.Run("OC-27_two_rounds_without_progress_hand_the_task_to_the_owner", func(t *testing.T) {
 		b := []model.Blocker{openBlocker("B1", model.BlockerMustFix)}
 		r, _ := blockerRig(t, b, b, b)
@@ -115,32 +117,96 @@ func TestBlockerEscalation(t *testing.T) {
 	})
 }
 
+// withImpact is b with an impact.
+func withImpact(b model.Blocker, impact model.BlockerImpact) model.Blocker {
+	b.Impact = impact
+	return b
+}
+
+// followUpIDs lists the blockers the queued follow-up tasks came from, by their "fix <id>" summary.
+func (r *mergeRig) followUpIDs() []string {
+	r.t.Helper()
+	var ids []string
+	for _, task := range r.queuedFollowUps() {
+		ids = append(ids, strings.TrimPrefix(task.Title, store.FollowUpTitle+"fix "))
+	}
+	return ids
+}
+
+// droppedLine reports whether a log line msg counts n blockers.
+func (r *mergeRig) droppedLine(msg string, n int) bool {
+	for _, l := range strings.Split(r.logs.String(), "\n") {
+		if strings.Contains(l, msg) && strings.Contains(l, fmt.Sprintf("count=%d ", n)) {
+			return true
+		}
+	}
+	return false
+}
+
 // see SCENARIOS OC-28
 func TestBlockerFollowUp(t *testing.T) {
-	t.Run("OC-28_a_follow_up_blocker_becomes_a_queued_task", func(t *testing.T) {
-		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerMustFix),
-			openBlocker("B2", model.BlockerFollowUp)})
+	parallel(t)
+	t.Run("OC-28_only_a_follow_up_with_an_impact_becomes_a_queued_task", func(t *testing.T) {
+		round := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("N1", model.BlockerFollowUp)}
+		var want []string
+		for _, impact := range model.AllBlockerImpacts {
+			round = append(round, withImpact(openBlocker(string(impact), model.BlockerFollowUp), impact))
+			want = append(want, string(impact))
+		}
+		r, _ := blockerRig(t, round)
 		r.start()
 		run := r.startPR("a1", "")
 		r.blockerRound(run, 1)
-		var queued []model.Task
-		tasks, err := r.st.ProjectTasks(t.Context(), projAlpha)
-		if err != nil {
-			t.Fatal(err)
+		if diff := cmp.Diff(want, r.followUpIDs()); diff != "" {
+			t.Errorf("queued follow-ups (-want +got):\n%s", diff)
 		}
-		for _, task := range tasks {
-			if task.State == model.TaskQueued && strings.HasPrefix(task.Title, store.FollowUpTitle) {
-				queued = append(queued, task)
-			}
+		if !r.droppedLine(FollowUpNoImpactLog, 1) {
+			t.Errorf("logs lack one dropped follow-up:\n%s", r.logs)
 		}
-		if len(queued) != 1 || !strings.Contains(queued[0].Title, "fix B2") {
-			t.Fatalf("queued follow-up tasks = %+v, want one for B2", queued)
+		if got := len(r.ledgerOf(42)); got != len(round) {
+			t.Errorf("ledger entries = %d, want all %d kept", got, len(round))
+		}
+	})
+	t.Run("OC-25_a_demoted_late_finding_queues_a_task_only_with_an_impact", func(t *testing.T) {
+		b1 := openBlocker("B1", model.BlockerMustFix)
+		round := []model.Blocker{b1, openBlocker("N1", model.BlockerMustFix)}
+		var want []string
+		for _, impact := range model.AllBlockerImpacts {
+			round = append(round, withImpact(openBlocker(string(impact), model.BlockerMustFix), impact))
+			want = append(want, string(impact))
+		}
+		r, _ := blockerRig(t, []model.Blocker{b1}, round)
+		r.start()
+		run := r.startPR("a1", "")
+		r.blockerRound(run, 1)
+		r.blockerRound(run, 2)
+		if diff := cmp.Diff(want, r.followUpIDs()); diff != "" {
+			t.Errorf("queued follow-ups (-want +got):\n%s", diff)
+		}
+		if !r.droppedLine(FollowUpNoImpactLog, 1) {
+			t.Errorf("logs lack one dropped follow-up:\n%s", r.logs)
+		}
+	})
+	t.Run("OC-28_two_follow_ups_with_one_summary_queue_one_task", func(t *testing.T) {
+		first := withImpact(openBlocker("F1", model.BlockerFollowUp), model.ImpactDataLoss)
+		second := first
+		second.ID = "F2"
+		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerMustFix), first, second})
+		r.start()
+		run := r.startPR("a1", "")
+		r.blockerRound(run, 1)
+		if diff := cmp.Diff([]string{"F1"}, r.followUpIDs()); diff != "" {
+			t.Errorf("queued follow-ups (-want +got):\n%s", diff)
+		}
+		if !r.droppedLine(FollowUpDuplicateLog, 1) {
+			t.Errorf("logs lack the duplicate:\n%s", r.logs)
 		}
 	})
 }
 
 // see SCENARIOS OC-29
 func TestBlockerOwnerDecision(t *testing.T) {
+	parallel(t)
 	t.Run("OC-29_an_owner_decision_parks_the_PR_with_one_question_with_options_and_keeps_the_run", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerOwnerDecision)})
 		r.start()
@@ -171,6 +237,7 @@ func TestBlockerOwnerDecision(t *testing.T) {
 
 // see SCENARIOS OC-27
 func TestBlockerRoundCap(t *testing.T) {
+	parallel(t)
 	t.Run("OC-27_the_sixth_review_round_with_a_blocker_open_hands_the_task_to_the_owner", func(t *testing.T) {
 		stored := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix),
 			openBlocker("B3", model.BlockerMustFix)}
@@ -200,6 +267,7 @@ func TestBlockerRoundCap(t *testing.T) {
 
 // see SCENARIOS OC-26
 func TestBlockerLedgerUnreadable(t *testing.T) {
+	parallel(t)
 	t.Run("OC-26_an_unreadable_ledger_is_an_error_not_a_verdict", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
 		r.start()
@@ -215,6 +283,7 @@ func TestBlockerLedgerUnreadable(t *testing.T) {
 
 // see SCENARIOS OC-28
 func TestBlockerLedgerWriteFails(t *testing.T) {
+	parallel(t)
 	t.Run("OC-28_a_ledger_that_cannot_be_saved_records_no_review_result", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerFollowUp)})
 		r.fault("blocker_ledgers", "INSERT")
@@ -233,6 +302,7 @@ func TestBlockerLedgerWriteFails(t *testing.T) {
 
 // see SCENARIOS OC-47
 func TestReviewChecklistNudge(t *testing.T) {
+	parallel(t)
 	t.Run("OC-47_the_fix_nudge_lists_every_open_blocker_of_every_round_as_one_checklist", func(t *testing.T) {
 		late := openBlocker("B3", model.BlockerMustFix)
 		late.InFixDiff = true

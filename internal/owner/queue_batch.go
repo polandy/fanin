@@ -58,6 +58,10 @@ func (s *Service) batchTx(ctx context.Context, tx *store.Tx, project string, b m
 	if err != nil {
 		return model.QueueBatchResult{}, err
 	}
+	lane, err := tx.LaneOrder(ctx, project)
+	if err != nil {
+		return model.QueueBatchResult{}, err
+	}
 	var undoPrio []model.QueueOp
 	moved := map[model.TaskID]bool{}
 	for i, op := range b.Ops {
@@ -92,7 +96,23 @@ func (s *Service) batchTx(ctx context.Context, tx *store.Tx, project string, b m
 		return model.QueueBatchResult{}, err
 	}
 	return model.QueueBatchResult{Revision: rev,
-		Undo: model.QueueBatch{Revision: rev, Ops: append(undoPrio, undoMoves(was, moved)...)}}, nil
+		Undo: model.QueueBatch{Revision: rev, Ops: append(undoPrio, undoQueue(was, lane, moved)...)}}, nil
+}
+
+// undoQueue undoes the lane order first, then the rank order; a place next to a lane task is rank only (OA-61).
+func undoQueue(was, lane []model.TaskID, moved map[model.TaskID]bool) []model.QueueOp {
+	inLane := func(id model.TaskID) bool { return slices.Contains(lane, id) }
+	ranks := undoMoves(was, moved)
+	for i, op := range ranks {
+		if !inLane(op.Task) && !inLane(op.Ref) {
+			continue
+		}
+		ranks[i].Place = model.PlaceRankAfter
+		if op.Ref == "" {
+			ranks[i].Place = model.PlaceRankTop
+		}
+	}
+	return append(undoMoves(lane, moved), ranks...)
 }
 
 // undoMoves puts each moved task back behind its old predecessor, in the old order, so the queue the batch left

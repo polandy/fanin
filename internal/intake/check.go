@@ -30,10 +30,24 @@ type Checked struct {
 	Strict   bool
 }
 
+// Refusal is the error Enqueue answers for the dry run's findings; nil when the add would queue the task.
+func (c Checked) Refusal(accept bool) error { return refuseThin(c.Warnings, c.Lane, c.Strict, accept) }
+
+// Lint is the refusal Enqueue would answer for r, without queuing it (SCENARIOS IN-29).
+func (s *Service) Lint(ctx context.Context, r TaskRequest) error {
+	c, err := s.Check(ctx, r)
+	if err != nil {
+		return err
+	}
+	return c.Refusal(r.AcceptWarnings)
+}
+
 // Check runs every rule of Enqueue on r and queues nothing: a refusal is the error Enqueue would return, a strict
 // project's findings are an answer with Strict set (SCENARIOS IN-24).
 func (s *Service) Check(ctx context.Context, r TaskRequest) (Checked, error) {
-	if err := s.checkBrackets(ctx, r); err != nil {
+	// The findings are the answer here; only strict refuses.
+	r.AcceptWarnings = true
+	if err := s.readTree(ctx, &r); err != nil {
 		return Checked{}, err
 	}
 	var out Checked

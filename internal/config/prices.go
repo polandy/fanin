@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -31,6 +32,20 @@ type Price struct {
 type SubscriptionFee struct {
 	From       string  `yaml:"from"`
 	MonthlyUSD float64 `yaml:"monthly_usd"`
+}
+
+// yamlMidnight is what the YAML parser leaves after an unquoted date such as 2026-11-01.
+const yamlMidnight = "T00:00:00Z"
+
+// trimMidnights makes every date of the prices and the subscription a plain day.
+func (c *Config) trimMidnights() {
+	for i := range c.Prices {
+		c.Prices[i].From = strings.TrimSuffix(c.Prices[i].From, yamlMidnight)
+		c.Prices[i].Checked = strings.TrimSuffix(c.Prices[i].Checked, yamlMidnight)
+	}
+	for i := range c.Subscription {
+		c.Subscription[i].From = strings.TrimSuffix(c.Subscription[i].From, yamlMidnight)
+	}
 }
 
 // CostConfig is the prices and the subscription fee the stats cost answer reads. Load has checked every date.

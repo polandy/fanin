@@ -16,6 +16,7 @@ const raceText = "do a1 the edited way, with the tests for the queued and the st
 
 // see SCENARIOS IN-9
 func TestEditRacesSpawn(t *testing.T) {
+	parallel(t)
 	t.Run("IN-9_an_edit_before_the_run_is_written_is_the_text_the_run_gets", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := intake.New(h.cfg, h.st)

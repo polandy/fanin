@@ -17,9 +17,11 @@ var errCleanup = errors.New("worktree is dirty")
 
 // fakeCleaner records each cleanup and fails it with err.
 type fakeCleaner struct {
-	mu   sync.Mutex
-	prs  []string
-	stop *fakeRuntime
+	mu  sync.Mutex
+	prs []string
+	// hosts are the project's host of each cleanup.
+	hosts []string
+	stop  *fakeRuntime
 	// paneAtCleanup is the stopped-agent count seen at the first cleanup.
 	paneAtCleanup int
 	err           error
@@ -32,7 +34,7 @@ func (f *fakeCleaner) Cleanup(_ context.Context, p config.Project, _ model.TaskI
 	if len(f.prs) == 0 && f.stop != nil {
 		f.paneAtCleanup = len(f.stop.stops())
 	}
-	f.prs = append(f.prs, p.Name+"#"+strconv.Itoa(pr))
+	f.prs, f.hosts = append(f.prs, p.Name+"#"+strconv.Itoa(pr)), append(f.hosts, p.Host)
 	return f.err
 }
 
@@ -43,6 +45,7 @@ func (f *fakeCleaner) calls() []string {
 }
 
 func TestMergeCleanup(t *testing.T) {
+	parallel(t)
 	cleaned := func(c *fakeCleaner) func() bool { return func() bool { return len(c.calls()) > 0 } }
 
 	t.Run("MG-7_a_merge_cleans_up_after_its_pane_is_closed", func(t *testing.T) {
@@ -56,6 +59,9 @@ func TestMergeCleanup(t *testing.T) {
 		r.until(cleaned(c))
 		if got := c.calls(); len(got) != 1 || got[0] != projAlpha+"#42" {
 			t.Errorf("cleanups = %v, want [%s#42]", got, projAlpha)
+		}
+		if c.hosts[0] != config.HostLocal {
+			t.Errorf("LD-14: cleanup on host %q, want the one the task keeps", c.hosts[0])
 		}
 		if !r.stopped(run.Worker.Agent)() || c.paneAtCleanup != 1 {
 			t.Errorf("stops at cleanup = %d, want the pane closed first", c.paneAtCleanup)

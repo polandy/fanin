@@ -95,7 +95,7 @@ func TestQuestionEventAttrs(t *testing.T) {
 				if err := tx.CreateTask(ctx, task("t1")); err != nil {
 					return err
 				}
-				id, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "t1", Kind: tc.kind, AllowText: true,
+				id, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "t1", Kind: tc.kind, AllowText: true,
 					Question: "q", Options: []model.Option{{Label: "a"}, {Label: "b"}}})
 				if err != nil {
 					return err
@@ -114,7 +114,7 @@ func TestQuestionEventAttrs(t *testing.T) {
 			wantAsked := model.Attrs{model.AttrKind: string(tc.class), model.AttrQuestion: qid,
 				model.AttrTaskRevision: "1"}
 			wantAnswered := model.Attrs{model.AttrKind: string(tc.class), model.AttrAnsweredBy: string(tc.answerer),
-				model.AttrCause: string(tc.kind)}
+				model.AttrCause: string(tc.kind), model.AttrAnswer: "a"}
 			if diff := cmp.Diff(wantAsked, got[model.EventQuestionAsked]); diff != "" {
 				t.Errorf("question_asked attrs (-want +got):\n%s", diff)
 			}

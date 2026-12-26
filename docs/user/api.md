@@ -137,7 +137,8 @@ for reads answers its tools with the 401 as a tool error. To let an agent read a
 resume. Give the owner tier only to a session you trust to act as you for those.
 
 To let an agent queue tasks and nothing else, use the queue tier. It holds only the queue token and serves one tool,
-`fanin_task_add` (`project`, one of `task`, `analyze` or `plan`, optional `priority`, `after`, `model`):
+`fanin_task_add` (`project`, one of `task`, `analyze` or `plan`, optional `priority`, `after`, `model`, `allowed_paths`). A task text must be complete (`allowed_paths`, lines naming its tests
+and docs, a `Recommended model:` line, the project's minimum length), else it is refused with each finding:
 
 ```json
 {"mcpServers": {"fanin": {"command": "fanin", "args": ["mcp", "--tier", "queue"], "env": {"FANIN_URL": "http://127.0.0.1:7420", "FANIN_QUEUE_TOKEN": "<queue token>"}}}}

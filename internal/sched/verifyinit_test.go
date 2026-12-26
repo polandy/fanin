@@ -56,6 +56,7 @@ func (f *fakeLegacy) RemoveLegacy(_ context.Context, _ *slog.Logger, worktree st
 }
 
 func TestLegacySkillCleanup(t *testing.T) {
+	parallel(t)
 	for name, err := range map[string]error{
 		"VF-58_a_resumed_run_has_its_legacy_skill_copies_removed_before_the_start": nil,
 		"VF-58_a_failed_cleanup_does_not_stop_the_run":                             errors.New("boom"),
@@ -84,6 +85,7 @@ func verifyInitTask(id model.TaskID) model.Task {
 }
 
 func TestVerifyInitProvisioning(t *testing.T) {
+	parallel(t)
 	t.Run("VF-24_VF-53_the_setup_run_gets_the_skills_in_its_worktree_before_the_start", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.skills = &fakeSkills{}

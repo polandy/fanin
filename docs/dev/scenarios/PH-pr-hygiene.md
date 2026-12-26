@@ -1,7 +1,7 @@
 ## PR hygiene
 
 fanind repairs in Go what needs no judgement before any review or nudge; no LLM call is made
-([spec](spec/gate.md#pr-hygiene-scenarios-ph-1-to-ph-7)).
+([spec](spec/gate.md#pr-hygiene-scenarios-ph-1-to-ph-24)).
 
 **PH-1**
 - Given: a reported PR head whose title fails `<type>[(scope)][!]: <subject>` with a Conventional Commit type.
@@ -19,13 +19,14 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
 
 **PH-3**
 - Given: the base does not merge cleanly into the branch, or the merge fails for another reason.
-- Then: a conflict is aborted (`git merge --abort`) and nothing is pushed; the gate reads `CONFLICTING` and sends the
-  one conflict nudge (CF-1, CF-2), confirmed first (CF-5, CF-6). Any other merge failure is an error that asks the owner.
+- Then: a conflict of the merge hygiene started is aborted (`git merge --abort`; any other merge is PH-23) and nothing
+  is pushed; the gate reads `CONFLICTING` and sends the one conflict nudge (CF-1, CF-2), confirmed first (CF-5, CF-6). Any other merge failure is an error that asks the owner.
 - Source: owner addition 2026-11-30. Test: `internal/hygiene/hygiene_test.go`, `internal/sched/hygiene_test.go`.
   Mark: CHANGES (new).
 
 **PH-4**
-- Given: the push of the merged base is refused twice (PH-7), or the title or the fetch fails.
+- Given: the push of the merged base is refused twice (PH-7), or the title or the fetch fails (a worktree in use is
+  PH-21 and PH-22, an unreadable one PH-24).
 - Then: the failure is reported once (the task needs the owner, with the git or forge error): the head is not gated
   and no worker is nudged.
 - Source: owner addition 2026-11-30. Test: `internal/hygiene/hygiene_test.go`, `internal/sched/hygiene_test.go`.
@@ -113,8 +114,8 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
   (`<<<<<<<`, `>>>>>>>`, and `=======` in a file that has an opener) in a tracked file outside `vendor/`, or whose
   merge commit deletes a file the branch added since the merge base without naming it in the merge message.
 - Then: `internal/mergecheck/check.sh` fails it, naming file and line (markers) or the file (dropped). Hygiene runs it
-  before the push, resets the worktree to its head from before the merge and returns `ErrBadMerge`; a check that
-  cannot run is `ErrRun`, never a pass. `make ci` runs the marker check (`merge-markers-check`). A clean merge passes.
+  before the push, resets the worktree to its head from before the merge (`git reset --keep`)
+  and returns `ErrBadMerge`; a check that cannot run is `ErrRun`, never a pass. `make ci` runs the marker check (`merge-markers-check`). A clean merge passes.
 - Source: owner task fanin-829 (PR #531: markers in `docs/dev/spec/ui.md`, a dropped `renderfixture/verify.go`).
   Test: `internal/hygiene/hygiene_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
 
@@ -140,3 +141,33 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
 - Then: it says fanind checked the numbers of the PR description against the diff (PH-18, PH-19) and that no
   follow-up is filed for such a mismatch.
 - Source: owner task fanin-1040. Test: `internal/review/prompt_test.go`. Mark: CHANGES (new).
+
+**PH-21**
+- Given: the branch is behind, its worktree has changed tracked files or a merge in progress, and the runtime says the
+  task's worker is working (or its status is not known), at the head hygiene or at the catch-up before a review or verify.
+- Then: no merge, abort or reset and no question. Hygiene waits behind a timer of `gate.RetryInterval` (`head_retry`
+  for a reported head, `gate_retry` for the catch-up) and calls no git until the worker has stopped working; then it
+  runs again and merges a clean tree as PH-2. Untracked files do not count as changed.
+- Source: owner task fanin-935. Test: `internal/hygiene/tree_test.go`, `internal/sched/hygiene_tree_test.go`.
+  Mark: CHANGES (new).
+
+**PH-22**
+- Given: the worktree of PH-21, and the task's worker is not working (idle in its pane, quiet, in a dialog or gone).
+- Then: exactly one question that names the cause, the worktree, the files and an open merge; it recommends `retry gate`
+  and lists `cancel` last. The worktree, its index, `HEAD` and `MERGE_HEAD` are unchanged byte for byte.
+- Source: owner task fanin-935. Test: `internal/hygiene/tree_integration_test.go`,
+  `internal/sched/hygiene_tree_test.go`, `internal/owner/stuck_describe_test.go`. Mark: CHANGES (new).
+
+**PH-23**
+- Given: a merge in progress in the worktree that hygiene did not start, seen before its merge or begun by the worker
+  after the check.
+- Then: it is never aborted or reset, even when no file is changed; the tree is in use (PH-21, PH-22).
+- Source: owner task fanin-935. Test: `internal/hygiene/tree_test.go`, `internal/hygiene/tree_integration_test.go`.
+  Mark: CHANGES (new).
+
+**PH-24**
+- Given: `git status` or `MERGE_HEAD` of the worktree cannot be read, or answers in a shape hygiene cannot parse.
+- Then: `ErrStatus`, never a clean tree: nothing is merged, and hygiene runs again with the backoff of PH-14 without a
+  question; after `gate.network_outage` one question as PH-15.
+- Source: owner task fanin-935. Test: `internal/hygiene/tree_test.go`, `internal/sched/hygiene_tree_test.go`.
+  Mark: CHANGES (new).

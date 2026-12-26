@@ -26,6 +26,7 @@ func (h *harness) tokenTotals() map[model.Phase]model.TokenTotal {
 }
 
 func TestTokenAccounting(t *testing.T) {
+	parallel(t)
 	t.Run("OB-6_a_pick_lands_in_the_ledger_with_the_pickers_model_and_the_tasks_shape", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Roles.Picker.Model = modelHaiku
@@ -98,6 +99,7 @@ func (h *harness) quality(id model.TaskID) model.TaskQuality {
 const taskTokensProbe = 10
 
 func TestTaskQuality(t *testing.T) {
+	parallel(t)
 	cases := []struct {
 		name string
 		prs  []forge.PR

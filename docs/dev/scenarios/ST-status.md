@@ -56,6 +56,45 @@ These read-only views move to the snapshot API and the UI.
 **ST-7**
 - Given: `GET /api/v1/tasks/{id}/why` (read tier), `fanin why <task>` or the owner MCP tool `fanin_why`.
 - Then: the route answers `{reason_code, sentence, since}` (BR-12); the CLI prints the sentence, the tool answers the
-  JSON. An unknown task is 404 and a CLI error; an unreadable store is 500, never a guessed reason.
+  JSON; a gating task adds `gate` (ST-9). An unknown task is 404 and a CLI error; an
+  unreadable store is 500, never a guessed reason.
 - Source: arch review E26, owner task fanin-483. Test: `internal/api/why_route_test.go`, `cmd/fanin/cmd_why_test.go`,
   `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES (new).
+
+**ST-8**
+- Given: `fanin status` and gating tasks in the snapshot (`tasks[].gate`).
+- Then: after each project's line it lists them in the daemon's words, those that wait on the owner first under
+  `needs you`, then the rest under `gating` (daemon spec, "Gate phase lines"). A task line longer than `$COLUMNS`
+  loses its detail.
+- Source: owner task fanin-995, mockup `gate-phase.html` section 4. Test: `cmd/fanin/cmd_status_test.go`.
+  Mark: CHANGES (new).
+
+**ST-9**
+- Given: `fanin why <task>` or `GET /api/v1/tasks/{id}/why` for a gating task.
+- Then: the answer carries the snapshot's `gate` object, and reason `gate` has the gate's sentence; a gate that
+  cannot be built is an error. A stale verdict keeps its sentence, which names both heads (UI-31). `next_look` is
+  the due time of the first armed gate timer, absent without one. The CLI prints the phase, the sentence, the four
+  merge conditions, who acts and the next look; without `next_look` and no owner to wait on it states none. Without
+  a gate it prints the sentence alone.
+- Source: owner task fanin-995. Test: `internal/api/why_route_test.go`, `cmd/fanin/cmd_why_test.go`.
+  Mark: CHANGES (new).
+
+**ST-10**
+- Given: `fanin overview` and gating tasks of the shown projects.
+- Then: one `Gate` block before the boards lists them with the lines and order of ST-8; without any it prints no
+  block.
+- Source: owner task fanin-995. Test: `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (new).
+
+**ST-11**
+- Given: `fanin status` and hosts whose `load` block the keeper filled ([UI-38](UI-web-ui-render.md)).
+- Then: one line per host with a block, after the health lines: `host A  full  load 3.1 per core  memory 12 %  disk 40 GiB
+  workers 6 of 6  holds 4 tasks since 14:02` (the time is UTC). The state is `full`, `has room` or `no reading`; a state the
+  CLI does not know reads `no reading`. A number the reading lacks is left out, the workers are always there. In observe
+  mode the last field is `would hold 4 tasks since 14:02`; without held tasks it has none. A host without a block has no
+  line.
+- Source: owner task fanin-1669. Test: `cmd/fanin/cmd_status_test.go` `TestST11StatusLoadLines`. Mark: CHANGES (new).
+
+**ST-12**
+- Given: a project with `rank: top`, and one with `normal` or none.
+- Then: the top project's line has the field `top` right after its name; the other has no rank field.
+- Source: owner task fanin-1669. Test: `cmd/fanin/cmd_status_test.go` `TestST12StatusLineShowsTopRank`. Mark: CHANGES (new).

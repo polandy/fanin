@@ -25,6 +25,7 @@ func (h *harness) parkedTask(id model.TaskID) {
 }
 
 func TestDecisionsReadTaskLoop(t *testing.T) {
+	parallel(t)
 	t.Run("GH-62_the_gate_and_review_steps_decide_from_task_loop_not_from_the_event_log", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

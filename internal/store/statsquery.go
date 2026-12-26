@@ -66,6 +66,9 @@ func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo, cut int64)
 	if d.RedCauses, err = s.redCausesBetween(ctx, "", lo, hi); err != nil {
 		return model.Data{}, err
 	}
+	if d.Escapes, d.EscapesFrom, err = s.escapesBetween(ctx, lo, hi); err != nil {
+		return model.Data{}, err
+	}
 	if d.Slots, err = slotHourly(ctx, s.db, hourLo, hi); err != nil {
 		return model.Data{}, err
 	}

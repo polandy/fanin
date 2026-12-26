@@ -137,6 +137,7 @@ func (r *mergeRig) admitted(id model.TaskID) model.Admission {
 }
 
 func TestHoldPark(t *testing.T) {
+	parallel(t)
 	t.Run("GH-49_prs_red_only_on_the_hold_park_without_budget_and_below_the_ceiling", func(t *testing.T) {
 		r := holdRig(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}

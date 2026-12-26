@@ -8,8 +8,8 @@ import (
 	"github.com/polandy/fanin/internal/runtime/headless"
 )
 
-// recordUsage books the review's tokens in the ledger; it carries counts only, never the review's text. A review
-// whose answer had no usage reading is booked as a missing reading.
+// recordUsage books the review's tokens as one ledger row, counts only, never the review's text. Without a reading
+// the row is a missing one; a review that never started the model has a zero, not missing usage and books nothing.
 func (r *Reviewer) recordUsage(ctx context.Context, req Request, u headless.Usage) error {
 	if u.Total() == 0 && !u.Missing {
 		return nil
@@ -27,8 +27,10 @@ func (r *Reviewer) recordUsage(ctx context.Context, req Request, u headless.Usag
 	return nil
 }
 
+// addUsage sums two tries; the sum is missing only when neither try gave a reading.
 func addUsage(a, b headless.Usage) headless.Usage {
-	return headless.Usage{Input: a.Input + b.Input, Output: a.Output + b.Output,
-		CacheCreation: a.CacheCreation + b.CacheCreation, CacheRead: a.CacheRead + b.CacheRead,
-		Missing: a.Missing || b.Missing}
+	sum := headless.Usage{Input: a.Input + b.Input, Output: a.Output + b.Output,
+		CacheCreation: a.CacheCreation + b.CacheCreation, CacheRead: a.CacheRead + b.CacheRead}
+	sum.Missing = sum.Total() == 0 && (a.Missing || b.Missing)
+	return sum
 }

@@ -47,8 +47,12 @@ func TestCLIOpensStoreReadOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		doctorFiles, err := filepath.Glob("../../internal/doctor/*.go")
+		if err != nil || len(doctorFiles) == 0 {
+			t.Fatalf("doctor files = %v, %v; the check looks in the wrong place", doctorFiles, err)
+		}
 		calls := 0
-		for _, f := range files {
+		for _, f := range append(files, doctorFiles...) {
 			if strings.HasSuffix(f, "_test.go") {
 				continue
 			}

@@ -29,6 +29,7 @@ func redVerdictOf(project string, id model.TaskID, c model.RedCause) model.Event
 }
 
 func TestLessonsInPrompts(t *testing.T) {
+	parallel(t)
 	lintLine, err := prompt.LessonLine(string(model.RedLint))
 	if err != nil {
 		t.Fatal(err)
@@ -178,6 +179,7 @@ func TestRC4VerdictTextNeverRendered(t *testing.T) {
 // TestRedCausesFailurePaths: an unreadable store or template gives no checklist and an error, never a wrong one
 // (SCENARIOS RC-2).
 func TestRedCausesFailurePaths(t *testing.T) {
+	parallel(t)
 	t.Run("RC-2_an_unreadable_store_gives_no_checklist", func(t *testing.T) {
 		h := newHarness(t, lessonsConfig(testConfig()))
 		h.appendEvents(redVerdictOf(projAlpha, "z1", model.RedLint))

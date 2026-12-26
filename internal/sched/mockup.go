@@ -84,14 +84,14 @@ func (s *Scheduler) askMockup(ctx context.Context, p config.Project, run model.R
 		text += " " + model.AttachmentPath(run.TaskID, a.Name)
 	}
 	if s.d.Owner == nil {
-		return s.askOwner(ctx, p, run, text)
+		return s.askOwner(ctx, p, run, model.StopApproval, text)
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return err
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: run.TaskID, RunID: run.ID, Project: p.Name,
-		Kind: model.QuestionMockup, Question: p.Name + " " + string(run.TaskID) + ": " + text,
+		Kind: model.QuestionMockup, Cause: model.StopApproval, Question: p.Name + " " + string(run.TaskID) + ": " + text,
 		Options: []model.Option{
 			{Label: owner.MockupApprove, Description: "merge the PR and let dependent tasks start"},
 			{Label: owner.MockupChanges, Description: "send the worker your text and take its next result", FreeText: true},

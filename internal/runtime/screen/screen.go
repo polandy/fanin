@@ -13,7 +13,7 @@ import (
 
 // The screen regions the observers look at.
 const (
-	// DialogLines is how many bottom lines are searched for a dialog.
+	// DialogLines is how many bottom lines are shown of a page without readable options.
 	DialogLines = 30
 	// FooterLines is how many bottom lines hold claude's live footer (see SCENARIOS AW-3).
 	FooterLines = 4
@@ -104,11 +104,18 @@ func inputBox(ls []string) int {
 	return -1
 }
 
-// ParseDialog returns a dialog's text and option labels; a numbered list without claude's ❯ cursor is no dialog.
-func ParseDialog(text string) (string, []string, bool) {
-	ls := bottom(lines(text), DialogLines)
-	var opts, labels []string
-	first, cursor := -1, false
+// dialog is a numbered option list with claude's cursor, found in lines.
+type dialog struct {
+	lines        []string
+	first        int
+	question     string
+	opts, labels []string
+}
+
+// findDialog reads the last option list of ls; it has no labels when there is none. A numbered list
+// without claude's ❯ cursor is no dialog.
+func findDialog(ls []string) dialog {
+	d, cursor := dialog{lines: ls, first: -1}, false
 	for i, l := range ls {
 		m := optionLine.FindStringSubmatch(unframe(l))
 		if m == nil {
@@ -120,31 +127,35 @@ func ParseDialog(text string) (string, []string, bool) {
 		}
 		switch {
 		case n == 1:
-			opts, labels, first, cursor = nil, nil, i, false
-		case n != len(opts)+1:
+			d.opts, d.labels, d.first, cursor = nil, nil, i, false
+		case n != len(d.opts)+1:
 			continue
 		}
 		cursor = cursor || m[1] != ""
-		opts, labels = append(opts, m[2]+". "+m[3]), append(labels, m[3])
+		d.opts, d.labels = append(d.opts, m[2]+". "+m[3]), append(d.labels, m[3])
 	}
-	if !cursor || len(opts) < 2 {
-		return "", nil, false
+	if !cursor || len(d.opts) < 2 {
+		return dialog{}
 	}
-	question := ""
-	for i := first - 1; i >= 0; i-- {
+	for i := d.first - 1; i >= 0; i-- {
 		if q := unframe(ls[i]); q != "" && !isBorder(q) {
-			question = q
+			d.question = q
 			break
 		}
 	}
-	d := strings.Join(opts, optionSep)
-	if question != "" {
-		d = question + " " + d
+	return d
+}
+
+// text is the question and its numbered options, cut to DialogLimit.
+func (d dialog) text() string {
+	t := strings.Join(d.opts, optionSep)
+	if d.question != "" {
+		t = d.question + " " + t
 	}
-	if r := []rune(d); len(r) > DialogLimit {
-		d = string(r[:DialogLimit])
+	if r := []rune(t); len(r) > DialogLimit {
+		t = string(r[:DialogLimit])
 	}
-	return d, labels, true
+	return t
 }
 
 // LiveFooter reports background work named in the bottom lines only; an old footer up the scrollback does not count.

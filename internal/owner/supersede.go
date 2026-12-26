@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,6 +15,9 @@ import (
 // SupersededDetail joins the old and the new task in the task_superseded detail; the reason follows after ": "
 // (see SCENARIOS OA-48).
 const SupersededDetail = " superseded by "
+
+// MovedDetail is the task_edited detail of a task whose wait moved: the old task, its replacement, the old task again.
+const MovedDetail = "fanin moved the wait from %s to %s: %s was replaced"
 
 // The rank notes that close the task_superseded detail (SCENARIOS OA-67).
 const (
@@ -47,7 +51,7 @@ func (s *Service) Supersede(ctx context.Context, old, by model.TaskID, reason st
 
 // SupersedeTx is Supersede inside tx; cancel and task creation share its rules (see SCENARIOS OA-49).
 func SupersedeTx(ctx context.Context, tx *store.Tx, old, by model.TaskID, reason string) error {
-	task, err := checkSupersede(ctx, tx, old, by)
+	task, deps, err := checkSupersede(ctx, tx, old, by)
 	if err != nil {
 		return err
 	}
@@ -70,7 +74,17 @@ func SupersedeTx(ctx context.Context, tx *store.Tx, old, by model.TaskID, reason
 		Detail: detail}); err != nil {
 		return err
 	}
-	return closeUnstranded(ctx, tx, task.Project)
+	projects := []string{task.Project}
+	for _, d := range deps {
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskEdited, Project: d.Project, TaskID: d.ID,
+			Actor: model.ActorFanind, Detail: fmt.Sprintf(MovedDetail, old, by, old)}); err != nil {
+			return err
+		}
+		if !slices.Contains(projects, d.Project) {
+			projects = append(projects, d.Project)
+		}
+	}
+	return closeUnstranded(ctx, tx, projects)
 }
 
 // inheritFixTx hands the fix lane, the fix-for links and the priority of old to by while by is still open (OA-63).
@@ -140,31 +154,32 @@ func inheritRankTx(ctx context.Context, tx *store.Tx, old, by model.TaskID) (str
 	return RankInheritedDetail + strconv.FormatInt(prev.Rank, 10), nil
 }
 
-// checkSupersede returns old once old may be superseded by by: old is failed or canceled, by is another task of
-// its project that is not canceled, and the chain from by does not come back to old.
-func checkSupersede(ctx context.Context, tx *store.Tx, old, by model.TaskID) (model.Task, error) {
+// checkSupersede returns old, and the queued tasks that wait on it, once old may be superseded by by: old is failed
+// or canceled, by is another task of its project that is not canceled, and neither the chain nor the waits from by
+// come back to it.
+func checkSupersede(ctx context.Context, tx *store.Tx, old, by model.TaskID) (model.Task, []model.Task, error) {
 	if old == by {
-		return model.Task{}, fmt.Errorf("%w: task %q cannot supersede itself; name the task that replaces it",
+		return model.Task{}, nil, fmt.Errorf("%w: task %q cannot supersede itself; name the task that replaces it",
 			ErrBadReplacement, old)
 	}
 	task, err := knownTask(ctx, tx, old)
 	if err != nil {
-		return model.Task{}, err
+		return model.Task{}, nil, err
 	}
 	if task.State != model.TaskFailed && task.State != model.TaskCanceled {
-		return model.Task{}, fmt.Errorf("%w: task %q is %s; only a %s or %s task can be superseded",
+		return model.Task{}, nil, fmt.Errorf("%w: task %q is %s; only a %s or %s task can be superseded",
 			ErrBadReplacement, old, task.State, model.TaskFailed, model.TaskCanceled)
 	}
 	repl, err := knownTask(ctx, tx, by)
 	if err != nil {
-		return model.Task{}, err
+		return model.Task{}, nil, err
 	}
 	switch {
 	case repl.Project != task.Project:
-		return model.Task{}, fmt.Errorf("%w: replacement %q belongs to project %s, not %s", ErrBadReplacement, by,
+		return model.Task{}, nil, fmt.Errorf("%w: replacement %q belongs to project %s, not %s", ErrBadReplacement, by,
 			repl.Project, task.Project)
 	case repl.State == model.TaskCanceled:
-		return model.Task{}, fmt.Errorf("%w: replacement %q is %s; name a task that can still get done",
+		return model.Task{}, nil, fmt.Errorf("%w: replacement %q is %s; name a task that can still get done",
 			ErrBadReplacement, by, repl.State)
 	}
 	lookup := func(id model.TaskID) (model.Task, error) {
@@ -176,23 +191,18 @@ func checkSupersede(ctx context.Context, tx *store.Tx, old, by model.TaskID) (mo
 	}
 	switch _, err := model.ResolveAfter(old, lookup); {
 	case errors.Is(err, model.ErrSupersedeCycle), errors.Is(err, model.ErrSupersedeTooLong):
-		return model.Task{}, fmt.Errorf("%w: superseding %q by %q: %w", ErrBadReplacement, old, by, err)
+		return model.Task{}, nil, fmt.Errorf("%w: superseding %q by %q: %w", ErrBadReplacement, old, by, err)
 	case err != nil:
-		return model.Task{}, err
+		return model.Task{}, nil, err
+	}
+	if err := checkCircle(ctx, tx, old, by); err != nil {
+		return model.Task{}, nil, err
 	}
 	deps, err := dependents(ctx, tx, task)
 	if err != nil {
-		return model.Task{}, err
+		return model.Task{}, nil, err
 	}
-	all, err := tx.ProjectTasks(ctx, task.Project)
-	if err != nil {
-		return model.Task{}, err
-	}
-	if path := cyclePath(all, old, by, deps); path != nil {
-		return model.Task{}, fmt.Errorf("%w: replacement %q would make a wait cycle: %s; name a task that does not wait on a task waiting on %s",
-			ErrBadReplacement, by, joinIDs(path, " -> "), old)
-	}
-	return task, nil
+	return task, deps, nil
 }
 
 // knownTask reads task id; a missing one is ErrBadReplacement.
@@ -204,11 +214,15 @@ func knownTask(ctx context.Context, tx *store.Tx, id model.TaskID) (model.Task, 
 	return t, err
 }
 
-// closeUnstranded closes the open stuck questions of the queued tasks of project that no longer are stranded.
-func closeUnstranded(ctx context.Context, tx *store.Tx, project string) error {
-	all, err := tx.ProjectTasks(ctx, project)
-	if err != nil {
-		return err
+// closeUnstranded closes the open stuck questions of the queued tasks of projects that no longer are stranded.
+func closeUnstranded(ctx context.Context, tx *store.Tx, projects []string) error {
+	var all []model.Task
+	for _, p := range projects {
+		tasks, err := tx.ProjectTasks(ctx, p)
+		if err != nil {
+			return err
+		}
+		all = append(all, tasks...)
 	}
 	for _, t := range all {
 		if t.State != model.TaskQueued {

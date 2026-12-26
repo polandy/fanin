@@ -12,6 +12,7 @@ import (
 // resumes to the action the column gave before (SCENARIOS RP-52).
 // see SCENARIOS RP-52
 func TestRP52FoldedFlagsResume(t *testing.T) {
+	parallel(t)
 	for _, c := range []struct {
 		name   string
 		phase  model.TaskPhase

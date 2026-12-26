@@ -15,7 +15,7 @@ import (
 const (
 	// GitTimeout bounds one local git call.
 	GitTimeout = 2 * time.Minute
-	// GitNetTimeout bounds a git call that talks to a remote (fetch, push, bundle).
+	// GitNetTimeout bounds a git call that talks to a remote (fetch, push, bundle, lfs).
 	GitNetTimeout = 10 * time.Minute
 	// ForgeTimeout bounds one forge CLI call.
 	ForgeTimeout = 2 * time.Minute
@@ -29,7 +29,7 @@ const (
 func GitLimit(args ...string) time.Duration {
 	for _, a := range args {
 		switch a {
-		case "fetch", "push", "pull", "clone", "ls-remote", "bundle":
+		case "fetch", "push", "pull", "clone", "ls-remote", "bundle", "lfs":
 			return GitNetTimeout
 		}
 	}

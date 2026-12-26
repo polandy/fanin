@@ -151,15 +151,16 @@ pauses in their own rows. The outcomes are `queued`, `acted` (cheap actions, no 
 ### Web UI
 
 - **Name:** the area is called **Scheduled jobs** everywhere in the UI: the navigation label, page titles,
-  breadcrumbs, links, the phone's ⋯ menu and the Settings card. "Jobs" alone does not say that they run on a plan.
+  up links, links and the System row. "Jobs" alone does not say that they run on a plan.
   None of today's places is too narrow for the full name, so the UI needs no short form; the phone tabs are
   unchanged. Within the page, "job" stays the noun for one entry (New job, Edit, "a job's check is failing").
-- **Place:** on the desktop, Scheduled jobs sits in the main navigation between Queue and Stats, because jobs create
-  queue work. On the phone it is in the ⋯ menu; the four tabs stay. Breadcrumbs read Scheduled jobs / name / Edit, or
-  the up bar on the phone.
+- **Place:** Scheduled jobs is a row of System (the gear) on every device and its pages have the up link
+  "‹ System" ([target of 2026-12-22](../spec/ui.md#system)); it is no nav entry and no tab. Work, Next ends with a
+  card "Scheduled" that names the next job and links there.
 - **Deep links** stay short and use the same noun as the API and the CLI:
-  - `#jobs` (list), `#jobs-calendar-week-<yyyymmdd>` and `#jobs-calendar-month-<yyyymmdd>`
-  - `#job-<name>`, `#job-<name>--<yyyymmddThhmm>` (a selected run), `#job-edit-<name>` and `#job-new`
+  - `#system/jobs` (list), `#system/jobs/calendar/week/<yyyymmdd>` and `#system/jobs/calendar/month/<yyyymmdd>`
+  - `#system/jobs/<name>`, `#system/jobs/<name>/<yyyymmddThhmm>` (a selected run), `#system/jobs/<name>/edit` and
+    `#system/jobs/new`
 - **List and calendar** are two views of the same page, switched by List / Calendar in the page header.
 - **List:** one row per job, with its title and its state (active, paused until a date, check failing). The row shows
   the schedule with its zone and the projects. It also shows the next run (relative, with the absolute time on
@@ -210,7 +211,7 @@ its local time on hover.
     open, check failed, paused.
   - A missed date is dashed, with its time struck through. Its catch-up run carries ↻ at the time it actually ran.
   - Amber stays reserved for "waits for you"; the calendar shows no owner items.
-- **Click:** a past run opens `#job-<name>--<stamp>`, the job page with that run as a card at the top (its
+- **Click:** a past run opens `#system/jobs/<name>/<stamp>`, the job page with that run as a card at the top (its
   outcome and the per-project rows). A planned run opens the job page with its next runs. The job page links back
   with "Show in the calendar".
 - **Data source:** planned runs come from the same next-run function that arms the timers. It applies the schedule,

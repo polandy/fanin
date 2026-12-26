@@ -122,3 +122,33 @@ func TestClassHours(t *testing.T) {
 		t.Errorf("ClassHours without spans = %v, want nil", got)
 	}
 }
+
+// TestSlotMeasuresSF85 covers SCENARIOS SF-85: a run on the local host counts, and a window without runs has no data.
+func TestSlotMeasuresSF85(t *testing.T) {
+	to := slotAt(60)
+	changes := []CapacityChange{{Host: LocalHost, At: slotAt(0), Slots: 2, Reachable: true}}
+	spans := []RunSpan{{Host: LocalHost, Start: slotAt(0), End: slotAt(30)}}
+	w := Window{From: slotAt(0), To: to}
+	t.Run("SF-85_a_local_run_counts_in_utilisation_and_peak", func(t *testing.T) {
+		d := Data{Slots: SlotHours(changes, spans, spans, slotT0, to)}
+		got := []string{}
+		for _, m := range []Measure{MeasureSlotUtilisation, MeasurePeakWorkers} {
+			got = append(got, f64(Compute(m, d, w.Whole()).Value))
+		}
+		if diff := cmp.Diff([]string{"0.25", "1"}, got); diff != "" {
+			t.Errorf("utilisation, peak (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("SF-85_a_window_without_runs_has_no_data", func(t *testing.T) {
+		for _, m := range []Measure{MeasureSlotUtilisation, MeasurePeakWorkers} {
+			if v := Compute(m, Data{}, w.Whole()); v.Value != nil || v.Samples != 0 {
+				t.Errorf("%s = %s over %d samples, want no data", m, f64(v.Value), v.Samples)
+			}
+		}
+	})
+	t.Run("SF-85_facts_version_raised", func(t *testing.T) {
+		if FactsVersion != 10 {
+			t.Errorf("FactsVersion = %d, want 10 so that stored slot hours are recounted", FactsVersion)
+		}
+	})
+}

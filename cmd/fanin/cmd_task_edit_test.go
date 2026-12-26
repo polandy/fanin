@@ -21,7 +21,7 @@ const (
 func TestTaskEditCommand(t *testing.T) {
 	add := func(t *testing.T, url string, args ...string) model.TaskID {
 		t.Helper()
-		code, out, errOut := taskRun(t, url, append([]string{argTask, "add", "--project", projAlpha, flagTask, editCLIText},
+		code, out, errOut := taskRun(t, url, append([]string{argTask, "add", flagAccept, projectFlag, projAlpha, flagTask, editCLIText},
 			args...)...)
 		if code != cli.ExitOK {
 			t.Fatalf("task add: exit %d, stderr %q", code, errOut)

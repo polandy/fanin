@@ -20,7 +20,8 @@ const snap = () => {
     project_info: [...s.project_info, ...extra.map((name) => ({ name, max_parallel: 1, paused: false, color: 'teal' }))],
     board: [...s.board, ...extra.map(H.emptyBoard)],
     tasks: [...s.tasks, H.task('run1', s.projects[0], 'running', { title: 'A running task with a rather long title that has to wrap on a phone', pr: 7 })],
-    hosts: [{ name: 'nuc-with-a-long-host-name', reachable: true, capacity: 2, used: 1, projects: [s.projects[0]], workers: [] }],
+    hosts: [{ name: 'nuc-with-a-long-host-name', reachable: true, capacity: 2, used: 1, projects: [s.projects[0]], workers: [],
+      load: { state: 'full', mode: 'enforce', measure: 'load', sentence: 'Full: load 3.1 per core, limit 1.0', settling: 1, workers: { value: 2, limit: 2 }, load_per_core: { value: 3.1, limit: 1 }, held_tasks: ['run1'], held_since: H.at(-60) } }],
     questions: [H.question('q1', 'run1', { project: s.projects[0] })],
   });
 };

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -30,6 +31,38 @@ const (
 	timeoutSpared = "worker timeout spared"
 )
 
+// keptReads are the rows the progress check read of st, by name, since its writes count last moved.
+type keptReads struct {
+	mu     sync.Mutex
+	st     *store.Store
+	writes uint64
+	rows   map[string]any
+}
+
+// keptRead returns the rows kept as name, or reads and keeps them. The count is taken before the read, so rows a
+// commit changed meanwhile are read again; a failed read keeps nothing. Leases and phases are never kept:
+// Store.EndLease changes both and does not count.
+func keptRead[T any](h *harness, name string, read func() (T, error)) (T, error) {
+	k := &h.kept
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if writes := h.st.WriteCount(); k.rows == nil || k.st != h.st || k.writes != writes {
+		k.st, k.writes, k.rows = h.st, writes, map[string]any{}
+	}
+	if rows, ok := k.rows[name].(T); ok {
+		return rows, nil
+	}
+	rows, err := read()
+	if err == nil {
+		k.rows[name] = rows
+	}
+	return rows, err
+}
+
+func (h *harness) keptQuestions(ctx context.Context) ([]model.OwnerQuestion, error) {
+	return keptRead(h, "questions", func() ([]model.OwnerQuestion, error) { return h.st.OpenQuestions(ctx) })
+}
+
 // timerSnap is what the harness saw of the store at a loop wait, to judge the timers that fired since.
 type timerSnap struct {
 	seq       int64
@@ -40,30 +73,21 @@ type timerSnap struct {
 	logLen    int
 }
 
-// snapTimers reads the store state the timer progress check compares.
-func (h *harness) snapTimers(ctx context.Context) (timerSnap, error) {
-	sn := timerSnap{at: h.clk.Now(), states: map[model.TaskID]model.TaskState{},
+// snapTimers takes the store state the timer progress check compares from the last event seq and the phase rows, which
+// hold every task and lease, and reads the open questions.
+func (h *harness) snapTimers(ctx context.Context, seq int64, rows []store.PhaseRow) (timerSnap, error) {
+	sn := timerSnap{seq: seq, at: h.clk.Now(), states: map[model.TaskID]model.TaskState{},
 		leases: map[string]bool{}, questions: map[string]bool{}}
-	_, sn.logLen = h.logs.since(0)
-	var err error
-	if sn.seq, err = h.st.LastEventSeq(ctx); err != nil {
-		return sn, err
+	sn.logLen = h.logs.size()
+	for _, r := range rows {
+		if !r.Task.State.Terminal() {
+			sn.states[r.Task.ID] = r.Task.State
+		}
+		for _, l := range r.Leases {
+			sn.leases[l.Token] = true
+		}
 	}
-	tasks, err := h.st.OpenTasks(ctx)
-	if err != nil {
-		return sn, err
-	}
-	for _, t := range tasks {
-		sn.states[t.ID] = t.State
-	}
-	leases, err := h.st.Leases(ctx)
-	if err != nil {
-		return sn, err
-	}
-	for _, l := range leases {
-		sn.leases[l.Token] = true
-	}
-	qs, err := h.st.OpenQuestions(ctx)
+	qs, err := h.keptQuestions(ctx)
 	if err != nil {
 		return sn, err
 	}
@@ -75,9 +99,9 @@ func (h *harness) snapTimers(ctx context.Context) (timerSnap, error) {
 
 // timerProgress fails the test for each timer that fired since the last wait without an event other than
 // reconciled, a task state change, a lease start or a question; a stall timer that only re-arms logs "stall spared".
-func (h *harness) timerProgress(ctx context.Context) {
-	now, err := h.snapTimers(ctx)
-	if err != nil || ctx.Err() != nil {
+func (h *harness) timerProgress(ctx context.Context, seq int64, rows []store.PhaseRow) {
+	now, err := h.snapTimers(ctx, seq, rows)
+	if err != nil {
 		return
 	}
 	prev := h.snap
@@ -102,12 +126,26 @@ func (h *harness) timerProgress(ctx context.Context) {
 	}
 }
 
+// putOffLogged reports whether logged has the failure line of timer t itself.
+func putOffLogged(t store.Timer, logged string) bool {
+	for line := range strings.Lines(logged) {
+		if strings.Contains(line, TimerFailedLog) && strings.Contains(line, fmt.Sprintf(" task_id=%s ", t.TaskID)) &&
+			strings.Contains(line, fmt.Sprintf(" timer=%s ", t.Kind)) {
+			return true
+		}
+	}
+	return false
+}
+
 // sparedTimer lists the explicit exceptions of timerProgress: a timer that only looks again.
 func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string) bool {
 	if h.staleTimer(ctx, t) {
 		return true
 	}
 	switch {
+	case putOffLogged(t, logged):
+		// A repeated failure only waits longer (SCENARIOS WD-41).
+		return true
 	case strings.Contains(logged, QuotaTimerHeld):
 		// A held run's timers wait for the reset (SCENARIOS GH-65).
 		return true
@@ -121,9 +159,15 @@ func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string)
 	case t.Kind == TimerCIHold:
 		// The timer starts a base read whose end is the progress.
 		return h.s.d.BaseCI == nil || len(h.s.ciReading) > 0
+	case t.Kind == TimerBotHold:
+		// The timer only looks at the bot PRs again (SCENARIOS MG-38).
+		return true
 	case t.Kind == TimerForgeOutage:
 		// The timer starts a status read whose end is the progress (SCENARIOS GH-56).
 		return h.s.d.Outages == nil || len(h.s.outageReading) > 0
+	case t.Kind == TimerHeadRetry:
+		// The timer starts a head read whose end is the progress (SCENARIOS GH-104).
+		return h.s.heads.polls[t.TaskID]
 	case gateTimer(t.Kind):
 		// A read in flight reads again when it ends; a merge in flight reads nothing (SCENARIOS MG-11).
 		merging, err := h.s.hasLease(ctx, t.TaskID, model.LeaseMerge)
@@ -191,7 +235,7 @@ func (h *harness) progressSince(ctx context.Context, prev *timerSnap, now timerS
 		if ev.Seq > now.seq {
 			break
 		}
-		if ev.Type != model.EventReconciled && (ev.Type != model.EventNotified || ev.Detail != "marker") {
+		if ev.Type != model.EventReconciled && (ev.Type != model.EventNotified || ev.Detail != markerDetail) {
 			return true, nil
 		}
 	}
@@ -214,17 +258,22 @@ func (h *harness) progressSince(ctx context.Context, prev *timerSnap, now timerS
 }
 
 // checkProgress checks the progress invariant (WD-8) on the loop goroutine before it blocks, on settled steps only.
-func (h *harness) checkProgress(ctx context.Context) {
+// It reads the last event and the phase rows once for all its checks.
+func (h *harness) checkProgress(loop context.Context) {
 	if h.beforeCheck != nil {
 		h.beforeCheck()
 	}
-	h.checkPhases(ctx)
-	h.timerProgress(ctx)
+	ctx := context.WithoutCancel(loop) // see harness.ctx
+	seq, err := h.st.LastEventSeq(ctx)
+	if err == nil && loop.Err() == nil {
+		if rows, ok := h.checkPhases(ctx); ok {
+			h.timerProgress(ctx, seq, rows)
+		}
+	}
 	h.passed, h.passAt = !h.s.reconcileAt.Equal(h.passAt), h.s.reconcileAt
-	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
+	if h.unchecked.Load() || loop.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
 		return
 	}
-	seq, err := h.st.LastEventSeq(ctx)
 	if err != nil || seq != h.s.cursor {
 		return
 	}
@@ -232,13 +281,13 @@ func (h *harness) checkProgress(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	questions, err := h.st.OpenQuestions(ctx)
+	questions, err := h.keptQuestions(ctx)
 	if err != nil {
 		return
 	}
 	fixes := map[model.TaskID]bool{}
 	for _, p := range h.s.projects {
-		holds, err := h.st.Holds(ctx, p.Name)
+		holds, err := keptRead(h, "holds of "+p.Name, func() ([]model.Hold, error) { return h.st.Holds(ctx, p.Name) })
 		if err != nil {
 			return
 		}
@@ -271,16 +320,13 @@ func (h *harness) checkProgress(ctx context.Context) {
 }
 
 // checkPhases asserts that every task's stored phase is the one DerivePhase gives for its stored rows (SCENARIOS
-// RP-48); an unreadable store is left to the progress checks.
-func (h *harness) checkPhases(ctx context.Context) {
-	if ctx.Err() != nil {
-		return
-	}
+// RP-48), and returns the rows; an unreadable store is left to the progress checks and not ok.
+func (h *harness) checkPhases(ctx context.Context) (rows []store.PhaseRow, ok bool) {
 	h.rawMu.RLock()
 	rows, err := h.st.PhaseRows(ctx)
 	h.rawMu.RUnlock()
 	if err != nil {
-		return
+		return nil, false
 	}
 	h.phaseMu.Lock()
 	if h.phasesSeen == nil {
@@ -295,6 +341,7 @@ func (h *harness) checkPhases(ctx context.Context) {
 			h.violated(fmt.Sprintf("task %s (%s): stored phase %q, derived %q", r.Task.ID, r.Task.State, r.Phase, want))
 		}
 	}
+	return rows, true
 }
 
 // violations lists what keeps task t from progress after a step.

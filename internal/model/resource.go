@@ -26,6 +26,10 @@ func ParseResourceKind(s string) (ResourceKind, error) {
 // ResourceDirty is the last error of a worktree the reaper keeps because it has uncommitted files (SCENARIOS SW-9).
 const ResourceDirty = "dirty"
 
+// ResourceUnreachable is the last error of a resource whose host is not up: nothing was tried or judged there
+// (SCENARIOS RH-27).
+const ResourceUnreachable = "unreachable"
+
 // Resource is one registered resource. Locator finds it: a path, an agent name or <checkout>:<branch>.
 type Resource struct {
 	ID      int64
@@ -37,6 +41,7 @@ type Resource struct {
 	// CreatedAt is when it was registered, ReleasedAt when it was removed; zero while it is open.
 	CreatedAt  time.Time
 	ReleasedAt time.Time
-	// LastError is the reaper's last failure on it, ResourceDirty for a kept dirty worktree; empty for none.
+	// LastError is the reaper's last failure on it, ResourceDirty for a kept dirty worktree,
+	// ResourceUnreachable for one on a host that is not up; empty for none.
 	LastError string
 }

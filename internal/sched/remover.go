@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime/sshexec"
 )
 
 // ResourceStore is the part of the store the Remover reads and writes; *store.Store is the real one.
@@ -20,6 +21,8 @@ type ResourceStore interface {
 type Remover struct {
 	Trees ReapTrees
 	Store ResourceStore
+	// Hosts is the health of the worker hosts; nothing is removed on one that is not up (SCENARIOS RH-27).
+	Hosts HostHealth
 }
 
 // Release removes the open resource of kind at locator and releases it; none registered is nil, a failure keeps the
@@ -64,6 +67,14 @@ func (r Remover) ReleaseTask(ctx context.Context, p config.Project, task model.T
 }
 
 func (r Remover) release(ctx context.Context, p config.Project, res model.Resource) error {
+	host := p.Host
+	if res.Kind == model.ResourceReviewWorktree {
+		host = config.HostLocal
+	}
+	if h, down := (&Deps{Hosts: r.Hosts}).hostDown(host); down {
+		return fmt.Errorf("sched: the %s %s of project %s stays for the reaper: %w: %s", res.Kind, res.Locator, p.Name,
+			sshexec.ErrHostUnreachable, model.HostReason(host, h.State))
+	}
 	if err := removeTree(ctx, r.Trees, p, res.Kind, res.Locator); err != nil {
 		return fmt.Errorf("sched: remove the %s %s of project %s: %w", res.Kind, res.Locator, p.Name, err)
 	}

@@ -10,4 +10,8 @@ type Why struct {
 	Sentence string `json:"sentence"`
 	// Since is when the reason began to hold.
 	Since time.Time `json:"since"`
+	// Gate is the snapshot's gate object of a gating task; absent for any other.
+	Gate *Gate `json:"gate,omitempty"`
+	// NextLook is when the armed gate timer of a gating task is due; absent when none is armed.
+	NextLook *time.Time `json:"next_look,omitempty"`
 }

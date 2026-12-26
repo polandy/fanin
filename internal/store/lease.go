@@ -66,7 +66,7 @@ func (s *Store) TakeLease(ctx context.Context, req LeaseRequest) (Lease, error) 
 	l := Lease{Project: req.Project, TaskID: req.TaskID, Kind: req.Kind, Token: rand.Text(), Subject: req.Subject,
 		TakenAt: now, ExpiresAt: now.Add(req.Term), Result: req.Result}
 	p := s.phaser()
-	err := s.inTx(ctx, named("TakeLease"), func(tx *sql.Tx) error {
+	err := s.inTx(ctx, named("TakeLease"), nil, func(tx *sql.Tx) error {
 		var token string
 		err := tx.QueryRowContext(ctx, `SELECT token FROM leases WHERE task_id = ? AND kind = ?`,
 			string(req.TaskID), string(req.Kind)).Scan(&token)
@@ -182,7 +182,7 @@ func (s *Store) DropLeases(ctx context.Context, project string) (int64, error) {
 		return n, nil
 	}
 	var n int64
-	err := s.inTx(ctx, named("DropLeases"), func(tx *sql.Tx) error {
+	err := s.inTx(ctx, named("DropLeases"), nil, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `DELETE FROM leases WHERE project = ? RETURNING task_id`, project)
 		if err != nil {
 			return fmt.Errorf("store: drop leases of project %q: %w", project, err)

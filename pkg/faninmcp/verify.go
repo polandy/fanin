@@ -43,10 +43,22 @@ type VerifyResult struct {
 	Detail string `json:"detail,omitempty"`
 	// Log is the end of Step's output, capped by VerifyLogLines and VerifyLogBytes.
 	Log string `json:"log,omitempty"`
+	// Note names the changed files outside an advisory scope; it never changes the outcome (SCENARIOS SC-57).
+	Note string `json:"note,omitempty"`
 }
 
-// Text renders the result for the worker: one line, then the log excerpt of a failed step.
-func (r VerifyResult) Text() string {
+// Text renders the result for the worker: one line, then the log excerpt of a failed step and the note.
+func (r VerifyResult) Text() string { return withNote(r.text(), r.Note) }
+
+// withNote is text with note on its own line, if there is one.
+func withNote(text, note string) string {
+	if note == "" {
+		return text
+	}
+	return text + "\n" + note
+}
+
+func (r VerifyResult) text() string {
 	if r.Outcome == OutcomePass {
 		return fmt.Sprintf("verify %s: %s", r.Outcome, strings.Join(r.Passed, ", "))
 	}

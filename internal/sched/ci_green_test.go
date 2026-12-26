@@ -55,6 +55,7 @@ func (r *mergeRig) withFixPR() {
 }
 
 func TestCIFixNothingOnGreen(t *testing.T) {
+	parallel(t)
 	t.Run("MG-35_a_fix_task_that_reports_nothing_on_a_green_newer_head_ends_done_and_lifts_the_hold", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
@@ -147,6 +148,7 @@ func TestCIFixNothingOnGreen(t *testing.T) {
 }
 
 func TestCIHoldGreenTellsFix(t *testing.T) {
+	parallel(t)
 	t.Run("MG-35_a_green_newer_head_on_the_timer_ends_a_fix_task_parked_on_nothing_and_closes_its_questions", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
@@ -236,6 +238,7 @@ func TestOlderGreen(t *testing.T) {
 }
 
 func TestEndParkedFix(t *testing.T) {
+	parallel(t)
 	t.Run("MG-35_a_fix_task_no_longer_waiting_on_the_owner_is_left_alone", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()
@@ -284,6 +287,7 @@ func TestEndParkedFix(t *testing.T) {
 }
 
 func TestCIGreenEdges(t *testing.T) {
+	parallel(t)
 	t.Run("MG-35_a_failed_nudge_of_the_fix_task_is_logged_and_the_hold_still_lifts", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}

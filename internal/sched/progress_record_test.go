@@ -78,6 +78,7 @@ func handoverOf(t *testing.T, asEvents bool, notes []progressNote) prompt.Handov
 
 // see SCENARIOS RP-35, EA-9, EA-14
 func TestHandoverFromTheProgressRecord(t *testing.T) {
+	parallel(t)
 	t.Run("RP-35_a_new_shape_run_hands_over_what_an_events_only_run_does", func(t *testing.T) {
 		events, record := handoverOf(t, true, handoverNotes), handoverOf(t, false, handoverNotes)
 		if diff := cmp.Diff(events, record); diff != "" {
@@ -115,6 +116,7 @@ func TestHandoverFromTheProgressRecord(t *testing.T) {
 
 // see SCENARIOS OB-16
 func TestProgressRecordIsActivity(t *testing.T) {
+	parallel(t)
 	t.Run("OB-16_a_run_that_only_sends_notes_is_not_stalled", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

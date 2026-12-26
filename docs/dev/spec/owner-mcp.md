@@ -44,7 +44,9 @@ Queueing is `POST /api/v1/tasks`, which takes the queue token or the owner token
 - The package's client interface is `Adder`, one method (`AddTask`), so no other command route compiles; the daemon
   also lets the queue token open only `POST` and `PATCH` of tasks.
 - `fanin_task_add` takes `project`, exactly one of `task`, `analyze` or `plan` (the shape), and optional `priority`,
-  `after`, `model`. It answers the queued task as JSON (OA-86). It is a write tool, not destructive, closed world; an
+  `after`, `model`, `allowed_paths` (the task's file scope). It takes no `accept_warnings`: a task text with
+  thin-task findings is refused ([intake](intake.md#thin-task-check-scenarios-in-14-to-in-18), IN-26), so it needs
+  `allowed_paths` or a project default. It answers the queued task as JSON (OA-86). It is a write tool, not destructive, closed world; an
   unknown argument is -32602 (OA-85).
 - Failures are tool errors (OA-87): a missing project or shape, or more than one shape, is refused before any call; an
   unknown project or an unknown `after` id carries the daemon's message; a wrong token is the daemon's 401; an

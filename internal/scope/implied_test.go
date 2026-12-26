@@ -211,7 +211,7 @@ func TestResolveSC23Registry(t *testing.T) {
 
 func TestPostForSC21(t *testing.T) {
 	f := &patchForge{fakeForge: fakeForge{files: []string{srcX, testX,
-		"internal/a/y_test.go", ".github/workflows/ci.yml"}}}
+		"internal/a/y_test.go", workflowFile}}}
 	v, err := scope.PostFor(context.Background(), f, repo, number, head, scope.Facts{
 		Allowed: []string{srcX}})
 	if err != nil {

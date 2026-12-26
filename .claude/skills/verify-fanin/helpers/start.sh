@@ -7,7 +7,7 @@ ROOT=$(git -C "$HERE" rev-parse --show-toplevel)
 mkdir -p "$EVIDENCE_DIR"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/verify-fanin.XXXXXX")
 echo "$WORK" > "$EVIDENCE_DIR/work-dir.txt"
-mkdir -p "$WORK/bin" "$WORK/fake" "$WORK/cfg/projects" "$WORK/data"
+mkdir -p "$WORK/bin" "$WORK/fake" "$WORK/cfg/projects" "$WORK/data" "$WORK/tmp"
 (cd "$ROOT" && go build -o "$WORK/bin/" ./cmd/fanind ./cmd/fanin)
 cp "$HERE/fake-herdr" "$WORK/fake/herdr"
 chmod +x "$WORK/fake/herdr"
@@ -53,7 +53,8 @@ PORT=$PORT
 ENV
 chmod 600 "$WORK/env.sh"
 
-FANIN_OWNER_TOKEN=$TOKEN GH_TOKEN=unused PATH="$WORK/fake:$PATH" \
+# Its own TMPDIR: fanind sweeps the run directories below it, and must not see a real fanind's.
+FANIN_OWNER_TOKEN=$TOKEN GH_TOKEN=unused TMPDIR="$WORK/tmp" PATH="$WORK/fake:$PATH" \
   setsid "$WORK/bin/fanind" --config "$WORK/cfg" > "$EVIDENCE_DIR/fanind.log" 2>&1 < /dev/null &
 echo $! >> "$EVIDENCE_DIR/pids.txt"
 # Ready is an answer from the API, bounded; the exit code is the verdict.

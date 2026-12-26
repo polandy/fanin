@@ -28,6 +28,8 @@ const (
 	recommended = 1
 	// inputCap is the longest command or path a question shows in full, in characters.
 	inputCap = 4000
+	// toolAskUserQuestion is claude's question tool, whose dialog is relayed as its own owner question.
+	toolAskUserQuestion = "AskUserQuestion"
 )
 
 // DeniedReason is what a denied worker is told.
@@ -75,7 +77,7 @@ func New(d Deps) (*Service, error) {
 
 // Decide answers one permission prompt of a run. A call its project's allowlist covers is approved and recorded; any
 // other becomes one owner question and Decide waits for the answer. A question closed without an owner answer
-// returns no verdict, which leaves the prompt to the worker's dialog.
+// returns no verdict, which leaves the prompt to the worker's dialog. So does the question tool, at once and unasked.
 func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h faninmcp.Hook) (faninmcp.HookAnswer, error) {
 	_, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
@@ -85,8 +87,12 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		return faninmcp.HookAnswer{}, fmt.Errorf("%w: the permission event of run %q names no tool; the hook input has no tool_name",
 			ErrRequest, id)
 	}
-	call := describe(h.Tool, h.Input)
 	log := s.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", task.Project)
+	if h.Tool == toolAskUserQuestion {
+		log.InfoContext(ctx, "permission: no verdict, the question dialog is relayed on its own", "tool", h.Tool)
+		return faninmcp.HookAnswer{}, nil
+	}
+	call := describe(h.Tool, h.Input)
 	if s.allowed(task.Project, h, log) {
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPermissionApproved, Project: task.Project,
@@ -108,7 +114,7 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		return faninmcp.HookAnswer{}, fmt.Errorf("permission: record the dialog for %s of run %q: %w", call, id, err)
 	}
 	q := model.OwnerQuestion{TaskID: task.ID, RunID: id, Kind: model.QuestionPermission, Question: question(task, h),
-		Options: []model.Option{
+		Cause: model.StopGuard, Options: []model.Option{
 			{Label: LabelAllow, Description: "the worker runs it this once"},
 			{Label: LabelDeny, Description: "the worker is refused and goes on without it"},
 		}, Recommended: recommended}

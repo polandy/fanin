@@ -117,6 +117,8 @@ type Task struct {
 	PRURL string `json:"pr_url,omitempty"`
 	// FixOrigin is set by the task read on a fix task of a red base branch (SCENARIOS UI-30).
 	FixOrigin *FixOrigin `json:"fix_origin,omitempty"`
+	// FoundBy names who found the defect the task fixes; empty when unknown (SCENARIOS SF-100).
+	FoundBy string `json:"found_by,omitempty"`
 	// ForgeLinks and KnownSHAs are set by the task read only (SCENARIOS UI-29).
 	ForgeLinks *ForgeLinks `json:"forge_links,omitempty"`
 	KnownSHAs  []string    `json:"known_shas,omitempty"`
@@ -136,6 +138,8 @@ type Task struct {
 	Gate *Gate `json:"gate,omitempty"`
 	// Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).
 	Editable bool `json:"editable,omitempty"`
+	// Links are the task's pull request, result and attachments; set by the task read only (SCENARIOS UT-9).
+	Links []Link `json:"links,omitempty"`
 }
 
 // Budget is the usage of one run; Effort is empty before the raise step.
@@ -252,6 +256,8 @@ type Question struct {
 	Answer     string    `json:"answer,omitempty"`
 	AnsweredAt time.Time `json:"answered_at,omitzero"`
 	AnsweredBy string    `json:"answered_by,omitempty"`
+	// Links are what an open question is about: its mockups and the task's pull request (SCENARIOS UT-9).
+	Links []Link `json:"links,omitempty"`
 }
 
 // Lock is a project lock. It is stale when its lease ran out or its holder is no open task or live run.

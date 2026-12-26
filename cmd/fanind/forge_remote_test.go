@@ -18,6 +18,7 @@ func remoteProject() config.Project {
 }
 
 // A remote project's repo comes from the mirror's origin, never from the host's clone (RH-8).
+// see SCENARIOS RH-8
 func TestForgeRepoOfRemoteProjectReadsTheMirrorRH8(t *testing.T) {
 	r := testutil.NewRecordingRunner(t)
 	r.Expect([]string{gitProgram, "-C", remoteMirror, gitRemote, gitGetURL, mirrorRemote}, testutil.Reply{Stdout: originURL})

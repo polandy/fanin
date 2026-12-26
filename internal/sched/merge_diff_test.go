@@ -27,6 +27,7 @@ func (f *fakeDiffViews) PRDiffLines(context.Context, config.Project, int) (int64
 // TestMergedDiffLinesSF50: see SCENARIOS SF-50. The merged event carries the lines the PR changed; a forge that
 // cannot say, or fails, leaves the attr out and the merge stands.
 func TestMergedDiffLinesSF50(t *testing.T) {
+	parallel(t)
 	merge := func(t *testing.T, prs PRViews) map[string]string {
 		t.Helper()
 		r := newMergeRig(t, mergeConfig())

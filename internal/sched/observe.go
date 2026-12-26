@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/safego"
 )
 
@@ -26,13 +27,20 @@ const (
 	unknownCheckPaneHint   = "look at the pane; end the task with fanin task cancel "
 )
 
-// observe starts watching w's worker; an observation that cannot start leaves the status unknown.
+// observe starts watching w's worker; an observation that cannot start, or a host that is not up, leaves the status
+// unknown.
 func (s *Scheduler) observe(ctx context.Context, w *watch) {
+	if s.watchDown(w) {
+		s.park(w)
+		return
+	}
 	if w.cancel != nil {
 		w.cancel()
 	}
 	wctx, cancel := context.WithCancel(ctx)
 	w.cancel = cancel
+	w.gen++
+	gen := w.gen
 	w.retryAt = time.Time{}
 	log := s.logFor(w.project, w.run.TaskID, w.run.ID)
 	h := handle(w.project, w.run)
@@ -43,12 +51,30 @@ func (s *Scheduler) observe(ctx context.Context, w *watch) {
 		return
 	}
 	w.streaming = true
-	safego.Go(wctx, log, func(c context.Context) {
-		for ev := range ch {
-			s.post(c, func(ctx context.Context) { s.onRunEvent(ctx, w, ev) })
+	safego.Go(wctx, log, func(c context.Context) { s.relay(c, w, gen, ch) })
+}
+
+// relay posts the events of observation gen of w to the loop, then its end.
+func (s *Scheduler) relay(ctx context.Context, w *watch, gen int, ch <-chan runtime.RunEvent) {
+	// post picks at random between a ready loop and an ended ctx, so a stopped observation must not call it.
+	post := func(fn func(context.Context)) {
+		if ctx.Err() == nil {
+			s.post(ctx, s.current(w, gen, fn))
 		}
-		s.post(c, func(context.Context) { s.observeEnded(w) })
-	})
+	}
+	for ev := range ch {
+		post(func(ctx context.Context) { s.onRunEvent(ctx, w, ev) })
+	}
+	post(func(context.Context) { s.observeEnded(w) })
+}
+
+// current is fn, skipped once a newer observation of w, or its host going down, replaced observation gen.
+func (s *Scheduler) current(w *watch, gen int, fn func(context.Context)) func(context.Context) {
+	return func(ctx context.Context) {
+		if w.gen == gen {
+			fn(ctx)
+		}
+	}
 }
 
 // lose marks w's status unknown; without a running observation the next one is due after the backoff.
@@ -96,6 +122,7 @@ func (s *Scheduler) nextObserveWake() time.Time {
 // retryObservers starts the due observations again and asks the owner about each status unknown past its limit
 // (SCENARIOS WD-11).
 func (s *Scheduler) retryObservers(ctx context.Context) {
+	s.syncHosts(ctx)
 	now := s.d.Clock.Now()
 	for _, w := range s.watched {
 		if at := s.limitAt(w); !at.IsZero() && !now.Before(at) {
@@ -121,7 +148,7 @@ func (s *Scheduler) askUnknown(ctx context.Context, w *watch, now time.Time) {
 		return
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: w.run.TaskID, RunID: w.run.ID, Project: w.project,
-		Kind: model.QuestionTool, Question: text,
+		Kind: model.QuestionTool, Cause: model.StopWorker, Question: text,
 		Options: []model.Option{
 			{Label: unknownKeepWaiting, Description: unknownKeepWaitingHint},
 			{Label: unknownCheckPane, Description: unknownCheckPaneHint + string(w.run.TaskID)},

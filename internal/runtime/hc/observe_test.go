@@ -118,6 +118,7 @@ func (w *watch) closed(t *testing.T) {
 func TestObserveStatus(t *testing.T) {
 	t.Run("HC-9_working_blocked_done_and_repeats", func(t *testing.T) {
 		f := newFixture(t)
+		f.shows(singlePage)
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
@@ -211,12 +212,29 @@ func TestQuestionOptionsRelayed(t *testing.T) {
 		{"HC-10_no_paren_after_question_mark", "answer: Ship it? Go · Stop", []string{"Go", "Stop"}},
 		{"HC-10_unparsable_has_no_options", "answer: just some words", nil},
 		{"HC-10_empty_group", "answer: Ship it? ()", nil},
+		{"HC-10_recommended_on_the_first_option", "answer: Date? (Published, 2026-12-21 (Recommended) · Other values or date)",
+			[]string{"Published, 2026-12-21 (Recommended)", "Other values or date"}},
+		{"HC-10_recommended_on_a_middle_option", "answer: Colour? (Red · Green (Recommended) · Blue)",
+			[]string{"Red", "Green (Recommended)", "Blue"}},
+		{"HC-10_recommended_on_the_last_option", "answer: Colour? (Red · Green · Blue (Recommended))",
+			[]string{"Red", "Green", "Blue (Recommended)"}},
+		{"HC-10_two_labels_with_parentheses", "answer: Colour? (Red (warm) · Blue (cold (icy)))",
+			[]string{"Red (warm)", "Blue (cold (icy))"}},
+		{"HC-10_parentheses_in_the_question", "answer: Ship v2 (beta) now (today)? (Go (Recommended) · Stop)",
+			[]string{"Go (Recommended)", "Stop"}},
+		{"HC-10_unbalanced_falls_back_to_the_question_mark", "answer: Ship it? Go) · Stop)", []string{"Go)", "Stop"}},
+		{"HC-10_unbalanced_without_question_mark", "answer: Ship it Go · Stop)", nil},
+		{"HC-10_group_without_a_space_before_it", "answer: call f(x)", nil},
+		{"HC-10_no_group", "answer: Ship it?", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
+			f.shows(idleScreen)
 			w := f.observe(t)
-			w.send(snapshot(w.next(), "live", blockedRoot("question", c.msg)))
+			w.send(snapshot(w.next(), "live", workingRun))
+			w.expect(t, runtime.RunEventWorking)
+			w.send(statusLine(w.next(), blockedRoot("question", c.msg), noRecords))
 			ev := w.expect(t, runtime.RunEventDialog)[0]
 			if ev.Dialog != c.msg || !cmp.Equal(ev.Options, c.want) {
 				t.Errorf("dialog = %q %q, want the full msg and %q", ev.Dialog, ev.Options, c.want)
@@ -226,8 +244,10 @@ func TestQuestionOptionsRelayed(t *testing.T) {
 }
 
 func TestObserveDialogs(t *testing.T) {
-	t.Run("HC-10_question_reads_msg_without_the_screen", func(t *testing.T) {
+	t.Run("HC-10_question_takes_msg_before_the_screen", func(t *testing.T) {
 		f := newFixture(t)
+		f.shows(singlePage)
+		f.shows(singlePage)
 		w := f.observe(t)
 		w.send(snapshot(w.next(), "live", blockedRoot("question", question)))
 		ev := w.expect(t, runtime.RunEventDialog)[0]
@@ -239,9 +259,7 @@ func TestObserveDialogs(t *testing.T) {
 		if ev := w.expect(t, runtime.RunEventDialog)[0]; !cmp.Equal(ev.Options, []string{"Yes", "No"}) {
 			t.Errorf("second dialog options = %q", ev.Options)
 		}
-		if calls := f.runner.Calls(); len(calls) != 0 {
-			t.Errorf("calls = %v, want no screen read", calls)
-		}
+		f.runner.Done()
 	})
 	t.Run("HC-11_permission_takes_options_from_the_screen", func(t *testing.T) {
 		f := newFixture(t)

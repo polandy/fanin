@@ -52,7 +52,8 @@ type observation struct {
 	waitSince time.Time
 	fp        string
 	changed   time.Time
-	dialog    string
+	// dialog is the pages the open dialog showed so far.
+	dialog runtime.DialogCheck
 	// inputs is the input count last seen; pending says fanin's last input is not yet seen sent (AW-8).
 	inputs  int
 	pending bool
@@ -111,8 +112,7 @@ func (o *observation) probe(ctx context.Context) (bool, error) {
 	}
 	switch st {
 	case StatusBlocked:
-		o.blocked(ctx, text)
-		return false, nil
+		return false, o.blocked(ctx, text)
 	case StatusWorking:
 		o.working(ctx, text)
 	default:
@@ -290,16 +290,28 @@ func (o *observation) pasteBroken(ctx context.Context, text string) {
 		LastWords: screen.LastWords(text), Tail: text})
 }
 
-func (o *observation) blocked(ctx context.Context, text string) {
-	d, opts, ok := screen.ParseDialog(text)
-	if !ok {
-		d = runtime.DialogUnreadable
+// blocked reports the dialog page in text, or submits a last page whose questions all have their answer; a
+// page fanin just answered is read again later (AW-9, AW-71, HC-26).
+func (o *observation) blocked(ctx context.Context, text string) error {
+	if o.move(ctx, phaseBlocked, text) {
+		o.dialog = runtime.DialogCheck{}
+	} else if o.r.promptedSince(o.h, o.r.clock.Now().Add(-runtime.DialogSettle)) {
+		return nil
 	}
-	if !o.move(ctx, phaseBlocked, text) && d == o.dialog {
-		return
+	p := screen.ParsePage(text)
+	ev, submit := o.dialog.Look(p.Key, p.Final, runtime.DialogEvent(p))
+	if !submit && ev.Type == "" {
+		return nil
 	}
-	o.dialog = d
-	o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: d, Options: opts})
+	if !submit {
+		o.waitSince = o.r.clock.Now()
+		o.emit(ctx, ev)
+		return nil
+	}
+	if !o.r.promptedSince(o.h, o.waitSince) {
+		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventAnsweredInPane})
+	}
+	return o.r.Press(ctx, o.h, runtime.KeySubmit)
 }
 
 func (o *observation) emit(ctx context.Context, ev runtime.RunEvent) {

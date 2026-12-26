@@ -81,6 +81,7 @@ func measuredHarness(t *testing.T, seed ...int64) (*harness, model.Run) {
 }
 
 func TestMeasuredTokenBudget(t *testing.T) {
+	parallel(t)
 	t.Run("AW-61_under_five_samples_gives_no_warning", func(t *testing.T) {
 		h, run := measuredHarness(t, 100, 100, 100, 100)
 		h.spend(run.ID, model.Budget{BillableTokens: 10_000})

@@ -18,7 +18,7 @@ const bookHead = "abc123"
 
 var (
 	revParse  = []string{gitProgram, "rev-parse", "HEAD"}
-	statusCmd = []string{gitProgram, "status", "--porcelain"}
+	statusCmd = []string{gitProgram, "status", "--porcelain", "--untracked-files=normal"}
 )
 
 func bookService(t *testing.T, r *testutil.RecordingRunner, book *Book) *Service {

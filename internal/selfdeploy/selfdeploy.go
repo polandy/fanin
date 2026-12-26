@@ -44,9 +44,11 @@ type Deps struct {
 	Project, Command string
 	// RetryAfter is how long fanind waits after a failed deploy before it triggers again.
 	RetryAfter time.Duration
-	Store      *store.Store
-	Runner     runtime.Runner
-	Clock      clock.Clock
+	// MinInterval is the least time between the last deploy and the next trigger; zero is off.
+	MinInterval time.Duration
+	Store       *store.Store
+	Runner      runtime.Runner
+	Clock       clock.Clock
 	// Running is the commit fanind runs.
 	Running string
 	// StateDir holds the deploy record; the command runs in it.
@@ -66,6 +68,8 @@ func New(d Deps) (*Deployer, error) {
 		return nil, fmt.Errorf("%w: no project; set self_deploy.project", ErrConfig)
 	case d.Command == "":
 		return nil, fmt.Errorf("%w: no command; set self_deploy.command", ErrConfig)
+	case d.MinInterval < 0:
+		return nil, fmt.Errorf("%w: min_interval %s; set self_deploy.min_interval to zero or more", ErrConfig, d.MinInterval)
 	case d.RetryAfter <= 0:
 		return nil, fmt.Errorf("%w: retry_after %s; set self_deploy.retry_after above zero", ErrConfig, d.RetryAfter)
 	}
@@ -137,7 +141,7 @@ func (d *Deployer) Tick(ctx context.Context) error {
 	if !retry && h.merged.Seq <= s.Seq {
 		return nil
 	}
-	if !retry && d.d.Drain.On() {
+	if !retry && d.d.Drain.Draining() {
 		return nil
 	}
 	since := max(s.Seq, h.failed.Seq, h.deployed.Seq)
@@ -157,14 +161,27 @@ func (d *Deployer) Tick(ctx context.Context) error {
 	if len(holds) > 0 {
 		return d.wait(ctx, h, since, holds[0].Wait, strings.Join(deploy.Texts(holds), "; "))
 	}
+	if detail, held := d.intervalHold(h, retry, now); held {
+		return d.wait(ctx, h, since, model.WaitInterval, detail)
+	}
 	return d.trigger(ctx, h, since, retry, now)
+}
+
+// intervalHold says whether min_interval since the last deploy still holds the trigger, and why; a retry never waits.
+func (d *Deployer) intervalHold(h history, retry bool, now time.Time) (detail string, held bool) {
+	at := h.deployed.At.Add(d.d.MinInterval)
+	if retry || h.deployed.Seq == 0 || !now.Before(at) {
+		return "", false
+	}
+	return "the last deploy was at " + h.deployed.At.Format(time.RFC3339) + "; next not before " +
+		at.Format(time.RFC3339), true
 }
 
 // watch follows a triggered deploy: it records what the drain waits on, and a deploy that keeps fanind in drain
 // past DrainLimit or ended without a restart while fanind is behind. ended is true once the deploy is over.
 func (d *Deployer) watch(ctx context.Context, h history, now time.Time) (ended bool, err error) {
 	age := now.Sub(h.started.At)
-	if d.d.Drain.On() {
+	if d.d.Drain.Draining() {
 		p, err := d.phases(ctx, now)
 		if err != nil {
 			return false, err

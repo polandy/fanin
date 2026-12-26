@@ -116,6 +116,9 @@ func check(ctx context.Context, q querier, path, pragma string) error {
 	return nil
 }
 
+// WithQuickCheck makes a read-only Open run PRAGMA quick_check first, as a writable one always does.
+func WithQuickCheck() Option { return func(c *openConfig) { c.checkFile = true } }
+
 // quickCheck runs PRAGMA quick_check on the open database; damage is ErrCorrupt naming path and RestoreDoc.
 func (s *Store) quickCheck(ctx context.Context, path string) error {
 	if err := check(ctx, s.db, path, "quick_check"); err != nil {

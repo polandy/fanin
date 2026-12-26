@@ -61,6 +61,7 @@ var archiveTables = []archiveTable{
 	{"run_progress", archiveRuns, true},
 	{"run_transcript", archiveRuns, true},
 	{"run_phase", archiveRuns, true},
+	{"run_stacks", archiveRuns, true},
 	{tableEvents, archiveTask, true},
 	{"owner_questions", archiveTask, true},
 	{"decisions", archiveTask, true},
@@ -117,7 +118,7 @@ func (s *Store) ArchiveTasks(ctx context.Context, b ArchiveBatch) (Archived, err
 		return Archived{}, err
 	}
 	out := Archived{Files: len(slices.Compact(slices.Sorted(maps.Values(fileOf))))}
-	err = s.inTx(ctx, named("ArchiveTasks"), func(tx *sql.Tx) error {
+	err = s.inTx(ctx, named("ArchiveTasks"), nil, func(tx *sql.Tx) error {
 		out.Tasks, out.Changed = 0, 0
 		now := s.clock.Now()
 		for _, l := range lines {
@@ -310,9 +311,9 @@ func dropArchived(ctx context.Context, tx *sql.Tx, l model.ArchiveLine, file str
 		return false, fmt.Errorf("store: encode the waits of task %q: %w", id, err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO task_tombstones (id, project, title, state, pr, superseded_by,
-		after_ids, created_at, finished_at, archived_at, archive_file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		after_ids, created_at, finished_at, archived_at, archive_file, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(id), task.Project, task.Title, string(task.State), task.PR, string(task.SupersededBy), string(after),
-		toDB(task.CreatedAt), l.FinishedAt, toDB(now), file); err != nil {
+		toDB(task.CreatedAt), l.FinishedAt, toDB(now), file, string(originOf(task))); err != nil {
 		return false, fmt.Errorf("store: write the tombstone of task %q: %w", id, err)
 	}
 	for _, t := range slices.Backward(archiveTables) {

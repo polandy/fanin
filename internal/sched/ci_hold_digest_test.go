@@ -47,6 +47,7 @@ func timeoutLog(t *testing.T) string {
 
 // see SCENARIOS GH-38
 func TestCIHoldDigest(t *testing.T) {
+	parallel(t)
 	holdFix := func(t *testing.T, fl *fakeBaseLog) model.Task {
 		t.Helper()
 		r := newMergeRig(t, mergeConfig())
@@ -110,6 +111,7 @@ func TestSuspectFixDigest(t *testing.T) {
 
 // see SCENARIOS UI-30
 func TestCIFixOrigin(t *testing.T) {
+	parallel(t)
 	origin := func(t *testing.T, title string) (model.Task, []string) {
 		t.Helper()
 		r := newMergeRig(t, mergeConfig())

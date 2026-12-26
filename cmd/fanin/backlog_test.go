@@ -23,7 +23,7 @@ func addBacklog(t *testing.T, st *store.Store, id model.TaskID) {
 func TestBacklogCommands(t *testing.T) {
 	t.Run("CH-13_task_add_backlog_files_the_task_in_the_backlog", func(t *testing.T) {
 		st, url := startIntakeDaemon(t)
-		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "idea", "--backlog")
+		code, _, errOut := taskRun(t, url, "task", "add", flagAccept, "--project", projAlpha, flagTask, "idea", "--backlog")
 		ts := queued(t, st)
 		if code != cli.ExitOK || len(ts) != 1 || ts[0].State != model.TaskBacklog {
 			t.Errorf("exit %d, stderr %q, tasks %+v; want one backlog task", code, errOut, ts)
@@ -31,7 +31,7 @@ func TestBacklogCommands(t *testing.T) {
 	})
 	t.Run("CH-13_backlog_with_a_pr_or_after_is_a_usage_error", func(t *testing.T) {
 		st, url := startIntakeDaemon(t)
-		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "idea", "--backlog",
+		code, _, errOut := taskRun(t, url, "task", "add", flagAccept, "--project", projAlpha, flagTask, "idea", "--backlog",
 			"--branch", "feat/x", "--pr", "7")
 		if code != cli.ExitUsage || len(queued(t, st)) != 0 || !strings.Contains(errOut, string(model.TaskBacklog)) {
 			t.Errorf("exit %d, stderr %q; want usage error naming backlog, nothing queued", code, errOut)

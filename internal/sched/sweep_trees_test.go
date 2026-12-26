@@ -29,6 +29,7 @@ func sweepHarness(t *testing.T, names ...string) (*harness, string) {
 }
 
 func TestSweepWorktreeDir(t *testing.T) {
+	parallel(t)
 	t.Run("SW-18_a_dirty_or_unpushed_directory_stays_and_is_reported", func(t *testing.T) {
 		h, dir := sweepHarness(t, "alpha-a5-dirty", "alpha-a6-unpushed")
 		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
@@ -108,4 +109,25 @@ func TestSweepWorktreeDir(t *testing.T) {
 			t.Errorf("removed = %v, want none", got)
 		}
 	})
+
+	t.Run("SW-18_a_remote_project_is_not_swept_here", func(t *testing.T) {
+		h, dir := sweepHarness(t, "alpha-a5-done")
+		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
+		p := h.cfg.Projects[0]
+		p.Host = hostFar
+		h.bareSweeper(p).sweep(t.Context())
+		if got := h.wt.removedAll(); len(got) != 0 {
+			t.Errorf("removed = %v from %s, want none", got, dir)
+		}
+	})
+}
+
+// mkTree makes the directory name in dir and returns its path.
+func mkTree(t *testing.T, dir, name string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.Mkdir(path, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

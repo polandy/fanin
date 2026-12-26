@@ -19,6 +19,7 @@ var errWipList = errors.New("fanind: unreadable branch or PR list")
 
 // originDir is the checkout whose origin is p's forge: its mirror for a remote project (RH-8).
 func (f *forges) originDir(p config.Project) (string, error) {
+	p = f.home(p)
 	if p.Host == "" || p.Host == config.HostLocal {
 		return p.Path, nil
 	}

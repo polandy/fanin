@@ -122,7 +122,7 @@ func TestOwnerInterventionOA52(t *testing.T) {
 		}, nil},
 		{"auto_answer_logs_none", func(t *testing.T, e *env) error {
 			e.to(t, "token budget spent", model.TaskPaused)
-			return e.svc.AutoAnswer(ctx, e.stuckOf(t))
+			return e.svc.AutoAnswer(ctx, e.stuckOf(t), BuiltinAutonomy().Limits)
 		}, nil},
 		{"a_refused_command_logs_none", func(t *testing.T, e *env) error {
 			e.to(t, "", model.TaskCanceled)

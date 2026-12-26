@@ -21,6 +21,7 @@ func stalledBy(reason runtime.StallReason) runtime.RunEvent {
 }
 
 func TestUnacknowledgedMessage(t *testing.T) {
+	parallel(t)
 	t.Run("AW-62_an_unacknowledged_message_takes_the_stall_ladder", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -39,6 +40,7 @@ func TestUnacknowledgedMessage(t *testing.T) {
 }
 
 func TestPasteBroken(t *testing.T) {
+	parallel(t)
 	t.Run("AW-63_a_paste_broken_stall_hands_over_without_a_nudge_or_enter", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

@@ -72,6 +72,8 @@ func (s *Scheduler) firerOf(kind string) func(context.Context, config.Project, s
 		return s.fireBaseWatch
 	case TimerReleaseHold:
 		return s.fireReleaseHold
+	case TimerBotHold:
+		return s.fireBotHold
 	case TimerAutoResume:
 		return s.fireAutoResume
 	case TimerForgeOutage:

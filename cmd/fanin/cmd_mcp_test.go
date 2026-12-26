@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/apimcp"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/ownermcp"
 	"github.com/polandy/fanin/internal/queuemcp"
@@ -25,14 +26,22 @@ const (
 	argConfirm = "confirm"
 	argProject = "project"
 	flagTier   = "--tier"
+	argAllowed = "allowed_paths"
+	thinText   = "fix it"
 )
 
 // mcpCall serves the owner server against url and calls one tool; it returns the text and the tool-error flag.
 func mcpCall(t *testing.T, url, tool string, args map[string]any) (string, bool) {
 	t.Helper()
+	return serverCall(t, ownermcp.New(client.New(url, statusToken, nil), url, "test"), tool, args)
+}
+
+// serverCall serves srv in memory and calls one tool.
+func serverCall(t *testing.T, srv *mcp.Server, tool string, args map[string]any) (string, bool) {
+	t.Helper()
 	ctx := context.Background()
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := ownermcp.New(client.New(url, statusToken, nil), url, "test").Connect(ctx, st, nil)
+	ss, err := srv.Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatalf("server connect: %v", err)
 	}
@@ -53,6 +62,25 @@ func mcpCall(t *testing.T, url, tool string, args map[string]any) (string, bool)
 		}
 	}
 	return b.String(), res.IsError
+}
+
+// queueAdd calls fanin_task_add of the queue tier against url.
+func queueAdd(t *testing.T, url string, args map[string]any) (string, bool) {
+	t.Helper()
+	return serverCall(t, queuemcp.New(client.New(url, statusToken, nil), url, "test"), queuemcp.ToolTaskAdd, args)
+}
+
+func TestQueueMCPTaskAddIN26(t *testing.T) {
+	st, url := startIntakeDaemon(t)
+	text, isErr := queueAdd(t, url, map[string]any{argProject: projAlpha, argTask: thinText, argAllowed: []string{"a/"}})
+	if !isErr || !strings.Contains(text, intake.WarnNoTests) || len(queued(t, st)) != 0 {
+		t.Fatalf("IN-26 thin text: isError %v, text %q; want the refusal and nothing queued", isErr, text)
+	}
+	text, isErr = queueAdd(t, url, map[string]any{argProject: projAlpha, argTask: wholeTask, argAllowed: []string{"a/"}})
+	ts := queued(t, st)
+	if isErr || len(ts) != 1 || len(ts[0].AllowedPaths) != 1 || ts[0].AllowedPaths[0] != "a/" {
+		t.Errorf("IN-26 complete task: isError %v, text %q, tasks %+v; want it queued with its scope", isErr, text, ts)
+	}
 }
 
 // TestOwnerMCP runs the same cases through `fanin answer` and the MCP tool: one daemon route decides both.
@@ -169,6 +197,11 @@ func TestOwnerMCP(t *testing.T) {
 	t.Run("OA-30_task_add_and_task_list_match_the_cli", func(t *testing.T) {
 		st, url := startIntakeDaemon(t)
 		text, isErr := mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{argProject: projAlpha, argTask: "fix it"})
+		if !isErr || !strings.Contains(text, intake.WarnNoTests) || len(queued(t, st)) != 0 {
+			t.Fatalf("IN-26 task_add of a thin text: isError %v, text %q; want the refusal and nothing queued", isErr, text)
+		}
+		text, isErr = mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{argProject: projAlpha, argTask: wholeTask,
+			argAllowed: []string{"a/"}})
 		if isErr || !strings.Contains(text, projAlpha) {
 			t.Fatalf("task_add: isError %v, text %q; want the queued task", isErr, text)
 		}

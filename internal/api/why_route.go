@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -25,7 +27,7 @@ func registerWhy(r *Registry) {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
 				return
 			}
-			why, err := s.whyOf(r.Context(), model.TaskID(id))
+			why, in, view, err := s.whyOf(r.Context(), model.TaskID(id))
 			switch {
 			case errors.Is(err, store.ErrNotFound):
 				WriteError(w, http.StatusNotFound, wire.CodeNotFound,
@@ -35,53 +37,106 @@ func registerWhy(r *Registry) {
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
 					"the store could not be read: "+err.Error())
 			default:
-				WriteJSON(w, http.StatusOK, wire.Why{ReasonCode: string(why.Code), Sentence: why.Sentence,
-					Since: why.Since})
+				out := wire.Why{ReasonCode: string(why.Code), Sentence: why.Sentence, Since: why.Since, Gate: view}
+				if view != nil {
+					out.NextLook = nextGateTimer(in.Timers)
+				}
+				// A stale verdict keeps its own sentence, which names both heads (SCENARIOS UI-31).
+				if view != nil && why.Code == WhyGate && in.GateHead == "" {
+					out.Sentence = view.Sentence
+				}
+				out.Sentence = nameFailures(out.Sentence, in.Timers)
+				WriteJSON(w, http.StatusOK, out)
 			}
 		})
 	}})
 }
 
-// whyOf reads what holds task id and names it (SCENARIOS BR-12); a task the store lacks is store.ErrNotFound.
-func (s *Server) whyOf(ctx context.Context, id model.TaskID) (Why, error) {
+// whyOf names what holds task id (SCENARIOS BR-12) and returns the facts it read and the gate of a gating task; a
+// missing task is store.ErrNotFound.
+func (s *Server) whyOf(ctx context.Context, id model.TaskID) (Why, WhyInput, *wire.Gate, error) {
 	t, err := s.Source().Task(ctx, id)
 	if err != nil {
-		return Why{}, fmt.Errorf("read task %q: %w", id, err)
+		return Why{}, WhyInput{}, nil, fmt.Errorf("read task %q: %w", id, err)
 	}
 	in := WhyInput{Task: t}
+	var view *wire.Gate
 	if !t.State.Terminal() {
-		if in, err = s.whyInput(ctx, t); err != nil {
-			return Why{}, err
+		f, err := s.whyFacts(ctx)
+		if err != nil {
+			return Why{}, in, nil, err
+		}
+		snap, err := s.whySnapshot(ctx, t, f)
+		if err != nil {
+			return Why{}, in, nil, err
+		}
+		if in, err = s.whyInput(ctx, t, f, snap); err != nil {
+			return Why{}, in, nil, err
+		}
+		if i := slices.IndexFunc(snap.Tasks, func(d wire.Task) bool { return d.ID == string(t.ID) }); i >= 0 {
+			view = snap.Tasks[i].Gate
 		}
 	}
 	why := WhyOf(in)
 	if why.Code == WhyNoDriver {
 		s.Logger().ErrorContext(ctx, whyNoDriverLog, "task_id", t.ID, "project", t.Project, "state", t.State)
 	}
-	return why, nil
+	return why, in, view, nil
 }
 
-// whyInput gathers the facts WhyOf reads about open task t; the queued wait comes from the snapshot's setWaiting.
-func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
-	in := WhyInput{Task: t}
-	f, err := s.readFacts(ctx, DefaultDoneSince)
+// whyFacts are the cached snapshot's facts while it answers for the present key, else read now and not stored
+// (SCENARIOS AC-38).
+func (s *Server) whyFacts(ctx context.Context) (snapFacts, error) {
+	seq, err := s.Source().LastEventSeq(ctx)
 	if err != nil {
-		return in, err
+		return snapFacts{}, fmt.Errorf("read last event: %w", err)
+	}
+	if e, ok := s.snap.get(s.snapKeyOf(seq, DefaultDoneSince), s.Clock().Now()); ok {
+		return e.facts, nil
+	}
+	return s.readFacts(ctx, DefaultDoneSince)
+}
+
+// whySnapshot shapes the facts f as far as why of task t reads them: a gating task needs the whole snapshot, whose
+// gate object (SCENARIOS ST-9) reads the questions and leases too.
+func (s *Server) whySnapshot(ctx context.Context, t model.Task, f snapFacts) (wire.Snapshot, error) {
+	if t.State == model.TaskGating {
+		snap, err := s.shapeSnapshot(ctx, 0, f)
+		if err != nil {
+			return snap, fmt.Errorf("build the gate of task %q: %w", t.ID, err)
+		}
+		return snap, nil
 	}
 	snap := newSnapshot(s, 0)
 	idx, err := s.taskSection(ctx, &snap, f)
 	if err != nil {
-		return in, err
+		return snap, err
 	}
-	if err := s.projectSection(ctx, &snap, f, idx); err != nil {
-		return in, err
+	return snap, s.projectSection(ctx, &snap, f, idx)
+}
+
+// gateTimerKinds are the timers whose firing reads a gate again.
+var gateTimerKinds = []string{gate.TimerRetry, gate.TimerWait, gate.TimerSettle, gate.TimerPoll}
+
+// nextGateTimer is the due time of the first gate timer of timers, which are ordered by due time; nil without one.
+func nextGateTimer(timers []ArmedTimer) *time.Time {
+	i := slices.IndexFunc(timers, func(t ArmedTimer) bool { return slices.Contains(gateTimerKinds, t.Kind) })
+	if i < 0 {
+		return nil
 	}
+	return &timers[i].DueAt
+}
+
+// whyInput gathers the facts WhyOf reads about open task t; the queued wait comes from the snapshot's setWaiting.
+func (s *Server) whyInput(ctx context.Context, t model.Task, f snapFacts, snap wire.Snapshot) (WhyInput, error) {
+	in := WhyInput{Task: t}
 	if i := slices.IndexFunc(snap.Tasks, func(d wire.Task) bool { return d.ID == string(t.ID) }); i >= 0 {
 		dto := snap.Tasks[i]
 		if w := dto.Waiting; w != nil {
 			in.Waiting = &model.Waiting{Kind: model.WaitKind(w.Kind), Class: model.WaitClass(w.WaitKind),
 				Short: w.Short, Text: w.Text, Root: model.TaskID(w.Root)}
 		}
+		var err error
 		if in.AfterOpen, err = s.openAfter(ctx, t, dto.After); err != nil {
 			return in, err
 		}
@@ -107,11 +162,54 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 			in.GateHead = gateStartedHead(started)
 		}
 	}
+	var err error
 	if in.Leases, err = s.leasesOf(ctx, t.ID); err != nil {
 		return in, err
 	}
-	in.Timers, err = s.timersOf(ctx, t.ID)
-	return in, err
+	if in.Timers, err = s.timersOf(ctx, t.ID); err != nil {
+		return in, err
+	}
+	return in, s.whyWaits(ctx, f, &in)
+}
+
+// whyWaits reads the planned milestone, the drain, the verify and the slot wait of in.Task.
+func (s *Server) whyWaits(ctx context.Context, f snapFacts, in *WhyInput) error {
+	t := in.Task
+	if t.State == model.TaskBacklog && t.Milestone != "" {
+		m, err := s.Source().Milestone(ctx, t.Milestone)
+		if err != nil {
+			return fmt.Errorf("read milestone %q of task %q: %w", t.Milestone, t.ID, err)
+		}
+		if m.State == model.MilestonePlanned {
+			in.StartsWith = m.ID
+		}
+	}
+	in.Draining = s.cfg.Drain.On()
+	d, on, err := s.Source().DeployDrain(ctx)
+	if err != nil {
+		return fmt.Errorf("read the deploy drain: %w", err)
+	}
+	in.DeployDraining = on && s.Clock().Now().Before(d.Until)
+	if n := len(in.Runs); n > 0 {
+		in.Verifying = slices.Contains(s.cfg.Drain.Verifying(), string(in.Runs[n-1].ID))
+	}
+	if t.State != model.TaskGating || in.Verdict == nil || in.Verdict.State != model.VerdictRed {
+		return nil
+	}
+	waits, err := s.Source().LatestEventsOf(ctx, model.EventSlotWaitStarted, []model.TaskID{t.ID})
+	if err != nil {
+		return fmt.Errorf("read the slot wait of task %q: %w", t.ID, err)
+	}
+	if ev, ok := waits[t.ID]; !ok || ev.At.Before(t.StateSince) {
+		return nil
+	}
+	in.SlotWait = true
+	for _, o := range f.tasks {
+		if o.Project == t.Project && o.State == model.TaskRunning {
+			in.SlotHolders = append(in.SlotHolders, o.ID)
+		}
+	}
+	return nil
 }
 
 // openAfter keeps the resolved after-tasks of t that are not done, or at the verified level not yet verified.
@@ -148,7 +246,7 @@ func (s *Server) leasesOf(ctx context.Context, id model.TaskID) ([]LeaseInFlight
 	return out, nil
 }
 
-// timersOf returns the armed timers of task id, by due time.
+// timersOf returns the armed timers of task id, by due time, each with the failure it is tried again for.
 func (s *Server) timersOf(ctx context.Context, id model.TaskID) ([]ArmedTimer, error) {
 	timers, err := s.Source().ArmedTimers(ctx)
 	if err != nil {
@@ -157,7 +255,21 @@ func (s *Server) timersOf(ctx context.Context, id model.TaskID) ([]ArmedTimer, e
 	var out []ArmedTimer
 	for _, tm := range timers {
 		if tm.TaskID == id {
-			out = append(out, ArmedTimer{Kind: tm.Kind, DueAt: tm.DueAt, CreatedAt: tm.CreatedAt})
+			out = append(out, ArmedTimer{ID: tm.ID, Kind: tm.Kind, DueAt: tm.DueAt, CreatedAt: tm.CreatedAt})
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	failed, err := s.Source().TaskEventsOfType(ctx, id, model.EventTimerFailed)
+	if err != nil {
+		return nil, fmt.Errorf("read the failed timers: %w", err)
+	}
+	for i := range out {
+		for _, ev := range failed {
+			if ev.Attrs[model.AttrTimerID] == out[i].ID {
+				out[i].Failure = ev.Detail
+			}
 		}
 	}
 	return out, nil

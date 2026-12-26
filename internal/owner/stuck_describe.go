@@ -10,7 +10,9 @@ import (
 // The descriptions of the stuck options, in the owner's terms; the verbs are filled when the question is built.
 const (
 	// DescResume describes StuckResume.
-	DescResume = "Queue it for a fresh run"
+	DescResume = "Queue it for a fresh run; a note reaches that run"
+	// DescResumePlan describes StuckResume of a plan task, whose planner takes no note.
+	DescResumePlan = "Queue it for a fresh run"
 	// DescRelease describes StuckRelease with the dead task IDs it waits on.
 	DescRelease = "Start it without waiting for %s"
 	// DescReleaseDependents describes StuckReleaseDependents with the number of tasks it releases.
@@ -23,6 +25,8 @@ const (
 	DescCancelUncounted = "Cancel this task; open tasks that wait on it get stuck too"
 	// DescRetryGate describes StuckRetryGate.
 	DescRetryGate = "Run the gate again on the same head"
+	// DescRetryGateDirty describes StuckRetryGate where the worktree holds uncommitted work.
+	DescRetryGateDirty = "Run the gate again on the same head, once the worktree is committed or cleaned by hand"
 	// DescAdopt describes the adopt option with the PR number.
 	DescAdopt = "Make the branch and PR #%d the task's and gate the PR"
 	// DescClosePR describes StuckClosePR with the PR number.
@@ -40,6 +44,31 @@ const (
 	// DescShip describes StuckShip.
 	DescShip = "Start one short run that merges the base, runs the CI mirror, pushes and opens a PR listing what is unfinished"
 )
+
+// DirtyTreeMarker leads the detail of a PR whose worktree holds uncommitted work nobody is working on: retry gate
+// helps once the tree is clean, cancel would lose the work (SCENARIOS PH-22).
+const DirtyTreeMarker = "uncommitted work in the worktree: "
+
+// dirtyFilesShown caps the files a dirty worktree question names.
+const dirtyFilesShown = 10
+
+// DirtyTreeDetail is the cause of a DirtyTreeMarker question: the worktree dir, its changed files and whether a merge
+// is in progress in it.
+func DirtyTreeDetail(dir string, files []string, merging bool) string {
+	var has []string
+	if n := len(files); n > 0 {
+		list := strings.Join(files[:min(n, dirtyFilesShown)], ", ")
+		if n > dirtyFilesShown {
+			list += fmt.Sprintf(" and %d more", n-dirtyFilesShown)
+		}
+		has = append(has, "uncommitted changes in "+list)
+	}
+	if merging {
+		has = append(has, "a merge in progress")
+	}
+	return fmt.Sprintf("%s%s has %s; no worker is working there, so the base was not merged and nothing was changed. "+
+		"Commit or discard the work there, then retry the gate", DirtyTreeMarker, dir, strings.Join(has, " and "))
+}
 
 // stuckDescriptions maps each stuck option label to its description template.
 var stuckDescriptions = map[string]string{
@@ -62,6 +91,8 @@ type stuckFacts struct {
 	dependents int
 	waiters    int
 	adoptPR    int
+	dirtyTree  bool
+	plan       bool
 }
 
 // describe returns the description of the stuck option label, filled from f.
@@ -71,6 +102,14 @@ func (f stuckFacts) describe(label string) string {
 		return fmt.Sprintf(DescAdopt, f.adoptPR)
 	}
 	switch label {
+	case StuckResume:
+		if f.plan {
+			return DescResumePlan
+		}
+	case StuckRetryGate:
+		if f.dirtyTree {
+			return DescRetryGateDirty
+		}
 	case StuckClosePR:
 		return fmt.Sprintf(DescClosePR, f.adoptPR)
 	case StuckRelease:

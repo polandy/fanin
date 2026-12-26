@@ -23,6 +23,9 @@ const FileName = "deploy.json"
 // fileMode is the permission of the record.
 const fileMode = 0o644
 
+// stateDirMode is the permission of a state directory this package creates.
+const stateDirMode = 0o755
+
 // ErrBadCommit is a commit that is empty or not a hex string.
 var ErrBadCommit = errors.New("deploy: bad commit")
 
@@ -60,13 +63,13 @@ func Read(stateDir string) (State, error) {
 	return s, nil
 }
 
-// Write stores the record atomically.
+// Write stores the record atomically, without the lock; a change of a stored record goes through update.
 func Write(stateDir string, s State) error {
 	b, err := json.Marshal(s)
 	if err != nil {
 		return fmt.Errorf("deploy: encode record: %w", err)
 	}
-	if err := os.MkdirAll(stateDir, 0o755); err != nil {
+	if err := os.MkdirAll(stateDir, stateDirMode); err != nil {
 		return fmt.Errorf("deploy: create %s: %w", stateDir, err)
 	}
 	if err := atomicfile.Write(Path(stateDir), b, fileMode); err != nil {
@@ -81,18 +84,16 @@ func Mark(stateDir, commit string, deployed bool, at time.Time) error {
 	if err := CheckCommit(commit); err != nil {
 		return err
 	}
-	s, err := Read(stateDir)
-	if err != nil {
-		return err
-	}
-	if deployed {
-		s.Deployed = commit
-		s.DeployedAt = at
-		s.Pending = slices.DeleteFunc(s.Pending, func(p Pending) bool { return Same(p.Commit, commit) })
-	} else {
-		s.Merged = commit
-	}
-	return Write(stateDir, s)
+	return update(stateDir, func(s *State) error {
+		if deployed {
+			s.Deployed = commit
+			s.DeployedAt = at
+			s.Pending = slices.DeleteFunc(s.Pending, func(p Pending) bool { return Same(p.Commit, commit) })
+		} else {
+			s.Merged = commit
+		}
+		return nil
+	})
 }
 
 // MarkDeployed records commit as deployed at at and clears the pending entries covered reports as built into it; a task
@@ -101,24 +102,22 @@ func MarkDeployed(stateDir, commit string, at time.Time, covered func(merge stri
 	if err := CheckCommit(commit); err != nil {
 		return err
 	}
-	s, err := Read(stateDir)
-	if err != nil {
-		return err
-	}
-	var keep []Pending
-	for _, p := range s.Pending {
-		ok, err := covered(p.Commit)
-		if err != nil {
-			return fmt.Errorf("deploy: is the merge of task %s (%s) covered by %s: %w", p.Task, p.Commit, commit, err)
+	return update(stateDir, func(s *State) error {
+		var keep []Pending
+		for _, p := range s.Pending {
+			ok, err := covered(p.Commit)
+			if err != nil {
+				return fmt.Errorf("deploy: is the merge of task %s (%s) covered by %s: %w", p.Task, p.Commit, commit, err)
+			}
+			if !ok {
+				keep = append(keep, p)
+			}
 		}
-		if !ok {
-			keep = append(keep, p)
-		}
-	}
-	s.Deployed = commit
-	s.DeployedAt = at
-	s.Pending = keep
-	return Write(stateDir, s)
+		s.Deployed = commit
+		s.DeployedAt = at
+		s.Pending = keep
+		return nil
+	})
 }
 
 // MarkMerged records commit as the merged head like Mark and, for a non-empty task, adds the task to the pending
@@ -127,20 +126,19 @@ func MarkMerged(stateDir, commit, task string) error {
 	if err := CheckCommit(commit); err != nil {
 		return err
 	}
-	s, err := Read(stateDir)
-	if err != nil {
-		return err
-	}
-	s.Merged = commit
-	if task != "" {
+	return update(stateDir, func(s *State) error {
+		s.Merged = commit
+		if task == "" {
+			return nil
+		}
 		i := slices.IndexFunc(s.Pending, func(p Pending) bool { return p.Task == task })
 		if i < 0 {
 			s.Pending = append(s.Pending, Pending{Task: task, Commit: commit})
 		} else {
 			s.Pending[i].Commit = commit
 		}
-	}
-	return Write(stateDir, s)
+		return nil
+	})
 }
 
 // CheckCommit accepts a hex commit of any length.

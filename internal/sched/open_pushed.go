@@ -36,7 +36,7 @@ func (s *Scheduler) openPushed(ctx context.Context, p config.Project, task model
 			if err == nil {
 				err = s.clashHold(ctx, p, task, run, pr, func(cur model.Run) error { return s.checkHead(ctx, p, cur, pr) })
 			} else {
-				err = s.askOwnerRetry(ctx, p, run, true, fixedDetail(fmt.Sprintf("%s%s: %v", OpenBranchDetail, res.Branch, err)))
+				err = s.askOwnerWith(ctx, p, run, model.StopTransient, fixedDetail(fmt.Sprintf("%s%s: %v", OpenBranchDetail, res.Branch, err)))
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: open the PR of %s of %s: %w", res.Branch, run.TaskID, err))

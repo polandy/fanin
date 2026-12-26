@@ -30,9 +30,9 @@ Read only the sections of the concept that match the change (`grep -n '^#'`, the
 - States: loading, empty and error of each touched view, with cause and next step; hover, focus, disabled and busy of each new control; an error never drawn as empty.
 - Wording and tone: sentence case, glossary terms, verb-first buttons, the one time format, no daemon jargon.
 - Accessibility: contrast in light and dark, state as word plus colour, names and roles, reduced motion, the view covered by `scripts/render/a11y.test.js`.
-- Responsive: phone (390 px, no overflow at 320 px), tablet and desktop. A UI project's e2e suite must assert no sideways scroll (`scrollingElement.scrollWidth <= clientWidth`, no element past the viewport) for every route it touches at 360x800, 390x844 and 1194x834, with a named reason for each allowlisted element (fanin: `scripts/render/overflow.test.js`, `data-hscroll`). A UI PR without that check at the phone viewport, or with an allowlist entry that has no reason, is a blocker.
+- Responsive: phone (390 px, no overflow at 320 px), tablet and desktop. A UI project's e2e suite must assert no sideways scroll (`scrollingElement.scrollWidth <= clientWidth`, no element past the viewport) for every route it touches at 360x800, 390x844 and 1194x834, with a named reason for each allowlisted element (fanin: `scripts/render/overflow.test.js`, `data-hscroll`). A UI PR without that check at the phone viewport, or with an allowlist entry that has no reason, is a finding, judged by the blocking rule of section 7.
 
-A deviation that neither the concept, an ADR nor an approved mockup covers is a blocker. A deliberate new pattern or a changed rule updates `docs/dev/design-concept.md` in the same PR; a PR that fixes an entry of the concept's follow-up list removes that entry. The verdict names the concept sections checked. If a needed section does not exist, say so, check consistency against the existing UI and the secondary sources, and do not block on it.
+A deviation that neither the concept, an ADR nor an approved mockup covers is a finding, judged by the blocking rule of section 7. A deliberate new pattern or a changed rule updates `docs/dev/design-concept.md` in the same PR; a PR that fixes an entry of the concept's follow-up list removes that entry. The verdict names the concept sections checked. If a needed section does not exist, say so, check consistency against the existing UI and the secondary sources, and do not block on it.
 
 Deterministic checks that exist: the browser tests and render shots (`make ui-unit`, `scripts/ci-ui.sh`). No lint flags raw colour or px values: check those by reading the diff.
 <!-- /slot -->
@@ -59,7 +59,7 @@ The repo is public: flag any private data (hostnames, IPs, absolute home paths, 
 <!-- slot:docs -->
 - Doc comments on exported symbols match the behaviour.
 - A behaviour change starts in a spec under `docs/dev/` (`concept.md`, `scenarios.md`); the spec ships with the code.
-- Decisions live in the spec, not in a decision log: every decision named in the PR description's `## Decisions (self)` section (one the worker took or an owner answer that decides behaviour) is reflected in a spec, concept or requirements doc diff of this PR, as normal spec text, and the item links that spec section, or the item says `no spec impact: <reason>` with a reason that holds; an architecture decision that needs a rationale has an ADR the spec links. A decision without its spec change or reason is a blocker, and so is a PR that names fewer items than the decisions fanind lists as recorded with `fanin_decide`. No owner reviews decisions: the merge confirms them.
+- Decisions live in the spec, not in a decision log: every decision named in the PR description's `## Decisions (self)` section (one the worker took or an owner answer that decides behaviour) is reflected in a spec, concept or requirements doc diff of this PR, as normal spec text, and the item links that spec section, or the item says `no spec impact: <reason>` with a reason that holds; an architecture decision that needs a rationale has an ADR the spec links. A decision without its spec change or reason is a finding, and so is a PR that names fewer items than the decisions fanind lists as recorded with `fanin_decide`; the blocking rule of section 7 judges it. No owner reviews decisions: the merge confirms them.
 - User-facing config, flags and operation changes appear in `docs/user/`. Docs must not describe behaviour the PR removed.
 - Docs live only in `docs/user/` and `docs/dev/`.
 - A finished roadmap item is removed from its todo file in the same PR.
@@ -68,5 +68,5 @@ The repo is public: flag any private data (hostnames, IPs, absolute home paths, 
 - `gh pr view <PR> --json title,body,baseRefName,headRefName,mergeStateStatus,statusCheckRollup` and `gh pr diff <PR>`.
 - Work in the PR's worktree (`../fanin-<slug>`) so you can build and test.
 - Read the PR description, linked ADRs and specs first: the review checks the code against its stated intent.
-- `CLAUDE.md` and `docs/dev/guidelines.md` are the standard. If they disagree with this skill, the files win. Never read or search `vendor/`.
+- `CLAUDE.md` and `docs/dev/guidelines.md` are the standard. If they disagree with this skill, the files win, except on what blocks: there the blocking rule of section 7 wins. Never read or search `vendor/`.
 <!-- /slot -->

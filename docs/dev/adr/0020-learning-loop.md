@@ -24,15 +24,17 @@ prompt through the checklist (RC-4); questions are only for owner-only classes (
   finds the root cause and lands the smallest durable prevention; the gate, the review and auto-merge apply as to
   any task. It costs a worker run per recurring cause and needs evidence handling, since verdict text enters a task.
 - **C. A full statistics-driven experiment loop** (signals across ten measures, hypothesis blocks, measured
-  keep/adjust/revert; `docs/dev/mockups/learning/concept.md`). The right end state, but it needs stats dimensions,
-  markers and a verdict machine that do not exist yet.
+  keep/adjust/revert; `docs/dev/mockups/learning/concept.md`). It needs stats dimensions, markers and a verdict
+  machine that do not exist, and about ten times the present task volume for its statistics, as the
+  [learning loop concept](../concepts/learning-loop.md#designs-compared) found later from measured history.
 
 ## Decision
 
-Option B, as the first building block of C. The trigger is the red-cause count per project and cause; the change is
-an ordinary PR task whose scope comes from `learn.allowed_paths`; the proof is the cause count before and after the
-merge, kept with the learn task. Learning is on by default for a project that names `learn.allowed_paths`, and a
-learn PR merges on green like any other.
+Option B. It was first taken as a building block of C; since 2026-12-22 the
+[learning loop concept](../concepts/learning-loop.md) extends B instead, and C is not planned. The trigger is the
+red-cause count per project and cause; the change is an ordinary PR task whose scope comes from
+`learn.allowed_paths`; the proof is the cause count before and after the merge, kept with the learn task. Learning is
+on by default for a project that names `learn.allowed_paths`, and a learn PR merges on green like any other.
 
 Safety rests on four existing mechanisms plus two new ones:
 
@@ -56,5 +58,5 @@ Safety rests on four existing mechanisms plus two new ones:
 - A project without `learn.allowed_paths` learns nothing unless it sets `learn.enabled: true`; then the learn task
   waits in the backlog and one owner question names the missing config.
 - The count is a proxy: a merge resets it, and a cause that stays below the threshold for a window counts as
-  prevented. The measured verdict (keep, adjust, revert) of option C replaces this proxy later; the learn rows and the
-  trailer are its input.
+  prevented. The verdict on a merged fix (LR-11 to LR-13) measures more than this proxy; the learning loop concept
+  gives it a sample floor.

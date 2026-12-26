@@ -36,7 +36,7 @@ func (s *Store) refreshStats(ctx context.Context, rebuild bool, derived func() e
 	}
 	asked := s.clock.Now()
 	var began time.Time
-	err = s.inTx(ctx, named(op), func(tx *sql.Tx) error {
+	err = s.inTx(ctx, named(op), nil, func(tx *sql.Tx) error {
 		began = s.clock.Now()
 		return writeStats(ctx, tx, start, p)
 	})
@@ -79,7 +79,9 @@ type derivedTask struct {
 	id   model.TaskID
 	tf   model.TaskFacts
 	runs []model.RunFacts
-	keep bool
+	// causes are the task's cause_hits rows.
+	causes []model.CauseHit
+	keep   bool
 }
 
 // written maps the tasks whose rows the plan replaces to their facts.
@@ -165,6 +167,13 @@ func writeStats(ctx context.Context, tx *sql.Tx, now time.Time, p *statsPlan) er
 		if err := writeTaskFacts(ctx, tx, d); err != nil {
 			return err
 		}
+		if err := writeCauseHits(ctx, tx, d.id, d.causes); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE cause_since SET at = COALESCE((SELECT MIN(at) FROM events), 0)
+		WHERE id = 1 AND at = 0`); err != nil {
+		return fmt.Errorf("store: set from when the cause hits are complete: %w", err)
 	}
 	if err := writeSlots(ctx, tx, p.slots); err != nil {
 		return err
@@ -195,10 +204,14 @@ func deriveTask(ctx context.Context, q eventQuerier, now time.Time, id model.Tas
 	if err != nil {
 		return derivedTask{}, err
 	}
+	labels, err := taskLabels(ctx, q, id)
+	if err != nil {
+		return derivedTask{}, err
+	}
 	tf, rfs := model.Derive(in)
 	tf.Version = model.FactsVersion
 	keep := !tf.FinishedAt.IsZero() && tf.FinishedAt.Before(now.Add(-model.FactsRetention))
-	return derivedTask{id: id, tf: tf, runs: rfs, keep: keep}, nil
+	return derivedTask{id: id, tf: tf, runs: rfs, causes: model.CauseHits(labels, in.Events), keep: keep}, nil
 }
 
 // writeTaskFacts replaces the fact rows of one task.
@@ -224,6 +237,10 @@ func writeTaskFacts(ctx context.Context, tx *sql.Tx, d derivedTask) error {
 	if err != nil {
 		return fmt.Errorf("store: encode the owner touch kinds of task %q: %w", id, err)
 	}
+	actors, err := json.Marshal(tf.TouchActors)
+	if err != nil {
+		return fmt.Errorf("store: encode the touch actors of task %q: %w", id, err)
+	}
 	for _, table := range []string{"run_facts", "slot_spans"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE task_id = ?`, string(id)); err != nil {
 			return fmt.Errorf("store: clear the %s of task %q: %w", table, id, err)
@@ -234,15 +251,15 @@ func writeTaskFacts(ctx context.Context, tx *sql.Tx, d derivedTask) error {
 		owner_wait_seconds, red_gates, billable_tokens, nudge_tokens, usd_eq, zero_touch, legacy, facts_version,
 		working_seconds, gating_seconds, return_slot_wait_seconds, slot_waits, queued_seconds, queued_by_kind,
 		pr_opened_at, pr_open_seconds, model_tokens, fix_rounds, diff_lines, owner_touches, owner_steers, touch_causes,
-		touch_kinds)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		touch_kinds, touch_actors)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(id), tf.Project, toDB(tf.CreatedAt), toDB(tf.FirstStartedAt), toDB(tf.FirstGatingAt), toDB(tf.FinishedAt),
 		string(tf.Outcome), tf.Runs, string(nudges), tf.Reviews, string(tf.FirstReview), tf.RealQuestions,
 		tf.ArtefactQuestions, tf.OwnerWaitSeconds, tf.RedGates, tf.BillableTokens, tf.NudgeTokens, usdToDB(tf.USDEq),
 		boolToDB(tf.ZeroTouch), boolToDB(tf.Legacy), tf.Version, tf.WorkingSeconds, tf.GatingSeconds,
 		tf.ReturnSlotWaitSeconds, tf.SlotWaits, tf.QueuedSeconds, string(byKind), toDB(tf.PROpenedAt),
 		tf.PROpenSeconds, string(modelTokens), tf.FixRounds, tf.DiffLines, tf.OwnerTouches, tf.OwnerSteers, string(causes),
-		string(kinds)); err != nil {
+		string(kinds), string(actors)); err != nil {
 		return fmt.Errorf("store: write the facts of task %q: %w", id, err)
 	}
 	for _, r := range d.runs {

@@ -18,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/pathglob"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
@@ -233,7 +234,9 @@ func checkTask(t *testing.T, tk model.Task, why string) {
 	}
 	for _, want := range []string{"chore(verify): maintain the verify-web skill of alpha", "maintain-verify-skill",
 		"at most one PR", "fanin_task_add", "Scope: only " + skillRoot + "/", why,
-		"EVIDENCE_DIR is set", "no VAR=value prefix"} {
+		"EVIDENCE_DIR is set", "no VAR=value prefix",
+		fmt.Sprintf("at most %d paths or globs", pathglob.MaxPaths), "no other frontmatter key", "name of its own",
+		"wider globs or a second feature file", "No command checks"} {
 		if !strings.Contains(tk.Prompt, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, tk.Prompt)
 		}

@@ -11,7 +11,7 @@ const TREE_DELAY_MS = 150;
 const SHAPES = [['pr', 'task', 'PR'], ['analyze', 'analyze', 'Analyze'], ['plan', 'plan', 'Plan']];
 const PRIORITIES = ['normal', 'high'];
 // NOTICES are intake codes that inform and never need a confirm (intake.WarnDefaultScope).
-const NOTICES = ['default_allowed_paths'];
+const NOTICES = ['default_allowed_paths', 'paths_unchecked'];
 // FIELD_RULES name the field of an intake refusal by the start of its message, after the intake prefix.
 const FIELD_RULES = [[/^after\b/, 'after'], [/^(no task text|more than one)/, 'text'], [/^priority\b/, 'priority'],
   [/^allowed_paths\b/, 'paths'], [/^model\b/, 'model'], [/^(lane\b|project \S+ runs no lanes)/, 'lane']];
@@ -139,7 +139,9 @@ function submit(ev) {
   form.busy = true;
   form.errors = {};
   const refuse = (err) => { form.errors = { [fieldOf(err)]: err.msg }; };
-  post('/tasks', requestOf(form), undefined, { onOk: opened, onFail: refuse }).finally(() => {
+  // A queueable form with findings has the owner's confirm.
+  const accept = form.check.state === WARN ? { accept_warnings: true } : {};
+  post('/tasks', { ...requestOf(form), ...accept }, undefined, { onOk: opened, onFail: refuse }).finally(() => {
     form.busy = false;
     render();
   });

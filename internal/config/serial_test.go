@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -54,4 +55,39 @@ func TestSerialParallel(t *testing.T) {
 			t.Errorf("class of serial_parallel = %v, want %v", got, ClassLive)
 		}
 	})
+}
+
+// ptrMaxParallel is where a refused max_parallel is reported.
+const ptrMaxParallel = "/max_parallel"
+
+// see SCENARIOS CH-94: serial_parallel optimistic needs serial and at least two slots.
+func TestSerialOptimistic(t *testing.T) {
+	const optimisticYAML = alphaYAML + "serial: true\nserial_parallel: optimistic\n"
+	t.Run("CH-94_optimistic_is_read_from_the_project", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: optimisticYAML}))
+		if got := mustProject(t, cfg, "alpha").SerialParallel; got != SerialParallelOptimistic {
+			t.Errorf("SerialParallel = %q, want %q", got, SerialParallelOptimistic)
+		}
+	})
+	for _, c := range []struct {
+		name, yaml string
+		want       []string
+	}{
+		{"CH-94_optimistic_without_serial_is_refused", strings.Replace(optimisticYAML, "serial: true\n", "", 1),
+			[]string{"/serial_parallel", SerialParallelOptimistic, "set serial: true"}},
+		{"CH-94_optimistic_with_one_slot_is_refused", strings.Replace(optimisticYAML, "max_parallel: 2", "max_parallel: 1", 1),
+			[]string{ptrMaxParallel, "1", "set max_parallel: 2 or more"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Load(writeTree(t, with(map[string]string{fileAlpha: c.yaml})))
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("Load = %v, want ErrInvalid", err)
+			}
+			for _, w := range append(c.want, "rule "+ruleOptimistic) {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("error %q lacks %q", err, w)
+				}
+			}
+		})
+	}
 }

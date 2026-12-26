@@ -50,6 +50,16 @@ func TestRH37PushTool(t *testing.T) {
 			t.Errorf("requests = %+v, want one with only the branch", fake.got)
 		}
 	})
+	t.Run("RH-43_an_updated_pr_text_is_told", func(t *testing.T) {
+		srv := httptest.NewServer(&fakeDaemon{status: http.StatusOK,
+			body: `{"pushed":"c0ffee","pr":12,"url":"u","opened":false,"updated":true}`})
+		t.Cleanup(srv.Close)
+		text, isErr := call(t, connect(t, newClient(t, srv.URL)), ToolPush,
+			map[string]any{argBranchIn: pushBranch, "body": "new"})
+		if isErr || !strings.Contains(text, "set the text of the open PR #12") {
+			t.Errorf("%s = %q (error %v), want the updated PR text named", ToolPush, text, isErr)
+		}
+	})
 	t.Run("RH-37_delivery_error_is_a_tool_error", func(t *testing.T) {
 		srv := httptest.NewServer(&fakeDaemon{status: http.StatusBadGateway,
 			body: `{"error":{"code":"delivery_failed","message":"sched: push failed: push of feat/875-push refused"}}`})
@@ -123,6 +133,11 @@ func TestRH37PushToolSchema(t *testing.T) {
 	}
 	if d := cmp.Diff([]any{argBranchIn}, schema["required"]); d != "" {
 		t.Errorf("required (-want +got):\n%s", d)
+	}
+	for _, want := range []string{"correct the PR text", "no new commit", "whole new body"} { // see SCENARIOS RH-46
+		if !strings.Contains(res.Tools[i].Description, want) {
+			t.Errorf("RH-46: description %q lacks %q", res.Tools[i].Description, want)
+		}
 	}
 	if !strings.Contains(res.Tools[i].Description, "never forced") {
 		t.Errorf("description %q does not say the push is never forced", res.Tools[i].Description)

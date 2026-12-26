@@ -14,7 +14,7 @@ import (
 )
 
 // Footer ends the body of every PR OpenBranch opens.
-const Footer = "Opened by fanin."
+const Footer = forge.Footer
 
 const mergeStyleSquash = "squash"
 
@@ -38,6 +38,11 @@ type stateJSON struct {
 
 type titleJSON struct {
 	Title string `json:"title"`
+}
+
+type textJSON struct {
+	Title string `json:"title,omitempty"`
+	Body  string `json:"body"`
 }
 
 type mergeJSON struct {
@@ -98,6 +103,20 @@ func (c *Client) SetTitle(ctx context.Context, repo string, number int, title st
 	}
 	return c.do(ctx, call{method: http.MethodPatch, path: fmt.Sprintf("%s/pulls/%d", base, number),
 		body: titleJSON{Title: c.scrub.Scrub(title)}})
+}
+
+// SetText sets the body of PR number, and its title unless title is empty.
+func (c *Client) SetText(ctx context.Context, repo string, number int, title, body string) error {
+	path, err := prPath(repo, number)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(body) == "" {
+		return fmt.Errorf("%w: set text of %s PR %d to an empty body; give the whole body", forge.ErrInvalidRequest,
+			repo, number)
+	}
+	return c.do(ctx, call{method: http.MethodPatch, path: path,
+		body: textJSON{Title: c.scrub.Scrub(title), Body: c.scrub.Scrub(body)}})
 }
 
 // ClosePR comments on PR number and closes it; the branch stays.

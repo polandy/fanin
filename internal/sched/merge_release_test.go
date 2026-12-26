@@ -51,6 +51,7 @@ func TestIsReleaseBranch(t *testing.T) {
 
 // see SCENARIOS MG-13
 func TestAutoMergeExceptions(t *testing.T) {
+	parallel(t)
 	ready := ReadyDetail + "#42: GREEN " + releasePRTitle + "; " + ReleaseNote
 	merges := []string{merged42, hooked42}
 
@@ -133,6 +134,7 @@ func TestAutoMergeExceptions(t *testing.T) {
 
 // TestMilestoneReleaseWaitsForTheGo covers SCENARIOS MS-8: a milestone's release task never merges by itself.
 func TestMilestoneReleaseWaitsForTheGo(t *testing.T) {
+	parallel(t)
 	t.Run("MS-8_a_green_release_task_PR_waits_whatever_its_title", func(t *testing.T) {
 		r := policyRig(t, config.MergePolicyAuto, nil, forge.KindGitHub, docFile)
 		r.start()

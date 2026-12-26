@@ -149,6 +149,7 @@ func (r *mergeRig) withMergeCleanup() *forgeFake {
 func (r *mergeRig) alphaPath() string { return alphaProject(r.t, r.cfg).Path }
 
 func TestMergeReleasesThroughReaper(t *testing.T) {
+	parallel(t)
 	t.Run("SW-13_a_merge_removes_the_worktree_and_branch_through_the_reaper_path", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		f := r.withMergeCleanup()
@@ -191,6 +192,7 @@ func TestMergeReleasesThroughReaper(t *testing.T) {
 }
 
 func TestReaperLeftoverAndTrigger(t *testing.T) {
+	parallel(t)
 	t.Run("SW-15_a_review_worktree_left_before_a_restart_goes_in_the_first_pass", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -198,12 +200,10 @@ func TestReaperLeftoverAndTrigger(t *testing.T) {
 		h.cancelled(run)
 		registerRes(t, h.st, model.ResourceReviewWorktree, removerTree, "a1")
 		h.restart()
-		h.until(func() bool { return len(h.wt.removedAll()) > 0 })
-		if got := h.wt.removedAll(); !strings.Contains(strings.Join(got, ","), removerTree) {
+		// The row is released on the loop after the removal ran off it, so it is the settled state.
+		h.until(func() bool { _, open := h.openRes()[model.ResourceReviewWorktree]; return !open })
+		if got := h.wt.removedAll(); !slices.Contains(got, removerTree) {
 			t.Errorf("removed = %v, want the review worktree %s", got, removerTree)
-		}
-		if _, open := h.openRes()[model.ResourceReviewWorktree]; open {
-			t.Error("the review worktree row is still open")
 		}
 	})
 	t.Run("SW-16_a_trigger_runs_one_pass_without_the_clock", func(t *testing.T) {

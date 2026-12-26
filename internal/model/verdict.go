@@ -50,12 +50,16 @@ type GateVerdict struct {
 	Cause string `json:"cause,omitempty"`
 	// Reason is the gate reason of a red verdict, empty for an older one.
 	Reason GateReason `json:"reason,omitempty"`
+	// BaseConflict is set when the forge says the PR conflicts with its base; other reds share ReasonConflict.
+	BaseConflict bool `json:"base_conflict,omitempty"`
 	// Repeat marks the verdict that decided a repeated red check on one head (SCENARIOS GH-32).
 	Repeat  bool   `json:"repeat,omitempty"`
 	Summary string `json:"summary"`
 	// Reviewer is the review context that passed, empty when the gate names none.
-	Reviewer string    `json:"reviewer,omitempty"`
-	At       time.Time `json:"at"`
+	Reviewer string `json:"reviewer,omitempty"`
+	// Description is the fingerprint of the PR title and body a red CI verdict was read with (SCENARIOS GH-111).
+	Description string    `json:"description,omitempty"`
+	At          time.Time `json:"at"`
 }
 
 // Line renders v as the old verdict line: "ready #<n>: <summary>", "green #<n>: <summary>" or, for a red
@@ -113,11 +117,15 @@ func (v GateVerdict) Record() (detail string, attrs Attrs, err error) {
 	set(AttrCause, v.Cause)
 	set(AttrReason, string(v.Reason))
 	set(AttrReviewer, v.Reviewer)
+	set(AttrDescription, v.Description)
 	if v.Ready {
 		attrs[AttrReady] = AttrTrue
 	}
 	if v.Repeat {
 		attrs[AttrRepeat] = AttrTrue
+	}
+	if v.BaseConflict {
+		attrs[AttrBaseConflict] = AttrTrue
 	}
 	if len(v.Red) > 0 {
 		b, err := json.Marshal(v.Red)
@@ -153,7 +161,8 @@ func GateVerdictParts(detail string, attrs Attrs, at time.Time) (GateVerdict, er
 	}
 	v := GateVerdict{Gate: attrs[AttrGate], State: VerdictPending, Ready: attrs[AttrReady] == AttrTrue, PR: pr,
 		Repo: attrs[AttrRepo], Head: attrs[AttrHead], Cause: attrs[AttrCause], Reason: GateReason(attrs[AttrReason]),
-		Repeat: attrs[AttrRepeat] == AttrTrue, Summary: detail, Reviewer: attrs[AttrReviewer], At: at}
+		Repeat: attrs[AttrRepeat] == AttrTrue, BaseConflict: attrs[AttrBaseConflict] == AttrTrue, Summary: detail,
+		Reviewer: attrs[AttrReviewer], Description: attrs[AttrDescription], At: at}
 	if s := attrs[AttrVerdict]; s != "" {
 		v.State = Verdict(s)
 	}

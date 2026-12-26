@@ -2,6 +2,7 @@ package sched
 
 import (
 	"bytes"
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -52,6 +53,7 @@ func (h *harness) wantTimings(want map[string]float64) {
 
 // see SCENARIOS OB-31
 func TestGateTimingsOB31(t *testing.T) {
+	parallel(t)
 	t.Run("OB-31_the_CI_wait_runs_from_the_gate_start_to_its_final_read", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
@@ -91,6 +93,7 @@ func TestGateTimingsOB31(t *testing.T) {
 
 // see SCENARIOS OB-32
 func TestMergeTimingsOB32(t *testing.T) {
+	parallel(t)
 	t.Run("OB-32_a_merge_observes_its_time_to_merge_and_fix_rounds", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
@@ -129,6 +132,7 @@ func TestMergeTimingsOB32(t *testing.T) {
 
 // see SCENARIOS OB-34
 func TestLoopStepTimingOB34(t *testing.T) {
+	parallel(t)
 	t.Run("OB-34_each_loop_step_observes_its_duration", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.beforeSpawn = func(model.TaskID) { h.clk.Advance(2 * time.Second) }
@@ -148,6 +152,7 @@ func TestLoopStepTimingOB34(t *testing.T) {
 
 // see SCENARIOS OB-36
 func TestStoreRowsOB36(t *testing.T) {
+	parallel(t)
 	t.Run("OB-36_the_reconcile_tick_samples_the_row_counts", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -157,6 +162,23 @@ func TestStoreRowsOB36(t *testing.T) {
 		h.until(func() bool { return h.timing(`fanin_store_rows{table="tasks"}`) == 2 })
 		if n := h.timing(`fanin_store_row_errors_total`); n != 0 {
 			t.Errorf("row count errors = %v, want 0", n)
+		}
+	})
+
+	t.Run("OB-36_a_failed_count_keeps_the_last_ones_and_is_counted_and_logged", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop, State: model.TaskBacklog})
+		h.advance(ReconcileEvery)
+		h.until(func() bool { return h.timing(`fanin_store_rows{table="tasks"}`) == 1 })
+		h.onLoop(func(ctx context.Context) {
+			ctx, cancel := context.WithCancel(ctx)
+			cancel()
+			h.s.sampleRows(ctx)
+		})
+		h.wantTimings(map[string]float64{`fanin_store_rows{table="tasks"}`: 1, `fanin_store_row_errors_total`: 1})
+		if got := h.logs.String(); !strings.Contains(got, "sched: store row counts unreadable") {
+			t.Errorf("logs = %q, want the unreadable count", got)
 		}
 	})
 }

@@ -1,5 +1,5 @@
-// Package cleanup removes what a merged PR leaves behind: its remote branch on the forge, and its worktree and local
-// branch through the reaper's removal (SCENARIOS MG-7).
+// Package cleanup removes what a merged PR leaves behind: its remote branch on the forge, its worktree and local
+// branch through the reaper's removal, and its copy in a remote project's mirror (SCENARIOS MG-7, RH-26).
 package cleanup
 
 import (
@@ -39,15 +39,25 @@ type Cleaner struct {
 	r   runtime.Runner
 	f   Forge
 	rel Releaser
+	// Mirror is the mirror of a remote project, nil for a local one.
+	Mirror *Mirror
+}
+
+// Mirror is the control-side mirror that holds a copy of each run branch below Prefix (SCENARIOS RH-26).
+type Mirror struct {
+	// Runner runs git on the control host.
+	Runner runtime.Runner
+	Dir    string
+	Prefix string
 }
 
 // New returns a Cleaner that runs git through r, talks to the forge through f and removes trees through rel.
 func New(r runtime.Runner, f Forge, rel Releaser) *Cleaner { return &Cleaner{r: r, f: f, rel: rel} }
 
 // Cleanup deletes the head branch of merged PR pr on the forge, releases the resources of its task through the
-// reaper's removal and prunes the remote refs. A remote branch the forge no longer has is done; every other failed
-// step is reported in the joined error and the remaining steps still run. A dirty worktree stays, and with it its
-// branch, for the next reaper pass.
+// reaper's removal, prunes the remote refs and deletes the mirror's copy of the branch. A remote branch the forge no
+// longer has is done; every other failed step is reported in the joined error and the remaining steps still run. A
+// dirty worktree stays, and with it its branch, for the next reaper pass.
 func (c *Cleaner) Cleanup(ctx context.Context, p config.Project, task model.TaskID, pr int) error {
 	branch, err := c.f.HeadBranch(ctx, p, pr)
 	if err != nil {
@@ -68,7 +78,22 @@ func (c *Cleaner) Cleanup(ctx context.Context, p config.Project, task model.Task
 	if _, err := c.git(ctx, p, "remote", "prune", remote); err != nil {
 		errs = append(errs, err)
 	}
+	if c.Mirror != nil {
+		if err := c.Mirror.drop(ctx, p, branch); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	return errors.Join(errs...)
+}
+
+// drop deletes the mirror's copy of branch; one it never had is nil.
+func (m Mirror) drop(ctx context.Context, p config.Project, branch string) error {
+	args := []string{"update-ref", "-d", m.Prefix + branch}
+	if _, err := m.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{gitProgram, "-C", m.Dir}, args...),
+		Timeout: runtime.GitLimit(args...)}); err != nil {
+		return fmt.Errorf("%w: project %s: delete %s%s in the mirror %s: %w", ErrStepFailed, p.Name, m.Prefix, branch, m.Dir, err)
+	}
+	return nil
 }
 
 // git runs git in p's checkout; a failure wraps ErrStepFailed and names the command.

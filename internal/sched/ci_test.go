@@ -22,6 +22,7 @@ func (h *harness) ciRuns() []model.CIRun {
 }
 
 func TestCIRunsFromGate(t *testing.T) {
+	parallel(t)
 	t.Run("CI-1_a_red_gate_stores_the_completed_checks_without_the_review_status", func(t *testing.T) {
 		pr := redPR()
 		pr.Checks[0].StartedAt = pr.Checks[0].UpdatedAt.Add(-3 * time.Minute)

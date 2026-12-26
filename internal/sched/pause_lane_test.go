@@ -49,6 +49,7 @@ func (h *harness) stillStopped() {
 
 // see SCENARIOS FP-20
 func TestPauseFixLane(t *testing.T) {
+	parallel(t)
 	t.Run("FP-20_a_paused_project_starts_only_its_expedited_task_one_at_a_time", func(t *testing.T) {
 		h := pausedWithLane(t)
 		h.stillStopped()

@@ -31,6 +31,11 @@ func loadTestFixture(t *testing.T) *Fixture {
 	if err != nil {
 		t.Fatalf("Load(%s): %v", fixturePath, err)
 	}
+	t.Cleanup(func() {
+		if err := fx.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return fx
 }
 
@@ -315,6 +320,34 @@ func TestUI9_FixtureHostsCarryTheirLoad(t *testing.T) {
 	}
 	if busy != 1 || empty != 1 || stale != 1 {
 		t.Errorf("hosts = %+v, want one busy, one without projects and one unreachable with its load", snap.Hosts)
+	}
+}
+
+// see SCENARIOS UI-42, UI-43, UI-44: the fixture's idle host carries a long sentence that names its task, for the
+// width checks, and the snapshot names host_idle as an event that changes it.
+func TestUI42_FixtureHostIsIdle(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK {
+		t.Fatalf("snapshot status = %d, want 200", code)
+	}
+	var idle []*wire.HostIdle
+	for _, host := range snap.Hosts {
+		if host.Idle != nil {
+			idle = append(idle, host.Idle)
+		}
+	}
+	if len(idle) != 1 || len(idle[0].Sentence) < 200 || idle[0].Task == "" || !strings.Contains(idle[0].Sentence, idle[0].Task) {
+		t.Errorf("idle blocks = %+v, want one with a sentence of 200 characters or more that names its task", idle)
+	}
+	if !slices.Contains(snap.Stream.RefreshTypes, string(model.EventHostIdle)) {
+		t.Errorf("refresh_types = %v, want %s", snap.Stream.RefreshTypes, model.EventHostIdle)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
 )
@@ -152,6 +153,14 @@ func TestApply(t *testing.T) {
 			t.Error("Apply changed its input ledger")
 		}
 	})
+	t.Run("OC-32_a_downgrade_keeps_the_reviewers_impact", func(t *testing.T) {
+		b := blocker("B1", model.BlockerMustFix)
+		b.Impact = model.ImpactDataLoss
+		a := Apply(AuthorityDecide, []model.Blocker{b}, Result{Rulings: []Ruling{{ID: "B1", Verdict: VerdictDowngraded}}})
+		if len(a.Downgraded) != 1 || a.Downgraded[0].Impact != model.ImpactDataLoss {
+			t.Errorf("downgraded = %+v, want B1 with its impact", a.Downgraded)
+		}
+	})
 	t.Run("OC-32_decide_still_keeps_a_critical_blocker", func(t *testing.T) {
 		crit := []model.Blocker{blocker("C1", model.BlockerCritical)}
 		a := Apply(AuthorityDecide, crit, Result{Rulings: []Ruling{{ID: "C1", Verdict: VerdictDowngraded}}})
@@ -262,4 +271,16 @@ func TestRule(t *testing.T) {
 			t.Errorf("error = %v, want the run's error", err)
 		}
 	})
+}
+
+// see SCENARIOS OC-73
+func TestPromptBlockingRuleOC73(t *testing.T) {
+	guard, old := blocker("B1", model.BlockerMustFix), blocker("B2", model.BlockerMustFix)
+	guard.Impact = model.ImpactWeakenedGuard
+	p := Prompt(Input{Task: "t", Base: baseMain, Ledger: []model.Blocker{guard, old}})
+	for _, want := range []string{prompt.BlockingRule, "impact " + string(model.ImpactWeakenedGuard), "impact " + noImpact} {
+		if !strings.Contains(p, want) {
+			t.Errorf("OC-73: prompt lacks %q:\n%s", want, p)
+		}
+	}
 }

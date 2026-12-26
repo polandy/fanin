@@ -2,17 +2,19 @@ package sched
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
-	goruntime "runtime"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
@@ -21,6 +23,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -44,36 +47,13 @@ const (
 
 var epoch = time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
 
-// migrated is a store file with every migration applied: a copy opens far faster than a fresh migration.
-var migrated = sync.OnceValues(func() ([]byte, error) {
-	dir, err := os.MkdirTemp("", "fanin-sched-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(dir) //nolint:errcheck // a leftover temp dir fails no test
-	path := filepath.Join(dir, "fanin.db")
-	st, err := store.Open(context.Background(), path, clock.NewManual(epoch))
-	if err != nil {
-		return nil, err
-	}
-	if err := st.Close(); err != nil {
-		return nil, err
-	}
-	return os.ReadFile(path)
-})
+// The package's live heap is small and its garbage large, so the default setting collects all the time.
+var _ = debug.SetGCPercent(400)
 
 // closedStore returns a store seeded from the migrated template and already closed, so every call on it fails.
 func closedStore(t *testing.T, clk clock.Clock) *store.Store {
 	t.Helper()
-	raw, err := migrated()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "fanin.db")
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.Open(t.Context(), path, clk, store.WithoutSync())
+	st, err := store.Open(t.Context(), storetest.Path(t), clk, store.WithoutSync())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +79,9 @@ func testConfig() config.Config {
 			{Name: projAlpha, Path: pathAlpha, Host: config.HostLocal, Forge: "gh", Base: baseMain, WorkerKind: kindCC,
 				MaxParallel: 2, MaxActivePRs: 1, MaxParkedPRs: 2, StallAfter: config.Duration(stallAfter), WorkerTimeout: config.Duration(workerTimeout),
 				WorkerMaxWall: config.Duration(workerMaxWall), UnknownStatusLimit: config.Duration(unknownLimit),
-				Loop: config.LoopFanin, Budgets: testBudgets},
+				Loop: config.LoopFanin, Budgets: testBudgets,
+				// Not taken over, so fanin answers nothing: a test of the auto answer drops the entry.
+				AutoAnswer: &config.MovedKey{Value: false}},
 			{Name: projBash, Path: "/r/beta", Host: config.HostLocal, Forge: "gh", Base: baseMain, WorkerKind: kindCC,
 				MaxParallel: 1, MaxActivePRs: 1, MaxParkedPRs: 2, StallAfter: config.Duration(stallAfter), WorkerTimeout: config.Duration(workerTimeout),
 				WorkerMaxWall: config.Duration(workerMaxWall), Loop: config.LoopBash, Budgets: testBudgets},
@@ -109,6 +91,17 @@ func testConfig() config.Config {
 
 // harness runs one scheduler on a real store with the manual clock; until steps it to a condition.
 type harness struct {
+	remoteHosts map[string]bool // the wired worker hosts; nil wires none
+	baseFeed    BaseFeed
+	placer      Placer    // nil is the spread
+	loads       LoadWatch // nil reads no load
+	// hostCores and hostMirror are Deps.HostCores and Deps.HostMirror.
+	hostCores  func(host string) (int, bool)
+	hostMirror func(p config.Project, host string) error
+	// platform, hostCheck and hostChanged are Deps.HostPlatform, Deps.HostCheck and Deps.HostChanged.
+	platform    func(host string) (os, arch string)
+	hostCheck   func(p config.Project, host string) HostCheck
+	hostChanged chan struct{}
 	// seeded counts the ledger runs seedLedger booked.
 	seeded     int
 	t          *testing.T
@@ -152,8 +145,14 @@ type harness struct {
 	baseSync    BaseSync
 	hygiene     PRHygiene
 	outages     ForgeOutages
+	// temp keeps the runs' temp directories (SCENARIOS SP-39, SW-22).
+	temp RunTemp
 	// triager runs the failure triage (SCENARIOS TR-1, TR-3).
 	triager Triager
+	// far, when set, puts project alpha on the remote host hostFar with this health (SCENARIOS RH-31).
+	far *fakeHosts
+	// bots switches the auto-merge of bot PRs (SCENARIOS MG-38).
+	bots BotMerges
 	// questions takes the workers' dialogs and pane answers.
 	questions Questions
 	// hookRun, when set, runs the post-merge hook through a real hook.Hook on the current store.
@@ -182,10 +181,36 @@ type harness struct {
 	cancelOnLoop func()
 	waiting      chan struct{}
 	done         chan error
+	// pokeMu guards poke, the wake settle posts while nothing counted is on its way to the loop; the loop withdraws it
+	// at its next wait, before it hands that wait over, so it wakes only a parked loop.
+	pokeMu sync.Mutex
+	poke   *pokeWake
+	// handing says the loop withdrew its wake and is handing its wait over; settle posts no wake meanwhile.
+	handing bool
+	// pokeLoop posts a no-op to the loop until expire closes; it reports whether the loop took it.
+	pokeLoop func(expire <-chan struct{}) bool
+	// posting counts the harness's own posts the loop has not taken yet.
+	posting atomic.Int64
+	// handed, when set before start, runs on the loop right after it handed a wait over, with that wait's number.
+	handed func(wait int64)
+	// woken, when set, runs on the driver right after settle posted a wake.
+	woken func()
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
 	idle atomic.Bool
+	// db is exec's connection, guarded by dbMu.
+	dbMu sync.Mutex
+	db   *sql.DB
+	// ended is posted each time the scheduler's background count drops.
+	ended signal
+	// nudge fires whenever something that keeps settle from posting a wake may have ended.
+	nudge broadcast
+	// past ends the calls late holds once it is closed: noBackground, movedOn and stop close it through moveOn.
+	past     chan struct{}
+	pastOnce sync.Once
+	// kept are the progress check's reads of the store as last written.
+	kept keptReads
 	// onWait, when set, runs on the loop at each wait before the driver sees it.
 	onWait func()
 	// held says a failed step held the loop or a project at the loop's latest wait (crash_test.go).
@@ -200,7 +225,8 @@ type harness struct {
 	// rawMu keeps checkPhases out while a raw statement and the phase re-derivation after it run (RP-48).
 	rawMu      sync.RWMutex
 	phasesSeen map[model.TaskPhase]int
-	// onViolation, when set, takes each violation instead of failing the test; onStuck takes until's give-up.
+	// onViolation, when set, takes each violation instead of failing the test; onStuck takes the message of
+	// giveUp: until gave up or a marker was dropped.
 	onViolation func(string)
 	onStuck     func(string)
 	// beforeCheck, when set, runs on the loop goroutine as a progress check begins.
@@ -230,15 +256,16 @@ type harness struct {
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
 var parallelTests sync.Map
 
-// parallel runs t in parallel once, however many harnesses it builds. A heavy top-level test calls it so it
-// overlaps the others instead of holding the sequential phase of the package.
+// parallel runs t in parallel once, however many harnesses it builds. A top-level test whose subtests build harnesses
+// calls it first, so it overlaps the others instead of holding the sequential phase of the package.
 func parallel(t *testing.T) {
 	if _, again := parallelTests.LoadOrStore(t, true); !again {
 		t.Parallel()
 	}
 }
 
-func newHarness(t *testing.T, cfg config.Config) *harness {
+// newHarness opens a migrated store with opts and wires fakes around it; start runs the scheduler on it.
+func newHarness(t *testing.T, cfg config.Config, opts ...store.Option) *harness {
 	t.Helper()
 	parallel(t)
 	clk := clock.NewManual(epoch)
@@ -253,22 +280,18 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 		}
 	})
 	path := filepath.Join(dir, "fanin.db")
-	raw, err := migrated()
+	storetest.CopyTo(t, path)
+	h := &harness{t: t, cfg: cfg, path: path, clk: clk, rt: newFakeRuntime(), wt: &fakeWorktrees{}, pk: &fakePicker{},
+		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1", Write: atomicfile.WriteUnsynced}, logs: &syncBuffer{}, stats: &metrics.Loop{}, timings: metrics.NewTimings(), seen: map[string]bool{},
+		ended: make(signal, 1), past: make(chan struct{})}
+	h.st, err = store.Open(t.Context(), path, clk, append([]store.Option{store.WithoutSync(),
+		store.WithMaintenanceLimits(store.VacuumPageCap, store.VacuumFreelistMin, 0, store.WALCheckpointMin)}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.Open(t.Context(), path, clk, store.WithoutSync(),
-		store.WithMaintenanceLimits(store.VacuumPageCap, store.VacuumFreelistMin, 0, store.WALCheckpointMin))
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := &harness{t: t, cfg: cfg, path: path, st: st, clk: clk, rt: newFakeRuntime(), wt: &fakeWorktrees{}, pk: &fakePicker{},
-		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1"}, logs: &syncBuffer{}, stats: &metrics.Loop{}, timings: metrics.NewTimings(), seen: map[string]bool{}}
 	t.Cleanup(func() {
 		h.stop()
+		h.closeRaw()
 		if err := h.st.Close(); err != nil {
 			t.Error(err)
 		}
@@ -282,7 +305,7 @@ func (h *harness) start() {
 	// Not t.Context: that ends before the cleanups, wherever the loop is; stop ends it between steps.
 	ctx, cancel := context.WithCancel(context.WithoutCancel(h.t.Context()))
 	h.cancel, h.waiting, h.done = cancel, make(chan struct{}), make(chan error, 1)
-	h.cancelOnLoop = func() { go h.s.post(ctx, func(context.Context) { cancel() }) }
+	h.cancelOnLoop = func() { h.postOff(ctx, func(context.Context) { cancel() }) }
 	if anyOpencode(h.cfg.Projects) && h.ocPush == nil && h.ocReview == nil {
 		fake := &fakeOC{}
 		h.ocPush, h.ocReview = fake, fake
@@ -300,9 +323,9 @@ func (h *harness) start() {
 	if h.loopClk != nil {
 		clk, armed = h.loopClk, h.loopClk.Armed
 	}
-	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: clk,
-		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, WipBranches: h.wipForge, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIFixes: h.ciFixes, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
-		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Usage: h.usageReader, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Legacy: h.legacy, Installer: h.installer, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
+	s, err := New(Deps{Placer: h.placer, Loads: h.loads, HostCores: h.hostCores, HostMirror: h.hostMirror, HostPlatform: h.platform, HostCheck: h.hostCheck, HostChanged: h.hostChanged, Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: guardedFiles{h.files}, Temp: h.temp, Clock: clk,
+		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, WipBranches: h.wipForge, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIFixes: h.ciFixes, Bots: h.bots, FailLog: guardLogs(h.failLog), MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
+		RemoteHosts: h.remoteHosts, BaseFeed: h.baseFeed, StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Usage: h.usageReader, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Legacy: h.legacy, Installer: h.installer, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.inWait.Store(true)
 			changed := h.st.Changed()
@@ -310,7 +333,7 @@ func (h *harness) start() {
 			h.parks.Store(changed == h.lastChanged && bg == 0)
 			h.lastChanged = changed
 			h.cursor.Store(h.s.cursor)
-			seq, err := h.st.LastEventSeq(ctx)
+			seq, err := h.st.LastEventSeq(h.ctx())
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
 			h.held.Store(!h.s.retryAt.IsZero() || len(h.s.errHold) > 0)
 			h.last.Store(&loopState{now: h.clk.Now(), pass: h.s.reconcileAt, retry: h.s.retryAt, held: maps.Clone(h.s.errHold),
@@ -321,15 +344,40 @@ func (h *harness) start() {
 				h.onWait()
 			}
 			h.waits.Add(1)
+			h.nudge.post()
+			p := h.handOff() // before the handoff: a wake the driver posts after taking this wait is the next one's
 			select {
 			case h.waiting <- struct{}{}:
 			case <-ctx.Done():
+			}
+			h.pokeMu.Lock()
+			h.handing = false
+			h.pokeMu.Unlock()
+			h.nudge.post()
+			if p != nil {
+				close(p.handed)
+			}
+			if h.handed != nil {
+				h.handed(h.waits.Load())
 			}
 		}})
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	s.backgroundEnded = func() { h.ended.post(); h.nudge.post() }
+	h.rt.nudge = &h.nudge
 	h.s, h.lastChanged = s, h.st.Changed()
+	h.rt.applied.Store(&s.applied)
+	h.pokeLoop = func(expire <-chan struct{}) bool {
+		select { // not postWithin: a wake must not count as the loop's background work
+		case s.done <- func(context.Context) {}:
+			return true
+		case <-ctx.Done():
+		case <-expire:
+		}
+		return false
+	}
+	h.moveFar()
 	go func() { h.done <- runOnLoop(h.t, func() error { return h.s.Run(ctx) }) }()
 	h.settle()
 }
@@ -342,6 +390,7 @@ func (h *harness) stop() {
 	}
 	// The steps after the test's last check never had the progress check: ctx ended with the test.
 	defer h.unchecked.Store(h.unchecked.Swap(true))
+	h.moveOn()
 	if err := h.endLoop(); err != nil {
 		h.t.Errorf("Run after cancel = %v, want nil", err)
 	}
@@ -363,22 +412,61 @@ func (h *harness) endLoop() error {
 	}
 }
 
-// untilOff waits until cond holds, letting the loop run whatever background goroutines post meanwhile; for a cond
-// a goroutine's end makes true, which no loop wait signals since its count drops after its last post.
+// broadcast wakes every goroutine that took its channel from wait before the next post.
+type broadcast struct {
+	mu sync.Mutex
+	ch chan struct{}
+}
+
+// wait returns the channel the next post closes.
+func (b *broadcast) wait() <-chan struct{} {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ch == nil {
+		b.ch = make(chan struct{})
+	}
+	return b.ch
+}
+
+// post closes the channel wait handed out and starts a fresh one.
+func (b *broadcast) post() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ch != nil {
+		close(b.ch)
+	}
+	b.ch = make(chan struct{})
+}
+
+// signal wakes the one goroutine that waits on it; a post nobody waits for yet is kept.
+type signal chan struct{}
+
+func (s signal) post() {
+	select {
+	case s <- struct{}{}:
+	default:
+	}
+}
+
+// untilOff waits until cond holds, letting the loop run whatever background goroutines post meanwhile. It looks
+// again at each loop wait and each end of background work; await waits for a call that a fake still holds.
 func (h *harness) untilOff(cond func() bool) {
 	for !cond() {
 		select {
 		case <-h.waiting:
-		default:
-			goruntime.Gosched()
+		case <-h.ended:
 		}
 	}
 }
+
+// moveOn ends the calls late holds, now and from here on.
+func (h *harness) moveOn() { h.pastOnce.Do(func() { close(h.past) }) }
 
 // noBackground waits until no counted goroutine is left and the loop parks: the step after the last post wrote
 // nothing and started nothing, so no step runs until the test moves the store, the clock or the loop.
 func (h *harness) noBackground() {
 	h.t.Helper()
+	h.moveOn()
 	for range parkSteps {
 		h.untilOff(func() bool { return h.s.background.Load() == 0 })
 		h.onLoop(func(context.Context) {})
@@ -390,25 +478,148 @@ func (h *harness) noBackground() {
 		h.t.Name(), parkSteps, h.last.Load())
 }
 
+// late holds a fake's background call until the driver waits for background work or moved on without it: the latest
+// answer the scheduler can get. A driver that skips noBackground then always meets the answer too late.
+func (h *harness) late() { <-h.past }
+
+// movedOn ends the calls late holds and waits until the loop took their answers.
+func (h *harness) movedOn() {
+	h.t.Helper()
+	h.moveOn()
+	h.untilOff(func() bool { return h.s.background.Load() == 0 })
+}
+
 // parkSteps bounds the empty steps noBackground gives the loop to park.
 const parkSteps = 1000
 
+// parkedWakes is how many steps in a row until wakes and sees park before it gives up: a test's own goroutine, such
+// as one feeding a fake runtime, has had its turn by then.
+const parkedWakes = 100
+
 // settle waits until the loop is about to block once more; under a crash it unwinds to the driver (crash_test.go).
+// It never waits for a step nobody owes: once nothing counted is on its way to the loop, it wakes the loop itself.
 func (h *harness) settle() {
 	h.t.Helper()
+	h.step()
+}
+
+// step is settle; it reports whether the step was one settle woke and it parked: it wrote nothing and started nothing.
+func (h *harness) step() (parked bool) {
+	h.t.Helper()
 	h.faults.unwindOnCrash()
-	select {
-	case <-h.waiting:
-	case err := <-h.done:
-		h.done <- err // stop reads it in the cleanup; without it that read waits forever
-		if h.faults.exitedOn(err) {
-			h.faults.unwindOnCrash()
+	var p *pokeWake
+	for {
+		gone := h.nudge.wait() // before wake looks, so an end after its look still fires
+		if p == nil {
+			if p = h.wake(); p != nil && h.woken != nil {
+				h.woken()
+			}
 		}
-		h.t.Fatalf("Run returned early: %v", err)
-	case <-h.faults.crashCh():
-		h.faults.unwindOnCrash()
+		var spin <-chan struct{}
+		var handed chan struct{}
+		if p == nil {
+			spin = gone // background work or a post is on its way: look again once some of it is gone
+		} else {
+			handed = p.handed
+		}
+		select {
+		case <-h.waiting:
+			if p != nil {
+				<-p.settled
+				parked = p.woke && p.parked
+			}
+			h.faults.retryHeld(h)
+			return parked
+		case err := <-h.done:
+			h.withdrawPoke()
+			h.done <- err // stop reads it in the cleanup; without it that read waits forever
+			if h.faults.exitedOn(err) {
+				h.faults.unwindOnCrash()
+			}
+			h.t.Fatalf("Run returned early: %v", err)
+		case <-h.faults.crashCh():
+			h.withdrawPoke()
+			h.faults.unwindOnCrash()
+			h.faults.retryHeld(h)
+			return false
+		case <-spin:
+		case <-handed:
+			p = nil // withdrawn at a wait another reader took: post a fresh wake
+		}
 	}
-	h.faults.retryHeld(h)
+}
+
+// pokeWake is one wake settle posted: woke says the loop took it, parked that the step it woke parked; handed closes
+// once the loop handed over the wait it was withdrawn at.
+type pokeWake struct {
+	expire       chan struct{}
+	res          chan bool
+	settled      chan struct{}
+	handed       chan struct{}
+	woke, parked bool
+}
+
+// wake posts a wake to the loop unless one is pending or counted work, a fed event or a reap request is on its way.
+func (h *harness) wake() *pokeWake {
+	h.t.Helper()
+	if n := h.rt.inFlight.Load(); n < 0 {
+		h.t.Fatalf("runtime events in flight = %d: an event was fed without feedEvent, so settle could never wake the loop", n)
+	}
+	h.pokeMu.Lock()
+	defer h.pokeMu.Unlock()
+	if h.poke != nil || h.handing || h.s.background.Load() != 0 || h.posting.Load() != 0 || h.rt.inFlight.Load() != 0 || len(h.reap.C()) != 0 ||
+		len(h.hostChanged) != 0 {
+		return nil
+	}
+	p := &pokeWake{expire: make(chan struct{}), res: make(chan bool, 1), settled: make(chan struct{}),
+		handed: make(chan struct{})}
+	h.poke = p
+	poke := h.pokeLoop
+	go func() { p.res <- poke(p.expire) }()
+	return p
+}
+
+// withdrawPoke ends the pending wake and records whether the loop took it; the loop calls it at each wait before the handoff.
+func (h *harness) withdrawPoke() *pokeWake {
+	return h.takePoke(false)
+}
+
+// handOff is withdrawPoke at a wait, which it marks as being handed over until the loop clears handing.
+func (h *harness) handOff() *pokeWake {
+	return h.takePoke(true)
+}
+
+// takePoke ends the pending wake, setting handing to handing.
+func (h *harness) takePoke(handing bool) *pokeWake {
+	h.pokeMu.Lock()
+	p := h.poke
+	h.poke = nil
+	h.handing = handing
+	h.pokeMu.Unlock()
+	if p == nil {
+		return nil
+	}
+	close(p.expire)
+	p.woke, p.parked = <-p.res, h.parks.Load()
+	close(p.settled)
+	return p
+}
+
+// postOff posts fn to the loop from a fresh goroutine, counted in posting until the loop took it or ctx ended.
+func (h *harness) postOff(ctx context.Context, fn func(context.Context)) <-chan bool {
+	s, ok := h.s, make(chan bool, 1)
+	h.posting.Add(1)
+	go func() {
+		defer h.posted()
+		ok <- s.post(ctx, fn)
+	}()
+	return ok
+}
+
+// posted counts one of the harness's own posts as taken.
+func (h *harness) posted() {
+	h.posting.Add(-1)
+	h.nudge.post()
 }
 
 // armedClock is a loop clock that reports the deadline of the wake armed last.
@@ -490,23 +701,28 @@ func (h *harness) untilRead(cond func() bool, read bool) {
 	if limit == 0 {
 		limit = untilSteps
 	}
+	parked := 0
 	for steps := 0; !cond(); steps++ {
 		last := h.last.Load()
 		held := read && h.faults == nil && h.loopClk == nil && !h.clockHook.Load() && last.heldPast(h.clk.Now())
-		if steps >= limit || last.parkedLate() || held {
+		if steps >= limit || last.parkedLate() || held || parked >= parkedWakes {
 			why := ""
-			if held {
+			switch {
+			case held:
 				why = " held by a failed step; move the clock past its retry first"
+			case parked >= parkedWakes:
+				why = fmt.Sprintf(": the loop parked with nothing due, the last %d steps until woke wrote nothing and "+
+					"started nothing; move the store, the clock or the loop", parked)
 			}
-			msg := fmt.Sprintf("%s: until gave up after %d steps%s; background=%d; loop at its latest wait: %s",
-				h.t.Name(), steps, why, h.s.background.Load(), last)
-			if h.onStuck != nil {
-				h.onStuck(msg)
-				return
-			}
-			h.t.Fatal(msg)
+			h.giveUp(fmt.Sprintf("%s: until gave up after %d steps%s; background=%d; loop at its latest wait: %s",
+				h.t.Name(), steps, why, h.s.background.Load(), last))
+			return
 		}
-		h.settle()
+		if h.step() {
+			parked++
+		} else {
+			parked = 0
+		}
 	}
 }
 
@@ -517,9 +733,15 @@ func (h *harness) send(agent string, ev runtime.RunEvent) {
 	h.rt.mu.Lock()
 	feed := h.rt.feed(agent)
 	h.rt.mu.Unlock()
-	go func() { feed <- ev }()
+	h.feedEvent(feed, ev)
 	h.until(func() bool { return h.s.applied.Load() > n })
 	h.quiet()
+}
+
+// feedEvent hands ev to feed off the driver goroutine, counted in flight until the loop applied it.
+func (h *harness) feedEvent(feed chan runtime.RunEvent, ev runtime.RunEvent) {
+	h.rt.inFlight.Add(1)
+	go func() { feed <- ev }()
 }
 
 // closeFeed ends the agent's event stream and waits until the loop saw the end.
@@ -527,6 +749,7 @@ func (h *harness) closeFeed(agent string) {
 	h.t.Helper()
 	n := h.s.applied.Load()
 	h.rt.mu.Lock()
+	h.rt.inFlight.Add(1)
 	close(h.rt.feed(agent))
 	h.rt.mu.Unlock()
 	h.until(func() bool { return h.s.applied.Load() > n })
@@ -563,21 +786,41 @@ func (h *harness) quiet() {
 	h.untilRead(func() bool { return h.cursor.Load() >= seq }, true)
 }
 
-// marker appends a marker event and returns its seq.
+// markerDetail marks an event a test appends only to wake the loop.
+const markerDetail = "marker"
+
+// marker appends a marker event and returns its seq. It fails the test when the event budget dropped the marker: that
+// write wakes nobody, and a wait for its seq 0 would hold at once (SCENARIOS SQ-22).
 func (h *harness) marker() int64 {
 	h.t.Helper()
 	var seq int64
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		seq, err = tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: "marker"})
+		seq, err = tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: markerDetail})
 		return err
 	})
+	if seq == 0 {
+		h.giveUp(fmt.Sprintf("%s: marker dropped, over the budget of %d events per %s; move the clock or wake the loop with onLoop",
+			h.t.Name(), model.ObservationEventLimit, model.EventBudgetWindow))
+	}
 	return seq
 }
 
+// giveUp fails the test with msg, or hands msg to onStuck when set.
+func (h *harness) giveUp(msg string) {
+	h.t.Helper()
+	if h.onStuck == nil {
+		h.t.Fatal(msg)
+	}
+	h.onStuck(msg)
+}
+
+// ctx is the test's context without its end: a query under a context that can end costs two goroutines.
+func (h *harness) ctx() context.Context { return context.WithoutCancel(h.t.Context()) }
+
 func (h *harness) tx(fn func(ctx context.Context, tx *store.Tx) error) {
 	h.t.Helper()
-	if err := h.st.Transition(h.t.Context(), func(ctx context.Context, tx *store.Tx) error {
+	if err := h.st.Transition(h.ctx(), func(ctx context.Context, tx *store.Tx) error {
 		if err := fn(ctx, tx); err != nil {
 			return err
 		}
@@ -601,7 +844,7 @@ func (h *harness) addTask(task model.Task) {
 
 func (h *harness) task(id model.TaskID) model.Task {
 	h.t.Helper()
-	task, err := h.st.Task(h.t.Context(), id)
+	task, err := h.st.Task(h.ctx(), id)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -610,7 +853,7 @@ func (h *harness) task(id model.TaskID) model.Task {
 
 func (h *harness) runs(id model.TaskID) []model.Run {
 	h.t.Helper()
-	runs, err := h.st.Runs(h.t.Context(), id)
+	runs, err := h.st.Runs(h.ctx(), id)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -619,7 +862,7 @@ func (h *harness) runs(id model.TaskID) []model.Run {
 
 func (h *harness) run(id model.RunID) model.Run {
 	h.t.Helper()
-	run, err := h.st.Run(h.t.Context(), id)
+	run, err := h.st.Run(h.ctx(), id)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -628,7 +871,7 @@ func (h *harness) run(id model.RunID) model.Run {
 
 func (h *harness) timers(id model.TaskID) map[string]time.Time {
 	h.t.Helper()
-	all, err := h.st.ArmedTimers(h.t.Context())
+	all, err := h.st.ArmedTimers(h.ctx())
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -643,7 +886,7 @@ func (h *harness) timers(id model.TaskID) map[string]time.Time {
 
 func (h *harness) runIn(id model.RunID, states ...model.RunState) func() bool {
 	return func() bool {
-		run, err := h.st.Run(h.t.Context(), id)
+		run, err := h.st.Run(h.ctx(), id)
 		if err != nil {
 			return false
 		}

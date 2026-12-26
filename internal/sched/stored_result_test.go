@@ -39,6 +39,7 @@ func blockedNoStatus(agent string) string {
 }
 
 func TestStoredResultIsGated(t *testing.T) {
+	parallel(t)
 	t.Run("AW-57_a_stop_with_a_stored_result_is_gated_not_blocked", func(t *testing.T) {
 		r, run := fixRound(t)
 		before := len(r.rt.sent(run.Worker.Agent))

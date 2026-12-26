@@ -196,3 +196,11 @@ it does so through the evidence the verify agent reads, never through the gate.
 EX-1 has a test; EX-2 to EX-24 have none and each is an open mark in `scripts/scenario-open.txt` and is removed with the slice
 that tests it. Open pilot questions that are no scenario yet: Chromium inside the Playwright container (3d), the
 real exit code of a tool error (2f), and the replay rate that decides the gate rule.
+
+## Where the owner sees it (approved 2026-12-22, not built)
+
+The [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) gives exploration no view and no nav entry of its own. A project with exploration runs has the section
+"Exploration" on its project page (`#project/<name>`): the last run with its state and time, the findings with
+severity and state, their files as link buttons, and "Confirm" and "Ignore" on a new finding. A confirmed finding is
+a normal task (EX-13) and shows in Work like every task. A finding is no Inbox item and does not count in the
+badge: nothing waits for it. A failed run looks different from a run without findings.

@@ -33,6 +33,83 @@ func held(t *testing.T, s *Store, id string) map[string][]int {
 	return got
 }
 
+func claim(t *testing.T, s *Store, id string, above int, further bool) Claim {
+	t.Helper()
+	var c Claim
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		var err error
+		c, err = tx.ClaimNumber(ctx, project, seriesMig, model.TaskID(id), above, further)
+		return err
+	})
+	return c
+}
+
+// see SCENARIOS CH-102 to CH-105
+func TestClaimNumber(t *testing.T) {
+	steps := []struct {
+		name    string
+		task    string
+		above   int
+		further bool
+		want    Claim
+	}{
+		{"CH-102_first_call_reserves", "a", 126, false, Claim{Number: 127, Numbers: []int{127}}},
+		{"CH-102_second_call_answers_the_held_number", "a", 126, false, Claim{Number: 127, Held: true, Numbers: []int{127}}},
+		{"CH-103_further_reserves_one_more", "a", 126, true, Claim{Number: 128, Numbers: []int{127, 128}}},
+		{"CH-103_the_lowest_held_is_answered", "a", 126, false, Claim{Number: 127, Held: true, Numbers: []int{127, 128}}},
+		{"CH-104_a_held_number_on_the_base_is_skipped", "a", 127, false, Claim{Number: 128, Held: true, Numbers: []int{127, 128}}},
+		{"CH-104_all_held_on_the_base_reserves", "a", 128, false, Claim{Number: 129, Numbers: []int{127, 128, 129}}},
+		{"CH-105_another_task_gets_its_own", "b", 128, false, Claim{Number: 130, Numbers: []int{130}}},
+	}
+	s, _ := newStore(t)
+	createTasks(t, s, "a", "b")
+	for _, tc := range steps {
+		if diff := cmp.Diff(tc.want, claim(t, s, tc.task, tc.above, tc.further)); diff != "" {
+			t.Fatalf("%s: claim (-want +got):\n%s", tc.name, diff)
+		}
+	}
+	t.Run("CH-102_two_calls_at_the_same_moment_give_the_same_number", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "a")
+		got := make([]int, 2)
+		errs := make([]error, 2)
+		var wg sync.WaitGroup
+		for i := range got {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				errs[i] = s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+					c, err := tx.ClaimNumber(ctx, project, seriesMig, "a", 10, false)
+					got[i] = c.Number
+					return err
+				})
+			}()
+		}
+		wg.Wait()
+		for _, err := range errs {
+			if err != nil {
+				t.Fatalf("ClaimNumber: %v", err)
+			}
+		}
+		if diff := cmp.Diff([]int{11, 11}, got); diff != "" {
+			t.Errorf("numbers (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff(map[string][]int{seriesMig: {11}}, held(t, s, "a")); diff != "" {
+			t.Errorf("held by a (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("CH-102_a_claim_without_project_is_an_error", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			_, err := tx.ClaimNumber(ctx, "", seriesMig, "a", 10, false)
+			return err
+		})
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("ClaimNumber = %v, want %v", err, ErrInvalid)
+		}
+	})
+}
+
 // see SCENARIOS CH-48, CH-49, CH-50
 func TestReserveNumber(t *testing.T) {
 	t.Run("CH-48_a_number_is_above_main_and_every_live_reservation", func(t *testing.T) {

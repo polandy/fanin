@@ -41,17 +41,22 @@ func taskCheckHandler(s *Server) http.Handler {
 			WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 			return
 		}
-		c, err := s.cfg.Intake.Check(r.Context(), in)
-		if err != nil {
-			writeTaskError(s, w, r, err)
-			return
-		}
-		ws := warningsDTO(c.Warnings)
-		if ws == nil {
-			ws = []wire.IntakeWarning{}
-		}
-		WriteJSON(w, http.StatusOK, wire.TaskCheck{Warnings: ws, Lane: c.Lane, Strict: c.Strict})
+		writeTaskCheck(s, w, r, in)
 	})
+}
+
+// writeTaskCheck answers the dry run of in.
+func writeTaskCheck(s *Server, w http.ResponseWriter, r *http.Request, in intake.TaskRequest) {
+	c, err := s.cfg.Intake.Check(r.Context(), in)
+	if err != nil {
+		writeTaskError(s, w, r, err)
+		return
+	}
+	ws := warningsDTO(c.Warnings)
+	if ws == nil {
+		ws = []wire.IntakeWarning{}
+	}
+	WriteJSON(w, http.StatusOK, wire.TaskCheck{Warnings: ws, Lane: c.Lane, Strict: c.Strict})
 }
 
 // projectPathsHandler answers one directory of a project's repo tree (SCENARIOS IN-25).

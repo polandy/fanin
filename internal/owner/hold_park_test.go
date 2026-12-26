@@ -35,7 +35,7 @@ func TestStuckParkedOnCIHold(t *testing.T) {
 		t.Helper()
 		e := newEnv(t)
 		park(t, e, key, hold)
-		asked, err := e.svc.AskStuck(ctx, taskID)
+		asked, err := e.svc.AskStuck(ctx, taskID, model.StopOther)
 		if err != nil || asked != want {
 			t.Errorf("AskStuck = %v %v, want asked=%v", asked, err, want)
 		}
