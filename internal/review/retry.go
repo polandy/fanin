@@ -16,26 +16,47 @@ import (
 const (
 	RetryBlockersHeld = "review: the correction retry cannot close the first answer's open blockers"
 	RetryBlockersKept = "review: the correction retry left out or closed blockers of the first answer; they stay open"
+	// UnmarkedHeld is logged for a comment of the review login without the run's marker that holds the PR back.
+	UnmarkedHeld = "review: a comment of the review login without the run's marker is not ready; it can only hold the PR back"
 )
 
 // firstAnswer is what the correction retry of an unreadable answer builds on; the zero value is no earlier answer.
 type firstAnswer struct {
 	// blockers are all blockers the answer listed.
 	blockers []model.Blocker
-	// unparsed is true for an answer that is not ready and whose blocker block does not parse: something blocked, but
-	// nothing says what.
+	// unparsed is true for an answer that is not ready without a readable blocker: something blocked, but nothing says
+	// what.
 	unparsed bool
 }
 
-// readFirsts returns what the retry builds on when the comments of the first try gave no verdict: the blockers
-// of all of them.
-func readFirsts(ctx context.Context, req Request, comments []forge.Comment) firstAnswer {
-	var out firstAnswer
+// readFirsts adds to first what the retry builds on when comments gave no verdict: the blockers of all of them.
+func readFirsts(ctx context.Context, req Request, first firstAnswer, comments []forge.Comment) firstAnswer {
 	for _, c := range comments {
-		one := readFirst(ctx, req, c.Body)
-		out = firstAnswer{blockers: out.merge(ctx, req, one.blockers), unparsed: out.unparsed || one.unparsed}
+		first = first.add(readFirst(ctx, req, c.Body))
 	}
-	return out
+	return first
+}
+
+// holdUnmarked adds to first what comments of the review login without the run's marker hold against the PR: their
+// blockers, or a not ready that names none. Nothing in them lets the PR pass (SCENARIOS OC-82).
+func holdUnmarked(ctx context.Context, req Request, first firstAnswer, comments []forge.Comment) firstAnswer {
+	for _, c := range comments {
+		one := readFirsts(ctx, req, firstAnswer{}, []forge.Comment{c})
+		standing := standingOf(one.blockers)
+		if v, _, err := Parse(c.Body); err == nil && v == NotReady && len(standing) == 0 {
+			one.unparsed = true
+		}
+		if one.unparsed || len(standing) > 0 {
+			slog.WarnContext(ctx, UnmarkedHeld, append(retryAttrs(req, describe(standing)), "comment", c.URL)...)
+		}
+		first = first.add(one)
+	}
+	return first
+}
+
+// add returns f with what the comment behind one holds.
+func (f firstAnswer) add(one firstAnswer) firstAnswer {
+	return firstAnswer{blockers: f.join(one.blockers), unparsed: f.unparsed || one.unparsed}
 }
 
 // readFirst returns the blockers of an unreadable first answer and logs the ones that stand.
@@ -61,19 +82,20 @@ func standingOf(blockers []model.Blocker) []model.Blocker {
 
 // note tells the retry what its answer can change; an answer that held nothing adds nothing.
 func (f firstAnswer) note() string {
+	var unparsed string
 	if f.unparsed {
-		return fmt.Sprintf("\nYour first answer was not ready and its `%s` block does not parse. List every blocker of it "+
-			"again; a ready verdict now is unreadable.\n", BlockersFence)
+		unparsed = fmt.Sprintf("\nYour first answer was not ready and has no `%s` block that says why. List every blocker "+
+			"of it again; a ready verdict now is unreadable.\n", BlockersFence)
 	}
 	standing := standingOf(f.blockers)
 	if len(standing) == 0 {
-		return ""
+		return unparsed
 	}
 	raw, err := json.Marshal(standing)
 	if err != nil {
 		raw = []byte(strings.Join(describe(standing), "\n"))
 	}
-	return fmt.Sprintf("\nYour first answer blocked on %v, given below. This answer can only add to it: give a blocker "+
+	return unparsed + fmt.Sprintf("\nYour first answer blocked on %v, given below. This answer can only add to it: give a blocker "+
 		"without a valid `impact` its kind, make one stronger (a stronger `class`, `in_fix_diff`, `rule_quote`), or list a "+
 		"further blocker with its kind. The blockers below stay open and at least as strong as first given, whatever this "+
 		"answer says; none becomes minor, done or a follow-up, and none is dropped. So list each again and keep the verdict `%s`. If no kind fits one, leave its `impact` out: this review is then unreadable, and the "+
@@ -81,30 +103,30 @@ func (f firstAnswer) note() string {
 		idsOf(standing), NotReady, cut(string(raw), EarlierLimit))
 }
 
-// merge returns the blockers of the first answer with those of the retry added. A blocker in both answers is in no
-// field weaker than either answer has it.
+// merge returns the blockers of the first answer with those of the retry added, and logs the ones the retry would
+// have dropped.
 func (f firstAnswer) merge(ctx context.Context, req Request, retry []model.Blocker) []model.Blocker {
-	if len(f.blockers) == 0 {
-		return retry
-	}
-	out := slices.Clone(f.blockers)
-	var kept []model.Blocker
-	for i, first := range out {
-		at := slices.IndexFunc(retry, func(r model.Blocker) bool { return r.ID == first.ID })
-		if stands(first) && (at < 0 || !stands(retry[at])) {
-			kept = append(kept, first)
-		}
-		if at >= 0 {
-			out[i] = strongest(first, retry[at])
-		}
-	}
+	kept := slices.DeleteFunc(standingOf(f.blockers), func(first model.Blocker) bool {
+		return slices.ContainsFunc(retry, func(r model.Blocker) bool { return r.ID == first.ID && stands(r) })
+	})
 	if len(kept) > 0 {
 		slog.WarnContext(ctx, RetryBlockersKept, retryAttrs(req, describe(kept))...)
 	}
-	for _, r := range retry {
-		if !slices.ContainsFunc(f.blockers, func(b model.Blocker) bool { return b.ID == r.ID }) {
-			out = append(out, r)
+	return f.join(retry)
+}
+
+// join returns the blockers of both answers. A blocker in both is in no field weaker than either answer has it.
+func (f firstAnswer) join(more []model.Blocker) []model.Blocker {
+	if len(f.blockers) == 0 {
+		return more
+	}
+	out := slices.Clone(f.blockers)
+	for _, m := range more {
+		if at := slices.IndexFunc(out, func(b model.Blocker) bool { return b.ID == m.ID }); at >= 0 {
+			out[at] = strongest(out[at], m)
+			continue
 		}
+		out = append(out, m)
 	}
 	return out
 }

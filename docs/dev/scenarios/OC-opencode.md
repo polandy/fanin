@@ -704,7 +704,10 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: none of them is the verdict. Only the one comment of the review login that carries the random marker of this try
   counts; two with the marker, or none, get one retry with a new marker and then post nothing. The marker is in no log and
   no error text. An unreadable review login starts no run.
-- Source: owner task fanin-1783 (finding A1). Test: `internal/review/marker_test.go`, `internal/forge/github/read_test.go`.
+- Then: a comment of the review login (no app) that is new or edited in the run and lacks the marker can only hold the PR
+  back: its open blockers, or its not ready without any, join the first answer (OC-73), are logged and named in the retry
+  prompt, and a marked ready is then unreadable. One of another login or an app, or one that is no review, holds nothing.
+- Source: owner task fanin-1783 (finding A1). Test: `internal/review/marker_test.go`, `internal/review/marker_held_test.go`, `internal/forge/github/read_test.go`.
   Mark: CHANGES (new).
 
 **OC-83**

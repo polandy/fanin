@@ -29,6 +29,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	var first firstAnswer
 	var note string
 	var unread error
+	last := before
 	for try := 1; ; try++ {
 		mark := newMarker()
 		prompt := base + mark.note() + note
@@ -43,6 +44,8 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if err != nil {
 			return res, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
 		}
+		first = holdUnmarked(ctx, req, first, unmarkedComments(last, after, login, mark))
+		last = after
 		posted := ownComments(before, after, login, mark)
 		if len(posted) == 0 && try == MaxTries {
 			if unread == nil {
@@ -52,7 +55,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			return res, triesError(req, try, unread)
 		}
 		if len(posted) == 0 {
-			note = noCommentCorrection()
+			note = noCommentCorrection() + first.note()
 			continue
 		}
 		err = r.accept(ctx, req, posted, ev, first, &res)
@@ -63,7 +66,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if try == MaxTries || !errors.As(err, &ue) {
 			return res, triesError(req, try, err)
 		}
-		unread, first = err, readFirsts(ctx, req, posted)
+		unread, first = err, readFirsts(ctx, req, first, posted)
 		note = correction(ue.reason) + first.note()
 	}
 }

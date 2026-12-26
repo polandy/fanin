@@ -84,8 +84,18 @@ review run. So a comment is the verdict only when all of these hold (`internal/r
   be a copy: that is no verdict, but one retry with a new marker, then `review.ErrUnreadable`. The blockers of all
   these comments count as the first answer.
 
-Every other comment is ignored. Limit: whoever has the review's login can still edit the reviewer's comment between
-its post and the end of the run.
+Every comment of another login or of an app is ignored.
+
+**An unmarked comment of the review login can only hold the PR back.** The reviewer may forget the marker line, and its
+"not ready" must not get lost. So a comment of that login that is new or edited during a try and lacks the marker is
+never the verdict, but its blockers count as part of the first answer, and so does a `Not ready` that names none
+(`holdUnmarked` in `internal/review/retry.go`). [The correction retry can only add](#the-blocking-rule-scenarios-oc-73)
+to them: the retry prompt names them, a marked `Ready` of this or the next try is unreadable while one stands, and fanind
+logs each such comment (`review.UnmarkedHeld`). A comment that is no review and has no blocker block holds nothing.
+Cost: whoever has the review's login can block a PR's review run this way, never pass it.
+
+Limit: whoever has the review's login can still edit the reviewer's comment between its post and the end of the run, or
+delete it and post a copy with the marker and another verdict.
 
 **No review is read back from the PR.** When a run gives its verdict, fanind keeps the comment's text, without the marker, in
 `state/reviews/<project>/<pr>.json` next to the store (`review.Texts`), replacing that of the round before, and only
@@ -153,7 +163,8 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
   comment unreadable: one retry asks for the kind, then `review.ErrUnreadable`. fanind never turns such a review into
   a ready one.
 - **The correction retry can only add.** Whatever made the first answer unreadable, its blockers are the base of the
-  result (`firstAnswer.merge` in `internal/review/retry.go`). Nothing makes an open one minor, `done`, a `follow-up` or
+  result (`firstAnswer.merge` in `internal/review/retry.go`), also when it was unreadable for lack of
+  [the run's marker](#whose-comment-is-the-review-scenarios-oc-82-to-oc-84). Nothing makes an open one minor, `done`, a `follow-up` or
   absent. If it still has no kind, the review is `review.ErrUnreadable`; a reviewer who thinks the finding is minor
   says so in the next full review.
 - **Never weaker than either answer.** A blocker both answers list is merged field by field (`strongest`), and each

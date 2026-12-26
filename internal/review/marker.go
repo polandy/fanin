@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
@@ -65,21 +66,33 @@ func (r *Reviewer) login(ctx context.Context, req Request) (string, error) {
 	return login, nil
 }
 
-// ownComments returns the comments of after that are new or edited against before, that login posted itself and that
-// carry the marker m, without the marker.
-func ownComments(before, after []forge.Comment, login string, m marker) []forge.Comment {
+// changedBy returns the comments of after that are new or edited against before and that login posted itself.
+func changedBy(before, after []forge.Comment, login string) []forge.Comment {
 	seen := make(map[int64]string, len(before))
 	for _, c := range before {
 		seen[c.ID] = c.Body
 	}
-	var own []forge.Comment
-	for _, c := range after {
+	return slices.DeleteFunc(slices.Clone(after), func(c forge.Comment) bool {
 		body, old := seen[c.ID]
-		if old && body == c.Body || c.App || !strings.EqualFold(c.Login, login) || !strings.Contains(c.Body, string(m)) {
-			continue
+		return old && body == c.Body || c.App || !strings.EqualFold(c.Login, login)
+	})
+}
+
+// ownComments returns the comments changedBy login that carry the marker m, without the marker.
+func ownComments(before, after []forge.Comment, login string, m marker) []forge.Comment {
+	var own []forge.Comment
+	for _, c := range changedBy(before, after, login) {
+		if strings.Contains(c.Body, string(m)) {
+			c.Body = m.strip(c.Body)
+			own = append(own, c)
 		}
-		c.Body = m.strip(c.Body)
-		own = append(own, c)
 	}
 	return own
+}
+
+// unmarkedComments returns the comments changedBy login that lack the marker m.
+func unmarkedComments(before, after []forge.Comment, login string, m marker) []forge.Comment {
+	return slices.DeleteFunc(changedBy(before, after, login), func(c forge.Comment) bool {
+		return strings.Contains(c.Body, string(m))
+	})
 }
