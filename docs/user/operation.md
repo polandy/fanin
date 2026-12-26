@@ -478,8 +478,10 @@ and answer 410.
   (a permission prompt and the dialog it opened) takes the answer for the newest only; answering the dialog closes
   the permission question too.
 - On a `loop: fanin` project a worker's dialog (a permission prompt, a question with numbered options) becomes an
-  open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog fanind cannot
-  read only sends a note: answer it in the pane. An answer typed in the pane, or a result the worker reports,
+  open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog with
+  several questions asks you one after the other, and fanind submits it once all have their answer. A page no single
+  number answers (a multi-select, or one fanind cannot read) shows you its screen text: answer it in the pane; the
+  options of that question press nothing, and it is asked again while the worker still waits. An answer typed in the pane, or a result the worker reports,
   closes the open question.
 - `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--fix-for <task|pr|hold>`, `--after <id>` and `--allow <path>` (both repeatable). An
   unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
