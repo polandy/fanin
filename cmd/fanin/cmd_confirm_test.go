@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -34,6 +36,7 @@ type fakeReply struct {
 type confirmDaemon struct {
 	mu      sync.Mutex
 	got     []string
+	bodies  map[string]string
 	replies map[string]fakeReply
 }
 
@@ -44,6 +47,11 @@ func newConfirmDaemon(t *testing.T, replies map[string]fakeReply) (*confirmDaemo
 		key := r.Method + " " + r.URL.Path
 		d.mu.Lock()
 		d.got = append(d.got, key+" "+strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		raw, _ := io.ReadAll(r.Body)
+		if d.bodies == nil {
+			d.bodies = map[string]string{}
+		}
+		d.bodies[key] = string(raw)
 		d.mu.Unlock()
 		rep, ok := d.replies[key]
 		if !ok {
@@ -158,5 +166,73 @@ func TestOA77GoConfirmKeepsTheIDWhenTheApprovalFails(t *testing.T) {
 	}
 	if len(d.got) != 2 {
 		t.Errorf("requests %v, want the go and the approve", d.got)
+	}
+}
+
+// requestBody runs args against a fake daemon and returns the decoded body the daemon got on path.
+func requestBody(t *testing.T, path string, reply fakeReply, args ...string) (map[string]any, int, string) {
+	t.Helper()
+	d, url := newConfirmDaemon(t, map[string]fakeReply{
+		"POST " + path: reply,
+		"POST /api/v1/confirmations/cf-1/approve": {http.StatusOK, okAck},
+		"POST /api/v1/confirmations/cf-2/approve": {http.StatusOK, okAck},
+	})
+	code, out, errOut := runArgs(t, defaultRegistry,
+		map[string]string{envURL: url, envToken: fakeOwner, envConfirmToken: fakeConfirm}, args...)
+	var body map[string]any
+	d.mu.Lock()
+	raw := d.bodies["POST "+path]
+	d.mu.Unlock()
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		t.Fatalf("body %q is no JSON: %v", raw, err)
+	}
+	return body, code, out + errOut
+}
+
+// see SCENARIOS UT-6
+func TestUT6GoSendsOriginCLIAndApprovesNow(t *testing.T) {
+	path := "/api/v1/tasks/a1/go"
+	t.Run("UT-6 fanin go sends origin cli and approves_now false", func(t *testing.T) {
+		body, code, text := requestBody(t, path, fakeReply{http.StatusAccepted, pendingGo}, "go", "a1")
+		if code != cli.ExitOK || body["origin"] != "cli" || body["approves_now"] == true {
+			t.Errorf("exit %d body %v output %q; want origin cli and approves_now false", code, body, text)
+		}
+	})
+	t.Run("UT-6 fanin go --confirm sends approves_now true", func(t *testing.T) {
+		body, code, text := requestBody(t, path, fakeReply{http.StatusAccepted, pendingGo}, "go", "a1", confirmArg)
+		if code != cli.ExitOK || body["origin"] != "cli" || body["approves_now"] != true {
+			t.Errorf("exit %d body %v output %q; want origin cli and approves_now true", code, body, text)
+		}
+	})
+}
+
+// see SCENARIOS UT-6
+func TestUT6TaskCancelSendsOriginCLIWithItsFieldsUnchanged(t *testing.T) {
+	body, code, text := requestBody(t, "/api/v1/tasks/a1/cancel", fakeReply{http.StatusAccepted, pendingCancel},
+		cmdTask, taskCancel, "a1", "--reason", "obsolete", "--replacement", "a2", "--cascade")
+	want := map[string]any{"origin": "cli", "reason": "obsolete", "replacement": "a2", "cascade": true}
+	if diff := cmp.Diff(want, body); diff != "" || code != cli.ExitOK {
+		t.Errorf("exit %d output %q body (-want +got):\n%s", code, text, diff)
+	}
+	body, _, _ = requestBody(t, "/api/v1/tasks/a1/cancel", fakeReply{http.StatusAccepted, pendingCancel},
+		cmdTask, taskCancel, "a1", confirmArg)
+	if body["approves_now"] != true {
+		t.Errorf("body %v, want approves_now true with --confirm", body)
+	}
+}
+
+// see SCENARIOS UT-6
+func TestUT6AnOriginErrorIsPrintedAndNothingIsApproved(t *testing.T) {
+	d, url := newConfirmDaemon(t, map[string]fakeReply{
+		"POST /api/v1/tasks/a1/go": {http.StatusBadRequest,
+			`{"error":{"code":"bad_request","message":"origin: \"x\" is not one of web, cli, mcp, api"}}`},
+	})
+	code, out, errOut := runArgs(t, defaultRegistry,
+		map[string]string{envURL: url, envToken: fakeOwner, envConfirmToken: fakeConfirm}, "go", "a1", confirmArg)
+	if code != cli.ExitError || !strings.Contains(out+errOut, "is not one of web, cli, mcp, api") {
+		t.Errorf("exit %d output %q; want exit 1 with the daemon's message", code, out+errOut)
+	}
+	if want := []string{"POST /api/v1/tasks/a1/go " + fakeOwner}; !cmp.Equal(want, d.got) {
+		t.Errorf("requests %v, want only the go request", d.got)
 	}
 }
