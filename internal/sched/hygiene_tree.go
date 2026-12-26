@@ -22,7 +22,8 @@ func (s *Scheduler) treeInUse(ctx context.Context, p config.Project, run model.R
 	if s.watched[run.ID].worksInTree(s.d.Clock.Now()) {
 		return s.deferTree(ctx, p, run, ref, kind)
 	}
-	return s.askOwner(ctx, p, run, model.StopGate, HygieneFailedDetail+ref+": "+owner.DirtyTreeDetail(use.Dir, use.Files, use.Merging))
+	detail := owner.DirtyTreeDetail(use.Dir, use.Files, use.Merging)
+	return s.askOwner(ctx, p, run, model.StopGate, HygieneFailedDetail+ref+": "+detail)
 }
 
 // awaitTree defers a hygiene that waits for the worker again, without a look at the worktree, while the worker still
@@ -50,7 +51,7 @@ func (s *Scheduler) deferTree(ctx context.Context, p config.Project, run model.R
 	return nil
 }
 
-// worksInTree reports whether the watched worker works, by the runtime's newest event; an idle one in its pane does not.
+// worksInTree reports whether the watched worker works, by the runtime's newest event; an idle one does not.
 // A status not read yet or lost counts as working: the owner is asked about that on its own (SCENARIOS WD-11).
 func (w *watch) worksInTree(now time.Time) bool {
 	switch {
@@ -65,7 +66,8 @@ func (w *watch) worksInTree(now time.Time) bool {
 
 // treeUnread retries a hygiene whose worktree status could not be read behind a timer of kind, and asks the owner once
 // the outage bound is spent (SCENARIOS PH-24).
-func (s *Scheduler) treeUnread(ctx context.Context, p config.Project, run model.Run, ref, kind string, cause error) error {
+func (s *Scheduler) treeUnread(ctx context.Context, p config.Project, run model.Run, ref, kind string,
+	cause error) error {
 	retried, err := s.retryHygieneOutage(ctx, p, run, ref, kind, cause)
 	if retried {
 		return err
