@@ -303,7 +303,7 @@ func TestStopResumed(t *testing.T) {
 		}
 	})
 
-	for name, match := range map[string]string{"task": "FROM tasks WHERE id", "runs": "FROM runs WHERE"} {
+	for name, match := range map[string]string{"task": "FROM tasks WHERE id =", "runs": "FROM runs WHERE"} {
 		t.Run("BR-20_an_unreadable_"+name+"_stops_the_scheduler", func(t *testing.T) {
 			h, q := queryFaulted(t, testConfig())
 			h.addTask(ownerTask("a1"))
