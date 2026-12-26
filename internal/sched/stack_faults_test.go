@@ -13,7 +13,6 @@ import (
 // see SCENARIOS CH-117, CH-118: an unreadable store is an error of every stack step, never a verdict.
 func TestStackUnreadableStore(t *testing.T) {
 	const anyRead = "FROM "
-	run := RunID("a2", 1)
 	for name, step := range map[string]func(context.Context, *stackRig) error{
 		"CH-118_a_pick": func(ctx context.Context, r *stackRig) error {
 			_, err := r.s.stackReady(ctx, r.alpha())
@@ -36,7 +35,7 @@ func TestStackUnreadableStore(t *testing.T) {
 			return err
 		},
 		"CH-117_a_run_spec": func(ctx context.Context, r *stackRig) error {
-			_, err := r.s.stackSpec(ctx, model.Run{ID: run}, &runtime.RunSpec{})
+			err := r.s.prepareStacked(ctx, r.alpha(), model.Run{ID: RunID("a9", 1)}, &runtime.RunSpec{})
 			return err
 		},
 	} {

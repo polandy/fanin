@@ -748,8 +748,10 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   active one. A relation without a head or with an unknown end is refused; an unreadable store is an error, never
   "none". In words it reads `stacked on <task>, in sync with <short head>`, or `behind <task>` once the predecessor's
   head moved on.
-- Source: owner task fanin-1311. Test: `internal/store/stack_test.go`, `internal/model/stack_test.go`. Mark: CHANGES
-  (new).
+  A restart of fanind and the next run of the task keep an active relation and its synced head while the predecessor is
+  open.
+- Source: owner task fanin-1311. Test: `internal/store/stack_test.go`, `internal/model/stack_test.go`,
+  `internal/sched/stack_test.go`. Mark: CHANGES (new).
 
 **CH-79**
 - Given: an open PR of a task, and a task whose branch builds on it.
@@ -992,3 +994,24 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   CH-113 still holds, and the overlap rank (CH-41) only orders.
 - Source: owner task fanin-1773 (2026-12-26). Test: `internal/model/owner_wait_test.go`,
   `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).
+
+**CH-117**
+- Given: a project with `chain.stack: true` on a local host (also with `serial: true`), a task a1 that is `gating` with
+  a PR whose head the gate has read, and a queued PR task a2 with no branch, PR or run whose only unfinished `after`
+  task is a1.
+- Then: a2 starts at once, its worktree branches from a1's head, the relation is stored with a `stack_changed` event of
+  kind `started`, and its prompt names a1, the PR, the branch, the head and the files the PR touches (the git command
+  instead when they cannot be read). Without `chain.stack`, without a PR or an unread head, with a verified edge, on a
+  project of a remote host or without a reader of the stack, a2 stays queued. A predecessor that left `gating` since
+  the pick starts no run and the next step picks again. The key defaults to `false` and an unknown key under `chain`
+  is a load error.
+- Source: owner task fanin-1193. Test: `internal/config/chain_test.go`, `internal/sched/stack_test.go`,
+  `internal/sched/stack_faults_test.go`, `internal/sched/stack_git_test.go`. Mark: CHANGES (new).
+
+**CH-118**
+- Given: the project of CH-117.
+- Then: a task with two unfinished `after` tasks stays queued; so do a second task on a1 and a task on the stacked a2,
+  while a2's run exists. An unreadable store is an error of the pick, the start, the admission and the holders, never
+  "not stacked".
+- Source: owner task fanin-1193. Test: `internal/sched/stack_test.go`, `internal/sched/stack_faults_test.go`. Mark:
+  CHANGES (new).

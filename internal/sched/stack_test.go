@@ -148,10 +148,6 @@ func TestStackStart(t *testing.T) {
 			task.AfterVerified = []model.TaskID{"a1"}
 			r.addTask(task)
 		},
-		"CH-117_a_remote_project_never_stacks": func(r *stackRig) {
-			r.cfg.Projects[0].Host = "worker-1"
-			r.addTask(afterTask("a2", "a1"))
-		},
 		"CH-117_a_branch_without_the_stack_reader_never_stacks": func(r *stackRig) {
 			r.branches = r.fs.fakeBranchWork
 			r.addTask(afterTask("a2", "a1"))
@@ -165,6 +161,19 @@ func TestStackStart(t *testing.T) {
 			r.assertQueued("a2")
 		})
 	}
+
+	t.Run("CH-117_a_remote_project_never_stacks", func(t *testing.T) {
+		r := newStackRig(t)
+		r.stacked()
+		p := r.alpha()
+		if _, ok, err := r.s.stackOf(t.Context(), p, freshTask(), nil); err != nil || !ok {
+			t.Fatalf("stackOf on the local project = %v, %v, want a relation", ok, err)
+		}
+		p.Host = "worker-1"
+		if _, ok, err := r.s.stackOf(t.Context(), p, freshTask(), nil); err != nil || ok {
+			t.Errorf("stackOf on a remote project = %v, %v, want none", ok, err)
+		}
+	})
 
 	t.Run("CH-118_a_second_stacked_task_stays_queued", func(t *testing.T) {
 		r := newStackRig(t, func(p *config.Project) { p.MaxParallel, p.Serial, p.MaxActivePRs = 4, false, 4 })
