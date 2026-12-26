@@ -18,10 +18,11 @@ import (
 )
 
 const (
-	routeFix  = "fixer"
-	routeDay  = 24 * time.Hour
-	routeKeyA = "answer:stuck:retry-gate"
-	routeKeyB = "answer:stuck:other-way"
+	routeFix   = "fixer"
+	routeDay   = 24 * time.Hour
+	routeClass = "real"
+	routeKeyA  = "answer:stuck:retry-gate"
+	routeKeyB  = "answer:stuck:other-way"
 	// The query fragments of the route reads.
 	qDiagnosisRows = "WHERE l.kind = ?"
 	qCauseHits     = "FROM cause_hits h LEFT JOIN events e"
@@ -62,7 +63,7 @@ func (r *routeRig) answersBy(by model.Answerer, n int, cause, answer string, lab
 			}
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQuestionAnswered, Project: projAlpha, TaskID: id,
 				Detail: "owner answer for " + cause + ": " + answer,
-				Attrs: model.Attrs{model.AttrKind: "real", model.AttrAnsweredBy: string(by), model.AttrCause: cause,
+				Attrs: model.Attrs{model.AttrKind: routeClass, model.AttrAnsweredBy: string(by), model.AttrCause: cause,
 					model.AttrAnswer: answer}})
 			return err
 		})

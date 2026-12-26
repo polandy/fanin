@@ -263,13 +263,14 @@ func (t *Tx) DiagnosisRows(ctx context.Context) ([]model.LearnRow, error) {
 
 // routeHits selects the cause hits of the route in (?1, ?2]: an answer counts only when the owner gave it.
 const routeHits = ` FROM cause_hits h LEFT JOIN events e ON e.seq = h.seq WHERE h.at > ?1 AND h.at <= ?2 AND h.key != ''
-	AND (h.key NOT LIKE 'answer:%' OR COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.answered_by') END, '') = ?3)`
+	AND (h.key NOT LIKE 'answer:%'
+		OR COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.answered_by') END, '') = ?3)`
 
 // RouteCauses counts the recurring costs of every project in (from, to] as the diagnosis route sees them: an
 // answer counts only when the owner gave it (SCENARIOS LR-25).
 func (s *Store) RouteCauses(ctx context.Context, from, to time.Time) ([]model.CauseCount, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT h.key, COUNT(DISTINCT h.task_id), COUNT(*)`+routeHits+` GROUP BY h.key ORDER BY h.key`,
-		toDB(from), toDB(to), string(model.AnswererOwner))
+	rows, err := s.db.QueryContext(ctx, `SELECT h.key, COUNT(DISTINCT h.task_id), COUNT(*)`+routeHits+
+		` GROUP BY h.key ORDER BY h.key`, toDB(from), toDB(to), string(model.AnswererOwner))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the recurring owner costs: %w", err)
 	}
