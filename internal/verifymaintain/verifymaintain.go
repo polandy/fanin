@@ -362,9 +362,11 @@ Keep the verify skill of project %s and its feature map honest; fanind queued th
 3. Ship at most one PR of proven corrections; with nothing to correct ship none and report nothing.
 4. A behaviour that is broken in the product is a fix task through fanin_task_add, never an edit of the map that hides it.
 
+%s
+
 EVIDENCE_DIR is set to this run's own evidence directory and fanind ran the project's verify_run.maintain.setup before
 you started: call the skill's helpers with no VAR=value prefix and no export.
 
 Scope: only %s. Do not touch app code, tests, config or docs outside it.`,
-		p.VerifyRun.Skill, p.Name, p.Name, why, skills.MaintainVerify, dir, dir)
+		p.VerifyRun.Skill, p.Name, p.Name, why, skills.MaintainVerify, dir, featuremap.Rules(), dir)
 }
