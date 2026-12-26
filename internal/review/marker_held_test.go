@@ -78,6 +78,12 @@ func TestUnmarkedOwnCommentOnlyHoldsOC82(t *testing.T) {
 		"OC-82_a_review_without_a_verdict_holds": {
 			first:  comment(9, "## PR quality review\n\nDo not merge."),
 			markAt: 1, second: readyBody, want: review.NotReady, prompt: noReadyNote},
+		"OC-82_a_not_ready_with_a_ready_in_its_open_block_holds": {
+			first: comment(9, flipBody), markAt: 1, second: readyBody, want: review.NotReady, prompt: noReadyNote},
+		"OC-82_a_ready_only_in_an_open_block_holds": {
+			first: comment(9, openReadyBody), markAt: 1, second: readyBody, want: review.NotReady, prompt: noReadyNote},
+		"OC-82_a_ready_with_a_malformed_blocker_block_holds": {
+			first: comment(9, badBlockersBody), markAt: 1, second: readyBody, want: review.NotReady, prompt: noReadyNote},
 		"OC-82_a_second_ready_without_the_marker_holds_nothing": {
 			first: comment(9, readyBody), markAt: 1, second: readyBody, want: review.Ready},
 		"OC-82_a_quoted_verdict_with_a_reply_holds_nothing": {

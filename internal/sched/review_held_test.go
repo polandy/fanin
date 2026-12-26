@@ -46,6 +46,7 @@ type heldTry struct {
 type realReviewer struct {
 	*fakeReviewer
 	rev *review.Reviewer
+	st  *store.Store
 
 	mu       sync.Mutex
 	tries    []heldTry
@@ -58,7 +59,7 @@ type realReviewer struct {
 
 func newRealReviewer(t *testing.T, r *mergeRig, tries []heldTry, postFails int) *realReviewer {
 	t.Helper()
-	rr := &realReviewer{fakeReviewer: &fakeReviewer{f: r.f}, tries: tries, postFails: postFails}
+	rr := &realReviewer{fakeReviewer: &fakeReviewer{f: r.f}, st: r.st, tries: tries, postFails: postFails}
 	rr.rev = review.New(headless.New(rr), rr, rr, rr, review.Config{Skill: heldSkill, Model: "sonnet", Timeout: time.Hour},
 		review.WithTexts(review.Texts(t.TempDir())))
 	r.reviewer = rr
@@ -67,8 +68,12 @@ func newRealReviewer(t *testing.T, r *mergeRig, tries []heldTry, postFails int) 
 
 func (r *realReviewer) Review(ctx context.Context, p config.Project, run model.Run, pr int,
 	head, since string) (ReviewOutcome, error) {
+	ledger, _, err := r.st.BlockerLedger(ctx, p.Name, pr)
+	if err != nil {
+		return ReviewOutcome{}, err
+	}
 	res, err := r.rev.Review(ctx, review.Request{Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Repo: repoAlpha,
-		Number: pr, Head: head, Since: since, Dir: p.Path})
+		Number: pr, Head: head, Since: since, Dir: p.Path, Ledger: ledger})
 	if err != nil {
 		return ReviewOutcome{}, err
 	}
@@ -272,4 +277,33 @@ func TestHeldNotReadyIsNoRoundOC85(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS OC-85, OC-50
+func TestHeldBlockerIsNoFollowUpOC85(t *testing.T) {
+	parallel(t)
+	t.Run("OC-85_a_held_must_fix_under_the_ID_of_an_open_follow_up_blocks_and_no_acceptance_covers_it", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), noReviewPR(heldHead))
+		rv := newRealReviewer(t, r, []heldTry{{unmarked: []string{heldNot}}, {err: runtime.ErrTimeout}}, 0)
+		r.start()
+		run, task := r.startPR("a1", ""), r.task("a1")
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			accepted, followUp := openBlocker("A1", model.BlockerMustFix), openBlocker("B1", model.BlockerFollowUp)
+			accepted.Status = model.BlockerAccepted
+			_, err := tx.SaveBlockers(ctx, task, prNumber, []model.Blocker{accepted, followUp}, nil,
+				model.BlockerProgress{Rounds: 1})
+			return err
+		})
+		r.report(run, donePR)
+		r.until(func() bool {
+			return len(r.events("a1", model.EventWorkerNudged)) > 0 || len(rv.accepted()) > 0 || r.taskIn("a1", model.TaskDone)()
+		})
+		if got := rv.accepted(); len(got) != 0 {
+			t.Errorf("accepted heads = %v, want none: the owner accepted another blocker", got)
+		}
+		l, _, err := r.st.BlockerLedger(t.Context(), projAlpha, prNumber)
+		if err != nil || len(l) != 3 || !l[2].Open() || l[2].Class != model.BlockerMustFix {
+			t.Errorf("ledger = %+v, %v; want the held must-fix as a new open blocker", l, err)
+		}
+	})
 }
