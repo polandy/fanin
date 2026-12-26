@@ -126,7 +126,7 @@ first five rows; a failed read prints its error there and the rest of the report
 
 ## The plan: planned in total, done and open
 
-The plan counts tasks, one each whatever its size (SF-108; concept section 22 of the report mockups, BU-1 to BU-10).
+The plan counts tasks, one each whatever its size (SF-108).
 `internal/model/stats_plan.go` is pure: it reads no store and no clock.
 
 - **Done**: a task in state done, merged or finished without a PR; it counts at its end. **Dropped**: a canceled task
@@ -143,7 +143,7 @@ created first wins, a tie by ID; the others end as their own state says (cancele
 one item: project, origin and creation of its first task, end, end time, merge and last task of its last. A task that
 hands over neither adds nor drops; a retry, a second run or a reopened task changes nothing, since only the first
 creation and the present end count. A task whose chain comes back to it is on a cycle and hands nothing over, so two
-tasks that name each other are two items; the walk is linear and has no hop limit. An end recorded before the item's
+tasks that name each other are two items; the walk has no hop limit. An end recorded before the item's
 creation counts at the creation. Items come in the input order of their last task. A supersede link set later
 corrects the past: the two tasks are one item from then on. Callers filter items by project, never tasks.
 
@@ -151,7 +151,8 @@ corrects the past: the two tasks are one item from then on. Callers filter items
 finished and merged. `model.PlanSeries(items, span, now, recordedFrom)` gives one point per bucket of the span,
 counting `(start, end]` from the bucket start, also when the first bucket starts before the window. A bucket that ends
 at or before `recordedFrom` (`model.PlanRecordedFrom`: the earliest known creation) is not recorded and stays zero;
-the bucket that holds now is a part and ends at now. Planned starts at the number open at the start of the first
+the bucket that holds now is a part. The last bucket ends at the earliest of its own end, the window end and now, so
+the points add up to `PlanOver(items, span.Window)`. Planned starts at the number open at the start of the first
 recorded bucket and Done at 0.
 
 ## Slot occupancy (metrics M04)

@@ -159,17 +159,15 @@ func PlanOver(items []PlanItem, w Window) PlanWindow {
 	return p
 }
 
-// PlanSeries is one point per bucket of s; the bucket that holds now ends at now, and one that ends at or before
-// recordedFrom is not recorded and stays zero.
+// PlanSeries is one point per bucket of s, cut at the window end; the bucket that holds now ends at now at the
+// latest, and one that ends at or before recordedFrom is not recorded and stays zero.
 func PlanSeries(items []PlanItem, s Span, now, recordedFrom time.Time) []PlanPoint {
 	var out []PlanPoint
 	planned, done := 0, 0
 	started := false
 	for _, b := range s.Buckets() {
-		p := PlanPoint{Start: b, End: minTime(s.Bucket.next(b, s.loc()), s.Window.To)}
-		if now.Before(s.Bucket.next(b, s.loc())) {
-			p.Part, p.End = true, now
-		}
+		next := s.Bucket.next(b, s.loc())
+		p := PlanPoint{Start: b, End: minTime(minTime(next, s.Window.To), maxTime(now, b)), Part: now.Before(next)}
 		if p.End.After(recordedFrom) {
 			if !started {
 				planned, started = planOpenAt(items, b), true
