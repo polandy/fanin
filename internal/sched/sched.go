@@ -94,6 +94,8 @@ type Scheduler struct {
 	ownRed map[model.RunID]ownRedReport
 	// reserveGaps is each run whose reported red waits for the read of its branch's gap (CH-117).
 	reserveGaps map[model.RunID]model.Result
+	// fixUnknown marks the fix tasks already warned about as neither live nor archived (BR-19).
+	fixUnknown map[model.TaskID]bool
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
@@ -147,6 +149,7 @@ func New(d Deps) (*Scheduler, error) {
 		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, asides: map[model.TaskID]uint64{}, saved: map[model.TaskID]store.LoopState{},
 		releaseReading: map[string]bool{}, ownRed: map[model.RunID]ownRedReport{},
 		reserveGaps:   map[model.RunID]model.Result{},
+		fixUnknown:    map[model.TaskID]bool{},
 		outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
 		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, hostOwes: map[model.RunID]hostOwed{}, reaper: newReaperState()}

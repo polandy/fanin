@@ -384,7 +384,9 @@ Notes on the targets:
   every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds. The
   store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
   (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer
-  sweeps every fourth case (`faultStride`, `racedOut`).
+  sweeps every fourth case (`faultStride`, `racedOut`). The sweeps of a report or a timer count
+  store calls from a parked loop that has read every stored event, so the harness adds no write of its own to the
+  swept step.
 - **Coverage-run speed.** Sharding (below) splits `sched` by top-level test, but `TestCrashOrder` alone was two
   thirds of its CPU, all in one shard: it replayed every write index of 4 seeds, and `FuzzSchedOrder` repeated the
   32 seeds `TestRandomOrder` runs. Under cover

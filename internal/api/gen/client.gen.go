@@ -781,6 +781,14 @@ type ConfirmDecisionsResult struct {
 	Results   []DecisionResult `json:"results"`
 }
 
+// ConfirmSession ConfirmSession is the answer of GET /api/v1/confirmations/session (SCENARIOS UT-17).
+type ConfirmSession struct {
+	Unlocked bool `json:"unlocked"`
+
+	// Until When the cookie expires; absent unless unlocked.
+	Until *time.Time `json:"until,omitempty"`
+}
+
 // ConfirmSessionRequest ConfirmSessionRequest is the body of POST /api/v1/confirmations/session: the confirm token the owner typed into the web UI, exchanged for the confirm session cookie (SCENARIOS OA-79).
 type ConfirmSessionRequest struct {
 	Token string `json:"token"`
@@ -794,9 +802,24 @@ type Confirmation struct {
 	Cascade *bool `json:"cascade,omitempty"`
 
 	// Created Set on the answer of go and cancel only; false when an identical pending request was returned (SCENARIOS UT-3).
-	Created   *bool     `json:"created,omitempty"`
+	Created *bool `json:"created,omitempty"`
+
+	// Danger Approving ends work; true for a cancel.
+	Danger bool `json:"danger"`
+
+	// Dependents The open tasks that wait for the task, directly or through others, oldest first.
+	Dependents []ConfirmationDependent `json:"dependents"`
+
+	// Effects What approving will do, one sentence each (SCENARIOS UT-16).
+	Effects   []string  `json:"effects"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Id        string    `json:"id"`
+
+	// Pr The task's open pull request; absent without one.
+	Pr *int `json:"pr,omitempty"`
+
+	// Project The project of the task.
+	Project string `json:"project"`
 
 	// Reason The cancel's reason; absent for a go.
 	Reason *string `json:"reason,omitempty"`
@@ -809,12 +832,26 @@ type Confirmation struct {
 	RequestedBy string `json:"requested_by"`
 
 	// Status expired from expires_at on; only the snapshot lists an expired row (SCENARIOS UT-4).
-	Status ConfirmationStatus `json:"status"`
-	Task   string             `json:"task"`
+	Status    ConfirmationStatus `json:"status"`
+	Task      string             `json:"task"`
+	TaskTitle string             `json:"task_title"`
+
+	// Title What approving asks, in words (SCENARIOS UT-16).
+	Title string `json:"title"`
+
+	// Verb The label of the approving button.
+	Verb string `json:"verb"`
 }
 
 // ConfirmationStatus expired from expires_at on; only the snapshot lists an expired row (SCENARIOS UT-4).
 type ConfirmationStatus string
+
+// ConfirmationDependent ConfirmationDependent is a task that waits for the task of a confirmation.
+type ConfirmationDependent struct {
+	Id      string `json:"id"`
+	Project string `json:"project"`
+	Title   string `json:"title"`
+}
 
 // Confirmations Confirmations is the answer of GET /api/v1/confirmations: the pending ones, newest first.
 type Confirmations struct {
@@ -1626,6 +1663,9 @@ type PendingTask struct {
 	Commit   string   `json:"commit"`
 	LiveRuns []string `json:"live_runs"`
 	Task     string   `json:"task"`
+
+	// Title Title is the task's title, also of an archived task; empty when the task is not known.
+	Title string `json:"title"`
 }
 
 // PriorityRequest PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high, normal or low (SCENARIOS OA-20).
@@ -3853,6 +3893,13 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
 	GetConfirmations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetConfirmationsSession Whether approvals are unlocked in this browser
+	//
+	// Reads the cookie fanin_confirm and never sets or extends it (SCENARIOS UT-17). No cookie, an expired or a tampered one answers unlocked false. 500 when no confirm token is configured.
+	//
+	// Corresponds with GET /api/v1/confirmations/session (the `GetConfirmationsSession` operationId).
+	GetConfirmationsSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostConfirmationsSessionWithBody Unlock approvals in this browser
 	//
 	// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
@@ -4953,6 +5000,23 @@ func (c *Client) PostConfigReload(ctx context.Context, reqEditors ...RequestEdit
 // Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
 func (c *Client) GetConfirmations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetConfirmationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetConfirmationsSession Whether approvals are unlocked in this browser
+//
+// Reads the cookie fanin_confirm and never sets or extends it (SCENARIOS UT-17). No cookie, an expired or a tampered one answers unlocked false. 500 when no confirm token is configured.
+//
+// Corresponds with GET /api/v1/confirmations/session (the `GetConfirmationsSession` operationId).
+func (c *Client) GetConfirmationsSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetConfirmationsSessionRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7524,6 +7588,33 @@ func NewGetConfirmationsRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/api/v1/confirmations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetConfirmationsSessionRequest constructs an http.Request for the GetConfirmationsSession method
+func NewGetConfirmationsSessionRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/confirmations/session"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -12832,6 +12923,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
 	GetConfirmationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfirmationsResponse, error)
 
+	// GetConfirmationsSessionWithResponse Whether approvals are unlocked in this browser
+	//
+	// Reads the cookie fanin_confirm and never sets or extends it (SCENARIOS UT-17). No cookie, an expired or a tampered one answers unlocked false. 500 when no confirm token is configured.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/confirmations/session (the `GetConfirmationsSession` operationId).
+	GetConfirmationsSessionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfirmationsSessionResponse, error)
+
 	// PostConfirmationsSessionWithBodyWithResponse Unlock approvals in this browser
 	//
 	// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
@@ -14132,6 +14232,61 @@ func (r GetConfirmationsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetConfirmationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetConfirmationsSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConfirmSession
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetConfirmationsSessionResponse) GetJSON200() *ConfirmSession {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetConfirmationsSessionResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetConfirmationsSessionResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetConfirmationsSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetConfirmationsSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetConfirmationsSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetConfirmationsSessionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -20655,6 +20810,21 @@ func (c *ClientWithResponses) GetConfirmationsWithResponse(ctx context.Context, 
 	return ParseGetConfirmationsResponse(rsp)
 }
 
+// GetConfirmationsSessionWithResponse Whether approvals are unlocked in this browser
+//
+// Reads the cookie fanin_confirm and never sets or extends it (SCENARIOS UT-17). No cookie, an expired or a tampered one answers unlocked false. 500 when no confirm token is configured.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/confirmations/session (the `GetConfirmationsSession` operationId).
+func (c *ClientWithResponses) GetConfirmationsSessionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfirmationsSessionResponse, error) {
+	rsp, err := c.GetConfirmationsSession(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetConfirmationsSessionResponse(rsp)
+}
+
 // PostConfirmationsSessionWithBodyWithResponse Unlock approvals in this browser
 //
 // The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
@@ -22786,6 +22956,46 @@ func ParseGetConfirmationsResponse(rsp *http.Response) (*GetConfirmationsRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetConfirmationsSessionResponse parses an HTTP response from a GetConfirmationsSessionWithResponse call
+func ParseGetConfirmationsSessionResponse(rsp *http.Response) (*GetConfirmationsSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetConfirmationsSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConfirmSession
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
