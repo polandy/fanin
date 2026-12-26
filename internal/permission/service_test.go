@@ -3,7 +3,6 @@ package permission
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -29,26 +29,20 @@ func (noDelivery) Deliver(context.Context, owner.Delivery) error { return nil }
 
 type env struct {
 	st    *store.Store
+	clk   *clock.Manual
+	path  string
 	owner *owner.Service
 	svc   *Service
-	// asked carries the ID of each question the service stores.
+	// asked carries the ID of each question the service stores, once its deadline is armed.
 	asked chan string
 }
 
 func newEnv(t *testing.T, allow ...string) *env {
 	t.Helper()
-	ctx := context.Background()
 	clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clk)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
-	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	path := storetest.Path(t)
+	st := storetest.OpenFile(t, path, clk, nil)
+	if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "build", Shape: model.ShapePR}); err != nil {
 			return err
 		}
@@ -59,12 +53,19 @@ func newEnv(t *testing.T, allow ...string) *env {
 	}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
+	return openEnv(t, st, clk, path, allow...)
+}
+
+// openEnv builds the service on st, as fanind does on start-up.
+func openEnv(t *testing.T, st *store.Store, clk *clock.Manual, path string, allow ...string) *env {
+	t.Helper()
 	o := owner.New(st, noDelivery{}, nil)
-	svc, err := New(Deps{Allow: func(p string) ([]string, bool) { return allow, p == proj }, Runs: report.New(st, clk, nil), Questions: o, Store: st})
+	svc, err := New(Deps{Allow: func(p string) ([]string, bool) { return allow, p == proj }, Runs: report.New(st, clk, nil),
+		Questions: o, Store: st, Clock: clk})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{st: st, owner: o, svc: svc, asked: make(chan string, 8)}
+	e := &env{st: st, clk: clk, path: path, owner: o, svc: svc, asked: make(chan string, 8)}
 	svc.asked = func(id string) { e.asked <- id }
 	return e
 }

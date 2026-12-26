@@ -39,6 +39,8 @@ type Reader interface {
 	ConfirmationByID(ctx context.Context, id string) (model.Confirmation, error)
 	// OwnerActEvents returns the events of types that an owner actor appended below before, newest first (UT-14).
 	OwnerActEvents(ctx context.Context, types []model.EventType, before int64, limit int) ([]model.Event, error)
+	// ShownConfirmations lists the pending confirmations at now and the recently expired ones (SCENARIOS UT-2).
+	ShownConfirmations(ctx context.Context, now time.Time) ([]model.Confirmation, error)
 	// Question reads one owner question, open or closed; a missing one is ErrNotFound.
 	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
 	// TaskQuestions returns every question of a task, open or answered, oldest first.
