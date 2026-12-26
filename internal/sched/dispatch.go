@@ -59,10 +59,7 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		if slot == 0 {
 			return nil
 		}
-		task, ok, err := s.pickInOrder(ctx, p, next)
-		if err == nil && !ok && s.pullBacklog(ctx, p, load) {
-			continue
-		}
+		task, ok, err := s.pickOrPull(ctx, p, next, load)
 		if err != nil || !ok {
 			return err
 		}

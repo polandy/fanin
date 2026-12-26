@@ -283,8 +283,8 @@ for a clash, never a failure and never a question.
 
 With the project key `backlog_pull: fixes` (default `off`, live; [config](config.md)) a free slot takes the next
 parked fix from the backlog by itself. With `off` or without the key no backlog task ever leaves the backlog without
-the owner (CH-13, CH-14). The rule is `Admission.pullBacklog` in `internal/sched/backlog_pull.go`; `fill` calls it
-at one place.
+the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill` reaches it at one place, its pick
+(`Admission.pickOrPull`: the pick, then `pullBacklog` when the pick found nothing, then the pick once more).
 
 - **When (CH-117).** `fill` asks only after its normal pick found no task for a free slot within `max_parallel`: the
   fix lane's slots, the hold-fix slot and `return_slots` never pull. Queued work therefore always goes first, and a
@@ -292,7 +292,7 @@ at one place.
   a paused or held project, a drain, a reserve gap scan, an exhausted model quota (`quotaUntil`), a project whose
   hosts hold every queued task. Only then the backlog is read (`Store.Backlog`), so a project with queued work that
   starts or with full slots pays no query.
-- **One per slot.** A pull moves exactly one task to `queued` and `fill` goes round again: the normal pick starts it
+- **One per slot.** A pull moves exactly one task to `queued` and the normal pick runs once more: it starts the task
   and takes the slot. A further free slot pulls the next one in the same way. While a pulled task is still queued
   and has no run (`Store.PulledWaiting`: its latest `task_state` is the pull's), nothing more is pulled, in this step
   and after a restart; so a pulled task that does not start after all (a hold or a full host that arrived in

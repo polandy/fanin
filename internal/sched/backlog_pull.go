@@ -39,6 +39,16 @@ type pullView struct {
 
 func (h pullView) view(context.Context, config.Project) (projectView, error) { return h.v, nil }
 
+// pickOrPull is pickInOrder for fill: when no queued task takes the free slot of l, it pulls one parked fix from the
+// backlog and picks once more (SCENARIOS CH-117).
+func (s *Admission) pickOrPull(ctx context.Context, p config.Project, next pickFunc, l load) (model.Task, bool, error) {
+	task, ok, err := s.pickInOrder(ctx, p, next)
+	if err != nil || ok || !s.pullBacklog(ctx, p, l) {
+		return task, ok, err
+	}
+	return s.pickInOrder(ctx, p, next)
+}
+
 // pullBacklog queues the one parked fix of p that could start now in the free ordinary slot of l, which no queued
 // task can take, and reports whether it queued one; the pick that follows starts it (SCENARIOS CH-117).
 func (s *Admission) pullBacklog(ctx context.Context, p config.Project, l load) bool {
