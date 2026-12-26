@@ -93,11 +93,13 @@ internal/forge/github/mergebase.go
 internal/forge/github/basesync.go
 internal/forge/github/required.go
 internal/forge/github/workflows.go
+internal/forge/github/github.go
 internal/forge/gitea/read.go
 internal/forge/gitea/complete_files.go
 internal/forge/gitea/mergebase.go
 internal/forge/gitea/basesync.go
 internal/forge/gitea/required.go
+internal/forge/gitea/gitea.go
 
 # the scheduler code that answers, carries, parks, replays, binds or accepts a go
 internal/sched/auto_answer.go
