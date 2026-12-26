@@ -322,7 +322,7 @@ test('UI-T1 a go names the pull request', async (t) => {
 });
 
 test("UI-T1 an assistant's request says who asked", async (t) => {
-  const asked = fromNow(-9 * 60000);
+  const asked = new Date(T0 - 9 * 60000).toISOString(); // 9m at the first paint, before the pause
   for (const [by, who] of [['mcp', 'an assistant (owner MCP)'], ['web', 'you, in the web UI'], ['cli', 'you, on the command line'], ['api', 'the API']]) {
     const { page, context } = await card(t, confirmation({ requested_by: by, requested_at: asked }));
     try {
@@ -409,8 +409,8 @@ test('UI-T1 the sentence of a confirmation is id, title and the first effect', a
 });
 
 test('UI-T1 no sideways scroll at 320, 390 and 1440 px, light and dark', async (t) => {
-  const long = 'Retention-' + 'x'.repeat(60);
-  const extra = [H.task('long-task-id-' + 'y'.repeat(40), 'p', 'queued', { title: long, after: ['c1'] })];
+  const long = 'Retention-' + 'x'.repeat(60); // unbroken, drawn by the card only
+  const extra = [H.task('retention-policy-rollout-phase-two', 'p', 'queued', { title: 'Retention rules: move every table to the new schedule', after: ['c1'] })];
   for (const [width, height] of [[320, 700], [360, 800], [390, 844], [1194, 834], [1440, 900]]) {
     for (const colorScheme of ['light', 'dark']) {
       for (const hash of ['#task/c1', '#needs']) {
@@ -424,7 +424,9 @@ test('UI-T1 no sideways scroll at 320, 390 and 1440 px, light and dark', async (
           const bad = await page.evaluate(() => {
             const w = document.documentElement.clientWidth;
             const out = [...document.querySelectorAll('.cf, .cf *')].filter((n) => n.getBoundingClientRect().right > w + 0.5).map((n) => n.tagName + '.' + n.className);
-            return document.documentElement.scrollWidth > w ? out.concat('page scrolls') : out;
+            if (document.documentElement.scrollWidth <= w) return out;
+            const wide = [...document.querySelectorAll('body *')].filter((n) => n.getBoundingClientRect().right > w + 0.5).map((n) => n.outerHTML.slice(0, 120));
+            return out.concat('page scrolls', wide);
           });
           assert.deepStrictEqual(bad, [], hash + ' ' + width + ' ' + colorScheme);
         } finally { await context.close(); }

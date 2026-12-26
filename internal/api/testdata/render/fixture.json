@@ -588,6 +588,26 @@
    "AskedAt": "2026-11-28T11:19:00Z"
   }
  ],
+ "confirmations": [
+  {
+   "ID": "cf-cutover",
+   "Action": "cancel",
+   "Task": "fanin-cutover-2",
+   "ExpiresAt": "2099-01-01T00:00:00Z",
+   "Status": "pending",
+   "Cascade": true,
+   "Replacement": ""
+  },
+  {
+   "ID": "cf-restic",
+   "Action": "cancel",
+   "Task": "nixos-restic-6",
+   "ExpiresAt": "2099-01-01T00:00:00Z",
+   "Status": "pending",
+   "Cascade": false,
+   "Replacement": "nixos-restic-7"
+  }
+ ],
  "holds": [
   {
    "ID": "h-nx",

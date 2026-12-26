@@ -1100,7 +1100,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 
 | ID | Requirement | Slice |
 |---|---|---|
-| UI-T1 | Approval card: the four rows, the closed line, the countdown that ticks and turns red below 2 minutes | N1 |
 | UI-T2 | An expired approval stays with "Ask again and approve…" and "Dismiss" | N2f |
 | UI-T3 | Link buttons on the question card and the task page | N3b |
 | UI-T4 | Inbox: headline, list, open card, empty state, "fanin is handling it" | N5a |
@@ -1317,13 +1316,31 @@ in `snapshot.confirmations` with the task's attention `confirm` (UI-37). `confir
 - **An owner item like a question.** `needsItems` lists each pending confirmation (those whose `expires_at` has not
   passed on the page's clock), oldest first, as kind `confirm` after the questions and go PRs and before failed runs,
   dead waits and holds. So it counts in the header "Needs you" number, the phone "Needs you" tile and the insight
-  strip, and the review walks it with the kind label "Confirm". There is no separate list, view or nav entry.
-- **The card.** Heading "Confirm", the sentence of what will happen (`confirmSentence`: "Cancel task <id>: 4 open tasks
-  wait on it", counting `openDownstream`; with cascade "it and the 4 open tasks that wait on it end", with a
-  replacement "4 open tasks wait on <r> instead", the reason in brackets; "Go for task <id>: PR #n merges"), the
-  minutes left, then Approve and Deny. In the review the buttons move to the footer and get the keys 1 and 2; on touch
-  they are 52 px high (`--target-main`). The task page and the drawer show the same card at the top (the drawer's body,
-  the task page right under the head); the task's pill is "asks you" (`pillState`) and it sits in the Needs-you band.
+  strip, and the review walks it with the kind label "Approval". There is no separate list, view or nav entry.
+- **The card (UI-T1).** A head line with the eyebrow "Approval" and the countdown pill, the heading (`confirmTitle`), a
+  definition list, then Approve and Deny. Heading: "Merge <project> #<pr>?" for a go ("Merge <task id>?" without a pull
+  request); for a cancel "Cancel <task id>?", with cascade and n open dependents (`openDownstream`) "Cancel <task id>
+  and the <n> tasks that wait for it?", else with a replacement "Cancel <task id> and replace it with <r>?". The rows
+  are **Action** ("Merge" or "Cancel", bold), **Task** (the id in mono linking to `#task/<id>`, then its title; a task
+  not in the snapshot shows the id alone), **Effect** and **Asked by**, which is drawn only when the confirmation has
+  `requested_by`: "Asked <age of requested_at> ago by <who>." (web "you, in the web UI", cli "you, on the command
+  line", mcp "an assistant (owner MCP)", api "the API"; an origin the page does not know shows as it is).
+  - Effect of a cancel with cascade and dependents: "Cancelled together with the <n> tasks that wait for it", the
+    dependents (id, title; at most 5, then "and <k> more") and the line "Replaced by: no task". With a replacement:
+    "Cancelled and replaced", the replacement and "Nothing waits for it, so no other task is cancelled" or "<n> tasks
+    wait for <r> instead". Else "Cancelled alone. The <n> tasks that wait for it stay in the queue." or "Cancelled.
+    Nothing waits for it." A reason follows on its own line, as written.
+  - Effect of a go: "Pull request <project> #<pr> merges" ("It merges" without one) and "No task is cancelled or
+    replaced". One task reads in the singular ("the 1 task that waits for it").
+  - The countdown reads "expires in <m:ss>", amber, red below 2 minutes, outlined so it shows on the card's owner ground, and one timer of a second rewrites every
+    countdown on the page (it stops when none is left). At 0:00 it reads "expired", Approve and Deny are off and send
+    nothing; the next snapshot removes the card.
+  - `confirmSentence` is the one-line form "<task id> · <title> · <first effect sentence>" (no title for a task not in
+    the snapshot; only the first letter of the sentence is lower-cased, so a project name keeps its case). The review
+    uses it as the item's title when the task is gone.
+  - In the review the buttons move to the footer and get the keys 1 and 2; on touch they are 52 px high
+    (`--target-main`). The task page and the drawer show the same card at the top (the drawer's body, the task page right
+    under the head); the task's pill is "asks you" (`pillState`) and it sits in the Needs-you band.
 - **Answering.** Approve and Deny post `/api/v1/confirmations/{id}/approve|deny` with an empty body and no
   Authorization header, through `post` with `noSignIn`, so a 401 never starts the OIDC sign-in and the request is never
   kept in `sessionStorage`. A refusal other than 401 (409 for one that expired or was answered elsewhere) shows the
@@ -1342,10 +1359,9 @@ in `snapshot.confirmations` with the task's attention `confirm` (UI-37). `confir
   queued, running, gating, needs_owner, paused, failed) while no confirmation of it is pending; the review card keeps
   it for a failed task only, so the other items keep one row of actions. Both keep the arm and
   confirm click of UI-R07; their answer is the pending card.
-- *Target ([D40, D41](#target-inbox-work-report-ask-approved-2026-12-22-not-built)): the card names action, task, effect and who asked, with a countdown that ticks; an
-  expired confirmation stays for 24 hours with "Ask again and approve…"; Go and Cancel task ask and approve through
-  the one sheet instead of the arm and confirm click; the list item is an Inbox item of kind `approval` and the
-  heading reads "Approval".*
+- *Target ([D40, D41](#target-inbox-work-report-ask-approved-2026-12-22-not-built)): an expired confirmation stays for
+  24 hours with "Ask again and approve…"; Go and Cancel task ask and approve through the one sheet instead of the arm and
+  confirm click; the list item is an Inbox item of kind `approval`.*
 
 ## Sign-in and commands (SCENARIOS UI-R06)
 
