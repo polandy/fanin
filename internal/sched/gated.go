@@ -58,7 +58,8 @@ func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.R
 		if err := s.host.ready(ctx, p, run, v); err != nil {
 			return err
 		}
-		return s.askGated(ctx, p, run.TaskID, cause, goCover{head: res.Head, findings: ownerFindings(res), session: v.Reason == model.ReasonGuardedPath},
+		about := goCover{head: res.Head, findings: ownerFindings(res), session: v.Reason == model.ReasonGuardedPath}
+		return s.askGated(ctx, p, run.TaskID, cause, about,
 			fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
 	})
 }
@@ -241,7 +242,8 @@ func (s *GateControl) askStuckGreen(ctx context.Context, p config.Project, id mo
 		"nothing is held. Read fanind's log, or run fanin go and approve it in the confirm session to merge it.", id, v.PR)
 	if head != "" {
 		text = fmt.Sprintf("Task %s: PR #%d is green at head %s but neither merges nor waits for your go: no merge "+
-			"runs and nothing is held. Read fanind's log, or run fanin go and approve it in the confirm session to merge that head.", id, v.PR, head)
+			"runs and nothing is held. Read fanind's log, or run fanin go and approve it in the "+
+			"confirm session to merge that head.", id, v.PR, head)
 	}
 	return s.askGated(ctx, p, id, model.StopOther, goCover{head: head, session: true}, text)
 }

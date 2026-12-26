@@ -51,7 +51,8 @@ func (s *Service) RequestGo(ctx context.Context, id model.TaskID, ask model.Conf
 		}
 		if cur.Verdict != "" && cur.Verdict != head {
 			return fmt.Errorf("%w (%w): the gate reads head %s of task %q, its latest verdict is for %s; wait for the new "+
-				"verdict, then ask for the go", ErrHeadUnknown, ErrNotReady, model.ShortHead(head), id, model.ShortHead(cur.Verdict))
+				"verdict, then ask for the go", ErrHeadUnknown, ErrNotReady, model.ShortHead(head), id,
+				model.ShortHead(cur.Verdict))
 		}
 		c, err = tx.AddConfirmation(ctx, model.Confirmation{Action: model.ConfirmGo, Task: id, PR: cur.PR, Head: head,
 			RequestedBy: ask.Origin, ApprovesNow: ask.ApprovesNow})
@@ -95,7 +96,7 @@ func (s *Service) Confirmations(ctx context.Context, status model.ConfirmStatus)
 // Approve applies a pending confirmation in one transaction: it checks the task again and then runs the go or the
 // cancel. A task that changed, or a go whose PR head moved or cannot be read, closes the confirmation and returns
 // the refusal; an expired or closed confirmation applies nothing. A go that needs the confirm session,
-// approved by the bare token, is refused and stays pending (SCENARIOS OA-68, OA-70, OA-71, OA-72, OA-106, OA-107, OA-108).
+// approved by the bare token, is refused and stays pending (SCENARIOS OA-68, OA-70 to OA-72, OA-106 to OA-108).
 func (s *Service) Approve(ctx context.Context, id string, by model.ConfirmBy) error {
 	var (
 		asked   []askedQuestion
@@ -142,7 +143,8 @@ func (s *Service) Approve(ctx context.Context, id string, by model.ConfirmBy) er
 
 // checkGoConfirm checks go confirmation c in tx: check refuses it and closes it (a moved or unknown head, a task out
 // of gating), held refuses it and keeps it pending (a go that needs the confirm session).
-func checkGoConfirm(ctx context.Context, tx *store.Tx, c model.Confirmation, by model.ConfirmBy) (check, held, err error) {
+func checkGoConfirm(ctx context.Context, tx *store.Tx, c model.Confirmation,
+	by model.ConfirmBy) (check, held, err error) {
 	cur, err := tx.CurrentPR(ctx, c.Task)
 	if err != nil {
 		return nil, nil, err
@@ -165,8 +167,8 @@ func tokenRefusal(c model.Confirmation, cur store.CurrentPR) error {
 	if why == "" {
 		return nil
 	}
-	return fmt.Errorf("%w: %s; the confirm token alone does not release it, approve %s from the confirm page of the web UI "+
-		"in a signed-in confirm session; it stays pending", ErrConfirmSession, why, c.ID)
+	return fmt.Errorf("%w: %s; the confirm token alone does not release it, approve %s from the confirm page of the "+
+		"web UI in a signed-in confirm session; it stays pending", ErrConfirmSession, why, c.ID)
 }
 
 // sessionReason says why a go for head needs the confirm session, "" when it does not: the head changes owner paths,

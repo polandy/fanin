@@ -71,9 +71,11 @@ func (s *Store) DecisionFacts(ctx context.Context, id model.TaskID) (DecisionFac
 		verdictAttrs         string
 	)
 	err := s.db.QueryRowContext(ctx, `SELECT verdict_seq, verdict_detail, verdict_at, verdict_attrs, review_rounds, nudges,
-		reported_runs, asked_seq, go_seq, go_covers, owner_go_head, merged_head, hook_starts, hook_status, hook_detail, verify_step, failed_step,
+		reported_runs, asked_seq, go_seq, go_covers, owner_go_head, merged_head, hook_starts, hook_status,
+		hook_detail, verify_step, failed_step,
 		failed_outcome, run_errors, auto_answers, arbiter_rulings FROM task_loop WHERE task_id = ?`, id).Scan(&f.VerdictSeq, &f.VerdictDetail, &at,
-		&verdictAttrs, &f.ReviewRounds, &nudges, &runs, &f.AskedSeq, &f.GoSeq, &f.GoCovers, &f.OwnerGoHead, &f.MergedHead, &f.HookStarts, &hookStatus,
+		&verdictAttrs, &f.ReviewRounds, &nudges, &runs, &f.AskedSeq, &f.GoSeq, &f.GoCovers, &f.OwnerGoHead, &f.MergedHead,
+		&f.HookStarts, &hookStatus,
 		&f.HookDetail, &f.VerifyStep, &f.FailedStep, &failedOn, &errs, &f.AutoAnswers, &f.ArbiterRulings)
 	if errors.Is(err, sql.ErrNoRows) {
 		var n int
@@ -219,8 +221,8 @@ type CurrentPR struct {
 func (t *Tx) CurrentPR(ctx context.Context, id model.TaskID) (CurrentPR, error) {
 	var cur CurrentPR
 	var attrs string
-	err := t.tx.QueryRowContext(ctx, `SELECT gated_head, verdict_attrs FROM task_loop WHERE task_id = ?`, id).Scan(&cur.Gated,
-		&attrs)
+	err := t.tx.QueryRowContext(ctx, `SELECT gated_head, verdict_attrs FROM task_loop WHERE task_id = ?`,
+		id).Scan(&cur.Gated, &attrs)
 	if err != nil {
 		return CurrentPR{}, notFound(err, "task loop", string(id))
 	}
