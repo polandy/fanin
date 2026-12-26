@@ -797,7 +797,7 @@ Order of `items`: approvals by `expires_at` ascending; then expired ones, newest
 
 `GET /api/v1/owner/acts?limit=&before=` (read tier, built, [UT-14](../scenarios/UT-ui-target.md)) lists what the
 owner decided, newest first: `{acts: [{at, text, task?, project?}], next_before?}`, `limit` 1 to 100 (default 20),
-`before` an event sequence (0 or absent starts at the newest). A `limit` or `before` outside its range is a 400, never
+`before` an event sequence of 0 or above (0 or absent starts at the newest). A `limit` or `before` outside its range is a 400, never
 clamped. `next_before` is the sequence of the last act served and is there only when older acts exist. An act is an
 event of an owner actor (not empty, not the queue token, not fanin itself; the confirm credential and a proxy user are
 owner actors) of one of these types, with this sentence. `task` and `project` are the event's own, so a lifted merge
