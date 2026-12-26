@@ -29,7 +29,7 @@ const (
 
 var (
 	tfLog       = []string{gitProgram, "-C", testTree, "log", "--reverse", "--first-parent", "--diff-merges=off", "--name-only", "--format=\x1e%H", "origin/main.." + HeadRef}
-	tfTrailers  = []string{gitProgram, "-C", testTree, "log", "--reverse", "--first-parent", "--no-merges", "--format=\x1e%H%n%B", "origin/main.." + HeadRef}
+	tfTrailers  = []string{gitProgram, "-C", testTree, "--no-replace-objects", "log", "-z", "--reverse", "--first-parent", "--no-merges", "--format=%H%n%B", "origin/main.." + HeadRef}
 	tfBranchArg = []string{gitProgram, "-C", testTree, gitRevParse, "--abbrev-ref", HeadRef}
 	tfPushedArg = []string{gitProgram, "-C", testTree, gitRevParse, "--verify", "--quiet", "origin/" + tfBranch}
 )

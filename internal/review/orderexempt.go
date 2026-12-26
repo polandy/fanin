@@ -20,6 +20,15 @@ const (
 // metaHeaders mark a file change that is no change of lines.
 var metaHeaders = []string{"old mode ", "new mode ", "copy from ", "copy to ", "Binary files ", "GIT binary patch"}
 
+// noReplaceObjects keeps a local replace ref from changing a blob, tree or commit the proof reads.
+const noReplaceObjects = "--no-replace-objects"
+
+// diffFlags pin every diff.* key of the git config the proof's diff would read: no filter, prefix, algorithm or
+// context of the config changes what parseDiff reads.
+var diffFlags = []string{noReplaceObjects, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
+	"--submodule=short", "--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=0",
+	"--inter-hunk-context=0"}
+
 // trailer is the Test-First line of a commit message.
 type trailer struct {
 	sha, reason string
@@ -30,43 +39,132 @@ type trailer struct {
 // exemption reads the Test-First trailers of the PR's own commits and proves the first accepted reason from the diff
 // against the merge base: the verdict and the note for the reason, orderBroken without a note when no commit has one.
 func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdict, note string, err error) {
-	out, err := r.gitOut(ctx, dir, "log", "--reverse", "--first-parent", "--no-merges", "--format="+commitMark+"%H%n%B",
-		remote+"/"+base+".."+head)
+	trailers, err := r.trailers(ctx, dir, base, head)
 	if err != nil {
-		return "", "", fmt.Errorf("review: the commit messages of %s for the Test-First trailer: %w", short(head), err)
+		return "", "", err
 	}
-	trailers := parseTrailers(out)
 	if len(trailers) == 0 {
 		return orderBroken, "", nil
 	}
-	i := slices.IndexFunc(trailers, func(t trailer) bool {
-		return t.formed && t.reason == reasonPureMove
-	})
+	i := slices.IndexFunc(trailers, trailer.pureMove)
 	if i < 0 {
 		return orderBroken, refused(trailers[0]), nil
 	}
 	t := trailers[i]
-	mb, err := r.gitOut(ctx, dir, "merge-base", remote+"/"+base, head)
+	mb, err := r.gitOut(ctx, dir, noReplaceObjects, "merge-base", remote+"/"+base, head)
 	if mb = strings.TrimSpace(mb); err == nil && mb == "" {
 		err = fmt.Errorf("%w: git merge-base answered no commit", ErrUnreadable)
 	}
 	if err != nil {
 		return "", "", fmt.Errorf("review: the merge base of %s and %s/%s: %w", short(head), remote, base, err)
 	}
-	diff, err := r.gitOut(ctx, dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
-		"--unified=0", mb, head)
+	files, err := r.changes(ctx, dir, mb, head)
 	if err != nil {
-		return "", "", fmt.Errorf("review: the diff of %s against its merge base %s: %w", short(head), short(mb), err)
+		return "", "", err
 	}
-	failed, err := r.provePureMove(ctx, dir, mb, head, parseDiff(diff))
+	failed, err := r.provePureMove(ctx, dir, mb, head, files)
 	if err != nil {
 		return "", "", err
 	}
 	if failed != "" {
-		return orderBroken, fmt.Sprintf("the trailer of %s says %s, but %s", short(t.sha), t.reason, failed), nil
+		return orderBroken, unproved(t, failed), nil
 	}
 	return orderExempt, fmt.Sprintf("exempt by the %s %s (%s) trailer of %s, proved from the diff against the merge "+
 		"base %s", trailerKey, trailerNone, t.reason, short(t.sha), short(mb)), nil
+}
+
+// trailers reads the Test-First trailers of the first-parent non-merge commits of head above the base, oldest first.
+func (r *Reviewer) trailers(ctx context.Context, dir, base, head string) ([]trailer, error) {
+	out, err := r.gitOut(ctx, dir, noReplaceObjects, "log", "-z", "--reverse", "--first-parent",
+		"--no-merges", "--format=%H%n%B", remote+"/"+base+".."+head)
+	if err != nil {
+		return nil, fmt.Errorf("review: the commit messages of %s for the Test-First trailer: %w", short(head), err)
+	}
+	return parseTrailers(out), nil
+}
+
+// changes reads the diff between two revisions for provePureMove.
+func (r *Reviewer) changes(ctx context.Context, dir, from, to string) ([]fileChange, error) {
+	diff, err := r.gitOut(ctx, dir, append(slices.Clone(diffFlags), from, to)...)
+	if err != nil {
+		return nil, fmt.Errorf("review: the diff of %s against %s for the pure move: %w", short(to), short(from), err)
+	}
+	return parseDiff(diff), nil
+}
+
+// withoutProved drops from a broken order each first source commit that carries a pure move trailer of its own and
+// that provePureMove proves from the commit's diff against its parent (SCENARIOS GD-16). It stops at the first commit
+// it cannot drop; the note says why that commit's trailer does not count, empty without one.
+func (r *Reviewer) withoutProved(ctx context.Context, dir, base, head string, commits []commit) (kept []commit,
+	note string, err error) {
+	trailers, err := r.trailers(ctx, dir, base, head)
+	if err != nil {
+		return nil, "", err
+	}
+	kept = slices.Clone(commits)
+	for {
+		if verdict, _ := orderVerdict(kept); verdict != orderBroken {
+			return kept, "", nil
+		}
+		i := firstOf(kept, kindSource)
+		note, proved, err := r.proveCommit(ctx, dir, kept[i], trailers)
+		if err != nil {
+			return nil, "", err
+		}
+		if !proved {
+			return kept, note, nil
+		}
+		kept = slices.Delete(kept, i, i+1)
+	}
+}
+
+// proveCommit reports whether c is a proved pure move by its own trailer, and why its trailer does not count.
+func (r *Reviewer) proveCommit(ctx context.Context, dir string, c commit, trailers []trailer) (note string, proved bool,
+	err error) {
+	own := slices.DeleteFunc(slices.Clone(trailers), func(t trailer) bool { return t.sha != c.sha })
+	if len(own) == 0 {
+		return "", false, nil
+	}
+	i := slices.IndexFunc(own, trailer.pureMove)
+	if i < 0 {
+		return refused(own[0]), false, nil
+	}
+	parent := c.sha + "^"
+	files, err := r.changes(ctx, dir, parent, c.sha)
+	if err != nil {
+		return "", false, err
+	}
+	failed, err := r.provePureMove(ctx, dir, parent, c.sha, files)
+	if err != nil {
+		return "", false, err
+	}
+	if failed == "" {
+		failed = missingSource(c, files)
+	}
+	if failed != "" {
+		return unproved(own[i], failed), false, nil
+	}
+	return "", true, nil
+}
+
+// missingSource names a source file of c the diff does not hold: a diff that misses one proves nothing about it.
+func missingSource(c commit, files []fileChange) string {
+	for _, f := range c.files {
+		if kindOf(f) == kindSource && !slices.ContainsFunc(files, func(d fileChange) bool {
+			return slices.Contains(d.paths(), f)
+		}) {
+			return "its diff does not hold " + f
+		}
+	}
+	return ""
+}
+
+// pureMove reports whether the trailer gives the one accepted reason.
+func (t trailer) pureMove() bool { return t.formed && t.reason == reasonPureMove }
+
+// unproved says why a pure move trailer is not proved.
+func unproved(t trailer, failed string) string {
+	return fmt.Sprintf("the trailer of %s says %s, but %s", short(t.sha), t.reason, failed)
 }
 
 // refused says why a trailer is not accepted.
@@ -78,10 +176,11 @@ func refused(t trailer) string {
 	return fmt.Sprintf("reason %q is not accepted; use %s, or commit the failing test first", t.reason, reasonPureMove)
 }
 
-// parseTrailers reads `git log --format=%x1e%H%n%B` output: every Test-First line, oldest commit first.
+// parseTrailers reads `git log -z --format=%H%n%B` output (a message holds no NUL):
+// every Test-First line, oldest commit first.
 func parseTrailers(out string) []trailer {
 	var ts []trailer
-	for _, chunk := range strings.Split(out, commitMark) {
+	for _, chunk := range strings.Split(out, "\x00") {
 		sha, body, _ := strings.Cut(chunk, "\n")
 		for _, l := range strings.Split(body, "\n") {
 			if rest, ok := strings.CutPrefix(strings.TrimRight(l, " \t\r"), trailerKey); ok {
@@ -113,7 +212,9 @@ type diffLine struct {
 type fileChange struct {
 	oldPath, newPath string
 	// meta is a change git shows as no line: a mode, a copy or a binary file; quoted is a path git quotes.
-	meta, quoted   bool
+	meta, quoted bool
+	// stray is a line of a hunk that is no change: a -U0 diff has none.
+	stray          bool
 	removed, added []diffLine
 }
 
@@ -143,7 +244,9 @@ func parseDiff(diff string) []fileChange {
 	var files []fileChange
 	var oldN, newN int
 	inHunk := false
-	for _, l := range strings.Split(diff, "\n") {
+	lines := strings.Split(diff, "\n")
+	last := len(lines) - 1
+	for i, l := range lines {
 		if strings.HasPrefix(l, diffStart) {
 			rest := strings.TrimPrefix(l, diffStart)
 			p := headerPath(rest)
@@ -165,6 +268,9 @@ func parseDiff(diff string) []fileChange {
 		case inHunk && strings.HasPrefix(l, "+"):
 			f.added = append(f.added, diffLine{newN, l[1:]})
 			newN++
+		case inHunk && strings.HasPrefix(l, `\`):
+		case inHunk && (l != "" || i < last):
+			f.stray = true
 		case inHunk:
 		case strings.HasPrefix(l, "--- "):
 			f.oldPath = sidePath(strings.TrimPrefix(l, "--- "), "a/")
@@ -173,22 +279,32 @@ func parseDiff(diff string) []fileChange {
 			f.newPath = sidePath(strings.TrimPrefix(l, "+++ "), "b/")
 			f.quoted = f.quoted || strings.HasPrefix(l, `+++ "`)
 		case strings.HasPrefix(l, "new file mode "):
-			f.oldPath = ""
+			f.oldPath, f.meta = "", f.meta || !plainMode(l)
 		case strings.HasPrefix(l, "deleted file mode "):
-			f.newPath = ""
+			f.newPath, f.meta = "", f.meta || !plainMode(l)
 		case strings.HasPrefix(l, "rename from "), strings.HasPrefix(l, "rename to "):
-			name, p, _ := strings.Cut(strings.TrimPrefix(l, "rename "), " ")
-			f.quoted = f.quoted || strings.HasPrefix(p, `"`)
-			if name == "from" {
-				f.oldPath = p
-			} else {
-				f.newPath = p
-			}
+			f.rename(l)
 		case slices.ContainsFunc(metaHeaders, func(h string) bool { return strings.HasPrefix(l, h) }):
 			f.meta = true
 		}
 	}
 	return files
+}
+
+// rename reads a `rename from <path>` or `rename to <path>` line.
+func (f *fileChange) rename(l string) {
+	name, p, _ := strings.Cut(strings.TrimPrefix(l, "rename "), " ")
+	f.quoted = f.quoted || strings.HasPrefix(p, `"`)
+	if name == "from" {
+		f.oldPath = p
+	} else {
+		f.newPath = p
+	}
+}
+
+// plainMode reports whether a `new file mode` or `deleted file mode` line names a regular file.
+func plainMode(l string) bool {
+	return strings.HasSuffix(l, " 100644") || strings.HasSuffix(l, " 100755")
 }
 
 // headerPath is the path of `a/<p> b/<p>`, empty when the two differ or git quotes them.

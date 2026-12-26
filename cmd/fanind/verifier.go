@@ -54,11 +54,12 @@ func testFirstOf(cfg config.Source) verify.TestFirstFunc {
 		if err != nil || fact.Pass || len(p.ReviewSkipPaths) == 0 {
 			return fact, err
 		}
-		broken, err := review.PushOrder(ctx, r, review.Request{Project: p.Name, Dir: dir, Head: verify.HeadRef}, p.Base, p.ReviewSkipPaths)
+		req := review.Request{Project: p.Name, Dir: dir, Head: verify.HeadRef}
+		only, err := review.SkipPathsOnly(ctx, r, req, p.Base, p.ReviewSkipPaths)
 		switch {
 		case err != nil:
 			return model.Fact{}, err
-		case broken == nil:
+		case only:
 			return pass, nil
 		}
 		return fact, nil
