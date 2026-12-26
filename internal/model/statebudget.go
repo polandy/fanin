@@ -55,6 +55,5 @@ const (
 	AttrBudgetSince = "since"
 )
 
-// QuestionBudget asks the owner once about a task that ran over a state budget; the answer only acknowledges it,
-// the recommended command is in its option (SCENARIOS WD-28).
+// QuestionBudget is the kind an older version asked for an exceeded state budget; none is asked now (WD-42).
 const QuestionBudget QuestionKind = "budget"

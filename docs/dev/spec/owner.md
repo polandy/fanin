@@ -38,6 +38,10 @@ Direction: [concept](../concept.md), C-LOOP, migration step 4.
 note and logs `notified` or `notify_failed` with the project; a failed send never undoes the question
 (SCENARIOS OA-7).
 
+A state budget that runs out asks nothing: it sends a note ([sched-timers](sched-timers.md), WD-42). The parked
+question of a fix-lane task is asked only while the task has no other open question, of any kind, and names what the
+task waits for: the ci hold, the predecessor, its PR, else the owner (CH-115).
+
 ## Answers
 
 An answer to a `stuck` question delivers nothing: after the parse it runs the picked option's command with the

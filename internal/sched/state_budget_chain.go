@@ -21,6 +21,8 @@ var liveHolderStates = []model.TaskState{model.TaskQueued, model.TaskRunning, mo
 type waitEnd struct {
 	task  model.TaskID
 	state model.TaskState
+	// ceiling says the wait is the parked PR ceiling, which names no task.
+	ceiling bool
 	// live says the wait moves; since is when the task last changed its state.
 	live  bool
 	since time.Time
