@@ -185,6 +185,9 @@ other commands stay immediate.
   approves ([owner-mcp](owner-mcp.md)); there is no approve tool. The web UI approves with its confirm cookie
   ([ui](ui.md#pending-confirmations-scenarios-ui-r42), [ADR-0024](../adr/0024-web-ui-confirm-session-cookie.md)). In the snapshot a task with a
   pending confirmation has the attention `confirm` (owner) and the stage `owner` (UI-37).
+  The snapshot's `confirmations` is the shown set of `Store.ShownConfirmations`, so an expired row stays readable for
+  24 hours with `requested_at`, `requested_by` and `status` and gives no attention (UT-4); of several pending rows of a
+  task the attention names the newest. `GET /api/v1/confirmations` stays pending only.
 - **Fail closed** (OA-73): without a confirm token, or with a store that cannot be written, `go` and `cancel` answer 500
   and store nothing; there is no direct path.
 - **Origin, reminder and dismissal** (UT-1, UT-2): a row also holds `requested_by` (`web`, `cli`, `mcp`, `api`;
@@ -196,17 +199,16 @@ other commands stay immediate.
   `model.ErrConfirmationNotExpired`); a second dismiss keeps the first time. `Store.DueConfirmationReminders` lists
   the pending rows within `model.ConfirmReminderLead` (5 minutes) of expiry without a `reminded_at`, leaving out a
   request with that long or less to run; `Tx.MarkConfirmationReminded` records the reminder (unknown id:
-  `ErrNotFound`). No caller reads these lists or sends a reminder yet.
+  `ErrNotFound`). The snapshot reads the shown list; nothing reads the reminder list or sends a reminder yet.
 - **Asker** (UT-3): `RequestGo` and `RequestCancel` take a `model.ConfirmAsk` (`Origin`, `ApprovesNow`) and put it
   into the row; `confirmation_requested` carries it as the attrs `origin` and `approves_now` (`true`/`false`). The API
   reads both from the optional body and passes `api` when no origin is given; no client, CLI, MCP or web caller sends
   one yet. The answer's `created` says whether this request stored the row. Both values are information only: they
   grant nothing and skip no check, and the confirm token alone approves.
 - *Target (approved 2026-12-22, not built; [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built),
-  UT-1 to UT-8, UT-16, UT-17):* the web sheet and `--confirm` send their origin and `approves_now` when the asker
+  UT-5 to UT-8, UT-16, UT-17):* the web sheet and `--confirm` send their origin and `approves_now` when the asker
   approves in the same step. A request without `approves_now` sends a push at once; every pending request sends one
   reminder five minutes before it expires (`model.ConfirmReminderLead`), both also while the owner is away, because of
-  the 15 minutes, which stay. An expired row stays readable for 24 hours (`model.ConfirmationShown`) until the owner
-  dismisses it or asks again; asking again is a new request with the same reason, replacement and cascade. Each row
-  carries its `title`, `effects`, `dependents` and `verb`, built by the daemon from what the command will do, and `GET
+  the 15 minutes, which stay. The owner can dismiss an expired row or ask again; asking again is a new request with
+  the same reason, replacement and cascade. Each row carries its `title`, `effects`, `dependents` and `verb`, built by the daemon from what the command will do, and `GET
   /api/v1/confirmations/session` says whether this browser holds the approval cookie.

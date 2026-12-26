@@ -3912,8 +3912,8 @@ components:
       type: object
       description: >-
         Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of
-        POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
-      required: [id, action, task, expires_at]
+        POST /api/v1/tasks/{id}/go and /cancel, an entry of GET /api/v1/confirmations and of the snapshot.
+      required: [id, action, task, expires_at, requested_at, requested_by, status]
       properties:
         id:
           type: string
@@ -3924,6 +3924,16 @@ components:
         expires_at:
           type: string
           format: date-time
+        requested_at:
+          type: string
+          format: date-time
+        requested_by:
+          type: string
+          description: The surface that asked first, one of web, cli, mcp, api (SCENARIOS UT-4).
+        status:
+          type: string
+          enum: [pending, expired]
+          description: expired from expires_at on; only the snapshot lists an expired row (SCENARIOS UT-4).
         reason:
           type: string
           description: The cancel's reason; absent for a go.
@@ -5837,7 +5847,9 @@ components:
             $ref: '#/components/schemas/Question'
         confirmations:
           type: array
-          description: The pending go and cancel confirmations, newest first (SCENARIOS UI-37).
+          description: >-
+            The pending go and cancel confirmations, the next to expire first, then those that expired less than 24
+            hours ago and were neither dismissed nor asked again, the latest first (SCENARIOS UI-37, UT-4).
           items:
             $ref: '#/components/schemas/Confirmation'
         holds:

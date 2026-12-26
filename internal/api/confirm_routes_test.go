@@ -150,7 +150,7 @@ func TestGoNeedsApproval(t *testing.T) {
 		if err := json.Unmarshal(r.Body, &got); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{"action", "created", "expires_at", "id", keyTask}, sortedKeys(got)); d != "" {
+		if d := cmp.Diff([]string{"action", "created", "expires_at", "id", "requested_at", "requested_by", "status", keyTask}, sortedKeys(got)); d != "" {
 			t.Errorf("answer keys (-want +got):\n%s", d)
 		}
 	})
@@ -581,7 +581,7 @@ func TestSnapshotShowsExpiredConfirmations(t *testing.T) {
 		later := t0.Add(expired)
 		want := []wire.Confirmation{
 			{ID: cancelID, Action: "cancel", Task: "t1", ExpiresAt: later.Add(model.ConfirmationTTL), RequestedAt: later,
-				RequestedBy: "web", Status: "pending"},
+				RequestedBy: "web", Status: "pending", Reason: owner.DefaultCancelReason},
 			{ID: goID, Action: "go", Task: "t1", ExpiresAt: t0.Add(model.ConfirmationTTL), RequestedAt: t0,
 				RequestedBy: "web", Status: "expired"},
 		}
@@ -653,7 +653,8 @@ func TestSnapshotShowsExpiredConfirmations(t *testing.T) {
 		}
 		later := t0.Add(expired)
 		want := []wire.Confirmation{{ID: id, Action: "cancel", Task: "t1", ExpiresAt: later.Add(model.ConfirmationTTL),
-			RequestedAt: later, RequestedBy: "web", Status: "pending"}}
+			RequestedAt: later, RequestedBy: "web", Status: "pending",
+			Reason: owner.DefaultCancelReason}}
 		if diff := cmp.Diff(want, list.Confirmations); diff != "" {
 			t.Errorf("pending list (-want +got):\n%s", diff)
 		}

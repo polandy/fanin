@@ -35,6 +35,8 @@ type Reader interface {
 	OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error)
 	// Confirmations lists the go and cancel confirmations with a status, newest first.
 	Confirmations(ctx context.Context, status model.ConfirmStatus) ([]model.Confirmation, error)
+	// ShownConfirmations lists the pending confirmations at now and the recently expired ones (SCENARIOS UT-2).
+	ShownConfirmations(ctx context.Context, now time.Time) ([]model.Confirmation, error)
 	// Question reads one owner question, open or closed; a missing one is ErrNotFound.
 	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
 	// TaskQuestions returns every question of a task, open or answered, oldest first.

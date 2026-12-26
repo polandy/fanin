@@ -9,9 +9,10 @@ import { API, el, notice, post, snap, snapIndex } from './app.js';
 const SESSION_PATH = '/confirmations/session';
 const UNAUTHORIZED = 401;
 
-// pendingConfirmations are the snapshot's confirmations that have not expired on the page's clock.
+// pendingConfirmations are the snapshot's confirmations that have not expired, newest first.
 export function pendingConfirmations(s = snap) {
-  return ((s && s.confirmations) || []).filter((c) => Date.parse(c.expires_at) > Date.now());
+  return ((s && s.confirmations) || []).filter((c) => c.status !== 'expired' && Date.parse(c.expires_at) > Date.now())
+    .sort((a, b) => Date.parse(b.expires_at) - Date.parse(a.expires_at));
 }
 
 // confirmationOf is the pending confirmation of task id, if any.

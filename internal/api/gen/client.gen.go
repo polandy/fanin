@@ -35,6 +35,24 @@ func (e BudgetOverBudget) Valid() bool {
 	}
 }
 
+// Defines values for ConfirmationStatus.
+const (
+	ConfirmationStatusExpired ConfirmationStatus = "expired"
+	ConfirmationStatusPending ConfirmationStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the ConfirmationStatus enum.
+func (e ConfirmationStatus) Valid() bool {
+	switch e {
+	case ConfirmationStatusExpired:
+		return true
+	case ConfirmationStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DecisionResultStatus.
 const (
 	DecisionResultStatusConfirmed DecisionResultStatus = "confirmed"
@@ -768,7 +786,7 @@ type ConfirmSessionRequest struct {
 	Token string `json:"token"`
 }
 
-// Confirmation Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
+// Confirmation Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of POST /api/v1/tasks/{id}/go and /cancel, an entry of GET /api/v1/confirmations and of the snapshot.
 type Confirmation struct {
 	Action string `json:"action"`
 
@@ -784,9 +802,19 @@ type Confirmation struct {
 	Reason *string `json:"reason,omitempty"`
 
 	// Replacement The cancel's replacement task; absent for a go.
-	Replacement *string `json:"replacement,omitempty"`
-	Task        string  `json:"task"`
+	Replacement *string   `json:"replacement,omitempty"`
+	RequestedAt time.Time `json:"requested_at"`
+
+	// RequestedBy The surface that asked first, one of web, cli, mcp, api (SCENARIOS UT-4).
+	RequestedBy string `json:"requested_by"`
+
+	// Status expired from expires_at on; only the snapshot lists an expired row (SCENARIOS UT-4).
+	Status ConfirmationStatus `json:"status"`
+	Task   string             `json:"task"`
 }
+
+// ConfirmationStatus expired from expires_at on; only the snapshot lists an expired row (SCENARIOS UT-4).
+type ConfirmationStatus string
 
 // Confirmations Confirmations is the answer of GET /api/v1/confirmations: the pending ones, newest first.
 type Confirmations struct {
@@ -1917,7 +1945,7 @@ type Snapshot struct {
 	// Commit Commit is the commit fanind was built from.
 	Commit string `json:"commit"`
 
-	// Confirmations The pending go and cancel confirmations, newest first (SCENARIOS UI-37).
+	// Confirmations The pending go and cancel confirmations, the next to expire first, then those that expired less than 24 hours ago and were neither dismissed nor asked again, the latest first (SCENARIOS UI-37, UT-4).
 	Confirmations []Confirmation `json:"confirmations"`
 
 	// Deploy Deploy is the running commit next to the newest merged one.
