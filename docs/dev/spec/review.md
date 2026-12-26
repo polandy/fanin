@@ -237,7 +237,7 @@ The prompt keeps what fanind read itself apart from what the worker says:
   `nolint`, `eslint`, `@ts-`, `prettier-`, `shellcheck`, `noqa`, `type:`, `!`, `fanin`, `exempt`, `istanbul`, `v8`,
   `c8` or `biome`. Test files count as before. fanind reads diffs only when the order is `broken` after the helper
   packages, commit by commit up to the first source file with a real change; a diff it cannot read is an error and
-  posts nothing. **Test-First trailer** (OC-74, OC-75): a `broken` order becomes `exempt` (the fact passes) only when
+  posts nothing. **Test-First trailer** (OC-74, OC-75, OC-81): a `broken` order becomes `exempt` (the fact passes) only when
   fanind proves the line `Test-First: none (pure move)` in column 0 of the message of a first-parent non-merge commit
   of the PR (`git log --reverse --first-parent --no-merges origin/<base>..<head>`, read only for a broken order). The
   proof is part of `review.TestFirst`, so `fanin_verify`'s check before the push (VF-63) passes the same exempt order. An
@@ -284,6 +284,12 @@ The prompt keeps what fanind read itself apart from what the worker says:
   - An import changes only when a declaration moves (`<file> changes imports while no declaration moves`), and never
     when its name is a Go built-in (`<file> changes the import "m/error", whose name error is a Go built-in`; the name
     is the alias, or the path's last element, also without a `/vN`, `.vN` or `go-` part).
+  - The path need not show the declared package name (package `error` in `m/errs`), so a file that changes an import
+    may hold no selector on a Go built-in at either revision, in a declaration that moves or not (`<file> changes an
+    import and holds a selector on error, a Go built-in that an imported package may be named like`, OC-81). An
+    identifier the file declares itself, such as a parameter `len`, does not count; one declared in another file of
+    the package does. An import changes when its line is in the diff, so also when it only moves within the file or
+    its file is added or deleted. A file that changes no import is not held to this rule.
   - A file that receives a declaration holds every import, alias and path, that the declaration may use in its source:
     each import whose name is the base of a selector the source file does not resolve (`<file> lacks the import
     "m/rand" that "func A() int { return rand.N() }" uses`).

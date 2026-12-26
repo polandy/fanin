@@ -51,8 +51,18 @@ func importNames(alias, ip string) []string {
 // needs are the imports of pairs a declaration may use: those that may bind the base of a selector the file does not
 // resolve itself.
 func needs(d ast.Decl, pairs []string) []string {
+	used := selectorBases(d)
+	return slices.DeleteFunc(slices.Clone(pairs), func(pair string) bool {
+		alias, q, _ := strings.Cut(pair, " ")
+		ip := strings.Trim(q, `"`)
+		return !slices.ContainsFunc(importNames(alias, ip), func(n string) bool { return slices.Contains(used, n) })
+	})
+}
+
+// selectorBases are the names that are the base of a selector in root and that the file does not resolve itself.
+func selectorBases(root ast.Node) []string {
 	var used []string
-	ast.Inspect(d, func(n ast.Node) bool {
+	ast.Inspect(root, func(n ast.Node) bool {
 		if sel, ok := n.(*ast.SelectorExpr); ok {
 			if id, ok := sel.X.(*ast.Ident); ok && id.Obj == nil {
 				used = append(used, id.Name)
@@ -60,11 +70,7 @@ func needs(d ast.Decl, pairs []string) []string {
 		}
 		return true
 	})
-	return slices.DeleteFunc(slices.Clone(pairs), func(pair string) bool {
-		alias, q, _ := strings.Cut(pair, " ")
-		ip := strings.Trim(q, `"`)
-		return !slices.ContainsFunc(importNames(alias, ip), func(n string) bool { return slices.Contains(used, n) })
-	})
+	return used
 }
 
 // imports records a side's imports as alias and quoted path; a blank or dot import may not change, nor sit in a
@@ -97,10 +103,13 @@ func (fs *fileSide) imports(f *ast.File, changed func(token.Pos) bool) string {
 	return ""
 }
 
-// importFailure names an import that does not move with its code: a kept file that replaces an import by another,
-// declarations that come out of more than one file, or a file that gains or holds an import no file its code moves
-// from imports.
+// importFailure names an import that does not move with its code: a file that changes an import and holds a selector
+// on a Go built-in, a kept file that replaces an import by another, declarations that come out of more than one file,
+// or a file that gains or holds an import no file its code moves from imports.
 func (p *moveProof) importFailure() string {
+	if why := p.builtinFailure(); why != "" {
+		return why
+	}
 	for _, h := range p.sides {
 		if why := p.replaced(h); why != "" {
 			return why
@@ -113,6 +122,23 @@ func (p *moveProof) importFailure() string {
 		return why
 	}
 	return p.sourceFailure()
+}
+
+// builtinFailure names a file that changes an import on one side and holds on either side a selector on a name of a Go
+// built-in: the import's declared package name, which its path may not show, can be that name.
+func (p *moveProof) builtinFailure() string {
+	for _, c := range p.sides {
+		if len(c.changed) == 0 {
+			continue
+		}
+		for _, s := range p.sides {
+			if s.id == c.id && s.builtin != "" {
+				return fmt.Sprintf("%s changes an import and holds a selector on %s, a Go built-in that an imported "+
+					"package may be named like", s.file, s.builtin)
+			}
+		}
+	}
+	return ""
 }
 
 // sourceFailure names declarations that come out of more than one file, or a file that gains or holds an import no
