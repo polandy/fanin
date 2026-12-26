@@ -74,7 +74,7 @@ func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result,
 	fixed := protectedHold(touched(files, patches), oldPaths(patches))
 	var owned hold
 	if t.OwnerPathsFile != "" {
-		if owned, err = ownerPaths(ctx, r, t, files, oldPaths(patches)); err != nil {
+		if owned, err = ownerPaths(ctx, r, t, files, patches); err != nil {
 			return Result{}, err
 		}
 	}

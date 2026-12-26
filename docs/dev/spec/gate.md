@@ -757,13 +757,13 @@ entry, so a rollback stays safe.
 Shared ratchet files (SCENARIOS QL-59): a matched file that is an exact entry of `projects.<p>.scope_shared_paths`
 (`Target.SharedPaths`) and that the PR only tightens is no changed owner path. The judgement is `loosen.Ratchet`
 through `scope.DropTightened`, the same as the scope check (SC-34), and it fails closed: the file stays an owner path
-when the forge offers no diff (`forge.Patches`), when the diff has no patch or more than one for it, when the file is
+when the forge refuses the diff for its size (QL-64), when the diff has no patch or more than one for it, when the file is
 or was no regular file or the diff shows no mode (a pure rename), when a hunk's lines do not match its header counts
 (a truncated patch, or a binary file with no hunks), when a hunk range starts at line 0 (a new, emptied or deleted
 file), when the file is not on the base branch (moved in), when an added line is not a JSON value line
 (`"key": N`) that swaps the number of a removed line with the same key in its hunk (so a number in a scenario ID or a
 key, such as `VF-14` turned into `VF-9`, is never read as a limit; a patch of removals alone passes), and when any
-line loosens. A diff or base read that fails is
+line loosens. A diff or base read that fails and a forge without diffs (`forge.Patches`) are
 an error wrapping `ErrUnreadable`. The list file itself and every glob entry are never exempt. The RED keeps its form
 and names only the files still matched, so a PR on gate code that also tightens a shared file names only the gate
 code.
