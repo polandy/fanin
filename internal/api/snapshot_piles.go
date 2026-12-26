@@ -158,6 +158,75 @@ func ownerWaitOf(f snapFacts, g goFacts, t model.Task, o model.OpenPR, undriven 
 	return w, true
 }
 
+// The owner steps of a board entry (SCENARIOS BR-19).
+const (
+	// goStep is the go a gating holder waits for and goForHead names its head.
+	goStep    = "give the go"
+	goForHead = " for head "
+	// guardedStep follows the go of a red guarded-path verdict.
+	guardedStep = ": the PR changes a guarded path"
+	// answerStep precedes the id of the open go question of a verdict that is not ready.
+	answerStep = "answer question "
+)
+
+// ownerStep says whether the owner is next for a gating task, and what the owner does; question is the go question
+// to answer.
+type ownerStep struct {
+	awaits           bool
+	reason, question string
+}
+
+// ownerStepOf asks model.AwaitsOwner about gating task t from its events and its open gated question asked. A ready
+// verdict newer than a go that names no head is the owner's again (SCENARIOS UI-7). An unreadable question or
+// verdict is an error that names the task (SCENARIOS BR-19, CH-110).
+func ownerStepOf(ctx context.Context, src Source, t wire.Task, events []model.Event, asked string) (ownerStep, error) {
+	if t.State != string(model.TaskGating) {
+		return ownerStep{}, nil
+	}
+	w := model.OwnerWait{State: model.TaskGating}
+	newest := map[model.EventType]*model.Event{model.EventGateVerdict: &w.Verdict, model.EventOwnerGo: &w.Go,
+		model.EventGoCarried: &w.Carried, model.EventGoEnded: &w.Ended, model.EventTaskResumed: &w.Resumed}
+	for _, e := range events {
+		if at, ok := newest[e.Type]; ok && e.Seq >= at.Seq {
+			*at = e
+		}
+	}
+	if asked != "" {
+		qs, err := src.TaskQuestions(ctx, model.TaskID(t.ID))
+		if err != nil {
+			return ownerStep{}, fmt.Errorf("read the questions of task %q: %w", t.ID, err)
+		}
+		for _, q := range qs {
+			if q.ID == asked {
+				w.GoAsked, w.GoHead = true, q.Head
+			}
+		}
+	}
+	awaits, err := model.AwaitsOwner(w)
+	var v model.GateVerdict
+	if err == nil && w.Verdict.Seq != 0 {
+		v, err = model.GateVerdictOf(w.Verdict)
+	}
+	if err != nil {
+		return ownerStep{}, fmt.Errorf("read whether task %q waits for the owner: %w", t.ID, err)
+	}
+	again := v.Ready && w.Go.Seq < w.Verdict.Seq && w.Go.Attrs[model.AttrHead] == ""
+	if !awaits && !again {
+		return ownerStep{}, nil
+	}
+	step := ownerStep{awaits: true, reason: goStep}
+	if v.Head != "" {
+		step.reason += goForHead + v.Head
+	}
+	switch {
+	case v.State == model.VerdictRed:
+		step.reason += guardedStep
+	case !v.Ready:
+		step.reason, step.question = answerStep+asked, asked
+	}
+	return step, nil
+}
+
 // classify gives each open PR the class of its task (SCENARIOS CH-8).
 func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
 	undriven map[model.TaskID]bool) map[string][]model.OpenPR {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -33,9 +34,12 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 	for id := range doneIDs {
 		isDone[string(id)] = true
 	}
-	question := map[string]string{}
+	question, goAsked := map[string]string{}, map[string]string{}
 	for _, q := range snap.Questions {
 		question[q.TaskID] = q.ID
+		if q.Kind == string(model.QuestionGated) {
+			goAsked[q.TaskID] = q.ID
+		}
 	}
 	// snap.Runs lists each task's runs by number, so the last one wins.
 	latest := map[string]wire.Run{}
@@ -74,7 +78,7 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		var g gateRead
 		if gating && !unread {
 			var err error
-			if g, err = readGate(ctx, src, t, latest[t.ID]); err != nil {
+			if g, err = readGate(ctx, src, t, latest[t.ID], goAsked[t.ID]); err != nil {
 				return nil, err
 			}
 			g.gate.Priority = bt.Priority
@@ -85,6 +89,10 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 			b.Waiting = append(b.Waiting, bt)
 		case g.ready:
 			b.Ready = append(b.Ready, g.readyPR)
+			b.Gating = append(b.Gating, g.gate)
+		case g.step.awaits:
+			bt.Reason, bt.QuestionID = g.step.reason, cmp.Or(g.step.question, bt.QuestionID)
+			b.Waiting = append(b.Waiting, bt)
 			b.Gating = append(b.Gating, g.gate)
 		case t.State == string(model.TaskNeedsOwner) || t.State == string(model.TaskPaused) ||
 			t.State == string(model.TaskFailed):
@@ -230,16 +238,19 @@ func stateDetail(ctx context.Context, src Source, id string) (string, error) {
 	return "", nil
 }
 
-// gateRead is the gate of a gating or post_merge task: its board entry and, while it waits on the go, its ready PR.
+// gateRead is the gate of a gating or post_merge task: its board entry, what the owner does next (step) and, while
+// its current verdict is ready for the go the owner still owes, its ready PR.
 type gateRead struct {
 	gate    wire.BoardGate
 	readyPR wire.BoardReady
 	ready   bool
+	step    ownerStep
 }
 
 // readGate reads task t's gate from its latest verdict (SCENARIOS UI-7, UI-11): ready waits on the go; a go after it,
-// a green verdict that merges on its own or post_merge is merging; any other is checking.
-func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateRead, error) {
+// a green verdict that merges on its own or post_merge is merging; any other is checking. Whether the owner is next
+// is model.AwaitsOwner's answer (SCENARIOS BR-19).
+func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run, asked string) (gateRead, error) {
 	g := gateRead{gate: wire.BoardGate{ID: t.ID, Title: t.Title, State: t.State, Shape: t.Shape, UpdatedAt: t.UpdatedAt,
 		PR: t.PR, Stage: wire.GateStageChecking}}
 	if g.gate.PR == 0 && run.Result != nil {
@@ -275,12 +286,17 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 		case v.Ready || v.State == model.VerdictGreen:
 			g.gate.Stage = wire.GateStageMerging
 		}
-		if v.Ready && !wentGo && t.State == string(model.TaskGating) && t.GateVerdict != nil {
+		if v.Ready && t.State == string(model.TaskGating) && t.GateVerdict != nil {
 			g.readyPR, g.ready = wire.BoardReady{ID: t.ID, Title: t.Title, PR: v.PR, Verdict: v.Summary,
 				UpdatedAt: v.At, GateVerdict: *t.GateVerdict, PRURL: t.PRURL}, true
 		}
 		break
 	}
+	if g.step, err = ownerStepOf(ctx, src, t, events, asked); err != nil {
+		return gateRead{}, err
+	}
+	g.ready = g.ready && g.step.awaits
+	g.readyPR.GateVerdict.Ready = g.ready
 	if t.State == string(model.TaskPostMerge) {
 		g.gate.Stage = wire.GateStageMerging
 	}
