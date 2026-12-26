@@ -1068,6 +1068,10 @@ herdr refuses as invalid is not retried, and the tab of a failed spawn is closed
 
 ### A timeout while a task waits for you
 
+The time a run waits for your answer to its own question (`fanin_ask`, a scope or permission question, a dialog)
+does not count against its `worker_max_wall`, unless the worker went on working meanwhile. Once you answer, the run
+has the rest of its wall time left, as before it asked.
+
 When the run of a needs-owner task reaches `worker_timeout` or `worker_max_wall`, only the run ends. The task stays
 needs-owner, whatever runs it has left: nothing is handed over, paused or failed, and no fresh run starts before you
 answer. Your question stays open:
