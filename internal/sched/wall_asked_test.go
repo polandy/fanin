@@ -194,6 +194,9 @@ func newAskedRig(t *testing.T, maxRuns int) *askedRig {
 	return r
 }
 
+// taskEventsQuery is the read of one type of a task's events.
+const taskEventsQuery = "FROM events e WHERE e.task_id"
+
 // see SCENARIOS WD-43
 func TestWallAskedCreditFaults(t *testing.T) {
 	parallel(t)
@@ -203,7 +206,7 @@ func TestWallAskedCreditFaults(t *testing.T) {
 		skip int
 	}{
 		{"questions", "FROM " + tableQuestions + " WHERE task_id", 0},
-		{"progress", "FROM events e WHERE e.task_id", 3},
+		{"progress", taskEventsQuery, 3},
 		{"heartbeats", "FROM telemetry_beat", 0},
 	} {
 		t.Run("WD-43_unreadable_"+tc.name+"_are_an_error_not_a_spent_wall", func(t *testing.T) {
