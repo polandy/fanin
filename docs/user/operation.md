@@ -330,10 +330,11 @@ and answer 410.
   `waits on <task>: lane <name> busy` (see Lanes below); with `serial_parallel: optimistic` any task starts while fewer
   than `max_parallel` tasks hold the project, and the next one shows `<n> tasks hold it, max_parallel reached`. With
   any `serial_parallel` mode, a holder whose next step is yours (`needs_owner`, `paused` for your answer, or a PR that
-  waits for your go or failed the guarded-path check) frees its lane, its place and its fix lane slot and keeps only
-  the files its PR changes (its `allowed_paths` until fanind has read them; shared ratchet files never count): a task
-  whose `allowed_paths` may touch one of them, or that has none, shows `waits on <task>: it waits for the owner and
-  holds <file>` (short `reserved by <task>`), and every other task starts. At `max_parked_prs` such holders no new
+  waits for your go or failed the guarded-path check) frees its lane, its place and its fix lane slot; under `lanes`
+  and `disjoint` it keeps only the files its PR changes (its `allowed_paths` until fanind has read them; shared
+  ratchet files never count): a task whose `allowed_paths` may touch one of them, or that has none, shows `waits on
+  <task>: it waits for the owner and holds <file>` (short `reserved by <task>`), and every other task starts. Under
+  `optimistic` it keeps no file: any task starts beside it as beside a running holder. At `max_parked_prs` such holders no new
   ordinary task starts (`<n> tasks wait for the owner, max_parked_prs is <m>`) and you get one question naming them;
   after your go the PR merges even when another task now runs in its lane. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
