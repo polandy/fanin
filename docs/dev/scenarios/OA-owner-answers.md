@@ -893,3 +893,11 @@ These scenarios cover how owner answers reach workers and what the owner session
   note reaches the run.
 - Source: owner task fanin-1298. Test: `internal/owner/hand_note_test.go`, `internal/sched/hand_note_test.go`,
   `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).
+
+**OA-105**
+- Given: a worker's dialog with several questions.
+- Then: each question becomes its own owner question once the one before it is answered, with its own options; the
+  option whose label holds `(Recommended)` is the recommended one, else the first. A question that appears while an
+  answer is being delivered waits for it and never supersedes the answered question. `Type something else` is a
+  free-text option like `Type something.` (OA-21).
+- Source: owner task fanin-1750. Test: `internal/owner/dialog_test.go`, `internal/sched/dialog_pages_test.go`. Mark: NEW.
