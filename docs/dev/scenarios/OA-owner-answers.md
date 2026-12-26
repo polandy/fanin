@@ -933,6 +933,6 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: owner task fanin-1700. Test: `internal/owner/confirm_head_test.go`. Mark: CHANGES (new).
 
 **OA-109**
-- Given: a store with confirmations from before migration 0128: an open go, an open cancel and an approved go.
+- Given: a store with confirmations from before migration 0129: an open go, an open cancel and an approved go.
 - Then: the migration ends the open go as `denied` with a stale reason; the cancel and the approved go are unchanged.
 - Source: owner task fanin-1700. Test: `internal/store/confirmation_head_test.go`. Mark: CHANGES (new).
