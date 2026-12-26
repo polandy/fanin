@@ -109,8 +109,9 @@ func (s *GateControl) ciUnreadable(ctx context.Context, p config.Project, h mode
 		return
 	}
 	s.ciUnread[h.ID] = true
-	note := notify.Note{Project: p.Name, TaskID: h.FixTask, Text: fmt.Sprintf("merge stop %[2]s of %[1]s: the CI of %[3]s "+
-		"is unreadable: %v; the merge stop stays until a read succeeds or 'fanin hold lift %s'", h.Kind, h.ID, p.Base, err, h.ID)}
+	text := fmt.Sprintf("merge stop %[2]s of %[1]s: the CI of %[3]s is unreadable: %v; "+
+		"the merge stop stays until a read succeeds or 'fanin hold lift %s'", h.Kind, h.ID, p.Base, err, h.ID)
+	note := notify.Note{Project: p.Name, TaskID: h.FixTask, Text: text}
 	run := model.Run{TaskID: h.FixTask}
 	s.host.goCounted(ctx, log, func(ctx context.Context) { s.host.note(ctx, log, run, note) })
 }
