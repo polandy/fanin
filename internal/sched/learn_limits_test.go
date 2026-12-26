@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,13 +29,13 @@ func (h *harness) redsOfTasks(prefix string, n int, cause model.RedCause) {
 // learnTasks reads the learn tasks of project alpha.
 func (h *harness) learnTasks() []model.Task {
 	h.t.Helper()
-	all, err := h.st.Tasks(h.t.Context(), store.TaskFilter{Project: projAlpha})
+	all, err := h.st.ProjectTasks(h.t.Context(), projAlpha)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	var out []model.Task
 	for _, t := range all {
-		if t.HasLabel(model.LabelLearn) {
+		if slices.Contains(t.Labels, model.LabelLearn) {
 			out = append(out, t)
 		}
 	}
@@ -155,7 +156,7 @@ func TestLR26WeekCap(t *testing.T) {
 func (r *learnRig) spentOn(id model.TaskID, tokens int64) {
 	r.t.Helper()
 	err := r.st.Transition(r.t.Context(), func(ctx context.Context, tx *store.Tx) error {
-		return tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "learn", Shape: model.ShapePR,
+		return tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: learn.Title(model.RedLint), Shape: model.ShapePR,
 			State: model.TaskDone, Labels: []string{model.LabelLearn}})
 	})
 	if err != nil {
@@ -207,7 +208,7 @@ func TestLR27TokenCap(t *testing.T) {
 func (h *harness) ineffectivePair() {
 	h.t.Helper()
 	h.learnRow("fix", model.RedLint, model.LearnFix, "")
-	h.advance(time.Hour)
+	h.clk.Advance(time.Hour)
 	h.learnRow("follow", model.RedLint, model.LearnFollowUp, "fix")
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetLearnVerdict(ctx, "fix", model.VerdictIneffective, 0); err != nil {
@@ -217,11 +218,12 @@ func (h *harness) ineffectivePair() {
 	})
 }
 
+// TestLR28Breaker: see SCENARIOS LR-28.
 func TestLR28Breaker(t *testing.T) {
 	parallel(t)
 	h := newHarness(t, learnConfig(testConfig()))
 	h.ineffectivePair()
-	h.advance(8 * 24 * time.Hour)
+	h.clk.Advance(8 * 24 * time.Hour)
 	h.redsOfTasks("t", 3, model.RedTest)
 	h.start()
 	h.learnOn(h.s.projects[0], model.RedTest)
@@ -248,8 +250,8 @@ func TestLR28TheRevertIsQueuedWhileTheBreakerIsOpen(t *testing.T) {
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		return tx.SetLearnVerdict(ctx, "older", model.VerdictIneffective, 0)
 	})
-	h.fixHistory("follow", model.LearnFollowUp, "", 12, 10)
 	h.start()
+	h.fixHistory("follow", model.LearnFollowUp, "", 12, 10)
 	h.evaluate()
 	rows := h.learnRows(model.RedLint)
 	if len(rows) != 2 || rows[1].Kind != model.LearnRevert {
@@ -257,6 +259,7 @@ func TestLR28TheRevertIsQueuedWhileTheBreakerIsOpen(t *testing.T) {
 	}
 }
 
+// TestLR29LearnTasksExcluded: see SCENARIOS LR-29.
 func TestLR29LearnTasksExcluded(t *testing.T) {
 	parallel(t)
 	h := newHarness(t, limitsConfig())
@@ -281,6 +284,7 @@ func TestLR29LearnTasksExcluded(t *testing.T) {
 	}
 }
 
+// TestLR30Priority: see SCENARIOS LR-30.
 func TestLR30Priority(t *testing.T) {
 	parallel(t)
 	h := newHarness(t, learnConfig(testConfig()))
@@ -315,7 +319,12 @@ func TestLR29InterventionsCountTasks(t *testing.T) {
 func TestLR26FollowUpAndCurateKeepTheLimits(t *testing.T) {
 	t.Run("LR-26_a_follow_up_over_the_week_cap_waits_unjudged", func(t *testing.T) {
 		h := newHarness(t, evalConfig())
-		h.fixHistory("fix", model.LearnFix, "", 12, 10)
+		h.doneTasks("b", 10)
+		h.lintRedsOf("old", 6)
+		h.learnRow("fix", model.RedLint, model.LearnFix, "")
+		h.clk.Advance(evalWindow)
+		h.doneTasks("a", 10)
+		h.lintRedsOf("new", 12)
 		for i := range 3 {
 			h.addTask(model.Task{ID: model.TaskID("new" + strconv.Itoa(i)), State: model.TaskDone,
 				Labels: []string{model.LabelLearn}})
@@ -326,14 +335,14 @@ func TestLR26FollowUpAndCurateKeepTheLimits(t *testing.T) {
 			t.Errorf("rows = %+v, want the fix unjudged and no follow-up", got)
 		}
 		if got := h.skips("limit_week"); got != 1 {
-			t.Errorf("limit_week logged %d times, want once", got)
+			t.Errorf("limit_week logged %d times, want once:\n%s", got, h.logs.String())
 		}
 	})
 	t.Run("LR-25_curate_waits_for_a_free_slot", func(t *testing.T) {
 		r := newLearnRig(t, nil)
 		r.merged("fix", model.RedLint)
 		if err := r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "open", Project: projAlpha, Title: "learn", Shape: model.ShapePR,
+			return tx.CreateTask(ctx, model.Task{ID: "busy", Project: projAlpha, Title: learn.Title(model.RedLint), Shape: model.ShapePR,
 				Labels: []string{model.LabelLearn}})
 		}); err != nil {
 			t.Fatal(err)
@@ -360,13 +369,17 @@ func TestLR28AMergedRevertSendsOneNote(t *testing.T) {
 	nt := &fakeNotifier{}
 	r.s.d.Notify = nt
 	if err := r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
-		for id, kind := range map[model.TaskID]model.LearnKind{"rev": model.LearnRevert, "fix": model.LearnFix} {
-			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "learn", Shape: model.ShapePR,
+		const revert, plain = model.TaskID("rev"), model.TaskID("plain")
+		for id, kind := range map[model.TaskID]model.LearnKind{revert: model.LearnRevert, plain: model.LearnFix} {
+			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: learn.Title(model.RedLint), Shape: model.ShapePR,
 				State: model.TaskPostMerge, Labels: []string{model.LabelLearn}}); err != nil {
 				return err
 			}
 			if err := tx.CreateLearn(ctx, model.LearnTask{TaskID: id, Project: projAlpha, Cause: model.RedLint,
 				Window: evalWindow, Kind: kind}); err != nil {
+				return err
+			}
+			if err := tx.MarkLearnMerged(ctx, id, "c-"+string(id)); err != nil {
 				return err
 			}
 		}
@@ -376,7 +389,7 @@ func TestLR28AMergedRevertSendsOneNote(t *testing.T) {
 	}
 	p := learnProject()
 	p.Lessons.MemoryChars = 0
-	r.s.learnFrom(t.Context(), mergeJob{p: p, run: model.Run{TaskID: "fix"}})
+	r.s.learnFrom(t.Context(), mergeJob{p: p, run: model.Run{TaskID: "plain"}})
 	r.s.learnFrom(t.Context(), mergeJob{p: p, run: model.Run{TaskID: "rev"}})
 	notes := nt.sent()
 	if len(notes) != 1 || notes[0].TaskID != "rev" || notes[0].Key == "" || notes[0].State == "" {

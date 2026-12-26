@@ -174,12 +174,12 @@ func TestLearnTrigger(t *testing.T) {
 			t.Fatalf("learn rows = %d, want only the merged one inside the cooldown", len(got))
 		}
 		h.clk.Advance(8 * 24 * time.Hour)
-		h.lintReds(2)
+		h.redsOfTasks("m", 2, model.RedLint)
 		h.learnOn(h.s.projects[0], model.RedLint)
 		if got := h.learnRows(model.RedLint); len(got) != 1 {
 			t.Fatalf("learn rows = %d, want no new one: the reds before the cooldown end do not count", len(got))
 		}
-		h.lintReds(1)
+		h.redsOfTasks("n", 1, model.RedLint)
 		h.learnOn(h.s.projects[0], model.RedLint)
 		if got := h.learnRows(model.RedLint); len(got) != 2 {
 			t.Errorf("learn rows = %d, want a second task once the cooldown ended and 3 new reds came", len(got))
@@ -224,7 +224,8 @@ func TestLearnMissingPaths(t *testing.T) {
 	t.Run("LR-6_no_allowed_paths_parks_the_task_and_asks_the_owner", func(t *testing.T) {
 		cfg := lessonsConfig(testConfig())
 		on := true
-		cfg.Projects[0].Learn = config.Learn{Enabled: &on, Threshold: 3, Evidence: 2}
+		cfg.Projects[0].Learn = config.Learn{Enabled: &on, Threshold: 3, Evidence: 2, MaxOpen: 1, MaxPerWeek: 3,
+			MaxTokensPerWeek: 20_000_000}
 		h := newHarness(t, cfg)
 		h.withOwner()
 		h.lintReds(3)

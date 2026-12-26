@@ -1,6 +1,6 @@
 learn: automate the recurring owner workaround {{CAUSE}}
 
-The owner had to step in by hand with the workaround `{{CAUSE}}` in project {{PROJECT}} {{COUNT}} times within {{WINDOW}} (threshold {{THRESHOLD}}). Every manual workaround should have a structural fix: land the smallest durable change so fanind does it itself and the owner no longer has to.
+The owner had to step in by hand with the workaround `{{CAUSE}}` in project {{PROJECT}} on {{COUNT}} tasks within {{WINDOW}} (threshold {{THRESHOLD}}). Every manual workaround should have a structural fix: land the smallest durable change so fanind does it itself and the owner no longer has to.
 
 How to fix it:
 - Find why the owner had to run the command at all, and change the product so fanind handles that case on its own: a scheduler rule, a gate or a default, with a test. Change project instructions (AGENTS.md, CLAUDE.md) or project skills only where no code change can do it.
@@ -19,7 +19,7 @@ End the PR body with this section and trailer; the gate refuses the PR without t
 
 ## Learned
 - Cause: {{CAUSE}}
-- Evidence: {{COUNT}} owner interventions within {{WINDOW}}
+- Evidence: owner interventions on {{COUNT}} tasks within {{WINDOW}}
 - Prevention: <what now makes fanind do it itself>
 - Expected effect: {{CAUSE}} count drops below {{THRESHOLD}} per window
 

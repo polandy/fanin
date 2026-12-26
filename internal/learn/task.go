@@ -85,7 +85,7 @@ func VerdictLines(rows []model.RedEvidence) (lines []string, dropped int) {
 type Vars struct {
 	Project      string
 	Cause        model.RedCause
-	Count        int
+	Count        int // distinct tasks
 	Threshold    int
 	Window       time.Duration
 	AllowedPaths []string

@@ -7,8 +7,8 @@ A red cause that keeps coming back in one project becomes one learn task through
 - Given: a project with `learn.allowed_paths` (or `learn.enabled: true`), `learn.threshold` (default `5`) and the
   lessons window.
 - Then:
-  - After a red gate verdict of cause `c`, fanind counts the reds of `c` in the project within the window; at the
-    threshold it creates one task `learn: prevent recurring <c> reds`, shape `pr`, normal priority, label `learn`,
+  - After a red gate verdict of cause `c`, fanind counts the distinct tasks with a red of `c` in the project within the window; at the
+    threshold it creates one task `learn: prevent recurring <c> reds`, shape `pr`, high priority, label `learn`,
     `allowed_paths` from `learn.allowed_paths`, and its learn row (cause, count, threshold, window).
   - Learning is off without `learn.allowed_paths` and `learn.enabled`; `enabled: false` turns it off; `infra` and
     `other` never learn; below the threshold nothing is queued. An unreadable store queues nothing.
@@ -187,3 +187,42 @@ A red cause that keeps coming back in one project becomes one learn task through
 - Then: its key is lowercase, each run outside `a-z0-9` is `-`, outer `-` are trimmed, it is at most 40 bytes without a
   trailing `-`, and an empty key is `unkeyed`; stored events keep their keys.
 - Test: `internal/review/rulekey_test.go` (`TestLRRuleKeyNormalise`). Mark: NEW.
+
+**LR-24**
+- Given: reds or owner workarounds of one cause.
+- Then: the counter is the number of distinct tasks in the counted range (threshold default 10): five reds of one task
+  queue nothing, ten tasks queue one learn task.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR24DistinctTasks`). Mark: NEW.
+
+**LR-25**
+- Given: several causes over the threshold, or `learn.max_open` learn tasks open.
+- Then: the cause with the most tasks is queued, a tie taking the key that sorts first. At the cap nothing is queued,
+  a curate task included, and `limit_open` is logged once per cause and day.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR25OpenCap`), `internal/config/learn_test.go`. Mark: NEW.
+
+**LR-26**
+- Given: `learn.max_per_week` learn tasks created in the last 7 days.
+- Then: the next is refused with `limit_week`; a follow-up waits, its fix stays unjudged.
+- Test: `internal/sched/learn_limits_test.go`, `internal/store/learn_limits_test.go`. Mark: NEW.
+
+**LR-27**
+- Given: the billable tokens of learn tasks' runs ended in the last 7 days.
+- Then: at or over `learn.max_tokens_per_week` nothing is queued (`limit_tokens`); an unreadable sum queues nothing and
+  is an error.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR27TokenCap`). Mark: NEW.
+
+**LR-28**
+- Given: the two newest ended fix or follow-up tasks of the project are failed, canceled or `ineffective`.
+- Then: nothing is queued for 4 windows from the later end and the owner gets one note; a revert is still queued, and
+  its merge writes one note.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR28Breaker`), `internal/store/learn_limits_test.go`. Mark: NEW.
+
+**LR-29**
+- Given: reds or workarounds of tasks labelled `learn`, or workaround events naming no task.
+- Then: they count in no trigger, no evidence and neither side of a rate.
+- Test: `internal/sched/learn_limits_test.go`, `internal/store/learn_limits_test.go`. Mark: NEW.
+
+**LR-30**
+- Given: a learn, follow-up, revert or curate task.
+- Then: it is created with priority high.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR30Priority`). Mark: NEW.

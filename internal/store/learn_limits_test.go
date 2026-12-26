@@ -45,8 +45,8 @@ func TestLR29LearnReadsSkipLearnTasks(t *testing.T) {
 // TestLR26LearnLoad: open learn tasks are those not ended, the week those created in it (SCENARIOS LR-26).
 func TestLR26LearnLoad(t *testing.T) {
 	s, clk := newStore(t)
-	learnTask(t, s, "done", model.TaskDone)
-	learnTask(t, s, "failed", model.TaskFailed)
+	learnTask(t, s, "d1", model.TaskDone)
+	learnTask(t, s, "f1", model.TaskFailed)
 	clk.Advance(8 * 24 * time.Hour)
 	learnTask(t, s, "open", model.TaskQueued)
 	createTasks(t, s, "ordinary")

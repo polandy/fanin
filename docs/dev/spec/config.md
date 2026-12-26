@@ -251,7 +251,10 @@ Settings, in a project file or under `defaults`:
 | `lessons.memory_chars` | 0–16000 | `1500` | budget of the project's lessons memory in rendered characters; past it the entry with the fewest hits, then the oldest, is evicted; `0` turns the memory off ([prompt](prompt.md#lessons-memory), RC-11) |
 | `lessons.lines.<cause>` | string, one line, ≤ 200 | none | the project's own rule for a cause in place of the shipped template; `<cause>` is a lesson key, never `infra` or `other` (RC-3) |
 | `learn.enabled` | bool | on with `learn.allowed_paths` | `false` turns learning off; `true` without `allowed_paths` parks the learn task in the backlog and asks the owner ([learn](learn.md), LR-6) |
-| `learn.threshold` | 2–100 | `5` | red verdicts of one cause within `lessons.window` that queue a learn task (LR-1, LR-2) |
+| `learn.threshold` | 2–100 | `10` | distinct tasks with one cause within `lessons.window` that queue a learn task (LR-1, LR-24) |
+| `learn.max_open` | 1–5 | `1` | open learn tasks per project over all causes, curate tasks included ([learn](learn.md#limits), LR-25) |
+| `learn.max_per_week` | 1–20 | `3` | learn tasks created per project in the last 7 days (LR-26) |
+| `learn.max_tokens_per_week` | ≥ 1000000 | `20000000` | billable tokens of learn tasks in the last 7 days at which nothing more is queued (LR-27) |
 | `learn.evidence` | 1–10 | `5` | newest red verdict texts the learn task carries (LR-4) |
 | `learn.min_tasks` | 1–1000 | `5` | tasks that must run in the project after a learn merge before its fix is judged; fewer is `inconclusive` (LR-11) |
 | `learn.min_drop` | 1–100 | `50` | fall in percent of the cause's reds per task that makes a learn fix `effective` (LR-11) |
