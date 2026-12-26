@@ -6,7 +6,8 @@ against the head and leaves a verdict and evidence the gate and the owner read (
 tracked in `scripts/scenario-open.txt`. Decision: [ADR-0005](../adr/0005-verify-fresh-run.md).
 
 Not to be confused with `verify`, the project's list of fast shell steps a worker runs with `fanin_verify`
-([worker contract](worker-contract.md#verify), AW-17). `verify_run` never reads or changes that list.
+([worker contract](worker-contract.md#verify), AW-17). `verify_run` never reads or changes that list. How fanind cancels the `fanin_verify` of an ended run is the one
+section here about that list: [The fast tier of an ended run](#the-fast-tier-of-an-ended-run).
 
 ## Config
 
@@ -99,6 +100,36 @@ A project with `verify_run` may list worker hosts; its implementation and return
   fanind makes locally, and it must see the app as the verify run does. The spread refuses every worker host for it
   with the reason `verify_maintain` (VF-62). A task already kept on a host stays there.
 - A project with one host, or with `local` alone, is unchanged.
+
+## The fast tier of an ended run
+
+This section is about `fanin_verify` (the `verify` steps, AW-17), not `verify_run`. A worker's `fanin_verify` call
+keeps running when its caller hangs up (AW-69), so the tier of a run that has ended would hold its host's lease and keep
+the drain and `fanin deploy ready` waiting for a result nobody reads. fanind cancels it (SCENARIOS VF-64 to VF-66,
+`internal/verify/ends.go`).
+
+- **When.** A run is over for its verify when its state is final, or its task merged (`post_merge`) or ended (`done`,
+  `failed`, `canceled`): `report.Service.RunEnded` reads it. The watch (`verify.Ends`, started by fanind with the
+  `fanin_verify` service) reads each run that has a tier in flight or a kept lease place after every committed store
+  transition (`store.Changed`) and when a tier starts; it never polls.
+- **Which tiers.** Only those of the `fanin_verify` tool. The verify the push guard runs for `fanin_push` and the push
+  hook is a push in progress: it is never cancelled. A live run keeps its tier. A gate or merge runs no fast tier.
+- **What ends.** A tier waiting for the host lease gives up its place and the next waiting run gets the lease; a
+  place kept after a `busy` answer (AW-67) is given up too. A running step is ended on its host, where it runs: each step
+  of a watched tier runs under a wrapper that writes its process group id into a file of the worktree's git dir
+  (`git rev-parse --git-path fanin-verify-<random>.pgid`); the cancel runs `kill -KILL -- -<pgid>` there through the
+  host's runner, so exactly that step's processes end and nothing is matched by name. A cancel before the wrapper wrote
+  the file leaves a marker, and the wrapper then exits without starting the step. A step that has not started yet does not
+  start. The lease is released and the drain's count ends only when the step's command has returned, so the next heavy
+  step never overlaps it.
+- **The record.** A cancelled tier ends with `verify.ErrRunEnded` naming the reason (`run succeeded`, `task
+  post_merge`) and fanind logs `verify: canceled` with the reason. It has no outcome: no progress event (the run is
+  over), no pass stored, nothing booked for the head's statuses, so it causes no repair run, no fix round and no red
+  verdict.
+- **Failures.** An unreadable answer whether the run ended cancels nothing: it is logged (`verify: cannot read whether
+  the run ended; its verify goes on`) and the tier finishes. A kill that fails (no `git` or `ps` on the host, a
+  refused signal) is logged with its cause (`verify: cannot end the step of an ended run`); the step runs to its end or
+  `verify_timeout`, its host lease is released only then, and the tier still ends cancelled.
 
 ## Runner
 

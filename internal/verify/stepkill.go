@@ -1,0 +1,91 @@
+package verify
+
+import (
+	"context"
+	"crypto/rand"
+	"strings"
+	"time"
+
+	"github.com/polandy/fanin/internal/hook"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/safego"
+)
+
+// killTimeout bounds the kill of an ended run's step on its host.
+const killTimeout = 30 * time.Second
+
+// stepFilePrefix starts the names of a step's group file and cancel marker in the worktree's git dir.
+const stepFilePrefix = "fanin-verify-"
+
+// wrapScript runs step $3 after writing its process group to git dir file $1; marker $2 means: cancelled, do not start.
+const wrapScript = `p=$(git rev-parse --git-path "$1" 2>/dev/null) && c=$(git rev-parse --git-path "$2" 2>/dev/null) ||
+exec sh -c "$3"
+g=$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')
+printf '%s\n' "${g:-none}" > "$p"
+if [ -e "$c" ]; then rm -f "$p" "$c"; exit 125; fi
+sh -c "$3"; s=$?
+rm -f "$p"
+exit $s`
+
+// killScript ends the process group in git dir file $1 and leaves marker $2 for a step that has not started yet.
+const killScript = `p=$(git rev-parse --git-path "$1") && c=$(git rev-parse --git-path "$2") || exit 1
+: > "$c" || exit 1
+[ -e "$p" ] || exit 0
+g=$(cat "$p")
+case $g in ''|*[!0-9]*) echo "no process group in $p: $g" >&2; exit 1;; esac
+[ "$g" -gt 1 ] || { echo "refused process group $g" >&2; exit 1; }
+kill -KILL -- "-$g" 2>/dev/null || ! kill -0 -- "-$g" 2>/dev/null || exit 1
+rm -f "$p" "$c"`
+
+// stepFiles names the group file and cancel marker of one step run.
+type stepFiles struct{ group, cancel string }
+
+// newStepFiles names the files of a new step run, unique across steps and restarts.
+func newStepFiles() stepFiles {
+	id := stepFilePrefix + strings.ToLower(rand.Text())
+	return stepFiles{group: id + ".pgid", cancel: id + ".cancel"}
+}
+
+// wrapped is the argv that runs step under wrapScript.
+func (f stepFiles) wrapped(step string) []string {
+	return []string{hook.Shell, hook.ShellFlag, wrapScript, hook.Shell, f.group, f.cancel, step}
+}
+
+// killOnEnd ends the step's process group on its host once the tier's run ended; the returned stop waits for a kill
+// in progress. A failed kill is logged and the step runs on to its end or its limit (SCENARIOS VF-66).
+func (s *Service) killOnEnd(ctx context.Context, c *tier, f stepFiles) func() {
+	done, finished := make(chan struct{}), make(chan struct{})
+	safego.Go(ctx, s.d.Log, func(ctx context.Context) {
+		defer close(finished)
+		select {
+		case <-done:
+			return
+		case <-c.end.Done():
+		}
+		_, err := c.r.Run(ctx, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, killScript, hook.Shell, f.group,
+			f.cancel}, Dir: c.tree, Env: c.env, Timeout: killTimeout})
+		if err != nil {
+			c.log.WarnContext(ctx, CannotEndLog, "err", err)
+		}
+	})
+	return func() {
+		close(done)
+		<-finished
+	}
+}
+
+// untilEnd is ctx that also ends when the tier's run ended; stop releases it.
+func (s *Service) untilEnd(ctx context.Context, c *tier) (context.Context, context.CancelFunc) {
+	wait, stop := context.WithCancel(ctx)
+	if c.end == nil {
+		return wait, stop
+	}
+	safego.Go(wait, s.d.Log, func(wait context.Context) {
+		select {
+		case <-c.end.Done():
+			stop()
+		case <-wait.Done():
+		}
+	})
+	return wait, stop
+}

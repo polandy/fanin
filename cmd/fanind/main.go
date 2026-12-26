@@ -280,6 +280,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
+	d.loops.Go(ctx, loopVerifyEnds, toolVerifier.WatchEnds)
 	gd := d
 	if parts.forges != nil {
 		gd.runner = parts.forges.treeRunner()

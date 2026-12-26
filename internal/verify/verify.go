@@ -79,6 +79,8 @@ type Deps struct {
 	Stop <-chan struct{}
 	// InFlight counts the tiers whose steps run and may refuse one; nil counts none (SCENARIOS RP-53).
 	InFlight InFlight
+	// Ends cancels the tiers of runs that ended; nil, as on the push paths, cancels none (SCENARIOS VF-64, VF-65).
+	Ends *Ends
 	// Reservations reads the series numbers a task holds (store.Store); nil takes no renumbered file as in scope.
 	Reservations interface {
 		Reservations(ctx context.Context, id model.TaskID) (map[string][]int, error)
@@ -166,6 +168,8 @@ func (s *Service) checks(ctx context.Context, id model.RunID, token string, r ru
 		}
 		defer end()
 	}
+	te, unwatch := s.d.Ends.begin(id)
+	defer unwatch()
 	if res, err := s.testFirst(ctx, r, p, tree, log); err != nil || res.Outcome != faninmcp.OutcomePass {
 		if err == nil {
 			log.WarnContext(ctx, "verify: the test-first order is broken", "detail", res.Detail)
@@ -181,12 +185,17 @@ func (s *Service) checks(ctx context.Context, id model.RunID, token string, r ru
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured(p.Name)
 	}
-	return s.steps(ctx, id, token, r, p, tree, log)
+	res, err := s.steps(ctx, id, token, &tier{r: r, p: p, tree: tree, owner: string(id), end: te, log: log})
+	if errors.Is(err, ErrRunEnded) {
+		reason, _ := te.ended()
+		log.InfoContext(ctx, CanceledLog, "reason", reason)
+	}
+	return res, err
 }
 
-// steps runs the steps of p in order and books their outcomes on a clean head.
-func (s *Service) steps(ctx context.Context, id model.RunID, token string, r runtime.Runner, p config.Project,
-	tree string, log *slog.Logger) (faninmcp.VerifyResult, error) {
+// steps runs the steps of c's project in order and books their outcomes on a clean head.
+func (s *Service) steps(ctx context.Context, id model.RunID, token string, c *tier) (faninmcp.VerifyResult, error) {
+	r, p, tree, log := c.r, c.p, c.tree, c.log
 	steps := tierOf(p)
 	st, err := s.state(ctx, r, p, tree)
 	if err != nil && s.d.Book != nil {
@@ -200,7 +209,7 @@ func (s *Service) steps(ctx context.Context, id model.RunID, token string, r run
 	if err != nil {
 		return faninmcp.VerifyResult{}, err
 	}
-	c := &tier{r: r, p: p, tree: tree, env: env, owner: string(id), st: st}
+	c.env, c.st = env, st
 	skip := s.reusedAtStart(c, steps)
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	var book []StepStatus
@@ -243,11 +252,22 @@ func (s *Service) steps(ctx context.Context, id model.RunID, token string, r run
 // step runs one step, under the host lease when it is heavy, and settles its pass. The step runs until it ends,
 // its limit or fanind's stop, also when ctx ends meanwhile: the work of a caller that hung up is kept (AW-69).
 func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (faninmcp.VerifyResult, error) {
+	if _, ended := c.end.ended(); ended {
+		return faninmcp.VerifyResult{}, c.end.err()
+	}
 	limit := c.p.VerifyTimeout.Std()
 	run, cancel := s.detached(ctx)
 	defer cancel()
 	if step.Heavy {
-		release, err := s.d.Leases.Take(ctx, s.d.Clock, c.p.Host, c.owner, limit)
+		wait, stopWait := s.untilEnd(ctx, c)
+		release, err := s.d.Leases.Take(wait, s.d.Clock, c.p.Host, c.owner, limit)
+		stopWait()
+		if err == nil {
+			defer release()
+		}
+		if _, ended := c.end.ended(); ended {
+			return faninmcp.VerifyResult{}, c.end.err()
+		}
 		var busy *BusyError
 		if errors.As(err, &busy) {
 			return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeBusy, Step: step.Name, Detail: fmt.Sprintf(
@@ -257,7 +277,6 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 		if err != nil {
 			return faninmcp.VerifyResult{}, err
 		}
-		defer release()
 		if s.d.Passed != nil {
 			// The wait may have been long: the tree may have moved, or another call passed this step meanwhile.
 			s.reread(run, c)
@@ -266,8 +285,17 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 			}
 		}
 	}
-	res, err := c.r.Run(run, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree,
-		Env: c.env, Timeout: limit})
+	cmd := runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree, Env: c.env, Timeout: limit}
+	stopKill := func() {}
+	if c.end != nil {
+		files := newStepFiles()
+		cmd.Argv, stopKill = files.wrapped(step.Run), s.killOnEnd(run, c, files)
+	}
+	res, err := c.r.Run(run, cmd)
+	stopKill()
+	if _, ended := c.end.ended(); ended {
+		return faninmcp.VerifyResult{}, c.end.err()
+	}
 	out := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	var exit *runtime.ExitError
 	switch {
