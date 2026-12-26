@@ -93,6 +93,9 @@ that merges through fanind writes one note too; one merged outside fanind writes
 - **Priority** high orders the queue only (LR-30). Fanind queues these tasks itself, so no task labelled `learn` passes
   the parked ceiling (`max_parked_prs`) or a soft-full host with it, a revert included: a revert can wait like the fix
   it undoes. The owner's expedite and start now pass as for any task.
+  Its high also counts as normal when two PRs contest a slot (CH-32), is not handed to a task that replaces it (OA-63)
+  and marks no priority start on a host. One exception: fanind's automatic scope replacement (SC-15) leaves every high
+  task to the owner, a learn task included.
 - Shape `pr`, title `learn: prevent recurring <cause> reds`, priority high, label `learn`, `allowed_paths` from
   `learn.allowed_paths`, queued like an owner task. It passes the normal gate, review and auto-merge (ADR-0014); there
   is no owner go and no owner question on the happy path.

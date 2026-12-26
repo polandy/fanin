@@ -9,9 +9,17 @@ import (
 // LabelLearn marks a learn task: the task fanind queues for a recurring red cause (SCENARIOS LR-1).
 const LabelLearn = "learn"
 
-// HighPassesLimits is true for a high task that may pass the start limits; a learn task's priority only orders it.
+// StandingPriority is what t's priority weighs outside the queue order: a learn task's high counts as normal.
+func (t Task) StandingPriority() Priority {
+	if t.Priority == PriorityHigh && slices.Contains(t.Labels, LabelLearn) {
+		return PriorityNormal
+	}
+	return t.Priority
+}
+
+// HighPassesLimits is true for a high task that may pass the start limits.
 func (t Task) HighPassesLimits() bool {
-	return t.Priority == PriorityHigh && !slices.Contains(t.Labels, LabelLearn)
+	return t.StandingPriority() == PriorityHigh
 }
 
 // ReasonLearned is a learn task's PR whose body lacks its Learned section or trailer (SCENARIOS LR-8).

@@ -227,6 +227,8 @@ A red cause that keeps coming back in one project becomes one learn task through
 - Given: a learn, follow-up, revert or curate task.
 - Then: it is created with priority high, which only orders the queue: a task labelled `learn`, a revert included,
   waits at the parked ceiling (`max_parked_prs`) and on a soft-full host like an ordinary task. The owner's expedite
-  and start now still pass.
-- Test: `internal/sched/learn_limits_test.go` (`TestLR30Priority`, `TestLR30NoStartPassOnASoftFullHost`),
-  `internal/model/pileup_test.go`. Mark: NEW.
+  and start now still pass. Its high counts as normal in a clash (CH-32), is not handed to a replacement (OA-63) and
+  marks no priority start on a host; fanind's scope replacement (SC-15) still leaves a high learn task to the owner.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR30Priority`, `TestLR30NoStartPassOnASoftFullHost`,
+  `TestLR30ALearnPRYieldsAClash`), `internal/model/pileup_test.go`, `internal/store/inherit_test.go`,
+  `internal/store/hostruns_test.go`. Mark: NEW.

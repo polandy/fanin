@@ -120,7 +120,7 @@ func TestInheritFix(t *testing.T) {
 		if err != nil || r.Priority != model.PriorityNormal {
 			t.Fatalf("repl priority %q %v, want normal", r.Priority, err)
 		}
-		parked := []model.OpenPR{{Task: "p", PR: 1, Class: model.ClassParked, AwaitsOwner: true}}
+		parked := []model.OpenPR{{Task: "p", PR: 1, Class: model.ClassParked, Unpark: model.UnparkOwner}}
 		if a := model.Admit(r, parked, model.Limits{Active: 9, Parked: 1}, false); !a.Ceiling {
 			t.Errorf("Admit = %+v, want the replacement to wait at the parked limit", a)
 		}

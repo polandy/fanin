@@ -3,13 +3,15 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/model"
 )
 
 // InheritFix hands what makes task from a fix to its replacement to: the fix lane with from's place and cause, the
 // fix_task of its suspect tests and active ci holds, the lane tasks queued behind it, and from's priority when it
-// ranks higher (SCENARIOS OA-63).
+// ranks higher, unless
+// from is a learn task (SCENARIOS OA-63, LR-30).
 func (t *Tx) InheritFix(ctx context.Context, from, to model.TaskID) error {
 	old, err := readTask(ctx, t.tx, from)
 	if err != nil {
@@ -37,7 +39,7 @@ func (t *Tx) InheritFix(ctx context.Context, from, to model.TaskID) error {
 		string(from)); err != nil {
 		return fmt.Errorf("store: move the duplicates of task %q to %q: %w", from, to, err)
 	}
-	if model.PriorityOrder(old.Priority) < model.PriorityOrder(repl.Priority) {
+	if !slices.Contains(old.Labels, model.LabelLearn) && model.PriorityOrder(old.Priority) < model.PriorityOrder(repl.Priority) {
 		return t.SetTaskPriority(ctx, to, old.Priority)
 	}
 	return nil
