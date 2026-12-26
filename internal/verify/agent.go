@@ -249,7 +249,7 @@ func (v *Verifier) drive(ctx context.Context, req Request, pr forge.PR, wt, base
 	dir := filepath.Join(skillsDir, v.cfg.Skill, featuresDir)
 	feats, err := featuremap.Load(os.DirFS(filepath.Join(wt, dir)), dir)
 	if err != nil {
-		return res, fmt.Errorf("verify: feature map of skill %q: %w", v.cfg.Skill, err)
+		return v.invalidMap(ctx, req, pr, res, dir, err)
 	}
 	files, err := v.forge.Files(ctx, req.Repo, req.Number)
 	if err != nil {

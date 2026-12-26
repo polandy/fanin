@@ -327,7 +327,9 @@ there is `ErrEvidence` too.
 ### An invalid feature map the PR changes (SCENARIOS VF-64)
 
 The mistake belongs to that one PR, so it goes back to its worker instead of failing the review (which would break
-the gate and set a stop hold on the whole project). When the map on the head is invalid and the PR's files include
+the gate and set a stop hold on the whole project). The verify run, which comes first in the gate, ends `fail` on such
+a head with the load error as its reason ([verify](verify.md)), so the worker is nudged there already; the review
+case below covers a head that `required_for` exempts from verify. When the map on the head is invalid and the PR's files include
 any file below the skill's `features/` directory (the map is one unit: a duplicate spans two files):
 
 - The prompt gets the part **Invalid feature map (computed by fanind, verified)** with the changed files and the load

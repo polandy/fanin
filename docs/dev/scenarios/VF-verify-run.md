@@ -420,5 +420,9 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   stay, and an entry of that ID the reviewer wrote is replaced by fanind's. A follow-up comment carries fanind's
   blockers and the review's other open ones, so the worker gets it like every other blocker. The gate is red, no
   broken gate is counted and no stop hold is set; a review that fails every attempt still sets one (GH-20).
-- Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-64).
-  Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`. Mark: CHANGES (new).
+- And: the verify run before the review ends `fail` without an agent, its reason the load error and its status
+  failure `fail: invalid feature map`, so the worker is nudged and no stop hold is set; an invalid map the PR does not
+  change, or an unreadable file list beside it, stays an error.
+- Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-64),
+  [verify spec](../spec/verify.md). Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`,
+  `internal/verify/featuremap_invalid_test.go`. Mark: CHANGES (new).
