@@ -41,7 +41,7 @@ func (e unreadableError) Unwrap() error { return ErrUnreadable }
 var (
 	errNoHeader  = unreadableError{reason: "does not start with ## " + CommentMark}
 	errNoVerdict = unreadableError{reason: "has no merge readiness verdict after the header"}
-	errOpenBlock = unreadableError{reason: "has a ```fanin-* block that is never closed, so its ready verdict does not count"}
+	errOpenBlock = unreadableError{reason: "has a ```fanin-* block that is never closed, so no ready verdict counts"}
 
 	labelPattern    = regexp.MustCompile(`merge[- ]?readiness`)
 	notPattern      = regexp.MustCompile(`(^|[^a-z0-9])not([^a-z0-9]|$)`)
