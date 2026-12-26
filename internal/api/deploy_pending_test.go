@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -56,5 +57,20 @@ func TestDP16SnapshotPendingTitle(t *testing.T) {
 	want := map[string]string{"live": "feat: live title", archived: archivedTitle, "gone": ""}
 	if diff := cmp.Diff(want, titles); diff != "" {
 		t.Errorf("pending titles (-want +got):\n%s", diff)
+	}
+}
+
+type brokenTaskRef struct{ Source }
+
+func (brokenTaskRef) TaskRef(context.Context, model.TaskID) (model.Task, error) {
+	return model.Task{}, errBrokenTaskRef
+}
+
+var errBrokenTaskRef = errors.New("database is locked")
+
+// see SCENARIOS DP-16: a task that cannot be read is an error, never an empty title.
+func TestDP16PendingTitleReadError(t *testing.T) {
+	if _, err := taskTitle(context.Background(), brokenTaskRef{}, "t1"); !errors.Is(err, errBrokenTaskRef) {
+		t.Fatalf("taskTitle error = %v, want %v", err, errBrokenTaskRef)
 	}
 }

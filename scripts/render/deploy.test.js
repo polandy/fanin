@@ -103,7 +103,10 @@ test('UI-R59 deploy status view', async (t) => {
     const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf({ projects: ['p'] }) });
     try {
       await H.withPage(browser, daemon.base, { hash: '#deploy', ready: '#main .deploy-view' }, async ({ page }) => {
-        assert.match(await page.locator('#main .deploy-view').innerText(), /self-deploy is off/i);
+        const text = await page.locator('#main .deploy-view').innerText();
+        assert.ok(text.includes('Self-deploy is off: set self_deploy in fanin.yaml and restart fanind. This view shows nothing until then.'),
+          `UI-R59 the off message says restart: ${text}`);
+        assert.doesNotMatch(text, /reload it/i, 'UI-R59 the off message says restart');
       });
     } finally { daemon.close(); }
   });
