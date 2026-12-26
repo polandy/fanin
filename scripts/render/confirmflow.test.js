@@ -384,6 +384,29 @@ test('UI-T1 a click after the expiry but before the next tick sends nothing', as
   } finally { await context.close(); }
 });
 
+test('UI-T1 a button that expired while the view was stale stays off after the thaw', async (t) => {
+  const { daemon, page, context } = await card(t, confirmation({ expires_at: fromNow(90000) }));
+  try {
+    const approve = page.locator(CARD + ' button.cf-approve');
+    await page.locator('#live.on').waitFor();
+    daemon.state.eventsStatus = 503;
+    daemon.state.snapshotStatus = 503;
+    daemon.dropStreams();
+    await page.locator('#live:not(.on)').waitFor();
+    await page.clock.runFor(70000);
+    await page.locator('#band:not([hidden])').waitFor();
+    assert.match(await approve.getAttribute('title'), /reconnecting/);
+    await page.clock.runFor(30000);
+    assert.strictEqual(await page.locator(CARD + ' [data-exp]').innerText(), 'expired');
+    daemon.state.eventsStatus = 200;
+    daemon.state.snapshotStatus = 200;
+    await page.evaluate(async () => (await import('/app.js')).refresh());
+    await page.locator('#band').waitFor({ state: 'hidden' });
+    assert.strictEqual(await approve.isDisabled(), true);
+    assert.strictEqual(await approve.getAttribute('title'), null);
+  } finally { await context.close(); }
+});
+
 test('UI-T1 a confirmation whose task is not in the snapshot shows the id alone', async (t) => {
   const { page, context, errors } = await card(t, confirmation({ task: 'gone-9' }), { hash: '#needs' });
   try {
