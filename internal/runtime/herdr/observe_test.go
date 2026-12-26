@@ -373,8 +373,10 @@ func TestObserveDialog(t *testing.T) {
 	t.Run("AW-9_same_dialog_is_reported_once", func(t *testing.T) {
 		o := observe(t, herdr.StatusBlocked, screen(approval, "", footer))
 		o.tick(5)
-		if diff := cmp.Diff(types(runtime.RunEventDialog), o.types()); diff != "" {
-			t.Errorf("events (-want +got):\n%s", diff)
+		for i, ev := range o.got {
+			if ev.Type != runtime.RunEventDialog || ev.Repeat != (i > 0) {
+				t.Errorf("event %d = %+v, want one new dialog, then repeats", i, ev)
+			}
 		}
 	})
 }

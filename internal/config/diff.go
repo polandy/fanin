@@ -124,7 +124,7 @@ func diffProject(old, next Project) []Change {
 	ov, nv := reflect.ValueOf(old), reflect.ValueOf(next)
 	for i := range typ.NumField() {
 		key := yamlKey(typ.Field(i))
-		if key == "-" || reflect.DeepEqual(ov.Field(i).Interface(), nv.Field(i).Interface()) {
+		if key == "-" || key == keyAutoAnswer || reflect.DeepEqual(ov.Field(i).Interface(), nv.Field(i).Interface()) {
 			continue
 		}
 		class, ok := projectClasses[key]

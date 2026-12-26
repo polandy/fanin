@@ -11,3 +11,8 @@ func init() {
 
 // OwnerScopeGlobal is the owner setting scope of every project; no project may carry the name.
 const OwnerScopeGlobal = "global"
+
+func init() {
+	AllEventTypes = append(AllEventTypes, EventAutoAnswerRejected)
+	EventClasses[EventAutoAnswerRejected] = EventClassState
+}
