@@ -62,6 +62,8 @@ const (
 	NudgeVerifyRed Name = "nudge-verify-red"
 	// NudgeOwnRed sends a worker back to fix a red its own PR caused (SCENARIOS BR-18).
 	NudgeOwnRed Name = "nudge-own-red"
+	// NudgeReserveGap sends a worker to merge its base: its branch lacks the number below its own (SCENARIOS CH-117).
+	NudgeReserveGap Name = "nudge-reserve-gap"
 	// NudgeScopeWidened tells a blocked worker that fanind widened its scope by the files in the hint (SCENARIOS SC-8).
 	NudgeScopeWidened Name = "nudge-scope-widened"
 	// NudgeScopeHint tells a worker to go on with the files in the hint: allowed_paths fences nothing (SCENARIOS SC-59).
@@ -81,7 +83,9 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeCIGreen,
-	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeOwnRed, NudgeClash, NudgeScopeWidened, NudgeScopeHint, NudgeHygiene, NudgeQuotaResumed, NudgeHeadMoved, NudgeNoPush}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeOwnRed,
+	NudgeReserveGap, NudgeClash, NudgeScopeWidened, NudgeScopeHint,
+	NudgeHygiene, NudgeQuotaResumed, NudgeHeadMoved, NudgeNoPush}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")
