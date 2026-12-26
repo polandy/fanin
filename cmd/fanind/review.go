@@ -82,6 +82,9 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return sched.ReviewOutcome{}, err
 	}
+	if req.Scope, err = r.forges.outsideScope(ctx, r.st, p, run.TaskID, client, repo, pr, head); err != nil {
+		return sched.ReviewOutcome{}, err
+	}
 	req.Repo, req.Head, req.Since, req.TempDir = repo, head, since, tmp
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg, review.WithClock(r.clock)).Review(ctx, req)
 	if err != nil {

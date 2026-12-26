@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,6 +31,8 @@ type fakeOC struct {
 	log       []string
 	pushErr   error
 	reviewErr error
+	// reviewed is the task of each review.
+	reviewed []model.TaskID
 }
 
 func (f *fakeOC) Deliver(_ context.Context, _ config.Project, branch string) (OCPR, error) {
@@ -45,7 +48,14 @@ func (f *fakeOC) Review(_ context.Context, _ config.Project, pr OCPR) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.log = append(f.log, "review "+pr.Repo+"#"+strconv.Itoa(pr.Number))
+	f.reviewed = append(f.reviewed, pr.TaskID)
 	return f.reviewErr
+}
+
+func (f *fakeOC) reviews() []model.TaskID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.reviewed)
 }
 
 func (f *fakeOC) calls() []string {
@@ -99,6 +109,9 @@ func TestCommitted(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskDone))
 		if diff := cmp.Diff([]string{"deliver " + ocBranch, "review " + ocRepo + "#42"}, oc.calls()); diff != "" {
 			t.Errorf("oc calls (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]model.TaskID{"a1"}, oc.reviews()); diff != "" {
+			t.Errorf("tasks of the reviews, which read their scope by it (SC-62) (-want +got):\n%s", diff)
 		}
 		got := r.run(run.ID)
 		if got.Result == nil || got.Result.Kind != model.ResultDonePR || got.Result.PR != prNumber {
