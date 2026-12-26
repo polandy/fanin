@@ -262,7 +262,7 @@ A merge whose re-gate or restart check hits a limit is over (GH-107): the task g
 neither in memory nor in the store, and the normal gate turn after the reset decides anew. So the gate, the merge rule,
 the release rule, the holds and the config of that moment apply, after a restart during the wait too, and nothing merges
 without a new verdict of the current head. A go given for a head still merges on a green for that head. A merge a restart
-had cut off keeps no go without a head.
+had cut off keeps only a go given on the ready verdict of its head (MG-53).
 
 The forge may have merged such a cut-off merge already. The unconfirmed merge is noted on a `forge_rate_limited` event
 (attr `cut_merge`: `own` or `outside`, attr `pr`). The note starts nothing. When the gate turn reads that PR as closed and

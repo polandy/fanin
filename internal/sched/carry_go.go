@@ -214,13 +214,6 @@ func (s *Scheduler) goEvent(ctx context.Context, p config.Project, run model.Run
 	return nil
 }
 
-// standGo keeps the go of task id for the next final gate answer, which merges on it or judges it (settleGo).
-func (s *MergeQueue) standGo(id model.TaskID) {
-	if s.goHead[id] != "" {
-		s.goAgain[id] = true
-	}
-}
-
 // movedEnd ends a merge the forge refused for a moved head: own when the new head differs from head only by merge
 // commits (MG-37). Whether the owner's go covers the new head is judged once its gate is green (MG-43).
 func (s *Scheduler) movedEnd(ctx context.Context, j mergeJob, head string) mergeEnd {

@@ -105,10 +105,12 @@ func (s *Scheduler) awaitSync(ctx context.Context, p config.Project, run model.R
 	return nil
 }
 
-// syncPending waits for the base sync a merge left; the go stands for the gate of the new head (MG-43).
+// syncPending waits for the base sync a merge left; a covered go stands for the gate of the new head (MG-43, MG-53).
 func (s *Scheduler) syncPending(ctx context.Context, j mergeJob, end mergeEnd) error {
 	s.madeMerge(j.run.TaskID, end.made)
-	s.standGo(j.run.TaskID)
+	if err := s.standGo(ctx, j); err != nil {
+		return err
+	}
 	return s.awaitSync(ctx, j.p, j.run, *end.sync)
 }
 

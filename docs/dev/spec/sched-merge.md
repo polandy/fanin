@@ -349,6 +349,11 @@ Such an earlier go lasts only until the gate's next verdict (MG-52, `goShort`): 
 green answer that needs a go ends it with a `go_ended` event instead of merging. `settleGo` never carries it to the head
 of a base merge, whether a verdict followed it or not.
 
+It also ends, with a `go_ended` event, when its merge ends without merging and leaves the head to a later gate read
+(MG-53, `standGo`): the head moved, the branch update before the merge is still pending, or a restart cut the merge off
+while the forge is rate limited. So a head that comes back, or that the update left unchanged, waits for a new go. Only a
+go with `go_covers` stands for the next green there. A re-gate that finds the checks of the same head pending keeps it.
+
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the
 check never asks from the stored verdict alone: it reads the gate of the PR once off the loop (`recheckGreen`, one

@@ -92,8 +92,9 @@ func (s *MergeQueue) policyRefusedBefore(id model.TaskID, head string) bool {
 	return ok && h == head
 }
 
-// gateAnew ends merge j and takes a normal gate turn. A rate-limited merge a restart cut off keeps only a go bound to
-// a head and is noted, so finding its PR merged still runs the hook (SCENARIOS GH-107).
+// gateAnew ends merge j and takes a normal gate turn. A rate-limited merge a restart cut off keeps only a go given on
+// the ready verdict of its head (SCENARIOS MG-53) and is noted, so finding its PR merged still runs the hook (SCENARIOS
+// GH-107).
 func (s *MergeQueue) gateAnew(ctx context.Context, j mergeJob, limited bool) error {
 	id := j.run.TaskID
 	cut := limited && j.resume == resumeMerge
@@ -102,6 +103,11 @@ func (s *MergeQueue) gateAnew(ctx context.Context, j mergeJob, limited bool) err
 			return err
 		}
 	}
-	s.goAgain[id] = !cut || j.goHead != ""
+	s.goAgain[id] = !cut
+	if cut {
+		if err := s.host.standGo(ctx, j); err != nil {
+			return err
+		}
+	}
 	return s.host.gateTurn(ctx, j.p, j.run, j.pr)
 }

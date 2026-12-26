@@ -49,6 +49,27 @@ func (s *GateControl) goShort(ctx context.Context, id model.TaskID, from string,
 	return "", nil
 }
 
+// unmergedEarlyGo is why a go given before the ready verdict of its head ends once its merge ended without merging.
+const unmergedEarlyGo goEnd = "it was given before the head was ready for the go, and its merge ended without merging"
+
+// standGo keeps the go of merge j for the next final gate answer, which merges on it or judges it (settleGo); a go
+// given before the ready verdict of its head ends here (SCENARIOS MG-53).
+func (s *Scheduler) standGo(ctx context.Context, j mergeJob) error {
+	id := j.run.TaskID
+	if s.goHead[id] == "" {
+		return nil
+	}
+	covers, err := s.goCovers(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !covers {
+		return s.endGo(ctx, j.p, j.run, "", unmergedEarlyGo)
+	}
+	s.goAgain[id] = true
+	return nil
+}
+
 // endEarlyGo ends the standing go of run's task for the head of res when it was given too early to reach res.
 func (s *GateControl) endEarlyGo(ctx context.Context, p config.Project, run model.Run, res gate.Result) error {
 	if !s.host.standingGo(run.TaskID, res.Head) {
