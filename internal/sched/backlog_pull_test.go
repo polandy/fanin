@@ -21,6 +21,7 @@ import (
 const (
 	backlogQuery   = "FROM tasks WHERE state = ? AND project = ?"
 	milestoneQuery = "FROM milestones WHERE project = ? AND state IN"
+	needQuery      = "FROM token_usage u JOIN runs r"
 	// pullMilestone, pullHold and pullLane name the fixtures of the refusing reasons.
 	pullMilestone = "search"
 	pullHold      = "post-merge hook failed"
@@ -424,6 +425,24 @@ func TestBacklogPullFaults(t *testing.T) {
 			h.pulled("f1")
 		})
 	}
+	t.Run("CH-121_an_unreadable_quota_need_pulls_nothing_and_is_logged_with_its_cause", func(t *testing.T) {
+		cfg := usageConfig()
+		cfg.Projects[0].BacklogPull = config.BacklogPullFixes
+		h, q := queryFaulted(t, cfg)
+		u := newFakeUsage()
+		u.set(kindCC, reading(0, epoch.Add(planReset), 0, epoch.Add(7*24*time.Hour)), nil)
+		h.usageReader = u
+		h.addTask(parkedFix("f1"))
+		q.set(needQuery, 0)
+		h.start()
+		h.until(h.logged(BacklogPullUnread))
+		if got := h.logs.String(); !strings.Contains(got, errStoreFault.Error()) {
+			t.Errorf("log = %q, want the cause %q", got, errStoreFault)
+		}
+		h.parkedStill("f1")
+		q.set("", 0)
+		h.pulled("f1")
+	})
 	t.Run("CH-121_a_task_dropped_between_the_read_and_the_move_is_not_queued", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		var dropped atomic.Bool
