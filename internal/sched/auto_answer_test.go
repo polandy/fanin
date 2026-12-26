@@ -816,3 +816,58 @@ func TestOA18StaleQuestionsAreClosedOncePerKnownTask(t *testing.T) {
 		t.Errorf("tasks asked (-want +got):\n%s", diff)
 	}
 }
+
+// see SCENARIOS AU-3, OC-65
+func TestAU3StaleBlockerQuestionStaysOpenAfterALaterStop(t *testing.T) {
+	parallel(t)
+	for _, tc := range []struct {
+		name string
+		stop func(r *mergeRig, rv *fakeReviewer, run model.Run)
+	}{
+		{"cause_other", func(r *mergeRig, _ *fakeReviewer, run model.Run) {
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskStateCause(ctx, run.TaskID, model.TaskPaused, model.StopOther, "stopped")
+			})
+		}},
+		{"spent_review_nudges", func(r *mergeRig, rv *fakeReviewer, run model.Run) {
+			rv.setReadyFrom(0)
+			r.f.answer(headed(reviewRedPR(), "h2"))
+			r.pauseOnReview(run)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parallel(t)
+			cfg := mergeConfig()
+			cfg.Projects[0].AutoAnswer = nil
+			cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+			r, rv := blockerRigCfg(t, cfg, []model.Blocker{openBlocker("B1", model.BlockerOwnerDecision)},
+				[]model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+			rv.facts = factBroken
+			rv.setFactsNow("h1", factBroken)
+			r.withOwner()
+			r.start()
+			run := r.startPR("a1", "")
+			r.report(run, donePR)
+			r.until(r.taskIn("a1", model.TaskPaused))
+			r.quiet()
+			rv.setReadyFrom(2)
+			rv.setPosts(greenAt("h1"))
+			rv.setFactsNow("h1", factOK)
+			r.restart()
+			next := RunID("a1", 2)
+			r.until(r.runIn(next, model.RunWorking))
+			tc.stop(r, rv, r.run(next))
+			r.until(r.taskIn("a1", model.TaskPaused))
+			r.advance(autoGrace)
+			r.until(func() bool {
+				return len(r.events("a1", model.EventAutoRefused))+len(r.events("a1", model.EventAutoAnswered)) > 0
+			})
+			if got := r.events("a1", model.EventAutoAnswered); len(got) != 0 {
+				t.Errorf("auto_answered events = %q, want none", got)
+			}
+			if got := len(r.runs("a1")); got != 2 {
+				t.Errorf("runs = %d, want 2", got)
+			}
+		})
+	}
+}

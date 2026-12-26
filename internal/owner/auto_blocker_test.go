@@ -32,7 +32,10 @@ func (e *env) blockerAsk(t *testing.T, rec int, ids ...string) string {
 		text += id + ": the name misleads (evidence: a.go; done when: renamed)\n"
 	}
 	if e.state(t) != model.TaskPaused {
-		e.pause(t)
+		if e.state(t) == model.TaskQueued {
+			e.to(t, "", model.TaskRunning)
+		}
+		e.stop(t, model.TaskPaused, model.StopBlocker)
 	}
 	var qid string
 	e.edit(t, func(ctx context.Context, tx *store.Tx) error {
@@ -43,6 +46,17 @@ func (e *env) blockerAsk(t *testing.T, rec int, ids ...string) string {
 		return err
 	})
 	return qid
+}
+
+// stop moves t1 to state with a stop of cause.
+func (e *env) stop(t *testing.T, state model.TaskState, cause model.StopCause) {
+	t.Helper()
+	e.edit(t, func(ctx context.Context, tx *store.Tx) error {
+		if cause == "" {
+			return tx.SetTaskState(ctx, taskID, state, "stopped")
+		}
+		return tx.SetTaskStateCause(ctx, taskID, state, cause, "stopped")
+	})
 }
 
 func (e *env) answeredAs(t *testing.T, qid, answer string) {
@@ -354,6 +368,67 @@ func TestAU3ParkedBesideTheOwnersStopStaysOpen(t *testing.T) {
 			}
 			if ds := e.taskDecisions(t); len(ds) != 0 {
 				t.Errorf("decisions = %+v, want none", ds)
+			}
+		})
+	}
+}
+
+// see SCENARIOS AU-3, AU-1
+func TestAU3BlockerAfterALaterStopStaysOpen(t *testing.T) {
+	for _, cause := range []model.StopCause{model.StopOther, model.StopBudget, model.StopSecret, ""} {
+		t.Run("cause_"+string(cause), func(t *testing.T) {
+			e := newEnv(t)
+			qid := e.blockerAsk(t, 0, "B1")
+			e.to(t, "", model.TaskQueued, model.TaskRunning)
+			e.stop(t, model.TaskPaused, cause)
+			if err := e.autoAnswer(qid); !errors.Is(err, ErrAutoRefused) {
+				t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
+			}
+			e.assertOpen(t, qid)
+			if d := cmp.Diff([]string{string(model.StopClassBlocker)}, e.refusedClasses(t)); d != "" {
+				t.Errorf("auto_refused classes (-want +got):\n%s", d)
+			}
+			if got := e.state(t); got != model.TaskPaused {
+				t.Errorf("task = %s, want it still %s", got, model.TaskPaused)
+			}
+		})
+	}
+}
+
+// The stop can change after the check before the transaction, so these call the answer alone.
+// see SCENARIOS AU-3
+func TestAU3StopIsCheckedInTheAnswersTransaction(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		ask    func(t *testing.T, e *env) string
+		answer func(e *env, q model.OwnerQuestion) error
+	}{
+		{"blocker", func(t *testing.T, e *env) string { return e.blockerAsk(t, 0, "B1") },
+			func(e *env, q model.OwnerQuestion) error {
+				return e.svc.answerBlocker(context.Background(), q, Delivery{Text: model.BlockerFix}, "test")
+			}},
+		{"parked", func(t *testing.T, e *env) string { return e.parkedAsk(t, 0) },
+			func(e *env, q model.OwnerQuestion) error {
+				_, err := e.svc.answerParked(context.Background(), q, Delivery{Text: unparkLabel},
+					model.AnsweredByFanin, "test")
+				return err
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			qid := tc.ask(t, e)
+			e.to(t, "", model.TaskRunning)
+			e.stop(t, model.TaskPaused, model.StopOther)
+			q, err := e.st.Question(context.Background(), qid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.answer(e, q); !errors.Is(err, ErrAutoRefused) {
+				t.Fatalf("answer = %v, want ErrAutoRefused", err)
+			}
+			e.assertOpen(t, qid)
+			if got := e.state(t); got != model.TaskPaused {
+				t.Errorf("task = %s, want it still %s", got, model.TaskPaused)
 			}
 		})
 	}
