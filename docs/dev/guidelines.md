@@ -186,6 +186,7 @@ A change to `.golangci.yml` changes a quality guard: the PR description calls it
   that differ from `origin/main`, so the 18 findings in existing code do not fail the build; fix them when you touch
   the line. CI checks out full history, so the merge base exists; locally run `git fetch origin` first.
   `scripts/test-checks.sh` proves a mixed-style call fails (fixtures in `scripts/testdata/sloglint/`).
+- lll: a line has at most 120 columns, a tab counts as one; `_test.go` is exempt and only changed lines count (`new-from-merge-base`). Split a long line or a full file; fixtures in `scripts/testdata/lll/` (scenario QL-57).
 - gocognit: `min-complexity: 20` on production code (`_test.go` is excluded: table tests would swamp the count). The
   existing offenders carry no `//nolint`; their count is `lint.gocognit` in `quality/baseline.json`, measured over the
   whole tree by `scripts/ratchet-measure.sh`. `scripts/check-ratchet.sh` fails when the count rises, and `make lint`
@@ -218,7 +219,7 @@ A change to `.golangci.yml` changes a quality guard: the PR description calls it
 ### Go style
 
 - Use `any`, not `interface{}`.
-- Keep files small and cut by feature. There is no hard line cap; the soft cap is in Conflicts 8.
+- Keep files small and cut by feature. 400 lines is a hard limit for a non-test `.go` file (`scripts/check-file-size.sh`); the exception list is empty and `check-ratchet` keeps it from growing. Split by moving one concept into its own file in the same package; never join lines to fit.
 
 ## 3. Conflicts and recommendations
 
@@ -231,7 +232,7 @@ A change to `.golangci.yml` changes a quality guard: the PR description calls it
 | 5 | Who merges: agents never (honeycomb) vs per-PR grant (skipper, framehive, glissando) | Per-PR grant from the owner for the fanin repo itself. Note that this differs from fanin's runtime rules: GitHub projects auto-merge on green |
 | 6 | Open-PR limit: 1 (JIT-Pack), 1 per session (glissando), 2 (Stella) | One open feature PR per worker; the orchestrator's slot count bounds the total |
 | 7 | Spec-only PRs and "ADR before" (framehive, honeycomb) vs same PR / ADR only for a tradeoff (skipper, JIT-Pack) | Specs and ADRs ship with their code. Exception: step-0 style design docs in `docs/dev/` may land alone because they are inputs, not decisions on code |
-| 8 | File size: 300 / 350 / 400 / 800 with a ratchet / none | Soft cap of 400 lines per `.go` file (tests excluded), checked by `scripts/check-file-size.sh` with a shrinking exception list |
+| 8 | File size: 300 / 350 / 400 / 800 with a ratchet / none | Hard limit of 400 lines per non-test `.go` file, checked by `scripts/check-file-size.sh` with an empty exception list that `check-ratchet` keeps from growing |
 | 9 | Coverage: 95/90 (honeycomb), 75/90 (JIT-Pack), ≥90 + mutation (framehive), none (skipper, glissando) | No global gate; per-package floors in `quality/coverage.txt` (measured values), enforced in the mirror. Mutation testing is not adopted for now |
 | 10 | Docs: `docs/user` + `docs/dev` (5 repos) vs flat `docs/` + `dev-docs/` (JIT-Pack); ADR naming `NNNN-slug` vs `ADR-NNN_Title` vs a decision log | `docs/user` + `docs/dev`, ADRs at `docs/dev/adr/NNNN-slug.md` (owner global rule) |
 | 11 | Trailers judged per commit (framehive) vs per PR (honeycomb) | No spec trailers. The PR body names the scenario IDs it covers; a check fails on an unknown ID |
