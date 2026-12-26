@@ -35,7 +35,7 @@ const (
 
 // adoptedMarks are the description parts of a ready fanin/review status that no review run of the head posted:
 // the base-merge carry, the review_skip_paths skip and the owner's acceptance (internal/review).
-var adoptedMarks = []string{"only merges the base into reviewed head", "no review run", "no new review"}
+var adoptedMarks = []string{"only merges the base into head", "no review run", "no new review"}
 
 // ReviewAdopted reports whether a ready fanin/review description was posted without a review run of its head.
 func ReviewAdopted(desc string) bool {
@@ -51,6 +51,7 @@ func NewReading(pr forge.PR, res Result, base string, reviewing, catchingUp bool
 	}
 	var review *forge.Check
 	var ci []forge.Check
+	pr.Checks = OwnChecks(pr.Checks)
 	for i, c := range pr.Checks {
 		switch {
 		case c.Name == ReviewContext && !c.Expected:
@@ -60,6 +61,9 @@ func NewReading(pr forge.PR, res Result, base string, reviewing, catchingUp bool
 		case c.Name != ReviewContext:
 			ci = append(ci, c)
 		}
+	}
+	if review != nil && Unmarked(*review) {
+		review = nil
 	}
 	ciOf(&r, forge.LatestPerCheck(ci), res)
 	r.Review = reviewOf(review, reviewing)

@@ -91,7 +91,7 @@ func (r *Reviewer) newestReview(ctx context.Context, repo, sha string) (*forge.C
 	}
 	var newest *forge.Check
 	for i, c := range checks {
-		if c.Name == gate.ReviewContext && (newest == nil || c.UpdatedAt.After(newest.UpdatedAt)) {
+		if c.Name == gate.ReviewContext && !c.CheckRun && (newest == nil || c.UpdatedAt.After(newest.UpdatedAt)) {
 			newest = &checks[i]
 		}
 	}

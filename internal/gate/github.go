@@ -16,6 +16,7 @@ func GitHub(pr forge.PR, t Target) Result {
 	if pr.State != forge.StateOpen {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
 	}
+	pr.Checks = OwnChecks(pr.Checks)
 	var ci []forge.Check
 	var review, verify, clash *forge.Check
 	for i, c := range pr.Checks {
@@ -39,6 +40,10 @@ func GitHub(pr forge.PR, t Target) Result {
 		if review == nil || c.UpdatedAt.After(review.UpdatedAt) {
 			review = &pr.Checks[i]
 		}
+	}
+	unmarked := review != nil && Unmarked(*review)
+	if unmarked {
+		review = nil
 	}
 	ci = forge.LatestPerCheck(ci)
 	verdict := reviewReason(review, pr.HeadSHA)
@@ -81,7 +86,7 @@ func GitHub(pr forge.PR, t Target) Result {
 		return res
 	case review == nil:
 		res := red(CauseNoReview, verdict)
-		res.Head, res.Advisory = pr.HeadSHA, adv
+		res.Head, res.Advisory, res.Unmarked = pr.HeadSHA, adv, unmarked
 		return res
 	case verdict != "":
 		res := red(CauseReview, verdict)

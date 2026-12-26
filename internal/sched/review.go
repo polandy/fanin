@@ -70,10 +70,10 @@ type ReviewOutcome struct {
 	Facts []model.Fact
 }
 
-// reviewable reports whether res is a head without a review that fanin has not reviewed yet.
+// reviewable reports whether res is a head without a review that fanin has not reviewed yet, or an unmarked one.
 func (s *GateControl) reviewable(id model.TaskID, res gate.Result) bool {
 	return s.d.Reviewer != nil && res.Verdict == gate.Red && res.Cause == gate.CauseNoReview &&
-		s.reviewed[id] != res.Head
+		(s.reviewed[id] != res.Head || res.Unmarked)
 }
 
 // reviewedHead is the head fanin reviewed last on task id, "" for none.
@@ -362,7 +362,7 @@ func (s *GateControl) reviewEarly(ctx context.Context, p config.Project, run mod
 
 // hasReview reports whether pr carries a fanin/review status on its head.
 func hasReview(pr forge.PR) bool {
-	return slices.ContainsFunc(pr.Checks, func(c forge.Check) bool { return c.Name == gate.ReviewContext && !c.Expected })
+	return slices.ContainsFunc(pr.Checks, gate.IsReview)
 }
 
 // endReviews cancels each running review of task id on a head other than keep, "" for all, never the arbiter, when

@@ -30,7 +30,7 @@ const (
 
 // The descriptions of the fanin/review status; the comment it links to carries the findings.
 const (
-	DescriptionReady    = "ready"
+	DescriptionReady    = "ready: verdict of the review run's own answer"
 	DescriptionNotReady = "not ready: see the review comment"
 	// DescriptionNotReadyPrefix leads a description that names fanind's own blocker.
 	DescriptionNotReadyPrefix = "not ready: "
