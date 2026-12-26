@@ -112,22 +112,17 @@ func (r *loadRig) reads(loads ...float64) {
 	}
 }
 
-// run stores a run of a new task of project on host, started now.
+// fill gives the keeper as many busy readings of host-a as make it full.
+func (r *loadRig) fill() {
+	for range hostload.LoadFullAfter {
+		r.reads(busy)
+	}
+}
+
+// run stores a run of a new queued task of project on host, started now.
 func (r *loadRig) run(project, host string, state model.RunState) model.Task {
 	r.t.Helper()
-	r.n++
-	k := model.Task{ID: model.TaskID(project + "-" + string(rune('a'+r.n))), Project: project, Title: "work", Shape: model.ShapePR}
-	err := r.st.Transition(r.t.Context(), func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateTask(ctx, k); err != nil {
-			return err
-		}
-		return tx.CreateRun(ctx, model.Run{ID: sched.RunID(k.ID, 1), TaskID: k.ID, Number: 1, State: state,
-			Worker: model.Worker{Host: host}})
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return k
+	return r.runOf(project, host, "", state)
 }
 
 // place asks for a start of task id of the project on host-a, answered with that host.
@@ -194,7 +189,7 @@ func (r *loadRig) wouldHold(host string) int64 {
 // see SCENARIOS LD-1: off reads no load for a start and writes no event; a reload to observe does both at once.
 func TestLD1OffWatchesNothing(t *testing.T) {
 	r := newLoadRig(t, config.PlacementOff)
-	r.reads(busy)
+	r.fill()
 	if at := r.start("t1", hostload.ClassOrdinary); at.WouldHold || at.Host != loadHost || at.Candidates[0].Reason.Kind != "" {
 		t.Errorf("answer = %+v, want the project's host as it came", at)
 	}
@@ -207,7 +202,7 @@ func TestLD1OffWatchesNothing(t *testing.T) {
 		t.Errorf("platform = %s/%s, want darwin/arm64 in every mode", os, arch)
 	}
 	r.live.Set(loadConfig(config.PlacementObserve))
-	r.reads(busy)
+	r.fill()
 	r.wantMoves("host-a unknown>full")
 	if at := r.start("t2", hostload.ClassOrdinary); !at.WouldHold {
 		t.Errorf("answer after the reload = %+v, want a would-hold", at)
@@ -219,7 +214,7 @@ func TestLD9ObserveRecordsTheWouldHold(t *testing.T) {
 	for _, load := range []config.PlacementLoad{config.PlacementObserve} {
 		t.Run("LD-9_"+string(load), func(t *testing.T) {
 			r := newLoadRig(t, load)
-			r.reads(busy)
+			r.fill()
 			if _, err := r.place("t1", hostload.ClassOrdinary); err != nil { // the question before the pick
 				t.Fatal(err)
 			}
@@ -231,10 +226,11 @@ func TestLD9ObserveRecordsTheWouldHold(t *testing.T) {
 			r.k.step(t.Context())
 			r.k.step(t.Context())
 			evs := slices.DeleteFunc(r.events(), func(e model.Event) bool { return e.Attrs[model.AttrHost] != loadHost })
-			if len(evs) != 2 || evs[1].Detail != model.DetailWouldHold {
-				t.Fatalf("events = %+v, want the change to full and one would-hold", evs)
+			if len(evs) != 3 || evs[1].Attrs[model.AttrLoadState] != string(model.HostLoadFull) ||
+				evs[2].Detail != model.DetailWouldHold {
+				t.Fatalf("events = %+v, want room, the change to full and one would-hold", evs)
 			}
-			got := evs[1]
+			got := evs[2]
 			if got.Project != loadRemote || got.TaskID != "t1" || got.RunID != "t1-run-1" {
 				t.Errorf("would-hold names %s, %s, %s; want the project, the task and the run", got.Project, got.TaskID, got.RunID)
 			}
@@ -270,7 +266,7 @@ func TestLD9RoomAndUnknown(t *testing.T) {
 // see SCENARIOS LD-3: one event to full, one to room, none between.
 func TestLD3OneEventPerChange(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
-	r.reads(idle, idle, busy, busy, idle)
+	r.reads(idle, idle, busy, busy, busy, busy, idle)
 	r.wantMoves("host-a unknown>room", "host-a room>full")
 	r.reads(idle, idle)
 	r.wantMoves("host-a unknown>room", "host-a room>full", "host-a full>room")
@@ -280,7 +276,7 @@ func TestLD3OneEventPerChange(t *testing.T) {
 func TestLD9AFailedEventIsTriedAgain(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
 	r.failWrites = true
-	r.reads(busy)
+	r.fill()
 	r.start("t1", hostload.ClassOrdinary)
 	r.k.step(t.Context())
 	r.wantMoves()
@@ -288,7 +284,7 @@ func TestLD9AFailedEventIsTriedAgain(t *testing.T) {
 		t.Errorf("state = %+v, want full although the event was lost", v)
 	}
 	r.failWrites = false
-	r.reads(busy)
+	r.fill()
 	r.k.step(t.Context())
 	if evs := r.events(); len(evs) == 0 || evs[len(evs)-1].Detail != model.DetailWouldHold {
 		t.Errorf("events = %+v, want the would-hold written late", evs)
@@ -311,7 +307,7 @@ func TestLD10Restart(t *testing.T) {
 	r.clk.Advance(hostload.SettleTime)
 	r.run(loadRemote, loadHost, model.RunWorking)
 	r.run(loadRemote, loadHost, model.RunFailed)
-	r.reads(busy, busy)
+	r.fill()
 	r.restart()
 	if v := r.k.State(loadHost); v.State != model.HostLoadUnknown || v.Reason == "" {
 		t.Errorf("state after the restart = %+v, want unknown with a reason", v)
@@ -371,7 +367,7 @@ func TestLD9ASilentHostGoesStale(t *testing.T) {
 // see SCENARIOS LD-9: an answer the keeper cannot give is an error beside the host, and no would-hold.
 func TestLD9KeeperWithoutAnAnswer(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
-	r.reads(busy)
+	r.fill()
 	if err := r.st.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +407,7 @@ func TestLD9StartsAreCharged(t *testing.T) {
 // see SCENARIOS LD-9: a priority start passes a full host once per settling time, a handover uses the same pass.
 func TestLD9PriorityPassIsNoWouldHold(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
-	r.reads(busy)
+	r.fill()
 	if at := r.start("t1", hostload.ClassPriority); at.WouldHold {
 		t.Errorf("first priority start = %+v, want it to pass", at)
 	}
@@ -419,7 +415,7 @@ func TestLD9PriorityPassIsNoWouldHold(t *testing.T) {
 		t.Errorf("second priority start = %+v, want a would-hold", at)
 	}
 	r.clk.Advance(hostload.SettleTime)
-	r.reads(busy)
+	r.fill()
 	r.k.Started(loadHost, "t1-run-2", r.clk.Now())
 	if at := r.start("t3", hostload.ClassPriority); !at.WouldHold {
 		t.Errorf("priority start after a handover = %+v, want the pass used", at)
@@ -462,8 +458,10 @@ func TestLD9LocalIsReadInProcess(t *testing.T) {
 	<-stepped
 	r.wantMoves("local unknown>room")
 	r.reader.load1 = busy
-	r.clk.Advance(hostload.ProbeInterval)
-	<-stepped
+	for range hostload.LoadFullAfter {
+		r.clk.Advance(hostload.ProbeInterval)
+		<-stepped
+	}
 	r.wantMoves("local unknown>room", "local room>full")
 	r.start("t1", hostload.ClassOrdinary)
 	<-stepped
@@ -471,7 +469,7 @@ func TestLD9LocalIsReadInProcess(t *testing.T) {
 		t.Errorf("last event = %+v, want the would-hold without waiting for a tick", evs[len(evs)-1])
 	}
 	stop()
-	if d := cmp.Diff([][]string{{thTrees}, {thTrees}}, r.reader.asked); d != "" {
+	if d := cmp.Diff(slices.Repeat([][]string{{thTrees}}, 1+hostload.LoadFullAfter), r.reader.asked); d != "" {
 		t.Errorf("asked disks (-want +got):\n%s", d)
 	}
 	if os, arch := r.k.Platform(config.HostLocal); os == "" || arch == "" {
@@ -485,7 +483,7 @@ func TestLD9AnUnusedHostWritesNoEvent(t *testing.T) {
 	cfg := loadConfig(config.PlacementObserve)
 	cfg.Projects = cfg.Projects[1:]
 	r.live.Set(cfg)
-	r.reads(busy)
+	r.fill()
 	r.k.step(t.Context())
 	r.wantMoves("local unknown>room")
 }

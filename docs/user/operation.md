@@ -58,16 +58,26 @@ normal one shows no rank.
 
 ### When a host is full
 
-With `placement.load: enforce` a task about to start (a new one, or one that continues an earlier run) waits while its host is full or has sent no usable load reading. `fanin why
-<task>` says which: `task t12 waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room.`, or
-`host A has given no load reading for 2 min.` The task stays queued: no picker runs, no run is written, and no stalled
+With `placement.load: enforce` a task about to start (a new one, or one that continues an earlier run) waits while its
+host is full or has sent no usable load reading. `fanin why <task>` says which: `task t12 waits: host A is full (load
+3.1 per core for 2 min, limit 1.0). It starts when host A has room.`, or `host A has given no load reading for 2 min.`
+The task stays queued: no picker runs, no run is written, and no stalled
 question is raised; it starts by itself once the host has room again.
 
 A host is full when one measure is over its limit: the live workers at `max_workers`, a disk below 10 GiB or 5 % free,
-less than 4 GiB or 10 % memory available (macOS also at pressure `warn`), a load of 1.0 per core, or swap being written
-at over 1 MiB/s twice in a row. It has room again only after two readings in a row (60 s) under the lower limits. Each
-start of the last 3 min counts as 2 cores and 4 GiB on top of the reading, so an idle 16-core host takes 7 starts at once
-and then waits a little.
+less than 4 GiB or 10 % memory available (macOS also at pressure `warn`), a load of 1.0 per core in four readings in a
+row (about 90 s; one test run that fills every core for a moment does not), or swap being written at over 1 MiB/s twice
+in a row. The live workers are the runs that work: a run whose task is gating, paused, waits for you or is after its
+merge does not count. It has room again only after two readings in a row (60 s) under the lower limits. Each start of
+the last 3 min counts as 2 cores and 4 GiB on top of the reading, so an idle 16-core host takes 7 starts at once and
+then waits a little.
+
+A start also waits on a host that still has room when the newest reading plus that charge (2 cores for each start of the
+last 3 min and 2 for this one) reaches 1.0 per core: one high reading does not make the host full, but it holds the next
+ordinary start. `fanin status` and the Hosts view then still show the host with room, while `fanin why <task>` names the
+newest reading plus that charge, without a time: a 16-core host that reads 1.2 per core with no start in the last 3 min
+shows `host A is full (load 1.3 per core, limit 1.0)`. The start goes ahead at the
+next reading whose charge stays under 1.0.
 
 - The fix lane, `high` tasks and your start now still start on a host that is full by its load or memory, one per host
   every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
@@ -91,9 +101,8 @@ tasks, and names the one cause that holds the most of them back: the task at the
 does, in the words of `fanin why`. Start there: `fanin why t-1`. Without a root task the line names the wait itself, such
 as `5 of them wait: project paused.`; `nothing holds them, yet none starts` means the scheduler leaves a ready task alone,
 which `fanind` also logs as a warning. A host that is not up, full or unknown by load (with `observe` or `enforce`), or
-at `max_workers` gets no such line. The load counts every live run, so with `observe` or `enforce` runs that gate or
-wait can make a host read full, and then it gets no line either. Nor does any host while a drain or a deploy drain holds
-every start, or one that no `loop: fanin` project lists any more. The line only reports: `fanind` starts, asks and
+at `max_workers` gets no such line. Its workers are the same runs that hold a slot, so runs that gate or wait for you
+never make it full. Nor does any host get the line while a drain or a deploy drain holds every start, or one that no `loop: fanin` project lists any more. The line only reports: `fanind` starts, asks and
 changes nothing because of it. The same state is in the `host_idle` events and the metric `fanin_host_idle_places`.
 
 A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
@@ -1251,7 +1260,7 @@ refused when the worker reports.
 ## Web UI
 
 Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), go and cancel confirmations, PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. With `placement.load` observe or enforce each host card has a chip (*Has room*, *Full*, *Settling*, *No reading*, *Unreachable*), the
-reason in words ("Full: load 3.1 per core, limit 1.0"), the load, memory, disk and workers each next to its limit, the tasks
+reason in words ("Full: load 3.1 per core for 2 min, limit 1.0"), the load, memory, disk and workers each next to its limit, the tasks
 the host holds ("Holds 4 tasks since 14:02"; in observe mode "Would hold ...") and the age of the reading. *No reading* is never
 room: the host has sent nothing usable, and with `enforce` ordinary tasks do not start there. With `enforce` the Queue view shows the chip "host A full" on a task the host holds; a top-ranked project shows "top" in the Projects view on every screen size. With `placement.load: off` none of
 this shows. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
