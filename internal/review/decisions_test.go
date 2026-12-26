@@ -355,14 +355,14 @@ func TestReviewRecordedDecisionsOC68(t *testing.T) {
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.reviewDecided(recordedQ, "Keep the flag?")
-		if err != nil || got.Verdict != review.NotReady || got.Own == nil {
+		if err != nil || got.Verdict != review.NotReady || len(got.Own) != 1 {
 			t.Fatalf("Review = %+v, %v; want not ready with fanind's blocker", got, err)
 		}
 		r.rr.Done()
 		const want = "not found there (candidates): Keep the flag?"
 		for name, text := range map[string]string{
-			"comment": review.BlockerComment(*got.Own, got.OwnMissing),
-			"summary": got.Own.Summary,
+			"comment": review.BlockerComment(got.Own, nil, got.OwnMissing),
+			"summary": got.Own[0].Summary,
 		} {
 			if !strings.Contains(text, want) || strings.Contains(text, recordedQ) {
 				t.Errorf("%s = %q, want only %q as candidate", name, text, want)
