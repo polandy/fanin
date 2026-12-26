@@ -104,7 +104,7 @@ func (h *headReader) MergeBase(ctx context.Context, repo string, n int, head str
 func completeFiles(ctx context.Context, r gate.Reader, repo string, n int) ([]forge.FileChange, error) {
 	cf, ok := r.(forge.CompleteFiles)
 	if !ok {
-		return nil, fmt.Errorf("%w: the forge of %s cannot list the changed files with their status", gate.ErrUnreadable, repo)
+		return nil, fmt.Errorf("%w: the forge of %s cannot list the changed files", gate.ErrUnreadable, repo)
 	}
 	return cf.CompleteFiles(ctx, repo, n)
 }
