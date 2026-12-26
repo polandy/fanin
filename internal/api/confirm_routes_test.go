@@ -40,7 +40,7 @@ type confirmEnv struct {
 	failing atomic.Bool
 }
 
-func newConfirmEnv(t *testing.T, token string) *confirmEnv {
+func newConfirmEnv(t *testing.T, token string, opts ...func(*Config)) *confirmEnv {
 	t.Helper()
 	e := &confirmEnv{clk: clock.NewManual(t0)}
 	e.st = storetest.OpenFile(t, storetest.Path(t), e.clk, func(int, string) error {
@@ -51,8 +51,12 @@ func newConfirmEnv(t *testing.T, token string) *confirmEnv {
 	})
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
-	h, err := New(Config{Source: e.st, OwnerToken: ownerToken, ConfirmToken: token, QueueToken: queueToken, Clock: e.clk,
-		Registry: reg, Projects: fixed(configured), Owner: owner.New(e.st, &recordingDeliverer{}, nil)})
+	cfg := Config{Source: e.st, OwnerToken: ownerToken, ConfirmToken: token, QueueToken: queueToken, Clock: e.clk,
+		Registry: reg, Projects: fixed(configured), Owner: owner.New(e.st, &recordingDeliverer{}, nil)}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	h, err := New(cfg)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -150,7 +154,8 @@ func TestGoNeedsApproval(t *testing.T) {
 		if err := json.Unmarshal(r.Body, &got); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{"action", "created", "expires_at", "id", "requested_at", "requested_by", keyStatus, keyTask}, sortedKeys(got)); d != "" {
+		if d := cmp.Diff([]string{"action", "created", "danger", "dependents", "effects", "expires_at", "id", keyProject,
+			"requested_at", "requested_by", keyStatus, keyTask, "task_title", "title", "verb"}, sortedKeys(got)); d != "" {
 			t.Errorf("answer keys (-want +got):\n%s", d)
 		}
 	})
@@ -568,6 +573,16 @@ func (e *confirmEnv) ask(t *testing.T, path string) string {
 	return id
 }
 
+// withoutWords clears the UT-16 fields, which TestConfirmationsCarryTheirEffects asserts.
+func withoutWords(cs []wire.Confirmation) []wire.Confirmation {
+	for i := range cs {
+		c := &cs[i]
+		c.Project, c.TaskTitle, c.PR, c.Title, c.Verb, c.Danger = "", "", 0, "", "", false
+		c.Effects, c.Dependents = nil, nil
+	}
+	return cs
+}
+
 // see SCENARIOS UT-4
 func TestSnapshotShowsExpiredConfirmations(t *testing.T) {
 	expired := model.ConfirmationTTL + time.Minute
@@ -585,7 +600,7 @@ func TestSnapshotShowsExpiredConfirmations(t *testing.T) {
 			{ID: goID, Action: "go", Task: "t1", ExpiresAt: t0.Add(model.ConfirmationTTL), RequestedAt: t0,
 				RequestedBy: string(model.ConfirmOriginWeb), Status: string(model.ConfirmExpired)},
 		}
-		if diff := cmp.Diff(want, snap.Confirmations); diff != "" {
+		if diff := cmp.Diff(want, withoutWords(snap.Confirmations)); diff != "" {
 			t.Errorf("confirmations (-want +got):\n%s", diff)
 		}
 	})
@@ -655,7 +670,7 @@ func TestSnapshotShowsExpiredConfirmations(t *testing.T) {
 		want := []wire.Confirmation{{ID: id, Action: "cancel", Task: "t1", ExpiresAt: later.Add(model.ConfirmationTTL),
 			RequestedAt: later, RequestedBy: string(model.ConfirmOriginWeb), Status: string(model.ConfirmPending),
 			Reason: owner.DefaultCancelReason}}
-		if diff := cmp.Diff(want, list.Confirmations); diff != "" {
+		if diff := cmp.Diff(want, withoutWords(list.Confirmations)); diff != "" {
 			t.Errorf("pending list (-want +got):\n%s", diff)
 		}
 	})
