@@ -13,7 +13,7 @@ import (
 
 // The screen regions the observers look at.
 const (
-	// DialogLines is how many bottom lines are searched for a dialog.
+	// DialogLines is how many bottom lines are shown of a page without readable options.
 	DialogLines = 30
 	// FooterLines is how many bottom lines hold claude's live footer (see SCENARIOS AW-3).
 	FooterLines = 4

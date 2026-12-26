@@ -158,7 +158,7 @@ Program status removes the state guessing, not the screen parsing. `hc read --li
 
 - **Trust dialog** at Start (see Start): it gives no status at all.
 - **Permission options.** The status names the command, not the options (`Yes`, `Yes, and always allow ...`,
-  `No`). The herdr dialog parser (AW-9) reads them from the bottom `DialogLines`. It keys on numbered options and
+  `No`). The herdr dialog parser (AW-9) reads them from the bottom `PageLines` (80). It keys on numbered options and
   claude's `❯` cursor, not on their wording, so a reworded option list still parses.
 - **Dialog pages (HC-26).** A blocked terminal is read when it blocks and at every heartbeat, because the status does
   not change between the questions of one dialog.

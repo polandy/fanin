@@ -300,6 +300,9 @@ func (o *observation) blocked(ctx context.Context, text string) error {
 	}
 	p := screen.ParsePage(text)
 	ev, submit := o.dialog.Look(p.Key, p.Final, runtime.DialogEvent(p))
+	if !submit && ev.Type == "" {
+		return nil
+	}
 	if !submit {
 		o.waitSince = o.r.clock.Now()
 		o.emit(ctx, ev)

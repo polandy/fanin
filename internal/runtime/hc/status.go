@@ -80,6 +80,9 @@ func (o *observer) look(ctx context.Context) error {
 func (o *observer) page(ctx context.Context, text string, fresh bool) error {
 	key, p, ev := o.asked(text, fresh)
 	ev, submit := o.dialog.Look(key, p.Final, ev)
+	if !submit && ev.Type == "" {
+		return nil
+	}
 	if !submit {
 		o.waitSince = o.r.clock.Now()
 		o.emit(ctx, ev)
@@ -273,7 +276,8 @@ func (o *observer) shellStall(ctx context.Context, text string) {
 		LastWords: screen.LastWords(text), Tail: text})
 }
 
-// tick runs the heartbeat checks: an open dialog, the quiet stall, the footer recheck and fanin's unconfirmed input (HC-12, HC-13, AW-8).
+// tick runs the heartbeat checks: an open dialog, the quiet stall, the footer recheck and fanin's unconfirmed input
+// (HC-12, HC-13, HC-26, AW-8).
 func (o *observer) tick(ctx context.Context) error {
 	quiet := time.Duration(o.r.cfg.StallSlices) * o.r.cfg.StallSlice
 	switch {

@@ -14,16 +14,29 @@ const KeySubmit = "1"
 
 // DialogCheck follows the pages of one blocked terminal; one observer owns it (SCENARIOS HC-26, AW-71).
 type DialogCheck struct {
-	key       string
+	key string
+	// submitted is set once the final page got its key, until a question of another dialog shows.
 	submitted bool
+	// blurred is set by a first unreadable look after a page that was read.
+	blurred bool
 }
 
 // Look takes the page the terminal shows under key and the event that reports it. submit says to press KeySubmit
-// instead: once per dialog, on a final page. Otherwise ev is to be sent, as a Repeat when the page is not new.
+// instead: once per dialog, on a final page. Otherwise ev is to be sent, as a Repeat when the page is not new; an ev
+// without a Type is a first unreadable look after a readable page, which may be a repaint, and is not sent.
 func (d *DialogCheck) Look(key string, final bool, ev RunEvent) (out RunEvent, submit bool) {
 	if final && !d.submitted {
-		d.key, d.submitted = key, true
+		d.key, d.submitted, d.blurred = key, true, false
 		return RunEvent{}, true
+	}
+	unreadable := ev.Dialog == DialogUnreadable
+	if unreadable && key != d.key && d.key != "" && !d.blurred {
+		d.blurred = true
+		return RunEvent{}, false
+	}
+	d.blurred = false
+	if key != d.key && !final && !unreadable {
+		d.submitted = false
 	}
 	ev.Type, ev.Repeat = RunEventDialog, key == d.key
 	d.key = key

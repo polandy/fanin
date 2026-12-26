@@ -10,7 +10,7 @@ import (
 
 // The limits of a dialog page read.
 const (
-	// PageLines is how many bottom lines are searched for a page whose options reach above DialogLines.
+	// PageLines is how many bottom lines are searched for a dialog page with its question and header.
 	PageLines = 80
 	// ShownLimit caps the screen text of a page in runes.
 	ShownLimit = 1200
@@ -74,10 +74,7 @@ func (p Page) AskedIn(msg string) bool {
 
 // ParsePage reads the dialog page on the screen; one without options has UnreadableKey.
 func ParsePage(text string) Page {
-	d := findDialog(bottom(lines(text), DialogLines))
-	if len(d.labels) == 0 {
-		d = findDialog(bottom(lines(text), PageLines))
-	}
+	d := findDialog(bottom(lines(text), PageLines))
 	if len(d.labels) == 0 {
 		return Page{Key: UnreadableKey, Shown: shown(bottom(lines(text), DialogLines))}
 	}

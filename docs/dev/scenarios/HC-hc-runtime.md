@@ -140,12 +140,14 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Given: an AskUserQuestion dialog with several questions, on hc or herdr. Program status stays `blocked` throughout.
 - Then: while the terminal is blocked, every look reads the screen; a new page is a new `dialog` event with the options
   the screen shows. The final page (`Submit answers`, `Cancel`) is submitted by fanin with one key when every question
-  tab carries its `✔`. If that page still shows afterwards, it is reported as a dialog and never submitted twice.
+  tab carries its `✔`. If that page still shows afterwards, it is reported as a dialog and never submitted twice. A
+  question page after the submit is a new dialog, also without `working` between, and its final page is submitted too.
 - After a fanind restart the page on the screen is reported, not claude's `msg`, which may name an earlier question.
 - Source: owner task fanin-1750. Test: `internal/runtime/hc/dialog_test.go`, `internal/runtime/herdr/dialog_test.go`, `internal/runtime/screen/page_test.go`. Mark: NEW.
 
 **HC-27**
 - Given: a multi-select page, an unreadable page, or a submit page whose tabs do not all carry a `✔`.
 - Then: fanin presses nothing. The first two are `dialog` events without `Options`, carrying the screen text (AW-70);
-  the last is a normal dialog whose option the owner picks.
+  the last is a normal dialog whose option the owner picks. After a page that was read, an unreadable one is reported
+  at the second look in a row, so a repaint does not replace the open question.
 - Source: owner task fanin-1750. Test: `internal/runtime/hc/dialog_test.go`, `internal/runtime/herdr/dialog_test.go`, `internal/runtime/screen/page_test.go`. Mark: NEW.

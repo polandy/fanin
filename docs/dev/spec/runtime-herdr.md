@@ -103,7 +103,7 @@ Every event carries herdr's `Status` and the clock time `At`. The channel also c
   between two samples neither stalls nor settles the run. After the last retry the event is `unreachable`, wrapping
   `ErrUnreachable` and herdr's error. A status word other than `working`, `blocked`, `idle` or `done` is an odd
   answer and goes the same way.
-- **Dialogs (AW-9).** The bottom `DialogLines` (30) are searched for numbered options counted from 1, at least two,
+- **Dialogs (AW-9).** The bottom `PageLines` (80) are searched for numbered options counted from 1, at least two,
   one of them behind claude's `❯` cursor. The question is the nearest text line above the first option.
   `Dialog` is `<question> 1. <option> / 2. <option>`, cut to 400 runes; `Options` are the labels without their
   numbers. A blocked pane without such options is `unreadable` and has no `Options`, nor has a multi-select page (HC-27). A numbered list in a reply has no cursor and is no dialog.
