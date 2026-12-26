@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -66,4 +67,9 @@ func (c *Client) Push(ctx context.Context, in Push) (PushAnswer, error) {
 			PushPath(c.run), res.PR, res.URL)
 	}
 	return res, nil
+}
+
+// JoinNotes puts each note that is not empty on its own line.
+func JoinNotes(notes ...string) string {
+	return strings.Join(slices.DeleteFunc(notes, func(n string) bool { return n == "" }), "\n")
 }

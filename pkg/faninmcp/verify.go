@@ -3,7 +3,6 @@ package faninmcp
 import (
 	"fmt"
 	"net/url"
-	"slices"
 	"strings"
 )
 
@@ -50,11 +49,6 @@ type VerifyResult struct {
 
 // Text renders the result for the worker: one line, then the log excerpt of a failed step and the note.
 func (r VerifyResult) Text() string { return withNote(r.text(), r.Note) }
-
-// JoinNotes puts each note that is not empty on its own line.
-func JoinNotes(notes ...string) string {
-	return strings.Join(slices.DeleteFunc(notes, func(n string) bool { return n == "" }), "\n")
-}
 
 // withNote is text with note on its own line, if there is one.
 func withNote(text, note string) string {
