@@ -172,7 +172,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/ask` | `faninmcp.Ask` | `faninmcp.AskAnswer`, once the question is closed |
 | `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "...", "further": false}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080", "held": true, "numbers": ["0080"]}` |
 | `POST /api/v1/runs/{id}/pr-images` | `faninmcp.PRImagesUpload` `{"pr": 42, "images": [{"name": "a.png", "content": "<base64>"}]}` | `faninmcp.PRImagesAnswer` `{"branch": "...", "commit": "...", "images": [{"name": "a.png", "url": "..."}]}` |
-| `POST /api/v1/runs/{id}/push` | `faninmcp.Push` `{"branch": "...", "title": "...", "body": "..."}` | `faninmcp.PushAnswer` `{"pushed": "<sha>", "pr": 42, "url": "...", "opened": true, "updated": false, "note": "..."}`; `note` only when files are outside an advisory scope (SC-57) or need the owner's go (GD-16) |
+| `POST /api/v1/runs/{id}/push` | `faninmcp.Push` `{"branch": "...", "title": "...", "body": "..."}` | `faninmcp.PushAnswer` `{"pushed": "<sha>", "pr": 42, "url": "...", "opened": true, "updated": false, "note": "..."}`; `note` only when files are outside an advisory scope (SC-57) or need the owner's go (GD-17) |
 
 - Auth is the run token as `Authorization: Bearer <token>` (`api.AuthRun`), not the owner token. Webhook headers
   are a 403 and the body cap is 1 MiB, as on every command route, except the report route (`api.MaxReportBodyBytes`)
@@ -227,7 +227,7 @@ limit, and answers once
   which keep their own checks) computes the test-first order of the worktree's commits above `origin/<base>` with
   the review's own function (`review.TestFirst`, SCENARIOS VF-63, [review](review.md)), also for a project without
   steps and on a remote host. fanind wires it as `verify.Deps.TestFirst`, which is optional: nil leaves the check out,
-  and the push paths' verifier has none, so they hold up exactly what GD-13 to GD-15 say. The check states no order
+  and the push paths' verifier has none, so they hold up exactly what GD-13 to GD-16 say. The check states no order
   where the review states none: a project that is not on a GitHub forge, and a change of `review_skip_paths` only
   (GD-14). A broken order is `fail` at step `test-first`, `detail` the fact's reason, `log` that reason and the
   advice to reorder the commits (the failing test is its own commit before the source change), and no step runs.
@@ -432,7 +432,7 @@ GD-8):
 |---|---|---|
 | `PreToolUse`, `PostToolUse` | `tool` | `progress` `hook`, at most once per 30 s per run (`report.HookEvery`, in memory) |
 | `Stop` | `stop` | `worker_stopped` `stop: reported` or `stop: no result`; without a result and not `stop_hook_active`: `progress` `hook: stop refused, no result` and a block |
-| `PreToolUse` on `Bash` | `guard` | nothing for a command that passes, except a push with files that need the owner's go, which adds a context note (GD-16); a denial for a `git push` whose verify is not green (`verify.Service` in the run's worktree; timeout `push_verify_timeout`) for a `git commit` on the base branch, for a `git commit -m` whose subject is not a Conventional Commit title (GD-7) and for a `git commit` whose added lines match `scripts/check-private-data.sh --staged` (GD-8); both denials point to `git commit --amend` before the push |
+| `PreToolUse` on `Bash` | `guard` | nothing for a command that passes, except a push with files that need the owner's go, which adds a context note (GD-17); a denial for a `git push` whose verify is not green (`verify.Service` in the run's worktree; timeout `push_verify_timeout`) for a `git commit` on the base branch, for a `git commit -m` whose subject is not a Conventional Commit title (GD-7) and for a `git commit` whose added lines match `scripts/check-private-data.sh --staged` (GD-8); both denials point to `git commit --amend` before the push |
 | `PermissionRequest` | `permission` | `permission_approved` for a call the allowlist covers, else a `permission` owner question (none for `AskUserQuestion`, which gets no verdict and no event, PM-9); the hook waits (timeout one day) and prints `hookSpecificOutput.decision` allow or deny (PM-4, [spec](permission.md)) |
 | `SessionStart` | `start` | nothing; the answer is additional context: task, base branch, branch, open PR |
 | `SessionEnd` | `end` | `worker_stopped` `session end: <reason>` |

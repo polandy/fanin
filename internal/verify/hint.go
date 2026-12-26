@@ -13,7 +13,7 @@ import (
 
 // OwnerHint tells the worker of a run which files of its branch the gate will hold for the owner in every project, ""
 // for none. It judges the committed diff with the gate's own rule and refuses nothing: a diff it cannot read is said,
-// and the gate decides (SCENARIOS GD-16).
+// and the gate decides (SCENARIOS GD-17).
 func (s *Service) OwnerHint(ctx context.Context, id model.RunID, token string) string {
 	files, err := s.ownerFiles(ctx, id, token)
 	if err != nil {

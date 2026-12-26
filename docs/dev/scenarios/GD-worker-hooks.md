@@ -121,6 +121,18 @@
 - Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
 
 **GD-16**
+- Given: as GD-13, but the first commit that changes source carries the line `Test-First: none (pure move)` in column 0
+  of its own message, and the proof of OC-74 holds for the diff of that commit against its parent.
+- Then: that commit alone is left out of the order, and the order is judged again on the rest. The push is denied, with
+  the reason the trailer does not count, for any other reason (`pure refactor`, `config only`), a trailer in another
+  commit, a proof that fails, a file that does not parse and a diff that lacks a source file of the commit, a diff line that is no change (a context line from `diff.interHunkContext`) and
+  a trailer text planted in the message of another commit; also for an
+  unproved source commit beside a proved one, and for `chore(deps)` and `ci` commits, which have no exemption. Messages,
+  a diff or a file that cannot be read deny the push with the cause (fail closed).
+- Source: owner task fanin-1610. Test: `internal/review/pushorder_exempt_test.go`,
+  `internal/review/pushorder_integration_test.go`, `internal/guard/guard_test.go`. Mark: CHANGES (new).
+
+**GD-17**
 - Given: a worker pushes (`git push` or `fanin_push`) a branch whose diff holds files the gate holds for the owner in
   every project (QL-63); its task may have no `allowed_paths` and its project no `verify` steps.
 - Then: the push goes through, and the worker is told which files need the owner's go and to put them into a PR of their

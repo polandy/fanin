@@ -43,7 +43,7 @@ type Runs interface {
 // Verifier runs the project's verify tier in the run's worktree (internal/verify).
 type Verifier interface {
 	Run(ctx context.Context, id model.RunID, token string) (faninmcp.VerifyResult, error)
-	// OwnerHint names the files of the branch the gate holds for the owner, "" for none (SCENARIOS GD-16).
+	// OwnerHint names the files of the branch the gate holds for the owner, "" for none (SCENARIOS GD-17).
 	OwnerHint(ctx context.Context, id model.RunID, token string) string
 }
 
@@ -339,7 +339,7 @@ func (s *Service) checkPush(ctx context.Context, id model.RunID, token string, p
 	return noted(faninmcp.JoinNotes(res.Note, s.d.Verify.OwnerHint(ctx, id, token))), nil
 }
 
-// noted lets the push through and tells the worker note, if there is one (SCENARIOS SC-57, GD-16).
+// noted lets the push through and tells the worker note, if there is one (SCENARIOS SC-57, GD-17).
 func noted(note string) faninmcp.HookAnswer {
 	if note == "" {
 		return faninmcp.HookAnswer{}

@@ -39,7 +39,7 @@ type pushGuard struct {
 }
 
 // Check runs the merge check where the worktree is, then the verify tier, which checks the scope first; it returns the
-// tier's note and the files that need the owner's go (SCENARIOS SC-57, GD-16).
+// tier's note and the files that need the owner's go (SCENARIOS SC-57, GD-17).
 func (g pushGuard) Check(ctx context.Context, _ config.Project, id model.RunID, token, tree string) (string, error) {
 	if err := mergecheck.Check(ctx, g.runner, tree, mergecheck.All); err != nil {
 		return "", fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)

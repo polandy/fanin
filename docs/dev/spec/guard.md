@@ -1,6 +1,6 @@
 # Push guard
 
-The PreToolUse guard hook (`internal/guard`, SCENARIOS GD-1 to GD-16) answers a Bash command before it runs; the rules
+The PreToolUse guard hook (`internal/guard`, SCENARIOS GD-1 to GD-17) answers a Bash command before it runs; the rules
 that reach the verify tier live in `internal/verify`. See [worker-contract](worker-contract.md) for the hook wiring.
 
 ## Scope check before a push (GD-10)
@@ -25,7 +25,7 @@ push.
 - The gate lists only the new path of a renamed file on the forge; the guard is the stricter side and also counts the
   old path.
 
-## Test-first order before a push (GD-13 to GD-15)
+## Test-first order before a push (GD-13 to GD-16)
 
 Before the merge check and the verify tier, a push of the task branch gets the test-first order of its commits
 `origin/<base>..<pushed head>`. `review.PushOrder` computes it with the code of the review's fact
@@ -42,20 +42,36 @@ counts, so a push that only adds commits to a broken, already pushed history is 
   commit (at most 30), and the fix:
 
       fanin: push denied, the test-first order is broken: commit <sha> changes source before any test-only commit; its files: <files>
-      Fix: put the failing tests in a commit of their own before it; a rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the rewrite:
+      Fix: put the failing tests in a commit of their own before it; only a commit that is a pure move needs none, with the line `Test-First: none (pure move)` in its own message, which fanind proves from its diff; a rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the rewrite:
       git push --force-with-lease origin <branch>
 
+- Exempt (GD-16): only a commit that is a proved pure move. When the order is broken, the first commit that changes
+  source is left out if its own message holds the line `Test-First: none (pure move)` in column 0 and the review's proof
+  (`provePureMove`, the closed list in [review](review.md), OC-74, OC-75) holds for the diff of that commit against its
+  parent (`git diff <sha>^ <sha>`). Then the order is judged again on the rest, so each commit is proved on its own and
+  no trailer exempts another commit or the branch. The review proves the whole PR diff instead, so the two can differ:
+  a proved move before the tests and their source passes here, and the review still states that order as `broken`.
+  `fanin_verify` (VF-63) does not use this exemption: it passes a broken order only as a change of `review_skip_paths`
+  only, exactly as before this task (`review.SkipPathsOnly`).
+  - The trailers are read per commit (`git log -z`), so text in one message never plants a trailer in another; the
+    diff of the proof ignores the git config (see [review](review.md), OC-74).
+  - Refused: any other reason, a proof that fails, a file that does not parse, a diff line that is no change and a diff
+    that lacks a source file of the commit. The denial then adds `Its Test-First trailer does not count: <why>` below the files.
+  - `chore(deps)` and `ci` commits have no exemption here, although `scripts/check-test-first.sh` passes them, and
+    neither has an owner waiver.
 - No order needed: docs only, tests only, a merge from the base, and a branch without commits above its base (it
   changes nothing) pass. So does a branch whose changed files (`git diff --name-only -z origin/<base>...<head>`) all
   match `review_skip_paths`, since such a PR gets no review (OC-17).
-- An order that cannot be computed (unreadable branch, head, commits or changed files, a `review_skip_paths` pattern
-  that is no pattern, a forge that is not configured) denies the push with the cause (fail closed). An unreadable
-  import graph keeps the strict order, as in the review.
+- An order that cannot be computed (unreadable branch, head, commits, messages, changed files or files of a pure move,
+  a `review_skip_paths` pattern that is no pattern, a forge that is not configured) denies the push with the cause
+  (fail closed). An unreadable import graph keeps the strict order, as in the review.
 - Limits: the hook runs before the command, so a commit or rewrite chained with the push in one command is not seen,
   and `fanin_push` does not run this check; the review states the order for those heads. An owner waiver of the order
-  is free text that only the review reads, so it does not lift this check.
+  is free text that only the review reads, so it does not lift this check. A comment-only commit after a proved move that carries the
+  trailer is refused: the proof holds for a pure move only, and a changed comment is a changed line it does not accept.
+  This is a limit, not a gap to loosen; give such a change a commit of its own without the trailer.
 
-## Files that need the owner's go (GD-16)
+## Files that need the owner's go (GD-17)
 
 A push that passes every check above goes through and may carry a note: the files of the branch the gate will hold for
 the owner in every project ([fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66) and the
@@ -69,4 +85,4 @@ owner-path list file), with the advice to put them into a PR of their own so the
   of files outside an advisory scope (SC-57) first, joined by `faninmcp.JoinNotes`.
 - The note never denies a push; the gate is what holds the merge. A diff that cannot be read is said in the note
   (`cannot tell whether this push needs the owner's go`), never left out.
-- A head the guard already passed is not noted again. A worker host with a `fanin` below protocol 6 shows no note.
+- A head the guard already passed is not noted again. A worker host with a `fanin` below protocol 7 shows no note.

@@ -714,7 +714,7 @@ The project's owner-path list file itself is held on every change too ([owner pa
 - The second guard check keeps its rules ([below](#what-the-second-guard-check-may-clear-scenarios-ql-55-ql-56)): a file
   of the first list is the owner's alone; of the second list, only an ambiguous change of `Makefile` or `.golangci*` is
   checkable.
-- The worker hears it at its push ([guard](guard.md#files-that-need-the-owners-go-gd-16)).
+- The worker hears it at its push ([guard](guard.md#files-that-need-the-owners-go-gd-17)).
 
 A dependency update by the project's bot (Dependabot, Renovate) that raises pinned versions in a workflow file gets no
 new stop. It is recognised by having no task: the gate reads only the PRs of tasks, and a bot's PR merges by the forge's

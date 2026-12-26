@@ -35,7 +35,7 @@ type PushAnswer struct {
 	Opened bool   `json:"opened"`
 	// Updated is set when the push set the given text on a PR that was already open (SCENARIOS RH-43).
 	Updated bool `json:"updated"`
-	// Note names the changed files outside an advisory scope and those that need the owner's go (SCENARIOS SC-57, GD-16).
+	// Note names the changed files outside an advisory scope and those that need the owner's go (SCENARIOS SC-57, GD-17).
 	Note string `json:"note,omitempty"`
 }
 

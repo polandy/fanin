@@ -45,7 +45,7 @@ type PushStore interface {
 }
 
 // PushGuard runs the push guard's tier on the run's worktree tree; an error refuses the push (RH-22). The string is a
-// note for the worker that refuses nothing (SCENARIOS SC-57, GD-16).
+// note for the worker that refuses nothing (SCENARIOS SC-57, GD-17).
 type PushGuard interface {
 	Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) (string, error)
 }
