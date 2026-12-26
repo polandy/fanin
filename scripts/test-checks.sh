@@ -256,6 +256,8 @@ ph="$tmp/ph"
 git init -q -b main "$ph"
 phgit() { git -C "$ph" -c user.name=t -c user.email=t@t "$@"; }
 phcheck() { bash -c "cd '$ph' && '$root/scripts/check-private-data.sh' $*"; }
+phsays() { grep -qF "$1" <<<"$out"; }
+phonce() { [[ $(grep -c "^$1 is " <<<"$out") -eq 1 ]]; }
 printf 'clean\n' > "$ph/a.txt"
 phgit add a.txt
 phgit commit -q -m base
@@ -271,6 +273,23 @@ expect fail "private-data --history rejects a private line on HEAD" phcheck --hi
 phgit reset -q --hard HEAD~1
 phgit update-ref refs/remotes/origin/pub other
 expect fail "private-data --history rejects a private line on a remote-tracking ref" phcheck --history
+out=$(phcheck --history 2>&1)
+expect pass "private-data --history names the branch of a hit outside HEAD" phsays "is not in your branch, it is on: origin/pub"
+phgit merge -q --no-ff other -m "merge other"
+out=$(phcheck --history 2>&1)
+expect pass "private-data --history says a hit on HEAD is in your branch" phsays "is in your branch"
+phgit reset -q --hard HEAD~1
+other_sha=$(phgit rev-parse other)
+phgit checkout -q other
+printf 'path %s/%s/y\npath %s/%s/z\n' /home bob /home bob > "$ph/f.txt"
+phgit add f.txt
+phgit commit -q -m "feat: two private lines in one commit"
+phgit checkout -q main
+phgit update-ref refs/remotes/origin/pub other
+sha12=$(phgit rev-parse --short=12 other)
+out=$(phcheck --history 2>&1)
+expect pass "private-data --history names each commit once" phonce "$sha12"
+phgit update-ref refs/heads/other "$other_sha"
 phgit update-ref -d refs/remotes/origin/pub
 printf 'at %s/%s/work/x/x/file:1\n' /home runner > "$ph/c.txt"
 phgit add c.txt

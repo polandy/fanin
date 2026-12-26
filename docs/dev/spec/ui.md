@@ -203,7 +203,7 @@ Mockup: [deploy-status](../mockups/deploy-status/index.html). The view `#deploy`
 - **Last deploy**: `snapshot.deploy.deployed_at` as local time and "n h ago"; "not recorded" before the first deploy that stamped it.
 - **Self-deploy**: from `snapshot.drain`: *Not draining*; *Draining* with "waiting on n in flight" (the verifying runs and the activity leases) and the drain's `until`; *Ready* when it drains and nothing is in flight, the state `fanin deploy ready` answers ready for.
 
-A second card, **Merged, not deployed**, lists `snapshot.deploy.pending`: the task (link `#task/<id>`), its merge commit and its live runs; empty it says "Nothing waits for a deploy.". Without `self_deploy` (404) the view says self-deploy is off and how to set it. The main read is repeated at most every 30 seconds while the view is open. No element scrolls sideways at 360, 390 and 1194 px (UI-R45).
+A second card, **Merged, not deployed**, lists `snapshot.deploy.pending`: the task (link `#task/<id>`), its title (`pending[].title`: also of an archived task; a task the store does not know has none and the row shows nothing in its place), its merge commit and its live runs; a long title wraps; empty it says "Nothing waits for a deploy.". Without `self_deploy` (404) the view says self-deploy is off and how to set it: setting `self_deploy` needs a restart of fanind. The main read is repeated at most every 30 seconds while the view is open. No element scrolls sideways at 360, 390 and 1194 px (UI-R45).
 
 ### Hosts (`snapshot.hosts`)
 
@@ -859,11 +859,12 @@ This is the one place for the rule; the other documents refer to it.
 
 ### Approvals (D40, D41)
 
-- `confirmations[]` gains `requested_at`, `requested_by` (`web`, `cli`, `mcp`, `api`), `status` (`pending`,
-  `expired`), `project`, `task_title`, `pr`, `title`, `effects[]`, `dependents[]` (`{id, title}`), `verb` and
-  `danger`. The snapshot lists the pending ones and, for 24 hours after `expires_at`
-  (`model.ConfirmationShown`), each expired one that was not dismissed and has no newer confirmation of the same
-  action and task. `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
+- Built (UT-4, UT-16): `confirmations[]` carries `requested_at`, `requested_by` (`web`, `cli`, `mcp`, `api`),
+  `status` (`pending`, `expired`), `project`, `task_title`, `pr`, `title`, `effects[]`, `dependents[]`
+  (`{id, title, project}`), `verb` and `danger` ([owner](owner.md#confirmation-of-go-and-cancel)). The snapshot lists
+  the pending ones and, for 24 hours after `expires_at` (`model.ConfirmationShown`), each expired one that was not
+  dismissed and has no newer confirmation of the same action and task; an expired one gives no attention and no card.
+  Not built: `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
 - Built (UT-3): the requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer
   carries `created`: `true` when this request stored the row, `false` when an identical pending one was returned. No
   caller sends an origin yet. Not built: "Asked by" reads "you, in the
@@ -873,8 +874,8 @@ This is the one place for the rule; the other documents refer to it.
   "Replaced by: no task"; "Cancelled and replaced" with the replacement and "Nothing waits for it, so no other task
   is cancelled" or "<n> tasks wait for <replacement> instead"; "Cancelled alone. The <n> tasks that wait for it stay
   in the queue."; "Cancelled. Nothing waits for it." Effect of a merge: "Pull request <project> #<n> merges" and "No
-  task is cancelled or replaced". The page words these itself until the daemon serves `effects` (UT-16); from then on
-  it draws `effects`, the first as the sentence and the others as a list. The countdown is "expires in <m:ss>", repainted every second from `expires_at` on
+  task is cancelled or replaced". The page still words these itself. Not built: it draws the daemon's `effects`
+  (UT-16), the first as the sentence and the others as a list. The countdown is "expires in <m:ss>", repainted every second from `expires_at` on
   the page clock, and never below 0:00.
 - **Push.** A request without `approves_now` sends one high-priority note at once, and every request sends a reminder
   five minutes before it expires (`model.ConfirmReminderLead`) while it is still pending. The texts are in
@@ -907,8 +908,13 @@ other open question the pull request alone; an attachment is `mockup` on the tas
 otherwise. `<n>` is the number the URL ends in; a URL without one is labelled "Pull request". A question's pull request
 is the one the snapshot shows for its task (a task that is over is read the same way), so a gate verdict of an older head does not name it, on any of the three
 reads. The page
-draws each as a button "<label> ↗" that opens a new tab, with "(opens in a new tab)" in its accessible name. On a
-mockup item the button is primary until it was pressed once ("Look at it first."), then "opened" stands beside it.
+draws each as a button "<label> ↗" that opens a new tab, with "(opens in a new tab)" in its accessible name; a link
+with an empty URL is not drawn, and a list without links draws no row (built, UI-T3, `links.js`). On a question of kind
+`mockup` the first `mockup` link is primary until it was pressed once in the page session ("Look at it first."), then it
+is a normal button and "opened" stands beside it; the options are never blocked. The row sits above the options in every
+place that draws a question (`answerUI`) and, as "Links", directly under the task page header for `task.links`; the task
+page draws no second result or attachment link for a URL the row holds. The row wraps and its buttons are 44 px high at
+1099 px and below ([scenario UI-T3](../scenarios/UI-web-ui-render.md)).
 
 ### Work
 
@@ -1079,7 +1085,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 
 | ID | Requirement | Slice |
 |---|---|---|
-| UT-4 | The snapshot serves the shown set with `requested_at`, `requested_by` and `status`; only a pending row gives the task the attention `confirm` | N2c |
 | UT-5 | Dismiss hides an expired row; a pending or answered row is 409, an unknown id 404; the queue and confirm tokens are 401 | N2c |
 | UT-6 | `fanin go`, `fanin task cancel` and the owner MCP send their origin; `--confirm` sends `approves_now` | N2d |
 | UT-7 | A request without `approves_now` sends one high note at once; a failed send is `notify_failed` and the row stays; away does not hold it | N2e |
@@ -1314,10 +1319,13 @@ The full task texts, ready to queue, are in [`tasks.md`](../mockups/task-view/ta
 
 Go and Cancel task only ask ([owner](owner.md#confirmation-of-go-and-cancel), ADR-0023): the 202 answer is a pending
 confirmation, the notice says "Go asked: approve it" or "Cancel asked: approve it", and the next snapshot carries it
-in `snapshot.confirmations` with the task's attention `confirm` (UI-37). `confirmcard.js` owns it.
+in `snapshot.confirmations` with the task's attention `confirm` (UI-37). `confirmcard.js` owns it. The snapshot also
+keeps expired rows (`status: expired`, UT-4); the page draws and counts none of them. It orders the pending ones by
+`expires_at` itself, newest first, so a task with several shows the newest one's card.
 
 - **An owner item like a question.** `needsItems` lists each pending confirmation (those whose `expires_at` has not
-  passed on the page's clock), oldest first, as kind `confirm` after the questions and go PRs and before failed runs,
+  passed on the page's clock and whose `status` is not `expired`), oldest first, as kind `confirm` after the
+  questions and go PRs and before failed runs,
   dead waits and holds. So it counts in the header "Needs you" number, the phone "Needs you" tile and the insight
   strip, and the review walks it with the kind label "Approval". There is no separate list, view or nav entry.
 - **The card (UI-T1).** A head line with the eyebrow "Approval" and the countdown pill, the heading (`confirmTitle`), a

@@ -13,9 +13,10 @@ const URGENT_S = 120;
 const DEPENDENTS_SHOWN = 5;
 const ASKERS = { web: 'you, in the web UI', cli: 'you, on the command line', mcp: 'an assistant (owner MCP)', api: 'the API' };
 
-// pendingConfirmations are the snapshot's confirmations that have not expired on the page's clock.
+// pendingConfirmations are the snapshot's confirmations that have not expired, newest first.
 export function pendingConfirmations(s = snap) {
-  return ((s && s.confirmations) || []).filter((c) => Date.parse(c.expires_at) > Date.now());
+  return ((s && s.confirmations) || []).filter((c) => c.status !== 'expired' && Date.parse(c.expires_at) > Date.now())
+    .sort((a, b) => Date.parse(b.expires_at) - Date.parse(a.expires_at));
 }
 
 // confirmationOf is the pending confirmation of task id, if any.

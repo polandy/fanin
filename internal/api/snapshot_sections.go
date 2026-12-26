@@ -119,8 +119,8 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.questions, err = src.OpenQuestions(ctx); err != nil {
 		return f, fmt.Errorf("read questions: %w", err)
 	}
-	if f.confirms, err = src.Confirmations(ctx, model.ConfirmPending); err != nil {
-		return f, fmt.Errorf("read the pending confirmations: %w", err)
+	if f.confirms, err = src.ShownConfirmations(ctx, s.Clock().Now()); err != nil {
+		return f, fmt.Errorf("read the shown confirmations: %w", err)
 	}
 	if f.done, f.doneOmitted, err = src.DoneSince(ctx, s.Clock().Now().Add(-window), DoneLimit); err != nil {
 		return f, fmt.Errorf("read done tasks: %w", err)
@@ -275,9 +275,11 @@ func (s *Server) recordSection(ctx context.Context, snap *wire.Snapshot, f snapF
 		snap.Questions = append(snap.Questions, questionDTO(q))
 		idx.projects[q.Project] = true
 	}
-	for _, c := range f.confirms {
-		snap.Confirmations = append(snap.Confirmations, confirmationDTO(c))
+	confirms, err := s.confirmationDTOs(ctx, f.confirms)
+	if err != nil {
+		return err
 	}
+	snap.Confirmations = confirms
 	for _, h := range f.holds {
 		snap.Holds = append(snap.Holds, holdDTO(h))
 		idx.projects[h.Project] = true
