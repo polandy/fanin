@@ -433,7 +433,7 @@ again, no second worker is started, no second run exists.
   round. The hold becomes the full drain at once, logged with the runs it stopped, and the restart follows. A
   `fanin drain --cancel` inside the hold keeps the runs; a verify after a later cancel is not stopped.
 - Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold). Test: `internal/drain/holdmax_test.go`,
-  `internal/verify/inflight_test.go`, `internal/config/selfdeploy_test.go`. Mark: NEW.
+  `internal/verify/inflight_test.go`, `internal/config/config_test.go`. Mark: NEW.
 
 **RP-60**
 - Given: a `fanin_verify` or `fanin_push` that the hold or the full drain refused, or whose verify the limit stopped.
