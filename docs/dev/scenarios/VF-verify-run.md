@@ -411,3 +411,28 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Source: `internal/review/commitorder.go`, `internal/verify/testfirst.go`, `cmd/fanind/verifier.go`.
   Test: `internal/verify/testfirst_test.go`, `cmd/fanind/testfirst_wiring_test.go`,
   `internal/review/testfirst_test.go`, `internal/review/skiponly_test.go`. Mark: CHANGES (new).
+
+**VF-64**
+- Given: a `fanin_verify` tier of a run waiting for its host's lease, one running a heavy step, and one whose run kept a
+  place after a `busy` answer, when the run ends (a final run state, or its task `post_merge`, `done`, `failed` or
+  `canceled`).
+- Then: on the next store commit the tier is cancelled: the wait gives up its place, the running step's process group is
+  killed on its host by the id its wrapper wrote (a step cancelled before it started never runs), the kept place is
+  given up, and the lease goes to the next waiting run, which starts. The drain and `fanin deploy ready` no longer name
+  the run, and a drain waiting only for it is ready. The call ends with `verify.ErrRunEnded` naming the reason and
+  fanind logs `verify: canceled`; no outcome, pass or booked status comes from it.
+- Source: owner task fanin-1779. Test: `internal/verify/ends_test.go`, `internal/report/runended_test.go`,
+  `internal/verify/stepkill_integration_test.go`. Mark: CHANGES (new).
+
+**VF-65**
+- Given: a live run's `fanin_verify` tier next to one of an ended run; a verify of `fanin_push` or the push hook; a
+  store answer that cannot be read.
+- Then: the live run keeps its tier and gets its result; the push paths' verify is never cancelled; an unreadable
+  answer cancels nothing, is logged, and the tier finishes.
+- Source: owner task fanin-1779. Test: `internal/verify/ends_test.go`. Mark: CHANGES (new).
+
+**VF-66**
+- Given: an ended run's running step whose process group cannot be killed on its host.
+- Then: the cause is logged (`verify: cannot end the step of an ended run`); the step runs on and the host's lease
+  stays held until its command has returned, then goes to the next waiting run; the tier still ends cancelled.
+- Source: owner task fanin-1779. Test: `internal/verify/ends_test.go`. Mark: CHANGES (new).

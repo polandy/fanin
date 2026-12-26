@@ -1,0 +1,110 @@
+//go:build integration
+
+package verify
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/polandy/fanin/internal/hook"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/exec"
+)
+
+// gitTree is a fresh git worktree for the step scripts.
+func gitTree(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if _, err := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: []string{"git", "init", "-q", dir},
+		Timeout: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func killStep(t *testing.T, dir string, f stepFiles) error {
+	t.Helper()
+	_, err := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, killScript,
+		hook.Shell, f.group, f.cancel}, Dir: dir, Timeout: time.Minute})
+	return err
+}
+
+// TestStepKillScripts covers SCENARIOS VF-64, VF-66 with real processes: the kill ends exactly the step's process
+// group, a step cancelled before it started never runs, and a finished step leaves no group file.
+func TestStepKillScripts(t *testing.T) {
+	t.Run("VF-64_the_kill_ends_the_step_and_its_children", func(t *testing.T) {
+		dir := gitTree(t)
+		fifo, child := filepath.Join(dir, "started"), filepath.Join(dir, "child")
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f := newStepFiles()
+		step := "sleep 600 & echo $! > " + child + "; echo up > " + fifo + "; wait"
+		done := make(chan error, 1)
+		go func() {
+			_, err := (exec.Runner{}).Run(context.Background(), runtime.Cmd{Argv: f.wrapped(step), Dir: dir,
+				Timeout: 10 * time.Minute})
+			done <- err
+		}()
+		if _, err := os.ReadFile(fifo); err != nil {
+			t.Fatal(err)
+		}
+		if err := killStep(t, dir, f); err != nil {
+			t.Fatalf("kill = %v", err)
+		}
+		var exit *runtime.ExitError
+		if err := <-done; err == nil || errors.As(err, &exit) && exit.Code == 0 {
+			t.Fatalf("step = %v, want it killed", err)
+		}
+		raw, err := os.ReadFile(child)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, _ := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: []string{"ps", "-o", "stat=", "-p",
+			strconv.Itoa(pid)}, Timeout: time.Minute})
+		if st := strings.TrimSpace(string(res.Stdout)); st != "" && !strings.HasPrefix(st, "Z") {
+			t.Errorf("child %d of the killed step is %q, want gone", pid, st)
+		}
+	})
+
+	t.Run("VF-64_a_step_cancelled_before_its_start_never_runs", func(t *testing.T) {
+		dir := gitTree(t)
+		f, ran := newStepFiles(), filepath.Join(dir, "ran")
+		if err := killStep(t, dir, f); err != nil {
+			t.Fatalf("kill = %v", err)
+		}
+		_, err := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: f.wrapped("touch " + ran), Dir: dir,
+			Timeout: time.Minute})
+		var exit *runtime.ExitError
+		if !errors.As(err, &exit) || exit.Code != 125 {
+			t.Errorf("step = %v, want exit 125", err)
+		}
+		if _, err := os.Stat(ran); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the cancelled step ran: %v", err)
+		}
+	})
+
+	t.Run("VF-64_a_finished_step_keeps_its_exit_and_no_group_file", func(t *testing.T) {
+		dir := gitTree(t)
+		f := newStepFiles()
+		_, err := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: f.wrapped("exit 3"), Dir: dir, Timeout: time.Minute})
+		var exit *runtime.ExitError
+		if !errors.As(err, &exit) || exit.Code != 3 {
+			t.Errorf("step = %v, want exit 3", err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".git", f.group)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("group file left: %v", err)
+		}
+	})
+}
