@@ -163,8 +163,9 @@ func exemptShared(ctx context.Context, r Reader, t Target, matched []string) ([]
 
 // wholePatch returns the one patch of the shared path p when it is complete text of a regular file that is on the
 // base branch and stays on the head.
-func wholePatch(ctx context.Context, fr forge.FileReader, t Target, p string, patches []forge.FilePatch) (forge.FilePatch,
-	bool, error) {
+func wholePatch(
+	ctx context.Context, fr forge.FileReader, t Target, p string, patches []forge.FilePatch,
+) (forge.FilePatch, bool, error) {
 	var found []forge.FilePatch
 	for _, pt := range patches {
 		if pt.Path == p {
