@@ -25,8 +25,8 @@ const noReplaceObjects = "--no-replace-objects"
 
 // diffFlags pin every diff.* key of the git config the proof's diff would read: no filter, prefix, algorithm or
 // context of the config changes what parseDiff reads.
-var diffFlags = []string{noReplaceObjects, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
-	"--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=0",
+var diffFlags = []string{noReplaceObjects, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
+	"--submodule=short", "--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=0",
 	"--inter-hunk-context=0"}
 
 // trailer is the Test-First line of a commit message.
@@ -75,8 +75,8 @@ func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdi
 
 // trailers reads the Test-First trailers of the first-parent non-merge commits of head above the base, oldest first.
 func (r *Reviewer) trailers(ctx context.Context, dir, base, head string) ([]trailer, error) {
-	out, err := r.gitOut(ctx, dir, noReplaceObjects, "log", "-z", "--reverse", "--first-parent", "--no-merges", "--format=%H%n%B",
-		remote+"/"+base+".."+head)
+	out, err := r.gitOut(ctx, dir, noReplaceObjects, "log", "-z", "--reverse", "--first-parent",
+		"--no-merges", "--format=%H%n%B", remote+"/"+base+".."+head)
 	if err != nil {
 		return nil, fmt.Errorf("review: the commit messages of %s for the Test-First trailer: %w", short(head), err)
 	}
@@ -176,7 +176,8 @@ func refused(t trailer) string {
 	return fmt.Sprintf("reason %q is not accepted; use %s, or commit the failing test first", t.reason, reasonPureMove)
 }
 
-// parseTrailers reads `git log -z --format=%H%n%B` output (a message holds no NUL): every Test-First line, oldest commit first.
+// parseTrailers reads `git log -z --format=%H%n%B` output (a message holds no NUL):
+// every Test-First line, oldest commit first.
 func parseTrailers(out string) []trailer {
 	var ts []trailer
 	for _, chunk := range strings.Split(out, "\x00") {
