@@ -44,8 +44,7 @@ func refuseNamedPredecessor(ctx context.Context, tx *store.Tx, r TaskRequest, te
 			continue
 		}
 		if started {
-			return invalidf("the text needs task %s (%s), and --after %s%s%s does not wait for its merge; use --after %s", p.ID,
-				p.Title, p.ID, model.AfterLevelSep, model.AfterStarted, p.ID)
+			return startedWaitError(p.ID, p.Title)
 		}
 		return invalidf("the text needs task %s (%s), which is still open; queue it with --after %s", p.ID, p.Title, p.ID)
 	}
@@ -71,8 +70,7 @@ func refuseNamedForeign(ctx context.Context, tx *store.Tx, cfg config.Config, r 
 				continue
 			}
 			if started {
-				return invalidf("the text needs task %s (project %s), and --after %s%s%s does not wait for its merge; "+
-					"use --after %s", p.ID, project, p.ID, model.AfterLevelSep, model.AfterStarted, p.ID)
+				return startedWaitError(p.ID, "project "+project)
 			}
 			return invalidf("the text needs task %s (project %s), which is still open; queue it with --after %s",
 				p.ID, project, p.ID)
@@ -95,4 +93,10 @@ func (r TaskRequest) covers(id model.TaskID) (covered, started bool) {
 		return false, true
 	}
 	return true, false
+}
+
+// startedWaitError refuses a text that needs id on main when r waits for it only until it has started.
+func startedWaitError(id model.TaskID, what string) error {
+	return invalidf("the text needs task %s (%s), and --after %s%s%s does not wait for its merge; use --after %s", id, what, id,
+		model.AfterLevelSep, model.AfterStarted, id)
 }

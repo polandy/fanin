@@ -138,8 +138,7 @@ func namesPending(r TaskRequest, pending []TaskRequest) error {
 	for _, p := range model.NamedPredecessors(r.Task, tasks) {
 		covered, started := r.covers(p.ID)
 		if started {
-			return invalidf("the text needs task %s (%s), and --after %s%s%s does not wait for its merge; use --after %s", p.ID,
-				p.Title, p.ID, model.AfterLevelSep, model.AfterStarted, p.ID)
+			return startedWaitError(p.ID, p.Title)
 		}
 		if !covered {
 			return invalidf("the text needs task %s (%s), an earlier line it does not wait on; move it right after that line",

@@ -262,5 +262,5 @@ waiting task, so a stored `@started` wait is always an open one: nothing arms it
 again (CH-97), and hooks, holds, circles and stuck questions see no wait. A wait for the start of a task that
 has started is met at once: `task add` and `task edit` store none. A predecessor canceled before its start follows the rules of the plain after:
 the wait moves to the replacement and keeps its level (`Tx.MoveTaskWait`), or is dropped without one (CH-96). An
-unreadable predecessor fails the transaction and frees nothing. A text that names its predecessor (IN-6) is covered by
-a wait at any level.
+unreadable predecessor fails the transaction and frees nothing. A text that names its predecessor (IN-6) is covered only by a wait at the merged or
+verified level (IN-30).
