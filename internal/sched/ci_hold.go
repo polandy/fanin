@@ -86,8 +86,8 @@ func (s *GateControl) fireCIHold(ctx context.Context, p config.Project, t store.
 }
 
 // recheck lifts hold h when its fix merged, or, for a base hold, when the base head is green; readErr is an
-// unreadable PR or base. A hold that stays gets a new fix task when its adopted one is lost. A branches hold never reads
-// the base (SCENARIOS FX-2).
+// unreadable PR or base. A hold that stays gets a new fix task when its adopted one is lost. A branches hold never
+// reads the base (SCENARIOS FX-2).
 func (s *GateControl) recheck(ctx context.Context, p config.Project, h model.Hold) (lifted bool, readErr, err error) {
 	merged, pr, readErr := s.fixMerged(ctx, h)
 	if readErr != nil {

@@ -84,7 +84,10 @@ func (s *Scheduler) fixNothingRead(ctx context.Context, p config.Project, run mo
 		lifted, readErr, err := s.liftIfGreen(ctx, p, h)
 		replaced := renewNone
 		if err == nil && !lifted {
-			replaced, _, err = s.renewCIFix(ctx, p, h, true)
+			var unread error
+			if replaced, unread, err = s.renewCIFix(ctx, p, h, true); unread != nil {
+				log.WarnContext(ctx, CIUnreadLog, "hold", h.ID, "err", unread)
+			}
 		}
 		s.post(ctx, func(ctx context.Context) {
 			switch {
@@ -102,8 +105,8 @@ func (s *Scheduler) fixNothingRead(ctx context.Context, p config.Project, run mo
 	return nil
 }
 
-// adoptedNothingEnd ends done the reported run of an adopted fix task the hold no longer waits for; a run something else
-// moved on is left alone.
+// adoptedNothingEnd ends done the reported run of an adopted fix task the hold no longer waits for; a run something
+// else moved on is left alone.
 func (s *Scheduler) adoptedNothingEnd(ctx context.Context, p config.Project, run model.Run, text string) error {
 	cur, err := s.d.Store.Run(ctx, run.ID)
 	if err != nil {

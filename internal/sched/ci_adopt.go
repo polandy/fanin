@@ -28,7 +28,8 @@ type CIFixes interface {
 	Merged(ctx context.Context, p config.Project, pr int) (bool, error)
 }
 
-// CIWorkflowUnreadLog is logged when the workflow file of a failing check is unreadable; no workflow change counts then.
+// CIWorkflowUnreadLog is logged when the workflow file of a failing check is unreadable; no workflow change
+// counts then.
 const CIWorkflowUnreadLog = "sched: workflow file of a failing check unreadable; a workflow change is no fix of it"
 
 // RedJob is a failing check of a red base head and the repo path of its workflow file, "" when unknown.

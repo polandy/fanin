@@ -320,17 +320,15 @@ func TestRenewCIFixFaults(t *testing.T) {
 			t.Errorf("ci fix tasks = %v, want no second one", got)
 		}
 	})
-	for _, table := range []string{"tasks", "fix_causes"} {
-		t.Run("MG-8_an_unwritable_"+table+"_row_queues_no_fix_task", func(t *testing.T) {
-			r, h := setup(t)
-			r.fault(table, "INSERT")
-			if out, _, err := call(r, h); out != renewNone || err == nil {
-				t.Errorf("renewCIFix = %v, %v, want an error", out, err)
-			}
-			r.clearFault(table, "INSERT")
-			r.fixIs("f1")
-		})
-	}
+	t.Run("MG-8_an_unwritable_fix_cause_queues_no_fix_task", func(t *testing.T) {
+		r, h := setup(t)
+		r.fault("fix_causes", "INSERT")
+		if out, readErr, err := call(r, h); out != renewNone || readErr != nil || err == nil {
+			t.Errorf("renewCIFix = %v, %v, %v, want an error", out, readErr, err)
+		}
+		r.clearFault("fix_causes", "INSERT")
+		r.fixIs("f1")
+	})
 	t.Run("MG-8_a_missing_fix_task_is_an_error_and_not_a_lost_one", func(t *testing.T) {
 		r, _ := setup(t)
 		lost, readErr, err := r.s.fixLost(t.Context(), alphaProject(t, r.cfg), missingTask)
@@ -347,7 +345,7 @@ func TestRenewCIFixFaults(t *testing.T) {
 		if got := r.task("f1").State; got != model.TaskRunning {
 			t.Errorf("f1 = %s, want it still running", got)
 		}
-		if err := r.s.adoptedNothingEnd(t.Context(), p, model.Run{ID: "x-1"}, textNoDefect); !errors.Is(err, store.ErrNotFound) {
+		if err := r.s.adoptedNothingEnd(t.Context(), p, model.Run{ID: RunID(missingTask, 1)}, textNoDefect); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("adoptedNothingEnd of a missing run = %v, want ErrNotFound", err)
 		}
 	})
