@@ -93,8 +93,8 @@ func stageOf(t wire.Task, decision bool, a *wire.Attention) string {
 // attentionOf is the first rule that applies to t: a pending go or cancel confirmation, an open question, a failed run, a PR that waits for the go, a
 // red gate, the stuck states that need no action of the owner, then a queued task's dead or stalled wait.
 func attentionOf(t wire.Task, snap *wire.Snapshot, byID map[string]wire.Task) *wire.Attention {
-	for _, c := range snap.Confirmations {
-		if c.Task == t.ID {
+	for _, c := range slices.Backward(snap.Confirmations) { // the newest pending one is the last of them
+		if c.Task == t.ID && c.Status == string(model.ConfirmPending) {
 			return &wire.Attention{Kind: wire.AttentionConfirm, Owner: true, Reason: c.Action + " waits for your confirmation " + c.ID}
 		}
 	}

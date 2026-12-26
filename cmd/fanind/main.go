@@ -284,7 +284,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if parts.forges != nil {
 		gd.runner = parts.forges.treeRunner()
 	}
-	if err := errors.Join(useGuard(live, reports, verifier, st, parts.forges, log, gd), usePermissions(live, reports, st, svc, log)); err != nil {
+	if err := errors.Join(useGuard(live, reports, verifier, st, parts.forges, log, gd),
+		usePermissions(ctx, live, reports, st, svc, parts.forges, log, d)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	workers, err := workerServices(live, reports, svc, st, parts.forges, runnerOf(d), verifier, log)
@@ -301,6 +302,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	streams := &metrics.Streams{}
 	h, err := api.New(api.Config{Source: st.Reader(), OwnerToken: token, QueueToken: queueToken, ConfirmToken: confirmToken, Clock: d.clock, Logger: log, Registry: reg,
+		ClosesPRs: closesPRsOf(live),
+
 		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), HostLoads: hostLoadsOf(d.loads), HostIdle: watchedIdle(d.loads, parts.sched, d.checks, d.hosts.Health, d.drain), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Health: d.hosts.Health, Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: toolVerifier, Ask: workers.ask, Decide: workers.decide, Reserve: workers.reserve, PRImages: workers.prImages, Push: workers.push, Decisions: svc, Stats: statsRebuilder{st: st},

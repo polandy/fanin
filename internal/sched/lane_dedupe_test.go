@@ -229,6 +229,7 @@ func TestSuspectFixAdoptsOpenLaneTask(t *testing.T) {
 		h.addTask(ownerTask("a1"))
 		h.addTask(ownerTask("a2"))
 		var fix model.TaskID
+		s := loopSched(t, h.st, h.clk)
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			key := model.SuspectKey("internal/store." + dupTest)
 			if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: key, TaskID: "a1",
@@ -236,7 +237,7 @@ func TestSuspectFixAdoptsOpenLaneTask(t *testing.T) {
 				return err
 			}
 			var err error
-			fix, err = queueSuspectFix(ctx, tx, config.Project{Name: projAlpha}, model.Run{TaskID: "a2", ID: "a2-run"}, key, "", "")
+			fix, err = s.queueSuspectFix(ctx, tx, config.Project{Name: projAlpha}, model.Run{TaskID: "a2", ID: "a2-run"}, key, "", "")
 			return err
 		})
 		if fix != "o1" {
@@ -297,7 +298,7 @@ func TestFixLaneStoreFailures(t *testing.T) {
 		h.sql(`PRAGMA foreign_keys = OFF`)
 		h.sql(`DROP TABLE suspect_tests`)
 		err := h.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
-			_, err := queueSuspectFix(ctx, tx, p, model.Run{}, "pkg.TestX", "", "")
+			_, err := h.s.queueSuspectFix(ctx, tx, p, model.Run{}, "pkg.TestX", "", "")
 			return err
 		})
 		if err == nil {
