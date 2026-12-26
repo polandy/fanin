@@ -483,6 +483,10 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .acc-sec.open .acc-h { background: var(--accent-bg); }
 .acc-mark { display: flex; align-items: center; gap: var(--sp-2); color: var(--accent); font-size: var(--fs-meta); font-weight: 600; }
 .acc-mark i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.links .btn { text-decoration: none; }
+.links-note { font-size: var(--fs-sec); }
+.links-note.opened { color: var(--ok); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -567,6 +571,12 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div><button class="btn quiet" type="button">Show all 12</button><span class="mk-cap">quiet</span></div>
   <div><button class="btn icon" type="button" aria-label="Close task details">×</button><span class="mk-cap">icon, 44 px, named</span></div>
   <div><button class="btn danger" type="button">Cancel task</button><span class="mk-cap">danger</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Link button</h3><p>A typed link from the daemon (mockup, result, pull request, file) as a button that opens a new tab; its accessible name ends with "(opens in a new tab)". On a mockup to approve the first mockup is primary until pressed once; the options stay usable.</p>
+<div class="mk-states">
+  <div class="w2"><div class="links"><a class="btn primary" href="#components" target="_blank" rel="noopener" aria-label="Mockup: pricing page (opens in a new tab)">Mockup: pricing page ↗</a><a class="btn" href="#components" target="_blank" rel="noopener" aria-label="Pull request #34 (opens in a new tab)">Pull request #34 ↗</a><span class="links-note muted">Look at it first.</span></div><span class="mk-cap">mockup question, before the first press</span></div>
+  <div class="w2"><div class="links"><a class="btn" href="#components" target="_blank" rel="noopener" aria-label="Mockup: pricing page (opens in a new tab)">Mockup: pricing page ↗</a><span class="links-note opened">opened</span></div><span class="mk-cap">after one press, 44 px high on phone and tablet</span></div>
 </div></section>
 
 <section class="mk-comp"><h3>Confirm button</h3><p>For an action that cannot be taken back (go, cancel, lift, resume). The first press arms it for 4 s and counts down; the second sends. One button is armed at a time; nothing else on the page moves.</p>
