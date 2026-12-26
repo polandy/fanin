@@ -80,6 +80,14 @@ func projectsOf(src config.Source) func() []string {
 	return func() []string { return src.Current().ProjectNames() }
 }
 
+// closesPRsOf answers whether a cancel in project closes the task's PR: only loop: fanin projects (SCENARIOS PC-1).
+func closesPRsOf(src config.Source) func(string) bool {
+	return func(project string) bool {
+		p, ok := src.Current().Project(project)
+		return ok && p.Loop == config.LoopFanin
+	}
+}
+
 // statsTargetsOf answers the current config's stats targets, so a live reload changes what the stats API judges.
 func statsTargetsOf(src config.Source) func() model.Targets {
 	return func() model.Targets { return src.Current().StatsTargets() }
