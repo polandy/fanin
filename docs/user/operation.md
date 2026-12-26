@@ -1541,8 +1541,8 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_push` (`branch`, optional `title` and `body` for the PR): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main`, `master` or a branch the forge
   protects is refused and nothing is pushed, and a failed delivery is an error, never a PR. Before delivering, fanind
-  runs the checks of a worker's `git push`: the merge check, the scope check and the verify
-  steps, but not the test-first order check. The run's worktree must have the branch checked out, at the same commit
+  runs the checks of a worker's `git push`: the test-first order check (below), the merge check, the
+  scope check and the verify steps. The run's worktree must have the branch checked out, at the same commit
   before and after. A failed check refuses the call with 403 and the outcome, and
   nothing is pushed. The call answers only once the checks end, which can take as long as all verify steps together.
   It counts as a verify run in a drain: `fanin deploy ready` names it, and a new push during a drain answers 503. A remote worker must use it; a local one may. For a remote run fanind
@@ -1600,7 +1600,7 @@ scope, a loosened shared path, and every path outside in a learn, webhook or ver
 step, in a project on a GitHub forge: while no commit of the branch is pushed, a first source change with no earlier
 test-only commit fails at step `test-first` with the reason, so the worker reorders the commits before it pushes.
 Once a commit is pushed it only logs a warning, and a change of `review_skip_paths` only is not checked. A history
-that cannot be read is an error. The push hook's own check below is unchanged.
+that cannot be read is an error. Every push has the check below as well.
 
 In a project on a GitHub forge the hook also checks the test-first order of the whole branch before a `git push` of
 the task branch. It denies the push when the first commit that changes source has no test-only commit before it, also
@@ -1612,8 +1612,12 @@ commits of the branch still need their test first, `chore(deps)` and `ci` commit
 `Test-First` line does not count. An
 order that cannot be computed (an unreadable history, an invalid `review_skip_paths` pattern, a forge missing from
 `forges.yaml`) denies the push too and names the cause: fix that and push again. Docs-only and tests-only branches,
-changes of `review_skip_paths` only, and pushes of other branches, tags or deletions are not held up. `fanin_push`
-does not run this check; the review still states the order of such a head.
+changes of `review_skip_paths` only, and pushes of other branches, tags or deletions are not held up.
+
+`fanin_push` runs the same check and refuses the same commits, for a run on a worker host in its worktree there; a host
+that cannot be reached refuses the push too. It never rewrites a pushed commit. So a local worker pushes a rewritten
+branch with `--force-with-lease`, while a remote worker rewrites only what it has not pushed yet and otherwise reports
+`blocked` with reason `needs_decision`: then push the rewritten branch yourself, or decide how to go on.
 
 `push_verify_timeout` (default 45m) bounds the push hook: set it above your whole suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
 unpushed commits or a branch behind its base; it is told once and then ends. The guard hook lets a worker rebase its

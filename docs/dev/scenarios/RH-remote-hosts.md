@@ -127,7 +127,13 @@ and `git` on PATH in the integration tests.
 - `fanin_push` runs the push guard's tier first; anything but `pass` answers that outcome and fetches and pushes
   nothing. A local run may call `fanin_push` too. The run's worktree has the run's branch checked out at one commit
   before and after the tier, else the push is refused. The push counts as a verify run in the drain (RP-20).
+- The tier starts with the test-first order of `git push` (GD-13 to GD-16), read in the run's worktree, over ssh for a
+  remote run: both ways to push refuse the same commits with the same commit, files and fix, and let the same exempt
+  changes through. An order that cannot be computed or a host that cannot be reached refuses the push. The refusal
+  gives a local run the `--force-with-lease` command for a pushed branch and never sends a remote run to `git push`.
 - Source: —. Test: `internal/sched` `TestRH22PushRunsTheGuardTierFirst`, `TestRH22PushChecksTheCommitItDelivers`, `cmd/fanind` `TestRH22PushGuard`,
+  `TestRH22PushGuardChecksTheTestFirstOrder`, `TestRH22RemotePushOfABrokenOrderIsRefused` (integration), `internal/guard`
+  `TestBothPushesRefuseTheSameCommitsRH22`, `TestOrderRefusalNamesTheWayOnRH22`, `TestPushToolOrderUnreadableRH22`,
   `internal/api` `TestRH22PushTierIsCountedInTheDrain`,
   `internal/api` `TestRH35PushRoute` (`RH-22_refusing_guard_is_403_with_the_outcome`). Mark: CHANGES (new).
 
