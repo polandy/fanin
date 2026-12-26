@@ -67,7 +67,7 @@ evaluates again. The queued task still goes through the normal gate, review and 
 
 The limits are checked inside the transaction that creates the task, so two triggers cannot both take the last slot.
 They bind the learn, follow-up and curate task. A revert is exempt from all of them. A learn task is any task of the
-project with label `learn`.
+project with label `learn`; a revert, though never refused, takes its place in the open and weekly counts.
 
 | Reason | Nothing is queued while | Scenario |
 |---|---|---|

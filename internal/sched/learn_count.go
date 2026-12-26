@@ -1,8 +1,8 @@
 package sched
 
 import (
-	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"time"
 
@@ -65,7 +65,9 @@ func (s *Scheduler) learnCandidate(ctx context.Context, p config.Project, now ti
 	best := learn.Vars{Project: p.Name, Threshold: p.Learn.Threshold, Window: window,
 		AllowedPaths: p.Learn.AllowedPaths}
 	var bestSince time.Time
-	for cause, list := range hits {
+	// Sorted, so that a tie keeps the key that sorts first.
+	for _, cause := range slices.Sorted(maps.Keys(hits)) {
+		list := hits[cause]
 		if distinctTasks(list, now.Add(-window)) < p.Learn.Threshold {
 			continue
 		}
@@ -78,7 +80,7 @@ func (s *Scheduler) learnCandidate(ctx context.Context, p config.Project, now ti
 			continue
 		}
 		n := distinctTasks(list, since)
-		if n < p.Learn.Threshold || cmp.Or(cmp.Compare(n, best.Count), cmp.Compare(best.Cause, cause)) <= 0 {
+		if n < p.Learn.Threshold || n <= best.Count {
 			continue
 		}
 		best.Cause, best.Count, bestSince = cause, n, since
