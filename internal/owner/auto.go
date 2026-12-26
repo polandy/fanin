@@ -37,8 +37,8 @@ var autoStates = []model.TaskState{model.TaskPaused, model.TaskNeedsOwner}
 // AutoAnswer answers the open question id with its recommended option when the class table (Classify) makes it
 // routine and no limit on self-help is hit, the task's limits being l; any other question is ErrAutoRefused, stays
 // open and is recorded once as auto_refused with its class. Only a stuck question has a command fanin runs (see
-// SCENARIOS OA-23..OA-25, AU-2, AU-4, AU-7 to AU-10). Under the
-// stored policy ask it is ErrPolicyAsk and writes nothing (AU-5).
+// SCENARIOS OA-23..OA-25, AU-2, AU-4, AU-7 to AU-10).
+// Under the stored policy ask it is ErrPolicyAsk and writes nothing (AU-5).
 func (s *Service) AutoAnswer(ctx context.Context, id string, l Limits) error {
 	s.answering.Lock()
 	defer s.answering.Unlock()
