@@ -67,6 +67,6 @@ counts, so a push that only adds commits to a broken, already pushed history is 
   (fail closed). An unreadable import graph keeps the strict order, as in the review.
 - Limits: the hook runs before the command, so a commit or rewrite chained with the push in one command is not seen,
   and `fanin_push` does not run this check; the review states the order for those heads. An owner waiver of the order
-  is free text that only the review reads, so it does not lift this check. A commit that changes comments only after a
-  proved move is refused: the proof holds for a pure move only, and a comment is a changed line it does not accept.
-  This is a limit, not a gap to loosen; such a change goes in a commit before or after without the trailer.
+  is free text that only the review reads, so it does not lift this check. A comment-only commit after a proved move that carries the
+  trailer is refused: the proof holds for a pure move only, and a changed comment is a changed line it does not accept.
+  This is a limit, not a gap to loosen; give such a change a commit of its own without the trailer.
