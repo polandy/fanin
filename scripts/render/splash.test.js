@@ -27,6 +27,7 @@ const COLORS = {
   dark: { mark: 'rgb(236, 238, 242)', amber: 'rgb(255, 176, 32)' },
 };
 const IDENTITY = ['none', 'matrix(1, 0, 0, 1, 0, 0)'];
+const CLOCK_AT = new Date(H.at());
 
 // cspOf is the daemon's real content security policy (internal/api/api.go), so a splash that needs inline script or style fails here.
 const cspOf = () => /const contentSecurityPolicy = ((?:"[^"]*"\s*\+?\s*)+)/.exec(
@@ -38,8 +39,6 @@ const probes = () => {
   document.addEventListener('fanin:splash', (e) => {
     window.__splash.phases.push(e.detail.phase);
     window.__splash.at[e.detail.phase] = performance.now();
-    // the overlay fade runs on the real timeline; held here, the test's clock alone moves the outro
-    if (e.detail.phase === 'settle') e.target.getAnimations().forEach((a) => a.pause());
     (window.__splash.waiters[e.detail.phase] || []).forEach((r) => r());
   });
   window.__reached = (p) => (window.__splash.phases.includes(p) ? Promise.resolve() : new Promise((r) => { (window.__splash.waiters[p] = window.__splash.waiters[p] || []).push(r); }));
@@ -49,7 +48,7 @@ const probes = () => {
   document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
 };
 
-// open loads the page with the snapshot held until release() (or answered with status), a fake clock and the real CSP.
+// open loads the page with the snapshot held until release() (or answered with status), the real CSP, and clock and CSS timeline held.
 async function open(browser, daemon, { hash = '', scheme = 'light', reduced = false, viewport = DESKTOP, status = 200, blockJS = false, hold = true } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: scheme, reducedMotion: reduced ? 'reduce' : 'no-preference' });
   const page = await context.newPage();
@@ -70,7 +69,10 @@ async function open(browser, daemon, { hash = '', scheme = 'light', reduced = fa
   });
   if (blockJS) await context.route('**/app.js', (route) => route.abort());
   await page.addInitScript(probes);
-  await page.clock.install();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Animation.enable');
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
+  await page.clock.pauseAt(CLOCK_AT);
   await page.goto(daemon.base + '/' + hash);
   return { page, context, release, requests, errors };
 }
@@ -98,18 +100,10 @@ async function pixelAt(context, png, x, y) {
 
 const centerOf = (page, sel) => page.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; });
 
-// paused stops the page's fake clock in wait, so only runFor moves the controller and its frames.
+// paused waits for wait at the clock's start: open holds the clock, so only runFor moves the controller and its frames.
 async function paused(o) {
   await o.page.locator('#splash[data-phase="wait"]').waitFor();
-  // The clock ticks until it is paused: a slow runner can pass the target between the read and pauseAt, so read again.
-  for (let i = 0; ; i++) {
-    try {
-      await o.page.clock.pauseAt(await o.page.evaluate(() => Date.now() + 1));
-      return;
-    } catch (err) {
-      if (i >= 4 || !/fast-forward to the past/.test(err.message)) throw err;
-    }
-  }
+  assert.strictEqual(await o.page.evaluate(() => performance.now() - window.__splash.at.wait), 0, 'no time passed since wait');
 }
 
 // stepUntil moves the fake clock STEP_MS at a time until cond holds in the page (at most limit steps); the frames fall on
@@ -333,7 +327,8 @@ test('UI-R25 a fast snapshot shows no splash; a later refresh never brings one b
   t.after(async () => { await browser.close(); await daemon.close(); });
   const o = await open(browser, daemon, { hold: false });
   await o.page.waitForSelector('#main > *');
-  await o.page.evaluate(() => window.__reached('done'));
+  // the phase after wait, whichever it is: a splash that shows fails here at once instead of waiting on the held clock
+  await o.page.evaluate(() => window.__splash.phases.length > 1 || new Promise((r) => document.addEventListener('fanin:splash', r, { once: true })));
   assert.deepStrictEqual(await o.page.evaluate(() => window.__splash.phases), ['wait', 'done']);
   await o.context.close();
 });
