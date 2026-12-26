@@ -62,8 +62,13 @@ func times(n int) string {
 	return fmt.Sprintf("%d times", n)
 }
 
+// eventReader reads a task's events: the store, or a transaction of it.
+type eventReader interface {
+	TaskEventsOfType(ctx context.Context, id model.TaskID, typ model.EventType) ([]model.Event, error)
+}
+
 // typedEvents reads the events of one type of task.
-func typedEvents(ctx context.Context, st *store.Store, task model.TaskID, typ model.EventType) ([]model.Event, error) {
+func typedEvents(ctx context.Context, st eventReader, task model.TaskID, typ model.EventType) ([]model.Event, error) {
 	evs, err := st.TaskEventsOfType(ctx, task, typ)
 	if err != nil {
 		return nil, fmt.Errorf("owner: read the %s events of task %s: %w", typ, task, err)
@@ -72,7 +77,7 @@ func typedEvents(ctx context.Context, st *store.Store, task model.TaskID, typ mo
 }
 
 // countSelfHelp counts from the events of task what fanin did by itself, for a stop of class and cause.
-func countSelfHelp(ctx context.Context, st *store.Store, task model.TaskID, class model.StopClass,
+func countSelfHelp(ctx context.Context, st eventReader, task model.TaskID, class model.StopClass,
 	cause model.StopCause) (selfHelp, error) {
 	var h selfHelp
 	var newest int64
