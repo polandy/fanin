@@ -51,10 +51,11 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
    test that only loosens timing, or whose description lacks a `Root cause:` section naming the cause, is not ready
    (kind `weakened-guard`). It carries the [blocking rule](#the-blocking-rule-scenarios-oc-73). The tools are read-only (`Read`, `Grep`, `Glob`, `git diff/log/show/status`,
    `gh pr view/diff/checks`) plus `gh pr comment`.
-5. Read the comments again. The newest comment that is new or changed against the baseline is the review. None
+5. Read the comments again. The one comment that is new or changed against the baseline and is
+   [the run's own](#whose-comment-is-the-review-scenarios-oc-82-to-oc-84) is the review. None
    gets one retry with the correction note `you posted no review comment` (OC-14); none again is
    `review.ErrNoComment`. The retry shares `review.MaxTries` with the verdict retry below.
-6. Parse the verdict and post `fanin/review` on the head SHA the worktree had: `success` with `ready`, or
+6. Parse the verdict and post `fanin/review` on the head SHA the worktree had: `success` with `ready: verdict of the review run's own answer`, or
    `failure` with `not ready: see the review comment`. The target URL is the comment.
 7. Remove the worktree with `git worktree remove --force`, also on error and on a cancelled context.
 8. Record the summed token usage as a `token_usage` event with counts only, never the review's text.
@@ -68,6 +69,34 @@ the loop applies it; the review lease names the file. A fanind stop between the 
 next start. A stop that cut the run off leaves no file: the reaper removes the worktree with the
 leftover code of step 3 and the review runs again on the same head. An unreadable or foreign file is never a
 verdict; the review runs again (SCENARIOS RP-21 to RP-23, `sched-restart.md` Activity leases).
+
+## Whose comment is the review (SCENARIOS OC-82 to OC-84)
+
+Anyone who can comment on a PR can write a text that looks like a review, and workers post with the same login as the
+review run. So a comment is the verdict only when all of these hold (`internal/review/marker.go`):
+
+- **Login:** its author is the login the review run posts as. fanind asks `gh api user` for it without a forge token,
+  as the run itself has none. An unreadable login is an error before the run.
+- **No app:** no app posted it, also not in the name of that login (`performed_via_github_app`, a `Bot` account).
+- **Marker:** it carries the marker line `<!-- fanin-review-run: <random> -->`. Each try gets a new random marker, only
+  in its prompt. The marker appears in no log and no error text, and fanind strips it before it reads the comment.
+- **One only:** exactly one comment carries it. The marker is public once the reviewer has posted, so a second one may
+  be a copy: that is no verdict, but one retry with a new marker, then `review.ErrUnreadable`. The blockers of all
+  these comments count as the first answer.
+
+Every other comment is ignored. Limit: whoever has the review's login can still edit the reviewer's comment between
+its post and the end of the run.
+
+**No review is read back from the PR.** When a run gives its verdict, fanind keeps the comment's text, without the marker, in
+`state/reviews/<project>/<pr>.json` next to the store (`review.Texts`), replacing that of the round before, and only
+then posts the status; a text it cannot write is an error and posts nothing. For fanind's own blocker (OC-52) it keeps
+the text of that comment, for an opencode review the sandbox's answer. The worker's nudge and the incremental review
+read this file only. A PR without one is nudged with the gate's reasons and the blocker checklist, and reviewed in full.
+
+**Reviews from before this rule** (OC-84). A ready status with the old description `ready`, or an old base-merge carry,
+was taken from any comment. The gate reads it as no review (`gate.Unmarked`), so the head is reviewed again, also when
+fanin reviewed it already, and no base merge carries it. An old not ready status stays red until the next push: no head
+passes that was stopped before.
 
 ## Instructions come from the base (SCENARIOS OC-76 to OC-79)
 
@@ -167,9 +196,9 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
 these hold, else a review of the whole PR:
 
 1. `Since` is a hex SHA other than the head, and its newest `fanin/review` (`forge.CommitChecks`) is a failure.
-2. The newest comment of the baseline that parses as a review is `Not ready`.
+2. The review text fanind keeps for the PR is one of `Since` and `Not ready`.
 3. `git merge-base --is-ancestor <since> <head>` exits 0 (exit 1 is a full review).
-4. Every file of `git diff --name-only <since> <head>` is named in that comment as a whole path: `internal/x.go`
+4. Every file of `git diff --name-only <since> <head>` is named in that text as a whole path: `internal/x.go`
    names `internal/x.go`, not `x.go`.
 
 The prompt then adds a note: review only `git diff <since>..<head>`, check that each earlier blocking finding is
@@ -183,14 +212,14 @@ A head that only merges the base into a ready head needs no run of its own. All 
 
 1. `git rev-list --parents -n 1 <head>`: exactly two parents, else a run. An answer that does not start with the
    head is `review.ErrUnreadable`.
-2. The newest `fanin/review` on the first parent (`forge.CommitChecks`) is a success, else a run.
+2. The newest `fanin/review` on the first parent (`forge.CommitChecks`) is a success and not `gate.Unmarked`, else a run.
 3. `git fetch -q origin <base>`, then `git merge-base --is-ancestor <second parent> origin/<base>`: exit 1 is a
    run.
 4. `git merge-tree --write-tree <first> <second>`: exit 1 (conflicts) is a run; the tree it prints must equal
    `git rev-parse <head>^{tree}`, else the merge carries changes of its own and gets a run.
 
 Then fanin posts `fanin/review` `success` on the head with the description
-`ready: only merges the base into reviewed head <12-char sha>` and no target URL. `Result.ReviewedHead` names
+`ready: only merges the base into head <12-char sha>, whose own review run was ready` and no target URL. `Result.ReviewedHead` names
 the first parent; no token usage is recorded. Any other git exit or an unreadable forge answer is an error and
 posts nothing, as for a run.
 
@@ -444,8 +473,8 @@ decision and links the spec section it changed.
   a blocker. Workers need not repeat the path in every item.
 - fanind's own blocker is visible where the worker and owner look, not only in the verdict text: fanind posts a
   follow-up comment headed `## PR quality review: fanind blocker` with the blocker's ID, class, summary, evidence and
-  acceptance, the decisions it names and `Merge readiness: Not ready`. As the newest review comment it is what the
-  worker's review nudge reads (blockers first, verbatim). The `fanin/review` status describes the blocker summary
+  acceptance, the decisions it names and `Merge readiness: Not ready`. fanind keeps this text as the PR's
+  newest review, so the worker's review nudge carries it (blockers first, verbatim). The `fanin/review` status describes the blocker summary
   (`not ready: <summary>`, cut to 140 characters) and links the follow-up. A forge that cannot post the comment, or a
   failed post, is logged: the status still names the blocker and links the original comment, the gate stays red with
   that reason, and it is no unreadable review and no hold. The result text ends with the blocker's line, so it is

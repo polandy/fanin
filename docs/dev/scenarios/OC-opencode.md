@@ -108,7 +108,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-15**
 - fanin reviews each head once, and only when the review can change the outcome: after the PR hygiene of PH-1 to
   PH-4 and once every check of the head is green. A red or pending head starts no review; a head fanin already
-  reviewed is never reviewed again, even while its status does not show yet.
+  reviewed is never reviewed again, even while its status does not show yet; OC-84 is the one exception.
 - A gate read that began before the review of its head ended cannot see the posted status: its "no review" answer
   is dropped, the gate reads again and nobody is nudged. This covers a gate turn and a merge's re-gate (OC-41).
 - The worker prompts ask for no review of the worker's own (SP-7), so a head never gets two.
@@ -117,7 +117,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-16**
 - Given: fanin's review of head R was not ready, and the worker pushed head H on top of R.
-- Then: when R is an ancestor of H and every file `git diff R H` changes is named in R's review comment, the
+- Then: when R is an ancestor of H and every file `git diff R H` changes is named in R's review text (OC-83), the
   review covers only `git diff R..H`: its prompt carries R's comment and asks that each earlier
   blocking finding is fixed and that the fix adds none; an unfixed minor finding does not block (OC-73). Any other new head gets a review of the whole PR.
 - An unreadable ancestry, diff or status answer is an error and posts nothing.
@@ -697,3 +697,27 @@ These scenarios cover sandboxed opencode workers and the PR review.
   imported package may be named like`. A selector on an identifier the file declares (`len.x` with a parameter `len`)
   and a file that changes no import are judged as in OC-74 and OC-75.
 - Source: owner task fanin-1713. Test: `internal/review/orderexempt_builtin_test.go`. Mark: CHANGES (new).
+
+**OC-82**
+- Given: a review run, and comments on its PR that look like a review: of another login, of an app that posts as the review
+  login, of the review login without the run's marker, or a second one with a copy of the marker.
+- Then: none of them is the verdict. Only the one comment of the review login that carries the random marker of this try
+  counts; two with the marker, or none, get one retry with a new marker and then post nothing. The marker is in no log and
+  no error text. An unreadable review login starts no run.
+- Source: owner task fanin-1783 (finding A1). Test: `internal/review/marker_test.go`, `internal/forge/github/read_test.go`.
+  Mark: CHANGES (new).
+
+**OC-83**
+- Given: a review with a verdict, and a later comment on the PR that looks like a review.
+- Then: the worker's nudge and the next reviewer's prompt carry the text fanind kept from the review run, never one read
+  from the PR. A text that cannot be kept posts nothing; without a readable text of the head reviewed last the review is
+  a full one.
+- Source: owner task fanin-1783 (finding A2). Test: `internal/review/texts_test.go`, `cmd/fanind/review_text_test.go`.
+  Mark: CHANGES (new).
+
+**OC-84**
+- Given: an open PR whose head has a ready `fanin/review` status from before OC-82, also a base-merge carry.
+- Then: the gate reads it as no review and fanin reviews that head again, also when it reviewed it already; no base merge
+  carries it. An old not ready status stays red.
+- Source: owner task fanin-1783. Test: `internal/gate/own_status_test.go`, `internal/sched/review_unmarked_test.go`,
+  `internal/review/basemerge_test.go`. Mark: CHANGES (new).

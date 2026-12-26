@@ -14,7 +14,10 @@ before any forge call; a worker's PR number goes through `forge.ParseNumber` fir
 
 The review is a commit status `fanin/review` (`gate.ReviewContext`) on the PR head (concept D5): the forge reads
 the head's checks only, so a review of an older head is no review. Only the newest `fanin/review` status counts;
-its description carries the review's reasons. Every other check is CI. The first rule that matches wins:
+its description carries the review's reasons. A ready one from before the review marker is no review and the head is
+reviewed again ([review.md](review.md#whose-comment-is-the-review-scenarios-oc-82-to-oc-84), OC-84). Names below
+`fanin/` count only as commit statuses: any workflow or app can name a check run so (`forge.Check.CheckRun`), so a check
+run with such a name is a failed check in whatever state it is, and never that status (`gate.OwnChecks`, GH-114). Every other check is CI. The first rule that matches wins:
 
 | Rule | Verdict |
 |---|---|

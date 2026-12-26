@@ -1078,3 +1078,11 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: one owner question whose detail starts `forge unreachable since <HH:MM UTC>: ` and names the error; no broken
   gate hold.
 - Source: owner task fanin-1296. Test: `internal/sched/forge_outage_test.go`. Mark: NEW.
+
+**GH-114**
+- Given: a check run (a workflow job or an app) on the PR head whose name starts with `fanin/`, such as `fanin/review`,
+  in any state.
+- Then: it is no status of fanind: it neither replaces nor hides the status of that name, and the gate is a CI RED that
+  names it as a check run to rename. A check run on a base-merge parent carries no review.
+- Source: owner task fanin-1783 (finding A4). Test: `internal/gate/own_status_test.go`, `internal/forge/latest_kind_test.go`,
+  `internal/sched/review_unmarked_test.go`, `internal/review/basemerge_test.go`. Mark: CHANGES (new).
