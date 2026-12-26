@@ -314,6 +314,26 @@ func TestSnapshotLaneOfGoWaitingHolder(t *testing.T) {
 	}
 }
 
+// see SCENARIOS CH-110: go events the board cannot read keep the holder's lane, never a wait for the owner.
+func TestSnapshotUnreadGoEventsKeepTheLane(t *testing.T) {
+	for _, typ := range []model.EventType{model.EventGoCarried, model.EventGoEnded} {
+		t.Run("CH-110_unreadable_"+string(typ)+"_keeps_the_lane", func(t *testing.T) {
+			b := brokenSource{latestOf: typ}
+			e := newEnvConfig(t, func(c *Config) {
+				c.ProjectInfo = lanesInfo
+				b.Source = c.Source
+				c.Source = &b
+			})
+			seedWait(t, e, model.Task{ID: "a1", State: model.TaskGating, Lane: "ui"},
+				model.Task{ID: "a2", Lane: "ui", AllowedPaths: []string{"docs/"}})
+			e.tx(t, readyForGo)
+			if w := waitingOf(t, snapshot(t, e), "a2"); w == nil || w.Text != "waits on a1: lane ui busy" {
+				t.Errorf("a2 waiting = %+v, want it behind a1's lane", w)
+			}
+		})
+	}
+}
+
 // see SCENARIOS CH-111, CH-112: with disjoint and optimistic the snapshot frees the place of a holder that waits on
 // the owner and names its reservation.
 func TestSnapshotPlaceOfOwnerWaitingHolder(t *testing.T) {

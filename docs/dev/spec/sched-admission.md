@@ -110,10 +110,14 @@ whose next step is the owner's (CH-110):
 - `needs_owner`, whatever its newest gate verdict (a given-up merge is one of them);
 - `paused` on a cause only the owner clears (`model.UnparkOwner`, a `stop_cause` other than `transient`) with no green
   newest verdict; a pause that waits on a fix or a hold is not one;
-- `gating` with a green newest verdict and no `owner_go` event after it, when the verdict is ready for the go
-  (`Ready`, the ordinary PR that waits for the go, with or without a question) or an open `gated` question was asked
-  for its head (`OwnerQuestion.Head`, MG-34: a guard loosening, MG-15, or a stuck green, MG-16); or with a red verdict
-  of reason `guarded_path`. Once the go is given it holds its place again until it merges. A gating task whose CI,
+- `gating` with a green newest verdict and no standing go, when the verdict is ready for the go (`Ready`, the
+  ordinary PR that waits for the go, with or without a question) or an open `gated` question was asked for its head
+  (`OwnerQuestion.Head`, MG-34: a guard loosening, MG-15, or a stuck green, MG-16); or with a red verdict of reason
+  `guarded_path`. A go stands when the newest `owner_go` or `go_carried` event (MG-43) is not older than the newest
+  `go_ended` and names the verdict's head or no head; so a given go, one carried over a pure base merge and one a later
+  ready verdict merges on hold the holder's place until it merges, and a go that ended frees it again. The rule reads
+  only these events, so the scheduler, the board and a restart agree; a go the loop dropped without a `go_ended`
+  still stands, which keeps the place. A gating task whose CI,
   review or fix still runs (pending, red for another reason, green that merges on its own, a stuck-green question for
   an older head) and one behind a merge hold do not wait for the owner. An unreadable verdict is an error: the pass
   fails and the holder keeps its place.

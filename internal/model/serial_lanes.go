@@ -61,8 +61,9 @@ func UnparkOf(mergeHeld, undriven bool, waits []string) Unpark {
 type OwnerWait struct {
 	State  TaskState
 	Unpark Unpark
-	// LastState, Verdict and Go are the task's newest task_state, gate_verdict and owner_go event.
-	LastState, Verdict, Go Event
+	// LastState, Verdict, Go, Carried and Ended are the task's newest task_state, gate_verdict, owner_go,
+	// go_carried and go_ended event.
+	LastState, Verdict, Go, Carried, Ended Event
 	// GoAsked marks an open gated question of the task and GoHead is the head it was asked for (SCENARIOS MG-34).
 	GoAsked bool
 	GoHead  string
@@ -75,7 +76,7 @@ func OwnerWaitState(state TaskState) bool {
 
 // AwaitsOwner reports whether a holder's next step is the owner's: it is needs_owner whatever its verdict, paused with
 // a cause only the owner clears and no green verdict, or gating with a green verdict that is ready for the go or
-// that an open gated question for its head asks about, no go given since, or a red guarded-path verdict. An
+// that an open gated question for its head asks about and no go stands for it, or a red guarded-path verdict. An
 // unreadable verdict is an error (SCENARIOS CH-77, CH-110).
 func AwaitsOwner(w OwnerWait) (bool, error) {
 	switch {
@@ -96,7 +97,21 @@ func AwaitsOwner(w OwnerWait) (bool, error) {
 		return v.State != VerdictGreen, nil
 	}
 	if v.State == VerdictGreen {
-		return (v.Ready || w.GoAsked && w.GoHead == v.Head) && w.Go.Seq <= w.Verdict.Seq, nil
+		return (v.Ready || w.GoAsked && w.GoHead == v.Head) && !goStands(w, v.Head), nil
 	}
 	return v.State == VerdictRed && v.Reason == ReasonGuardedPath, nil
+}
+
+// goStands reports whether the newest go of w, given or carried and not ended since, is for head; a go that names
+// no head stands for any (SCENARIOS MG-43, CH-110).
+func goStands(w OwnerWait, head string) bool {
+	g := w.Go
+	if w.Carried.Seq > g.Seq {
+		g = w.Carried
+	}
+	if g.Seq == 0 || g.Seq < w.Ended.Seq {
+		return false
+	}
+	h := g.Attrs[AttrHead]
+	return h == "" || h == head
 }

@@ -563,7 +563,8 @@ and answer 410.
   A task that waits for your answer without a green gate frees its lane, and so does one whose merge fanind gave up
   (its question names the merge error), also with a green gate: the next task of the lane starts, the waiting
   task keeps its branch and PR, and a task you resume is the next one in the lane. A green PR that waits for your
-  `go` frees its lane too, until you give the go. At `max_parked_prs` tasks waiting for you no ordinary task starts.
+  `go` frees its lane too, until you give the go; a go fanind carries over its own catch-up merge keeps the lane until
+  the PR merges, and a go that ends frees it again. At `max_parked_prs` tasks waiting for you no ordinary task starts.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 

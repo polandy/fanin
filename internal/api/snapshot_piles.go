@@ -85,13 +85,33 @@ func readParkFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapF
 	return nil
 }
 
+// goEventsUnread is logged when the go events a holder's owner wait reads cannot be read; every holder keeps its place.
+const goEventsUnread = "api: read the go events of the open tasks; every holder keeps its place"
+
+// goFacts are the newest go_carried and go_ended event of each open task (SCENARIOS MG-43).
+type goFacts struct {
+	carried, ended map[model.TaskID]model.Event
+}
+
 // markOwnerWaits sets the unpark trigger and AwaitsOwner of the holders of each serial_parallel project in open, by
-// the scheduler's rule. A malformed verdict is logged and keeps the holder's place (SCENARIOS CH-77, CH-110).
+// the scheduler's rule. A malformed verdict or unreadable go events are logged and keep the holder's place
+// (SCENARIOS CH-77, CH-110).
 func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[string][]model.OpenPR,
 	info []wire.ProjectInfo) {
 	tasks := map[model.TaskID]model.Task{}
+	ids := make([]model.TaskID, 0, len(f.tasks))
 	for _, t := range f.tasks {
 		tasks[t.ID] = t
+		ids = append(ids, t.ID)
+	}
+	var g goFacts
+	var err error
+	if g.carried, err = s.Source().LatestEventsOf(ctx, model.EventGoCarried, ids); err == nil {
+		g.ended, err = s.Source().LatestEventsOf(ctx, model.EventGoEnded, ids)
+	}
+	if err != nil {
+		s.Logger().WarnContext(ctx, goEventsUnread, "err", err)
+		return
 	}
 	undriven := undrivenIDs(f)
 	for _, p := range info {
@@ -100,7 +120,7 @@ func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[strin
 		}
 		for i, o := range open[p.Name] {
 			t := tasks[o.Task]
-			w, ok := ownerWaitOf(f, t, o, undriven)
+			w, ok := ownerWaitOf(f, g, t, o, undriven)
 			if !ok {
 				continue
 			}
@@ -115,12 +135,14 @@ func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[strin
 
 // ownerWaitOf is what model.AwaitsOwner reads of holder t with open PR o; false for a task that cannot wait on the
 // owner, such as a gating one behind a merge hold or without a driver (SCENARIOS CH-110).
-func ownerWaitOf(f snapFacts, t model.Task, o model.OpenPR, undriven map[model.TaskID]bool) (model.OwnerWait, bool) {
+func ownerWaitOf(f snapFacts, g goFacts, t model.Task, o model.OpenPR, undriven map[model.TaskID]bool) (model.OwnerWait,
+	bool) {
 	if !model.OwnerWaitState(t.State) || t.State == model.TaskGating &&
 		(undriven[t.ID] || mergeHeld(f.holds, t.Project, t.ID, o.PR)) {
 		return model.OwnerWait{}, false
 	}
-	w := model.OwnerWait{State: t.State, LastState: f.states[t.ID], Verdict: f.verdicts[t.ID], Go: f.goes[t.ID]}
+	w := model.OwnerWait{State: t.State, LastState: f.states[t.ID], Verdict: f.verdicts[t.ID], Go: f.goes[t.ID],
+		Carried: g.carried[t.ID], Ended: g.ended[t.ID]}
 	if t.State != model.TaskGating {
 		w.Unpark = model.UnparkOf(false, undriven[t.ID], f.suspects[t.ID])
 	}
