@@ -167,11 +167,11 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
 - Then: the archived fix task counts as finished: the report is handled as after any finished one (BR-2). A fix task in
   neither table counts the same and is logged once as a warning. An archived predecessor of a fix task, an archived
   waiter and an archived fix task the task once waited for count as ended too. Any other store error stays an error.
-- Source: owner task fanin-1801. Test: `internal/sched/archived_fix_test.go`. Mark: CHANGES (new).
+- Source: owner task fanin-1801. Test: `internal/sched/suspect_archived_test.go`. Mark: CHANGES (new).
 
 **BR-20**
 - Given: fanind starts and one task cannot be resumed because the store does not find a row it needs.
 - Then: only that task stops: it is paused with `not resumed after the restart: <error>` and the owner is asked; a
   merged one goes to `needs_owner`. The other tasks and projects start. A store that cannot be read still stops the
   scheduler.
-- Source: owner task fanin-1801. Test: `internal/sched/archived_fix_test.go`. Mark: CHANGES (new).
+- Source: owner task fanin-1801. Test: `internal/sched/suspect_archived_test.go`. Mark: CHANGES (new).
