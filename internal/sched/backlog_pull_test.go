@@ -387,7 +387,7 @@ func (unreadView) view(context.Context, config.Project) (projectView, error) {
 // see SCENARIOS CH-120
 func TestBacklogPullFaults(t *testing.T) {
 	parallel(t)
-	for name, query := range map[string]string{"backlog": backlogQuery, "milestone": milestoneQuery} {
+	for name, query := range map[string]string{string(model.TaskBacklog): backlogQuery, "milestone": milestoneQuery} {
 		t.Run("CH-120_an_unreadable_"+name+"_read_pulls_nothing_and_is_logged_with_its_cause", func(t *testing.T) {
 			h, q := queryFaulted(t, pullConfig(1))
 			h.addTask(parkedFix("f1"))
