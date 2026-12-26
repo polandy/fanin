@@ -21,6 +21,8 @@ var (
 	ErrRunPending = errors.New("forge: run not concluded")
 	// ErrUnreadable is an answer that cannot be parsed or misses a required field.
 	ErrUnreadable = errors.New("forge: unreadable answer")
+	// ErrTooLarge is an answer beyond a size limit, such as the diff of a large pull request.
+	ErrTooLarge = errors.New("forge: answer too large")
 	// ErrChecksUnreadable is a readable PR whose checks or statuses cannot be read; a gate reads it as pending.
 	ErrChecksUnreadable = errors.New("forge: checks unreadable")
 	// ErrNotOpen is a merge of a PR that is closed without being merged.

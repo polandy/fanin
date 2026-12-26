@@ -49,18 +49,24 @@ func TestGateStartMissingScope(t *testing.T) {
 	scopeNotes := func(r *mergeRig) []string {
 		var out []string
 		for _, n := range r.nt.sent() {
-			if strings.Contains(n.Text, scopeWorkflow) {
+			if strings.Contains(n.Text, "forge token lacks") {
 				out = append(out, n.Text)
 			}
 		}
 		return out
+	}
+	// A workflow change waits for the owner (QL-60), so its analysis PR never gets the green verdict of the others.
+	gated := func(r *mergeRig) {
+		r.report(r.startAnalysis("a1"), model.Result{Kind: model.ResultDonePR, PR: prNumber})
+		asked, green := r.taskIn("a1", model.TaskNeedsOwner), r.hasEvent("a1", model.EventGateVerdict)
+		r.until(func() bool { return asked() || green() })
 	}
 	t.Run("MG-28_a_PR_touching_workflows_with_a_token_lacking_the_scope_says_so_once_at_gate_start", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), greenPR())
 		r.f.files = []string{workflowFile, "main.go"}
 		r.f.scopes = forge.TokenScopeInfo{Known: true, Scopes: []string{scopeRepo}}
 		r.start()
-		r.ready("a1", prNumber)
+		gated(r)
 		r.quiet()
 		got := scopeNotes(r)
 		if len(got) != 1 {
@@ -85,7 +91,7 @@ func TestGateStartMissingScope(t *testing.T) {
 				r := prRig(t, mergeConfig(), greenPR())
 				r.f.files, r.f.scopes = tc.files, tc.scopes
 				r.start()
-				r.ready("a1", prNumber)
+				gated(r)
 				r.quiet()
 				if got := scopeNotes(r); len(got) != 0 {
 					t.Errorf("scope notes = %q, want none", got)

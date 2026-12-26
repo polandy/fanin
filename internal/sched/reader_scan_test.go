@@ -14,12 +14,13 @@ import (
 
 // optionalForgeIfaces maps each forge interface the gate may assert on its Reader to its type.
 var optionalForgeIfaces = map[string]reflect.Type{
-	"RunReader":  reflect.TypeOf((*forge.RunReader)(nil)).Elem(),
-	"Patches":    reflect.TypeOf((*forge.Patches)(nil)).Elem(),
-	"FileReader": reflect.TypeOf((*forge.FileReader)(nil)).Elem(),
-	"BaseSync":   reflect.TypeOf((*forge.BaseSync)(nil)).Elem(),
-	"AddedFiles": reflect.TypeOf((*forge.AddedFiles)(nil)).Elem(),
-	"MergeBases": reflect.TypeOf((*forge.MergeBases)(nil)).Elem(),
+	"RunReader":     reflect.TypeOf((*forge.RunReader)(nil)).Elem(),
+	"Patches":       reflect.TypeOf((*forge.Patches)(nil)).Elem(),
+	"FileReader":    reflect.TypeOf((*forge.FileReader)(nil)).Elem(),
+	"BaseSync":      reflect.TypeOf((*forge.BaseSync)(nil)).Elem(),
+	"AddedFiles":    reflect.TypeOf((*forge.AddedFiles)(nil)).Elem(),
+	"MergeBases":    reflect.TypeOf((*forge.MergeBases)(nil)).Elem(),
+	"CompleteFiles": reflect.TypeOf((*forge.CompleteFiles)(nil)).Elem(),
 }
 
 // gateWrappers are the gate.Reader wrappers in this package.

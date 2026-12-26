@@ -148,6 +148,8 @@ func (r thRuns) Current(context.Context, model.RunID, string) (model.Run, model.
 
 type thVerify struct{}
 
+func (thVerify) OwnerHint(context.Context, model.RunID, string) string { return "" }
+
 func (thVerify) Run(context.Context, model.RunID, string) (faninmcp.VerifyResult, error) {
 	return faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}, nil
 }
