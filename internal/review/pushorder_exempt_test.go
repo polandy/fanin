@@ -212,3 +212,27 @@ func TestPushOrderTrailerOfOwnMessageGD16(t *testing.T) {
 		t.Errorf("PushOrder = %+v, want the first commit broken, its message has no trailer", got)
 	}
 }
+
+// TestPushOrderSymlinkGD16 covers SCENARIOS GD-16: a Go file turned into a symlink, or a symlink into a file, is no
+// pure move, whatever the lines of its diff say.
+func TestPushOrderSymlinkGD16(t *testing.T) {
+	goFile := []read{{packagesArgv(firstSHA, "internal/x/"), pkgX}, {showArgv(firstSHA, srcFile), diffOf("-func A() {}")}}
+	for _, tt := range []struct{ name, header string }{
+		{"a_new_symlink", "new file mode 120000\n"},
+		{"a_deleted_symlink", "deleted file mode 120000\n"},
+		{"a_new_gitlink", "new file mode 160000\n"},
+	} {
+		t.Run("GD-16_"+tt.name+"_is_refused", func(t *testing.T) {
+			diff := moveDiff(movedA, yAfter) + "diff --git a/" + zFile + " b/" + zFile + "\n" + tt.header +
+				"--- /dev/null\n+++ b/" + zFile + "\n@@ -0,0 +1 @@\n+y.go\n"
+			got, err := pushOrder(t, [][]string{{srcFile, yFile, zFile}}, goFile,
+				messagesOf("refactor: a\n\n"+pureMoveLine), commitDiff(firstSHA, testutil.Reply{Stdout: diff}))
+			if err != nil {
+				t.Fatalf("PushOrder: %v", err)
+			}
+			if got == nil || !strings.Contains(got.Note, "changes its mode or is binary") {
+				t.Errorf("PushOrder = %+v, want a broken order whose note names the mode", got)
+			}
+		})
+	}
+}

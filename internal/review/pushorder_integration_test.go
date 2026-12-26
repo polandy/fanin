@@ -54,3 +54,60 @@ func TestPushOrderRealGitGD16(t *testing.T) {
 		t.Errorf("the order with a code change after the move = %+v, want %s broken with a note", got, sha[:12])
 	}
 }
+
+// blobOf writes content as a blob and returns its id.
+func (r orderRepo) blobOf(content string) string {
+	r.t.Helper()
+	p := filepath.Join(r.t.TempDir(), "blob")
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		r.t.Fatal(err)
+	}
+	return r.git("hash-object", "-w", p)
+}
+
+// TestPushOrderReplaceRefGD16 covers SCENARIOS GD-16: a local replace ref of a blob or a commit changes nothing the
+// proof reads, so a code change it makes look like a pure move stays refused.
+func TestPushOrderReplaceRefGD16(t *testing.T) {
+	const a, b = "func A() int {\n\treturn 1\n}\n", "func B() int {\n\treturn 2\n}\n"
+	const b3 = "func B() int {\n\treturn 3\n}\n"
+	setup := func(t *testing.T) orderRepo {
+		t.Helper()
+		r := newOrderRepo(t)
+		r.git("checkout", "-q", baseBranch)
+		r.put("feat: x", map[string]string{srcFile: "package x\n\n" + a + "\n" + b})
+		r.publish()
+		r.git("checkout", "-q", "-B", headBranch)
+		return r
+	}
+	order := func(t *testing.T, r orderRepo) *review.BrokenOrder {
+		t.Helper()
+		got, err := review.PushOrder(context.Background(), gitRunner{}, review.Request{Project: project, Dir: r.dir,
+			Head: r.head()}, baseBranch, nil)
+		if err != nil {
+			t.Fatalf("PushOrder: %v", err)
+		}
+		return got
+	}
+	t.Run("GD-16_a_replaced_blob", func(t *testing.T) {
+		r := setup(t)
+		msg := "refactor: x\n\n" + pureMoveLine
+		sha := r.put(msg, map[string]string{srcFile: "package x\n\n" + a + "\n" + b3, yFile: "package x\n\n" + b})
+		fake := r.blobOf("package x\n\n" + a)
+		r.git("replace", r.git("rev-parse", sha+":"+srcFile), fake)
+		if got := order(t, r); got == nil || got.Commit != sha[:12] {
+			t.Errorf("the order with a replaced blob = %+v, want %s broken", got, sha[:12])
+		}
+	})
+	t.Run("GD-16_a_replaced_commit", func(t *testing.T) {
+		r := setup(t)
+		msg := "refactor: x\n\n" + pureMoveLine
+		r.git("checkout", "-q", "-b", "side")
+		move := r.put(msg, map[string]string{srcFile: "package x\n\n" + b, yFile: "package x\n\n" + a})
+		r.git("checkout", "-q", headBranch)
+		sha := r.put(msg, map[string]string{srcFile: "package x\n\n" + a + "\n" + b3, yFile: "package x\n\n" + b})
+		r.git("replace", sha, move)
+		if got := order(t, r); got == nil || got.Commit != sha[:12] {
+			t.Errorf("the order with a replaced commit = %+v, want %s broken", got, sha[:12])
+		}
+	})
+}

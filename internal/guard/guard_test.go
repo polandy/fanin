@@ -905,7 +905,7 @@ func (r orderRig) logKey() string {
 }
 
 func (r orderRig) messagesKey() string {
-	return "-C " + r.tree + " log -z --reverse --first-parent --no-merges --format=%H%n%B origin/main.." + orderHead
+	return "-C " + r.tree + " --no-replace-objects log -z --reverse --first-parent --no-merges --format=%H%n%B origin/main.." + orderHead
 }
 
 func (r orderRig) filesKey() string {
@@ -1033,13 +1033,13 @@ func TestPushOrderNotNeeded(t *testing.T) {
 func (r orderRig) pureMove() (diffKey string) {
 	const from, content = "internal/x/w.go", "package x\n\nfunc A() {}\n"
 	r.git.out[r.messagesKey()] = sourceSHA + "\nrefactor: x\n\nTest-First: none (pure move)\n\x00"
-	diffKey = "-C " + r.tree + " diff --no-color --no-ext-diff --no-textconv --no-relative --submodule=short --diff-algorithm=myers " +
+	diffKey = "-C " + r.tree + " --no-replace-objects diff --no-color --no-ext-diff --no-textconv --no-relative --submodule=short --diff-algorithm=myers " +
 		"--src-prefix=a/ --dst-prefix=b/ --find-renames --unified=0 --inter-hunk-context=0 " + sourceSHA +
 		"^ " + sourceSHA
 	r.git.out[diffKey] = "diff --git a/" + from + " b/" + orderSource + "\nsimilarity index 100%\nrename from " + from +
 		"\nrename to " + orderSource + "\n"
-	r.git.out["-C "+r.tree+" cat-file blob "+sourceSHA+"^:"+from] = content
-	r.git.out["-C "+r.tree+" cat-file blob "+sourceSHA+":"+orderSource] = content
+	r.git.out["-C "+r.tree+" --no-replace-objects cat-file blob "+sourceSHA+"^:"+from] = content
+	r.git.out["-C "+r.tree+" --no-replace-objects cat-file blob "+sourceSHA+":"+orderSource] = content
 	return diffKey
 }
 

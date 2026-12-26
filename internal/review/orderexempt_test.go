@@ -31,14 +31,17 @@ const (
 )
 
 var (
-	trailerArgv   = git("log", "-z", "--reverse", "--first-parent", "--no-merges", "--format=%H%n%B", "origin/main.."+headSHA)
-	mergeBaseArgv = git("merge-base", "origin/main", headSHA)
+	trailerArgv   = git(noReplace, "log", "-z", "--reverse", "--first-parent", "--no-merges", "--format=%H%n%B", "origin/main.."+headSHA)
+	mergeBaseArgv = git(noReplace, "merge-base", "origin/main", headSHA)
 	prDiffArgv    = git(append(diffFlags(), mergeBase, headSHA)...)
 )
 
+// noReplace keeps a local replace ref from changing what the proof reads (GD-16).
+const noReplace = "--no-replace-objects"
+
 // diffFlags is the diff of the proof, which no git config key changes (GD-16).
 func diffFlags() []string {
-	return []string{gitDiff, "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
+	return []string{noReplace, gitDiff, "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
 		"--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=0",
 		"--inter-hunk-context=0"}
 }
@@ -46,7 +49,7 @@ func diffFlags() []string {
 // git is the argv of a git query in the fixture repo.
 func git(args ...string) []string { return append([]string{gitBin, "-C", repoDir}, args...) }
 
-func blobArgv(rev, file string) []string { return git("cat-file", "blob", rev+":"+file) }
+func blobArgv(rev, file string) []string { return git(noReplace, "cat-file", "blob", rev+":"+file) }
 
 // trailerOf is the trailer log of one commit whose message carries the lines.
 func trailerOf(lines ...string) testutil.Reply {
