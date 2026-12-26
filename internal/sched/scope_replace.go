@@ -105,7 +105,11 @@ func (s *Scheduler) replaceChanged(ctx context.Context, p config.Project, run mo
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	var narrowed []string
-	if rerr == nil {
+	_, hint, err := s.scopeIsHint(ctx, run.TaskID)
+	if err != nil {
+		return err
+	}
+	if rerr == nil && !hint {
 		narrowed = narrowTo(files, changed, task.AllowedPaths)
 	}
 	repl := model.TaskID("")
