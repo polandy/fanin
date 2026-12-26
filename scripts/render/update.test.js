@@ -146,15 +146,15 @@ test('UI-R61 axe-core finds no violation with the banner shown, at desktop and p
   }
 });
 
-// toneOf reads the computed ground, text colour and b colour of a notice, and the tint variables, in the page's theme.
-const toneOf = (page, sel) => page.evaluate((s) => {
-  const css = getComputedStyle(document.documentElement);
-  const resolve = (v) => { const p = document.createElement('i'); p.style.color = `var(${v})`; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
-  const el = document.querySelector(s);
+// toneOfIn reads the computed ground, text colour and b colour of a notice, and the tint variables, in the page's theme.
+const toneOfIn = (doc, s) => {
+  const resolve = (v) => { const p = doc.createElement('i'); p.style.color = `var(${v})`; doc.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+  const el = doc.querySelector(s);
   const b = el.querySelector('b') || el;
   const cs = getComputedStyle(el);
-  return { bg: cs.backgroundColor, fg: cs.color, b: getComputedStyle(b).color, vars: Object.fromEntries(['--fg', '--s-ready', '--s-ready-bg', '--s-owner', '--s-owner-bg', '--s-failed', '--s-failed-bg', '--s-queued', '--s-queued-bg'].map((v) => [v, resolve(v)])), css: css.colorScheme };
-}, sel);
+  return { bg: cs.backgroundColor, fg: cs.color, b: getComputedStyle(b).color, vars: Object.fromEntries(['--fg', '--s-ready', '--s-ready-bg', '--s-owner', '--s-owner-bg', '--s-failed', '--s-failed-bg', '--s-queued', '--s-queued-bg'].map((v) => [v, resolve(v)])) };
+};
+const toneOf = (page, sel) => page.evaluate(`(${toneOfIn})(document, ${JSON.stringify(sel)})`);
 
 const THEMES = ['light', 'dark'];
 
@@ -180,15 +180,19 @@ test('UI-R61 each notice bar has the tone of its kind', async (t) => {
   const pair = { ok: ['--s-ready-bg', '--s-ready'], warn: ['--s-owner-bg', '--s-owner'], bad: ['--s-failed-bg', '--s-failed'], info: ['--s-queued-bg', '--s-queued'] };
   for (const theme of THEMES) {
     await withHealthPage(browser, daemon, stub, { hash: '#queue', ready: '#main > *', viewport: DESKTOP, colorScheme: theme }, async ({ page }) => {
-      await page.evaluate((ids) => {
-        for (const id of ids) {
+      // Inject and read in one evaluate: the 1 s repaint resets the bars' text.
+      const tones = await page.evaluate(`((read, kinds) => {
+        const out = {};
+        for (const id of kinds) {
           const n = document.querySelector(id);
           n.hidden = false;
           n.innerHTML = '<b>Lead</b> text';
+          out[id] = read(document, id);
         }
-      }, Object.keys(kinds));
+        return out;
+      })(${toneOfIn}, ${JSON.stringify(Object.keys(kinds))})`);
       for (const [sel, kind] of Object.entries(kinds)) {
-        const tone = await toneOf(page, sel);
+        const tone = tones[sel];
         assert.strictEqual(tone.bg, tone.vars[pair[kind][0]], `${theme} ${sel} ground`);
         assert.strictEqual(tone.fg, tone.vars['--fg'], `${theme} ${sel} text`);
         assert.strictEqual(tone.b, tone.vars[pair[kind][1]], `${theme} ${sel} lead word`);
