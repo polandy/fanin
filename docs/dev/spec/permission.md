@@ -73,15 +73,18 @@ space; a path that is not its own clean form (any `.` or `..` segment, also one 
 `/`, because the kernel resolves `..` after a symlink and `rm -r link/` follows it); the worktree or temp root
 itself; a path at or below a `.git` segment; and in the worktree a path that a guarded glob meets (`pathglob.Intersects`).
 The `.git` check compares the lower-cased path, and a glob guards a path when it meets the path as written or the
-lower-cased path with the lower-cased glob, so `.GIT`, `makefile` or `changelog.md` is refused too, and a negated
-class such as `[^a-z]*` still guards `A.txt`: a macOS worker's file system ignores case, and on Linux this only
-refuses more. An `mv` into an existing
+lower-cased path with the lower-cased glob, so `.GIT`, `makefile` or `changelog.md` is refused too. Each character
+class of a guarded glob is read as `?`, because a negated class or a range such as `[A-z]` names letters in one case
+only: `docs/[^a-z]*.md` refuses `rm docs/intro.md`, as a case-insensitive host may hold that file as `docs/Intro.md`.
+A macOS worker's file system ignores case, and on Linux this only refuses more. An `mv` into an existing
 directory is checked at the path it lands on. A directory that a recursive `rm` form or an `mv` source names is
 judged by its files: fanind lists every entry below it on the run's host (`filepath.WalkDir`, or `find` through the
 host's runner) and checks each entry, below the source and below the `mv` destination, as above; so `rm -r scripts`
 is refused for `scripts/check-*`, `rm -r sub` for `**/CHANGELOG*` only while `sub` holds such a file, and a
 directory holding a nested `.git` is refused. A listing that fails, holds a line that is no entry, or has more than
-`allowrule.MaxTreeEntries` (10000) entries refuses. A plain `rm` is checked by its own path. Guarded are
+`allowrule.MaxTreeEntries` (10000) entries refuses. The remote script prints a fresh random end mark only after
+`find` succeeded, and fanind requires it as the last line, so a `find` that is killed or cut short reads as a failed
+listing, never as an empty or complete one. A plain `rm` is checked by its own path. Guarded are
 `pathglob.WorkflowDirs`, `CIGuardPaths`, `ProtectedPaths`, `VerifyScripts`, `scope.SecretLike` (`.env*`, `*.key`,
 `*.pem` and the other secret-like paths at any depth), `**/.claude/` (every agent settings directory, not only the
 root one), `sched.ReleaseFiles` (the release
