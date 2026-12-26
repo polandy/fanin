@@ -121,8 +121,13 @@ func (h *harness) faultPass(f *storeFault, at int64) int64 {
 	f.arm(at)
 	h.clk.Advance(ReconcileEvery)
 	h.onLoop(func(context.Context) {})
-	f.armed.Store(false)
-	return f.calls.Load()
+	var calls int64
+	// Disarmed between two steps: a step woken by the pass's own writes may still be running.
+	h.onLoop(func(context.Context) {
+		f.armed.Store(false)
+		calls = f.calls.Load()
+	})
+	return calls
 }
 
 // faultedIdle is the idle fixture at its fixed point with f on its store. At a loop wait after its fault f disarms
