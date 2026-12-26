@@ -1,12 +1,18 @@
 package model
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
 
 // LabelLearn marks a learn task: the task fanind queues for a recurring red cause (SCENARIOS LR-1).
 const LabelLearn = "learn"
+
+// HighPassesLimits is true for a high task that may pass the start limits; a learn task's priority only orders it.
+func (t Task) HighPassesLimits() bool {
+	return t.Priority == PriorityHigh && !slices.Contains(t.Labels, LabelLearn)
+}
 
 // ReasonLearned is a learn task's PR whose body lacks its Learned section or trailer (SCENARIOS LR-8).
 const ReasonLearned GateReason = "learned_section"

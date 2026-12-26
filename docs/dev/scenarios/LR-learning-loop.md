@@ -224,5 +224,8 @@ A red cause that keeps coming back in one project becomes one learn task through
 
 **LR-30**
 - Given: a learn, follow-up, revert or curate task.
-- Then: it is created with priority high.
-- Test: `internal/sched/learn_limits_test.go` (`TestLR30Priority`). Mark: NEW.
+- Then: it is created with priority high, which only orders the queue: a task labelled `learn`, a revert included,
+  waits at the parked ceiling (`max_parked_prs`) and on a soft-full host like an ordinary task. The owner's expedite
+  and start now still pass.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR30Priority`, `TestLR30NoStartPassOnASoftFullHost`),
+  `internal/model/pileup_test.go`. Mark: NEW.

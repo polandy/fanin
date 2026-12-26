@@ -76,6 +76,9 @@ project with label `learn`; a revert, though never refused, takes its place in t
 | `limit_tokens` | the billable tokens (`run_facts`) of learn tasks' runs ended in the last 7 days are at or over `learn.max_tokens_per_week` | LR-27 |
 | `breaker` | the breaker is open | LR-28 |
 
+A curate task has no learn row, so event archiving can remove it: with `archive_after` under 7 days it can leave the
+weekly count and the token sum early.
+
 A sum or count that cannot be read queues nothing and is an error of the trigger. Every skip is logged with its reason
 once per cause and day (`curate` is the cause of a curate task); fanind remembers this in memory, so a restart may log
 it again.
@@ -87,6 +90,9 @@ that merges through fanind writes one note too; one merged outside fanind writes
 
 ## The learn task
 
+- **Priority** high orders the queue only (LR-30). Fanind queues these tasks itself, so no task labelled `learn` passes
+  the parked ceiling (`max_parked_prs`) or a soft-full host with it, a revert included: a revert can wait like the fix
+  it undoes. The owner's expedite and start now pass as for any task.
 - Shape `pr`, title `learn: prevent recurring <cause> reds`, priority high, label `learn`, `allowed_paths` from
   `learn.allowed_paths`, queued like an owner task. It passes the normal gate, review and auto-merge (ADR-0014); there
   is no owner go and no owner question on the happy path.
@@ -173,7 +179,7 @@ An `ineffective` fix queues one more learn task for the same cause in the same t
   help. The PR body keeps the `## Learned` section and trailer (LR-8).
 - Nothing is queued, and the verdict is not recorded, while a learn task of the cause is open, `learn.allowed_paths`
   is empty or a cap of the [limits](#limits) is reached; the next pass judges again. An open breaker records the verdict
-  and drops the follow-up.
+  and drops the follow-up for good: that fix gets no later follow-up or revert.
 - A follow-up that is itself `ineffective` queues one task of kind `revert` instead (LR-13): it reverts the
   instruction changes (project instructions and skills) of both fixes and keeps only mechanical checks
   (`internal/learn/revert.md`, golden `testdata/revert.golden`). The owner gets a note, no question. A revert that is
