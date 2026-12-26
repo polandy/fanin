@@ -27,6 +27,10 @@ const AskRoutineAnswer = "this is a routine question and fanin opened no questio
 // AskScopeAllowedFmt is the answer to a scope question whose paths allowed_paths already covers; %s lists them.
 const AskScopeAllowedFmt = "these paths are already in allowed_paths, so fanin opened no question: %s; go on with your work"
 
+// AskScopeHintFmt is the answer to a scope question in a project whose allowed_paths are a hint; %s lists the paths.
+const AskScopeHintFmt = "allowed_paths is only a hint in this project, so fanin opened no question for: %s; change each " +
+	"file the task needs and go on, the push is not refused for it"
+
 // AskPath is the daemon route that asks the owner a run's question and waits for the answer.
 func AskPath(run string) string { return "/api/v1/runs/" + url.PathEscape(run) + "/ask" }
 

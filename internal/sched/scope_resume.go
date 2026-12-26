@@ -129,12 +129,12 @@ func (s *Scheduler) pendingScopeAnswer(ctx context.Context, run model.Run) (mode
 	}
 	var q *model.OwnerQuestion
 	for i := len(qs) - 1; i >= 0; i-- {
-		if qs[i].RunID == run.ID && qs[i].Kind == model.QuestionScope && qs[i].Answer != "" {
+		if qs[i].RunID == run.ID && (qs[i].Kind == model.QuestionScope || qs[i].Answer == model.ScopeHinted) && qs[i].Answer != "" {
 			q = &qs[i]
 			break
 		}
 	}
-	if q == nil || q.AnsweredBy != model.AnsweredByOwner && (q.AnsweredBy != model.AnsweredByFanin || q.Answer != model.ScopeWiden) {
+	if q == nil || q.AnsweredBy != model.AnsweredByOwner && (q.AnsweredBy != model.AnsweredByFanin || q.Answer != model.ScopeWiden && q.Answer != model.ScopeHinted) {
 		return model.OwnerQuestion{}, false, nil
 	}
 	evs, err := s.d.Store.Events(ctx, run.TaskID)
@@ -154,7 +154,7 @@ func (s *Scheduler) pendingScopeAnswer(ctx context.Context, run model.Run) (mode
 	return *q, answered > reported, nil
 }
 
-// resumeWidened sends a blocked run whose scope was widened back to work: a done_pr it reported while the run still
+// resumeWidened sends a blocked run whose scope was widened, or became a hint, back to work: a done_pr it reported while the run still
 // waited becomes its result, else the worker is nudged on (SCENARIOS SC-19).
 func (s *Scheduler) resumeWidened(ctx context.Context, p config.Project, run model.Run, q model.OwnerQuestion) error {
 	late, err := s.lateOfReport(ctx, run)
@@ -162,6 +162,9 @@ func (s *Scheduler) resumeWidened(ctx context.Context, p config.Project, run mod
 		return err
 	}
 	if late.kind != model.ResultDonePR || late.pr == 0 {
+		if q.Answer == model.ScopeHinted {
+			return s.nudgeOn(ctx, p, run, prompt.NudgeScopeHint, hintFiles(q.WidenPaths))
+		}
 		return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(q.WidenPaths, ", "))
 	}
 	if err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
