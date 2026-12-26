@@ -325,7 +325,7 @@ func TestGatedUnreadableStore(t *testing.T) {
 	})
 }
 
-// see SCENARIOS QL-16
+// see SCENARIOS QL-16, QL-60, QL-61
 func TestOwnerPathsNeedGo(t *testing.T) {
 	parallel(t)
 	const list, guardCode = ".fanin/owner-paths", "internal/gate/gate.go"
@@ -365,11 +365,13 @@ func TestOwnerPathsNeedGo(t *testing.T) {
 			t.Errorf("open questions = %d, want none", n)
 		}
 	})
+
+	protectedPathsNeedGo(t)
 }
 
-// see SCENARIOS QL-60, QL-61
-func TestProtectedPathsNeedGo(t *testing.T) {
-	parallel(t)
+// protectedPathsNeedGo runs the cases of the paths protected in every project (SCENARIOS QL-60, QL-61).
+func protectedPathsNeedGo(t *testing.T) {
+	t.Helper()
 	// The task has no allowed_paths and the project neither guard_paths nor an owner-path list.
 	rig := func(t *testing.T, file, patch string) *mergeRig {
 		r := prRig(t, mergeConfig())

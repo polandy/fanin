@@ -121,8 +121,8 @@ go test ./internal/sched -run 'TestRandomOrder$' -sched.seed=N -sched.steps=M
 ```
 
 `-sched.steps` defaults to that size; cut it down to the failing step to shorten the trace. `FuzzSchedOrder` feeds the
-seed through the same driver, with the 32 seeds as corpus (the first 4 in the coverage pass, where `TestRandomOrder`
-runs all 32): `go test ./internal/sched -run '^$' -fuzz FuzzSchedOrder`.
+seed through the same driver, with the 32 seeds as corpus (the first 4 in the coverage pass and the first one under `-race`, where
+`TestRandomOrder` runs the same seeds): `go test ./internal/sched -run '^$' -fuzz FuzzSchedOrder`.
 A seed whose violation needs more than a small fix goes into `knownFailing` with a one-line reason; the test fails
 once that seed passes, so the entry is removed with the fix. The same seed always gives the same trace (RP-10): the
 driver settles until the loop and its background goroutines are done, and timers due at the same instant fire in a

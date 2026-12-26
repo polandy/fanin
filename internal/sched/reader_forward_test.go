@@ -63,6 +63,7 @@ func TestGateReaderWrappersKeepOptionalForgeInterfaces(t *testing.T) {
 			}
 		})
 	}
+	forwardTheCompleteFiles(t)
 }
 
 // mergeBaseFake is a forge that offers the merge base on top of fakeForge.
@@ -100,8 +101,9 @@ func (completeFilesFake) CompleteFiles(context.Context, string, int) ([]forge.Fi
 	return []forge.FileChange{{Path: "b", From: "a"}}, nil
 }
 
-// see SCENARIOS QL-64
-func TestGateReaderWrappersForwardTheCompleteFiles(t *testing.T) {
+// forwardTheCompleteFiles runs the complete file list cases of both wrappers (SCENARIOS QL-64).
+func forwardTheCompleteFiles(t *testing.T) {
+	t.Helper()
 	wrappers := map[string]func(gate.Reader) forge.CompleteFiles{
 		"ciTap":      func(r gate.Reader) forge.CompleteFiles { return &ciTap{Reader: r} },
 		"headReader": func(r gate.Reader) forge.CompleteFiles { return &headReader{Reader: r} },
