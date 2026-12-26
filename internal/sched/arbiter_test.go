@@ -343,6 +343,26 @@ func TestArbiterLadder(t *testing.T) {
 		}
 	})
 
+	t.Run("VF-64_a_split_never_splits_off_fanind's_own_blocker", func(t *testing.T) {
+		fm := featureMapBlocker()
+		l := []model.Blocker{openBlocker("B1", model.BlockerMustFix), fm,
+			withImpact(openBlocker("B3", model.BlockerMustFix), model.ImpactDataLoss)}
+		all := ruled(true, confirm("B1"), confirm(fm.ID), confirm("B3"))
+		r := arbiterRig(t, "recommend", &fakeArbiter{rulings: []arbiter.Result{all, all}}, l)
+		r.start()
+		run := r.startPR("a1", "")
+		r.stall(run)
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		r.stallAgain(r.run(RunID("a1", 2)), 4)
+		r.until(r.runIn(RunID("a1", 3), model.RunWorking))
+		if q := r.queuedFollowUps(); len(q) != 1 || !strings.Contains(q[0].Title, "fix B3") {
+			t.Errorf("split follow-ups = %+v, want B3 only", q)
+		}
+		if got := r.ledgerOf(42)[1]; got.ID != fm.ID || got.Class != model.BlockerMustFix || !got.Open() {
+			t.Errorf("fanind's blocker after the split = %+v, want it open and must-fix", got)
+		}
+	})
+
 	t.Run("OC-33_parts_without_an_impact_keep_blocking_and_park", func(t *testing.T) {
 		l := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix)}
 		both := ruled(true, confirm("B1"), confirm("B2"))

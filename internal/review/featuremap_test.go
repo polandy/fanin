@@ -154,12 +154,15 @@ func TestReviewFeatureMapFailuresVF43(t *testing.T) {
 	})
 }
 
-// tooManyPaths is a feature file with one more paths entry than pathglob allows.
-func tooManyPaths() string {
+// tooManyPaths is a feature file with two more paths entries than pathglob allows.
+func tooManyPaths() string { return manyPaths("ui") }
+
+// manyPaths is tooManyPaths whose entries lie below internal/<pkg>.
+func manyPaths(pkg string) string {
 	var b strings.Builder
 	b.WriteString("---\nname: ui\npaths:\n")
 	for i := range pathglob.MaxPaths + 2 {
-		fmt.Fprintf(&b, "  - internal/ui%d/**\n", i)
+		fmt.Fprintf(&b, "  - internal/%s%d/**\n", pkg, i)
 	}
 	b.WriteString("---\nDrive the UI.\n")
 	return b.String()
@@ -185,6 +188,23 @@ func fmBlocker(t *testing.T, features map[string]string, changed []string) model
 		t.Fatalf("feature files %v load, want an invalid map", features)
 	}
 	return review.FeatureMapBlocker(featureDir, changed, err)
+}
+
+// reviewedBlocker is fanind's own blocker of a ready review of a PR with the files changed on the feature files
+// features.
+func reviewedBlocker(t *testing.T, features map[string]string, changed []string) model.Blocker {
+	t.Helper()
+	r := featureSetup(t, verifySkill, features, changed...)
+	r.script(testutil.Reply{Stdout: okJSON})
+	got, err := r.review()
+	if err != nil {
+		t.Fatalf("Review of %v: %v, want a not-ready verdict", features, err)
+	}
+	r.rr.Done()
+	if len(got.Own) != 1 {
+		t.Fatalf("own blockers of %v = %+v, want the feature map blocker", features, got.Own)
+	}
+	return got.Own[0]
 }
 
 // TestReviewInvalidFeatureMapVF64 covers SCENARIOS VF-64: an invalid feature map the PR changes is fanind's own
@@ -321,6 +341,23 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 		if len(out.Ledger) != 2 || out.Ledger[1].ID != dup.ID || out.Ledger[1].Class != model.BlockerMustFix ||
 			!out.Ledger[1].Open() {
 			t.Errorf("ledger = %+v, want the new map's open must-fix beside the accepted one", out.Ledger)
+		}
+	})
+	t.Run("VF-64_an_acceptance_does_not_cover_a_later_map_with_the_same_load_error", func(t *testing.T) {
+		accepted := reviewedBlocker(t, map[string]string{uiName: tooManyPaths()}, changed)
+		accepted.Status = model.BlockerAccepted
+		for name, later := range map[string]map[string]string{
+			"plus_a_broken_zz.md": {uiName: tooManyPaths(), "zz.md": "Drive nothing.\n"},
+			"22_other_entries":    {uiName: manyPaths("web")},
+		} {
+			got := reviewedBlocker(t, later, changed)
+			if got.ID == accepted.ID {
+				t.Errorf("%s: id %q, want a new id for a different map", name, got.ID)
+			}
+			out := ledger.Apply([]model.Blocker{accepted}, model.BlockerProgress{Rounds: 2}, []model.Blocker{got})
+			if len(out.Ledger) != 2 || out.Ledger[1].Class != model.BlockerMustFix || !out.Ledger[1].Open() {
+				t.Errorf("%s: ledger = %+v, want the later map's open must-fix beside the accepted one", name, out.Ledger)
+			}
 		}
 	})
 	t.Run("VF-64_with_an_undocumented_decision_both_fanind_blockers_reach_the_worker", func(t *testing.T) {

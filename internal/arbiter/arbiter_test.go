@@ -3,6 +3,7 @@ package arbiter
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,8 +12,10 @@ import (
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/verify/featuremap"
 )
 
 const (
@@ -166,6 +169,19 @@ func TestApply(t *testing.T) {
 		a := Apply(AuthorityDecide, crit, Result{Rulings: []Ruling{{ID: "C1", Verdict: VerdictDowngraded}}})
 		if len(a.Downgraded) != 0 || a.Ledger[0].Class != model.BlockerCritical {
 			t.Errorf("critical blocker after a downgrade ruling = %+v, downgraded %v", a.Ledger[0], a.Downgraded)
+		}
+	})
+	t.Run("VF-64_decide_keeps_fanind's_own_blockers", func(t *testing.T) {
+		fm := review.FeatureMapBlocker(".claude/skills/verify-web/features", []string{"ui.md"},
+			fmt.Errorf("%w: ui.md key paths: 22 entries", featuremap.ErrInvalid))
+		spec := blocker(model.BlockerDecisionSpec, model.BlockerMustFix)
+		down := Result{Rulings: []Ruling{{ID: fm.ID, Verdict: VerdictDowngraded}, {ID: spec.ID, Verdict: VerdictDowngraded}}}
+		if err := Check(down, []model.Blocker{fm, spec}); !errors.Is(err, ErrCriticalDowngrade) {
+			t.Errorf("Check = %v, want %v", err, ErrCriticalDowngrade)
+		}
+		a := Apply(AuthorityDecide, []model.Blocker{fm, spec}, down)
+		if len(a.Downgraded) != 0 || a.Ledger[0].Class != model.BlockerMustFix || a.Ledger[1].Class != model.BlockerMustFix {
+			t.Errorf("fanind's blockers after a downgrade ruling = %+v, downgraded %v", a.Ledger, a.Downgraded)
 		}
 	})
 }

@@ -127,11 +127,16 @@ func TestBrokenGate(t *testing.T) {
 	}
 }
 
+// featureMapBlocker is fanind's own blocker for an invalid feature map the PR changes.
+func featureMapBlocker() model.Blocker {
+	return review.FeatureMapBlocker(".claude/skills/verify-web/features", []string{"x.md"},
+		fmt.Errorf("%w: x.md key paths: 22 entries", featuremap.ErrInvalid))
+}
+
 // see SCENARIOS VF-64
 func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 	parallel(t)
-	fm := review.FeatureMapBlocker(".claude/skills/verify-web/features", []string{"x.md"},
-		fmt.Errorf("%w: x.md key paths: 22 entries", featuremap.ErrInvalid))
+	fm := featureMapBlocker()
 	t.Run("VF-64_fanind's_feature_map_blocker_is_a_review_round_without_a_stop_hold", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{fm})
 		r.start()
