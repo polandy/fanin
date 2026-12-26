@@ -17,9 +17,22 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
   the [class table](../spec/autopilot.md#classes).
 - Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
 
+**AU-3**
+- For every routine class of a stuck question: the answer is the named option, the command runs, `auto_answered`
+  carries class and cause, and a `pending` decision by `fanind` holds the question, its options, the option taken and
+  `routine: <class>, <n> of <limit>`, all in one transaction. A failed command leaves the question open and stores no
+  decision, as does a stale question. An overturn after the merge queues a follow-up task.
+- Source: —. Test: `internal/owner/auto_decision_test.go`. Mark: CHANGES (new).
+
 **AU-4**
 - A routine row whose question recommends another option than the row's is refused.
 - Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
+
+**AU-5**
+- Under the policy `ask`, `AutoAnswer` refuses a question of every stop cause with `policy ask`: it stays open, no
+  decision and no `auto_refused` is written, also when the policy changed after the scheduler's offer. A worker's
+  `fanin_decide` still records.
+- Source: —. Test: `internal/owner/auto_decision_test.go`, `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
 
 **AU-7**
 - The counts of the per-task limits come from the task's events: a new owner service and scheduler over the same store

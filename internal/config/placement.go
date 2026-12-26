@@ -48,7 +48,7 @@ func (p Project) namedHosts() []string {
 	return []string{HostLocal}
 }
 
-// MaxWorkersOn is how many workers may live on host at a time: its max_workers, for this host local_max_workers, else
+// MaxWorkersOn is how many workers that hold a slot may live on host at a time: its max_workers, for this host local_max_workers, else
 // the sum of max_parallel of the projects that may use it.
 func (c Config) MaxWorkersOn(host string) int {
 	limit := c.Hosts[host].MaxWorkers
