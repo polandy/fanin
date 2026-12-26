@@ -795,13 +795,13 @@ by itself."); a dead wait on a failed dependency ("Waits for <dependency>, which
 Order of `items`: approvals by `expires_at` ascending; then expired ones, newest first; then every other item by
 `blocks` descending, then `since` ascending, then `id`; `proposals` last, newest first.
 
-`GET /api/v1/owner/acts?limit=&before=` (read tier, built, [UT-14](../scenarios/UT-ui-target.md)) lists what the
-owner decided, newest first: `{acts: [{at, text, task?, project?}], next_before?}`, `limit` 1 to 100 (default 20),
-`before` an event sequence of 0 or above (0 or absent starts at the newest). A `limit` or `before` outside its range is a 400, never
-clamped. `next_before` is the sequence of the last act served and is there only when older acts exist. An act is an
-event of an owner actor (not empty, not the queue token, not fanin itself; the confirm credential and a proxy user are
-owner actors) of one of these types, with this sentence. `task` and `project` are the event's own, so a lifted merge
-stop names the hold's fix task when it has one:
+`GET /api/v1/owner/acts?limit=&before=` (read tier, built, [UT-14](../scenarios/UT-ui-target.md)) lists what the owner
+decided, newest first: `{acts: [{at, text, task?, project?}], next_before?}`, `limit` 1 to 100 (default 20), `before`
+an event sequence of 0 or above (0 or absent starts at the newest). A `limit` or `before` outside its range is a 400,
+never clamped. `next_before` is the sequence of the last act served and is there only when older acts exist. An act is
+an event of an owner actor (not empty, not the queue token, not fanin itself; the confirm credential and a proxy user
+are owner actors) of one of these types, with this sentence. `task` and `project` are the event's own, so a lifted
+merge stop names the hold's fix task when it has one:
 
 | Owner acts: event | Sentence |
 |---|---|
@@ -813,7 +813,7 @@ stop names the hold's fix task when it has one:
 | `hold_lifted` | "You lifted the merge stop of <project>." |
 | `task_resumed`, `task_released` | "You resumed <task>.", "You released <task>." (the `task_resumed` of a repair is no act, with or without "resumed by the owner: " before its repair detail) |
 | `driven` by a repair | "You repaired <task>." |
-| `task_moved`, `task_prioritized`, `task_expedited` | "You changed the order: <task>." |
+| `task_moved`, `task_prioritized`, `task_expedited` | "You changed the order: <task>." (a `task_expedited` a replacement inherited is no act) |
 | `owner_stopped`, `owner_note_sent` (not built: [long runs](#long-runs), with their build) | "You stopped <task>." or "You stopped <task> and restarted it.", "You sent <task> a note." |
 
 A cancel the owner approved gives one act, the `task_cancelled` event; the approval itself gives none. A listed event

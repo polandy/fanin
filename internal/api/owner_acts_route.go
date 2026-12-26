@@ -135,6 +135,9 @@ func (s *Server) actText(ctx context.Context, ev model.Event) (string, error) {
 		}
 		return fmt.Sprintf("You repaired %s.", ev.TaskID), nil
 	case model.EventTaskMoved, model.EventTaskPrioritized, model.EventTaskExpedited:
+		if ev.Attrs[model.AttrInheritedFrom] != "" {
+			return "", nil
+		}
 		return fmt.Sprintf("You changed the order: %s.", ev.TaskID), nil
 	}
 	return "", nil
