@@ -1010,6 +1010,10 @@ A run whose worker was never started (every spawn try failed, or fanind stopped 
 running: when fanind restarts it ends as failed with `never started`, and its task is queued and spawned again. A
 cancel stops a spawn that is still retrying.
 
+When the store lacks a row one task needs at the start, only that task stops: it is paused with `not resumed after the
+restart: <error>` (a merged one waits in `needs_owner`) and you get a question to resume or cancel it. All other tasks
+start. A store that cannot be read stops the scheduler instead.
+
 A run without a sign of work for `worker_timeout` is handed over to a fresh run while the task has runs left; a
 run that had reported a PR before a nudge sent it back to work gets that PR gated instead. Only the last run's
 timeout fails the task. A task that waits for you is the exception: see
