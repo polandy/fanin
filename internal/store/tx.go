@@ -163,6 +163,9 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if err := t.createLane(ctx, task); err != nil {
 		return err
 	}
+	if err := t.createFoundBy(ctx, task); err != nil {
+		return err
+	}
 	if err := t.createFacts(ctx, task.ID); err != nil {
 		return err
 	}

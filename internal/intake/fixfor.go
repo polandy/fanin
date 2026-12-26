@@ -3,7 +3,9 @@ package intake
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -11,6 +13,31 @@ import (
 
 // FixForKey leads the suspect-test key that ties a task added with --fix-for to the task it fixes.
 const FixForKey = "fix-for:"
+
+// joinFixLane puts a task added with FixFor into the fix lane and links it to what it fixes (SCENARIOS CH-8).
+func joinFixLane(ctx context.Context, tx *store.Tx, r TaskRequest, task model.Task) error {
+	if r.FixFor == "" {
+		return nil
+	}
+	cause := model.CauseOfText("", task.Title+"\n"+task.Prompt)
+	if _, _, err := tx.EnterFixLane(ctx, task.ID, task.OwnerTask, cause, r.Force); err != nil {
+		return err
+	}
+	return linkFix(ctx, tx, r, task.ID)
+}
+
+// checkFoundBy refuses an unknown found_by naming the six values; empty is an unknown finder (SCENARIOS SF-101).
+func (r TaskRequest) checkFoundBy() error {
+	if r.FoundBy == "" || slices.Contains(model.AllFoundBy, r.FoundBy) {
+		return nil
+	}
+	names := make([]string, len(model.AllFoundBy))
+	for i, v := range model.AllFoundBy {
+		names[i] = string(v)
+	}
+	return invalidf("found_by %q is unknown; use %s, or leave it empty when the finder is unknown", r.FoundBy,
+		strings.Join(names, ", "))
+}
 
 // linkFix resolves r.FixFor to a task of the project, a PR a task holds or a hold, and makes the task id its fix: the
 // target waits for it and resumes once it merges (SCENARIOS CH-8, BR-6).
