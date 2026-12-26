@@ -58,10 +58,12 @@ check are unfinished. Each prompt names only what its worker can do:
 
 - GitHub (`parts/worker-size.md`, after the ask step): finished work is reported as `done_pr` with a `## Size`
   section in the PR description; unfinished work is pushed and reported `blocked` (`needs_decision`) with a split.
-- Gitea (`parts/worker-size-gitea.md`, step 6): the `## Size` section goes in the first commit's body, which
-  becomes the PR description; unfinished work is pushed and ends `BLOCKED: <reason>` with a split.
-- opencode (`parts/worker-size-oc.md`, step 10): as Gitea, but unfinished work is only committed, since the
-  sandbox has no push.
+- Gitea (`parts/worker-size-gitea.md`, step 6): the `## Size` section goes in the body of the commit that finishes
+  the work, or of a new `git commit --allow-empty` commit, never by amending or rebasing; every commit body goes
+  into the PR description. Unfinished work is pushed and ends `BLOCKED: <reason>` with a split.
+- opencode (`parts/worker-size-oc.md`, step 10): the same note in a commit body, which stays in the branch history;
+  the orchestrator opens the PR with its own fixed body. Unfinished work is only committed, since the sandbox has
+  no push.
 
 ## Rendering
 
