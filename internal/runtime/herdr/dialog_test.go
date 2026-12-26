@@ -58,6 +58,28 @@ func TestDialogPages(t *testing.T) {
 		o.fake.set(herdr.StatusWorking, workingPane(1, 0))
 		o.tick(1)
 	})
+	t.Run("HC-26_a_second_dialog_without_work_between_is_submitted_too", func(t *testing.T) {
+		o := observe(t, herdr.StatusBlocked, colourPage)
+		o.answer("2", submitPage)
+		o.tick(1)
+		o.fake.set(herdr.StatusBlocked, "repainting")
+		o.tick(1)
+		o.fake.set(herdr.StatusBlocked, submitPage)
+		o.tick(2)
+		if n := o.keys(); n != 2 {
+			t.Fatalf("keys = %d, want one answer and one submit of the first dialog", n)
+		}
+		o.fake.set(herdr.StatusBlocked, colourPage)
+		o.tick(1)
+		if ev := o.last(); ev.Repeat {
+			t.Errorf("dialog = %+v, want the second dialog's question as new", ev)
+		}
+		o.answer("1", submitPage)
+		o.tick(3)
+		if n := o.keys(); n != 4 {
+			t.Errorf("keys = %d, want an answer and a submit per dialog", n)
+		}
+	})
 	t.Run("HC-27_a_multi_select_and_an_unreadable_page_press_nothing", func(t *testing.T) {
 		o := observe(t, herdr.StatusBlocked, colourPage)
 		o.answer("2", toppingsPage)
@@ -66,6 +88,11 @@ func TestDialogPages(t *testing.T) {
 			t.Errorf("multi-select = %+v, want no options and the screen", ev)
 		}
 		o.fake.set(herdr.StatusBlocked, "Review\n  something new")
+		n := len(o.got)
+		o.tick(1)
+		if len(o.got) != n {
+			t.Errorf("first unreadable look = %+v, want nothing yet", o.last())
+		}
 		o.tick(1)
 		if ev := o.last(); ev.Dialog != runtime.DialogUnreadable || ev.Repeat || !strings.Contains(ev.Screen, "something new") {
 			t.Errorf("unreadable page = %+v, want the screen", ev)

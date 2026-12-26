@@ -141,6 +141,9 @@ func TestDialogPages(t *testing.T) {
 		if ev := w.looked(t, toppingsPage); len(ev.Options) != 0 || ev.Repeat || !strings.Contains(ev.Screen, "[ ] Cheese") {
 			t.Errorf("multi-select = %+v, want no options and the screen", ev)
 		}
+		f.shows("Review\n  something new")
+		w.pass(t, beat)
+		w.handled()
 		if ev := w.looked(t, "Review\n  something new"); len(ev.Options) != 0 || ev.Repeat ||
 			ev.Dialog != runtime.DialogUnreadable || !strings.Contains(ev.Screen, "something new") {
 			t.Errorf("unreadable page = %+v, want no options and the screen", ev)
@@ -190,6 +193,18 @@ func TestDialogPages(t *testing.T) {
 		f := newFixture(t)
 		w := dialogOpen(t, f, colourPage)
 		w.expect(t, runtime.RunEventDialog)
+		if ev := w.looked(t, colourPage); !ev.Repeat || ev.Dialog != question {
+			t.Errorf("dialog = %+v, want a repeat of the msg", ev)
+		}
+		f.runner.Done()
+	})
+	t.Run("HC-27_one_unreadable_look_does_not_supersede_the_question", func(t *testing.T) {
+		f := newFixture(t)
+		w := dialogOpen(t, f, colourPage)
+		w.expect(t, runtime.RunEventDialog)
+		f.shows("repainting")
+		w.pass(t, beat)
+		w.handled()
 		if ev := w.looked(t, colourPage); !ev.Repeat || ev.Dialog != question {
 			t.Errorf("dialog = %+v, want a repeat of the msg", ev)
 		}

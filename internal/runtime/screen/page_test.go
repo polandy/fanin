@@ -75,6 +75,22 @@ func TestParsePage(t *testing.T) {
 	})
 }
 
+func TestPageAtTheWindowEdge(t *testing.T) {
+	below := strings.Count(sizePage[strings.Index(sizePage, "  ❯ 1."):], "\n")
+	for first := DialogLines - 4; first <= DialogLines+2; first++ {
+		pad := strings.Repeat("       more\n", first-below-1)
+		p := ParsePage(strings.Replace(sizePage, "       Large\n", "       Large\n"+pad, 1))
+		if p.Question != "Which size (in cm) fits?" || len(p.Options) != 3 || !strings.Contains(p.Shown, "Ask  Colour ✔") {
+			t.Errorf("HC-26 option 1 at line %d from the bottom: %+v, want the question and its tab bar", first, p)
+		}
+		s := ParsePage(strings.Replace(strings.Replace(sizePage, "Ask  Colour ✔   Size   Submit", "Ask · Size", 1),
+			"       Large\n", "       Large\n"+pad, 1))
+		if !s.Single {
+			t.Errorf("HC-26 option 1 at line %d from the bottom: %+v, want a single question", first, s)
+		}
+	}
+}
+
 func TestAskedIn(t *testing.T) {
 	single := strings.Replace(sizePage, "Ask  Colour ✔   Size   Submit", "Ask · Size", 1)
 	for _, c := range []struct {
