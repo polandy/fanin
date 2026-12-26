@@ -340,15 +340,6 @@ func (d *doctor) gitea(ctx context.Context, f config.Forge, path string) ([]byte
 	return d.run(ctx, []byte(cfg), "curl", "-fsS", "-K", "-")
 }
 
-// repo reads owner/name from the origin remote of the project's checkout.
-func (d *doctor) repo(ctx context.Context, p config.Project) (string, error) {
-	out, err := d.run(ctx, nil, "git", "-C", p.Path, "remote", "get-url", "origin")
-	if err != nil {
-		return "", fmt.Errorf("read the origin of %s: %w", p.Path, err)
-	}
-	return ParseRepo(strings.TrimSpace(string(out)))
-}
-
 // gh runs gh with the forge's token as GH_TOKEN, the one variable the runner's allowlist lets through; an unset
 // token_env leaves gh on its own login.
 func (d *doctor) gh(ctx context.Context, f config.Forge, args ...string) ([]byte, error) {
@@ -360,16 +351,6 @@ func (d *doctor) gh(ctx context.Context, f config.Forge, args ...string) ([]byte
 		return res.Stdout, fmt.Errorf("%s: %w", github.Program, err)
 	}
 	return res.Stdout, nil
-}
-
-// ghFallback records the forge-auth row of a forge whose token_env is unset: gh used its own login.
-func (d *doctor) ghFallback(p config.Project, f config.Forge, err error) {
-	note := fmt.Sprintf("$%s is unset; gh falls back to its own login, not the token fanind uses", f.TokenEnv)
-	if err != nil {
-		d.add(CheckForgeAuth, p.Name, fmt.Errorf("%w (%s)", err, note))
-		return
-	}
-	d.warn(CheckForgeAuth, p.Name, p.Forge+" accepts gh's login, but "+note)
 }
 
 func (d *doctor) run(ctx context.Context, stdin []byte, argv ...string) ([]byte, error) {
