@@ -580,11 +580,14 @@ The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per
 global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
 The settings live in fanin's database, not in a config file.
 
-**Partly enforced:** `answers_per_task` and `resumes_per_task` bound what fanind answers by itself. The policy,
-`new_tasks_per_run` and `merges_per_run` are stored and shown only: whether fanind answers at all still follows
-`auto_answer` of the project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
-answers no question of the affected project until you set the value again. Widening a worker's scope
-(`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
+The policy decides what fanin does with a routine stuck question: under `autopilot` it answers it with its
+recommendation after `auto_answer_grace`, under `ask` it leaves every question to you. If a stored setting cannot be
+read, `fanin autonomy` reports the scope and key, and fanin answers no question of the affected project until you set
+the value again. `answers_per_task` and
+`resumes_per_task` bound what fanind answers by itself; `new_tasks_per_run` and `merges_per_run` are stored and shown,
+**not yet enforced**. Widening a worker's scope (`scope_auto_widen`) does not read
+these settings and goes on. No project may be named `global`. The former `auto_answer` config key is
+[taken over once](configuration.md#moved-keys).
 
 ## A task that waits for another project
 
@@ -968,7 +971,7 @@ no open question. A question whose task is no longer stuck (it ended done, or th
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
 
 A resume or retry-gate question that nobody answers within `auto_answer_grace` (5 minutes) is answered by fanind
-with that recommendation and logged as `auto-answered <task>: <option>` (`auto_answer`, default on). Cancel,
+with that recommendation and logged as `auto-answered <task>: <option>` (policy `autopilot`, the default). Cancel,
 release, mark done, a failed task with a cause no retry clears, a task labelled `release`, `high-impact`, `secrets`,
 `deletion` or `deploy`, every other kind of question and a stop past a limit stay with you.
 

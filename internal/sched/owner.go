@@ -35,6 +35,8 @@ type Questions interface {
 	AutoAnswer(ctx context.Context, question string, limits owner.Limits) error
 	// Autonomy reads the owner settings that hold for a project (AU-23).
 	Autonomy(ctx context.Context, project string) (owner.Autonomy, bool, error)
+	// PolicyInEffect is whether fanin answers routine stops of project (AU-22); owner.ErrUnreadableSetting is no answer.
+	PolicyInEffect(ctx context.Context, project string, unclaimedAsk bool) (owner.Policy, error)
 	// AskNote asks about a project's stalled loop without moving the task (WD-13); CloseNote closes it once it runs.
 	AskNote(ctx context.Context, q model.OwnerQuestion) (string, error)
 	CloseNote(ctx context.Context, task model.TaskID) error

@@ -228,8 +228,7 @@ digest:
 ```
 
 - The policy and the limits have no config key: they live in the store ([Owner settings](#owner-settings)).
-- `auto_answer` stays readable until the task that takes it over, which defines how it maps to the stored policy.
-  `auto_answer_grace` stays.
+- `auto_answer` is a [moved key](#the-moved-key-auto_answer). `auto_answer_grace` stays a config key.
 - `digest` applies from the next digest.
 
 ### Owner settings
@@ -250,9 +249,8 @@ A limit is an integer of at least 1: there is no "unlimited". An unreadable sett
 value that does not parse) is an error that names scope and key: the read gives no values and `AutoAnswer` leaves the
 question open until it reads again (fail closed, AU-25); the scheduler holds that project for the retry delay and tries
 again. Scope widening (`scope_auto_widen`) does not read the settings and goes on. No project may be named `global`,
-the scope of the global setting. Until the task that takes `auto_answer` over, the scheduler decides by `auto_answer`
-whether fanin answers at all. `answers_per_task` and `resumes_per_task` are enforced; the stored policy and the
-per-run limits are recorded and shown, and not yet enforced.
+the scope of the global setting. The scheduler answers by the policy in effect. `answers_per_task` and
+`resumes_per_task` are enforced; the per-run limits are recorded and shown, and not yet enforced.
 
 | Command | Effect |
 |---|---|
@@ -274,6 +272,26 @@ header shows the pill "Away"; the policy is one sentence on the project page ("f
 Inbox line "Why it is yours" instead of a reason chip, and a limit that was hit is an Inbox item; the digest is the
 block "What happened without you" of `#report`; fanin's decisions are entries of `#report/log`.
 
+### The moved key `auto_answer`
+
+fanin does not read `auto_answer` as a setting: any value loads. It is taken over once per installation (AU-22). At a
+start, after the store is open and before the scheduler starts, one transaction writes each written entry as the
+project's policy (`false` is `ask`, `true` is `autopilot`), a `false` under `defaults` as the global `ask`, one
+`autonomy_set` per row written and the mark `auto_answer_taken_over` (scope `global`). A stored policy stays, and
+`true` writes nothing over a global `ask`: the owner's own setting wins. A stored setting that does not parse stops
+no start: only the policy rows are read, and `true` writes nothing over an unreadable global policy. The take-over is
+all or nothing: one value that is neither `true` nor `false` writes no row and no mark, records
+`auto_answer_rejected` with an error line, and the start goes on; the next start tries again. A reload takes nothing
+over.
+
+One thing outlives the take-over: a project whose entry is not `true` and that has no stored policy of its own is
+treated as `ask`. So neither a refused take-over nor a project added or renamed later turns a written `false` into
+answers. `fanin autonomy` shows the stored settings, not that fallback.
+
+`config validate`, `doctor`, the start and a reload say the entry has no effect and can be deleted only once the mark
+is stored and the value is `true` or the project has a stored policy. Else they say it still counts and must be kept;
+`validate` and `doctor` read the store for this, and a store that does not read, as before the first start, counts.
+
 ## Requirements
 
 Each becomes a scenario with a deterministic test (manual clock, real SQLite, no sleeps). "Never" rows are the
@@ -294,8 +312,6 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-18 | The digest note has the four counts and exactly one link; no task text |
 | AU-19 | An empty window sends nothing unless `when_empty`; away ending sends one digest over the away period |
 | AU-20 | A failed digest send is `notify_failed`; a restart neither repeats nor skips a digest |
-| AU-21 | Config: an `autonomy` key is an unknown key, an error naming key, value and fix |
-| AU-22 | `auto_answer: false` is taken over as policy `ask`, with a warning |
 | AU-26 | A mockup, plan or milestone question is never answered by fanin and its dependents stay queued, under either policy and with `merge.policy: auto` |
 | AU-27 | A release PR and a guard-loosening PR wait for the go under `autopilot` |
 | AU-28 | A paused project is never resumed by fanin except at the owner's own `resume_at` |

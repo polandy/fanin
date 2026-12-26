@@ -182,6 +182,9 @@ const (
 	// EventVerifyHoldStarted records that a drain began to hold new verify runs and pushes, so it has no project; a
 	// drain_started or drain_ended ends the hold (SCENARIOS WD-39).
 	EventVerifyHoldStarted EventType = "verify_hold_started"
+	// EventAutoAnswerRejected records that the one-time take-over of auto_answer took nothing because a project's value
+	// is neither true nor false; it carries that project (SCENARIOS AU-22).
+	EventAutoAnswerRejected EventType = "auto_answer_rejected"
 	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
 	// and its detail names the revision (SCENARIOS PL-6).
 	EventPlanRequeued EventType = "plan_requeued"
