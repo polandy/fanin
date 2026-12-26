@@ -9,23 +9,41 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 )
 
-// RequestGo calls POST /api/v1/tasks/{id}/go with the owner token: it stores a pending confirmation and changes
-// nothing until the confirm token approves it (SCENARIOS OA-68).
+// Origins a caller sends with a go or cancel request.
+const (
+	originAPI = "api"
+	// OriginCLI is the origin of fanin go and fanin task cancel.
+	OriginCLI = "cli"
+	// OriginMCP is the origin of the owner MCP tools.
+	OriginMCP = "mcp"
+)
+
+// RequestGo asks for a go with origin api (SCENARIOS OA-68); RequestGoAs names the origin.
 func (c *Client) RequestGo(ctx context.Context, task string) (wire.Confirmation, error) {
+	return c.RequestGoAs(ctx, task, wire.GoRequest{Origin: originAPI})
+}
+
+// RequestGoAs calls POST /api/v1/tasks/{id}/go with the owner token and req as body: it stores a pending
+// confirmation and changes nothing until the confirm token approves it (SCENARIOS OA-68, UT-6).
+func (c *Client) RequestGoAs(ctx context.Context, task string, req wire.GoRequest) (wire.Confirmation, error) {
 	var out wire.Confirmation
-	err := call("POST /api/v1/tasks/{id}/go", &out, func() (*http.Response, error) {
-		return c.gen.PostTasksIdGoWithBody(ctx, task, contentJSON, http.NoBody)
+	err := sendJSON("POST /api/v1/tasks/{id}/go", req, &out, func(ct string, b io.Reader) (*http.Response, error) {
+		return c.gen.PostTasksIdGoWithBody(ctx, task, ct, b)
 	})
 	return out, err
 }
 
-// RequestCancel calls POST /api/v1/tasks/{id}/cancel with the owner token: a pending confirmation, as RequestGo.
+// RequestCancel asks for a cancel with origin api; RequestCancelAs names the origin.
 func (c *Client) RequestCancel(ctx context.Context, task, replacement, reason string, cascade bool) (wire.Confirmation, error) {
+	return c.RequestCancelAs(ctx, task, wire.CancelRequest{Reason: reason, Replacement: replacement, Cascade: cascade, Origin: originAPI})
+}
+
+// RequestCancelAs calls POST /api/v1/tasks/{id}/cancel with req as body: a pending confirmation, as RequestGoAs.
+func (c *Client) RequestCancelAs(ctx context.Context, task string, req wire.CancelRequest) (wire.Confirmation, error) {
 	var out wire.Confirmation
-	err := sendJSON("POST /api/v1/tasks/{id}/cancel", wire.CancelRequest{Reason: reason, Replacement: replacement, Cascade: cascade},
-		&out, func(ct string, b io.Reader) (*http.Response, error) {
-			return c.gen.PostTasksIdCancelWithBody(ctx, task, ct, b)
-		})
+	err := sendJSON("POST /api/v1/tasks/{id}/cancel", req, &out, func(ct string, b io.Reader) (*http.Response, error) {
+		return c.gen.PostTasksIdCancelWithBody(ctx, task, ct, b)
+	})
 	return out, err
 }
 

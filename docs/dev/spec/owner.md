@@ -199,9 +199,10 @@ other commands stay immediate.
   `ErrNotFound`). No caller reads these lists or sends a reminder yet.
 - **Asker** (UT-3): `RequestGo` and `RequestCancel` take a `model.ConfirmAsk` (`Origin`, `ApprovesNow`) and put it
   into the row; `confirmation_requested` carries it as the attrs `origin` and `approves_now` (`true`/`false`). The API
-  reads both from the optional body and passes `api` when no origin is given; no client, CLI, MCP or web caller sends
-  one yet. The answer's `created` says whether this request stored the row. Both values are information only: they
-  grant nothing and skip no check, and the confirm token alone approves.
+  reads both from the optional body and passes `api` when no origin is given. `fanin go` and `fanin task cancel` send `cli` (`--confirm` adds
+  `approves_now: true`), the owner MCP tools `fanin_go` and `fanin_cancel` send `mcp` and never `approves_now`, and
+  `Client.RequestGo` and `RequestCancel` send `api` (UT-6). The answer's `created` says whether this request stored
+  the row. Both values are information only: they grant nothing and skip no check, and the confirm token alone approves.
 - *Target (approved 2026-12-22, not built; [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built),
   UT-1 to UT-8, UT-16, UT-17):* the web sheet and `--confirm` send their origin and `approves_now` when the asker
   approves in the same step. A request without `approves_now` sends a push at once; every pending request sends one
