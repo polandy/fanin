@@ -83,6 +83,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `dispatch_hold.go` | The holds and pending pause that keep a fresh worker from a task | `admission_test.go` |
 | `dispatch_offer.go` | Dispatch over every project; while the load can hold a start, one start at a time by the offer order | `load_hold_test.go` |
 | `dispatch_spawn.go` | Writes the next run of a task and builds its run spec | - |
+| `owner_wait.go` | Says whether a holder waits for the owner, from its state, verdict and open go question | `owner_wait_test.go` |
 | `parked.go` | Watches parked PRs and asks or closes the park questions | `branch_faults_test.go` |
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
@@ -173,6 +174,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `continuation.go` | Reads whether a queued task continues its last run | `eventsguard_test.go` |
 | `handover.go` | Hands a spent run over to a fresh one, with provisioned skills | `handover_facts_test.go` |
 | `handover_facts.go` | Saves uncommitted work and reads branch facts for the handover | `handover_facts_test.go` |
+| `handover_answers.go` | Lists the owner's answers to earlier worker questions for the handover | `handover_answers_test.go` |
 | `handover_opts.go` | Options of a handover: upgrade model, open items and counters | - |
 | `keep_work.go` | Marks a stuck question to resume when there is work to keep | `keep_work_test.go` |
 | `salvage.go` | Pushes the work of a cancelled task's worktree to wip and holds its replacement until then | `replace_keep_test.go` |

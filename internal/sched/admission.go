@@ -82,6 +82,7 @@ type admissionHost interface {
 	recordUsage(ctx context.Context, p config.Project, id model.TaskID, phase model.Phase, what, mdl string,
 		u headless.Usage) error
 	reserveParked(ctx context.Context, p config.Project, t model.Task, o *model.OpenPR) error
+	reservedFiles(ctx context.Context, p config.Project, pr int) ([]string, bool)
 	runaway(ctx context.Context, id model.TaskID) (string, bool, error)
 	takeLease(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind, subject string,
 		expired func(context.Context) error) (store.Lease, context.Context, error)

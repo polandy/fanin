@@ -54,7 +54,7 @@ func (s *Scheduler) overlapping(ctx context.Context, p config.Project, ready []m
 	now := s.d.Clock.Now()
 	var active []int
 	for _, o := range open {
-		if o.Class == model.ClassActive && o.PR != 0 {
+		if readsFiles(o) {
 			active = append(active, o.PR)
 		}
 	}
@@ -92,6 +92,29 @@ func (s *Scheduler) overlapping(ctx context.Context, p config.Project, ready []m
 		}
 	}
 	return out
+}
+
+// readsFiles is true for a PR whose changed files the cache keeps: an active one, or one that waits on the owner.
+func readsFiles(o model.OpenPR) bool {
+	return (o.Class == model.ClassActive || o.AwaitsOwner) && o.PR != 0
+}
+
+// reservedFiles returns the cached changed files of PR pr of a holder that waits on the owner, with read false while
+// no fresh read answered; a missing or old entry is read again off the loop (SCENARIOS CH-41, CH-112).
+func (s *Scheduler) reservedFiles(ctx context.Context, p config.Project, pr int) ([]string, bool) {
+	read, ok := s.d.PRs.(PRChanges)
+	if !ok {
+		return nil, false
+	}
+	now := s.d.Clock.Now()
+	e := s.changed[prKey{project: p.Name, pr: pr}]
+	if !e.reading && (e.asked.IsZero() || now.Sub(e.asked) >= OverlapRefresh) {
+		s.refreshFiles(ctx, p, pr, read)
+	}
+	if e.read.IsZero() || now.Sub(e.read) >= OverlapFresh {
+		return nil, false
+	}
+	return e.files, true
 }
 
 // refreshFiles reads PR pr's changed files in the background and posts the answer to the loop (SCENARIOS CH-41).

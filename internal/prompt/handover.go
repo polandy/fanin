@@ -20,6 +20,11 @@ const (
 	// NoReview is the review section of a task with no red review.
 	NoReview     = "No open review findings."
 	NoFailedStep = "No failed verify step since the last green one."
+	// NoAnswers is the answers section of a task whose workers got no answer yet.
+	NoAnswers = "No answers recorded."
+	// AnswersSettled leads the answers section when it lists any.
+	AnswersSettled = "These questions were asked by earlier runs of this task and answered. An answered question is " +
+		"settled: do not ask it again, act on the answer."
 )
 
 // minFence is the shortest Markdown code fence.
@@ -31,9 +36,11 @@ type Handover struct {
 	FromRun int
 	Reason  string
 	// State is the spent run's last progress or report.
-	State  string
-	Open   []string
-	Branch string
+	State string
+	Open  []string
+	// Answers are the owner's answers to the questions the task's workers asked, oldest first, one line each.
+	Answers []string
+	Branch  string
 	// Worktree is the prepared worktree the fresh run starts in.
 	Worktree string
 	// Errors are the latest failures, stalls and red verdicts of the task's earlier runs, oldest first.
@@ -63,6 +70,11 @@ func (h Handover) Markdown() string {
 		"branch and do not start over.\n\n", h.FromRun, h.Reason)
 	fmt.Fprintf(&b, "### State\n\n%s\n\n", or(h.State, NoState))
 	fmt.Fprintf(&b, "### Open\n\n%s\n\n", list(h.Open, NoneOpen))
+	if len(h.Answers) == 0 {
+		fmt.Fprintf(&b, "### Answers of the owner\n\n%s\n\n", NoAnswers)
+	} else {
+		fmt.Fprintf(&b, "### Answers of the owner\n\n%s\n\n%s\n\n", AnswersSettled, list(h.Answers, NoAnswers))
+	}
 	branch := NoBranch
 	if h.Branch != "" {
 		branch = "`" + h.Branch + "`"
