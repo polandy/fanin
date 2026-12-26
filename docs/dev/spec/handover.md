@@ -91,6 +91,7 @@ not start over.
 
 - <PR #<n> is open; carry it on instead of opening a new one.>
 - <The run was blocked: <question>>
+- <fanin resumed this task: take the option your blocked report recommends, …>
 - <The run was asked to push its commits and did not report; check for unpushed commits first.>
 
 ### Answers of the owner
@@ -157,7 +158,9 @@ verify step `<step>`: <fail|timeout>
 - **State** is the spent run's newest note: the `note` of its `run_progress` record, else for a run from before the
   record its newest `progress` detail (`progress` on its `runs` row), else its last report.
 - **Open** lists the PR of a `done_pr` report, the question of a `blocked` report, and a note on unpushed commits
-  once the run got `NUDGE_SECURE`.
+  once the run got `NUDGE_SECURE`. When fanin's newest
+  auto answer for the task has class `undecided` and names this run ([autopilot](autopilot.md#classes)), Open also says
+  to take the option the blocked report recommends, record it with `fanin_decide` (`important`) and not ask again.
 - **Answers of the owner** lists, oldest first and from all earlier runs of the task, each answered question of a
   worker (kinds `transcript`, `dialog`, `tool`, `scope`) with its answer and, when the answer came with a note for the
   next run (`owner_note` event of the same transaction), the note. fanind's own questions (stuck, parked, gated, the

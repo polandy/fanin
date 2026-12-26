@@ -247,6 +247,9 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 			h.Open = append(h.Open, fmt.Sprintf(openBlocked, res.Text))
 		}
 	}
+	if err := s.noteUndecided(ctx, run, &h); err != nil {
+		return prompt.Handover{}, err
+	}
 	if run.Budget.SecureNudges > 0 {
 		h.Open = append(h.Open, openUnpushed)
 	}
