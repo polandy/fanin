@@ -2,7 +2,6 @@ package review_test
 
 import (
 	"bytes"
-	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -72,11 +71,11 @@ func TestCorrectionRetryOnlyAddsOC73(t *testing.T) {
 		"a_ready_verdict_with_the_kind_supplied": {noKind, kind, kindReady},
 		"a_first_answer_with_an_unknown_status":  {withStatus(openOf("B1", critical, ""), statusMinor), "", kindReady},
 	} {
-		t.Run("OC-73_"+name+"_is_unreadable", func(t *testing.T) {
+		t.Run("OC-73_"+name+"_is_not_ready", func(t *testing.T) {
 			got, _, err := runReview(t, request(), withBlockers("["+tt.first+"]", kindNotReady),
 				withBlockers("["+tt.second+"]", tt.verdict))
-			if !errors.Is(err, review.ErrUnreadable) || got.Verdict == review.Ready {
-				t.Errorf("Review = %+v, %v; want ErrUnreadable, never ready", got, err)
+			if err != nil || got.Verdict != review.NotReady || !slices.ContainsFunc(got.Blockers, model.Blocker.Open) {
+				t.Errorf("Review = %+v, %v; want not ready with an open blocker", got, err)
 			}
 		})
 	}
@@ -88,15 +87,16 @@ func TestCorrectionRetryOnlyAddsOC73(t *testing.T) {
 		{"a_blocker_turned_done", real + "," + noKind, withStatus(real, statusDone) + "," + withStatus(kind, statusDone), "B1"},
 		{"a_blocker_turned_follow_up", noKind, openOf("B7", model.BlockerFollowUp, rawWrong), "B7"},
 	} {
-		t.Run("OC-73_a_ready_retry_with_"+tt.name+"_is_unreadable_and_logged", func(t *testing.T) {
+		t.Run("OC-73_a_ready_retry_with_"+tt.name+"_is_not_ready_and_logged", func(t *testing.T) {
 			logs := captureLog(t)
 			got, _, err := runReview(t, request(), withBlockers("["+tt.first+"]", kindNotReady),
 				withBlockers("["+tt.second+"]", kindReady))
-			if !errors.Is(err, review.ErrUnreadable) || got.Verdict == review.Ready {
-				t.Fatalf("Review = %+v, %v; want ErrUnreadable, never ready", got, err)
+			if err != nil || got.Verdict != review.NotReady {
+				t.Fatalf("Review = %+v, %v; want not ready", got, err)
 			}
-			if !strings.Contains(err.Error(), tt.lost) || !strings.Contains(logs.String(), tt.lost) {
-				t.Errorf("error %q and log %q; want both to name %s", err, logs.String(), tt.lost)
+			if !slices.ContainsFunc(got.Blockers, func(b model.Blocker) bool { return b.ID == tt.lost && b.Open() }) ||
+				!strings.Contains(logs.String(), tt.lost) {
+				t.Errorf("blockers %+v and log %q; want %s open in both", got.Blockers, logs.String(), tt.lost)
 			}
 		})
 	}
@@ -155,18 +155,18 @@ func TestCorrectionRetryOnlyAddsOC73(t *testing.T) {
 			}
 		}
 	})
-	t.Run("OC-73_a_ready_retry_without_a_blocker_block_is_unreadable", func(t *testing.T) {
+	t.Run("OC-73_a_ready_retry_without_a_blocker_block_is_not_ready", func(t *testing.T) {
 		got, _, err := runReview(t, request(), withBlockers("["+noKind+"]", kindNotReady), readyBody)
-		if !errors.Is(err, review.ErrUnreadable) || got.Verdict == review.Ready {
-			t.Errorf("Review = %+v, %v; want ErrUnreadable", got, err)
+		if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 1 || !got.Blockers[0].Open() {
+			t.Errorf("Review = %+v, %v; want not ready with the first answer's blocker", got, err)
 		}
 	})
 	t.Run("OC-73_a_retry_for_another_reason_keeps_the_blockers_too", func(t *testing.T) {
 		first := strings.Replace(withBlockers("["+openOf("B1", critical, rawSecurity)+"]", kindNotReady),
 			"```"+review.FindingsFence, "```other", 1)
 		got, _, err := runReview(t, request(), first, withBlockers("[]", kindReady))
-		if !errors.Is(err, review.ErrUnreadable) || got.Verdict == review.Ready {
-			t.Errorf("Review = %+v, %v; want ErrUnreadable", got, err)
+		if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 1 || !got.Blockers[0].Open() {
+			t.Errorf("Review = %+v, %v; want not ready with the first answer's blocker", got, err)
 		}
 	})
 	t.Run("OC-73_the_note_names_every_open_blocker_and_says_the_retry_only_adds", func(t *testing.T) {
@@ -202,8 +202,7 @@ func retryEntries(id string) []string {
 }
 
 // TestCorrectionRetryNeverLoosensOC73 covers SCENARIOS OC-73: for two held blockers and every status, class, kind,
-// omission and swap of the retry, the open blockers of the result contain those of the first answer, or the review is
-// unreadable.
+// omission and swap of the retry, the review is not ready and its open blockers contain those of the first answer.
 func TestCorrectionRetryNeverLoosensOC73(t *testing.T) {
 	captureLog(t)
 	readable := 0
@@ -223,14 +222,14 @@ func TestCorrectionRetryNeverLoosensOC73(t *testing.T) {
 				for _, second := range []string{both, swapped} {
 					for _, verdict := range []string{kindReady, kindNotReady} {
 						got, _, err := runReview(t, request(), body, withBlockers("["+second+"]", verdict))
-						if errors.Is(err, review.ErrUnreadable) {
-							continue
-						}
 						if err != nil {
 							t.Fatalf("Review: %v", err)
 						}
-						readable++
-						if lost := lostOf(held, got.Blockers); got.Verdict != review.NotReady || len(lost) > 0 {
+						posted := strings.HasPrefix(got.Text, "## PR quality review: not ready") // by fanind, for an unreadable retry
+						if !posted {
+							readable++
+						}
+						if lost := lostOf(held, got.Blockers, !posted); got.Verdict != review.NotReady || len(lost) > 0 {
 							t.Errorf("first %s, retry %s %s: %s without %v", first, verdict, second, got.Verdict, lost)
 						}
 					}
@@ -243,12 +242,13 @@ func TestCorrectionRetryNeverLoosensOC73(t *testing.T) {
 	}
 }
 
-// lostOf returns the IDs of the held blockers that got does not carry with their text, a kind and no field weaker.
-func lostOf(held, got []model.Blocker) []string {
+// lostOf returns the IDs of the held blockers that got does not carry with their text, no field weaker and, when kind is set,
+// a kind.
+func lostOf(held, got []model.Blocker, kind bool) []string {
 	var lost []string
 	for _, h := range held {
 		if !slices.ContainsFunc(got, func(b model.Blocker) bool {
-			return b.Impact.Blocks() && len(weakerFields(b, h)) == 0 && b.Summary == h.Summary &&
+			return (b.Impact.Blocks() || !kind) && len(weakerFields(b, h)) == 0 && b.Summary == h.Summary &&
 				b.Evidence == h.Evidence && b.Acceptance == h.Acceptance
 		}) {
 			lost = append(lost, h.ID)

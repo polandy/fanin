@@ -44,8 +44,12 @@ func (t Texts) keep(project string, number int, head, body string) error {
 	if t == "" {
 		return nil
 	}
-	path := t.path(project, number)
-	data, err := json.Marshal(kept{Head: head, Body: body})
+	return write(t.path(project, number), kept{Head: head, Body: body}, project, number)
+}
+
+// write replaces the file at path, which belongs to PR number of project, by v as JSON.
+func write(path string, v any, project string, number int) error {
+	data, err := json.Marshal(v)
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(path), textDirPerm)
 	}
@@ -53,7 +57,7 @@ func (t Texts) keep(project string, number int, head, body string) error {
 		err = atomicfile.Write(path, data, textPerm)
 	}
 	if err != nil {
-		return fmt.Errorf("review: keep the review text of PR #%d of project %s in %s; make it writable: %w", number,
+		return fmt.Errorf("review: keep the review state of PR #%d of project %s in %s; make it writable: %w", number,
 			project, path, err)
 	}
 	return nil

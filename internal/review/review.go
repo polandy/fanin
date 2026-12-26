@@ -200,7 +200,8 @@ func Worktree(dir string, number int) string {
 
 // Review reviews the PR head in a detached worktree and posts the verdict on that head; a PR of low-risk paths only
 // is ready and a head that only merges the base into a ready head carries that review, both without a run; a fix
-// in the files of a not-ready review is reviewed on its diff since. An error posts nothing.
+// in the files of a not-ready review is reviewed on its diff since. An error posts nothing; a run that fails while a
+// not ready answer stands is not ready and no error (SCENARIOS OC-85).
 func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err := r.validate(req); err != nil {
 		return Result{}, err
@@ -253,6 +254,9 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err == nil {
 		r.announce(ctx, req, &res)
 		err = postStatus(ctx, r.forge, req.Repo, pr, res)
+	}
+	if err == nil {
+		r.settle(ctx, req)
 	}
 	err = errors.Join(err, r.releaseWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, res.Usage))
 	if err != nil {

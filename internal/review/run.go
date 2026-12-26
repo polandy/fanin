@@ -11,11 +11,22 @@ import (
 	"github.com/polandy/fanin/internal/runtime/headless"
 )
 
-// run runs the skill and reads its comment, once more with CorrectionNote and a new marker when there is no comment
-// of its own or it has no verdict (SCENARIOS OC-82).
+// run is the review of pr's head by the skill. When its tries end in an error while a not ready answer stands, the
+// result is not ready, so no later review of the head can pass it (SCENARIOS OC-85).
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence, inc *earlier) (Result, error) {
-	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
+	res, first, err := r.tries(ctx, req, pr, wt, before, ev, inc)
+	if err == nil || !first.holds() || ctx.Err() != nil {
+		return res, err
+	}
+	return r.hold(ctx, req, res, first, err)
+}
+
+// tries runs the skill and reads its comment, once more with CorrectionNote and a new marker when there is no comment
+// of its own or it has no verdict (SCENARIOS OC-82).
+func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
+	ev evidence, inc *earlier) (res Result, first firstAnswer, err error) {
+	res = Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
 		Facts: ev.facts}
 	base := Prompt(r.cfg.Skill, pr) + ev.text
 	if inc != nil {
@@ -24,10 +35,12 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA) + blockersOnly(req.Round)
 	login, err := r.login(ctx, req)
 	if err != nil {
-		return res, err
+		return res, first, err
 	}
-	var first firstAnswer
-	var note string
+	if first, err = r.recall(ctx, req, pr.HeadSHA, before, login); err != nil {
+		return res, first, err
+	}
+	note := first.note()
 	var unread error
 	last := before
 	for try := 1; ; try++ {
@@ -38,11 +51,11 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		})
 		res.Usage = addUsage(res.Usage, out.Usage)
 		if err != nil {
-			return res, runError(req, mark.redact(err))
+			return res, first, runError(req, mark.redact(err))
 		}
 		after, err := r.commentsAfter(ctx, req)
 		if err != nil {
-			return res, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
+			return res, first, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
 		}
 		first = holdUnmarked(ctx, req, first, unmarkedComments(last, after, login, mark))
 		last = after
@@ -52,7 +65,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 				unread = fmt.Errorf("%w: %s %d on %s posted or edited no comment as %s with the marker of its run; check "+
 					"that gh is authenticated for the review run", ErrNoComment, r.cfg.Skill, req.Number, req.Repo, login)
 			}
-			return res, triesError(req, try, unread)
+			return res, first, triesError(req, try, unread)
 		}
 		if len(posted) == 0 {
 			note = noCommentCorrection() + first.note()
@@ -60,13 +73,14 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		}
 		err = r.accept(ctx, req, posted, ev, first, &res)
 		if err == nil {
-			return res, nil
+			return res, first, nil
 		}
+		first = readFirsts(ctx, req, first, posted)
 		var ue unreadableError
 		if try == MaxTries || !errors.As(err, &ue) {
-			return res, triesError(req, try, err)
+			return res, first, triesError(req, try, err)
 		}
-		unread, first = err, readFirsts(ctx, req, first, posted)
+		unread = err
 		note = correction(ue.reason) + first.note()
 	}
 }

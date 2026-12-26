@@ -1,6 +1,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -27,13 +28,22 @@ type firstAnswer struct {
 	// unparsed is true for an answer that is not ready without a readable blocker: something blocked, but nothing says
 	// what.
 	unparsed bool
+	// notReady is true when an answer said not ready, and url is the first comment that holds the PR back.
+	notReady bool
+	url      string
 }
+
+// holds reports whether something of a not ready answer stands, so that the head must not pass (SCENARIOS OC-85).
+func (f firstAnswer) holds() bool { return f.notReady || len(standingOf(f.blockers)) > 0 }
 
 // readFirsts adds to first what the retry builds on when comments gave no verdict: the blockers of all of them. Of
 // more than one with the run's marker any may be a copy, so they only hold the PR back.
 func readFirsts(ctx context.Context, req Request, first firstAnswer, comments []forge.Comment) firstAnswer {
 	for _, c := range comments {
-		one := readFirst(ctx, req, c.Body)
+		one := readFirst(c)
+		if standing := standingOf(one.blockers); len(standing) > 0 {
+			slog.WarnContext(ctx, RetryBlockersHeld, retryAttrs(req, describe(standing))...)
+		}
 		if len(comments) > 1 {
 			one = one.onlyHolds()
 		}
@@ -46,10 +56,7 @@ func readFirsts(ctx context.Context, req Request, first firstAnswer, comments []
 // standing blockers, or a not ready that names none. Nothing in them lets the PR pass (SCENARIOS OC-82).
 func holdUnmarked(ctx context.Context, req Request, first firstAnswer, comments []forge.Comment) firstAnswer {
 	for _, c := range comments {
-		one := readFirst(ctx, req, c.Body).onlyHolds()
-		if v, _, err := Parse(c.Body); err == nil && v == NotReady && len(one.blockers) == 0 {
-			one.unparsed = true
-		}
+		one := readFirst(c).onlyHolds()
 		if one.unparsed || len(one.blockers) > 0 {
 			slog.WarnContext(ctx, UnmarkedHeld, append(retryAttrs(req, describe(one.blockers)), "comment", c.URL)...)
 		}
@@ -70,20 +77,24 @@ func (f firstAnswer) onlyHolds() firstAnswer {
 
 // add returns f with what the comment behind one holds.
 func (f firstAnswer) add(one firstAnswer) firstAnswer {
-	return firstAnswer{blockers: f.join(one.blockers), unparsed: f.unparsed || one.unparsed}
+	return firstAnswer{blockers: f.join(one.blockers), unparsed: f.unparsed || one.unparsed,
+		notReady: f.notReady || one.notReady, url: cmp.Or(f.url, one.url)}
 }
 
-// readFirst returns the blockers of an unreadable first answer and logs the ones that stand.
-func readFirst(ctx context.Context, req Request, body string) firstAnswer {
-	blockers, err := ParseBlockers(body, false)
+// readFirst returns the blockers of an unreadable first answer, or that it was not ready without naming one.
+func readFirst(c forge.Comment) firstAnswer {
+	f := firstAnswer{notReady: saysNotReady(c.Body)}
+	blockers, err := ParseBlockers(c.Body, false)
 	if err != nil {
-		verdict, _, verr := Parse(body)
-		return firstAnswer{unparsed: verr != nil || verdict != Ready}
+		verdict, _, verr := Parse(c.Body)
+		f.unparsed = verr != nil || verdict != Ready
+	} else {
+		f.blockers, f.unparsed = blockers, f.notReady && len(standingOf(blockers)) == 0
 	}
-	if standing := standingOf(blockers); len(standing) > 0 {
-		slog.WarnContext(ctx, RetryBlockersHeld, retryAttrs(req, describe(standing))...)
+	if f.holds() {
+		f.url = c.URL
 	}
-	return firstAnswer{blockers: blockers}
+	return f
 }
 
 // stands reports whether b makes a review not ready.
@@ -98,8 +109,8 @@ func standingOf(blockers []model.Blocker) []model.Blocker {
 func (f firstAnswer) note() string {
 	var unparsed string
 	if f.unparsed {
-		unparsed = fmt.Sprintf("\nYour first answer was not ready and has no `%s` block that says why. List every blocker "+
-			"of it again; a ready verdict now is unreadable.\n", BlockersFence)
+		unparsed = fmt.Sprintf("\nYour first answer was not ready and has no `%s` block with an "+
+			"open blocker that says why. List every blocker of it again; a ready verdict now is unreadable.\n", BlockersFence)
 	}
 	standing := standingOf(f.blockers)
 	if len(standing) == 0 {
@@ -113,8 +124,9 @@ func (f firstAnswer) note() string {
 		"a blocker "+
 		"without a valid `impact` its kind, make one stronger (a stronger `class`, `in_fix_diff`, `rule_quote`), or list a "+
 		"further blocker with its kind. The blockers below stay open and at least as strong as first given, whatever this "+
-		"answer says; none becomes minor, done or a follow-up, and none is dropped. So list each again and keep the verdict `%s`. If no kind fits one, leave its `impact` out: this review is then unreadable, and the "+
-		"next full review can call the finding minor.\nBlockers of your first answer:\n%s\n",
+		"answer says; none becomes minor, done or a follow-up, and none is dropped. "+
+		"So list each again and keep the verdict `%s`. If no kind fits one, leave its `impact` out: fanind then posts not ready itself, and "+
+		"the next full review, on a new head, can call the finding minor.\nBlockers of your first answer:\n%s\n",
 		idsOf(standing), NotReady, cut(string(raw), EarlierLimit))
 }
 

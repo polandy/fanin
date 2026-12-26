@@ -132,7 +132,11 @@ func TestReviewTextFailuresOC83(t *testing.T) {
 		scriptOK(rr, testutil.Reply{Stdout: okJSON})
 		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
 		s := newSetup(rr, f)
-		s.texts = blocked(t)
+		s.texts = review.Texts(t.TempDir())
+		// A directory in the place of the text's file: only the write of the text fails.
+		if err := os.MkdirAll(filepath.Join(string(s.texts), project, strconv.Itoa(number)+".json", "x"), 0o700); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := s.reviewer().Review(context.Background(), request()); err == nil {
 			t.Error("Review = nil, want the failed write")
 		}

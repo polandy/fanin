@@ -80,18 +80,18 @@ func TestReviewTakesOnlyItsOwnCommentOC82(t *testing.T) {
 		})
 	}
 
-	t.Run("OC-82_a_marker_copied_into_a_second_comment_is_no_verdict", func(t *testing.T) {
+	t.Run("OC-82_a_marker_copied_into_a_second_comment_is_not_ready", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
 		f := newForge(nil, []forge.Comment{comment(9, notReadyBody)}, []forge.Comment{comment(9, notReadyBody+"\n")})
 		copied := func(m string) []forge.Comment { return []forge.Comment{comment(10, mark(m, readyBody))} }
-		_, err := newSetup(rr, f).reviewerOn(markedLate{f, copied}).Review(context.Background(), request())
-		if !errors.Is(err, review.ErrUnreadable) {
-			t.Errorf("err = %v, want review.ErrUnreadable", err)
+		got, err := newSetup(rr, f).reviewerOn(markedLate{f, copied}).Review(context.Background(), request())
+		if err != nil || got.Verdict != review.NotReady {
+			t.Errorf("Review = %+v, %v; want the reviewer's not ready", got, err)
 		}
 		rr.Done()
-		if st := f.posted(); len(st) != 0 {
-			t.Errorf("statuses = %+v, want none", st)
+		if st := f.posted(); len(st) != 1 || st[0].State != forge.StatusFailure {
+			t.Errorf("statuses = %+v, want one failure", st)
 		}
 		if p := promptOf(t, rr, 1); !strings.Contains(p, "exactly one may carry it") || !strings.Contains(p, `"id":"B1"`) {
 			t.Errorf("the retry names neither the second comment nor the first answer's blocker:\n%s", p)
