@@ -94,6 +94,31 @@ func TestAutonomyStatsAU40(t *testing.T) {
 			t.Errorf("rebuild differs from update (-update +rebuild):\n%s", d)
 		}
 	})
+	t.Run("AU-40_a_wait_is_the_answered_question_s", func(t *testing.T) {
+		s, clk := autonomyStore(t)
+		ask := func(kind model.QuestionKind, cause model.StopClass) (id string) {
+			mustTx(t, s, func(ctx context.Context, tx *Tx) (err error) {
+				q := question("t1")
+				q.Kind, q.Cause = kind, model.StopCause(cause)
+				id, err = tx.AskQuestion(ctx, q)
+				return err
+			})
+			return id
+		}
+		ask(model.QuestionStuck, model.StopClassSecret)
+		clk.Advance(100 * time1m)
+		second := ask(model.QuestionBlocker, model.StopClassWorker)
+		clk.Advance(10 * time1m)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.AnswerQuestion(ctx, second, nowLabel, model.AnsweredByOwner)
+		})
+		want := []model.AutonomyRow{{TaskID: "t1", Project: project, Measure: model.MeasureOwnerWait,
+			Class: string(model.StopClassWorker), Seconds: 600, At: clk.Now()}}
+		clk.Advance(time1m)
+		if d := cmp.Diff(want, autonomyRows(t, s, clk)); d != "" {
+			t.Errorf("rows (-want +got):\n%s", d)
+		}
+	})
 	t.Run("AU-40_events_without_attrs_count_under_other", func(t *testing.T) {
 		s, clk := autonomyStore(t)
 		at := toDB(t0.Add(time1m))
