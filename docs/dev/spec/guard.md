@@ -1,6 +1,6 @@
 # Push guard
 
-The PreToolUse guard hook (`internal/guard`, SCENARIOS GD-1 to GD-16) answers a Bash command before it runs; the rules
+The PreToolUse guard hook (`internal/guard`, SCENARIOS GD-1 to GD-17) answers a Bash command before it runs; the rules
 that reach the verify tier live in `internal/verify`. See [worker-contract](worker-contract.md) for the hook wiring.
 
 ## Scope check before a push (GD-10)
@@ -75,3 +75,19 @@ counts, so a push that only adds commits to a broken, already pushed history is 
   is free text that only the review reads, so it does not lift this check. A comment-only commit after a proved move that carries the
   trailer is refused: the proof holds for a pure move only, and a changed comment is a changed line it does not accept.
   This is a limit, not a gap to loosen; give such a change a commit of its own without the trailer.
+
+## Files that need the owner's go (GD-17)
+
+A push that passes every check above goes through and may carry a note: the files of the branch the gate will hold for
+the owner in every project ([fixed protected paths](gate.md#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66) and the
+owner-path list file), with the advice to put them into a PR of their own so the rest merges without waiting.
+
+- `verify.Service.OwnerHint` reads `git diff -M` (with fixed `a/` and `b/` prefixes, whatever the repo's git config says) of `origin/<base>...HEAD` in the run's worktree and asks
+  `gate.ProtectedNeedingGo`, the gate's own rule. It also runs for a task without `allowed_paths` and a project without
+  `verify` steps. Files only `quality.guard_paths` or the owner-path list names are not in the note.
+- `git push`: the guard answers with `HookAnswer.Context`, which the hook prints as `additionalContext` of `PreToolUse`
+  without a permission decision. `fanin_push`: `PushAnswer.note`, which the tool prints below the PR. Both carry the names
+  of files outside an advisory scope (SC-57) first, joined by `faninmcp.JoinNotes`.
+- The note never denies a push; the gate is what holds the merge. A diff that cannot be read is said in the note
+  (`cannot tell whether this push needs the owner's go`), never left out.
+- A head the guard already passed is not noted again. A worker host with a `fanin` below protocol 7 shows no note.

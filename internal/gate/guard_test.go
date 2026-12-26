@@ -51,10 +51,10 @@ func TestQL6GateLoosening(t *testing.T) {
 	tests := []struct {
 		name, file, body, reason string
 	}{
-		{"baseline_up", guardFile, "-max: 10\n+max: 12\n", "guarded file quality/baseline.yaml: baseline up: max: 12"},
+		{"baseline_up", guardFile, baselineUp, "guarded file quality/baseline.yaml: baseline up: max: 12"},
 		{"rule_disabled", guardFile, "+  disable: true\n", "guarded file quality/baseline.yaml: rule disabled: disable: true"},
 		{"exception_added", makefile, "+\tgo vet # nolint\n", "guarded file " + makefile + ": exception added: go vet # nolint"},
-		{"step_removed", makefile, "-\tgo vet ./...\n", "guarded file " + makefile + ": check step removed: go vet ./..."},
+		{"step_removed", makefile, stepRemoved, "guarded file " + makefile + ": check step removed: go vet ./..."},
 		{"ambiguous", guardFile, "+foo: bar\n", "guarded file quality/baseline.yaml: ambiguous change: foo: bar"},
 	}
 	forges := map[string]struct {
@@ -88,7 +88,7 @@ func TestQL6GateLoosening(t *testing.T) {
 
 // TestQL6GatePasses: tightening, an unguarded file, the owner's go and no guard paths leave the verdict green.
 func TestQL6GatePasses(t *testing.T) {
-	loose := onePatch(guardFile, "-max: 10\n+max: 12\n")
+	loose := onePatch(guardFile, baselineUp)
 	tests := []struct {
 		name    string
 		tg      func(gate.Target) gate.Target
@@ -96,10 +96,10 @@ func TestQL6GatePasses(t *testing.T) {
 		files   []string
 		reads   bool
 	}{
-		{"tightening", guarded, onePatch(guardFile, "-max: 12\n+max: 10\n"), []string{guardFile}, true},
+		{tightKind, guarded, onePatch(guardFile, "-max: 12\n+max: 10\n"), []string{guardFile}, true},
 		{"unguarded_file", guarded, onePatch(mainGo, "-a\n+b\n"), []string{mainGo}, true},
 		{"owner_go", func(t gate.Target) gate.Target { t = guarded(t); t.GuardGo = true; return t }, loose, []string{guardFile}, false},
-		{"no_guard_paths", func(t gate.Target) gate.Target { return t }, loose, []string{guardFile}, false},
+		{"no_guard_paths", func(t gate.Target) gate.Target { return t }, loose, []string{guardFile}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,7 +147,7 @@ func TestQL6GateUnreadable(t *testing.T) {
 	t.Run("forge_cannot_read_patches", func(t *testing.T) {
 		ff := answer(openPR())
 		ff.files = []string{guardFile}
-		if _, err := gate.Read(context.Background(), ff, guarded(githubTarget())); !errors.Is(err, gate.ErrUnreadable) {
+		if _, err := gate.Read(context.Background(), noDiffs{ff}, guarded(githubTarget())); !errors.Is(err, gate.ErrUnreadable) {
 			t.Fatalf("err = %v, want ErrUnreadable", err)
 		}
 	})
@@ -257,6 +257,7 @@ func TestQL6GateSuppressions(t *testing.T) {
 	dir := newListForge(bigList, "")
 	delete(dir.at, headSHA)
 	dir.files = append(dir.files, "quality")
+	dir.patches = append(dir.patches, onePatch("quality", "+# x\n")...)
 	checkable("a_list_whose_directory_became_a_file_is_ambiguous", dir,
 		"guarded file "+listFile+": ambiguous change: quality above the suppression list is now a file or symlink")
 	hidden := newListForge(bigList, lessList)
@@ -265,7 +266,7 @@ func TestQL6GateSuppressions(t *testing.T) {
 		"guarded file "+listFile+": ambiguous change: the suppression list is missing from the diff")
 	mixed := newListForge(bigList, lessList)
 	mixed.files = []string{listFile, guardFile}
-	mixed.patches = append(mixed.patches, onePatch(guardFile, "-max: 10\n+max: 12\n")...)
+	mixed.patches = append(mixed.patches, onePatch(guardFile, baselineUp)...)
 	red("a_loosened_config_beside_a_shrinking_list_needs_the_owner", mixed,
 		"guarded file "+guardFile+": baseline up: max: 12")
 }

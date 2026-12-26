@@ -53,8 +53,8 @@ func TestGiteaMirrorVerdicts(t *testing.T) {
 		if diff := cmp.Diff([]string{headSHA}, m.calls); diff != "" {
 			t.Errorf("mirror calls (-want +got):\n%s", diff)
 		}
-		if f.fileCall != 0 {
-			t.Errorf("Files calls = %d, want 0: a mirror verdict needs no docs-or-code split", f.fileCall)
+		if f.fileCall != 1 {
+			t.Errorf("Files calls = %d, want 1 for the protected paths: a mirror verdict needs no docs-or-code split", f.fileCall)
 		}
 	})
 	t.Run("GT-11_a_failing_mirror_is_red_ci_with_the_log", func(t *testing.T) {

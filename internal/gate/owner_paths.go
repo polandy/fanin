@@ -42,10 +42,11 @@ func (l OwnerList) CheckableOf(files []string) []string {
 	return slices.DeleteFunc(scope.Inside(l.Checkable, files), func(f string) bool { return slices.Contains(owned, f) })
 }
 
-// ownerPaths holds a PR that changes a path the owner-path list on the base branch names, or the list itself; old are
-// the paths it moved away. A missing or invalid list holds the PR for the owner alone; a forge read that fails is an
-// error wrapping ErrUnreadable (SCENARIOS QL-16).
-func ownerPaths(ctx context.Context, r Reader, t Target, files, old []string) (hold, error) {
+// ownerPaths holds a PR that changes a path the owner-path list on the base branch names, or the list itself; patches
+// also name the paths it moved away. A missing or invalid list holds the PR for the owner alone; a forge read that
+// fails is an error wrapping ErrUnreadable (SCENARIOS QL-16).
+func ownerPaths(ctx context.Context, r Reader, t Target, files []string, patches []forge.FilePatch) (hold, error) {
+	old := oldPaths(patches)
 	list, why, err := ownerList(ctx, r, t)
 	if err != nil {
 		return hold{}, err
@@ -55,7 +56,7 @@ func ownerPaths(ctx context.Context, r Reader, t Target, files, old []string) (h
 	}
 	list.Owner = append(list.Owner, t.OwnerPathsFile)
 	globs := slices.Concat(list.Owner, list.Checkable)
-	matched, err := exemptShared(ctx, r, t, scope.Inside(globs, slices.Concat(files, old)))
+	matched, err := exemptShared(ctx, r, t, scope.Inside(globs, slices.Concat(files, old)), patches)
 	if err != nil {
 		return hold{}, err
 	}
@@ -133,20 +134,17 @@ func ParseOwnerList(body []byte) (OwnerList, error) {
 }
 
 // exemptShared drops from matched the exact shared paths whose patch only tightens them (loosen.Ratchet through
-// scope.DropTightened). It fails closed: a forge without diffs, a patch that is missing, truncated, binary or of a
-// moved, new or deleted file keeps the path (SCENARIOS QL-59).
-func exemptShared(ctx context.Context, r Reader, t Target, matched []string) ([]string, error) {
+// scope.DropTightened). It fails closed: a patch that is missing, truncated, binary, without hunks or of a moved, new
+// or deleted file keeps the path (SCENARIOS QL-59).
+func exemptShared(
+	ctx context.Context, r Reader, t Target, matched []string, patches []forge.FilePatch,
+) ([]string, error) {
 	shared := slices.DeleteFunc(slices.Clone(matched), func(p string) bool {
 		return p == t.OwnerPathsFile || !slices.Contains(t.SharedPaths, p)
 	})
-	pr, ok := r.(forge.Patches)
-	fr, readsFiles := r.(forge.FileReader)
-	if len(shared) == 0 || !ok || !readsFiles {
+	fr, ok := r.(forge.FileReader)
+	if len(shared) == 0 || !ok {
 		return matched, nil
-	}
-	patches, err := pr.Patches(ctx, t.Repo, t.Number)
-	if err != nil {
-		return nil, fmt.Errorf("%w: diff of %s#%d for its shared paths: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
 	var whole []forge.FilePatch
 	for _, p := range shared {

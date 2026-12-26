@@ -68,8 +68,11 @@ type MergeBases interface {
 const (
 	diffHeader  = "diff --git "
 	hunkMark    = "@@"
-	newFilePre  = "+++ b/"
-	oldFilePre  = "--- a/"
+	newFileMark = "+++ "
+	oldFileMark = "--- "
+	oldSide     = "a/"
+	newSide     = "b/"
+	quoteMark   = `"`
 	addedMark   = "+"
 	removedMark = "-"
 	devNull     = "/dev/null"
@@ -77,7 +80,6 @@ const (
 	renameOfPre = "rename from "
 	newFileMode = "new file mode "
 	deletedMode = "deleted file mode "
-	bSide       = " b/"
 	indexPre    = "index "
 	// regularMode starts the git mode of every regular file, executable or not.
 	regularMode = "100"
@@ -128,9 +130,7 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		case strings.HasPrefix(text, diffHeader):
 			flush()
 			cur = &FilePatch{ModeUnknown: true}
-			if i := strings.LastIndex(text, bSide); i >= 0 {
-				cur.Path = text[i+len(bSide):]
-			}
+			broken = errors.Join(broken, cur.readHeader(text))
 		case cur == nil:
 			continue
 		case inHunks:
@@ -139,16 +139,16 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 			inHunks = true
 			body.WriteString(line)
 		case strings.HasPrefix(text, renameToPre):
-			cur.Path = strings.TrimPrefix(text, renameToPre)
 			renamed = true
+			broken = errors.Join(broken, cur.setPath(strings.TrimPrefix(text, renameToPre), ""))
 		case strings.HasPrefix(text, renameOfPre):
 			cur.From = strings.TrimPrefix(text, renameOfPre)
-		case text == "+++ "+devNull:
+		case text == newFileMark+devNull:
 			deleted = true
-		case strings.HasPrefix(text, newFilePre):
-			cur.Path = strings.TrimPrefix(text, newFilePre)
-		case strings.HasPrefix(text, oldFilePre) && deleted:
-			cur.Path = strings.TrimPrefix(text, oldFilePre)
+		case strings.HasPrefix(text, newFileMark):
+			broken = errors.Join(broken, cur.setPath(fileMarkPath(text, newFileMark), newSide))
+		case strings.HasPrefix(text, oldFileMark) && cur.Deleted:
+			broken = errors.Join(broken, cur.setPath(fileMarkPath(text, oldFileMark), oldSide))
 		}
 	}
 	flush()
@@ -164,6 +164,48 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		}
 	}
 	return out, nil
+}
+
+// fileMarkPath is the path of a "---" or "+++" line; git ends a path that holds a space with a tab.
+func fileMarkPath(text, mark string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(text, mark), "\t")
+}
+
+// readHeader takes the new path of a "diff --git" line into p.
+func (p *FilePatch) readHeader(text string) error {
+	side := " " + newSide
+	if strings.HasSuffix(text, quoteMark) {
+		side = " " + quoteMark + newSide
+	}
+	i := strings.LastIndex(text, side)
+	if i < 0 {
+		return nil
+	}
+	return p.setPath(text[i+1:], newSide)
+}
+
+// setPath sets p.Path to the path git wrote as raw below side; a raw outside side changes nothing.
+func (p *FilePatch) setPath(raw, side string) error {
+	plain, err := unquotePath(raw)
+	if err != nil {
+		return err
+	}
+	if path, ok := strings.CutPrefix(plain, side); ok {
+		p.Path = path
+	}
+	return nil
+}
+
+// unquotePath is the path git wrote as raw; git quotes one that holds a quote, a control byte or bytes outside ASCII.
+func unquotePath(raw string) (string, error) {
+	if !strings.HasPrefix(raw, quoteMark) {
+		return raw, nil
+	}
+	plain, err := strconv.Unquote(raw)
+	if err != nil {
+		return "", fmt.Errorf("%w: quoted diff path %s: %w", ErrUnreadable, raw, err)
+	}
+	return plain, nil
 }
 
 // readMode takes the file mode of a header line into p; it is false for a line without one.
@@ -187,14 +229,11 @@ func (p *FilePatch) readFrom(renamed bool) error {
 	if p.From == "" {
 		return fmt.Errorf("%w: diff has %q without %q", ErrUnreadable, renameToPre, renameOfPre)
 	}
-	if !strings.HasPrefix(p.From, `"`) {
-		return nil
-	}
-	plain, err := strconv.Unquote(p.From)
+	from, err := unquotePath(p.From)
 	if err != nil {
-		return fmt.Errorf("%w: quoted %q path %s: %w", ErrUnreadable, renameOfPre, p.From, err)
+		return err
 	}
-	p.From = plain
+	p.From = from
 	return nil
 }
 

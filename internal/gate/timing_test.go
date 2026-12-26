@@ -65,7 +65,7 @@ func TestQL39TimingCheckPasses(t *testing.T) {
 		want    gate.Verdict
 	}{
 		{"QL-39_a_seam_change", openPR(), timed(githubTarget()), seam, true, gate.Green},
-		{"QL-39_check_off", openPR(), githubTarget(), timeoutOnly, false, gate.Green},
+		{"QL-39_check_off", openPR(), githubTarget(), timeoutOnly, true, gate.Green},
 		{"QL-39_ci_red_first", openPR(check("ci", forge.CheckFailure, 0), review(forge.CheckSuccess, 1, "")),
 			timed(githubTarget()), timeoutOnly, false, gate.Red},
 		{"QL-39_pending_reads_nothing", openPR(check("ci", forge.CheckPending, 0)), timed(githubTarget()), timeoutOnly,
@@ -94,7 +94,7 @@ func TestQL39TimingCheckUnreadable(t *testing.T) {
 		}
 	})
 	t.Run("QL-39_forge_cannot_read_patches", func(t *testing.T) {
-		if _, err := gate.Read(context.Background(), answer(openPR()), timed(githubTarget())); !errors.Is(err, gate.ErrUnreadable) {
+		if _, err := gate.Read(context.Background(), noDiffs{answer(openPR())}, timed(githubTarget())); !errors.Is(err, gate.ErrUnreadable) {
 			t.Fatalf("err = %v, want ErrUnreadable", err)
 		}
 	})
