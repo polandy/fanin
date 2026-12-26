@@ -113,6 +113,9 @@ func TestAdmitBesideOwnerWaits(t *testing.T) {
 		return OpenPR{Task: id, PR: 7, Class: ClassActive, Lane: laneCore, AwaitsOwner: true, Files: files,
 			FilesRead: true, Paths: []string{pathInternal}}
 	}
+	unread := func(id TaskID) OpenPR {
+		return OpenPR{Task: id, PR: 7, Class: ClassActive, Lane: laneCore, AwaitsOwner: true, Paths: []string{pathInternal}}
+	}
 	running := OpenPR{Task: "r", Class: ClassActive, Lane: laneCore, Paths: []string{"web/"}}
 	task := func(paths ...string) Task { return Task{ID: "b", Shape: ShapePR, Lane: laneCore, AllowedPaths: paths} }
 	for _, c := range []struct {
@@ -157,6 +160,28 @@ func TestAdmitBesideOwnerWaits(t *testing.T) {
 			prs: []OpenPR{waiting("a", fileCore), waiting("c", fileCore)}, lim: lanes, capped: 2},
 		{name: "CH-113_a_holders_continuation_passes_the_cap", task: Task{ID: "a", Shape: ShapePR, Lane: laneCore},
 			prs: []OpenPR{waiting("a", fileCore), waiting("c", fileCore)}, lim: lanes, admit: true},
+		{name: "CH-116_optimistic_a_task_that_may_touch_the_holders_file_starts", task: task("internal/core/"),
+			prs: []OpenPR{waiting("a", fileCore)}, lim: optimistic, admit: true},
+		{name: "CH-116_optimistic_a_task_without_allowed_paths_starts", task: task(),
+			prs: []OpenPR{waiting("a", fileCore)}, lim: optimistic, admit: true},
+		{name: "CH-116_optimistic_unread_files_a_task_inside_the_holders_allowed_paths_starts",
+			task: task("internal/core/"), prs: []OpenPR{unread("a")}, lim: optimistic, admit: true},
+		{name: "CH-116_optimistic_unread_files_a_task_without_allowed_paths_starts", task: task(),
+			prs: []OpenPR{unread("a")}, lim: optimistic, admit: true},
+		{name: "CH-116_optimistic_a_task_beside_a_waiting_and_a_running_holder_starts", task: task("internal/core/"),
+			prs: []OpenPR{waiting("a", fileCore), running}, lim: optimistic, admit: true},
+		{name: "CH-112_disjoint_a_task_that_may_touch_a_reserved_file_waits", task: task("internal/core/"),
+			prs: []OpenPR{waiting("a", fileCore)}, lim: disjoint, wait: "a", reserved: fileCore},
+		{name: "CH-112_disjoint_a_task_without_allowed_paths_waits", task: task(),
+			prs: []OpenPR{waiting("a", fileCore)}, lim: disjoint, wait: "a", reserved: fileCore},
+		{name: "CH-112_disjoint_unread_files_the_allowed_paths_reserve", task: task("internal/core/"),
+			prs: []OpenPR{unread("a")}, lim: disjoint, wait: "a", reserved: pathInternal},
+		{name: "CH-112_disjoint_unread_files_a_task_without_allowed_paths_waits", task: task(),
+			prs: []OpenPR{unread("a")}, lim: disjoint, wait: "a", reserved: pathInternal},
+		{name: "CH-112_lanes_unread_files_a_task_without_allowed_paths_waits", task: task(),
+			prs: []OpenPR{unread("a")}, lim: lanes, wait: "a", reserved: pathInternal},
+		{name: "CH-113_optimistic_at_max_parked_prs_waiting_holders_no_task_starts", task: task("docs/"),
+			prs: []OpenPR{waiting("a", fileCore), waiting("c", fileCore)}, lim: optimistic, capped: 2},
 		{name: "CH-111_plain_serial_keeps_the_waiting_holder", task: task("docs/"),
 			prs: []OpenPR{waiting("a", fileCore)}, lim: Limits{Active: 1, Parked: 2, Serial: true, Slots: 2}, wait: "a"},
 	} {
@@ -225,6 +250,16 @@ func TestOwnerWaitReasons(t *testing.T) {
 		w, ok := WaitingOf(b, WaitInput{Skips: map[TaskID]Skip{"b": v.Skips[0]}, ActiveLimit: 1})
 		if !ok || w.Short != "reserved by a" || w.Text != want {
 			t.Errorf("waiting = %+v, want short %q, text %q", w, "reserved by a", want)
+		}
+	})
+	t.Run("CH-116_optimistic_the_queue_view_names_no_reservation", func(t *testing.T) {
+		opt := Limits{Active: 1, Parked: 2, Serial: true, Optimistic: true, Slots: 2, Overlap: exceptShared}
+		v := Evaluate(LivenessInput{Ready: []Task{b}, Open: []OpenPR{a}, Limits: opt})
+		if len(v.Skips) != 0 {
+			t.Errorf("skips = %+v, want none beside a holder that waits for the owner", v.Skips)
+		}
+		if got := Blocking(b, []OpenPR{a}, opt); len(got) != 0 {
+			t.Errorf("Blocking = %+v, want none", got)
 		}
 	})
 	t.Run("CH-113_the_cap_reason_names_the_cap_the_count_and_the_holders", func(t *testing.T) {
