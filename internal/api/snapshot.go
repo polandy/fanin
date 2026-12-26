@@ -20,6 +20,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
 	"github.com/polandy/fanin/internal/safego"
+	"github.com/polandy/fanin/internal/store"
 )
 
 func init() { RegisterBuiltin(registerSnapshot) }
@@ -347,6 +348,15 @@ func eventDTO(ev model.Event) wire.Event {
 		RunID: string(ev.RunID), At: ev.At, Detail: model.EventLine(ev), Actor: ev.Actor}
 }
 
+// taskTitle is the title of a live or archived task, empty for a task the store does not know.
+func taskTitle(ctx context.Context, src Source, id model.TaskID) (string, error) {
+	t, err := src.TaskRef(ctx, id)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", fmt.Errorf("read the title of pending merged task %q: %w", id, err)
+	}
+	return t.Title, nil
+}
+
 // pendingTasks lists the merged, undeployed tasks of rec with the runs of each that are not over; the task may
 // be done, so its runs are read apart from the open tasks' (SCENARIOS DP-16).
 func pendingTasks(ctx context.Context, src Source, rec deploy.State) ([]wire.PendingTask, error) {
@@ -366,7 +376,11 @@ func pendingTasks(ctx context.Context, src Source, rec deploy.State) ([]wire.Pen
 				live = append(live, string(r.ID))
 			}
 		}
-		out = append(out, wire.PendingTask{Task: p.Task, Commit: p.Commit, LiveRuns: live})
+		title, err := taskTitle(ctx, src, model.TaskID(p.Task))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, wire.PendingTask{Task: p.Task, Title: title, Commit: p.Commit, LiveRuns: live})
 	}
 	return out, nil
 }
