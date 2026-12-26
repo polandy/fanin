@@ -1338,6 +1338,7 @@ in `snapshot.confirmations` with the task's attention `confirm` (UI-37). `confir
   - `confirmSentence` is the one-line form "<task id> · <title> · <first effect sentence>" (no title for a task not in
     the snapshot; only the first letter of the sentence is lower-cased, so a project name keeps its case). The review
     uses it as the item's title when the task is gone.
+  - Approve is filled as the primary button, Deny is not.
   - In the review the buttons move to the footer and get the keys 1 and 2; on touch they are 52 px high
     (`--target-main`). The task page and the drawer show the same card at the top (the drawer's body, the task page right
     under the head); the task's pill is "asks you" (`pillState`) and it sits in the Needs-you band.
