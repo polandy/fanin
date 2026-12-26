@@ -223,6 +223,9 @@ func (s *Scheduler) weighCompanions(ctx context.Context, p config.Project, run m
 	if gone, err := s.widenGone(ctx, run, w.question); err != nil || gone {
 		return err
 	}
+	if took, err := s.asHint(ctx, run, w); took || err != nil {
+		return err
+	}
 	if ferr != nil {
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx,
 			"sched: companion facts unreadable; weighing without companions", "paths", w.files, "err", ferr)
@@ -275,22 +278,22 @@ func (s *Scheduler) widenGone(ctx context.Context, run model.Run, q *model.Owner
 // set; a review result that cannot be read is a refusal.
 func (s *Scheduler) widenTx(ctx context.Context, p config.Project, run model.Run, w widening,
 	facts *scope.CompanionFacts, diffs map[model.TaskID][]string) (scope.Refusal, error) {
-	aw := owner.AutoWiden{Task: run.TaskID, RunID: run.ID, Paths: w.files, Enabled: p.ScopeAutoWiden, Why: w.why,
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return "", fmt.Errorf("sched: read task %s to widen its scope: %w", run.TaskID, err)
+	}
+	aw := owner.AutoWiden{Fenced: s.fenceKept(task), Task: run.TaskID, RunID: run.ID, Paths: w.files, Enabled: p.ScopeAutoWiden, Why: w.why,
 		Question: w.question, Shared: p.ScopeSharedPaths, Companions: facts, Diffs: diffs}
 	if p.Quality != nil {
 		aw.GuardPaths = p.Quality.GuardPaths
 	}
 	if facts != nil {
-		task, err := s.d.Store.Task(ctx, run.TaskID)
-		if err != nil {
-			return "", fmt.Errorf("sched: read task %s to widen its scope: %w", run.TaskID, err)
-		}
 		if aw.PR, err = s.heldPR(ctx, task); err != nil {
 			return "", err
 		}
 	}
 	var refusal scope.Refusal
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
 		refusal, err = owner.AutoWidenTx(ctx, tx, aw)
 		return err

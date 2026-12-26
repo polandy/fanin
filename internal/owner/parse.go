@@ -1,6 +1,7 @@
 package owner
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -133,4 +134,57 @@ func parseStuckNote(q model.OwnerQuestion, raw, text string) (Delivery, error) {
 			"got answer %q for question %q; %s", ErrInvalidAnswer, text, raw, q.ID, acceptedForm(q))
 	}
 	return Delivery{Question: q, Mode: DeliverPrompt, Option: n, Text: StuckResume, Typed: text}, nil
+}
+
+// Dialog is a dialog read from a worker's pane: its text and the options it numbers. Without options no number
+// answers it, and Screen is what the pane shows.
+type Dialog struct {
+	TaskID  model.TaskID
+	RunID   model.RunID
+	Text    string
+	Options []string
+	Screen  string
+}
+
+// paneOnlyText leads the question about a dialog page that fanin cannot answer (SCENARIOS AW-70).
+const paneOnlyText = "The worker's pane shows a dialog page fanin cannot answer; answer it in the pane. It shows:\n"
+
+// paneOnly is d as the question that shows the screen and presses nothing.
+func (d Dialog) paneOnly() Dialog {
+	if strings.TrimSpace(d.Screen) != "" {
+		d.Text = d.Screen
+	}
+	if strings.TrimSpace(d.Text) == "" {
+		d.Text = unreadableDialog
+	}
+	d.Text = paneOnlyText + d.Text
+	d.Options = []string{model.PaneAnswered, model.PaneLookAgain}
+	return d
+}
+
+// AskDialog asks a worker's dialog once per run and supersedes the run's other open dialogs (see SCENARIOS AW-9).
+// Without options it asks for an answer in the pane (AW-70). It waits for an answer that is being delivered, so the
+// next page never supersedes the question that answer is for.
+func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
+	s.answering.Lock()
+	defer s.answering.Unlock()
+	if len(d.Options) == 0 {
+		d = d.paneOnly()
+	}
+	text := strings.TrimSpace(d.Text)
+	if text == "" {
+		text = unreadableDialog
+	}
+	opts := make([]model.Option, 0, len(d.Options))
+	for _, o := range d.Options {
+		opts = append(opts, model.Option{Label: o, FreeText: slices.Contains(model.FreeTextLabels, o)})
+	}
+	q := model.OwnerQuestion{TaskID: d.TaskID, RunID: d.RunID, Kind: model.QuestionDialog, Question: text,
+		Cause: model.StopPane, Options: opts}
+	q.Recommended = max(0, slices.IndexFunc(d.Options, func(o string) bool { return strings.Contains(o, model.RecommendedMark) }))
+	id, err := s.askOnce(ctx, q, SupersededAnswer)
+	if err != nil {
+		return "", fmt.Errorf("owner: ask the dialog of task %q: %w", d.TaskID, err)
+	}
+	return id, nil
 }

@@ -252,6 +252,7 @@ fanin task cancel t1 --replacement t7                               # tasks that
 fanin task cancel t1 --reason "obsolete" --confirm                  # ask and approve at once ($FANIN_CONFIRM_TOKEN)
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
 fanin task add --accept-warnings --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
+fanin task add --accept-warnings --project alpha --task "fix the login" --found-by production # who found the defect
 fanin task resume t1 --note "the stub is the cause" # also hand the next run a note (once, in its prompt)
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
@@ -477,12 +478,20 @@ and answer 410.
   (a permission prompt and the dialog it opened) takes the answer for the newest only; answering the dialog closes
   the permission question too.
 - On a `loop: fanin` project a worker's dialog (a permission prompt, a question with numbered options) becomes an
-  open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog fanind cannot
-  read only sends a note: answer it in the pane. An answer typed in the pane, or a result the worker reports,
+  open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog with
+  several questions asks you one after the other, and fanind submits it once all have their answer. A page no single
+  number answers (a multi-select, or one fanind cannot read) shows you its screen text: answer it in the pane; the
+  options of that question press nothing, and it is asked again while the worker still waits. An answer typed in the pane, or a result the worker reports,
   closes the open question.
 - `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--fix-for <task|pr|hold>`, `--after <id>` and `--allow <path>` (both repeatable). An
   unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
   usage error (exit 2) and queues nothing.
+- `task add --found-by <who>` records who found the defect the task fixes: `ci_main` (red on the base after a merge),
+  `gate_other` (red outside the diff of another PR), `review_follow_up`, `acceptance`, `owner` or `production`. It needs
+  no `--fix-for`; another value is a usage error naming the six. fanind sets it itself on the fix task of a ci hold
+  (`ci_main`), on the fix of a test red outside the diff (`gate_other`) and on a review follow-up
+  (`review_follow_up`). The task read shows it, and the stats count those tasks as `escaped_defects` and
+  `escapes_per_100_merges`.
 - A task should be complete when it is created, so `task add`, `task import`, the web form and the MCP tools refuse
   a task text with findings and name each with its fix: no `--allow`, a short text, no line naming tests or docs, no
   `Recommended model:` line, an `--after` task that is done or canceled, an allowed path whose parent directory does
@@ -508,14 +517,18 @@ and answer 410.
   (`scope_companions` in [configuration](configuration.md)), the task stays at 10 self-widened files or fewer in this
   fix round and at 20 entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
-  that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
+  that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`. In a
+  project with `scope_mode: advise` none of this happens for most files: the list is only a hint, and only
+  protected files and loosened shared paths outside it are still refused and asked about
+  ([configuration](configuration.md)).
   A started task holds a file when its `allowed_paths` name exactly that file or its branch has changed it; a glob or
   directory over the file alone does not hold it (SC-41), except with `serial_parallel: disjoint` or `optimistic`. If both tasks then
   edit the file, the later PR gets a merge conflict and its worker is told to resolve it. A branch fanind cannot read
   counts as a refusal (SC-44), and so does a task whose PR is on another branch than its worktree's (SC-51, SC-53).
   A task that did anything but report nothing or one `done_pr` (a `blocked` or second report, a run that timed out or was replaced) holds all its globs cover until it ends (SC-54).
   A file in `scope_shared_paths` is never widened into: a tightening of it is in scope without an entry, a loosening
-  stays red and comes to you as a scope question (SC-34, SC-35).
+  stays red and comes to you as a scope question (SC-34, SC-35), whatever the
+  `scope_mode`.
   A worker's own scope question that recommends `Widen allowed_paths` is answered by fanind too when no path is
   protected (a guard path, a CI or workflow file, a verify script, lint or scope config, a secret-like file;
   directories and globs are fine otherwise); a protected path keeps the question for you and its text names the
@@ -574,11 +587,14 @@ The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per
 global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
 The settings live in fanin's database, not in a config file.
 
-**Partly enforced:** `answers_per_task` and `resumes_per_task` bound what fanind answers by itself. The policy,
-`new_tasks_per_run` and `merges_per_run` are stored and shown only: whether fanind answers at all still follows
-`auto_answer` of the project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
-answers no question of the affected project until you set the value again. Widening a worker's scope
-(`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
+The policy decides what fanin does with a routine stuck question: under `autopilot` it answers it with its
+recommendation after `auto_answer_grace`, under `ask` it leaves every question to you. If a stored setting cannot be
+read, `fanin autonomy` reports the scope and key, and fanin answers no question of the affected project until you set
+the value again. `answers_per_task` and
+`resumes_per_task` bound what fanind answers by itself; `new_tasks_per_run` and `merges_per_run` are stored and shown,
+**not yet enforced**. Widening a worker's scope (`scope_auto_widen`) does not read
+these settings and goes on. No project may be named `global`. The former `auto_answer` config key is
+[taken over once](configuration.md#moved-keys).
 
 ## A task that waits for another project
 
@@ -863,7 +879,8 @@ list, and the web view shows how long the pause has lasted and when it resumes.
 ([configuration](configuration.md)). It queues one normal PR task for a worker. The worker runs the
 `create-verify-skill` that fanind provisions into its worktree, writes `.claude/skills/verify-<app>/`, proves
 it with one real end-to-end run and attaches the evidence summary to the PR body. The task's `allowed_paths` are
-`.claude/skills/verify-*/**`, and its prompt forbids touching app code, so a PR that strays fails `fanin/scope`.
+`.claude/skills/verify-*/**`, and its prompt forbids touching app code, so a PR that strays fails `fanin/scope`
+(with `scope_mode: advise` the review judges it instead).
 `--app` defaults to the `verify_run.skill` name without `verify-`; when given, `verify-<app>` must equal
 `verify_run.skill`.
 
@@ -961,7 +978,7 @@ no open question. A question whose task is no longer stuck (it ended done, or th
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
 
 A resume or retry-gate question that nobody answers within `auto_answer_grace` (5 minutes) is answered by fanind
-with that recommendation and logged as `auto-answered <task>: <option>` (`auto_answer`, default on). Cancel,
+with that recommendation and logged as `auto-answered <task>: <option>` (policy `autopilot`, the default). Cancel,
 release, mark done, a failed task with a cause no retry clears, a task labelled `release`, `high-impact`, `secrets`,
 `deletion` or `deploy`, every other kind of question and a stop past a limit stay with you.
 
@@ -1521,7 +1538,10 @@ passed once is not verified again. For a task with `allowed_paths` the same hook
 branch's diff against `origin/<base>` and deny the push, naming every path outside the scope (a rename or deletion
 counts by its old and its new path); the worker reverts the path or reports `blocked` with reason `needs_decision` and
 the paths in `widen_paths`. fanind widens exact plain files itself and nudges the worker to push again; otherwise you
-get the scope question or widen with `fanin task scope --add`, which takes effect without a restart.
+get the scope question or widen with `fanin task scope --add`, which takes effect without a restart. In a project with
+`scope_mode: advise` the hook and `fanin_verify` do not deny the push for such a path: they name it once and go on, and no
+scope question is asked. Still refused there are CI, `Makefile`, lint, check, verify, `.claude/` and secret-like files outside the
+scope, a loosened shared path, and every path outside in a learn, webhook or verify-maintain task.
 
 `fanin_verify` (not the push hook or `fanin_push`) also checks the test-first order of the branch before its first
 step, in a project on a GitHub forge: while no commit of the branch is pushed, a first source change with no earlier

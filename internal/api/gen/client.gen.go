@@ -287,6 +287,36 @@ func (e GateTurnState) Valid() bool {
 	}
 }
 
+// Defines values for TaskFoundBy.
+const (
+	TaskFoundByAcceptance     TaskFoundBy = "acceptance"
+	TaskFoundByCiMain         TaskFoundBy = "ci_main"
+	TaskFoundByGateOther      TaskFoundBy = "gate_other"
+	TaskFoundByOwner          TaskFoundBy = "owner"
+	TaskFoundByProduction     TaskFoundBy = "production"
+	TaskFoundByReviewFollowUp TaskFoundBy = "review_follow_up"
+)
+
+// Valid indicates whether the value is a known member of the TaskFoundBy enum.
+func (e TaskFoundBy) Valid() bool {
+	switch e {
+	case TaskFoundByAcceptance:
+		return true
+	case TaskFoundByCiMain:
+		return true
+	case TaskFoundByGateOther:
+		return true
+	case TaskFoundByOwner:
+		return true
+	case TaskFoundByProduction:
+		return true
+	case TaskFoundByReviewFollowUp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WhyReasonCode.
 const (
 	WhyReasonCodeAfterTasks    WhyReasonCode = "after_tasks"
@@ -1999,6 +2029,9 @@ type StatsAfterWindows struct {
 type StatsBreakdown struct {
 	By string `json:"by"`
 
+	// CoveredFrom CoveredFrom is when tasks started to carry found_by, when the window starts before it; older tasks count in no escape (SCENARIOS SF-104).
+	CoveredFrom *time.Time `json:"covered_from,omitempty"`
+
 	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
 	DataFrom *time.Time   `json:"data_from,omitempty"`
 	From     time.Time    `json:"from"`
@@ -2398,6 +2431,9 @@ type StatsSeries struct {
 	// Bucket Bucket is hour, day, week or month (SCENARIOS SF-52).
 	Bucket string `json:"bucket"`
 
+	// CoveredFrom CoveredFrom is when tasks started to carry found_by, when the window starts before it; older tasks count in no escape (SCENARIOS SF-104).
+	CoveredFrom *time.Time `json:"covered_from,omitempty"`
+
 	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
 	DataFrom *time.Time `json:"data_from,omitempty"`
 	From     time.Time  `json:"from"`
@@ -2435,6 +2471,9 @@ type StatsSubscription struct {
 
 // StatsSummary StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
 type StatsSummary struct {
+	// CoveredFrom CoveredFrom is when tasks started to carry found_by, when the window starts before it; older tasks count in no escape (SCENARIOS SF-104).
+	CoveredFrom *time.Time `json:"covered_from,omitempty"`
+
 	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
 	DataFrom *time.Time    `json:"data_from,omitempty"`
 	From     time.Time     `json:"from"`
@@ -2624,6 +2663,9 @@ type Task struct {
 	// ForgeLinks ForgeLinks are the URL prefixes of one repository on its forge; a reference's URL is the prefix plus the PR number, commit SHA, branch name or CI run id (SCENARIOS UI-29).
 	ForgeLinks *ForgeLinks `json:"forge_links,omitempty"`
 
+	// FoundBy FoundBy names who found the defect the task fixes; absent when unknown (SCENARIOS SF-100).
+	FoundBy *TaskFoundBy `json:"found_by,omitempty"`
+
 	// Gate Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md "Gate phase").
 	Gate *Gate `json:"gate,omitempty"`
 
@@ -2694,6 +2736,9 @@ type Task struct {
 	Warnings *[]IntakeWarning `json:"warnings,omitempty"`
 	Worker   *string          `json:"worker,omitempty"`
 }
+
+// TaskFoundBy FoundBy names who found the defect the task fixes; absent when unknown (SCENARIOS SF-100).
+type TaskFoundBy string
 
 // TaskCheck TaskCheck is the answer of POST /api/v1/tasks/check: what intake would store for the request, nothing queued (SCENARIOS IN-24).
 type TaskCheck struct {
@@ -2796,8 +2841,11 @@ type TaskRequest struct {
 	FixFor *string `json:"fix_for,omitempty"`
 
 	// Force Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-39).
-	Force *bool   `json:"force,omitempty"`
-	Id    *string `json:"id,omitempty"`
+	Force *bool `json:"force,omitempty"`
+
+	// FoundBy FoundBy names who found the defect the task fixes (ci_main, gate_other, review_follow_up, acceptance, owner or production); it needs no fix_for, and an unknown value is a 400 naming the six (SCENARIOS SF-100, SF-101).
+	FoundBy *string `json:"found_by,omitempty"`
+	Id      *string `json:"id,omitempty"`
 
 	// Labels Labels and Upgrade feed the project's model rules (SCENARIOS MC-1).
 	Labels *[]string `json:"labels,omitempty"`
@@ -3290,10 +3338,10 @@ type GetStatsAfterWindowsParams struct {
 
 // GetStatsBreakdownParams defines parameters for GetStatsBreakdown.
 type GetStatsBreakdownParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
-	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a touch kind: answer, go, resume, retry, release, mark_done, scope_widen, edit or intervene) or cause (a touch cause) for owner_touches, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.
+	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a touch kind: answer, go, resume, retry, release, mark_done, scope_widen, edit or intervene) or cause (a touch cause) for owner_touches, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes, found_by (ci_main, gate_other, review_follow_up, acceptance, owner or production) for escaped_defects (SCENARIOS SF-104); any other is a 400.
 	By string `form:"by" json:"by"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3398,7 +3446,7 @@ type GetStatsMarkersParams struct {
 
 // GetStatsSeriesParams defines parameters for GetStatsSeries.
 type GetStatsSeriesParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3437,7 +3485,7 @@ type GetStatsSummaryParams struct {
 
 // GetStatsTasksParams defines parameters for GetStatsTasks.
 type GetStatsTasksParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -16855,11 +16903,12 @@ type PostRunsIdPushResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		Opened  bool   `json:"opened"`
-		Pr      int    `json:"pr"`
-		Pushed  string `json:"pushed"`
-		Updated bool   `json:"updated"`
-		Url     string `json:"url"`
+		Note    *string `json:"note,omitempty"`
+		Opened  bool    `json:"opened"`
+		Pr      int     `json:"pr"`
+		Pushed  string  `json:"pushed"`
+		Updated bool    `json:"updated"`
+		Url     string  `json:"url"`
 	}
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
@@ -16881,11 +16930,12 @@ type PostRunsIdPushResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r PostRunsIdPushResponse) GetJSON200() *struct {
-	Opened  bool   `json:"opened"`
-	Pr      int    `json:"pr"`
-	Pushed  string `json:"pushed"`
-	Updated bool   `json:"updated"`
-	Url     string `json:"url"`
+	Note    *string `json:"note,omitempty"`
+	Opened  bool    `json:"opened"`
+	Pr      int     `json:"pr"`
+	Pushed  string  `json:"pushed"`
+	Updated bool    `json:"updated"`
+	Url     string  `json:"url"`
 } {
 	return r.JSON200
 }
@@ -24833,11 +24883,12 @@ func ParsePostRunsIdPushResponse(rsp *http.Response) (*PostRunsIdPushResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Opened  bool   `json:"opened"`
-			Pr      int    `json:"pr"`
-			Pushed  string `json:"pushed"`
-			Updated bool   `json:"updated"`
-			Url     string `json:"url"`
+			Note    *string `json:"note,omitempty"`
+			Opened  bool    `json:"opened"`
+			Pr      int     `json:"pr"`
+			Pushed  string  `json:"pushed"`
+			Updated bool    `json:"updated"`
+			Url     string  `json:"url"`
 		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err

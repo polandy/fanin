@@ -53,7 +53,6 @@
     "/project": "projects/alpha.yaml",
     "/settings/arbiter": "default",
     "/settings/arbiter_model": "default",
-    "/settings/auto_answer": "default",
     "/settings/auto_answer_grace": "default",
     "/settings/base": "projects/alpha.yaml:4",
     "/settings/budgets/cold_handover_tokens": "default",
@@ -128,6 +127,7 @@
     "/settings/review_timeout": "default",
     "/settings/scope_auto_widen": "default",
     "/settings/scope_companions": "projects/alpha.yaml:18",
+    "/settings/scope_mode": "default",
     "/settings/serial": "default",
     "/settings/serial_parallel": "default",
     "/settings/shared_red_min_prs": "default",
@@ -149,7 +149,6 @@
   "settings": {
     "arbiter": "recommend",
     "arbiter_model": "opus",
-    "auto_answer": true,
     "auto_answer_grace": "5m0s",
     "base": "main",
     "budgets": {
@@ -277,6 +276,7 @@
         "when": "internal/**"
       }
     ],
+    "scope_mode": "enforce",
     "serial": false,
     "serial_parallel": "off",
     "shared_red_min_prs": 2,

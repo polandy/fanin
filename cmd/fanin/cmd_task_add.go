@@ -35,6 +35,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	fs.Var(&labels, "label", "task label for the project's model rules (repeatable)")
 	upgrade := fs.Bool("upgrade", false, "ask for the project's upgrade model")
 	fixFor := fs.String("fix-for", "", "task, PR number or hold the task fixes; it joins the fix lane and passes the PR limits")
+	foundBy := fs.String("found-by", "", "who found the defect: ci_main, gate_other, review_follow_up, acceptance, owner or production")
 	force := fs.Bool("force", false, "with --fix-for: enter the fix lane although an open lane task fixes the same cause")
 	backlog := fs.Bool(string(model.TaskBacklog), false, "file the task as an idea in the backlog; fanin task promote queues it")
 	replaces := fs.String("replaces", "", "failed or canceled task the new task supersedes")
@@ -47,14 +48,14 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 		return err
 	}
 	req := wire.TaskRequest{Backlog: *backlog, Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
-		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, Force: *force, Replaces: *replaces,
+		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, FoundBy: *foundBy, Force: *force, Replaces: *replaces,
 		Milestone: *ms, Size: *size, Lane: *lane, AcceptWarnings: *accept}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
 	}
 	if err := (intake.TaskRequest{Task: *task, Analyze: *analyze, Plan: *planText, Worker: *worker, AllowedPaths: allow,
 		Branch: *branch, PR: *pr, Priority: model.Priority(*priority), Backlog: *backlog, FixFor: *fixFor,
-		Size: model.Size(*size)}).CheckFlags(); err != nil {
+		FoundBy: model.FoundBy(*foundBy), Size: model.Size(*size)}).CheckFlags(); err != nil {
 		return cli.Usagef("%v", err)
 	}
 	c, err := daemonClient(g, "task add")

@@ -133,6 +133,7 @@ func TestObserveBackground(t *testing.T) {
 		}
 		w.pass(t, cfg.SubmitGrace)
 		w.status("done")
+		f.shows(singlePage)
 		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 		w.expect(t, runtime.RunEventDialog)
 		f.runner.Done()
@@ -161,6 +162,7 @@ func TestObserveBackground(t *testing.T) {
 			t.Fatalf("Prompt: %v", err)
 		}
 		w.pass(t, beat)
+		f.shows(singlePage)
 		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 		w.expect(t, runtime.RunEventDialog)
 		f.runner.Done()
@@ -182,6 +184,7 @@ func TestObserveBackground(t *testing.T) {
 			t.Fatalf("Prompt: %v", err)
 		}
 		w.pass(t, cfg.SubmitGrace)
+		f.shows(singlePage)
 		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 		w.expect(t, runtime.RunEventDialog)
 		f.runner.Done()
@@ -201,6 +204,7 @@ func TestObserveLiveness(t *testing.T) {
 		w.send(snapshot(w.next(), "live", root("done")))
 		w.expect(t, runtime.RunEventIdle)
 		w.status("done")
+		f.shows(singlePage)
 		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 		w.expect(t, runtime.RunEventDialog)
 		f.runner.Done()
@@ -219,6 +223,7 @@ func TestObserveLiveness(t *testing.T) {
 			f.waitAndPass(t, cfg.ReadRetryInterval)
 			w.reopen(t)
 			w.send(snapshot(w.next(), "live", workingRun))
+			f.shows(singlePage)
 			w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 			w.expect(t, runtime.RunEventDialog)
 		})
@@ -231,6 +236,7 @@ func TestObserveLiveness(t *testing.T) {
 		w.send(`{"jsonrpc":"2.0","method":"missed","params":{"seq":40}}`)
 		w.send(snapshot(50, "live", workingRun))
 		w.send(statusLine(45, blockedRoot("question", "old?"), noRecords))
+		f.shows(singlePage)
 		w.send(statusLine(51, blockedRoot("question", question), noRecords))
 		if ev := w.expect(t, runtime.RunEventDialog)[0]; ev.Dialog != question {
 			t.Errorf("dialog = %q, want the one after the snapshot", ev.Dialog)

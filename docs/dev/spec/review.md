@@ -412,6 +412,10 @@ decision and links the spec section it changed.
   `fanind-decision-spec` blocker turns a ready verdict into not ready, and its comment and the worker's nudge carry the
   candidates. The candidates are the questions no item quotes (case and spacing ignored, one question per item): help
   for the worker only. The count alone decides; fanind does not match item text against questions for the verdict.
+- Files outside the expected area (SCENARIOS SC-62): where `allowed_paths` is only a hint, `Request.Scope` carries the files
+  outside, read by fanind from the forge, and the task text; the prompt lists the names quoted, as data, before the owner's
+  waivers and the worker's claims. A file is a blocker only when it clearly has nothing to do with the task. The opencode review
+  gets the same part ([gate](gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64)).
 - The missing list is `review.MissingDecisions`, which the answer of a worker's `done_pr` report uses too, so the
   report and the review never disagree (SCENARIOS AW-66, [worker contract](worker-contract.md#report-fields)).
 - A decision is reflected when its text names the repo path of a spec document the PR changes (a relative link or a

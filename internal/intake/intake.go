@@ -66,6 +66,8 @@ type TaskRequest struct {
 	Upgrade bool
 	// FixFor names the task, PR number or hold ID this task fixes; the task joins the fix lane (SCENARIOS CH-8).
 	FixFor string
+	// FoundBy names who found the defect the task fixes; it needs no FixFor (SCENARIOS SF-100).
+	FoundBy model.FoundBy
 	// Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-39).
 	Force bool
 	// Backlog files the task as an idea in the backlog: the scheduler never picks it until the owner promotes it.
@@ -146,7 +148,7 @@ func (r TaskRequest) CheckFlags() error {
 	if err := scope.Validate(r.AllowedPaths); err != nil {
 		return fmt.Errorf("%w: allowed_paths: %w", ErrInvalid, err)
 	}
-	return nil
+	return r.checkFoundBy()
 }
 
 func badBranchRune(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }
@@ -282,14 +284,8 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	if err := tx.CreateTask(ctx, task); err != nil {
 		return "", err
 	}
-	if r.FixFor != "" {
-		cause := model.CauseOfText("", task.Title+"\n"+task.Prompt)
-		if _, _, err := tx.EnterFixLane(ctx, task.ID, task.OwnerTask, cause, r.Force); err != nil {
-			return "", err
-		}
-		if err := linkFix(ctx, tx, r, task.ID); err != nil {
-			return "", err
-		}
+	if err := joinFixLane(ctx, tx, r, task); err != nil {
+		return "", err
 	}
 	// Role tasks have no dependents, so the reopen asks no question that would need a note.
 	if _, err := milestone.JoinedTx(ctx, tx, task); err != nil {
@@ -343,6 +339,7 @@ func (r TaskRequest) task() model.Task {
 		After: r.After, AfterVerified: r.AfterVerified, AfterStarted: r.AfterStarted, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
 		Branch: r.Branch, PR: r.PR, Priority: cmp.Or(r.Priority, defaultPriority(r.PR)),
 		Labels: r.Labels, Upgrade: r.Upgrade, State: r.state(), Milestone: r.Milestone, Size: r.Size,
+		FoundBy: r.FoundBy,
 	}
 }
 
