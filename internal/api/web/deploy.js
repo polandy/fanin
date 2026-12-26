@@ -8,7 +8,7 @@ const MAIN_TTL_MS = 30 * 1000;
 const SHORT = 12;
 const NOT_FOUND = 404;
 const UNAUTHORIZED = 401;
-export const SELF_DEPLOY_OFF = 'Self-deploy is off: set self_deploy in fanin.yaml and reload it. This view shows nothing until then.';
+export const SELF_DEPLOY_OFF = 'Self-deploy is off: set self_deploy in fanin.yaml and restart fanind. This view shows nothing until then.';
 const CI_WORDS = { green: 'green', red: 'red', pending: 'running', unknown: 'unknown' };
 
 let main = { data: null, error: '', off: false, at: 0, busy: false };

@@ -1332,7 +1332,7 @@ says when the last deploy was and when the next may start, and the merges that a
 `fanin status` shows the same as `deploy: waiting (interval): ...`.
 
 The main head and its CI are read again at most every 30 seconds. Without `self_deploy` in `fanin.yaml` the view
-only says that self-deploy is off.
+only says that self-deploy is off. Setting `self_deploy` takes effect after a restart of fanind.
 
 ### Watching a worker live
 
