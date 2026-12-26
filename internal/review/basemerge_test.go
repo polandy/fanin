@@ -77,6 +77,26 @@ func TestReviewOC3BaseMerge(t *testing.T) {
 			t.Errorf("a carried review recorded %+v, want no usage", ev)
 		}
 	})
+	for name, edit := range map[string]func(*fakeForge){
+		"OC-84_an_unmarked_ready_review_of_the_parent_is_not_carried": func(f *fakeForge) {
+			f.statuses[0].Description = "ready"
+		},
+		"GH-114_a_check_run_on_the_parent_is_not_carried": func(f *fakeForge) { f.checkRuns = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			rr := testutil.NewRecordingRunner(t)
+			rr.Expect(fetchArgv, testutil.Reply{})
+			rr.Expect(parentsArgv, mergeParents)
+			scriptRun(rr)
+			f := reviewedParent(forge.StatusSuccess, nil, []forge.Comment{comment(9, readyBody)})
+			edit(f)
+			got, err := newSetup(rr, f).reviewer().Review(context.Background(), request())
+			if err != nil || got.ReviewedHead != "" {
+				t.Errorf("Review = %+v, %v; want a run of its own", got, err)
+			}
+			rr.Done()
+		})
+	}
 	t.Run("OC-3_a_head_with_own_changes_is_reviewed", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		scriptOK(rr, testutil.Reply{Stdout: okJSON})

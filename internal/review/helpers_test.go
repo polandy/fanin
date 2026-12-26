@@ -115,6 +115,8 @@ type fakeForge struct {
 	marks    map[int64]string
 	postErr  error
 	statuses []forge.Status
+	// checkRuns answers the posted statuses as check runs of the same name.
+	checkRuns bool
 	// blockerComments are the follow-up comments PostComment took; commentPostErr fails it.
 	blockerComments []string
 	commentPostErr  error
@@ -291,7 +293,7 @@ func (f *fakeForge) checksOf(sha string) []forge.Check {
 		if st.State == forge.StatusSuccess {
 			state = forge.CheckSuccess
 		}
-		checks = append(checks, forge.Check{Name: st.Context, State: state,
+		checks = append(checks, forge.Check{Name: st.Context, CheckRun: f.checkRuns, State: state,
 			UpdatedAt: start.Add(time.Duration(i+1) * time.Minute), Description: st.Description})
 	}
 	return checks
