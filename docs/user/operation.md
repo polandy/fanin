@@ -729,6 +729,9 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   gate starts and the question reads `unpushed commits of #<n>: <git error>`: fix the cause (for a rejected push,
   usually a branch that diverged on the forge) and answer `retry gate`, which pushes again. A test red outside the worker's diff asks nothing: the PR is opened, the test is
   recorded, and its second naming queues a high-priority task `fix(test): red outside the diff: <test>`.
+  One case is not recorded (`reserve_numbers`): the task's branch lacks the number right below its reserved one, so
+  the numbered-series check is red there anyway. The worker is told to merge the base; if the number is still missing
+  at its next such report, the task is paused with `reserve gap: ...`.
   A run whose fix rounds keep its PR red is first triaged by a short read-only picker-model run: a wrong or vague
   task text (`triage brief: …`) or a broken environment (`triage environment: …`) lands here with the diagnosis,
   the failing step and the fix it recommends; fix the cause, then answer `resume`. A CI red that looks flaky is never

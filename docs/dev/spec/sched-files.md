@@ -197,6 +197,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `report_push.go` | Tracks the head origin should have after a worker's push | `report_push_test.go` |
 | `shape_analysis.go` | Ends analysis tasks by their result and declares the gate states | - |
 | `shape_blocked.go` | Applies the policy of a blocked result's reason class | `analysis_test.go` |
+| `verify_red.go` | Records the suspect test of a red outside the diff and nudges, parks or pauses the task | `fix_wait_test.go` |
 | `shape_head.go` | Checks whether a reported PR's head may be gated for the run | - |
 | `shape_oc.go` | Delivers an opencode branch as a PR with its body | `shape_oc_test.go` |
 | `shape_plan.go` | Runs the planner for plan tasks and follows their revisions | - |
@@ -297,6 +298,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `overlap.go` | Reads changed files of active PRs for the overlap ranking | `overlap_test.go` |
 | `reserve.go` | Sets lessons, shared paths and numbered series on prompt variables | `reserve_test.go` |
 | `reserve_wait.go` | Parks a task behind holders of lower numbers of a gapless series | `reserve_wait_test.go` |
+| `reserve_gap.go` | Sends a worker to merge its base when its branch lacks the number below its own | `reserve_gap_test.go` |
 
 ## Scope
 
