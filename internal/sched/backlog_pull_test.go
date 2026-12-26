@@ -375,6 +375,28 @@ func TestBacklogPullChecks(t *testing.T) {
 		h.quiet()
 		h.parkedStill("f1")
 	})
+	t.Run("CH-120_a_quota_that_is_still_being_read_pulls_nothing", func(t *testing.T) {
+		h, u := usageHarness(t, usageConfig())
+		u.set(kindCC, reading(0, epoch.Add(planReset), 0, epoch.Add(7*24*time.Hour)), nil)
+		h.addTask(parkedFix("f1"))
+		h.start()
+		h.onLoop(func(ctx context.Context) {
+			for _, when := range []string{"starts the read", "finds the read busy"} {
+				if room, err := h.s.pullRunway(ctx, h.alpha(), h.task("f1")); room || err != nil {
+					t.Errorf("pullRunway that %s = %t, %v, want no room", when, room, err)
+				}
+			}
+		})
+		h.noBackground()
+		h.onLoop(func(ctx context.Context) {
+			if room, err := h.s.pullRunway(ctx, h.alpha(), h.task("f1")); !room || err != nil {
+				t.Errorf("pullRunway after the read = %t, %v, want room", room, err)
+			}
+		})
+		if got := u.count(); got != 1 {
+			t.Errorf("usage reads = %d, want 1", got)
+		}
+	})
 }
 
 // unreadView is a host whose project view cannot be read.
