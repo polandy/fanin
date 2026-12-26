@@ -839,8 +839,8 @@
 **UI-R42**
 - Given: a fixture with one pending cancel confirmation of a task four open tasks wait on, at 1440x900 and 390x844.
 - Then: the confirmation counts in the header "Needs you" number and the phone "Needs you" tile; it is an item of the
-  Needs you review after questions and go PRs and before holds, with the kind label "Confirm", the sentence of what
-  will happen ("Cancel task <id>: 4 open tasks wait on it") and the buttons Approve and Deny (keys 1 and 2; 52 px high
+  Needs you review after questions and go PRs and before holds, with the kind label "Approval", the card of UI-T1
+  ("Cancel <id>?", "The 4 tasks that wait for it stay in the queue.") and the buttons Approve and Deny (keys 1 and 2; 52 px high
   on touch); its task shows the pill "asks you" in the Needs you column; the task page and the drawer show the same
   card at the top. Approve posts `/api/v1/confirmations/{id}/approve` with no Authorization header; a 401 opens the
   "Unlock approvals" dialog, whose token goes once to `/api/v1/confirmations/session` and is then retried; a 409 shows
@@ -1166,3 +1166,12 @@
 - Extends UI-42. A sentence of 200 characters wraps inside the card at 360 px and nothing scrolls sideways, in the light
   and the dark scheme; the link has a 44 px high touch area.
 - Source: owner task fanin-1708. Test: `internal/api/renderfixture/fixture_test.go` `TestUI42_FixtureHostIsIdle`; `scripts/render/hostload-view.test.js`. Mark: CHANGES (new).
+
+## Target
+
+**UI-T1**
+- Given: a pending go or cancel confirmation, on the task page, in the pipeline drawer or in the Needs you review.
+- Then: the card reads "Approval" with a countdown that ticks every second and turns red below 2 minutes, asks about the
+  action and the task, and lists Action, Task, Effect and, when the confirmation names who asked, Asked by. At 0:00
+  Approve and Deny are off and nothing is sent. Nothing scrolls sideways from 320 to 1440 px, light and dark.
+- Source: owner task fanin-1239. Test: `scripts/render/confirmflow.test.js`. Mark: CHANGES (new).
