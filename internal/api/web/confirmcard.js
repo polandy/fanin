@@ -73,6 +73,7 @@ function tick() {
   for (const b of document.querySelectorAll('button[data-cf-until]')) {
     if (secondsLeft(Number(b.dataset.cfUntil))) continue;
     b.disabled = true;
+    b.removeAttribute('title');
     delete b.dataset.frozen; // the stale-view thaw (app.js) must not enable it again
   }
 }

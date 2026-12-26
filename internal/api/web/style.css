@@ -875,16 +875,16 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 .cf-exp { --sc: var(--s-owner); --sb: var(--s-owner-bg); border: 1px solid currentColor; font-variant-numeric: tabular-nums; }
 .cf-exp.cf-urgent { --sc: var(--s-failed); --sb: var(--s-failed-bg); }
 .cf-title { margin: 0; overflow-wrap: anywhere; font-size: var(--fs-title); line-height: 1.3; }
-.cf-title b { font-weight: 650; }
+.cf-title b { font-weight: 600; }
 .cf-acts button { min-height: var(--target); padding: 0 var(--sp-4); }
 .cf-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-3);
   border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); font-size: var(--fs-sec); overflow-wrap: anywhere; }
 .cf-kv dt { color: var(--muted); }
 .cf-kv dd { margin: 0; }
-.cf-kv ul { margin: var(--sp-1) 0 0; padding-left: 18px; }
+.cf-kv ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); }
 .cf-meta { font-size: var(--fs-meta); color: var(--muted); }
 .cf-id { font-family: ui-monospace, monospace; }
-.cf button.cf-approve, .review .rmain button.cf-approve { border-color: var(--accent); background: var(--accent); color: var(--card); font-weight: 600; }
+.cf button.cf-approve, .review .rmain button.cf-approve { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
 .review .rmain button.cf-approve kbd { color: inherit; border-color: currentColor; }
 @media (pointer: coarse) { .cf button, .review .rmain button.cf-approve, .review .rmain button.cf-deny { min-height: var(--target-main); } }
 .unlock { margin: auto; padding: 16px; max-width: min(28rem, calc(100vw - 32px)); color: var(--fg); background: var(--overlay); border: 1px solid var(--line); border-radius: 12px; }
