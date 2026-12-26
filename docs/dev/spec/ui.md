@@ -911,8 +911,13 @@ other open question the pull request alone; an attachment is `mockup` on the tas
 otherwise. `<n>` is the number the URL ends in; a URL without one is labelled "Pull request". A question's pull request
 is the one the snapshot shows for its task (a task that is over is read the same way), so a gate verdict of an older head does not name it, on any of the three
 reads. The page
-draws each as a button "<label> ↗" that opens a new tab, with "(opens in a new tab)" in its accessible name. On a
-mockup item the button is primary until it was pressed once ("Look at it first."), then "opened" stands beside it.
+draws each as a button "<label> ↗" that opens a new tab, with "(opens in a new tab)" in its accessible name; a link
+with an empty URL is not drawn, and a list without links draws no row (built, UI-T3, `links.js`). On a question of kind
+`mockup` the first `mockup` link is primary until it was pressed once in the page session ("Look at it first."), then it
+is a normal button and "opened" stands beside it; the options are never blocked. The row sits above the options in every
+place that draws a question (`answerUI`) and, as "Links", directly under the task page header for `task.links`; the task
+page draws no second result or attachment link for a URL the row holds. The row wraps and its buttons are 44 px high at
+1099 px and below ([scenario UI-T3](../scenarios/UI-web-ui-render.md)).
 
 ### Work
 
