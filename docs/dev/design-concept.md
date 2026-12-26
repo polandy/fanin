@@ -16,6 +16,7 @@ and interaction rules this concept is the first source and they are secondary.
 | [spec/ui.md](spec/ui.md), [spec/web-splash.md](spec/web-splash.md), [spec/agent-ui.md](spec/agent-ui.md) | views, routes, data, per-view behaviour, tests |
 | [scenarios/UI-web-ui-render.md](scenarios/UI-web-ui-render.md) | acceptance scenarios (UI-*, UI-R*) |
 | [mockups/](mockups/) (v3, pipeline, queue, verify, splash); [ui-target](mockups/ui-target/concept.md) | approved designs of single views; the target of the whole UI (D38 to D47) |
+| Planned and done (burnup): [mockups/report/](mockups/report/), [concept section 22](mockups/report/concept.md#22-planned-and-done) | approved design of the plan card and its page |
 | [reviews/ui-review-2026-11-28.md](reviews/ui-review-2026-11-28.md) | the review the current UI grew from, with owner decisions |
 | [adr/0009](adr/0009-web-ui-without-a-build-step-es-modules.md), [adr/0008](adr/0008-web-ui-exposure-and-authentication.md) | no build step, ES modules; exposure and sign-in |
 | [spec/tui.md](spec/tui.md) | the terminal client: its own colours and layout; it shares section 7 (words) with this concept |
