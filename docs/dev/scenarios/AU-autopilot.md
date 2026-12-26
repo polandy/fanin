@@ -145,3 +145,13 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
   causes is resumed and `auto_answered` recorded, when its question recommends `resume`.
 - Source: —. Test: `internal/owner/classify_test.go`, `internal/owner/auto_test.go`,
   `internal/sched/auto_answer_test.go`. Mark: CHANGES (new).
+
+**AU-40**
+- `auto_answers` and `auto_refusals` count the `auto_answered` and `auto_refused` events of a window, by project and
+  class; `auto_refusals` also by limit, where a refusal that hit none is `none`. `owner_wait` is the mean seconds a
+  real question waited until someone other than fanin answered it, by project and class.
+- Class and limit come from the typed attrs, never from the detail; an event without them counts under `other`.
+  `question_asked` carries the stop class of the question and `question_answered` repeats it.
+- An update and a rebuild of the stats give the same values; an unreadable event row is an error, never a zero.
+- Source: —. Test: `internal/model/stats_autonomy_test.go`, `internal/store/stats_autonomy_test.go`,
+  `internal/api/stats_autonomy_test.go`, `cmd/fanind/stop_class_test.go`. Mark: CHANGES (new).

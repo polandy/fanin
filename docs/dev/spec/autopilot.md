@@ -322,6 +322,23 @@ answers. `fanin autonomy` shows the stored settings, not that fallback.
 is stored and the value is `true` or the project has a stored policy. Else they say it still counts and must be kept;
 `validate` and `doctor` read the store for this, and a store that does not read, as before the first start, counts.
 
+## Stats
+
+Three measures of the [stats API](stats.md#stats-api-metrics-m07) say how the class table works, so it can be tuned
+from numbers (AU-40). They are read from the event log at query time, so a pruned event counts no longer.
+
+| Measure | Value | Break down by |
+|---|---|---|
+| `auto_answers` | `auto_answered` events of the window | `project`, `class` |
+| `auto_refusals` | `auto_refused` events of the window | `project`, `class`, `limit` |
+| `owner_wait` | mean seconds a real question waited, per question answered in the window by someone other than fanin | `project`, `class` |
+
+`auto_answers` counts neither `auto_resumed`, which answers no question, nor fanind's own scope widening, which its
+scope rules decide. The class is the [class table](#classes)'s: fanind classifies a question when it is asked and
+stamps `class` on `question_asked`; `question_answered` repeats it. Class and limit come from those typed attrs, never
+from a detail. An event without them counts under `other`; a refusal that carries a class and no limit is `none` under
+`by=limit`.
+
 ## Decisions (self)
 
 - `AutoAnswer` learns the policy `ask` from the stored settings it reads anyway, not from a value the scheduler passes:
@@ -359,4 +376,3 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-37 | `#report/log`: fanin's decisions carry "fanin" and their class, and the filter "fanin" lists them |
 | AU-38 | Away switch in Settings; while away the header shows the pill "Away" on every view |
 | AU-39 | `fanin overview` and `fanin why <task>` name the class and the limit of a waiting item |
-| AU-40 | Stats: `auto_answers`, `auto_refusals` by class and limit, and `owner_wait` per class, beside the autonomy measures of the [Stats v2 concept](../mockups/stats-v2/concept.md), so the table can be tuned from numbers |
