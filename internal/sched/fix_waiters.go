@@ -62,7 +62,7 @@ func (s *Timers) resumeTestWaiters(ctx context.Context, tx *store.Tx, project st
 		if err := tx.DropSuspectWait(ctx, test, id); err != nil {
 			return nil, err
 		}
-		task, err := tx.Task(ctx, id)
+		task, err := tx.TaskRef(ctx, id)
 		if err != nil {
 			return nil, err
 		}
