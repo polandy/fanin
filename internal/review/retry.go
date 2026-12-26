@@ -29,29 +29,43 @@ type firstAnswer struct {
 	unparsed bool
 }
 
-// readFirsts adds to first what the retry builds on when comments gave no verdict: the blockers of all of them.
+// readFirsts adds to first what the retry builds on when comments gave no verdict: the blockers of all of them. Of
+// more than one with the run's marker any may be a copy, so they only hold the PR back.
 func readFirsts(ctx context.Context, req Request, first firstAnswer, comments []forge.Comment) firstAnswer {
 	for _, c := range comments {
-		first = first.add(readFirst(ctx, req, c.Body))
+		one := readFirst(ctx, req, c.Body)
+		if len(comments) > 1 {
+			one = one.onlyHolds()
+		}
+		first = first.add(one)
 	}
 	return first
 }
 
 // holdUnmarked adds to first what comments of the review login without the run's marker hold against the PR: their
-// blockers, or a not ready that names none. Nothing in them lets the PR pass (SCENARIOS OC-82).
+// standing blockers, or a not ready that names none. Nothing in them lets the PR pass (SCENARIOS OC-82).
 func holdUnmarked(ctx context.Context, req Request, first firstAnswer, comments []forge.Comment) firstAnswer {
 	for _, c := range comments {
-		one := readFirsts(ctx, req, firstAnswer{}, []forge.Comment{c})
-		standing := standingOf(one.blockers)
-		if v, _, err := Parse(c.Body); err == nil && v == NotReady && len(standing) == 0 {
+		one := readFirst(ctx, req, c.Body).onlyHolds()
+		if v, _, err := Parse(c.Body); err == nil && v == NotReady && len(one.blockers) == 0 {
 			one.unparsed = true
 		}
-		if one.unparsed || len(standing) > 0 {
-			slog.WarnContext(ctx, UnmarkedHeld, append(retryAttrs(req, describe(standing)), "comment", c.URL)...)
+		if one.unparsed || len(one.blockers) > 0 {
+			slog.WarnContext(ctx, UnmarkedHeld, append(retryAttrs(req, describe(one.blockers)), "comment", c.URL)...)
 		}
 		first = first.add(one)
 	}
 	return first
+}
+
+// onlyHolds returns what f of a comment that may not be the run's own holds against the PR: its standing blockers, as
+// in the fix diff, so that the ledger turns none into a follow-up task (SCENARIOS OC-82).
+func (f firstAnswer) onlyHolds() firstAnswer {
+	f.blockers = standingOf(f.blockers)
+	for i := range f.blockers {
+		f.blockers[i].InFixDiff = true
+	}
+	return f
 }
 
 // add returns f with what the comment behind one holds.
