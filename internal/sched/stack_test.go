@@ -92,9 +92,9 @@ func (r *stackRig) stack(id model.RunID) model.RunStack {
 	return st
 }
 
-// see SCENARIOS CH-117, CH-118
+// see SCENARIOS CH-118, CH-119
 func TestStackStart(t *testing.T) {
-	t.Run("CH-117_a_task_starts_on_the_head_of_its_gating_predecessor", func(t *testing.T) {
+	t.Run("CH-118_a_task_starts_on_the_head_of_its_gating_predecessor", func(t *testing.T) {
 		r := newStackRig(t)
 		run := r.stacked()
 		want := model.RunStack{RunID: run.ID, TaskID: "a2", Project: projAlpha, On: "a1", Branch: heldBranch, PR: heldPR,
@@ -117,7 +117,7 @@ func TestStackStart(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-117_unreadable_files_of_the_predecessor_do_not_stop_the_start", func(t *testing.T) {
+	t.Run("CH-118_unreadable_files_of_the_predecessor_do_not_stop_the_start", func(t *testing.T) {
 		r := newStackRig(t)
 		r.fs.filesErr = errStackGit
 		run := r.stacked()
@@ -127,28 +127,28 @@ func TestStackStart(t *testing.T) {
 	})
 
 	held := map[string]func(*stackRig){
-		"CH-117_without_chain_stack_it_waits_for_the_merge": func(r *stackRig) {
+		"CH-118_without_chain_stack_it_waits_for_the_merge": func(r *stackRig) {
 			r.cfg.Projects[0].Chain.Stack = false
 			r.addTask(afterTask("a2", "a1"))
 		},
-		"CH-117_a_predecessor_without_a_PR_holds_it": func(r *stackRig) {
+		"CH-118_a_predecessor_without_a_PR_holds_it": func(r *stackRig) {
 			r.sql(`UPDATE tasks SET state = 'needs_owner' WHERE id = 'a1'`)
 			r.addTask(afterTask("a2", "a1"))
 		},
-		"CH-117_an_unread_head_holds_it": func(r *stackRig) {
+		"CH-118_an_unread_head_holds_it": func(r *stackRig) {
 			r.sql(`DELETE FROM task_gate`)
 			r.addTask(afterTask("a2", "a1"))
 		},
-		"CH-118_two_unfinished_after_tasks_hold_it": func(r *stackRig) {
+		"CH-119_two_unfinished_after_tasks_hold_it": func(r *stackRig) {
 			r.seedPR("b1", model.TaskGating, model.PriorityNormal, 43)
 			r.addTask(afterTask("a2", "a1", "b1"))
 		},
-		"CH-117_a_verified_edge_holds_it": func(r *stackRig) {
+		"CH-118_a_verified_edge_holds_it": func(r *stackRig) {
 			task := afterTask("a2", "a1")
 			task.AfterVerified = []model.TaskID{"a1"}
 			r.addTask(task)
 		},
-		"CH-117_a_branch_without_the_stack_reader_never_stacks": func(r *stackRig) {
+		"CH-118_a_branch_without_the_stack_reader_never_stacks": func(r *stackRig) {
 			r.branches = r.fs.fakeBranchWork
 			r.addTask(afterTask("a2", "a1"))
 		},
@@ -162,7 +162,7 @@ func TestStackStart(t *testing.T) {
 		})
 	}
 
-	t.Run("CH-117_a_remote_project_never_stacks", func(t *testing.T) {
+	t.Run("CH-118_a_remote_project_never_stacks", func(t *testing.T) {
 		r := newStackRig(t)
 		r.stacked()
 		p := r.alpha()
@@ -175,7 +175,7 @@ func TestStackStart(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-118_a_second_stacked_task_stays_queued", func(t *testing.T) {
+	t.Run("CH-119_a_second_stacked_task_stays_queued", func(t *testing.T) {
 		r := newStackRig(t, func(p *config.Project) { p.MaxParallel, p.Serial, p.MaxActivePRs = 4, false, 4 })
 		r.stacked()
 		r.addTask(afterTask("a3", "a1"))

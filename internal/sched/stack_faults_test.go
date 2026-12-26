@@ -10,31 +10,31 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// see SCENARIOS CH-117, CH-118: an unreadable store is an error of every stack step, never a verdict.
+// see SCENARIOS CH-118, CH-119: an unreadable store is an error of every stack step, never a verdict.
 func TestStackUnreadableStore(t *testing.T) {
 	const anyRead = "FROM "
 	for name, step := range map[string]func(context.Context, *stackRig) error{
-		"CH-118_a_pick": func(ctx context.Context, r *stackRig) error {
+		"CH-119_a_pick": func(ctx context.Context, r *stackRig) error {
 			_, err := r.s.stackReady(ctx, r.alpha())
 			return err
 		},
-		"CH-117_a_fresh_start": func(ctx context.Context, r *stackRig) error {
+		"CH-118_a_fresh_start": func(ctx context.Context, r *stackRig) error {
 			_, _, err := r.s.stackOf(ctx, r.alpha(), freshTask(), nil)
 			return err
 		},
-		"CH-117_a_spawn": func(ctx context.Context, r *stackRig) error {
+		"CH-118_a_spawn": func(ctx context.Context, r *stackRig) error {
 			_, _, err := r.s.stackStart(ctx, r.alpha(), freshTask())
 			return err
 		},
-		"CH-118_an_admission": func(ctx context.Context, r *stackRig) error {
+		"CH-119_an_admission": func(ctx context.Context, r *stackRig) error {
 			_, err := r.s.withoutPredecessor(ctx, r.alpha(), afterTask("a2", "a1"), nil)
 			return err
 		},
-		"CH-118_the_holders": func(ctx context.Context, r *stackRig) error {
+		"CH-119_the_holders": func(ctx context.Context, r *stackRig) error {
 			_, err := r.s.markStacks(ctx, r.alpha(), nil)
 			return err
 		},
-		"CH-117_a_run_spec": func(ctx context.Context, r *stackRig) error {
+		"CH-118_a_run_spec": func(ctx context.Context, r *stackRig) error {
 			err := r.s.prepareStacked(ctx, r.alpha(), model.Run{ID: RunID("a9", 1)}, &runtime.RunSpec{})
 			return err
 		},
@@ -71,7 +71,7 @@ func freshTask() model.Task {
 	return task
 }
 
-// see SCENARIOS CH-117: the predecessor left its gate between the pick and the write of the run.
+// see SCENARIOS CH-118: the predecessor left its gate between the pick and the write of the run.
 func TestStackPredecessorMovedOn(t *testing.T) {
 	r := newStackRig(t)
 	r.addTask(freshTask())
@@ -88,13 +88,13 @@ func TestStackPredecessorMovedOn(t *testing.T) {
 	gone := st
 	gone.On = "no-such-task"
 	if err := write(gone); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("CH-117: an unknown predecessor = %v, want %v", err, store.ErrNotFound)
+		t.Errorf("CH-118: an unknown predecessor = %v, want %v", err, store.ErrNotFound)
 	}
 	r.sql(`UPDATE tasks SET state = 'running' WHERE id = 'a1'`)
 	if err := write(st); !errors.Is(err, errStackMoved) {
-		t.Errorf("CH-117: writeStack = %v, want %v", err, errStackMoved)
+		t.Errorf("CH-118: writeStack = %v, want %v", err, errStackMoved)
 	}
 	if runs, err := r.st.Runs(t.Context(), "a9"); err != nil || len(runs) != 0 {
-		t.Errorf("CH-117: runs = %v, %v, want none", runs, err)
+		t.Errorf("CH-118: runs = %v, %v, want none", runs, err)
 	}
 }

@@ -25,7 +25,7 @@ var errNoStackWork = errors.New("sched: no stack work configured")
 var predecessorOpen = []model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating, model.TaskNeedsOwner,
 	model.TaskPaused}
 
-// StackWork is an optional part of Deps.Branches; without it nothing stacks (SCENARIOS CH-117).
+// StackWork is an optional part of Deps.Branches; without it nothing stacks (SCENARIOS CH-118).
 type StackWork interface {
 	// StackFiles lists the files head changes against the project's base.
 	StackFiles(ctx context.Context, p config.Project, tree, head string) ([]string, error)
@@ -75,7 +75,7 @@ func (s *Admission) withStacks(ctx context.Context, p config.Project,
 }
 
 // stackReady returns the tasks of p that may start stacked: the continuation of an active stack whose predecessor is
-// still open, or with chain.stack a fresh one on a gating predecessor (SCENARIOS CH-117, CH-118).
+// still open, or with chain.stack a fresh one on a gating predecessor (SCENARIOS CH-118, CH-119).
 func (s *Admission) stackReady(ctx context.Context, p config.Project) (stackPicks, error) {
 	picks := stackPicks{on: map[model.TaskID]model.TaskID{}}
 	active, err := s.d.Store.ActiveStacks(ctx, p.Name)
@@ -248,7 +248,7 @@ func createStackedRun(ctx context.Context, tx *store.Tx, next model.Run) error {
 }
 
 // prepareStacked is prepareTree for a run that may be stacked: its worktree starts at the synced head of the
-// predecessor's branch, and its prompt ends with the stack rules (SCENARIOS CH-117).
+// predecessor's branch, and its prompt ends with the stack rules (SCENARIOS CH-118).
 func (s *Scheduler) prepareStacked(ctx context.Context, p config.Project, run model.Run, spec *runtime.RunSpec) error {
 	st, ok, err := s.d.Store.RunStack(ctx, run.ID)
 	if err != nil {
@@ -274,7 +274,7 @@ func (s *Scheduler) prepareStacked(ctx context.Context, p config.Project, run mo
 	return nil
 }
 
-// stackSection are the rules of a stacked run its prompt ends with (SCENARIOS CH-117).
+// stackSection are the rules of a stacked run its prompt ends with (SCENARIOS CH-118).
 func stackSection(st model.RunStack, base string, files []string) string {
 	touched := "fanin could not read the files it changes; list them with `git diff --name-only origin/" + base +
 		"..." + st.Synced + "`."

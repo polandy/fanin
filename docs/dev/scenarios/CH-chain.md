@@ -996,6 +996,15 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/sched/owner_wait_test.go`. Mark: CHANGES (new).
 
 **CH-117**
+- Given: a project with `reserve_numbers: true`, a PR task that holds a number of a gapless series, no lower holders
+  (CH-71), and a branch that lacks the number right below its own; it reports `verify_red_outside_diff`.
+- Then: no suspect test and no fix task; the run goes back to `working` with one `nudge-reserve-gap` naming the number.
+  A second such report with the gap pauses the task. With the number on the branch, or an unreadable base or worktree
+  (logged), the report is handled as BR-2.
+- Source: owner task fanin-1777. Test: `internal/sched/reserve_gap_test.go`, `internal/prompt/own_red_test.go`. Mark:
+  CHANGES (new).
+
+**CH-118**
 - Given: a project with `chain.stack: true` on a local host (also with `serial: true`), a task a1 that is `gating` with
   a PR whose head the gate has read, and a queued PR task a2 with no branch, PR or run whose only unfinished `after`
   task is a1.
@@ -1008,8 +1017,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner task fanin-1193. Test: `internal/config/chain_test.go`, `internal/sched/stack_test.go`,
   `internal/sched/stack_faults_test.go`, `internal/sched/stack_git_test.go`. Mark: CHANGES (new).
 
-**CH-118**
-- Given: the project of CH-117.
+**CH-119**
+- Given: the project of CH-118.
 - Then: a task with two unfinished `after` tasks stays queued; so do a second task on a1 and a task on the stacked a2,
   while a2's run exists. An unreadable store is an error of the pick, the start, the admission and the holders, never
   "not stacked".

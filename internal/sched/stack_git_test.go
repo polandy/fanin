@@ -48,7 +48,7 @@ func (r *stackRepo) commit(file, text, subject string) string {
 	return r.git(r.clone, "rev-parse", "HEAD")
 }
 
-// see SCENARIOS CH-117
+// see SCENARIOS CH-118
 func TestStackFilesGit(t *testing.T) {
 	dir := t.TempDir()
 	r := &stackRepo{t: t, origin: filepath.Join(dir, "origin.git"), clone: filepath.Join(dir, "clone"),
@@ -63,13 +63,13 @@ func TestStackFilesGit(t *testing.T) {
 	r.git(r.clone, "push", "-q", "origin", baseMain)
 	r.git(r.clone, "checkout", "-q", "-b", "feat/1-first")
 	r.head = r.commit(stackShared, "first\n2\n", "feat: first")
-	t.Run("CH-117_the_files_of_the_predecessor_are_listed", func(t *testing.T) {
+	t.Run("CH-118_the_files_of_the_predecessor_are_listed", func(t *testing.T) {
 		got, err := r.g.StackFiles(t.Context(), r.p, r.clone, r.head)
 		if diff := cmp.Diff([]string{stackShared}, got); err != nil || diff != "" {
 			t.Errorf("StackFiles (err %v, -want +got):\n%s", err, diff)
 		}
 	})
-	t.Run("CH-117_an_unknown_head_is_an_error", func(t *testing.T) {
+	t.Run("CH-118_an_unknown_head_is_an_error", func(t *testing.T) {
 		if _, err := r.g.StackFiles(t.Context(), r.p, r.clone, strings.Repeat("0", 40)); err == nil {
 			t.Error("StackFiles = nil, want an error")
 		}

@@ -2,11 +2,11 @@
 
 How fanind starts a task that builds on another task's open PR (`chain.stack`, component `Admission`). The relation
 itself (`run_stacks`, `model.RunStack`) is described in [store](store.md); the admission of its two holders is CH-79
-in [sched-admission](sched-admission.md). Index and shared context: [sched](sched.md). Scenarios: CH-78, CH-117,
-CH-118. Syncing, holding the PR back and landing the branch are not part of this file yet; leave `chain.stack` off
+in [sched-admission](sched-admission.md). Index and shared context: [sched](sched.md). Scenarios: CH-78, CH-118,
+CH-119. Syncing, holding the PR back and landing the branch are not part of this file yet; leave `chain.stack` off
 until they are.
 
-## Start (CH-117, CH-118)
+## Start (CH-118, CH-119)
 
 `stackReady` adds to the ready tasks each queued task that may start stacked: one with an active relation whose
 predecessor is still open (`queued`, `running`, `gating`, `needs_owner`, `paused`), and with `chain.stack` a fresh one.
