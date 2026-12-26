@@ -952,3 +952,15 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 .host-idle { margin: var(--sp-2) 0 var(--sp-1); overflow-wrap: anywhere; }
 /* the padding of an inline link widens its touch area without adding height to the line */
 .host-idle a { position: relative; padding: 14px 4px; margin: 0 -4px; color: inherit; text-decoration: underline; }
+
+/* Link buttons (D46): a wrapping row of outbound buttons. */
+.links, .tp-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; min-width: 0; }
+.links .btn { display: inline-flex; align-items: center; justify-content: center; padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--fg); font-weight: 600;
+  text-decoration: none; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+.links .btn:hover, .links .btn:focus-visible { border-color: var(--accent); }
+.links .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.links-note { font-size: var(--fs-sec); }
+.links-note.opened { color: var(--ok); font-weight: 600; }
+.tp-links > .muted { font-size: var(--fs-sec); }
+@media (max-width: 1099px) { .links .btn { min-height: var(--target); } }
