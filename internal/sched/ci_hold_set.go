@@ -41,7 +41,7 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 				return err
 			}
 			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: taskTitle,
-				Prompt: text, OwnerTask: true}); err != nil {
+				Prompt: text, OwnerTask: true, FoundBy: model.FoundByCIMain}); err != nil {
 				return err
 			}
 			if err := tx.SetFixCause(ctx, id, cause); err != nil {
