@@ -13,7 +13,7 @@ import { defaultView, el, focusBack, focusKey, pageTitle, render, route, snap, s
 const REVIEW_ADVANCE_MS = 500;
 const REVIEW_SWIPE_PX = 60;
 const REVIEW_SWIPE_RATIO = 1.5;
-export const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', confirm: 'Confirm', failed: 'Failed run', undriven: 'Nothing drives this', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
+export const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', confirm: 'Approval', failed: 'Failed run', undriven: 'Nothing drives this', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
 const REVIEW_EDGE_PX = 30;
 const REVIEW_BLOCKS_SHOWN = 3;
 const REVIEW_HINT = '1-9 answer, J/K next/previous';
