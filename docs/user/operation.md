@@ -589,7 +589,8 @@ global one, else the built-in one, key by key. `set` changes only what you name,
 The settings live in fanin's database, not in a config file.
 
 The policy decides what fanin does with a routine stuck question: under `autopilot` it answers it with its
-recommendation after `auto_answer_grace`, under `ask` it leaves every question to you. If a stored setting cannot be
+recommendation after `auto_answer_grace` and records each answer as a [decision](#autonomy-decisions), under `ask` it
+leaves every question to you (a worker still records its routine choices). If a stored setting cannot be
 read, `fanin autonomy` reports the scope and key, and fanin answers no question of the affected project until you set
 the value again. `answers_per_task` and
 `resumes_per_task` bound what fanind answers by itself; `new_tasks_per_run` and `merges_per_run` are stored and shown,
@@ -989,6 +990,11 @@ The limits on what fanind answers by itself for one task:
   run ([settings](#autonomy-policy-and-limits)).
 - Per kind of stop: twice for a transient failure or a red gate, once for each other kind.
 - A resume that led to the same stop is not tried again.
+
+<a id="autonomy-decisions"></a>Each such answer is also a decision by `fanind` (`fanin decision list`, the task's
+**Decisions** section): the question, the option taken and why, such as `routine: transient, 1 of 2`. The task's merge
+confirms it, and a task that ends without a merge voids it. `fanin decision overturn` works as for a worker's decision.
+An automatic resume of a lost worker (`auto_resumed`) answers no question and records no decision.
 
 At a limit the question stays open, its text names the limit (for example `fanin resumed this task 2 times; the next
 one is yours`) and you get one high-priority note.
