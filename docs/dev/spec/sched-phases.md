@@ -77,6 +77,7 @@ their run facts in the run's `runs` row (`store.RunDecisionFacts`):
 |---|---|---|
 | the newest result or gate retry (`asked_seq`) | `result_reported`, `gate_retried` | `readCutOff`: a gate read cut off when it is newer than `verdict_seq` |
 | the newest go and the head it named (`go_seq`, `owner_go_head`) | `owner_go` | `goWhileDown`: applied for that head when newer than `verdict_seq` and not past the event cursor (MG-12, RP-51) |
+| whether that go was given on the ready verdict of its head (`go_covers`) | `owner_go` and the verdict before it | `goCovers`: only such a go covers owner findings (MG-51) |
 | the merged head, the hook starts since it and the last hook event with its detail (`merged_head`, `hook_starts`, `hook_status`, `hook_detail`; reset by `merged`) | `merged`, `hook_started`, `hook_finished`, `hook_failed` | `resumePostMerge` (RP-24, RP-26) |
 | the running and the last failed verify step (`verify_step`, `failed_step`, `failed_outcome`; cleared by a pass) | verify `progress` notes | the handover's last failing step |
 | the newest `store.RunErrorsKept` (5) run errors (`run_errors`, JSON) | `run_state` with a `model.RunErrorDetails` prefix | the handover's last errors |

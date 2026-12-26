@@ -339,9 +339,9 @@ re-gate under the lock refuses the merge and the next gate turn asks. Both draft
 event (`the PR is a draft`, MG-43).
 
 A go covers the owner findings of its head (a guard loosening, an owner path, no CI) only when it was given on a verdict
-ready for the go on that same head (MG-51, `early_go.go`). `goCovers` reads that from the task's events, the newest
-`owner_go` and the `gate_verdict` before it, so it needs no state of its own and a restart changes nothing; events that
-cannot be read are an error. An earlier go still binds to its head and merges it when the gate has no owner finding. Its
+ready for the go on that same head (MG-51, `early_go.go`). The store records that
+with the `owner_go` as `task_loop.go_covers` (`DecisionFacts.GoCovers`), so a restart changes nothing; a fact that cannot
+be read is an error, and a go from before migration 0128 covers nothing. An earlier go still binds to its head and merges it when the gate has no owner finding. Its
 re-gate under the lock reads the guards and owner paths (`GuardGo` is off); a finding there takes a normal gate turn, which
 ends the go with a `go_ended` event and asks for the head.
 

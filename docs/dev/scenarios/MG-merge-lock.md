@@ -645,4 +645,5 @@ These scenarios cover how merges are serialised and what happens after one.
   `go for <H> ended: it was given before the head was ready for the go, so it covers no owner finding`) and the owner is
   asked once for H (a head without CI waits ready for the go as in GT-8); a go on that ready verdict merges H. The same holds after a restart and when the re-gate of the early
   go itself finds H green. A PR without an owner finding merges on the early go without a question.
-- Source: guard check of PR #1020. Test: `internal/sched/early_go_test.go`. Mark: NEW.
+- Source: guard check of PR #1020. Test: `internal/sched/early_go_test.go`,
+  `internal/store/confirmation_head_test.go`. Mark: NEW.
