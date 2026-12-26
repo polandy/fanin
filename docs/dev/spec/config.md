@@ -89,7 +89,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `oidc.allowed_subjects` | list of strings | none | `sub` values that may sign in |
 | `oidc.allowed_emails` | list of strings | none | verified `email` values that may sign in; at least one of the two lists is required (rule `oidc`) |
 | `local_labels` | list of label names | none | what this host offers, as `hosts.<name>.labels` does for a remote one ([placement](placement.md#labels)); live |
-| `local_max_workers` | int >= 1 | sum of `max_parallel` of the projects on `local` | how many workers may live on this host, as `hosts.<name>.max_workers` for a remote one ([placement](placement.md#the-rule)); live |
+| `local_max_workers` | int >= 1 | sum of `max_parallel` of the projects on `local` | how many workers that hold a slot may live on this host ([placement](placement.md#the-keeper)), as `hosts.<name>.max_workers` for a remote one ([placement](placement.md#the-rule)); live |
 | `placement.load` | `off`, `observe`, `enforce` | `off` | what the load of a host does to a start there ([placement](placement.md#the-modes)); live |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 

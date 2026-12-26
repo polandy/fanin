@@ -120,7 +120,8 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
 (`host_load` events, the metrics above), so the owner sets them from a week of data before `enforce`.
 
 - **Hard and soft.** A hard limit holds every start. A soft limit holds ordinary new work only (see Priority).
-- **Hysteresis.** Two thresholds per measure. One reading over the upper one makes the host full at once; it has room
+- **Hysteresis.** Two thresholds per measure. One reading over the upper one makes the host full at once, but the load
+  needs four in a row and the swap rate two ([spec](../spec/placement.md#hysteresis)); it has room
   again only after two readings in a row (60 s) under the lower one. Each change appends one `host_load` event with
   the measure, the value and the limit.
 - **Settling.** A start counts as unsettled for 3 min (three time constants of the 1-minute load: it then shows

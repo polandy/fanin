@@ -80,10 +80,10 @@ store. A host is `room`, `full` or `unknown`. All numbers are constants of the p
 
 | Measure | Full | Room again | Kind | Why |
 |---|---|---|---|---|
-| `workers`: live workers | at `max_workers` | below it | hard | exact and without delay; the caller passes the sum of `max_parallel` of the host's projects when no `max_workers` is set |
+| `workers`: live workers, the runs that hold a slot | at `max_workers` | below it | hard | exact and without delay; the caller passes the sum of `max_parallel` of the host's projects when no `max_workers` is set |
 | `disk`: free space of `workdir` and each `worktree_dir` | below 10 GiB or 5 % | above 15 GiB and 8 % | hard | a full disk breaks every running worker, not only the new one |
 | `memory`: available memory after the charge | below 4 GiB or 10 %; macOS also at pressure `warn` | above 6 GiB and 15 %, pressure `normal` | soft; hard below 5 % or at pressure `critical` | a worker with its builds and tests needs a few GiB; below that the kernel kills something |
-| `load`: `load1 / cores` after the charge | at 1.0 | at 0.7 | soft | at 1.0 every core has work waiting; more workers only make each one slower |
+| `load`: `load1 / cores` after the charge | at 1.0 in four readings in a row (90 s) | at 0.7 in two readings in a row | soft | at 1.0 every core has work waiting; more workers only make each one slower. One test run fills every core for minutes, and the Linux load counts tasks that wait for disk too, so one reading says little about the host |
 | `swap`: swap-out rate | over 1 MiB/s in two readings in a row | none in two readings in a row | soft | used swap is harmless; swap being written means memory is short now |
 
 CPU busy and pressure stall are shown only, never judged: CPU busy stops at 100 % and cannot tell 1x from 3x overload,
@@ -103,13 +103,23 @@ value, the limit, the unit and whether the limit is hard or soft; a disk verdict
 
 ### Hysteresis
 
-- One reading over the upper limit makes a measure full at once (swap: two in a row). It has room again only after two
-  readings in a row (60 s) under the lower limit. A value between the limits changes nothing, so a host whose first
-  reading is there has room.
+- One reading over the upper limit makes a measure full at once: disk, memory (soft and hard) and macOS pressure. The
+  load needs four readings in a row at or over 1.0 (`hostload.LoadFullAfter`, about 90 s), the swap rate two. A measure
+  has room again only after two readings in a row (60 s) under the lower limit. A value between the limits changes
+  nothing, so a host whose first reading is there has room.
+- The charge of the starts is not held back by this: `Load.Admit` still refuses a start whose charge brings the newest
+  reading to 1.0 per core, on a host whose state is `room`, and the choice among hosts compares the charged load of the
+  newest reading. Only the host's state waits for the lasting load. Such a hold names the charged load of the newest
+  reading (with this start), without a time; the host's state, and so the 30-minute note and the held tasks of the Hosts view, stay with `room`.
 - The state is kept per host and measure in a value (`hostload.State`) that `Load.Observe` returns and the caller
   stores. It is not persisted: after a restart every host is `unknown` until its first reading.
 - "In a row" ends at a reading without the field and at a gap of more than 90 s. A reading not newer than the last one is
   ignored. Neither a gap nor a missing field clears a full measure.
+- A full load verdict carries how long the load has been at or over 1.0: from the first reading of the row to the newest
+  one (`Verdict.For`), in the one time format of the views (whole minutes rounded to the nearest, at least 1 min, two
+  units at most, days from 48 h, [design concept](../design-concept.md)): `Full: load 1.3 per core for 2 min, limit
+  1.0`; four readings, 90 s, are 2 min. A host still full between the limits shows no time. The `host_load` event's
+  `value` is the newest reading; its detail names the time as well.
 - The swap-out rate is the growth of the counter over the time since it was last read. The first counter gives no rate
   and holds nothing.
 
@@ -336,7 +346,10 @@ a start on one of several hosts names why the others were not chosen, never the 
 `cmd/fanind/hostload.go` (its loop: `hostload_loop.go`) holds, in memory only and per host, the judge's hysteresis
 state, the newest reading, `os` and `arch`, the live workers and the unsettled starts. It keeps them in every mode of `placement.load`.
 
-- Live workers are counted from the store by the host of the run; a run without one counts on its project's host.
+- Live workers are counted from the store by the host of the run; a run without one counts on its project's host. A
+  live run counts only when it holds a slot (`model.HoldsSlot`): one whose task is gating, paused, waits for the owner or
+  is after its merge does not. A live run whose task cannot be read counts, on its own host or `local`. The unsettled
+  starts and the priority pass still count every start, also one whose run has stopped working since.
   `max_workers` is read from the current config, so a reload is in force at once.
 - A host that answers without a usable load (an older `fanin`, a protocol `fanind` does not serve) is `unknown` with
   the reason `no load reading`. A host that does not answer keeps its last reading until that is stale (90 s).
@@ -383,8 +396,8 @@ published queues, the live runs and the host health, and keeps the state in memo
   runs on it that hold a slot (`model.HoldsSlot`: a run whose task gates, merges, is parked or waits for the owner holds
   none). A run stored without a host counts on the control host (`local`), never on its project's host. A host that is
   not up has none; while `placement.load` is not `off`, neither has one whose load is `full` or `unknown`. With `off`
-  the load is not read. The load judge's worker measure counts every live run, so with `observe` or `enforce` a host
-  whose runs gate or wait can read `full` and then has no free places either.
+  the load is not read. The load judge's worker measure counts the same runs ([The keeper](#the-keeper)), so runs that
+  gate or wait never make a host `full`.
 - **Waiting work** of a host: the `queued` tasks (never `backlog`) of the `loop: fanin` projects that list the host,
   that the host is allowed for by `sched.Deps.Unfit`: the task's kept host (one kept elsewhere is not this host's work),
   its configured worker kind (an `opencode` worker runs on the control host only), its labels and the host_check. A

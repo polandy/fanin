@@ -22,7 +22,7 @@ func TestLD10HostRuns(t *testing.T) {
 		at    time.Time
 		edit  func(*model.Task)
 	}{
-		{"live-old", model.RunWorking, hostA, old, func(*model.Task) {}},
+		{"live-old", model.RunWorking, hostA, old, func(k *model.Task) { k.State = model.TaskGating }},
 		{"stalled-fix", model.RunStalled, "", old, func(k *model.Task) { k.OwnerTask, k.FixLane = true, true }},
 		{"ended-young", model.RunFailed, hostB, young, func(k *model.Task) { k.Priority = model.PriorityHigh }},
 		{"reported-old", model.RunReported, hostB, old, func(*model.Task) {}},
@@ -47,9 +47,12 @@ func TestLD10HostRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []HostRun{
-		{Run: "ended-young-run-1", Project: project, Host: hostB, StartedAt: young, Priority: true},
-		{Run: "live-old-run-1", Project: project, Host: hostA, Live: true, Slot: true, StartedAt: old},
-		{Run: "stalled-fix-run-1", Project: project, Live: true, Slot: true, StartedAt: old, Priority: true},
+		{Run: "ended-young-run-1", Project: project, Host: hostB, StartedAt: young, Priority: true,
+			RunState: model.RunFailed, TaskState: model.TaskQueued},
+		{Run: "live-old-run-1", Project: project, Host: hostA, Live: true, StartedAt: old, RunState: model.RunWorking,
+			TaskState: model.TaskGating},
+		{Run: "stalled-fix-run-1", Project: project, Live: true, StartedAt: old, Priority: true,
+			RunState: model.RunStalled, TaskState: model.TaskQueued, Slot: true},
 	}
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("runs (-want +got):\n%s", d)
@@ -59,6 +62,41 @@ func TestLD10HostRuns(t *testing.T) {
 	}
 	if _, err := s.HostRuns(t.Context(), now); err == nil {
 		t.Error("a closed store gave the runs")
+	}
+}
+
+// see SCENARIOS LD-32: a live run whose task cannot be read is still given, without a task state.
+func TestLD32AHostRunWithoutItsTask(t *testing.T) {
+	const orphan = "orphan"
+	s, clk := newStore(t)
+	now := clk.Now()
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		if err := tx.CreateTask(ctx, task(orphan)); err != nil {
+			return err
+		}
+		return tx.CreateRun(ctx, model.Run{ID: orphan + "-run-1", TaskID: orphan, Number: 1, State: model.RunWorking,
+			StartedAt: now, Worker: model.Worker{Host: hostA}})
+	})
+	conn, err := s.db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`PRAGMA foreign_keys = OFF`, `DELETE FROM tasks WHERE id = '` + orphan + `'`} {
+		if _, err := conn.ExecContext(t.Context(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.HostRuns(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []HostRun{{Run: orphan + "-run-1", Host: hostA, Live: true, Slot: true, StartedAt: now,
+		RunState: model.RunWorking}}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("runs (-want +got):\n%s", d)
 	}
 }
 
