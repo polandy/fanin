@@ -250,6 +250,21 @@ func readyForGo(ctx context.Context, tx *store.Tx) error {
 	return err
 }
 
+// goEvents appends a1's owner_go for h0 and then each go event of types, for h1, after its ready verdict.
+func goEvents(ctx context.Context, tx *store.Tx, types ...model.EventType) error {
+	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1",
+		Attrs: model.Attrs{model.AttrHead: "h0"}}); err != nil {
+		return err
+	}
+	for _, typ := range types {
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "a1",
+			Attrs: model.Attrs{model.AttrFrom: "h0", model.AttrHead: "h1"}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // see SCENARIOS CH-110, CH-111: the snapshot frees the lane of a gating holder that waits for the go, by the
 // scheduler's rule; a merge hold or a given go keeps it.
 func TestSnapshotLaneOfGoWaitingHolder(t *testing.T) {
@@ -264,6 +279,12 @@ func TestSnapshotLaneOfGoWaitingHolder(t *testing.T) {
 			seed: func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.SetHold(ctx, model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldMerge, Reason: "merge broke"})
 				return err
+			}},
+		{name: "CH-110_a_pr_whose_go_was_carried_to_its_head_keeps_its_lane", want: busy,
+			seed: func(ctx context.Context, tx *store.Tx) error { return goEvents(ctx, tx, model.EventGoCarried) }},
+		{name: "CH-110_a_pr_whose_carried_go_ended_frees_its_lane",
+			seed: func(ctx context.Context, tx *store.Tx) error {
+				return goEvents(ctx, tx, model.EventGoCarried, model.EventGoEnded)
 			}},
 		{name: "CH-110_a_pr_whose_go_was_given_keeps_its_lane", want: busy,
 			seed: func(ctx context.Context, tx *store.Tx) error {

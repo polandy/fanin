@@ -279,3 +279,40 @@ func TestOwnerWaitGoInTakenLane(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS CH-110, CH-111
+func TestOwnerWaitCarriedGo(t *testing.T) {
+	parallel(t)
+	t.Run("CH-110_a_pr_whose_go_was_carried_keeps_its_lane_until_the_go_ends", func(t *testing.T) {
+		h := coreHarness(t)
+		h.seedHolder(laneScoped("a1", laneCore, "internal/core/**"), model.TaskGating)
+		h.taskEvent(model.Event{Type: model.EventOwnerGo, TaskID: "a1", Attrs: model.Attrs{model.AttrHead: "h0"}})
+		h.taskEvent(model.Event{Type: model.EventGoCarried, TaskID: "a1",
+			Attrs: model.Attrs{model.AttrFrom: "h0", model.AttrHead: goHead}})
+		detail, attrs, err := model.GateVerdict{State: model.VerdictGreen, Ready: true, PR: heldPR, Head: goHead,
+			Summary: "ready on the carried go"}.Record()
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.taskEvent(model.Event{Type: model.EventGateVerdict, TaskID: "a1", Detail: detail, Attrs: attrs})
+		h.addTask(laneScoped("a2", laneCore, "docs/**"))
+		h.addTask(laneScoped("a3", laneWeb, webPaths))
+		h.start()
+		h.mustStart("a3")
+		const busy = "waits on a1: lane core busy"
+		if got := h.queueText("a2"); got != busy {
+			t.Errorf("a2 waiting = %q, want %q: a1's go stands", got, busy)
+		}
+		h.restart()
+		h.merge("a3")
+		h.addTask(laneScoped("a4", laneWeb, webPaths))
+		h.mustStart("a4")
+		if got := h.queueText("a2"); got != busy {
+			t.Errorf("a2 waiting after the restart = %q, want %q", got, busy)
+		}
+		h.assertQueued("a2")
+		h.taskEvent(model.Event{Type: model.EventGoEnded, TaskID: "a1",
+			Attrs: model.Attrs{model.AttrFrom: goHead, model.AttrHead: goHead}})
+		h.mustStart("a2")
+	})
+}

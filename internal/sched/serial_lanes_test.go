@@ -178,7 +178,7 @@ func TestSerialLanesParkOwnerWait(t *testing.T) {
 		})
 	}
 
-	t.Run("CH-77_CH-109_at_max_parked_prs_waiting_holders_no_task_starts", func(t *testing.T) {
+	t.Run("CH-77_CH-113_at_max_parked_prs_waiting_holders_no_task_starts", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.ownerIn("a1", "ui")
 		h.ownerIn("b1", "backend")
@@ -201,7 +201,7 @@ func TestSerialLanesParkOwnerWait(t *testing.T) {
 		h.assertQueued("a2")
 	})
 
-	t.Run("CH-106_a_needs_owner_holder_whose_gate_is_green_frees_the_slot", func(t *testing.T) {
+	t.Run("CH-110_a_needs_owner_holder_whose_gate_is_green_frees_the_slot", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.ownerIn("a1", "ui")
 		h.gateVerdict("a1", model.VerdictGreen)
@@ -226,7 +226,7 @@ func TestSerialLanesParkPaused(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-77_CH-109_at_max_parked_prs_paused_holders_start_no_task", func(t *testing.T) {
+	t.Run("CH-77_CH-113_at_max_parked_prs_paused_holders_start_no_task", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.parkedIn("a1", model.TaskPaused, "ui")
 		h.ownerIn("b2", "ui")
@@ -325,7 +325,7 @@ func TestSerialLanesGivenUpMerge(t *testing.T) {
 		h.assertQueued("a3")
 	})
 
-	t.Run("CH-106_a_needs_owner_holder_on_a_green_head_frees_the_lane", func(t *testing.T) {
+	t.Run("CH-110_a_needs_owner_holder_on_a_green_head_frees_the_lane", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.gatingIn("a1", "ui")
 		h.gateVerdict("a1", model.VerdictGreen)
@@ -337,7 +337,7 @@ func TestSerialLanesGivenUpMerge(t *testing.T) {
 		h.mustStart("a2")
 	})
 
-	t.Run("CH-106_a_gating_holder_ready_before_its_go_question_keeps_the_lane", func(t *testing.T) {
+	t.Run("CH-110_a_gating_holder_green_that_merges_on_its_own_keeps_the_lane", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.gatingIn("a1", "ui")
 		h.gateVerdict("a1", model.VerdictGreen)

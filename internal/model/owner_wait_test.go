@@ -30,8 +30,11 @@ func TestAwaitsOwnerKinds(t *testing.T) {
 	guard := verdict(GateVerdict{State: VerdictRed, Reason: ReasonGuardedPath, Head: head, Summary: "guard"})
 	green := verdict(GateVerdict{State: VerdictGreen, Head: head, Summary: "green"})
 	given := Event{Seq: 2, Type: EventOwnerGo}
+	givenFor := func(h string) Event { return Event{Seq: 2, Type: EventOwnerGo, Attrs: Attrs{AttrHead: h}} }
+	carried := Event{Seq: 3, Type: EventGoCarried, Attrs: Attrs{AttrFrom: older, AttrHead: head}}
+	ended := Event{Seq: 4, Type: EventGoEnded, Attrs: Attrs{AttrFrom: head}}
 	regated := ready
-	regated.Seq = 3
+	regated.Seq = 5
 	for _, c := range []struct {
 		name string
 		in   OwnerWait
@@ -48,8 +51,17 @@ func TestAwaitsOwnerKinds(t *testing.T) {
 			in: OwnerWait{State: TaskGating, Verdict: ready, GoAsked: true, GoHead: older}, want: true},
 		{name: "gating_ready_for_go_without_a_question", in: OwnerWait{State: TaskGating, Verdict: ready}, want: true},
 		{name: "gating_ready_after_its_go", in: OwnerWait{State: TaskGating, Verdict: ready, Go: given}},
-		{name: "gating_ready_again_after_a_go_for_an_older_verdict",
-			in: OwnerWait{State: TaskGating, Verdict: regated, Go: given}, want: true},
+		{name: "gating_ready_again_with_a_go_that_still_stands",
+			in: OwnerWait{State: TaskGating, Verdict: regated, Go: given}},
+		{name: "gating_ready_again_with_a_go_carried_to_its_head",
+			in: OwnerWait{State: TaskGating, Verdict: regated, Go: givenFor(older), Carried: carried}},
+		{name: "gating_ready_again_with_a_go_for_an_older_head",
+			in: OwnerWait{State: TaskGating, Verdict: regated, Go: givenFor(older)}, want: true},
+		{name: "gating_ready_again_after_the_go_ended",
+			in: OwnerWait{State: TaskGating, Verdict: regated, Go: given, Ended: ended}, want: true},
+		{name: "gating_ready_again_after_a_go_carried_and_ended",
+			in:   OwnerWait{State: TaskGating, Verdict: regated, Go: givenFor(older), Carried: carried, Ended: ended},
+			want: true},
 		{name: "gating_stuck_green_with_a_go_question_for_its_head",
 			in: OwnerWait{State: TaskGating, Verdict: green, GoAsked: true, GoHead: head}, want: true},
 		{name: "gating_stuck_green_with_a_go_question_for_an_older_head",
