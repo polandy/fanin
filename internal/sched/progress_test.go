@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -233,6 +234,44 @@ func TestReconcile(t *testing.T) {
 		h.reconciled("a1", ReconcileStaleQuestion)
 		if n := h.questionsOf("a1"); n != 0 {
 			t.Errorf("open questions of a1 = %d, want 0", n)
+		}
+	})
+
+	t.Run("WD-8_two_stale_questions_of_one_task_are_closed_in_one_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		h.startOwner("a1")
+		h.fault("owner_questions", "UPDATE")
+		for _, q := range []string{"a1 is failed: what now?", "a1 is failed: still stuck?"} {
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", Kind: model.QuestionStuck,
+					Question: q, Options: []model.Option{{Label: "resume"}, {Label: "cancel"}}})
+				return err
+			})
+		}
+		if n := h.questionsOf("a1"); n != 2 {
+			t.Fatalf("open questions of a1 = %d, want 2 before the pass", n)
+		}
+		h.advance(ReconcileEvery)
+		h.until(h.logged(reconcileCloseFailed))
+		if n := h.questionsOf("a1"); n != 2 {
+			t.Errorf("open questions of a1 = %d, want 2 while the store refuses the close", n)
+		}
+		h.clearFault("owner_questions", "UPDATE")
+		h.advance(ReconcileEvery)
+		h.reconciled("a1", ReconcileStaleQuestion)
+		if n := h.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions of a1 = %d, want 0", n)
+		}
+		n := 0
+		for _, e := range h.events("a1", model.EventReconciled) {
+			if strings.Contains(e, ReconcileStaleQuestion) {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("stale-question events = %d, want 1 for the task", n)
 		}
 	})
 
