@@ -283,18 +283,23 @@ func parseDiff(diff string) []fileChange {
 		case strings.HasPrefix(l, "deleted file mode "):
 			f.newPath, f.meta = "", f.meta || !plainMode(l)
 		case strings.HasPrefix(l, "rename from "), strings.HasPrefix(l, "rename to "):
-			name, p, _ := strings.Cut(strings.TrimPrefix(l, "rename "), " ")
-			f.quoted = f.quoted || strings.HasPrefix(p, `"`)
-			if name == "from" {
-				f.oldPath = p
-			} else {
-				f.newPath = p
-			}
+			f.rename(l)
 		case slices.ContainsFunc(metaHeaders, func(h string) bool { return strings.HasPrefix(l, h) }):
 			f.meta = true
 		}
 	}
 	return files
+}
+
+// rename reads a `rename from <path>` or `rename to <path>` line.
+func (f *fileChange) rename(l string) {
+	name, p, _ := strings.Cut(strings.TrimPrefix(l, "rename "), " ")
+	f.quoted = f.quoted || strings.HasPrefix(p, `"`)
+	if name == "from" {
+		f.oldPath = p
+	} else {
+		f.newPath = p
+	}
 }
 
 // plainMode reports whether a `new file mode` or `deleted file mode` line names a regular file.
