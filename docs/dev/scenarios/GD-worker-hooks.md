@@ -122,7 +122,7 @@
 
 **GD-16**
 - Given: a worker pushes (`git push` or `fanin_push`) a branch whose diff holds files the gate holds for the owner in
-  every project (QL-60); its task may have no `allowed_paths` and its project no `verify` steps.
+  every project (QL-61); its task may have no `allowed_paths` and its project no `verify` steps.
 - Then: the push goes through, and the worker is told which files need the owner's go and to put them into a PR of their
   own, after the names of files outside an advisory scope (SC-57), if any. Without such a file nothing is said. A diff that
   cannot be read is said, never left out.

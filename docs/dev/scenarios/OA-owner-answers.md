@@ -248,13 +248,13 @@ These scenarios cover how owner answers reach workers and what the owner session
   `stuck` question whose recommendation is not `resume` or `retry gate` (`release`, `cancel`, `mark done`,
   `keep ci hold`); a stuck question of a `failed` task whose cause is neither `worker` nor `transient`; a task with
   a label `release`, `high-impact`, `secrets`, `deletion` or `deploy` (a high priority alone refuses nothing); a task whose [limits on self-help](../spec/autopilot.md#per-task) are
-  reached (AU-8 to AU-10); or a question no retry
-  can help (its cause is not `transient`: a spent run budget, a spawn failure, a branch identity block, a worktree in
-  use, a history rewrite, a blocked worker; only a failed read a retry can clear is `transient`).
-- Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
-  scheduler does not offer it again; the refusal is logged and `auto_refused` is
-  recorded once per question, also across a restart, with the autopilot class of the question (AU-2). The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
-  task is never run again with the same input; OA-54 names the two exceptions, which recommend `resume`. A routine retryable question in the same pass is still answered.
+  reached (AU-8 to AU-10); or a stop of an
+  owner-only class or the cause `other`.
+- Then: once the grace period has passed the question is refused: it stays open for the owner, no answer and no
+  `auto_answered` event is recorded, and the scheduler does not offer it again; the refusal is logged and `auto_refused` is
+  recorded once per question, also across a restart, with the autopilot class of the question (AU-2). A question no retry can help (its cause is not `transient`) recommends `cancel`, never `resume` or
+  `retry gate`, so a lone task is never run again with the same input; OA-54 names the exceptions, which recommend
+  `resume`, and fanin then answers them by their [class](../spec/autopilot.md#classes). A routine retryable question in the same pass is still answered.
   Every `askOwner` site sets the flag (a table test over the sites asserts it).
 - Source: owner addition 2026-12-02, extended by the owner 2026-12-06. Test: `internal/owner/auto_test.go`,
   `internal/sched/auto_answer_test.go`, `internal/sched/ask_retryable_test.go`, `internal/owner/limits_test.go`. Mark: CHANGES.

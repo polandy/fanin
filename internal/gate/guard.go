@@ -14,7 +14,7 @@ import (
 // GuardNeedsGo is the last reason of a RED for a diff that loosens a guarded file.
 const GuardNeedsGo = "loosens a quality guard; it needs the owner's go for this PR"
 
-// guard holds a PR that changes a file of quality.guard_paths or of the fixed list (SCENARIOS QL-58) when the change
+// guard holds a PR that changes a file of quality.guard_paths or of the fixed list (SCENARIOS QL-59) when the change
 // loosens it or moves the file away. A suppression list is judged by its content, every other file by its diff; an
 // unreadable diff or list is an error wrapping ErrUnreadable, never a pass (SCENARIOS QL-6).
 func guard(ctx context.Context, r Reader, t Target, files []string,
@@ -60,8 +60,8 @@ func guard(ctx context.Context, r Reader, t Target, files []string,
 }
 
 // ownerFindings turns the green res into one RED with CauseOwner that names the protected files, the owner paths, the
-// guard loosenings and a timing check without a diff, so the owner's go covers everything it releases (SCENARIOS MG-43). A checkable PR
-// on the cleared head keeps res (SCENARIOS QL-55).
+// guard loosenings and a timing check without a diff, so the owner's go covers everything it releases (SCENARIOS
+// MG-43). A checkable PR on the cleared head keeps res (SCENARIOS QL-55).
 func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
 	files, err := r.Files(ctx, t.Repo, t.Number)
 	if err != nil {

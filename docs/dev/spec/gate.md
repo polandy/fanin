@@ -683,7 +683,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Fixed protected paths (SCENARIOS QL-57 to QL-61, SC-66)
+## Fixed protected paths (SCENARIOS QL-58 to QL-62, SC-66)
 
 Every project has these, whether or not it sets `quality.guard_paths` or `gate.owner_paths_file` and whether or not the
 task has `allowed_paths`. The list is code (`internal/pathglob`), so no config, PR or task removes an entry; a project
@@ -710,7 +710,7 @@ The project's owner-path list file itself is held on every change too ([owner pa
   `gitea.MaxBody`) is replaced by the complete file list (`forge.CompleteFiles`, [forge](forge.md#a-diff-that-is-too-large-scenarios-ql-61)),
   old names of renames included, as patches without hunks. A PR without a protected or guarded file and off the owner
   paths passes, unless it changes only tests and docs ([timing-only fixes](#timing-only-fixes-scenarios-ql-37-to-ql-40)); one with such a file is RED for the owner's go, never the second check's. A list that cannot be read,
-  is empty or may be cut is an error wrapping `ErrUnreadable` (QL-61).
+  is empty or may be cut is an error wrapping `ErrUnreadable` (QL-62).
 - The second guard check keeps its rules ([below](#what-the-second-guard-check-may-clear-scenarios-ql-55-ql-56)): a file
   of the first list is the owner's alone; of the second list, only an ambiguous change of `Makefile` or `.golangci*` is
   checkable.
@@ -810,7 +810,7 @@ and `gate.TimingFixReason`. The scheduler treats it like a CI red: a `nudge-fix`
 question. The check runs before the owner-path and guard checks, so the worker fixes the diff before the owner is
 asked for a go. A forge without `Patches` or any other diff read that fails is an error wrapping `ErrUnreadable`, never a pass.
 
-A diff the forge refuses for its size cannot be judged either (QL-61). When every file of the complete file list is a
+A diff the forge refuses for its size cannot be judged either (QL-62). When every file of the complete file list is a
 test file or a Markdown doc by its new name, the otherwise green PR is RED with cause `owner` and reason
 `gate.TimingNotJudged`, joined after the findings of the owner-path and guard checks. Only the owner's go for that head
 releases it, never the second guard check. With any other file the gate stays as it was.

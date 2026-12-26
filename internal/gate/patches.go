@@ -9,11 +9,14 @@ import (
 )
 
 // readPatches reads the PR's diff for the named check. For a diff the forge refuses for its size it answers the
-// complete file list as patches without hunks and sets listed, so a guarded file still holds the PR (SCENARIOS QL-61).
-func readPatches(ctx context.Context, r Reader, t Target, check string) (patches []forge.FilePatch, listed bool, err error) {
+// complete file list as patches without hunks and sets listed, so a guarded file still holds the PR (SCENARIOS QL-62).
+func readPatches(
+	ctx context.Context, r Reader, t Target, check string,
+) (patches []forge.FilePatch, listed bool, err error) {
 	pr, ok := r.(forge.Patches)
 	if !ok {
-		return nil, false, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which %s needs", ErrUnreadable, t.Repo, check)
+		return nil, false, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which %s needs",
+			ErrUnreadable, t.Repo, check)
 	}
 	patches, err = pr.Patches(ctx, t.Repo, t.Number)
 	if err == nil {

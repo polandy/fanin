@@ -10,8 +10,8 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 )
 
-// see SCENARIOS QL-59
-func TestQL59QuotedPaths(t *testing.T) {
+// see SCENARIOS QL-60
+func TestQL60QuotedPaths(t *testing.T) {
 	read := func(t *testing.T, file, quoted, mode string) gate.Result {
 		t.Helper()
 		patches, err := forge.SplitDiff(fmt.Sprintf("diff --git \"a/%[1]s\" \"b/%[1]s\"\n%[2]s", quoted, mode))
@@ -27,12 +27,12 @@ func TestQL59QuotedPaths(t *testing.T) {
 		"edited":  "index 1..2 100644\n",
 		"deleted": "deleted file mode 100644\nindex 1..0\n",
 	} {
-		t.Run("QL-59 a non-ASCII file is green/"+name, func(t *testing.T) {
+		t.Run("QL-60 a non-ASCII file is green/"+name, func(t *testing.T) {
 			if got := read(t, "docs/über.md", `docs/\303\274ber.md`, mode); !got.Verdict.IsGreen() {
 				t.Errorf("Read = %+v; want green", got)
 			}
 		})
-		t.Run("QL-59 a protected non-ASCII file is held/"+name, func(t *testing.T) {
+		t.Run("QL-60 a protected non-ASCII file is held/"+name, func(t *testing.T) {
 			got := read(t, "secrets/über.yaml", `secrets/\303\274ber.yaml`, mode)
 			wantResult(t, redAt(gate.CauseOwner, protected+"secrets/über.yaml", gate.ProtectedNeedGo), got)
 		})
@@ -59,8 +59,8 @@ func large(changes ...forge.FileChange) *largeForge {
 	return f
 }
 
-// see SCENARIOS QL-61
-func TestQL61LargeDiff(t *testing.T) {
+// see SCENARIOS QL-62
+func TestQL62LargeDiff(t *testing.T) {
 	guardedFile := "guarded file " + makefile + ": "
 	noDiff := guardedFile + "ambiguous change: no diff available"
 	tests := map[string]struct {
@@ -76,23 +76,23 @@ func TestQL61LargeDiff(t *testing.T) {
 			redAt(gate.CauseOwner, guardedFile+"moved away", gate.GuardNeedsGo)},
 	}
 	for name, tc := range tests {
-		t.Run("QL-61 "+name+" is held", func(t *testing.T) {
+		t.Run("QL-62 "+name+" is held", func(t *testing.T) {
 			got := readClear(t, large(forge.FileChange{Path: mainGo}, tc.change), timed(githubTarget()))
 			wantResult(t, tc.want, got)
 		})
 	}
-	t.Run("QL-61 a file of the project's guard_paths is held", func(t *testing.T) {
+	t.Run("QL-62 a file of the project's guard_paths is held", func(t *testing.T) {
 		got := readClear(t, large(forge.FileChange{Path: "quality/x.yml"}), guarded(githubTarget()))
 		wantResult(t, redAt(gate.CauseOwner, "guarded file quality/x.yml: ambiguous change: no diff available",
 			gate.GuardNeedsGo), got)
 	})
-	t.Run("QL-61 a file on an owner path is held", func(t *testing.T) {
+	t.Run("QL-62 a file on an owner path is held", func(t *testing.T) {
 		got := readClear(t, large(forge.FileChange{Path: movedTo, From: movedFrom}), ownerTarget(githubTarget()))
 		if got.Cause != gate.CauseOwner || got.Checkable {
 			t.Errorf("Read = %+v; want RED, the owner's alone", got)
 		}
 	})
-	t.Run("QL-61 a PR without such a file that changes more than tests and docs is green", func(t *testing.T) {
+	t.Run("QL-62 a PR without such a file that changes more than tests and docs is green", func(t *testing.T) {
 		f := large(forge.FileChange{Path: mainGo}, forge.FileChange{Path: "b.go", From: "a.go"}, forge.FileChange{Path: specTS})
 		if got := readClear(t, f, timed(ownerTarget(guarded(githubTarget())))); !got.Verdict.IsGreen() {
 			t.Errorf("Read = %+v; want green", got)
@@ -100,50 +100,50 @@ func TestQL61LargeDiff(t *testing.T) {
 	})
 }
 
-// see SCENARIOS QL-61
-func TestQL61TimingNotJudged(t *testing.T) {
+// see SCENARIOS QL-62
+func TestQL62TimingNotJudged(t *testing.T) {
 	spec, doc := forge.FileChange{Path: specTS}, forge.FileChange{Path: docFile}
 	want := redAt(gate.CauseOwner, gate.TimingNotJudged)
 	for name, changes := range map[string][]forge.FileChange{
 		"tests": {spec}, "tests and docs": {doc, spec}, "docs": {doc}, "a file moved onto a test": {{Path: specTS, From: mainGo}},
 	} {
-		t.Run("QL-61 a PR of only "+name+" is held as not judged", func(t *testing.T) {
+		t.Run("QL-62 a PR of only "+name+" is held as not judged", func(t *testing.T) {
 			wantResult(t, want, readClear(t, large(changes...), timed(githubTarget())))
 		})
 	}
-	t.Run("QL-61 one RED names the other findings too", func(t *testing.T) {
+	t.Run("QL-62 one RED names the other findings too", func(t *testing.T) {
 		f := large(spec, forge.FileChange{Path: "docs/old.md", From: workflow})
 		wantResult(t, redAt(gate.CauseOwner, protected+workflow, gate.ProtectedNeedGo, gate.TimingNotJudged),
 			readClear(t, f, timed(githubTarget())))
 	})
-	t.Run("QL-61 a cleared head does not release it", func(t *testing.T) {
+	t.Run("QL-62 a cleared head does not release it", func(t *testing.T) {
 		tg := timed(githubTarget())
 		tg.GuardCleared = headSHA
 		wantResult(t, want, readClear(t, large(spec), tg))
 	})
-	t.Run("QL-61 the owner's go releases it", func(t *testing.T) {
+	t.Run("QL-62 the owner's go releases it", func(t *testing.T) {
 		tg := timed(githubTarget())
 		tg.GuardGo = true
 		if got := readClear(t, large(spec), tg); !got.Verdict.IsGreen() {
 			t.Errorf("Read = %+v; want green", got)
 		}
 	})
-	t.Run("QL-61 the review comes before the owner", func(t *testing.T) {
+	t.Run("QL-62 the review comes before the owner", func(t *testing.T) {
 		f := large(spec)
 		f.reads = answer(openPR(check("ci", forge.CheckSuccess, 0))).reads
 		if got := readClear(t, f, timed(githubTarget())); got.Cause != gate.CauseNoReview {
 			t.Errorf("Read = %+v; want RED for the missing review", got)
 		}
 	})
-	t.Run("QL-61 without the timing check nothing is held", func(t *testing.T) {
+	t.Run("QL-62 without the timing check nothing is held", func(t *testing.T) {
 		if got := readClear(t, large(spec), githubTarget()); !got.Verdict.IsGreen() {
 			t.Errorf("Read = %+v; want green", got)
 		}
 	})
 }
 
-// see SCENARIOS QL-61
-func TestQL61Unreadable(t *testing.T) {
+// see SCENARIOS QL-62
+func TestQL62Unreadable(t *testing.T) {
 	broken := large(forge.FileChange{Path: mainGo})
 	broken.listErr = forge.ErrNetwork
 	for name, tc := range map[string]struct {
@@ -156,7 +156,7 @@ func TestQL61Unreadable(t *testing.T) {
 		"a guarded file the list leaves out":  {missing(), gate.ErrUnreadable},
 		"another diff error reads no listing": {failed(), forge.ErrNetwork},
 	} {
-		t.Run("QL-61 "+name+" is an error", func(t *testing.T) {
+		t.Run("QL-62 "+name+" is an error", func(t *testing.T) {
 			_, err := gate.Read(context.Background(), tc.r, githubTarget())
 			if !errors.Is(err, gate.ErrUnreadable) || !errors.Is(err, tc.want) {
 				t.Errorf("err = %v, want ErrUnreadable wrapping %v", err, tc.want)

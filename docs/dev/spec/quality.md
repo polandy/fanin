@@ -187,7 +187,7 @@ and the package runs such tests one after the other with cores idle.
   - a removed workflow step (`- run:`, `- name:`, `- uses:`) or Makefile recipe line is a check step removed;
   - anything else that is not a comment, a blank line, a removed exception, an added enable or an added step is
     ambiguous and counts as a loosening, as does a guarded file the forge gave no hunks for;
-  - no comment, so ambiguous (QL-58): a `#!` line, and a `//` line of a file without extension or a shell, make, Python,
+  - no comment, so ambiguous (QL-59): a `#!` line, and a `//` line of a file without extension or a shell, make, Python,
     YAML or TOML file. In a Markdown file every changed text line that is no other loosening is ambiguous, headings and
     removed lines too, because agents follow it as an instruction; only a number that moves the strict way passes;
   - a guarded file that is or was no regular file, or that was renamed from an unguarded path, is ambiguous whatever its

@@ -194,7 +194,7 @@ type Target struct {
 	// AdvisoryDone says the advisory wait is used up, so pending checks outside Required hold nothing.
 	AdvisoryDone bool
 	// GuardPaths are the quality.guard_paths globs; a green PR whose diff loosens one of them, or one of the fixed
-	// pathglob.LoosenCheckPaths, is RED (QL-6, QL-58).
+	// pathglob.LoosenCheckPaths, is RED (QL-6, QL-59).
 	GuardPaths []string
 	// Mirror, when set, judges a Gitea PR by the project's CI mirror run on its head instead of the forge's
 	// checks (SCENARIOS GT-11).

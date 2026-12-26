@@ -167,6 +167,9 @@ func besideWaiting(sk Skip) (Waiting, bool) {
 	on := sk.Wait.Task
 	w := Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(on)}
 	switch {
+	case sk.Reserved != "":
+		w.Short = "reserved by " + string(on)
+		w.Text = ReservedBy(on, sk.Reserved)
 	case sk.Lane != "":
 		w.Short = "lane " + sk.Lane + " busy"
 		w.Text = LaneBusy(on, sk.Lane)

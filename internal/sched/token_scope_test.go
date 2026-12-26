@@ -55,7 +55,7 @@ func TestGateStartMissingScope(t *testing.T) {
 		}
 		return out
 	}
-	// A workflow change waits for the owner (QL-57), so its analysis PR never gets the green verdict of the others.
+	// A workflow change waits for the owner (QL-58), so its analysis PR never gets the green verdict of the others.
 	gated := func(r *mergeRig) {
 		r.report(r.startAnalysis("a1"), model.Result{Kind: model.ResultDonePR, PR: prNumber})
 		asked, green := r.taskIn("a1", model.TaskNeedsOwner), r.hasEvent("a1", model.EventGateVerdict)

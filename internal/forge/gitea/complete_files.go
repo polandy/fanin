@@ -9,7 +9,7 @@ import (
 )
 
 // CompleteFiles lists every file the pull request changes with the old path of a renamed one; a list shorter than the
-// PR's own count, or a PR without a count, is forge.ErrUnreadable (SCENARIOS QL-61).
+// PR's own count, or a PR without a count, is forge.ErrUnreadable (SCENARIOS QL-62).
 func (c *Client) CompleteFiles(ctx context.Context, repo string, number int) ([]forge.FileChange, error) {
 	base, err := prPath(repo, number)
 	if err != nil {

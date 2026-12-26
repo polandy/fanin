@@ -15,7 +15,7 @@ const (
 )
 
 // CompleteFiles lists every file the pull request changes with the old path of a renamed one. GitHub cuts the list at
-// 3000 files, so one shorter than the PR's own count is forge.ErrUnreadable (SCENARIOS QL-61).
+// 3000 files, so one shorter than the PR's own count is forge.ErrUnreadable (SCENARIOS QL-62).
 func (c *Client) CompleteFiles(ctx context.Context, repo string, number int) ([]forge.FileChange, error) {
 	pull := fmt.Sprintf("repos/%s/pulls/%d", repo, number)
 	out, err := c.ghHead(ctx, repo, number, cmdAPI, pull, "--jq", jqChangedCount)

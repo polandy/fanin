@@ -407,6 +407,14 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: task fanin-1478. Test: `internal/gate/guard_clear_test.go`. Mark: CHANGES (new).
 
 **QL-57**
+- Given: a Go line of 121 columns in a non-test file, and one of 120; a non-test file of 401 lines.
+- Then: `make lint` (lll, `line-length: 120`, `tab-width: 1`, `_test.go` exempt, changed lines only) rejects the first and
+  accepts the second; `scripts/check-file-size.sh` fails the 401-line file with a message that says to move one concept
+  into its own file and not to join lines.
+- Source: task fanin-1335. Test: `scripts/test-checks.sh`, `internal/scenariocheck/line_length_test.go`.
+  Mark: CHANGES (new).
+
+**QL-58**
 - Given: a green PR of any task without a go, in a project without `quality.guard_paths` and `gate.owner_paths_file`,
   that edits, adds, deletes or renames (old and new name) a file under `.github/workflows/`, `.gitea/workflows/`,
   `.forgejo/workflows/` or `secrets/`, whatever the change does.
@@ -416,7 +424,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: owner task fanin-1745 (decision of 2026-12-25). Test: `internal/gate/protected_test.go`,
   `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
 
-**QL-58**
+**QL-59**
 - Given: the same project and a PR that touches `Makefile`, `.golangci*`, `scripts/verify*`, `scripts/ci*`,
   `scripts/check-*` or `.claude/`.
 - Then: the loosening check of QL-6 judges it, on top of the project's own `guard_paths`: a loosening is RED with cause
@@ -426,7 +434,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: owner task fanin-1745. Test: `internal/gate/protected_test.go`, `internal/loosen/loosen_test.go`,
   `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
 
-**QL-59**
+**QL-60**
 - Given: the same PR, and its file list or diff cannot be read, the forge cannot read diffs, or the diff does not show a
   protected file the file list names.
 - Then: an error, never a pass. A protected file without hunks is RED. A path with a space is read without the tab git
@@ -436,13 +444,13 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   `internal/forge/diff_test.go`.
   Mark: CHANGES (new).
 
-**QL-60**
+**QL-61**
 - Given: the diff of a branch.
 - Then: `gate.ProtectedNeedingGo` names each file the gate would hold for the owner in every project, once: a workflow or
-  secret file, the owner-path list file, a loosened file of QL-58 and one moved away by its old name.
+  secret file, the owner-path list file, a loosened file of QL-59 and one moved away by its old name.
 - Source: owner task fanin-1745. Test: `internal/gate/protected_test.go`. Mark: CHANGES (new).
 
-**QL-61**
+**QL-62**
 - Given: a green PR whose diff the forge refuses for its size, on GitHub (HTTP 406) or Gitea (answer above the cap).
 - Then: the timing, protected-path, owner-path and `guard_paths` checks judge the complete file list, old names of renames
   included. Without a protected or guarded file or an owner path the PR stays green; with one it is RED with cause `owner`,

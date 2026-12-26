@@ -97,7 +97,8 @@ func TestAU3AutoAnswerStoresDecision(t *testing.T) {
 				t.Fatalf("decisions = %+v, want one", ds)
 			}
 			d := ds[0]
-			want := model.Decision{TaskID: taskID, RunID: q.RunID, Question: q.Question, Options: q.Options,
+			// The stuck question names no run; the answer takes the task's latest.
+			want := model.Decision{TaskID: taskID, RunID: runID, Question: q.Question, Options: q.Options,
 				Chosen: q.Recommended, Why: tc.why, DecidedBy: model.ActorFanind, State: model.DecisionPending}
 			got := model.Decision{TaskID: d.TaskID, RunID: d.RunID, Question: d.Question, Options: d.Options,
 				Chosen: d.Chosen, Why: d.Why, DecidedBy: d.DecidedBy, State: d.State}

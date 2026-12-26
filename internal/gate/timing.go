@@ -18,8 +18,8 @@ const TimingFixReason = "the diff only loosens test timing (a longer timeout, re
 	"`Root cause:` in the PR description"
 
 // TimingNotJudged is the reason of a RED for a PR of only tests and docs whose diff the forge refuses for its size.
-const TimingNotJudged = "changes only tests and docs, and the forge refuses the diff for its size, so the timing check " +
-	"did not judge it; it needs the owner's go for this PR"
+const TimingNotJudged = "changes only tests and docs, and the forge refuses the diff for its size, so the timing " +
+	"check did not judge it; it needs the owner's go for this PR"
 
 // maxTimingLines caps the timing lines a CauseTimingFix RED names.
 const maxTimingLines = 5
@@ -55,7 +55,7 @@ func timingGuard(ctx context.Context, r Reader, t Target, res Result) (Result, e
 }
 
 // timingNotJudged holds a PR for the owner alone when every file listed for its refused diff is a test file or a
-// Markdown doc, so the change could be timing-only (SCENARIOS QL-61).
+// Markdown doc, so the change could be timing-only (SCENARIOS QL-62).
 func timingNotJudged(listed []forge.FilePatch) hold {
 	for _, p := range listed {
 		if !timingfix.TestFile(p.Path) && path.Ext(p.Path) != ".md" {
