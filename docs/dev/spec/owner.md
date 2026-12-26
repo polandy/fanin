@@ -169,13 +169,16 @@ other commands stay immediate.
 - **Words** (UT-16): every served confirmation says what approving does. `title` asks ("Merge quill #41?", "Cancel
   quill-1 and the 5 tasks that wait for it?"), `verb` labels the button ("Merge #41", "Cancel 6 tasks", "Cancel
   task"), `danger` is true for a cancel. `effects` of a go: the PR that merges into its base branch as the gate last
-  read it ("its base branch" before that), how many queued tasks that wait for it directly can start, and that
-  nothing is cancelled or replaced. `effects` of a cancel, a line only for what happens: the task is cancelled; its
+  read it ("its base branch" before that), how many tasks the merge frees, and that nothing is cancelled or replaced.
+  A freed task is a queued one that waits for it directly at the merged level and whose other after waits are met (the
+  task done, at the verified level with a passed post-merge hook); a `@verified` or `@started` wait on the merged task
+  is not freed by the merge. Holds, slots and other reasons not to start are not counted. `effects` of a cancel, a line only for what happens: the task is cancelled; its
   worker is stopped (live run); its PR is closed and the branch kept (only a `loop: fanin` project, and not while
-  another open task holds the PR or its branch); its open questions are closed; then the cascaded tasks, the
+  another open task of the same project holds the PR or its branch); its open questions are closed; then the cascaded tasks, the
   replacement that takes its place, the queued waiters that stay queued and drop the wait, or "Nothing waits for
   it.". `pr` is that of the newest gate verdict, else the one the task was queued with. `dependents` lists every open
-  task that waits, of any project; a wait on a broken superseded chain is logged and counts for no task.
+  task that waits, of any project; a wait on a broken superseded chain is logged, one on a
+  missing task is logged too, and neither counts for any task.
 - **Request** (OA-68): `RequestGo` and `RequestCancel` run the checks of the command and store a `confirmations` row
   `pending` with `expires_at = now + model.ConfirmationTTL` (15 minutes, on the store's injected clock) and append
   `confirmation_requested` on the task. The same request while one is pending returns that row. A request the command

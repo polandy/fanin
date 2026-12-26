@@ -27,8 +27,9 @@ type confirmTask struct {
 // waiter is an open task that waits for the task of a confirmation.
 type waiter struct {
 	model.Task
-	// Direct marks a queued task that waits for it itself; Cascaded one a cascade cancels with it.
-	Direct, Cascaded bool
+	// Direct marks a queued task that waits for it itself; Cascaded one a cascade cancels with it; Freed a direct one
+	// that a go leaves with no unmet wait.
+	Direct, Cascaded, Freed bool
 }
 
 // confirmText is what a confirmation says about approving it.
@@ -41,7 +42,7 @@ type confirmText struct {
 
 // confirmWords says in words what approving c will do (SCENARIOS UT-16).
 func confirmWords(c model.Confirmation, task confirmTask, deps []waiter, hasRun bool) confirmText {
-	var direct, cascaded int
+	var direct, cascaded, freed int
 	for _, d := range deps {
 		if d.Direct {
 			direct++
@@ -49,14 +50,17 @@ func confirmWords(c model.Confirmation, task confirmTask, deps []waiter, hasRun 
 		if d.Cascaded {
 			cascaded++
 		}
+		if d.Freed {
+			freed++
+		}
 	}
 	if c.Action == model.ConfirmGo {
-		return goWords(task, direct)
+		return goWords(task, freed)
 	}
 	return cancelWords(c, task, direct, cascaded, hasRun)
 }
 
-func goWords(task confirmTask, direct int) confirmText {
+func goWords(task confirmTask, freed int) confirmText {
 	w := confirmText{Title: fmt.Sprintf("Merge %s?", task.ID), Verb: "Merge",
 		Effects: []string{fmt.Sprintf("%s merges.", task.ID)}}
 	if task.OpenPR > 0 {
@@ -66,10 +70,10 @@ func goWords(task confirmTask, direct int) confirmText {
 			cmp.Or(task.Base, unknownBase))}
 	}
 	switch {
-	case direct == 1:
+	case freed == 1:
 		w.Effects = append(w.Effects, "1 task that waits for it can start.")
-	case direct > 1:
-		w.Effects = append(w.Effects, fmt.Sprintf("%d tasks that wait for it can start.", direct))
+	case freed > 1:
+		w.Effects = append(w.Effects, fmt.Sprintf("%d tasks that wait for it can start.", freed))
 	}
 	w.Effects = append(w.Effects, "No task is cancelled or replaced.")
 	return w
@@ -127,6 +131,8 @@ type confirmFacts struct {
 	ordered   []model.Task
 	waiters   map[model.TaskID][]model.TaskID
 	questions []model.OwnerQuestion
+	// read holds the tasks outside open that a wait names.
+	read map[model.TaskID]model.Task
 }
 
 // confirmationDTOs is the wire form of cs; a failed read is an error, never a confirmation without its effects.
@@ -152,7 +158,7 @@ func (s *Server) confirmationDTOs(ctx context.Context, cs []model.Confirmation) 
 // readConfirmFacts reads the open tasks and who waits for whom, a superseded task standing for its replacement.
 func (s *Server) readConfirmFacts(ctx context.Context) (confirmFacts, error) {
 	src := s.Source()
-	f := confirmFacts{open: map[model.TaskID]model.Task{}}
+	f := confirmFacts{open: map[model.TaskID]model.Task{}, read: map[model.TaskID]model.Task{}}
 	var err error
 	if f.ordered, err = src.OpenTasks(ctx); err != nil {
 		return f, fmt.Errorf("read the open tasks: %w", err)
@@ -167,27 +173,31 @@ func (s *Server) readConfirmFacts(ctx context.Context) (confirmFacts, error) {
 	return f, err
 }
 
-// waitGraph lists, per task, the open tasks that wait for it.
-func (s *Server) waitGraph(ctx context.Context, f confirmFacts) (map[model.TaskID][]model.TaskID, error) {
-	waiters, seen := map[model.TaskID][]model.TaskID{}, map[model.TaskID]model.Task{}
-	lookup := func(id model.TaskID) (model.Task, error) {
+// end is the task a wait on id ends in.
+func (s *Server) end(ctx context.Context, f confirmFacts, id model.TaskID) (model.Task, error) {
+	return model.ResolveAfter(id, func(id model.TaskID) (model.Task, error) {
 		if t, ok := f.open[id]; ok {
 			return t, nil
 		}
-		if t, ok := seen[id]; ok {
+		if t, ok := f.read[id]; ok {
 			return t, nil
 		}
 		t, err := s.Source().TaskRef(ctx, id)
 		if err == nil {
-			seen[id] = t
+			f.read[id] = t
 		}
 		return t, err
-	}
+	})
+}
+
+// waitGraph lists, per task, the open tasks that wait for it.
+func (s *Server) waitGraph(ctx context.Context, f confirmFacts) (map[model.TaskID][]model.TaskID, error) {
+	waiters := map[model.TaskID][]model.TaskID{}
 	for _, t := range f.ordered {
 		for _, a := range t.After {
-			end, err := model.ResolveAfter(a, lookup)
+			end, err := s.end(ctx, f, a)
 			// A broken chain ends in no task, so it waits for none of the confirmed ones.
-			if errors.Is(err, model.ErrSupersedeCycle) || errors.Is(err, model.ErrSupersedeTooLong) {
+			if unresolved(err) {
 				s.Logger().WarnContext(ctx, "api: confirmation dependents skip a broken wait", "task_id", t.ID, "err", err)
 				continue
 			}
@@ -200,6 +210,37 @@ func (s *Server) waitGraph(ctx context.Context, f confirmFacts) (map[model.TaskI
 		}
 	}
 	return waiters, nil
+}
+
+// freed reports whether a go of id leaves w without an unmet wait: its waits on id are at the merged level and every
+// other one is already met.
+func (s *Server) freed(ctx context.Context, f confirmFacts, w model.Task, id model.TaskID) (bool, error) {
+	for _, a := range w.After {
+		end, err := s.end(ctx, f, a)
+		if unresolved(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("wait of task %q on %q: %w", w.ID, a, err)
+		}
+		switch {
+		case end.ID == id:
+			if w.LevelOf(a) != model.AfterMerged {
+				return false, nil
+			}
+		case end.State != model.TaskDone:
+			return false, nil
+		case w.NeedsVerified(a):
+			hooks, err := s.hookOutcomes(ctx, []model.TaskID{end.ID})
+			if err != nil {
+				return false, err
+			}
+			if hooks[end.ID] != model.HookPassed {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
 }
 
 // waitersOf is the open tasks that wait for id directly or through others, oldest first.
@@ -257,6 +298,14 @@ func (s *Server) confirmationDTO(ctx context.Context, f confirmFacts, c model.Co
 		task.ClosesPR = (s.cfg.ClosesPRs == nil || s.cfg.ClosesPRs(t.Project)) && !f.sharesPR(t, task.OpenPR, runs)
 	}
 	deps := f.waitersOf(c.Task)
+	for i, d := range deps {
+		if c.Action != model.ConfirmGo || !d.Direct {
+			continue
+		}
+		if deps[i].Freed, err = s.freed(ctx, f, d.Task, c.Task); err != nil {
+			return wire.Confirmation{}, err
+		}
+	}
 	w := confirmWords(c, task, deps, hasRun)
 	dto := wire.Confirmation{ID: c.ID, Action: string(c.Action), Task: string(c.Task), ExpiresAt: c.ExpiresAt,
 		RequestedAt: c.RequestedAt, RequestedBy: string(c.RequestedBy), Status: string(c.Status),
@@ -294,7 +343,7 @@ func (s *Server) confirmPR(ctx context.Context, t model.Task) (int, error) {
 // sharesPR reports whether another open task holds pr or a branch of t, which keeps the PR open (SCENARIOS PC-1).
 func (f confirmFacts) sharesPR(t model.Task, pr int, runs []model.Run) bool {
 	return slices.ContainsFunc(f.ordered, func(o model.Task) bool {
-		return o.ID != t.ID && !o.Superseded() && (o.PR == pr || (o.Branch != "" &&
+		return o.ID != t.ID && o.Project == t.Project && !o.Superseded() && (o.PR == pr || (o.Branch != "" &&
 			(o.Branch == t.Branch || slices.ContainsFunc(runs, func(r model.Run) bool { return r.Branch == o.Branch }))))
 	})
 }

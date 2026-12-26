@@ -56,8 +56,9 @@ each added with the PR that builds it.
 - Then: it carries `project`, `task_title`, `pr` (left out without one), `title`, `effects`, `dependents` (`id`,
   `title`, `project` of every open task that waits for it, directly or through others), `verb` and `danger`. The
   sentences say what the command does ([owner](../spec/owner.md#confirmation-of-go-and-cancel)), a line only for an
-  effect it has. A read they need that fails is a 500, never a confirmation without its effects; a wait on a broken
-  superseded chain is logged and counts for no task.
+  effect it has. A go counts as able to start only the tasks the merge leaves without an unmet after wait; only a task
+  of the same project keeps a PR open. A read they need that fails is a 500, never a confirmation without its effects;
+  a wait on a broken superseded chain or on a missing task is logged and counts for no task.
 - Source: —. Test: `internal/api/confirm_effects_test.go`, `cmd/fanind/closesprs_test.go`. Mark: CHANGES (new).
 
 **UT-17**

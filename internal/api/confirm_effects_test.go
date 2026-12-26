@@ -36,7 +36,7 @@ func wordsWaiters(n int) []waiter {
 	var out []waiter
 	for i := range n {
 		id := model.TaskID("quill-" + string(rune('2'+i)))
-		out = append(out, waiter{Task: model.Task{ID: id, Project: wordsProject}, Direct: true, Cascaded: true})
+		out = append(out, waiter{Task: model.Task{ID: id, Project: wordsProject}, Direct: true, Cascaded: true, Freed: true})
 	}
 	return out
 }
@@ -60,7 +60,7 @@ func TestConfirmWords(t *testing.T) {
 	kept.ClosesPR = false
 	// Two waiters of which one only waits through the other.
 	chain := wordsWaiters(2)
-	chain[1].Direct = false
+	chain[1].Direct, chain[1].Freed = false, false
 
 	for _, tc := range []struct {
 		name   string
