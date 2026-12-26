@@ -262,10 +262,12 @@ func TestCIHoldRecheck(t *testing.T) {
 			}
 			return n
 		}
-		r.advance(CIHoldRecheck)
-		r.until(r.loggedN(CIUnreadLog, 1))
-		r.advance(CIHoldRecheck)
-		r.until(r.loggedN(CIUnreadLog, 2))
+		// A recheck logs before it sends the note off the loop, so wait for both.
+		for _, logged := range []int{1, 2} {
+			r.advance(CIHoldRecheck)
+			r.until(r.loggedN(CIUnreadLog, logged))
+			r.noBackground()
+		}
 		if n := unread(); n != 1 {
 			t.Errorf("notes on the hold = %d, want one per hold", n)
 		}

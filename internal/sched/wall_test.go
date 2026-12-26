@@ -518,7 +518,7 @@ func TestVerifyHoldEvents(t *testing.T) {
 		r.syncDrains()
 		r.silentAt(time.Minute)
 		r.cancelDrain()
-		r.asksAt(2 * time.Minute)
+		r.notesAt(2 * time.Minute)
 	})
 
 	t.Run("WD-39_a_drain_canceled_before_a_step_saw_it_ends", func(t *testing.T) {
