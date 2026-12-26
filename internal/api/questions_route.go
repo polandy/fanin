@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -23,19 +24,32 @@ func registerQuestions(r *Registry) {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 				return
 			}
-			qs, err := s.Source().OpenQuestions(r.Context())
+			out, err := s.openQuestions(r.Context(), project, task)
 			if err != nil {
 				writeOwnerError(s, w, r, err)
 				return
 			}
-			out := wire.Questions{Questions: []wire.Question{}}
-			for _, q := range qs {
-				if (project != "" && q.Project != project) || (task != "" && string(q.TaskID) != task) {
-					continue
-				}
-				out.Questions = append(out.Questions, questionDTO(q))
-			}
 			WriteJSON(w, http.StatusOK, out)
 		})
 	}})
+}
+
+// openQuestions is the open questions of project and task, empty not narrowing, with their links.
+func (s *Server) openQuestions(ctx context.Context, project, task string) (wire.Questions, error) {
+	out := wire.Questions{Questions: []wire.Question{}}
+	qs, err := s.Source().OpenQuestions(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, q := range qs {
+		if (project != "" && q.Project != project) || (task != "" && string(q.TaskID) != task) {
+			continue
+		}
+		out.Questions = append(out.Questions, questionDTO(q))
+	}
+	tasks, err := s.questionTasks(ctx, out.Questions)
+	if err != nil {
+		return out, err
+	}
+	return out, s.linkQuestions(ctx, out.Questions, tasks)
 }
