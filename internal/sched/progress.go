@@ -263,6 +263,8 @@ func (s *Reconciler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer
 	for _, tm := range timers {
 		gateKind := gateTimer(tm.Kind)
 		switch {
+		case gateKind && s.host.freshHoldTimer(t, tm.Kind):
+			kept = append(kept, tm)
 		case gateKind && t.State != model.TaskGating && s.host.busyTurns()[t.ID] == turnIdle,
 			!gateKind && (!live || (g.run.State == model.RunReported && tm.Kind != TimerHeadRetry)):
 			g.stale = append(g.stale, tm)
