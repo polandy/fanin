@@ -29,7 +29,7 @@ func writeSettings(t *testing.T, dir, text string) {
 	}
 }
 
-// see SCENARIOS MC-18, MC-19, MC-20, MC-23
+// see SCENARIOS MC-18, MC-24, MC-25, MC-23
 func TestRunEndpoint(t *testing.T) {
 	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
 	t.Run("MC-18_the_run_is_wrapped_with_the_endpoint_environment", func(t *testing.T) {
@@ -72,7 +72,7 @@ func TestRunEndpoint(t *testing.T) {
 			t.Errorf("Run = %v with %d processes; want ErrRepoRules and none", err, n)
 		}
 	})
-	t.Run("MC-20_without_an_endpoint_the_repository_settings_are_left_to_claude", func(t *testing.T) {
+	t.Run("MC-25_without_an_endpoint_the_repository_settings_are_left_to_claude", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		rr.Expect(wantArgv, testutil.Reply{Stdout: okJSON})
 		s := spec()
@@ -82,7 +82,7 @@ func TestRunEndpoint(t *testing.T) {
 			t.Errorf("Run: %v", err)
 		}
 	})
-	t.Run("MC-19_a_missing_key_file_starts_nothing", func(t *testing.T) {
+	t.Run("MC-24_a_missing_key_file_starts_nothing", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		bad := *ep
 		bad.KeyFile = t.TempDir() + "/absent"
@@ -96,7 +96,7 @@ func TestRunEndpoint(t *testing.T) {
 			t.Errorf("%d processes started, want none", n)
 		}
 	})
-	t.Run("MC-19_an_endpoint_of_another_host_starts_nothing", func(t *testing.T) {
+	t.Run("MC-24_an_endpoint_of_another_host_starts_nothing", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		elsewhere := *ep
 		elsewhere.Host = "worker-b"
@@ -107,7 +107,7 @@ func TestRunEndpoint(t *testing.T) {
 			t.Errorf("Run = %v with %d processes; want ErrInvalidSpec and none", err, n)
 		}
 	})
-	t.Run("MC-20_without_an_endpoint_argv_and_env_are_as_before", func(t *testing.T) {
+	t.Run("MC-25_without_an_endpoint_argv_and_env_are_as_before", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		rr.Expect(wantArgv, testutil.Reply{Stdout: okJSON})
 		s := spec()

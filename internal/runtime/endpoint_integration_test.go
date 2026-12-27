@@ -258,7 +258,7 @@ func TestEndpointReachesClaude(t *testing.T) {
 	}
 }
 
-// see SCENARIOS MC-19
+// see SCENARIOS MC-24
 func TestEndpointWrapperNeedsTheEnvironmentList(t *testing.T) {
 	r := newLaunchRig(t, "")
 	empty := filepath.Join(t.TempDir(), "env")
@@ -276,7 +276,7 @@ func TestEndpointWrapperNeedsTheEnvironmentList(t *testing.T) {
 	}
 }
 
-// see SCENARIOS MC-19
+// see SCENARIOS MC-24
 //
 // TestEndpointWrapperFailsClosed runs the wrapper alone, as on a remote host, where no check runs before it.
 func TestEndpointWrapperFailsClosed(t *testing.T) {
@@ -294,7 +294,7 @@ func TestEndpointWrapperFailsClosed(t *testing.T) {
 		{"no_break_space", writeKey(t, "\u00a0\n"), keyEmpty},
 		{"zero_width_space", writeKey(t, "\u200b\n"), keyEmpty},
 	} {
-		t.Run("MC-19_"+tc.name, func(t *testing.T) {
+		t.Run("MC-24_"+tc.name, func(t *testing.T) {
 			r := newLaunchRig(t, tc.file)
 			_, err := r.launch(t.Context(), r.spec.Endpoint.Wrap([]string{"claude"}), r.spec.Endpoint.Env())
 			var exit *runtime.ExitError

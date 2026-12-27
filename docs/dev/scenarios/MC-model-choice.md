@@ -102,16 +102,18 @@
   `internal/plan/plan_test.go`, `cmd/fanind/endpoint_test.go`. Mark: CHANGES (new).
 
 **MC-19**
-- A key file that is missing, unreadable, empty or without a letter or digit on its first line starts nothing, and the task shows the reason without the key; on a
-  remote host the wrapper refuses. An incomplete endpoint, or one under herdr on another host, is refused too, and so is a
-  pick, plan or triage (they run on the control host) of a kind whose `endpoint.host` is a worker host.
-- Source: owner task fanin-1874. Test: as MC-18. Mark: CHANGES (new).
+- A worker kind's `weak` is true with an `endpoint` and false without unless set; `intake.weak_max_paths` is at least 1,
+  default 3.
+- Source: —. Test: `internal/config/weak_test.go`. Mark: CHANGES (new keys).
 
 **MC-20**
-- A kind without an endpoint starts with the same argv and environment as before.
-- Source: owner task fanin-1874. Test: `internal/runtime/endpoint_test.go`, `internal/runtime/headless/endpoint_test.go`,
-  `internal/sched/dispatch_spawn_endpoint_test.go`, and the unchanged argv of `internal/runtime/hc/start_test.go` and
-  `internal/runtime/herdr/start_test.go`. Mark: PARITY.
+- A task on another kind than its project's weak `worker_kind` (rerouted, or `--worker` named) keeps every project
+  model setting (`model_rules`, `worker_model`, `model`, a picked model, the `upgrade` flag) in the usual precedence. An
+  alias that kind lacks is `ErrModel`, never its default. The diagnosis and arbiter upgrade run (AW-39) start only when
+  the kind has the `model_rules.upgrade` alias.
+- A reroute whose path, label, shape, `worker_model`, `model` or `upgrade` choice would be `ErrModel` is refused at
+  intake with the finding `reroute_model`, which names the model and the rule; no stronger kind is suggested.
+- Source: —. Test: `internal/config/weak_test.go`, `internal/intake/weak_test.go`. Mark: CHANGES (new).
 
 **MC-21**
 - An endpoint run starts with `--setting-sources user`: `.claude/settings.json` and `.claude/settings.local.json` of the
@@ -138,3 +140,15 @@
 - Source: guard check of PR #1088. Test: `internal/runtime/reporules_test.go`,
   `internal/runtime/endpoint_rules_integration_test.go`, `internal/runtime/headless/endpoint_test.go`,
   `internal/sched/files_rules_test.go`. Mark: CHANGES (new).
+
+**MC-24**
+- A key file that is missing, unreadable, empty or without a letter or digit on its first line starts nothing, and the task shows the reason without the key; on a
+  remote host the wrapper refuses. An incomplete endpoint, or one under herdr on another host, is refused too, and so is a
+  pick, plan or triage (they run on the control host) of a kind whose `endpoint.host` is a worker host.
+- Source: owner task fanin-1874. Test: as MC-18. Mark: CHANGES (new).
+
+**MC-25**
+- A kind without an endpoint starts with the same argv and environment as before.
+- Source: owner task fanin-1874. Test: `internal/runtime/endpoint_test.go`, `internal/runtime/headless/endpoint_test.go`,
+  `internal/sched/dispatch_spawn_endpoint_test.go`, and the unchanged argv of `internal/runtime/hc/start_test.go` and
+  `internal/runtime/herdr/start_test.go`. Mark: PARITY.

@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// ErrEndpointKey is returned when the key file of an endpoint is missing, unreadable or empty (SCENARIOS MC-19).
+// ErrEndpointKey is returned when the key file of an endpoint is missing, unreadable or empty (SCENARIOS MC-24).
 var ErrEndpointKey = errors.New("runtime: endpoint key unusable")
 
 // ErrEndpointConfig is returned when the endpoint's config directory brings credentials or a server of its own, or
@@ -119,7 +119,7 @@ type Endpoint struct {
 }
 
 // Ready refuses an incomplete endpoint and, for a run on this host, one of another host, a config directory
-// with credentials of its own or an unusable key file (SCENARIOS MC-19, MC-21).
+// with credentials of its own or an unusable key file (SCENARIOS MC-24, MC-21).
 func (e *Endpoint) Ready(local bool) error {
 	if e == nil {
 		return nil

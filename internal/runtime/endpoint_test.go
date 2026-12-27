@@ -53,7 +53,7 @@ func TestEndpointEnv(t *testing.T) {
 			t.Errorf("Env (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("MC-20_no_endpoint_changes_nothing", func(t *testing.T) {
+	t.Run("MC-25_no_endpoint_changes_nothing", func(t *testing.T) {
 		var none *runtime.Endpoint
 		argv := []string{"claude", "-p"}
 		if diff := cmp.Diff(argv, none.Wrap(argv)); diff != "" || none.Env() != nil || none.Ready(true) != nil {
@@ -72,7 +72,7 @@ func TestEndpointEnv(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MC-19
+// see SCENARIOS MC-24
 func TestEndpointReady(t *testing.T) {
 	unreadable := writeKey(t, endpointKey)
 	if err := os.Chmod(unreadable, 0); err != nil {
@@ -82,16 +82,16 @@ func TestEndpointReady(t *testing.T) {
 	for _, tc := range []struct {
 		name, file, want string
 	}{
-		{"MC-19_missing", missing, "no such file"},
-		{"MC-19_unreadable", unreadable, "permission denied"},
-		{"MC-19_a_directory", t.TempDir(), "not a regular file"},
-		{"MC-19_empty", writeKey(t, ""), keyEmpty},
-		{"MC-19_only_blanks", writeKey(t, " \t\r\n"), keyEmpty},
-		{"MC-19_only_carriage_returns", writeKey(t, "\r\r\n"), keyEmpty},
-		{"MC-19_only_a_form_feed", writeKey(t, "\f\n"), keyEmpty},
-		{"MC-19_only_a_no_break_space", writeKey(t, "\u00a0\n"), keyEmpty},
-		{"MC-19_only_a_zero_width_space", writeKey(t, "\u200b\n"), keyEmpty},
-		{"MC-19_a_blank_first_line", writeKey(t, "\n"+endpointKey+"\n"), keyEmpty},
+		{"MC-24_missing", missing, "no such file"},
+		{"MC-24_unreadable", unreadable, "permission denied"},
+		{"MC-24_a_directory", t.TempDir(), "not a regular file"},
+		{"MC-24_empty", writeKey(t, ""), keyEmpty},
+		{"MC-24_only_blanks", writeKey(t, " \t\r\n"), keyEmpty},
+		{"MC-24_only_carriage_returns", writeKey(t, "\r\r\n"), keyEmpty},
+		{"MC-24_only_a_form_feed", writeKey(t, "\f\n"), keyEmpty},
+		{"MC-24_only_a_no_break_space", writeKey(t, "\u00a0\n"), keyEmpty},
+		{"MC-24_only_a_zero_width_space", writeKey(t, "\u200b\n"), keyEmpty},
+		{"MC-24_a_blank_first_line", writeKey(t, "\n"+endpointKey+"\n"), keyEmpty},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := endpointWith(tc.file).Ready(true)
@@ -113,17 +113,17 @@ func TestEndpointReady(t *testing.T) {
 			t.Errorf("Ready with the key file %q = %v", text, err)
 		}
 	}
-	t.Run("MC-19_a_server_without_a_key_needs_no_file", func(t *testing.T) {
+	t.Run("MC-24_a_server_without_a_key_needs_no_file", func(t *testing.T) {
 		if err := endpointWith("").Ready(true); err != nil {
 			t.Errorf("Ready = %v", err)
 		}
 	})
-	t.Run("MC-19_a_remote_key_file_is_left_to_the_wrapper", func(t *testing.T) {
+	t.Run("MC-24_a_remote_key_file_is_left_to_the_wrapper", func(t *testing.T) {
 		if err := endpointWith(missing).Ready(false); err != nil {
 			t.Errorf("Ready(remote) = %v", err)
 		}
 	})
-	t.Run("MC-19_an_endpoint_of_another_host_starts_nothing_here", func(t *testing.T) {
+	t.Run("MC-24_an_endpoint_of_another_host_starts_nothing_here", func(t *testing.T) {
 		e := endpointWith(writeKey(t, endpointKey))
 		e.Host = "worker-b"
 		if err := e.Ready(true); !errors.Is(err, runtime.ErrInvalidSpec) || !strings.Contains(err.Error(), e.Host) {
@@ -133,7 +133,7 @@ func TestEndpointReady(t *testing.T) {
 			t.Errorf("Ready on the host = %v", err)
 		}
 	})
-	t.Run("MC-19_an_unnamed_alias_points_to_endpoint_models", func(t *testing.T) {
+	t.Run("MC-24_an_unnamed_alias_points_to_endpoint_models", func(t *testing.T) {
 		e := endpointWith("")
 		e.Model = ""
 		if err := e.Ready(true); err == nil || !strings.Contains(err.Error(), "endpoint.models") {
@@ -148,7 +148,7 @@ func TestEndpointReady(t *testing.T) {
 		{"Model", func(e *runtime.Endpoint) { e.Model = "" }},
 		{"ConfigDir", func(e *runtime.Endpoint) { e.ConfigDir = "" }},
 	} {
-		t.Run("MC-19_no_"+tc.field, func(t *testing.T) {
+		t.Run("MC-24_no_"+tc.field, func(t *testing.T) {
 			e := endpointWith("")
 			tc.clear(e)
 			if err := e.Ready(false); !errors.Is(err, runtime.ErrInvalidSpec) || !strings.Contains(err.Error(), tc.field) {
@@ -221,7 +221,7 @@ func TestEndpointReadyChecksTheConfigDirectory(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MC-20, MC-22
+// see SCENARIOS MC-25, MC-22
 func TestSkillArgs(t *testing.T) {
 	const dir = "/srv/wt-skills"
 	for _, tc := range []struct {
@@ -229,8 +229,8 @@ func TestSkillArgs(t *testing.T) {
 		spec runtime.RunSpec
 		want []string
 	}{
-		{"MC-20_no_skills", runtime.RunSpec{Endpoint: endpointWith("")}, nil},
-		{"MC-20_no_endpoint", runtime.RunSpec{SkillDir: dir}, []string{"--add-dir", dir}},
+		{"MC-25_no_skills", runtime.RunSpec{Endpoint: endpointWith("")}, nil},
+		{"MC-25_no_endpoint", runtime.RunSpec{SkillDir: dir}, []string{"--add-dir", dir}},
 		{"MC-22_an_endpoint_run_gets_them_as_a_plugin", runtime.RunSpec{SkillDir: dir, Endpoint: endpointWith("")},
 			[]string{"--add-dir", dir, "--plugin-dir", dir + "/.claude"}},
 	} {

@@ -13,6 +13,7 @@ kinds:
   local:
     runtime: herdr
     default_model: coder
+    # weak: false                          # an endpoint kind is weak: intake checks its tasks strictly
     endpoint:                              # runs of this kind talk to this server
       base_url: http://127.0.0.1:8080      # http only to a loopback address
       host: local                          # the host that serves it; required for a loopback base_url

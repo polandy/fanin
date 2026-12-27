@@ -35,7 +35,7 @@ func withEndpoint(cfg config.Config) config.Config {
 	return cfg
 }
 
-// see SCENARIOS MC-18, MC-19, MC-20
+// see SCENARIOS MC-18, MC-24, MC-25
 func TestEndpointKindRuns(t *testing.T) {
 	parallel(t)
 	t.Run("MC-18_worker_and_picker_get_the_endpoint_of_their_kind", func(t *testing.T) {
@@ -84,7 +84,7 @@ func TestEndpointKindRuns(t *testing.T) {
 			t.Errorf("triage endpoint (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("MC-19_a_refused_key_file_fails_the_task_with_the_reason", func(t *testing.T) {
+	t.Run("MC-24_a_refused_key_file_fails_the_task_with_the_reason", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.rt.startErr = fmt.Errorf("%w: /srv/key is empty", runtime.ErrEndpointKey)
 		h.start()
@@ -94,12 +94,12 @@ func TestEndpointKindRuns(t *testing.T) {
 			t.Errorf("task detail = %q, want the reason", got[len(got)-1])
 		}
 	})
-	t.Run("MC-19_a_model_the_endpoint_does_not_name_is_left_empty_so_the_start_is_refused", func(t *testing.T) {
+	t.Run("MC-24_a_model_the_endpoint_does_not_name_is_left_empty_so_the_start_is_refused", func(t *testing.T) {
 		if err := endpointOf(withEndpoint(testConfig()), kindLocal, modelOpus).Ready(false); err == nil {
 			t.Error("Ready = nil, want the missing model")
 		}
 	})
-	t.Run("MC-19_the_run_knows_a_host_other_than_this_one", func(t *testing.T) {
+	t.Run("MC-24_the_run_knows_a_host_other_than_this_one", func(t *testing.T) {
 		cfg := withEndpoint(testConfig())
 		for host, want := range map[string]string{"": "", config.HostLocal: "", "worker-b": "worker-b"} {
 			e := localEndpoint
@@ -112,7 +112,7 @@ func TestEndpointKindRuns(t *testing.T) {
 			}
 		}
 	})
-	t.Run("MC-20_a_kind_without_an_endpoint_gets_none", func(t *testing.T) {
+	t.Run("MC-25_a_kind_without_an_endpoint_gets_none", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.pk.res = pick.Result{Task: flakyTask}
 		h.start()

@@ -180,7 +180,7 @@ func RunID(task model.TaskID, n int) model.RunID {
 }
 
 // endpointOf is the server a run of kind on the model alias talks to, nil for a kind without an endpoint. An alias the
-// endpoint does not name leaves the model empty, which the start refuses (SCENARIOS MC-18, MC-19).
+// endpoint does not name leaves the model empty, which the start refuses (SCENARIOS MC-18, MC-24).
 func endpointOf(cfg config.Config, kind, alias string) *runtime.Endpoint {
 	e := cfg.WorkerKinds[kind].Endpoint
 	if e == nil {

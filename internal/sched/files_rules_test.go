@@ -148,7 +148,7 @@ func TestCarryRulesRemote(t *testing.T) {
 	}
 }
 
-// see SCENARIOS MC-20, MC-23
+// see SCENARIOS MC-25, MC-23
 func TestLaunchCarriesTheRepositoryRules(t *testing.T) {
 	parallel(t)
 	launch := func(t *testing.T, text string, endpoint bool, want model.RunState) *harness {
@@ -186,7 +186,7 @@ func TestLaunchCarriesTheRepositoryRules(t *testing.T) {
 			t.Errorf("starts = %d, want none", n)
 		}
 	})
-	t.Run("MC-20_any_other_run_leaves_them_to_claude", func(t *testing.T) {
+	t.Run("MC-25_any_other_run_leaves_them_to_claude", func(t *testing.T) {
 		if denied(t, launch(t, repoRulesText, false, model.RunWorking)) {
 			t.Error("the settings repeat the repository's deny rule")
 		}

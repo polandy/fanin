@@ -32,7 +32,7 @@ func endpointSpec(t *testing.T) runtime.RunSpec {
 	return s
 }
 
-// see SCENARIOS MC-18, MC-19
+// see SCENARIOS MC-18, MC-24
 func TestStartEndpoint(t *testing.T) {
 	t.Run("MC-18_the_launch_sets_the_endpoint_and_wraps_claude", func(t *testing.T) {
 		f := newFixture(t)
@@ -54,7 +54,7 @@ func TestStartEndpoint(t *testing.T) {
 			t.Error("the hc argv holds the key")
 		}
 	})
-	t.Run("MC-19_a_missing_key_file_calls_no_hc", func(t *testing.T) {
+	t.Run("MC-24_a_missing_key_file_calls_no_hc", func(t *testing.T) {
 		f := newFixture(t)
 		s := endpointSpec(t)
 		s.Endpoint.KeyFile += ".absent"

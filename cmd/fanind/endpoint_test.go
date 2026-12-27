@@ -12,7 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 )
 
-// see SCENARIOS MC-19: the key check comes after the wrapper directory check, so reaching it proves the wiring.
+// see SCENARIOS MC-24: the key check comes after the wrapper directory check, so reaching it proves the wiring.
 func TestRealWorkersWireTheEndpointWrapper(t *testing.T) {
 	dir := t.TempDir()
 	rt, _ := realWorkers(config.Config{Store: filepath.Join(dir, "fanin.db")}, clock.NewManual(time.Unix(0, 0)),
