@@ -213,12 +213,13 @@ func (c *Client) Rerun(ctx context.Context, repo string, id int64) error {
 // HeadRuns lists the workflow runs on sha; a full page may hide one and is an error (see SCENARIOS GH-121).
 func (c *Client) HeadRuns(ctx context.Context, repo, sha string) ([]forge.WorkflowRun, error) {
 	out, err := c.gh(ctx, nil, "run", "list", "--repo", repo, "--commit", sha, "--limit", strconv.Itoa(RunsPage),
-		"--json", "databaseId,event,headBranch,status,conclusion")
+		"--json", "databaseId,attempt,event,headBranch,status,conclusion")
 	if err != nil {
 		return nil, err
 	}
 	var raws []struct {
 		ID         int64  `json:"databaseId"`
+		Attempt    int64  `json:"attempt"`
 		Event      string `json:"event"`
 		Branch     string `json:"headBranch"`
 		Status     string `json:"status"`
@@ -233,11 +234,12 @@ func (c *Client) HeadRuns(ctx context.Context, repo, sha string) ([]forge.Workfl
 	}
 	runs := make([]forge.WorkflowRun, len(raws))
 	for i, r := range raws {
-		if r.ID <= 0 || r.Event == "" || r.Status == "" {
-			return nil, fmt.Errorf("%w: gh run list of %s on %s: run id %d event %q status %q", forge.ErrUnreadable,
-				repo, sha, r.ID, r.Event, r.Status)
+		if r.ID <= 0 || r.Attempt <= 0 || r.Event == "" || r.Status == "" {
+			return nil, fmt.Errorf("%w: gh run list of %s on %s: run id %d attempt %d event %q status %q",
+				forge.ErrUnreadable, repo, sha, r.ID, r.Attempt, r.Event, r.Status)
 		}
-		runs[i] = forge.WorkflowRun{ID: r.ID, Event: r.Event, Branch: r.Branch, Done: r.Status == statusDone,
+		runs[i] = forge.WorkflowRun{ID: r.ID, Attempt: r.Attempt, Event: r.Event, Branch: r.Branch,
+			Done:      r.Status == statusDone,
 			Cancelled: r.Status == statusDone && r.Conclusion == conclCancelled,
 			Failed:    r.Status == statusDone && r.Conclusion == conclFailure}
 	}
@@ -246,6 +248,7 @@ func (c *Client) HeadRuns(ctx context.Context, repo, sha string) ([]forge.Workfl
 
 // runEndJSON is what RunCutShort reads of an ended run.
 type runEndJSON struct {
+	Attempt    int64     `json:"attempt"`
 	Conclusion string    `json:"conclusion"`
 	UpdatedAt  time.Time `json:"updatedAt"`
 	Jobs       []struct {
@@ -255,22 +258,23 @@ type runEndJSON struct {
 	} `json:"jobs"`
 }
 
-// RunCutShort reports whether only a cancel sent at stop ended run id, and when it ended (SCENARIOS GH-123, GH-124).
-func (c *Client) RunCutShort(ctx context.Context, repo string, id int64, stop time.Time) (cut bool, ended time.Time,
+// RunCutShort reports whether only a cancel sent at stop ended run, and when it ended (SCENARIOS GH-123, GH-124).
+func (c *Client) RunCutShort(ctx context.Context, repo string, run forge.RunAttempt, stop time.Time) (cut bool, ended time.Time,
 	err error) {
-	out, err := c.gh(ctx, nil, "run", "view", strconv.FormatInt(id, 10), "--repo", repo, "--json",
-		"conclusion,updatedAt,jobs")
+	out, err := c.gh(ctx, nil, "run", "view", strconv.FormatInt(run.ID, 10), "--repo", repo, "--json",
+		"attempt,conclusion,updatedAt,jobs")
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	var run runEndJSON
-	if err := json.Unmarshal(out, &run); err != nil {
-		return false, time.Time{}, fmt.Errorf("%w: gh jobs of run %d in %s: %w", forge.ErrUnreadable, id, repo, err)
+	var end runEndJSON
+	if err := json.Unmarshal(out, &end); err != nil {
+		return false, time.Time{}, fmt.Errorf("%w: gh jobs of run %d in %s: %w", forge.ErrUnreadable, run.ID, repo, err)
 	}
-	if run.UpdatedAt.IsZero() {
-		return false, time.Time{}, fmt.Errorf("%w: gh run view of run %d in %s: no updatedAt", forge.ErrUnreadable, id, repo)
+	if end.UpdatedAt.IsZero() {
+		return false, time.Time{}, fmt.Errorf("%w: gh run view of run %d in %s: no updatedAt", forge.ErrUnreadable, run.ID,
+			repo)
 	}
-	return run.cutShort(stop), run.ended(), nil
+	return end.Attempt == run.Attempt && end.cutShort(stop), end.ended(), nil
 }
 
 // ended is the latest time the run or one of its jobs names.
@@ -314,13 +318,13 @@ func (r runEndJSON) cutShort(stop time.Time) bool {
 // endedRunMarker is what gh answers to the cancel of a run that has already ended.
 const endedRunMarker = "cancel a workflow run that is completed"
 
-// CancelRun cancels run id in repo; one that has already ended is no error (see SCENARIOS GH-121).
-func (c *Client) CancelRun(ctx context.Context, repo string, id int64) error {
-	_, err := c.ghWrite(ctx, nil, "run", "cancel", strconv.FormatInt(id, 10), "--repo", repo)
+// CancelRun cancels run id in repo; one that has already ended is no error and not accepted (SCENARIOS GH-121, GH-124).
+func (c *Client) CancelRun(ctx context.Context, repo string, id int64) (accepted bool, err error) {
+	_, err = c.ghWrite(ctx, nil, "run", "cancel", strconv.FormatInt(id, 10), "--repo", repo)
 	if err == nil || strings.Contains(err.Error(), endedRunMarker) {
-		return nil
+		return err == nil, nil
 	}
-	return fmt.Errorf("forge: cancel of run %d in %s: %w", id, repo, err)
+	return false, fmt.Errorf("forge: cancel of run %d in %s: %w", id, repo, err)
 }
 
 // WatchRun waits for the run to end; a run that did not succeed is forge.ErrRunFailed.

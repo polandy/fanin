@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -14,25 +15,26 @@ import (
 
 // The log lines of the CI fanind stops on a head its review sent back (SCENARIOS GH-121, GH-123).
 const (
-	CIStopped       = "sched: review sent the head back, its CI runs are cancelled"
-	CIStopSkipped   = "sched: CI runs of the sent back head not cancelled"
-	CICancelFailed  = "sched: CI run not cancelled, it runs on"
-	CIRerunStarted  = "sched: CI runs fanind cancelled run again"
-	CIRerunFailed   = "sched: CI runs fanind cancelled not started again, the next gate read tries again"
-	CIRerunNotEnded = "sched: a CI run fanind cancelled has not ended, the next gate read tries again"
+	CIStopped        = "sched: review sent the head back, its CI runs are cancelled"
+	CIStopSkipped    = "sched: CI runs of the sent back head not cancelled"
+	CIAcceptUnstored = "sched: accepted cancel of CI runs not recorded, the gate reads them as not cancelled"
+	CICancelFailed   = "sched: CI run not cancelled, it runs on"
+	CIRerunStarted   = "sched: CI runs fanind cancelled run again"
+	CIRerunFailed    = "sched: CI runs fanind cancelled not started again, the next gate read tries again"
+	CIRerunNotEnded  = "sched: a CI run fanind cancelled has not ended, the next gate read tries again"
 )
 
 // CIRuns stops the workflow runs of a PR head and starts them again (SCENARIOS GH-121 to GH-123).
 type CIRuns interface {
 	// ActiveRuns returns the pull_request runs of head that have not ended; none when head is no longer the head of
 	// PR pr or p's forge cannot cancel runs.
-	ActiveRuns(ctx context.Context, p config.Project, pr int, head string) ([]int64, error)
-	// CancelRun cancels one run; a run that has ended is no error.
-	CancelRun(ctx context.Context, p config.Project, id int64) error
-	// RerunCancelled reruns those of ids that only the cancel sent at stop ended on head and returns them; done is false,
-	// and nothing is rerun, while one of ids has not ended.
-	RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64, stop time.Time) (rerun CIRerun,
-		done bool, err error)
+	ActiveRuns(ctx context.Context, p config.Project, pr int, head string) ([]forge.RunAttempt, error)
+	// CancelRun cancels one run and reports whether the forge accepted it; a run that has ended is no error.
+	CancelRun(ctx context.Context, p config.Project, id int64) (accepted bool, err error)
+	// RerunCancelled reruns those of stopped that only the cancel sent at stop ended on head and returns them; done is false,
+	// and nothing is rerun, while one of them has not ended.
+	RerunCancelled(ctx context.Context, p config.Project, head string, stopped []forge.RunAttempt,
+		stop time.Time) (rerun CIRerun, done bool, err error)
 }
 
 // CIRerun is the runs started again after a cancel and when the last of their stopped attempts ended by the forge's
@@ -62,10 +64,10 @@ func (s *Scheduler) stopRejectedCI(ctx context.Context, p config.Project, run mo
 		return
 	}
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		ids, err := s.d.CIRuns.ActiveRuns(ctx, p, pr, head)
+		active, err := s.d.CIRuns.ActiveRuns(ctx, p, pr, head)
 		s.post(ctx, func(ctx context.Context) {
-			if err == nil && len(ids) > 0 && ctx.Err() == nil {
-				err = s.cancelRuns(ctx, p, run, head, ids)
+			if err == nil && len(active) > 0 && ctx.Err() == nil {
+				err = s.cancelRuns(ctx, p, run, head, active)
 			}
 			if err != nil {
 				log.WarnContext(ctx, CIStopSkipped, "pr", pr, "head", head, "err", err)
@@ -106,8 +108,10 @@ func needsCommit(b model.Blocker) bool {
 	return b.Open() && b.Class != model.BlockerDescription && b.Class != model.BlockerFollowUp
 }
 
-// cancelRuns records the cancel of ids, then cancels them off the loop, unless the task has left its worker.
-func (s *Scheduler) cancelRuns(ctx context.Context, p config.Project, run model.Run, head string, ids []int64) error {
+// cancelRuns records the cancel of active, then cancels them off the loop, unless the task has left its worker.
+func (s *Scheduler) cancelRuns(ctx context.Context, p config.Project, run model.Run, head string,
+	active []forge.RunAttempt) error {
+	ids, _ := splitRuns(active)
 	stored := false
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		task, err := tx.Task(ctx, run.TaskID)
@@ -127,13 +131,65 @@ func (s *Scheduler) cancelRuns(ctx context.Context, p config.Project, run model.
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, CIStopped, "head", head, "runs", ids)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		for _, id := range ids {
-			if err := s.d.CIRuns.CancelRun(ctx, p, id); err != nil {
-				log.WarnContext(ctx, CICancelFailed, "head", head, "ci_run", id, "err", err)
+		var accepted []forge.RunAttempt
+		for _, r := range active {
+			ok, err := s.d.CIRuns.CancelRun(ctx, p, r.ID)
+			if err != nil {
+				log.WarnContext(ctx, CICancelFailed, "head", head, "ci_run", r.ID, "err", err)
 			}
+			if ok {
+				accepted = append(accepted, r)
+			}
+		}
+		if len(accepted) > 0 {
+			s.post(ctx, func(ctx context.Context) { s.recordAccepted(ctx, p, run, head, accepted) })
 		}
 	})
 	return nil
+}
+
+// recordAccepted stores the runs whose cancel the forge accepted: only these does the gate hold (SCENARIOS GH-124).
+func (s *Scheduler) recordAccepted(ctx context.Context, p config.Project, run model.Run, head string,
+	accepted []forge.RunAttempt) {
+	ids, attempts := splitRuns(accepted)
+	runs := model.JoinRunIDs(ids)
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelAccepted, Project: p.Name, TaskID: run.TaskID,
+			RunID: run.ID, At: s.d.Clock.Now(), Detail: "cancel of runs " + runs + " on " + head + " accepted",
+			Attrs: model.Attrs{model.AttrHead: head, model.AttrRuns: runs, model.AttrAttempts: model.JoinRunIDs(attempts)}})
+		return err
+	})
+	if err != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, CIAcceptUnstored, "head", head, "runs", ids, "err", err)
+	}
+}
+
+// splitRuns are the ids and the attempts of runs.
+func splitRuns(runs []forge.RunAttempt) (ids, attempts []int64) {
+	for _, r := range runs {
+		ids, attempts = append(ids, r.ID), append(attempts, r.Attempt)
+	}
+	return ids, attempts
+}
+
+// acceptedRuns are the runs ev, a ci_cancel_accepted, names; an unequal number of attempts is an error.
+func acceptedRuns(ev model.Event) ([]forge.RunAttempt, error) {
+	ids, err := model.ParseRunIDs(ev.Attrs[model.AttrRuns])
+	if err != nil {
+		return nil, err
+	}
+	attempts, err := model.ParseRunIDs(ev.Attrs[model.AttrAttempts])
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) != len(attempts) {
+		return nil, fmt.Errorf("attr %s names %d attempts of %d runs", model.AttrAttempts, len(attempts), len(ids))
+	}
+	runs := make([]forge.RunAttempt, len(ids))
+	for i, id := range ids {
+		runs[i] = forge.RunAttempt{ID: id, Attempt: attempts[i]}
+	}
+	return runs, nil
 }
 
 func (d *Deps) stoppedCI(ctx context.Context, id model.TaskID) (gate.StoppedCI, error) {
@@ -149,7 +205,11 @@ func StoppedCI(ctx context.Context, s *store.Store, id model.TaskID) (gate.Stopp
 	}
 	last := cancels[len(cancels)-1]
 	st.Head, st.At = last.Attrs[model.AttrHead], last.At
-	if st.Runs, err = model.ParseRunIDs(last.Attrs[model.AttrRuns]); err != nil {
+	accepts, err := s.TaskEventsOfType(ctx, id, model.EventCICancelAccepted)
+	if err != nil || len(accepts) == 0 || accepts[len(accepts)-1].Seq < last.Seq {
+		return st, err
+	}
+	if st.Runs, err = acceptedRuns(accepts[len(accepts)-1]); err != nil {
 		return st, fmt.Errorf("sched: read the stopped CI of %s: %w", id, err)
 	}
 	reruns, err := s.TaskEventsOfType(ctx, id, model.EventCIRerun)

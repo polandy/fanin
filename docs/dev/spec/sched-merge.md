@@ -597,17 +597,22 @@ too, or the first prompt of the fresh run that takes over a cold worker or one w
 - The event `ci_cancelled` (attrs `head`, `runs`) is stored first, and only while the task is still running or queued;
   then each run is cancelled. A run that has ended is no error. Any other error is logged with the run id
   (`sched: CI run not cancelled, it runs on`), and so is an unreadable run list; neither changes the gate.
+- After the calls `ci_cancel_accepted` (attrs `head`, `runs`, `attempts`) stores the runs whose cancel the forge
+  accepted, each with the attempt that was listed as active. The gate and the rerun use only these. A run whose cancel
+  failed or that had already ended is not among them; when none is, or fanind stops before the event is stored, there
+  is no event and every check counts as if nothing was stopped (GH-124).
 - A known CI failure of the head stays in the nudge that was sent.
 
 A fresh review can find the same head ready without a new commit. The gate then reads PENDING
 ([gate](gate.md#ci-fanind-stopped-scenarios-gh-121-to-gh-124)) and `rerunStopped` answers the cancel: it waits until every
-recorded run has ended, reruns those that only the cancel ended, and stores `ci_rerun` with the runs it started and
-`stopped_end`, when the last of their stopped attempts ended by the forge's clock (neither attr when it started none). A
-failed rerun, or a run that has not ended, is tried again at the next gate read. A rerun whose event was lost in a
+run of the `ci_cancel_accepted` has ended, reruns those that only the cancel ended, and stores `ci_rerun` with the runs
+it started and `stopped_end`, when the last of their stopped attempts ended by the forge's clock (neither attr when it
+started none). A failed rerun, or a run that has not ended, is tried again at the next gate read. A rerun whose event was lost in a
 restart is not repeated: its run is active, or no longer ended by the cancel.
 
 `forge.RunLister.RunCutShort` reads the jobs of each recorded run that GitHub concluded as `cancelled` or as `failure`,
-with the time of the `ci_cancelled`. Only the cancel ended the run when every cancelled job ended after that time, and
+with the time of the `ci_cancelled` and the stopped attempt. Only the cancel ended the run when its newest attempt is
+that one (an unknown or later one is not), every cancelled job ended after that time, and
 no job failed or every failed one started after the first cancelled job ended, such as an `if: always()` job that checks
 its cancelled needs. A run concluded as `failure` also needs a cancelled job. A job that failed by itself, before or after
 the cancel was recorded, or that ended cancelled before it (its own timeout, a manual cancel; GH-124), is a real red: its

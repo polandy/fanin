@@ -12,8 +12,8 @@ import (
 // stopped none.
 type StoppedCI struct {
 	Head string
-	// Runs are the ids fanind set out to cancel at At.
-	Runs []int64
+	// Runs are those of the runs stopped at At whose cancel the forge accepted, with the attempt it stopped (GH-124).
+	Runs []forge.RunAttempt
 	At   time.Time
 	// Answered is set once every run ended and those that only the cancel ended, Rerun, were started again.
 	Answered bool
@@ -64,7 +64,7 @@ func (s StoppedCI) left(c forge.Check) bool {
 		return false
 	case s.Answered:
 		return slices.Contains(s.Rerun, c.RunID) && !c.StartedAt.After(s.Ended)
-	case !slices.Contains(s.Runs, c.RunID):
+	case !slices.ContainsFunc(s.Runs, func(r forge.RunAttempt) bool { return r.ID == c.RunID }):
 		return false
 	}
 	return (c.State == forge.CheckCancelled || c.State == forge.CheckFailure) && c.UpdatedAt.After(s.At)
