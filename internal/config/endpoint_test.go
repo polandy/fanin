@@ -15,6 +15,7 @@ const (
 	endpointKind = "local"
 	endpointURL  = "http://127.0.0.1:8080"
 	aliasBig     = "big"
+	secretValue  = "sk-hunter2"
 	aliasSmall   = "small"
 	ptrModel     = "/model"
 	ptrShapePR   = "/model_rules/shapes/pr"
@@ -98,8 +99,8 @@ func TestEndpointRulesMC10(t *testing.T) {
 		{name: "MC-11_empty_model_id", edit: replaced("vendor/big-1", "''")},
 		{name: "MC-11_empty_alias", edit: replaced("big:", "'':")},
 		{name: "MC-11_no_config_dir", edit: replaced("      config_dir: /srv/fanin/claude-local\n", "")},
-		{name: "MC-11_relative_config_dir", edit: replaced("/srv/fanin/claude-local", "claude-local")},
-		{name: "MC-11_relative_key_file", edit: replaced("/srv/fanin/secrets/absent-key", "secrets/key")},
+		{name: "MC-11_relative_config_dir", edit: replaced("/srv/fanin/claude-local", secretValue)},
+		{name: "MC-11_relative_key_file", edit: replaced("/srv/fanin/secrets/absent-key", secretValue)},
 		{name: "MC-11_home_key_file", edit: replaced("/srv/fanin/secrets/absent-key", "~/key")},
 		{name: "MC-11_unknown_key", edit: replaced("      config_dir:", "      api_key: x\n      config_dir:")},
 		{name: "MC-11_models_beside_endpoint", edit: replaced("    default_model", "    models: [big]\n    default_model")},
@@ -139,6 +140,9 @@ func TestEndpointRulesMC10(t *testing.T) {
 			if (goErr == nil) != tc.ok {
 				t.Errorf("go: %v, want ok=%t", goErr, tc.ok)
 			}
+			if goErr != nil && strings.Contains(goErr.Error(), secretValue) {
+				t.Errorf("go: error repeats a value: %v", goErr)
+			}
 			if goErr != nil && !errors.Is(goErr, ErrInvalid) {
 				t.Errorf("go: %v, want ErrInvalid", goErr)
 			}
@@ -173,6 +177,12 @@ func TestEndpointRefusedAtLoadMC10(t *testing.T) {
 		{"MC-10_string_kind", endpointKinds(replaced(endpointEntry, "  local: "+secretURL+"\n"))},
 		{"MC-10_url_as_runtime", endpointKinds(replaced("runtime: herdr", "runtime: "+secretURL))},
 		{"MC-10_url_at_kind_level", also("    default_model: small\n", "    base_url: "+secretURL+"\n    usage: 1\n")},
+		{"MC-10_key_as_key_file", endpointKinds(replaced("/srv/fanin/secrets/absent-key", secretValue))},
+		{"MC-10_key_as_config_dir", endpointKinds(replaced("/srv/fanin/claude-local", secretValue))},
+		{"MC-10_key_as_recheck", endpointKinds(replaced("    default_model: small\n", "    default_model: small\n"+
+			"    usage: {command: [u], five_hour_tokens: 1, weekly_tokens: 1, need_tokens: 1, recheck: "+secretValue+"}\n"))},
+		{"MC-10_flow_key_without_space", endpointKinds(replaced("    endpoint:\n"+endpointBlock,
+			"    endpoint: {base_url:https://user:hunter2@example.com}\n"))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			kinds := tc.kinds
