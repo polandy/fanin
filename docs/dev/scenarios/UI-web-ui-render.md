@@ -1180,6 +1180,14 @@
   Approve and Deny are off and nothing is sent. Nothing scrolls sideways from 320 to 1440 px, light and dark.
 - Source: owner task fanin-1239. Test: `scripts/render/confirmflow.test.js`. Mark: CHANGES (new).
 
+**UI-T12**
+- Given: the task page of a working, a checking and a waiting task, its pipeline drawer and the gate bar.
+- Then: the step bar reads Queued, Working, Checks, Merge, Done; the pills read "working", "in checks" and "waits for
+  you"; the facts list says Checks and Pull request; the gate bar is named "What the merge needs" and its time split "Time
+  in checks, by step"; a waiting task with a question reads "waits for you", an unknown gate "checks unknown", a red gate "checks red"; the repairs read "Take the report · check the pull request" and "Check the reported pull request again". None of the words slot, gate, Needs you is visible on the page. Daemon sentences stay as they are.
+  Nothing scrolls sideways.
+- Source: owner task fanin-1263. Test: `scripts/render/taskpage.test.js`; `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
 **UI-T3**
 - Given: a question of kind `mockup` with `links`, and a task with `links` (pull request, result, file)
 - When: the owner opens the question and the task page

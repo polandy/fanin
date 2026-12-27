@@ -70,7 +70,7 @@ test('UI-R19 the insight strip against the render fixture', async (t) => {
       const sel = page.locator('#pipe .node.sel');
       await sel.waitFor();
       assert.ok(inViewport(await box(page, '#pipe .node.sel'), WIDE), 'the selected node is in the viewport');
-      assert.strictEqual(await page.locator('#pipe .node.sel .pill').innerText().then((s) => s.toLowerCase()), 'running');
+      assert.strictEqual(await page.locator('#pipe .node.sel .pill').innerText().then((s) => s.toLowerCase()), 'working');
     });
   });
 
