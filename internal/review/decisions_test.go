@@ -145,7 +145,7 @@ const decisionBlockerBody = "## PR quality review\n\n- A decision lacks its spec
 // TestReviewDecisionBlockerLateRoundOC52 covers SCENARIOS OC-52: fanind's decision blocker first raised after round 1
 // is never demoted to a follow-up, also when the reviewer wrote the entry.
 func TestReviewDecisionBlockerLateRoundOC52(t *testing.T) {
-	for name, after := range map[string]string{"ready": readyBody, "reviewer_entry": decisionBlockerBody} {
+	for name, after := range map[string]string{"ready_review": readyBody, "reviewer_entry": decisionBlockerBody} {
 		t.Run("OC-52_"+name+"_stays_must-fix_in_round_2", func(t *testing.T) {
 			r := decisionSetup(t, decisionBody, []string{policyFile}, nil,
 				[]forge.Comment{comment(9, after)})

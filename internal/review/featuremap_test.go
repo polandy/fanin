@@ -317,7 +317,7 @@ func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 		}
 	})
 	t.Run("VF-67_fanind's_blocker_first_raised_in_a_later_round_stays_must-fix", func(t *testing.T) {
-		for name, after := range map[string]string{"ready": readyBody, "reviewer_entry": fmBlockerBody(fm.ID)} {
+		for name, after := range map[string]string{"ready_review": readyBody, "reviewer_entry": fmBlockerBody(fm.ID)} {
 			r := featureSetupAfter(t, after, verifySkill, map[string]string{uiName: tooManyPaths()}, changed...)
 			r.script(testutil.Reply{Stdout: okJSON})
 			got, err := r.review()
