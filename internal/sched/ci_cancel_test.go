@@ -142,12 +142,14 @@ func stopRig(t *testing.T, cfg config.Config, blockers ...model.Blocker) (*merge
 	return r, rv, ci, live
 }
 
-// cancelledRuns waits for n cancels and returns the runs cancelled.
+// cancelledRuns waits until nothing is under way and returns the runs cancelled; fewer than n fail the test.
 func (r *mergeRig) cancelledRuns(ci *fakeCIRuns, n int) []int64 {
 	r.t.Helper()
-	r.untilOff(func() bool { _, got, _ := ci.calls(); return len(got) >= n })
 	r.noBackground()
 	_, got, _ := ci.calls()
+	if len(got) < n {
+		r.t.Fatalf("cancelled runs = %v, want %d; log:\n%s", got, n, r.logs.String())
+	}
 	return got
 }
 

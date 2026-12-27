@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
@@ -205,14 +204,15 @@ func TestCIOfAColdHandoverIsCancelled(t *testing.T) {
 		cfg := stopConfig()
 		cfg.Projects[0].Budgets.ColdHandoverTokens = coldTokens
 		r, rv, ci, _ := stopRig(t, cfg, mustFix())
-		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
+		rv.posts = nil // the red shows only once the review is recorded: a read between the two ends the review
 		r.start()
 		run := r.startPR("a1", "")
 		r.withContext(run.ID, bigContext)
 		r.report(run, donePR)
-		r.await(rv.held)
-		r.clk.Advance(6 * time.Minute)
-		close(rv.hold)
+		r.until(r.hasEvent("a1", model.EventReviewPosted))
+		r.noBackground()
+		r.f.answer(ciOfRun(headed(reviewRedPR(), "h1"), forge.CheckPending))
+		r.advance(pastTTL)
 		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 		starts := r.rt.starts()
 		if got := starts[len(starts)-1].Prompt; !strings.Contains(got, ColdFirstInstruction) {
