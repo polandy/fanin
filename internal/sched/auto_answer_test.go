@@ -756,18 +756,21 @@ func TestAU28PausedProjectNotResumed(t *testing.T) {
 	h.retryableQuestion(ownerTask("a1"))
 	a2 := ownerTask("a2")
 	a2.Project, a2.Shape = projAlpha, model.ShapePR
-	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		// In the pause's own transaction: a loop step between the two would start a2, which closes its question.
-		if err := tx.CreateTask(ctx, a2); err != nil {
+	// On the loop: a commit between two reads of one liveness check would close the question.
+	h.onLoop(func(context.Context) {
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			// In the pause's own transaction: a loop step between the two would start a2, which closes its question.
+			if err := tx.CreateTask(ctx, a2); err != nil {
+				return err
+			}
+			if _, err := tx.RequestPauseUntil(ctx, projAlpha, h.clk.Now().Add(span)); err != nil {
+				return err
+			}
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionStalled,
+				Cause: model.StopProject, Question: "continue?",
+				Options: []model.Option{{Label: "continue"}, {Label: "pause project"}}})
 			return err
-		}
-		if _, err := tx.RequestPauseUntil(ctx, projAlpha, h.clk.Now().Add(span)); err != nil {
-			return err
-		}
-		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionStalled,
-			Cause: model.StopProject, Question: "continue?",
-			Options: []model.Option{{Label: "continue"}, {Label: "pause project"}}})
-		return err
+		})
 	})
 	paused := func() bool {
 		ps, err := h.st.PausedProjects(t.Context())
