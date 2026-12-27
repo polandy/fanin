@@ -1,6 +1,6 @@
 # ADR-0039: The full CI runs at the merge turn, then one run lands a train of PRs
 
-Status: accepted (owner, 2026-12-27). The owner ordered stages 1 and 2 and fanin-1407; none of it is built yet. It amends [ADR-0035](0035-ordered-merge-turn.md), whose option C it takes up,
+Status: accepted (owner, 2026-12-27). The owner ordered stages 1 and 2 and fanin-1407. Built so far, and called by nothing yet: the forge and git parts of fanin-1860. It amends [ADR-0035](0035-ordered-merge-turn.md), whose option C it takes up,
 and changes the merge safety argument of [ADR-0015](0015-serial-merge-under-a-project-lock.md) in stage 2.
 
 ## Context
@@ -26,8 +26,10 @@ Read-only: a clone of this repository, run lists of the forge, and GitHub's docu
 | Can heads be stacked without their catch-up? | Mostly. The same 300 PRs, pure base merges stripped, stacked in merge order: with 2, 3 and 4 members 5, 12 and 23 of the 300 members conflicted with an earlier member. Every train without a conflict (145 of 150, 90 of 100, 56 of 75) gave exactly the tree `main` had |
 | How often is a PR red after its catch-up? | 11 to 13 % of the finished CI runs on a base-merge head failed (fanin 35 of 275, honeycomb 16 of 130, Stella 12 of 107, skipper-cd 11 of 92) |
 
-Not proven: no ref was pushed, so that a check from a pushed ref shows up on a PR with the same head commit is read from
-the documentation. The first task of stage 1 proves it on a real PR before anything depends on it.
+The spike pushed no ref. Proven afterwards on a real PR of this repository (fanin-1860, 2026-12-27): the owner's orchestrator
+pushed a PR's head to `fanin/full-proof`. The run it started (event `push`) showed in the check runs of the commit, in
+`gh pr checks` and in the PR's `statusCheckRollup`, with the PR's head commit. The run's own `pull_requests` list was empty, so
+checks are read by commit, never through the PRs a run names. Such a ref is never pushed by hand; only fanind pushes its two refs.
 
 One successful PR run costs 169 job minutes in honeycomb (browser tests 114, mutation 19), 62 in Stella (e2e 55), 55 in
 fanin (shuffled tests 18, render 7, integration 2) and 20 in skipper-cd (browser tests 12), the mean of six runs each.
