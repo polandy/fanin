@@ -43,7 +43,10 @@ type killedRunner struct {
 	calls   int
 }
 
-func (k *killedRunner) Run(ctx context.Context, _ runtime.Cmd) (runtime.Result, error) {
+func (k *killedRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	if len(cmd.Argv) > 2 && (cmd.Argv[2] == killScript || cmd.Argv[2] == cleanScript) {
+		return runtime.Result{}, nil
+	}
 	k.calls++
 	close(k.started)
 	<-ctx.Done()
