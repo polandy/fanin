@@ -7,6 +7,9 @@ the endpoint kind, stage 2 local models), so that the numbers of two rounds can 
 needs is in this file: the tasks, the prompts, the scripts, the metrics and the review. Results go into
 [Results](#results), one block per round.
 
+A replay of this project's own merged tasks on Sonnet and Opus, graded by the tests of the merged PR, is in
+[model-replay.md](model-replay.md).
+
 ## The set
 
 Four tasks × four models = 16 runs per round, one run per cell (n = 1; the budget allows no more).
