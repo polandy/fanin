@@ -68,9 +68,13 @@ h3 { font-size: var(--fs-body); margin: 1rem 0 .4rem; color: var(--muted); }
 .live.on { color: var(--ok); }
 .who { font-size: var(--fs-meta); color: var(--muted); }
 .signout, #theme, .menu-link { font-size: var(--fs-meta); padding: .2rem .6rem; }
-.notice { margin: 0; padding: .5rem 1rem; background: var(--warn); color: var(--bg); }
+.notice { margin: 0; padding: .5rem 1rem; color: var(--fg); background: var(--nb, var(--card)); border-bottom: 1px solid var(--line); }
+.notice b { color: var(--nc, var(--fg)); }
+.notice.ok { color: var(--fg); --nc: var(--s-ready); --nb: var(--s-ready-bg); }
+.notice.warn { --nc: var(--s-owner); --nb: var(--s-owner-bg); }
+.notice.bad { color: var(--fg); --nc: var(--s-failed); --nb: var(--s-failed-bg); }
+.notice.info { --nc: var(--s-queued); --nb: var(--s-queued-bg); }
 .band { position: sticky; top: 0; z-index: 5; }
-.notice.done { background: var(--ok); }
 .update:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--target-gap); }
 .update span { flex: 1; min-width: 0; }
 .update button { min-height: var(--target); min-width: var(--target); text-align: center; }

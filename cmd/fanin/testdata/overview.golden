@@ -4,9 +4,10 @@ alpha
     a4 fourth
     a3 third
     a2 second
-  next (2):
+  next (3):
     a6 the next one [priority high]
     a7 after the next [blocked]
+    a15 touch the report [blocked]: waits on a12: it waits for the owner and holds docs/report.md
   waiting for owner (4):
     a8 pick a model [needs_owner, question q1]
     a9 paused for a while [paused]: paused a9-1: token budget spent
@@ -14,10 +15,11 @@ alpha
     a14 after the failed one [blocked]: waits on failed a13
   waiting as planned (1):
     a7 after the next: behind a6
-  stuck (1):
+  stuck (2):
+    a15 touch the report: behind PR #17 of a12
     a14 after the failed one: behind failed a13
   ready for go (1):
-    #17 a12 ship the report: GREEN ship the report; changes code
+    #17 a12 ship the report: GREEN ship the report; changes code; give the go for head abc1234
   holds (2):
     ci hold h1: main is red (fix a10); lift with: fanin hold lift h1
     merge hold h2: hook failed; lift with: fanin hold lift h2

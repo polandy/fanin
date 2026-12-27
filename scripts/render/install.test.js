@@ -145,3 +145,75 @@ test('UI-R14c the install files: manifest, icons, safe areas, no service worker'
     for (const side of ['top', 'right', 'bottom', 'left']) assert.match(css, new RegExp(`env\\(safe-area-inset-${side}`), side);
   });
 });
+
+const COOKIE = 'session=ok';
+
+// startProxy puts a login proxy in front of the stub daemon: no session cookie is a 302 to a login page on another origin.
+async function startProxy(daemon) {
+  const http = require('node:http');
+  const login = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<title>login</title>'); });
+  await new Promise((resolve) => login.listen(0, '127.0.0.1', resolve));
+  const loginURL = `http://127.0.0.1:${login.address().port}/login`;
+  const seen = [];
+  const sockets = new Set();
+  const proxy = http.createServer((req, res) => {
+    const cookie = req.headers.cookie || '';
+    seen.push({ path: req.url, cookie });
+    if (!cookie.split('; ').includes(COOKIE)) { res.writeHead(302, { Location: loginURL }); res.end(); return; }
+    const up = http.request(daemon.base + req.url.replace(/^\/ui/, ''), { method: req.method, headers: req.headers }, (r) => {
+      res.writeHead(r.statusCode, r.headers);
+      r.pipe(res);
+    });
+    up.on('error', () => res.destroy());
+    req.pipe(up);
+  });
+  for (const s of [login, proxy]) s.on('connection', (c) => { sockets.add(c); c.on('close', () => sockets.delete(c)); });
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  const close = () => { for (const c of sockets) c.destroy(); login.close(); proxy.close(); };
+  return { base: `http://127.0.0.1:${proxy.address().port}`, seen, close };
+}
+
+async function proxied(t) {
+  const { daemon, browser } = await setup(t);
+  const proxy = await startProxy(daemon);
+  t.after(proxy.close);
+  return { proxy, browser };
+}
+
+// withProxiedPage loads the UI through the proxy with the session cookie set and hands over a CDP session.
+async function withProxiedPage(browser, proxy, fn) {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  try {
+    await context.addCookies([{ name: 'session', value: 'ok', url: proxy.base }]);
+    const page = await context.newPage();
+    await page.goto(proxy.base + '/ui/');
+    await page.waitForSelector('#pipe[data-ready]');
+    return await fn({ page, cdp: await context.newCDPSession(page) });
+  } finally { await context.close(); }
+}
+
+test('UI-R14c the manifest is read through a login proxy', async (t) => {
+  const { proxy, browser } = await proxied(t);
+  await withProxiedPage(browser, proxy, async ({ cdp }) => {
+    const { errors, data, url } = await cdp.send('Page.getAppManifest');
+    assert.deepStrictEqual(errors, []);
+    assert.strictEqual(JSON.parse(data).name, 'fanin');
+    assert.match(url, /\/ui\/manifest\.webmanifest$/);
+  });
+  assert.ok(proxy.seen.some((r) => r.path === '/ui/manifest.webmanifest' && r.cookie.includes(COOKIE)), JSON.stringify(proxy.seen));
+});
+
+test('UI-R14c the installability check reports no error', async (t) => {
+  const { proxy, browser } = await proxied(t);
+  await withProxiedPage(browser, proxy, async ({ cdp }) => {
+    const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+    assert.deepStrictEqual(installabilityErrors, []);
+  });
+});
+
+test('UI-R14c without the cookie the proxy answers the login redirect', async (t) => {
+  const { proxy } = await proxied(t);
+  const resp = await fetch(proxy.base + '/ui/manifest.webmanifest', { redirect: 'manual' });
+  assert.strictEqual(resp.status, 302);
+  assert.match(resp.headers.get('location'), /\/login$/);
+});

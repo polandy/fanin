@@ -40,6 +40,9 @@ type AddedFiles interface {
 // StatusAdded is the forge's file status of a path a diff adds.
 const StatusAdded = "added"
 
+// StatusCopied is the forge's file status of a path a diff copies from another file; the path is new.
+const StatusCopied = "copied"
+
 // BaseDiff is what a base branch has beyond its merge base with a PR head.
 type BaseDiff struct {
 	// Commits counts the base commits the head lacks; 0 means the head contains the base.
