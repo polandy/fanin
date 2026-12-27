@@ -38,7 +38,10 @@ denials in their own config.
   the rule, with its scenario, when a new one is found.
 - `--strict-mcp-config` limits the worker to fanin's MCP server.
 - A worker of an endpoint kind runs in mode `default` instead: `auto` trusts the model's own judgement, which is
-  unproven for a model behind another server. Its uncovered calls ask the owner (MC-18).
+  unproven for a model behind another server. Its uncovered calls ask the owner (MC-18). It also starts with
+  `--setting-sources user`, so the repository's own settings files, with their allow, ask and deny rules and hooks, do
+  not apply: its only rules are the run's settings and the user-level settings of `config_dir` (MC-21). A deny rule kept
+  only in the repository therefore does not bind it; fanin's deny list and hooks do.
 - Headless verify runs use `acceptEdits` instead (`internal/verify/agent.go`); they have no owner to ask.
 
 Tested by the scenario prefixes GD (GD-3, GD-6), PM (PM-1 to PM-8), AW (AW-21 to AW-23) and HC.

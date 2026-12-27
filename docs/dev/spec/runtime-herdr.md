@@ -188,12 +188,13 @@ runtime this way; the scheduler only sends opencode specs for GitHub PR tasks (s
 
 ## Endpoint runs (MC-18, MC-19)
 
-A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-18-to-mc-20)) needs `Config.ShimDir`
-(`<state dir>/claude-bin`) and a local host; else it is `ErrInvalidSpec`, and an unusable key file is `ErrEndpointKey`,
-both before any herdr call. After the temp directory, `Start` writes the wrapper `<ShimDir>/claude` atomically (mode
+A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-18-to-mc-22)) needs `Config.ShimDir`
+(`<state dir>/claude-bin`) and a local host; else it is `ErrInvalidSpec`, an unusable key file is `ErrEndpointKey`
+and a config directory with credentials of its own `ErrEndpointConfig`, all before any herdr call. After the temp directory, `Start` writes the wrapper `<ShimDir>/claude` atomically (mode
 0755, the same for every run, without a key), puts `ShimDir`, quoted, first on the pane's PATH and exports `Endpoint.Env` with
 one `pane run`. `agent start` then finds the wrapper, which takes its own directory off PATH and execs the real
-`claude`. The flags are those of any claude run but `--permission-mode default` and the endpoint's model id.
+`claude` with `--setting-sources user` first. The other flags are those of any claude run but `--permission-mode default`,
+the endpoint's model id and, with a skill directory, `--plugin-dir <dir>/.claude`.
 
 ## Not yet
 

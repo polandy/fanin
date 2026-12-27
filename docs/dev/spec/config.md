@@ -173,7 +173,7 @@ endpoint answers before a start, and dropping the allow rules of the worktree's 
 `base_url`, `http` or `https`, requires it: such a server is reachable from its own machine only. An unknown name is
 not a config error; the tasks [wait](placement.md#the-allowed-hosts).
 
-### Launch of an endpoint kind (MC-18 to MC-20)
+### Launch of an endpoint kind (MC-18 to MC-22)
 
 `runtime.Endpoint` in `internal/runtime/endpoint.go` holds the base URL, the model id behind the alias, `config_dir`
 and the path of `key_file`. The scheduler sets it on the `RunSpec` of a worker and on the headless request of a plan
@@ -189,11 +189,33 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
   line of the file at each start, exports it as `ANTHROPIC_AUTH_TOKEN`, drops the path and execs `claude`. So the key is
   in no argv, run settings, run directory or log. It is in the environment of `claude`, whose commands can read it.
 - **No key file.** The token is the placeholder `runtime.NoEndpointKey`, so claude asks for no login.
-- **The owner's credentials.** The wrapper unsets `CLAUDE_CODE_OAUTH_TOKEN` and every inherited variable that starts with
+- **The owner's credentials.** The wrapper unsets `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`,
+  `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` and every inherited variable that starts with
   `ANTHROPIC_`, `CLAUDE_CODE_USE_` or `CLAUDE_CODE_EXTRA_`, except the base URL and the model variables above. So no key,
   header or extra body reaches the endpoint, and no provider switch (Bedrock, Vertex, Mantle, ...) or
   `ANTHROPIC_UNIX_SOCKET` makes claude ignore the base URL. It goes by prefix because a new claude version adds names. It
   needs `env` and `sed`; when they list nothing, the run does not start.
+- **Repository settings (MC-21).** Claude applies the `env` and `apiKeyHelper` of its settings files after the wrapper
+  has cleaned the environment, so the wrapper puts `--setting-sources user` first in claude's arguments, for all three
+  runtimes. `.claude/settings.json` and `.claude/settings.local.json` of the worktree, and the `settings.local.json` of
+  the main checkout, are then not read at all: neither their credentials nor their server, and also not their
+  allow, ask and deny rules or hooks. The only rules are fanin's and those of `config_dir`. The same flag leaves out the
+  repository's skills, agents and `CLAUDE.md`; the worker prompt tells the run to work by `CLAUDE.md`, so it reads the
+  file itself.
+- **User settings (MC-21).** `settings.json`, `.claude.json` and `.config.json` in `config_dir` cannot be switched off,
+  and their `env` wins over the process environment. If one has a key, at any depth, named `apiKeyHelper` or like a
+  variable the wrapper drops, or a key written with a `\u` escape, the run does not start: `runtime.ErrEndpointConfig`
+  from `Endpoint.Ready` on this host, and the wrapper itself on every host. So does a file that cannot be read or
+  checked (the wrapper needs `tr` and `grep`). The check runs at the start; a change during the run is not seen.
+  Managed settings of the machine (`/etc/claude-code`) are its administrator's and are not checked.
+- **fanin's own settings (MC-22).** The run's `--settings` file is no setting source: its allowlist, denials, hooks and
+  env apply as in any run and win over `config_dir`. A skill directory (`RunSpec.SkillDir`) is hidden by
+  `--setting-sources user`, so `RunSpec.SkillArgs` also passes its `.claude` as `--plugin-dir`; the skill is then
+  listed as `.claude:<name>`.
+- **How it is tested.** `internal/runtime/endpoint_settings_integration_test.go` plants fake keys in each file and
+  asserts the headers a stub server gets. CI has no claude, so a fake there loads settings the way claude 2.1.354 was
+  measured to; `FANIN_TEST_REAL_CLAUDE=$(command -v claude) go test -tags integration -run Endpoint ./internal/runtime`
+  runs the headless cases with the real one too. Run it after a claude update.
 - **Where the wrapper sits.** hc and headless put it in front of `claude` in the command line. herdr starts the
   `claude` it finds on the pane's PATH, so the same script is a shim there ([herdr](runtime-herdr.md#endpoint-runs-mc-18-mc-19)).
 - **Permission mode.** `--permission-mode default` in place of `auto`: a call no rule covers goes through the

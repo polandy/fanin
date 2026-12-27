@@ -91,7 +91,9 @@
 **MC-18**
 - A run of an endpoint kind starts `claude` under hc, herdr and headless with the endpoint's base URL, token, main, small
   and subagent model, config directory and `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, never in permission mode `auto` and
-  without the owner's own credentials: inherited `ANTHROPIC_*`, `CLAUDE_CODE_USE_*` and `CLAUDE_CODE_EXTRA_*` are dropped. Pick and triage follow `picker.kind`, worker and plan run the worker kind. The key
+  without the owner's own credentials: inherited `ANTHROPIC_*`, `CLAUDE_CODE_USE_*`, `CLAUDE_CODE_EXTRA_*`,
+  `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` and `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` are
+  dropped, and no settings file brings them back (MC-21). Pick and triage follow `picker.kind`, worker and plan run the worker kind. The key
   is read at each start and is in no argv, run directory or log.
 - Source: owner task fanin-1874. Test: `internal/runtime/endpoint_test.go`,
   `internal/runtime/endpoint_integration_test.go`, `internal/runtime/hc/endpoint_test.go`,
@@ -110,3 +112,19 @@
 - Source: owner task fanin-1874. Test: `internal/runtime/endpoint_test.go`, `internal/runtime/headless/endpoint_test.go`,
   `internal/sched/dispatch_spawn_endpoint_test.go`, and the unchanged argv of `internal/runtime/hc/start_test.go` and
   `internal/runtime/herdr/start_test.go`. Mark: PARITY.
+
+**MC-21**
+- An endpoint run starts with `--setting-sources user`: `.claude/settings.json` and `.claude/settings.local.json` of the
+  repository, the main checkout's included, reach neither its credentials nor its server, and their allow, ask and deny
+  rules and hooks do not apply. `settings.json`, `.claude.json` or `.config.json` in `config_dir` with an `apiKeyHelper`
+  or a variable MC-18 drops, or that cannot be checked, starts nothing: the error names the file and never the value; on
+  a remote host the wrapper refuses.
+- Source: guard check of PR #1088. Test: `internal/runtime/endpoint_test.go`,
+  `internal/runtime/endpoint_settings_integration_test.go`. Mark: CHANGES (new).
+
+**MC-22**
+- The run's own `--settings` file (allowlist, denials, hooks, env) still applies to an endpoint worker, over the
+  user-level file, and the skills fanin provisions reach it as a plugin.
+- Source: guard check of PR #1088. Test: `internal/runtime/endpoint_settings_integration_test.go`,
+  `internal/runtime/endpoint_test.go`, `internal/runtime/hc/endpoint_test.go`, `internal/runtime/herdr/endpoint_test.go`.
+  Mark: CHANGES (new).

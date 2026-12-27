@@ -121,9 +121,7 @@ func claudeArgv(s runtime.RunSpec) []string {
 	if s.Settings != "" {
 		argv = append(argv, "--settings", s.Settings)
 	}
-	if s.SkillDir != "" {
-		argv = append(argv, "--add-dir", s.SkillDir)
-	}
+	argv = append(argv, s.SkillArgs()...)
 	if m := s.ModelArg(); m != "" {
 		argv = append(argv, "--model", m)
 	}
