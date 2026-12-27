@@ -45,9 +45,21 @@ func (r TaskRequest) checkThin(cfg config.Config, p config.Project, task *model.
 		weak := r.weakFindings(p.Intake)
 		if len(thin)+len(weak) > 0 {
 			found = append(found, weak...)
-			if !r.rerouteTo(cfg, p) {
+			stronger := strongerKind(cfg)
+			var modelErr error
+			if stronger != "" {
+				if modelErr = r.defaultKindModel(cfg, p, *task); modelErr != nil {
+					stronger = ""
+				}
+			}
+			reroute := r.rerouteTo(cfg, p)
+			if reroute && modelErr != nil {
+				found = append(found, model.IntakeWarning{Code: WarnRerouteModel, Message: fmt.Sprintf(
+					"the task cannot go to %s: %v", config.DefaultWorkerKind, modelErr)})
+			}
+			if !reroute || modelErr != nil {
 				return &ThinError{Warnings: findingsOf(found), Lane: task.Lane, Strict: true, Weak: kind,
-					Stronger: strongerKind(cfg)}
+					Stronger: stronger}
 			}
 			task.WorkerKind = config.DefaultWorkerKind
 			found = append(found, model.IntakeWarning{Code: WarnRerouted, Message: fmt.Sprintf(
@@ -126,4 +138,13 @@ func strongerKind(cfg config.Config) string {
 // kind nor a model, and the default kind is another configured kind that is not weak (IN-32).
 func (r TaskRequest) rerouteTo(cfg config.Config, p config.Project) bool {
 	return r.Worker == "" && r.Model == "" && p.WorkerKind != config.DefaultWorkerKind && strongerKind(cfg) != ""
+}
+
+// defaultKindModel is the error a run of task on the default kind would start with: a project model setting or the
+// upgrade flag names a model that kind lacks (MC-20).
+func (r TaskRequest) defaultKindModel(cfg config.Config, p config.Project, task model.Task) error {
+	p.WorkerKind = config.DefaultWorkerKind
+	_, err := cfg.ChooseModel(p, config.ModelFacts{Shape: string(task.Shape), Upgrade: r.Upgrade, Labels: r.Labels,
+		Paths: task.AllowedPaths})
+	return err
 }

@@ -147,7 +147,7 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.usage.need_tokens` | int ≥ 1 | required with `usage` | a run's need while the ledger has fewer than `quota.MinNeedRuns` finished runs of its project, shape and model |
 | `kinds.<name>.usage.warn_pct` | 1 to 100 | `80` (`config.DefaultUsageWarnPct`) | window share past which the owner is warned once per window (QD-8) |
 | `kinds.<name>.usage.recheck` | duration | `10m` (`config.DefaultUsageRecheck`) | how long an unknown reading holds dispatch before it is read again (QD-4) |
-| `kinds.<name>.weak` | bool | `true` with `endpoint`, else `false` | intake checks a task of the kind strictly ([intake](intake.md#weak-worker-kinds-scenarios-in-31-in-32), MC-19); a task that leaves a weak project kind runs without the project's `model`, `worker_model` and the label, path and shape rules of `model_rules`; the `upgrade` flag still picks `model_rules.upgrade` (MC-20) |
+| `kinds.<name>.weak` | bool | `true` with `endpoint`, else `false` | intake checks a task of the kind strictly ([intake](intake.md#weak-worker-kinds-scenarios-in-31-in-32), MC-19); a task that leaves a weak project kind keeps the project's model settings, and a model the new kind lacks is an error (MC-20) |
 | `kinds.<name>.endpoint` | block | none | the Anthropic-compatible `/v1/messages` server of the kind (MC-9); see below |
 | `kinds.<name>.endpoint.base_url` | URL | required with `endpoint` | `https`, or `http` to `localhost`, `127.0.0.0/8` or `[::1]`; no user info, query or fragment; port at most 65535 |
 | `kinds.<name>.endpoint.models` | map | required with `endpoint` | alias to the endpoint's model id, at least one |

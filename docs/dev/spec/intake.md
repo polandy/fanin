@@ -138,9 +138,10 @@ of one type of a directory (`internal/x/*`, `internal/x/*.go`), or has a `**` se
   are skipped there. The task is checked like a task of a project on `claude`: a thin-task finding needs
   `accept_warnings`, and `intake.strict` refuses it. When `claude` is not configured or is weak itself, the task is
   refused as above.
-- A rerouted task runs without the project's `model`, `worker_model` and `model_rules` for labels, paths and shapes,
-  which name the aliases of the weak kind. The submitter's `upgrade` flag still picks `model_rules.upgrade` (rule
-  `flag`); a kind without that alias is a model error (MC-20).
+- A task on `claude` in a weak-kind project, rerouted or named, keeps the project's model settings (MC-20). A model
+  `claude` lacks is a model error, never its default. A reroute that would end there (by a path, label or shape rule,
+  `worker_model`, `model` or the `upgrade` flag) is refused with the finding `reroute_model`, which names the model and
+  the rule. A picked model is known only at spawn.
 - Sources without the thin-task check (webhooks, cron, release deploys, plans, follow-ups, replacements) and analyses
   are not checked or rerouted. An edit of a queued task is not checked again.
 

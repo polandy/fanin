@@ -32,7 +32,7 @@ func diagnosisTask(task model.Task) model.Task {
 func (s *Scheduler) upgradeDiffers(p config.Project, task model.Task) bool {
 	up, wp := p.ModelRules.Upgrade, p
 	wp.WorkerKind = cmp.Or(task.WorkerKind, p.WorkerKind)
-	return up != "" && wp.WorkerKind != intake.KindOpencode && !s.d.Config.LeftWeakKind(wp) && task.ChosenModel != up
+	return up != "" && wp.WorkerKind != intake.KindOpencode && task.ChosenModel != up
 }
 
 // diagnose hands the red run over to one fresh run on the upgrade model, once per task and only while the task has

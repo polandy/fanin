@@ -79,13 +79,6 @@ func (c Config) ChooseModel(p Project, f ModelFacts) (ModelChoice, error) {
 	if len(kind.Models) == 0 {
 		return ModelChoice{Rule: RuleNone}, nil
 	}
-	if c.LeftWeakKind(p) {
-		// the project's model settings name the aliases of its own kind; the submitter's upgrade flag stands
-		p.ModelRules, p.WorkerModel, p.Model = ModelRules{Upgrade: p.ModelRules.Upgrade}, "", ""
-		if !slices.Contains(kind.Models, f.Picked) {
-			f.Picked = ""
-		}
-	}
 	got := p.ModelRules.choose(f)
 	if p.WorkerModel != "" && got.Rule != RuleOwner && got.Rule != RuleFlag {
 		got = ModelChoice{p.WorkerModel, RuleWorkerModel}
@@ -110,12 +103,6 @@ func (c Config) ChooseModel(p Project, f ModelFacts) (ModelChoice, error) {
 			"pick one of them", ErrModel, p.Name, got.Model, got.Rule, p.WorkerKind, kind.Models)
 	}
 	return got, nil
-}
-
-// LeftWeakKind reports whether p, as a run sees it, is on another kind than its configured weak one.
-func (c Config) LeftWeakKind(p Project) bool {
-	set, ok := c.Project(p.Name)
-	return ok && set.WorkerKind != p.WorkerKind && c.WorkerKinds[set.WorkerKind].IsWeak()
 }
 
 // choose applies the owner, flag, label, path and shape rules; the zero choice means none matched.

@@ -1768,9 +1768,10 @@ instead, with the findings and a `weak_rerouted` note. It is then checked like a
 need `--accept-warnings` and `intake.strict` refuses them; only `too_wide` and `no_test_target` are skipped. It is
 refused when `claude` is not configured or is weak too.
 
-A rerouted task takes `claude`'s default model: the project's `model`, `worker_model` and the label, path and shape
-rules of `model_rules` do not apply. `--upgrade` still picks `model_rules.upgrade`; if `claude` has no model of that
-name, the task does not start and shows the model error.
+On `claude` the project's model settings still apply: `model_rules` (and `--upgrade`), `worker_model` and `model`. A
+setting that names a model `claude` lacks never falls back to the default. A task that would be moved to `claude` is
+refused instead, with a `reroute_model` finding that names the model and the rule; change that setting or give the kind
+that model. With `--worker claude`, or for a model the picker chose, the task does not start and shows the model error.
 
 ## Metrics, overview and doctor
 

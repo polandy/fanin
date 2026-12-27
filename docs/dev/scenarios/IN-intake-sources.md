@@ -222,6 +222,6 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 - Given: the same task, whose weak kind comes from the project's `worker_kind`.
 - Then: it goes to the kind `claude` with the findings and the notice `weak_rerouted` stored on it. `too_wide` and
   `no_test_target` are skipped; a thin finding has the same outcome as in a project on `claude` (`accept_warnings`
-  queues it unless `intake.strict`). It is refused as in IN-31 when the submitter named a model or when `claude` is
-  missing or weak.
+  queues it unless `intake.strict`). It is refused as in IN-31 when the submitter named a model, when `claude` is
+  missing or weak, or when a project model setting or the `upgrade` flag names a model `claude` lacks (MC-20).
 - Source: owner task fanin-1022. Test: `internal/intake/weak_test.go`. Mark: CHANGES (new).

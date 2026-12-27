@@ -29,6 +29,8 @@ const (
 	// WarnTooWide and WarnNoTestTarget are findings of a weak worker kind only (SCENARIOS IN-31).
 	WarnTooWide      = "too_wide"
 	WarnNoTestTarget = "no_test_target"
+	// WarnRerouteModel says why a task cannot leave the project's weak kind: a model the default kind lacks (MC-20).
+	WarnRerouteModel = "reroute_model"
 	// WarnRerouted is the notice that the task left the project's weak kind for the default one (IN-32).
 	WarnRerouted = "weak_rerouted"
 )
