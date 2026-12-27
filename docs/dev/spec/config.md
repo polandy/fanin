@@ -113,7 +113,7 @@ Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6
   checked as before.
 - Two hosts of one project with the same `mirror_dir` are refused (`mirror-dir`).
 - On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
-  (`remote-no-opencode`) are refused, and a `verify_run` needs `local` as the first host (`verify-run-home-local`).
+  (`remote-no-opencode`) are refused (an endpoint kind is accepted), and a `verify_run` needs `local` as the first host (`verify-run-home-local`).
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused
   (`mirror-dir`).
 - These five keys are restart-only; `address` and `observe` stay live.
@@ -152,6 +152,7 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.endpoint.models` | map | required with `endpoint` | alias to the endpoint's model id, at least one |
 | `kinds.<name>.endpoint.config_dir` | absolute path | required with `endpoint` | Claude config directory of the kind's runs |
 | `kinds.<name>.endpoint.key_file` | absolute path | none (no key) | holds the endpoint's key; never read at config load |
+| `kinds.<name>.endpoint.host` | host name | none; required with a loopback `base_url` | the only host the kind's runs start on (MC-16, LD-33) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
 
@@ -165,7 +166,13 @@ resolve.
 
 The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
 allowlist as their only allow rules, and they start only while the endpoint answers; reporting, hooks, gate, review
-and merge stay as they are. So far only the config is built: nothing reads `endpoint` at a launch, so such a kind
+and merge stay as they are.
+
+`endpoint.host` is `local` or a host of `hosts.yaml`; `key_file` and `config_dir` are paths on it. A loopback
+`base_url`, `http` or `https`, requires it: such a server is reachable from its own machine only. An unknown name is
+not a config error; the tasks [wait](placement.md#the-allowed-hosts).
+
+So far only the config and the placement are built: nothing else reads `endpoint` at a launch, so such a kind
 starts like any other, with the alias as its model.
 
 `Config.WorkerModel(project, owner, picked)` gives the worker model (PK-5): the owner's, else the project's
