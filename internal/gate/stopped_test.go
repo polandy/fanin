@@ -22,7 +22,8 @@ const (
 // stoppedTarget is a target whose run stoppedRun fanind cancelled on headSHA at stopMinute.
 func stoppedTarget() gate.Target {
 	tg := githubTarget()
-	tg.Stopped = gate.StoppedCI{Head: headSHA, Runs: []forge.RunAttempt{{ID: stoppedRun, Attempt: 1}}, At: start.Add(stopMinute * time.Minute)}
+	runs := []forge.RunAttempt{{ID: stoppedRun, Attempt: 1}}
+	tg.Stopped = gate.StoppedCI{Head: headSHA, All: runs, Runs: runs, At: start.Add(stopMinute * time.Minute)}
 	return tg
 }
 
@@ -55,6 +56,10 @@ func TestGateStoppedCI(t *testing.T) {
 	moved.Stopped.Head = "older"
 	refused := stoppedTarget()
 	refused.Stopped.Runs = nil
+	lost, released := stoppedTarget(), stoppedTarget()
+	lost.Stopped.Runs, lost.Stopped.Answered, lost.Stopped.Lost = nil, true, []int64{stoppedRun}
+	released.Stopped.Runs, released.Stopped.Answered = nil, true
+	lostRed := redAt(gate.CauseCI, "failed: CI run 7 ended cancelled"+gate.LostNote)
 	stale := stoppedTarget()
 	stale.EarlierReds = []gate.EarlierRed{{Head: headSHA, At: start.Add(9 * time.Minute)}}
 	greenRes := gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}
@@ -98,6 +103,15 @@ func TestGateStoppedCI(t *testing.T) {
 			redFor(gate.CauseCI, "failed: ci cancelled")},
 		{"GH-124_a_stop_without_an_accepted_cancel_holds_nothing", refused, openPR(job(forge.CheckCancelled, 11), ready),
 			redFor(gate.CauseCI, "failed: ci cancelled")},
+		{"GH-124_an_unconfirmed_cancel_whose_checks_read_skipped_is_not_green", refused,
+			openPR(job(forge.CheckSkipped, 11), ready), waits()},
+		{"GH-124_an_unconfirmed_cancel_whose_checks_read_success_is_not_green", refused,
+			openPR(job(forge.CheckSuccess, 11), ready), waits()},
+		{"GH-124_a_run_that_ended_cancelled_and_is_not_rerun_is_red_on_skipped_checks", lost,
+			openPR(job(forge.CheckSkipped, 11), ready), lostRed},
+		{"GH-124_a_run_that_ended_cancelled_and_is_not_rerun_is_red_on_green_checks", lost,
+			openPR(job(forge.CheckSuccess, 11), ready), lostRed},
+		{"GH-124_a_run_that_ended_by_itself_releases_the_head", released, openPR(job(forge.CheckSuccess, 11), ready), greenRes},
 		{"GH-124_a_cancelled_check_on_another_head_is_red", moved, openPR(job(forge.CheckCancelled, 11), ready),
 			redFor(gate.CauseCI, "failed: ci cancelled")},
 		{"GH-124_a_cancelled_check_without_a_stop_is_red", githubTarget(), openPR(job(forge.CheckCancelled, 11), ready),

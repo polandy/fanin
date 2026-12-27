@@ -65,7 +65,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 	})
 
 	t.Run("GH-123_an_unreadable_run_id_is_an_error", func(t *testing.T) {
-		for _, bad := range []model.EventType{model.EventCICancelAccepted, model.EventCIRerun} {
+		for _, bad := range []model.EventType{model.EventCICancelled, model.EventCICancelAccepted, model.EventCIRerun} {
 			h := newHarness(t, stopConfig())
 			h.addTask(ownerTask("a1"))
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -75,7 +75,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 						runs = "seven"
 					}
 					attrs := model.Attrs{model.AttrHead: "h1", model.AttrRuns: runs}
-					if typ == model.EventCICancelAccepted {
+					if typ != model.EventCIRerun {
 						attrs[model.AttrAttempts] = "1"
 					}
 					if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "a1", Attrs: attrs}); err != nil {
@@ -96,7 +96,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 			h.addTask(ownerTask("a1"))
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelled, Project: projAlpha, TaskID: "a1",
-					Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: "7"}}); err != nil {
+					Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: "7", model.AttrAttempts: "1"}}); err != nil {
 					return err
 				}
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelAccepted, Project: projAlpha, TaskID: "a1",
@@ -109,7 +109,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-124_an_accepted_cancel_that_cannot_be_recorded_is_logged_and_holds_nothing", func(t *testing.T) {
+	t.Run("GH-124_an_accepted_cancel_that_cannot_be_recorded_is_logged_and_no_run_counts_as_accepted", func(t *testing.T) {
 		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
 		r.start()
 		run := r.startPR("a1", "")
@@ -120,8 +120,33 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		if log := r.logs.String(); !strings.Contains(log, CIAcceptUnstored) {
 			t.Errorf("log lacks %q", CIAcceptUnstored)
 		}
-		if st, err := r.s.d.stoppedCI(t.Context(), "a1"); err != nil || st.Head != "h1" || len(st.Runs) != 0 {
+		if st, err := r.s.d.stoppedCI(t.Context(), "a1"); err != nil || st.Head != "h1" || len(st.All) != 1 || len(st.Runs) != 0 {
 			t.Errorf("stoppedCI = %+v, %v; want the stop of h1 without a run", st, err)
+		}
+	})
+
+	t.Run("GH-124_a_late_accept_or_rerun_of_another_head_is_not_taken_for_the_stopped_one", func(t *testing.T) {
+		h := newHarness(t, stopConfig())
+		h.addTask(ownerTask("a1"))
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			for _, ev := range []struct {
+				typ  model.EventType
+				head string
+			}{{model.EventCICancelled, "h1"}, {model.EventCICancelled, "h2"}, {model.EventCICancelAccepted, "h1"},
+				{model.EventCIRerun, "h1"}} {
+				attrs := model.Attrs{model.AttrHead: ev.head}
+				if ev.typ != model.EventCIRerun {
+					attrs[model.AttrRuns], attrs[model.AttrAttempts] = "7", "1"
+				}
+				if _, err := tx.AppendEvent(ctx, model.Event{Type: ev.typ, Project: projAlpha, TaskID: "a1", Attrs: attrs}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		st, err := bare(h, nil).d.stoppedCI(t.Context(), "a1")
+		if err != nil || st.Head != "h2" || len(st.All) != 1 || len(st.Runs) != 0 || st.Answered {
+			t.Errorf("stoppedCI = %+v, %v; want an unanswered stop of h2 without an accepted run", st, err)
 		}
 	})
 
@@ -132,7 +157,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 			h.addTask(ownerTask("a1"))
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelled, Project: projAlpha, TaskID: "a1",
-					Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: "7"}}); err != nil {
+					Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: "7", model.AttrAttempts: "1"}}); err != nil {
 					return err
 				}
 				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelAccepted, Project: projAlpha, TaskID: "a1",

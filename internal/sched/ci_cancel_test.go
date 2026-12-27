@@ -38,7 +38,7 @@ type fakeCIRuns struct {
 	listErr, cancelErr error
 	rerunErrs          []error
 	notEnded           int
-	// noneLeft answers RerunCancelled with no run that ended cancelled.
+	// noneLeft answers RerunCancelled as if every run ended by itself; else each of them ended cancelled.
 	noneLeft bool
 	// onCancel and onRerun run inside each call, as the forge's own change of the checks would.
 	onCancel func(id int64)
@@ -91,12 +91,11 @@ func (f *fakeCIRuns) CancelRun(ctx context.Context, _ config.Project, id int64) 
 	return f.cancelErr == nil && !slices.Contains(f.ended, id), f.cancelErr
 }
 
-func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, _ string, runs []forge.RunAttempt,
-	stop time.Time) (CIRerun, bool, error) {
+func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, st gate.StoppedCI) (CIRerun, bool, error) {
 	offLoop("CIRuns.RerunCancelled")
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.stops = append(f.stops, stop)
+	f.stops = append(f.stops, st.At)
 	f.tries++
 	if f.tries <= len(f.rerunErrs) {
 		return CIRerun{}, false, f.rerunErrs[f.tries-1]
@@ -107,14 +106,16 @@ func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, _ strin
 	if f.noneLeft {
 		return CIRerun{}, true, nil
 	}
-	var ids []int64
-	for _, r := range runs {
-		if r.Attempt == max(f.attempt, 1) {
+	var ids, lost []int64
+	for _, r := range st.All {
+		if r.Attempt == max(f.attempt, 1) && slices.Contains(st.Runs, r) {
 			ids = append(ids, r.ID)
+		} else {
+			lost = append(lost, r.ID)
 		}
 	}
-	if len(ids) == 0 {
-		return CIRerun{}, true, nil
+	if len(lost) > 0 {
+		return CIRerun{Lost: lost}, true, nil
 	}
 	f.reruns = append(f.reruns, ids)
 	if f.onRerun != nil {
@@ -715,7 +716,7 @@ func TestOnlyAnAcceptedCancelIsHeld(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-124_a_restart_before_the_cancel_was_answered_holds_nothing", func(t *testing.T) {
+	t.Run("GH-124_a_restart_before_the_cancel_was_answered_holds_no_cancelled_check", func(t *testing.T) {
 		r, rv, ci, live := stopRig(t, stopConfig(), mustFix())
 		ci.called = make(chan struct{}, 1)
 		r.start()
@@ -739,4 +740,192 @@ func TestOnlyAnAcceptedCancelIsHeld(t *testing.T) {
 			t.Errorf("rerun tries = %d, want none", got)
 		}
 	})
+}
+
+// endedAs answers a ready review of h1 whose CI check, of run id, ended in state one minute after the stop.
+func (r *mergeRig) endedAs(rv *fakeReviewer, live *livePR, id int64, state forge.CheckState) {
+	r.t.Helper()
+	as := func(pr forge.PR) forge.PR {
+		pr = ciOfRun(pr, state)
+		pr.Checks[0].RunID, pr.Checks[0].UpdatedAt = id, epoch.Add(time.Minute)
+		return pr
+	}
+	rv.mu.Lock()
+	rv.readyFrom, rv.posts = 2, append(rv.posts, as(greenAt("h1")))
+	rv.mu.Unlock()
+	r.f.answer(as(headed(reviewRedPR(), "h1")))
+	live.set(titleAfter)
+}
+
+// settle lets the gate read until the run's second nudge, the end of the task or three reads.
+func (r *mergeRig) settle(run model.Run) {
+	r.t.Helper()
+	for range 3 {
+		r.noBackground()
+		if len(r.rt.sent(run.Worker.Agent)) > 1 || r.task("a1").State == model.TaskDone {
+			break
+		}
+		r.advance(gate.WatchInterval)
+	}
+	r.noBackground()
+}
+
+// The answers to a cancel, and the ends of a stopped head.
+const (
+	accepted, refused, unknown      = "accepted", "not_accepted", "unknown"
+	endMerged, endRerun, endWaiting = "merged", "rerun", "waiting"
+	lostRun                         = "CI run 7 ended cancelled"
+)
+
+// see SCENARIOS GH-123, GH-124
+func TestStoppedCIStateTable(t *testing.T) {
+	parallel(t)
+	const ciCancelled, ciFailure = "failed: ci cancelled", "failed: ci failure"
+	states := []forge.CheckState{forge.CheckSuccess, forge.CheckSkipped, forge.CheckCancelled, forge.CheckFailure, forge.CheckPending}
+	for _, tc := range []struct {
+		answer   string
+		byItself bool
+		// want is the end for each of states: endMerged, endRerun, endWaiting or the red the worker is nudged with.
+		want []string
+	}{
+		{accepted, false, []string{endRerun, endRerun, endRerun, endRerun, endWaiting}},
+		{refused, false, []string{lostRun, lostRun, ciCancelled, ciFailure, endWaiting}},
+		{unknown, false, []string{lostRun, lostRun, ciCancelled, ciFailure, endWaiting}},
+		{accepted, true, []string{endMerged, endMerged, ciCancelled, ciFailure, endWaiting}},
+		{refused, true, []string{endMerged, endMerged, ciCancelled, ciFailure, endWaiting}},
+		{unknown, true, []string{endMerged, endMerged, ciCancelled, ciFailure, endWaiting}},
+	} {
+		end := "ended_cancelled"
+		if tc.byItself {
+			end = "ended_by_itself"
+		}
+		for i, state := range states {
+			t.Run("GH-124_cancel_"+tc.answer+"_run_"+end+"_check_"+string(state), func(t *testing.T) {
+				r, rv, ci, live := stopRig(t, stopConfig(), mustFix())
+				switch tc.answer {
+				case refused:
+					ci.ended = []int64{ciRunID}
+				case unknown:
+					ci.cancelErr = forge.ErrNetwork
+				}
+				ci.noneLeft = tc.byItself
+				if state == forge.CheckPending {
+					ci.notEnded = 100
+				}
+				ci.onRerun = func() { r.f.answer(rerunOfRun(greenAt("h1"), forge.CheckPending)) }
+				r.start()
+				run := r.startPR("a1", "")
+				r.redRound(run, 1)
+				r.cancelledRuns(ci, 1)
+				r.endedAs(rv, live, ciRunID, state)
+				r.report(run, donePR)
+				r.settle(run)
+				_, _, reruns := ci.calls()
+				got, nudges := endWaiting, r.rt.sent(run.Worker.Agent)
+				switch {
+				case r.task("a1").State == model.TaskDone:
+					got = endMerged
+				case len(reruns) > 0:
+					got = endRerun
+				case len(nudges) > 1:
+					got = nudges[1]
+				}
+				if !strings.Contains(got, tc.want[i]) {
+					t.Errorf("end = %q, want %q; log:\n%s", got, tc.want[i], r.logs.String())
+				}
+				if tc.want[i] != endMerged {
+					r.noMerge()
+				}
+				if tc.want[i] != endRerun && len(reruns) != 0 {
+					t.Errorf("reruns = %v, want none", reruns)
+				}
+			})
+		}
+	}
+}
+
+// see SCENARIOS GH-124
+func TestAnUnconfirmedCancelNeverMergesOnSkippedChecks(t *testing.T) {
+	parallel(t)
+	t.Run("GH-124_the_accept_could_not_be_stored", func(t *testing.T) {
+		r, rv, ci, live := stopRig(t, stopConfig(), mustFix())
+		r.start()
+		run := r.startPR("a1", "")
+		r.sql(`CREATE TRIGGER fault_accept BEFORE INSERT ON events WHEN NEW.detail LIKE 'cancel of runs %' ` +
+			`BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		r.redRound(run, 1)
+		r.cancelledRuns(ci, 1)
+		r.endedAs(rv, live, ciRunID, forge.CheckSkipped)
+		r.report(run, donePR)
+		if text := r.nudgedWith2(run); !strings.Contains(text, lostRun) {
+			t.Errorf("nudge = %q, want %q", text, lostRun)
+		}
+		r.noMerge()
+	})
+
+	t.Run("GH-124_of_two_runs_one_cancel_lost_its_answer", func(t *testing.T) {
+		r, rv, ci, live := stopRig(t, stopConfig(), mustFix())
+		ci.active, ci.refused = []int64{ciRunID, 8}, []int64{8}
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.cancelledRuns(ci, 2)
+		r.endedAs(rv, live, 8, forge.CheckSkipped)
+		r.report(run, donePR)
+		if text := r.nudgedWith2(run); !strings.Contains(text, "CI run 8 ended cancelled") {
+			t.Errorf("nudge = %q, want run 8 named", text)
+		}
+		r.noMerge()
+		if _, _, reruns := ci.calls(); len(reruns) != 0 {
+			t.Errorf("reruns = %v, want none on a head that needs a commit", reruns)
+		}
+	})
+
+	t.Run("GH-124_a_restart_between_the_cancel_and_its_answer", func(t *testing.T) {
+		r, rv, ci, live := stopRig(t, stopConfig(), mustFix())
+		ci.called = make(chan struct{}, 1)
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.await(ci.called)
+		r.restart()
+		r.endedAs(rv, live, ciRunID, forge.CheckSkipped)
+		r.report(r.run(run.ID), donePR)
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.until(func() bool { return len(r.eventsOf("a1", model.EventGateVerdict)) > 1 })
+		r.noBackground()
+		r.noMerge()
+		if log := r.logs.String(); !strings.Contains(log, lostRun) {
+			t.Errorf("log lacks %q", lostRun)
+		}
+	})
+
+	t.Run("GH-124_a_cancel_still_being_answered_is_not_judged", func(t *testing.T) {
+		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
+		ci.called = make(chan struct{}, 1)
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.await(ci.called)
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.rerunStopped(ctx, r.alpha(), run); err != nil {
+				t.Errorf("rerunStopped = %v", err)
+			}
+		})
+		if got := ci.rerunTries(); got != 0 {
+			t.Errorf("rerun tries = %d, want none while the cancel is under way", got)
+		}
+	})
+}
+
+// nudgedWith2 lets the gate settle and returns the run's second nudge, "" for none.
+func (r *mergeRig) nudgedWith2(run model.Run) string {
+	r.t.Helper()
+	r.settle(run)
+	if sent := r.rt.sent(run.Worker.Agent); len(sent) > 1 {
+		return sent[1]
+	}
+	return ""
 }

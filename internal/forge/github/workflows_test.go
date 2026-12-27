@@ -302,6 +302,8 @@ func TestHeadRuns(t *testing.T) {
 		{"GH-121_an_unreadable_list_is_an_error", testutil.Reply{Stdout: notJSON}, forge.ErrUnreadable},
 		{"GH-121_a_run_without_an_event_is_an_error", testutil.Reply{Stdout: `[{"databaseId":7,"attempt":1,"status":"queued"}]`},
 			forge.ErrUnreadable},
+		{"GH-124_an_ended_run_without_a_conclusion_is_an_error", testutil.Reply{
+			Stdout: `[{"databaseId":7,"attempt":1,"event":"push","status":"completed"}]`}, forge.ErrUnreadable},
 		{"GH-124_a_run_without_an_attempt_is_an_error", testutil.Reply{Stdout: `[{"databaseId":7,"event":"push","status":"queued"}]`},
 			forge.ErrUnreadable},
 		{"GH-121_a_full_page_is_an_error", testutil.Reply{Stdout: "[" + strings.TrimSuffix(full, ",") + "]"},
@@ -342,7 +344,7 @@ func TestCancelRun(t *testing.T) {
 }
 
 // see SCENARIOS GH-123
-func TestRunCutShort(t *testing.T) {
+func TestRunEnd(t *testing.T) {
 	job := func(conclusion, start, end string) string {
 		return fmt.Sprintf(`{"name":"j","conclusion":%q,"startedAt":"2026-07-01T10:%s:00Z","completedAt":"2026-07-01T10:%s:00Z"}`,
 			conclusion, start, end)
@@ -359,54 +361,57 @@ func TestRunCutShort(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		reply testutil.Reply
-		want  bool
-		end   time.Time
-		err   error
+		cut   bool
+		// cancelled says the run or one of its jobs ended cancelled.
+		cancelled bool
+		end       time.Time
+		err       error
 	}{
-		{"GH-123_a_job_that_failed_because_its_needs_were_cancelled", ran("failure", byNeeds...), true, ended, nil},
-		{"GH-123_a_cancelled_run_with_such_a_job", ran("cancelled", byNeeds...), true, ended, nil},
-		{"GH-123_a_job_that_failed_first_and_cancelled_its_siblings", ran("failure", byItself...), false, ended, nil},
-		{"GH-123_a_cancelled_run_with_a_job_that_failed_by_itself", ran("cancelled", byItself...), false, ended, nil},
+		{"GH-123_a_job_that_failed_because_its_needs_were_cancelled", ran("failure", byNeeds...), true, true, ended, nil},
+		{"GH-123_a_cancelled_run_with_such_a_job", ran("cancelled", byNeeds...), true, true, ended, nil},
+		{"GH-123_a_job_that_failed_first_and_cancelled_its_siblings", ran("failure", byItself...), false, true, ended, nil},
+		{"GH-123_a_cancelled_run_with_a_job_that_failed_by_itself", ran("cancelled", byItself...), false, true, ended, nil},
 		{"GH-123_a_cancelled_run_whose_only_job_result_is_a_failure", ran("cancelled", job("failure", "00", "04")),
-			false, ended, nil},
+			false, true, ended, nil},
 		{"GH-123_a_cancelled_run_without_a_failed_job", ran("cancelled", job("success", "00", "01"),
-			job("skipped", "05", "05")), true, ended, nil},
-		{"GH-123_a_cancelled_run_that_never_had_a_job", ran("cancelled"), true, ended, nil},
+			job("skipped", "05", "05")), true, true, ended, nil},
+		{"GH-123_a_cancelled_run_that_never_had_a_job", ran("cancelled"), true, true, ended, nil},
 		{"GH-123_a_job_with_an_unknown_conclusion_counts_as_failed", ran("cancelled", job("new_word", "00", "05"),
-			job("cancelled", "00", "05")), false, ended, nil},
+			job("cancelled", "00", "05")), false, true, ended, nil},
 		{"GH-123_a_job_that_did_not_start_beside_a_cancelled_one", ran("failure", job("startup_failure", "00", "05"),
-			job("cancelled", "00", "05")), false, ended, nil},
+			job("cancelled", "00", "05")), false, true, ended, nil},
 		{"GH-124_a_job_cancelled_before_the_stop", ran("cancelled", job("cancelled", "00", "03"), job("cancelled", "00", "05")),
-			false, ended, nil},
-		{"GH-124_a_job_cancelled_at_the_time_of_the_stop", ran("cancelled", job("cancelled", "00", "04")), false, ended, nil},
+			false, true, ended, nil},
+		{"GH-124_a_job_cancelled_at_the_time_of_the_stop", ran("cancelled", job("cancelled", "00", "04")), false, true, ended, nil},
 		{"GH-124_a_cancelled_run_whose_cancelled_job_has_no_end", ran("cancelled", `{"name":"j","conclusion":"cancelled"}`),
-			false, ended, nil},
+			false, true, ended, nil},
 		{"GH-124_a_job_that_failed_after_another_one_timed_out_before_the_stop", ran("cancelled", job("cancelled", "00", "02"),
-			job("failure", "03", "05"), job("cancelled", "00", "05")), false, ended, nil},
+			job("failure", "03", "05"), job("cancelled", "00", "05")), false, true, ended, nil},
 		{"GH-124_a_job_that_started_as_the_cancelled_one_ended", ran("failure", job("cancelled", "00", "05"),
-			job("failure", "05", "06")), false, ended, nil},
-		{"GH-123_a_failure_without_a_cancelled_job", ran("failure", job("failure", "00", "04")), false, ended, nil},
-		{"GH-123_a_failed_run_without_a_failed_or_cancelled_job", ran("failure"), false, ended, nil},
+			job("failure", "05", "06")), false, true, ended, nil},
+		{"GH-123_a_failure_without_a_cancelled_job", ran("failure", job("failure", "00", "04")), false, false, ended, nil},
+		{"GH-123_a_failed_run_without_a_failed_or_cancelled_job", ran("failure"), false, false, ended, nil},
 		{"GH-123_a_cancelled_job_without_an_end", ran("failure", `{"name":"j","conclusion":"cancelled"}`,
-			job("failure", "05", "06")), false, ended, nil},
+			job("failure", "05", "06")), false, true, ended, nil},
 		{"GH-123_a_job_that_ends_after_the_run_was_updated_moves_the_end", ran("cancelled", job("cancelled", "00", "09")),
-			true, ended.Add(time.Minute), nil},
+			true, true, ended.Add(time.Minute), nil},
 		{"GH-124_a_later_attempt_than_the_stopped_one", testutil.Reply{Stdout: `{"attempt":3,"conclusion":"cancelled",` +
-			`"updatedAt":"2026-07-01T10:08:00Z","jobs":[]}`}, false, ended, nil},
+			`"updatedAt":"2026-07-01T10:08:00Z","jobs":[]}`}, false, true, ended, nil},
 		{"GH-124_an_unknown_attempt", testutil.Reply{Stdout: `{"conclusion":"cancelled","updatedAt":"2026-07-01T10:08:00Z","jobs":[]}`},
-			false, ended, nil},
-		{"GH-123_a_run_without_an_end_is_unreadable", testutil.Reply{Stdout: `{"conclusion":"cancelled","jobs":[]}`}, false,
+			false, true, ended, nil},
+		{"GH-123_a_run_without_an_end_is_unreadable", testutil.Reply{Stdout: `{"conclusion":"cancelled","jobs":[]}`}, false, false,
 			time.Time{}, forge.ErrUnreadable},
-		{"GH-123_unreadable_jobs", testutil.Reply{Stdout: notJSON}, false, time.Time{}, forge.ErrUnreadable},
-		{"GH-123_a_read_the_network_fails", testutil.Reply{ExitCode: 1, Stderr: netStderr}, false, time.Time{},
+		{"GH-123_unreadable_jobs", testutil.Reply{Stdout: notJSON}, false, false, time.Time{}, forge.ErrUnreadable},
+		{"GH-123_a_read_the_network_fails", testutil.Reply{ExitCode: 1, Stderr: netStderr}, false, false, time.Time{},
 			forge.ErrNetwork},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, r := newClient(t)
 			r.Expect([]string{"gh", verbRun, verbView, "4711", flagRepo, repo, flagJSON, "attempt,conclusion,updatedAt,jobs"}, tc.reply)
-			got, end, err := c.RunCutShort(context.Background(), repo, forge.RunAttempt{ID: runID, Attempt: 2}, stop)
-			if got != tc.want || !end.Equal(tc.end) || !errors.Is(err, tc.err) {
-				t.Errorf("RunCutShort = %v, %v, %v; want %v, %v, %v", got, end, err, tc.want, tc.end, tc.err)
+			got, err := c.RunEnd(context.Background(), repo, forge.RunAttempt{ID: runID, Attempt: 2}, stop)
+			want := forge.RunEnd{Cut: tc.cut, Cancelled: tc.cancelled, Ended: tc.end}
+			if diff := cmp.Diff(want, got); !errors.Is(err, tc.err) || diff != "" {
+				t.Errorf("RunEnd err %v, want %v (-want +got):\n%s", err, tc.err, diff)
 			}
 		})
 	}
