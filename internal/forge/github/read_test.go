@@ -42,8 +42,6 @@ func TestPR(t *testing.T) {
 					StartedAt: time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)},
 				{Name: "lint", CheckRun: true, State: forge.CheckPending, UpdatedAt: time.Date(2026, 11, 25, 9, 1, 0, 0, time.UTC),
 					StartedAt: time.Date(2026, 11, 25, 9, 1, 0, 0, time.UTC)},
-				{Name: reviewContext, State: forge.CheckSuccess, UpdatedAt: time.Date(2026, 11, 25, 9, 6, 0, 0, time.UTC),
-					Description: reviewText},
 			},
 		}
 		if diff := cmp.Diff(want, got); diff != "" {
