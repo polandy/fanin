@@ -96,6 +96,30 @@ func TestUnknownOwnIDVF67(t *testing.T) {
 			t.Errorf("ledger B1 = %q, want the earlier open blocker still open: %+v", s, out.Ledger)
 		}
 	})
+	for name, entry := range map[string]string{
+		"an_owner-decision": strings.Replace(mustFixJSON, `"must-fix"`, `"owner-decision"`, 1),
+		"a_follow-up_beside_an_owner-decision": strings.Replace(followUpJSON, `"B2"`, `"B1"`, 1) + "," +
+			strings.Replace(asID(mustFixJSON, "B2"), `"must-fix"`, `"owner-decision"`, 1),
+	} {
+		t.Run("VF-67_a_done_must-fix_named_again_as_"+name+"_in_a_held_review_opens_again_as_must-fix",
+			func(t *testing.T) {
+				req := request()
+				done := wantMustFix
+				done.Status = model.BlockerDone
+				req.Ledger = []model.Blocker{done}
+				spec := strings.Replace(followUpJSON, `"B2"`, `"`+model.BlockerDecisionSpec+`"`, 1)
+				body := withBlockers(list(entry, spec), "Not ready")
+				got, _, err := runReview(t, req, body, body)
+				if err != nil || got.Verdict != review.NotReady || !got.Held {
+					t.Fatalf("Review = %+v, %v; want held not ready", got, err)
+				}
+				out := ledger.Apply(req.Ledger, model.BlockerProgress{Rounds: 1}, got.Blockers)
+				at := slices.IndexFunc(out.Ledger, func(b model.Blocker) bool { return b.ID == "B1" })
+				if at < 0 || !out.Ledger[at].Open() || out.Ledger[at].Class != model.BlockerMustFix {
+					t.Errorf("ledger = %+v, want B1 open again as must-fix", out.Ledger)
+				}
+			})
+	}
 	t.Run("VF-67_a_known_fanind_id_is_read_as_on_main", func(t *testing.T) {
 		req := request()
 		own := wantMustFix

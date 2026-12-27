@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -397,6 +398,38 @@ func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 		if len(st) != 1 || !strings.Contains(st[0].Description, "decisions without a spec change") ||
 			len([]rune(st[0].Description)) > review.DescriptionLimit {
 			t.Errorf("statuses = %+v, want one naming the first blocker within the limit", st)
+		}
+	})
+	t.Run("VF-67_a_held_review_keeps_faninds_blocker", func(t *testing.T) {
+		owner := strings.Replace(mustFixJSON, `"must-fix"`, `"owner-decision"`, 1)
+		marked := "## PR quality review\n\n- needs the owner.\n\n" + blockerBlock("["+owner+"]") +
+			"\n\nMerge readiness: Not ready"
+		r := newRenderSetup(t, nil, []forge.Comment{comment(9, marked)}, []forge.Comment{comment(9, marked)})
+		r.s.cfg.Render = nil
+		r.parents = true
+		r.s.cfg.VerifySkill = verifySkill
+		r.f.prFiles = changed
+		r.onAdd = func() {
+			dir := filepath.Join(r.wt, featureDir)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				panic(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, uiName), []byte(tooManyPaths()), 0o644); err != nil {
+				panic(err)
+			}
+		}
+		r.script(testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.NotReady || !got.Held {
+			t.Fatalf("Review = %+v, %v; want held not ready", got, err)
+		}
+		r.rr.Done()
+		if i := slices.IndexFunc(got.Blockers, func(b model.Blocker) bool { return b.ID == fm.ID }); i < 0 ||
+			got.Blockers[i].Class != model.BlockerMustFix || !got.Blockers[i].Open() {
+			t.Errorf("blockers = %+v, want fanind's open must-fix %s", got.Blockers, fm.ID)
+		}
+		if len(got.Own) != 1 || got.Own[0].ID != fm.ID {
+			t.Errorf("own = %+v, want the feature map blocker", got.Own)
 		}
 	})
 	t.Run("VF-67_a_valid_map_the_PR_changes_gets_no_blocker", func(t *testing.T) {
