@@ -100,6 +100,7 @@ type reconcileHost interface {
 	mergeErrs() map[model.TaskID]bool
 	hasVerdictHead(id model.TaskID) bool
 	reviewFailsOf(id model.TaskID) reviewFails
+	freshHoldTimer(t model.Task, kind string) bool
 }
 
 func newReconciler(d *Deps, host reconcileHost) Reconciler {
