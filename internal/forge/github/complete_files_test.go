@@ -37,7 +37,7 @@ func TestCompleteFilesQL64(t *testing.T) {
 	}
 	t.Run("QL-64_lists_every_path_and_the_old_path_of_a_rename", func(t *testing.T) {
 		got, err := read(t, testutil.Reply{Stdout: "2\n"}, testutil.Reply{Stdout: added + renamed})
-		want := []forge.FileChange{{Path: "ü.go"}, {Path: "moved.go", From: "Makefile"}}
+		want := []forge.FileChange{{Path: "ü.go", Status: forge.StatusAdded}, {Path: "moved.go", From: "Makefile", Status: "renamed"}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Errorf("CompleteFiles err %v (-want +got):\n%s", err, diff)
 		}
