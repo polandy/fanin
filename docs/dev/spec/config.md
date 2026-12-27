@@ -257,7 +257,7 @@ Settings, in a project file or under `defaults`:
 | `learn.min_drop` | 1–100 | `50` | fall in percent of the cause's reds per task that makes a learn fix `effective` (LR-11) |
 | `learn.curate_after` | 1–100 | `5` | learn merges since the last curate task that queue the next one ([learn](learn.md#curate-task), LR-15) |
 | `learn.instruction_budget` | ≥ 1 | none | characters of the Markdown files (instructions and skills) under `learn.allowed_paths` above which a curate task is queued once a learn task merged since the last one; unset means no budget trigger (LR-16) |
-| `learn.allowed_paths` | scope paths | none | the learn task's `allowed_paths`; an entry that reaches a workflow directory, `scripts/check-*`, `quality.guard_paths` or `secrets/` is a config error (LR-7) |
+| `learn.allowed_paths` | scope paths | none | the learn task's `allowed_paths`; an entry that reaches a workflow directory, `scripts/check-*`, `quality.guard_paths`, `secrets/`, `Makefile`, `.golangci*`, `.claude/settings*.json`, `.claude/hooks/`, `.claude/skills/pr-review/`, `.claude/overlay/pr-review.md` or `shared/claude/` is a config error (so is `.claude/skills/`; name `.claude/skills/<skill>/`) (LR-7) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens ([handover](handover.md)) |
