@@ -22,6 +22,7 @@ const (
 	ptrUpgrade   = "/model_rules/upgrade"
 	// endpointBlock is a complete endpoint block; its key_file does not exist, so a load that read it would fail.
 	endpointBlock = `      base_url: http://127.0.0.1:8080
+      host: local
       models: {big: vendor/big-1, small: vendor/small-1}
       key_file: /srv/fanin/secrets/absent-key
       config_dir: /srv/fanin/claude-local
@@ -51,7 +52,7 @@ func TestEndpointLoadsMC9(t *testing.T) {
 	cfg, _ := mustLoad(t, with(map[string]string{fileWorkerKinds: endpointKinds(nil)}))
 	want := WorkerKind{Runtime: RuntimeHerdr, Models: []string{aliasBig, aliasSmall}, DefaultModel: aliasSmall,
 		Endpoint: &Endpoint{BaseURL: endpointURL, Models: map[string]string{aliasBig: "vendor/big-1", "small": "vendor/small-1"},
-			KeyFile: "/srv/fanin/secrets/absent-key", ConfigDir: "/srv/fanin/claude-local"}}
+			KeyFile: "/srv/fanin/secrets/absent-key", ConfigDir: "/srv/fanin/claude-local", Host: HostLocal}}
 	if diff := cmp.Diff(want, cfg.WorkerKinds[endpointKind]); diff != "" {
 		t.Errorf("kind (-want +got):\n%s", diff)
 	}
