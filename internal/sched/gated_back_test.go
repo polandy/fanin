@@ -138,4 +138,35 @@ func TestSentBackHeadNeverMerges(t *testing.T) {
 			t.Errorf("open gated questions = %d, want none for the sent back head", n)
 		}
 	})
+	t.Run("MG-52_a_deferred_send_back_on_a_head_that_turned_red_still_gives_the_worker_the_owner_finding", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerSentBack, Project: projAlpha, TaskID: "a1",
+				Detail: ownerFinding, Attrs: model.Attrs{model.AttrHead: redPR().HeadSHA}})
+			return err
+		})
+		r.quiet()
+		r.f.answer(redPR())
+		r.report(run, donePR)
+		text := r.backAtWork(run, 1)
+		if !strings.Contains(text, ownerFinding) {
+			t.Errorf("nudge = %q, want the owner's finding %q", text, ownerFinding)
+		}
+		r.noMerge()
+	})
+	t.Run("MG-52_a_delivered_send_back_on_a_head_reported_red_again_takes_the_red_path", func(t *testing.T) {
+		r, run, svc := gatedBackRig(t, mergeConfig())
+		r.sendBack(svc)
+		r.backAtWork(run, 1)
+		r.f.answer(redPR())
+		r.report(run, donePR)
+		text := r.backAtWork(run, 2)
+		if strings.Contains(text, ownerFinding) {
+			t.Errorf("nudge = %q, want the red nudge without the delivered finding", text)
+		}
+		r.noMerge()
+	})
 }
