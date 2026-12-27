@@ -450,6 +450,5 @@ again, no second worker is started, no second run exists.
     --cancel` inside the hold keeps the runs; a verify after a cancel gets a fresh cut.
 - Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold); design A, ADR-0040. Test:
   `internal/drain/holdmax_test.go`, `internal/verify/cut_test.go`, `internal/verify/ends_test.go`,
-  `internal/verify/cutkill_integration_test.go`, `internal/config/config_test.go`, `internal/reload/reload_test.go`,
-  `cmd/fanind/verifyhold_test.go`.
+  `internal/verify/cutkill_integration_test.go`, `internal/config/config_test.go`, `cmd/fanind/verifyhold_test.go`.
   Mark: NEW.
