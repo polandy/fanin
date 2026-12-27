@@ -133,7 +133,7 @@ func TestStackAdmission(t *testing.T) {
 				t.Errorf("view: %v", err)
 				return
 			}
-			if open, err = r.s.Admission.openPRsOf(ctx, r.alpha(), v); err != nil {
+			if open, err = r.s.openPRsOf(ctx, r.alpha(), v); err != nil {
 				t.Errorf("openPRsOf: %v", err)
 			}
 			if fix, err = r.s.admit(ctx, r.alpha(), r.task("a1")); err != nil {
