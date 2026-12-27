@@ -144,6 +144,17 @@ test('UI-R60 IN-32 a rerouted task queues without a confirm and shows what moved
   assert.strictEqual(adds(daemon)[0].accept_warnings, undefined);
 });
 
+test('UI-R60 IN-32 a rerouted task with thin findings asks for the confirm', async (t) => {
+  const check = () => ({ status: 200, body: { strict: false,
+    warnings: [warn('no_docs'), warn('too_wide'), warn('weak_rerouted')] } });
+  const { page } = await setup(t, answer({ check }));
+  await page.locator('#newtask [name=project]').selectOption('q');
+  await page.locator('#newtask [name=text]').fill(FULL);
+  await checked(page, 'warn');
+  assert.strictEqual(await page.locator('#nt-confirm').count(), 1);
+  assert.strictEqual(await submit(page).isDisabled(), true);
+});
+
 test('UI-R60 IN-31 a task that is not ready for a weak worker names the worker and offers no confirm', async (t) => {
   const check = (b) => { const r = thinOf(b, true); r.body.weak_kind = 'local'; return r; };
   const { page } = await setup(t, answer({ check }));

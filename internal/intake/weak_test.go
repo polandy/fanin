@@ -3,10 +3,13 @@ package intake
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
@@ -142,28 +145,6 @@ func TestWeakKindFindingsIN31(t *testing.T) {
 
 func TestWeakKindRerouteIN32(t *testing.T) {
 	ctx := context.Background()
-	for _, tc := range weakCases() {
-		t.Run("IN-32_"+tc.name, func(t *testing.T) {
-			svc, st := weakService(t, kindWeak, nil)
-			got, err := svc.Enqueue(ctx, thinReq(tc.text, tc.paths...))
-			if err != nil {
-				t.Fatalf("Enqueue = %v; want the task on the default kind", err)
-			}
-			stored, err := st.Task(ctx, got.ID)
-			if err != nil {
-				t.Fatalf("Task: %v", err)
-			}
-			codes := thinCodes(stored.Warnings)
-			if stored.WorkerKind != config.DefaultWorkerKind || !slices.Contains(codes, tc.code) ||
-				!slices.Contains(codes, WarnRerouted) || !IsNotice(WarnRerouted) {
-				t.Errorf("task = %q %v; want %s on %s with the reroute", stored.WorkerKind, codes, tc.code,
-					config.DefaultWorkerKind)
-			}
-			if err := svc.Lint(ctx, thinReq(tc.text, tc.paths...)); err != nil {
-				t.Errorf("Lint = %v; want none, the add queues it", err)
-			}
-		})
-	}
 	t.Run("IN-32_a_ready_task_stays_on_the_project_kind", func(t *testing.T) {
 		svc, _ := weakService(t, kindWeak, nil)
 		got, err := svc.Enqueue(ctx, thinReq(readyText, weakPath))
@@ -247,4 +228,79 @@ func TestWeakKindRerouteIN32(t *testing.T) {
 			t.Fatalf("Enqueue = %q %v, %v; want no weak check", got.WorkerKind, got.Warnings, err)
 		}
 	})
+}
+
+// see SCENARIOS IN-32. A rerouted task is checked like a task of a project on claude.
+func TestRerouteIsCheckedLikeClaudeIN32(t *testing.T) {
+	ctx := context.Background()
+	cases := append(weakCases(), weakCase{name: "too_wide_and_no_docs",
+		text: strings.Replace(readyText, "Docs: update docs/dev/spec/fetch.md.\n", "", 1), paths: []string{fetchDir}})
+	for _, tc := range cases {
+		for _, strict := range []bool{false, true} {
+			for _, accept := range []bool{false, true} {
+				t.Run(fmt.Sprintf("IN-32_%s_strict_%v_accept_%v", tc.name, strict, accept), func(t *testing.T) {
+					var edit func(*config.Config)
+					if strict {
+						edit = strictIntake
+					}
+					r := thinReq(tc.text, tc.paths...)
+					r.AcceptWarnings = accept
+					want, got := rerouteOutcome(ctx, t, kindClaude, edit, r), rerouteOutcome(ctx, t, kindWeak, edit, r)
+					if diff := cmp.Diff(want, got); diff != "" {
+						t.Errorf("rerouted (-claude project +weak project):\n%s", diff)
+					}
+				})
+			}
+		}
+	}
+}
+
+type outcome struct {
+	Add, Lint, Kind string
+	Codes           []string
+	Strict, Queues  bool
+}
+
+// rerouteOutcome is what intake answers r in a project on projectKind, without what only a weak kind adds.
+func rerouteOutcome(ctx context.Context, t *testing.T, projectKind string, edit func(*config.Config),
+	r TaskRequest) outcome {
+	t.Helper()
+	svc, st := weakService(t, projectKind, edit)
+	shared := func(ws []model.IntakeWarning) []string {
+		return append([]string(nil), slices.DeleteFunc(thinCodes(ws), func(c string) bool {
+			return c == WarnRerouted || slices.Contains(weakCodes, c)
+		})...)
+	}
+	text := func(err error) string {
+		if err == nil {
+			return ""
+		}
+		return err.Error()
+	}
+	checked, err := svc.Check(ctx, r)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	out := outcome{Lint: text(svc.Lint(ctx, r)), Strict: checked.Strict, Queues: checked.Refusal(false) == nil}
+	got, err := svc.Enqueue(ctx, r)
+	out.Add = text(err)
+	if err != nil {
+		if ts := openTasks(t, st); len(ts) != 0 {
+			t.Errorf("tasks = %v; want none", ts)
+		}
+		return out
+	}
+	stored, err := st.Task(ctx, got.ID)
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	out.Kind, out.Codes = stored.WorkerKind, shared(stored.Warnings)
+	if out.Kind == "" {
+		out.Kind = projectKind
+	}
+	wantNotice := projectKind == kindWeak && len(stored.Warnings) > 0
+	if slices.Contains(thinCodes(stored.Warnings), WarnRerouted) != wantNotice || !IsNotice(WarnRerouted) {
+		t.Errorf("warnings = %v; want the reroute notice: %v", stored.Warnings, wantNotice)
+	}
+	return out
 }
