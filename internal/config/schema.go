@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/polandy/fanin/config/schema"
 )
@@ -89,9 +92,9 @@ func compile(loc string) (*jsonschema.Schema, error) {
 	return s, nil
 }
 
-// validateDoc checks one decoded YAML document against the schema at loc; the error lists each broken rule.
-func validateDoc(loc string, doc any) error {
-	sch, err := compile(loc)
+// validateDoc checks one decoded YAML document against the schema at schemaLoc; the error lists each broken rule.
+func validateDoc(schemaLoc string, doc any) error {
+	sch, err := compile(schemaLoc)
 	if err != nil {
 		return err
 	}
@@ -110,37 +113,67 @@ func validateDoc(loc string, doc any) error {
 	}
 	var msgs []string
 	for _, u := range leaves(*ve.DetailedOutput()) {
-		loc := u.InstanceLocation
-		if loc == "" {
-			loc = "/"
-		}
-		msg := fmt.Sprintf("at %s: %s (rule %s)", loc, u.Error, u.KeywordLocation)
-		switch {
-		case strings.Contains(u.AbsoluteKeywordLocation, schemaSecret):
-			msg = fmt.Sprintf("at %s: must name an environment variable such as GH_TOKEN, never hold the secret "+
-				"(rule %s); move the value into the environment", loc, u.KeywordLocation)
-		case isUnknownKey(u.KeywordLocation):
-			msg = fmt.Sprintf("at %s: unknown key (rule %s: %s); remove it or fix its spelling", loc,
-				u.KeywordLocation, u.Error)
-		case loc == "/notify/signal_number":
-			msg = fmt.Sprintf("at %s: must be the own number as +<digits> (rule %s); the value is not repeated", loc,
-				u.KeywordLocation)
-		case loc == "/notify/webhook_url" || loc == "/notify/ntfy_url":
-			msg = fmt.Sprintf("at %s: must be an http:// or https:// URL (rule %s); the value is not repeated", loc,
-				u.KeywordLocation)
-		case loc != "/" && !strings.HasPrefix(loc, "/notify"):
-			if v, ok := lookup(inst, u.InstanceLocation); ok {
-				if js, err := json.Marshal(v); err == nil {
-					msg += "; got " + string(js)
-				}
-			}
-		}
-		msgs = append(msgs, msg)
+		msgs = append(msgs, brokenRule(schemaLoc, u, inst))
 	}
 	if len(msgs) == 0 {
 		return ve
 	}
 	return errors.New(strings.Join(msgs, "; "))
+}
+
+// brokenRule words one failed unit; inst is the document, for the value where it may be repeated.
+func brokenRule(schemaLoc string, u jsonschema.OutputUnit, inst any) string {
+	loc := u.InstanceLocation
+	if loc == "" {
+		loc = "/"
+	}
+	detail := fmt.Sprint(u.Error)
+	if schemaLoc == schemaWorkerKinds {
+		detail = unquotedDetail(u)
+	}
+	msg := fmt.Sprintf("at %s: %s (rule %s)", loc, detail, u.KeywordLocation)
+	switch {
+	case strings.Contains(u.AbsoluteKeywordLocation, schemaSecret):
+		msg = fmt.Sprintf("at %s: must name an environment variable such as GH_TOKEN, never hold the secret "+
+			"(rule %s); move the value into the environment", loc, u.KeywordLocation)
+	case isUnknownKey(u.KeywordLocation):
+		msg = fmt.Sprintf("at %s: unknown key (rule %s: %s); remove it or fix its spelling", loc,
+			u.KeywordLocation, detail)
+	case strings.HasSuffix(loc, "/endpoint/base_url"):
+		msg = fmt.Sprintf("at %s: must be https, or http to a loopback address, without user info, query or fragment "+
+			"(rule %s); the value is not repeated", loc, u.KeywordLocation)
+	case loc == "/notify/signal_number":
+		msg = fmt.Sprintf("at %s: must be the own number as +<digits> (rule %s); the value is not repeated", loc,
+			u.KeywordLocation)
+	case loc == "/notify/webhook_url" || loc == "/notify/ntfy_url":
+		msg = fmt.Sprintf("at %s: must be an http:// or https:// URL (rule %s); the value is not repeated", loc,
+			u.KeywordLocation)
+	// worker-kinds.yaml can hold a key or a password in the wrong place, so no value of it is repeated.
+	case schemaLoc != schemaWorkerKinds && loc != "/" && !strings.HasPrefix(loc, "/notify"):
+		if v, ok := lookup(inst, u.InstanceLocation); ok {
+			if js, err := json.Marshal(v); err == nil {
+				msg += "; got " + string(js)
+			}
+		}
+	}
+	return msg
+}
+
+// plainKeyRe is a key name that is safe to repeat: a value glued to its key has other characters.
+var plainKeyRe = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+
+// unquotedDetail is the text of a broken rule without the failing value, which the library's text often quotes.
+func unquotedDetail(u jsonschema.OutputUnit) string {
+	const omitted = "the value breaks this rule and is not repeated"
+	switch k := u.Error.Kind.(type) {
+	case *kind.Required, *kind.Type, *kind.Enum:
+		return u.Error.String()
+	case *kind.AdditionalProperties:
+		if !slices.ContainsFunc(k.Properties, func(p string) bool { return !plainKeyRe.MatchString(p) }) {
+			return u.Error.String()
+		}
+	}
+	return omitted
 }
 
 // leaves returns the innermost failed units of an output tree; they carry the specific message.
