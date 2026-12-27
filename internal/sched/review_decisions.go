@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -53,11 +54,31 @@ func (s *GateControl) decisionsAnswered(ctx context.Context, p config.Project, r
 		return nil
 	}
 	now, err := s.decisionState(ctx, run)
-	if err != nil || now != start {
+	if err != nil || now != start || read.Head != "" && read.Head != head {
 		delete(s.fresh.hold, run.TaskID)
 		return err
 	}
-	return s.decisionsRead(ctx, p, run, pr, head, read, readErr)
+	if err := s.decisionsRead(ctx, p, run, pr, head, read, readErr); err != nil {
+		return err
+	}
+	return s.releaseFresh(ctx, p, run)
+}
+
+// releaseFresh ends the hold a read set for a fresh review that did not start (a quota or a rate hold began during
+// the read): a rate hold keeps it until the hold ends, anything else frees the task for a worker, as holdFresh does.
+func (s *GateControl) releaseFresh(ctx context.Context, p config.Project, run model.Run) error {
+	if !s.fresh.hold[run.TaskID] {
+		return nil
+	}
+	if leased, err := s.host.hasLease(ctx, run.TaskID, model.LeaseReview); err != nil || leased {
+		return err
+	}
+	delete(s.fresh.hold, run.TaskID)
+	held, err := s.host.rateHeld(ctx, p, run, gate.TimerRetry)
+	if held {
+		s.fresh.hold[run.TaskID], s.fresh.until[run.TaskID] = true, s.host.rateHoldEnd(p)
+	}
+	return err
 }
 
 // decisionsRead sends the worker back once for the missing decisions of head, else starts the review.
