@@ -283,7 +283,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 	s.trackTemp(p, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		defer cancel()
-		err := s.prepareTree(sctx, p, &spec)
+		err := s.prepareStacked(sctx, p, run, &spec)
 		if err == nil {
 			s.removeLegacySkills(sctx, log, spec)
 			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)

@@ -696,3 +696,21 @@ These scenarios cover how merges are serialised and what happens after one.
   write through `Store.Transition`, never the loop-only `transition`. A loop-state write from a goroutine `goCounted`
   started is refused with `ErrOffLoop` and runs nothing, so no merge reads or overwrites the loop's maps.
 - Source: guard checks of PR #1069. Test: `internal/sched/gated_back_test.go`. Mark: NEW.
+
+**MG-56**
+- Given: a task with a place in the merge line whose gate is carried (GH-105). fanind merges the base into its branch itself,
+  and the new PR head is read only after that catch-up ended.
+- Then: the new head gets the hygiene check (PH-10, PH-19) and `fanin/scope`, the task stays `gating` and is gated again on
+  it; its entry, position and turn stay. The same holds for several own merges in a row, also when the hygiene of one
+  pushes the next, after a restart between the catch-up and the head read, and when the repair that pushed the merge
+  failed afterwards. Files the scope implies are recorded as in SC-24. During a drain the head waits for a later read.
+- An update of the branch that finds the base already there made no merge: it is a moved head and records nothing.
+- A head that holds anything else leaves the gate and loses the place as in GH-105: a push instead of or on top of the own
+  merge, before or after that merge was gated, a pure base merge somebody else made, and an own merge onto a head nobody
+  gated. A pure base merge the forge did not name for fanind counts as somebody else's. An own merge that cannot be read,
+  that breaks a hygiene rule or holds a duplicate file number, whose hygiene fails or finds the worktree in use, or whose
+  scope is red or cannot be posted, leaves it too.
+- A go is carried or ended by MG-43 alone. A base merge that a hygiene pushed before it failed keeps the place, but the go
+  ends there and is asked again.
+- Source: owner task fanin-1855 (a task with a go lost its place after more than three hours in line). Test:
+  `internal/sched/merge_turn_keep_test.go`, `internal/forge/github/basesync_test.go`, `internal/sched/head_carry_test.go`. Mark: NEW.

@@ -30,12 +30,12 @@ type handOpts struct {
 	also      func(ctx context.Context, tx *store.Tx) error
 }
 
-// createRun writes also, when set, and creates the fresh run next in tx.
+// createRun writes also, when set, and creates the fresh run next in tx, carrying its stack.
 func (o handOpts) createRun(ctx context.Context, tx *store.Tx, next model.Run) error {
 	if o.also != nil {
 		if err := o.also(ctx, tx); err != nil {
 			return err
 		}
 	}
-	return tx.CreateRun(ctx, next)
+	return createStackedRun(ctx, tx, next)
 }

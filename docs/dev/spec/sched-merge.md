@@ -162,6 +162,12 @@ the PRs in line only its branch is updated with the base; the others keep their 
 - **Leaving.** The row is deleted in the transaction that moves the task out of `gating` (trigger `merge_turns_leave`): a
   merge, a red gate that sends the worker back, a conflict run, a question to the owner, a closed PR, a cancel. A PR
   that comes back green enters at the end.
+- **Own catch-up on a carried gate** (MG-56). The head fanind's own base merge gives does not take the task out of `gating`,
+  also when the head is read only after the catch-up ended or after a restart, so entry, position and turn stay, provided the head
+  passes hygiene and scope and the forge named the merge commit. A push
+  by anybody else on a carried gate moves the task to `running` and it loses its place. How fanind tells them apart:
+  [PR head trigger](sched-gate.md#pr-head-trigger-gh-39-to-gh-43). This record never carries a go: a go still ends when a
+  restart falls between the catch-up and its judgement (MG-43).
 - **Passing the turn on.** While another PR waits and fanind does not drain, each loop step checks the task with the turn, unless its merge is in
   flight or waits out a retry backoff. The turn passes on when:
   - nothing moves the task any more: no gate read, wait or timer, no catch-up, verify, review or pre-go check. This
@@ -566,4 +572,13 @@ clean. A follow-up that adopts the branch meanwhile fails with `ErrDirty` (SP-19
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
   remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)), and without one it stays gating.
+- One CI round per merge is the limit of the merge line. [ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md)
+  (accepted, not built yet) decides what comes next:
+  - The costly CI runs only at the merge turn, started by a push to a ref of fanind's own. No code of a fork is pushed there.
+  - A train of at most four PRs is tested by one run and lands by one squash merge per member; a red train drops its newest member.
+  - The owner's go stays for one PR and one head, never for a train.
+  - A heavy test run on a worker host is a hint for the worker, never a merge proof.
+  - Finished PRs in the line free their place, up to `merge.free_places`.
+
+  Until the train is built and switched on, a head behind the base never merges, whatever its place in line (MG-29).
 - The fast-forward of a clean checkout on the base after a merge is not done yet (MG-7).
