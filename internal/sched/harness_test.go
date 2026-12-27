@@ -213,6 +213,9 @@ type harness struct {
 	kept keptReads
 	// onWait, when set, runs on the loop at each wait before the driver sees it.
 	onWait func()
+	// look is onLoopUntil's condition, asked once at the loop's next wait: a post of the same turn may run after the
+	// one that set it. The loop's own.
+	look func()
 	// held says a failed step held the loop or a project at the loop's latest wait (crash_test.go).
 	held atomic.Bool
 	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
@@ -339,6 +342,10 @@ func (h *harness) start() {
 			h.last.Store(&loopState{now: h.clk.Now(), pass: h.s.reconcileAt, retry: h.s.retryAt, held: maps.Clone(h.s.errHold),
 				armed: armed(), cursor: h.s.cursor, seq: seq, background: bg, inflight: len(h.s.inflight)})
 			h.checkProgress(ctx)
+			if h.look != nil {
+				h.look()
+				h.look = nil
+			}
 			h.inWait.Store(false)
 			if h.onWait != nil {
 				h.onWait()
