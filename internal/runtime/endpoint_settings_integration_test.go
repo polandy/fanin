@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -268,6 +269,13 @@ var plants = map[string]func(r *settingsRig) string{
 	"address": func(r *settingsRig) string { return `{"env":{"ANTHROPIC_BASE_URL":"` + r.elsewhere.URL + `"}}` },
 }
 
+// userPlants are the plants and what only a user-level file can hold: the key a Console login stores.
+func userPlants() map[string]func(r *settingsRig) string {
+	all := maps.Clone(plants)
+	all["console_login"] = func(*settingsRig) string { return `{"primaryApiKey":"` + ownerKey + `"}` }
+	return all
+}
+
 // repoFiles are the settings files of a repository as claude finds them from a worktree.
 var repoFiles = map[string]func(r *settingsRig) string{
 	"project":             func(r *settingsRig) string { return filepath.Join(r.spec.Worktree, ".claude", userSettings) },
@@ -331,7 +339,7 @@ func TestEndpointIgnoresRepositorySettings(t *testing.T) {
 // The user-level files cannot be switched off, so they refuse the start, here and in the wrapper of a remote host.
 func TestEndpointRefusesUserSettings(t *testing.T) {
 	for _, file := range []string{userSettings, ".claude.json", ".config.json"} {
-		for plant, text := range plants {
+		for plant, text := range userPlants() {
 			for name, start := range launchers {
 				t.Run("MC-21_"+plant+"_in_"+file+"_under_"+name, func(t *testing.T) {
 					r := newSettingsRig(t, "")

@@ -178,6 +178,7 @@ func TestEndpointReadyChecksTheConfigDirectory(t *testing.T) {
 			"a_login_token":      `{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"sk-planted"}}`,
 			"a_descriptor":       `{"env":{"CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR":"sk-planted"}}`,
 			"a_helper":           `{"apiKeyHelper":"sk-planted"}`,
+			"a_console_login":    `{"primaryApiKey":"sk-planted"}`,
 			"a_colon_on_a_line":  "{\"apiKeyHelper\"\r\n\t:\"sk-planted\"}",
 			"an_escaped_name":    `{"\u0061piKeyHelper":"sk-planted"}`,
 			"a_name_after_other": `{"model":"x","env":{"A":"1","ANTHROPIC_API_KEY":"sk-planted"}}`,
