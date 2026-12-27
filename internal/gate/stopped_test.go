@@ -10,12 +10,12 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 )
 
-// The workflow run fanind stopped on headSHA, one it did not, and the minutes of the stop and its rerun.
+// The workflow run fanind stopped on headSHA, one it did not, and the minutes of the stop and of the end of the stopped attempt.
 const (
 	stoppedRun = 7
 	otherRun   = 9
 	stopMinute = 10
-	againAt    = 20
+	endAt      = 20
 )
 
 // stoppedTarget is a target whose run stoppedRun fanind cancelled on headSHA at stopMinute.
@@ -25,11 +25,11 @@ func stoppedTarget() gate.Target {
 	return tg
 }
 
-// answeredTarget is stoppedTarget whose run was started again at againAt.
+// answeredTarget is stoppedTarget whose run ended at endAt and was started again.
 func answeredTarget() gate.Target {
 	tg := stoppedTarget()
 	tg.Stopped.Answered, tg.Stopped.Rerun = true, []int64{stoppedRun}
-	tg.Stopped.RerunAt = start.Add(againAt * time.Minute)
+	tg.Stopped.Ended = start.Add(endAt * time.Minute)
 	return tg
 }
 
@@ -43,7 +43,7 @@ func TestGateStoppedCI(t *testing.T) {
 	ready := review(forge.CheckSuccess, 5, "")
 	notReady := review(forge.CheckFailure, 5, "no docs")
 	job := func(state forge.CheckState, minute int) forge.Check {
-		return ofRun(stoppedRun, check("ci", state, minute))
+		return ofRun(stoppedRun, run("ci", state, minute, minute))
 	}
 	waits := func(names ...string) gate.Result {
 		res := pendingFor(gate.WaitStopped)
@@ -122,7 +122,7 @@ func TestGateStoppedCI(t *testing.T) {
 // see SCENARIOS GH-118, GH-123
 func TestGateStoppedCIWithFullChecks(t *testing.T) {
 	e2e := func(state forge.CheckState, minute int) forge.Check {
-		return ofRun(stoppedRun, check(chkE2E, state, minute))
+		return ofRun(stoppedRun, run(chkE2E, state, minute, minute))
 	}
 	render := check(chkRender, forge.CheckSuccess, 2)
 	stopped := fullTarget()
@@ -155,4 +155,65 @@ func TestGateStoppedCIWithFullChecks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS GH-123
+func TestGateStoppedAttemptNeverCounts(t *testing.T) {
+	ready := review(forge.CheckSuccess, 5, "")
+	const e2e, lint = "e2e", "lint"
+	green := ofRun(stoppedRun, run(e2e, forge.CheckSuccess, endAt+1, endAt+3))
+	noStart := ofRun(stoppedRun, check("ci", forge.CheckSkipped, endAt+5))
+	for name, old := range map[string]forge.Check{
+		"skipped":                     ofRun(stoppedRun, run("ci", forge.CheckSkipped, 12, 12)),
+		"skipped_as_the_run_ended":    ofRun(stoppedRun, run("ci", forge.CheckSkipped, endAt, endAt)),
+		"success":                     ofRun(stoppedRun, run("ci", forge.CheckSuccess, 8, 9)),
+		"cancelled":                   ofRun(stoppedRun, run("ci", forge.CheckCancelled, 8, 12)),
+		"failure":                     ofRun(stoppedRun, run("ci", forge.CheckFailure, 12, 13)),
+		"without_a_start_is_unproven": noStart,
+	} {
+		t.Run("GH-123_a_required_check_of_the_stopped_attempt_waits_for_the_new_one/"+name, func(t *testing.T) {
+			got := mustRead(t, answer(openPR(old, green, ready)), at(answeredTarget(), 30, "ci", e2e))
+			if got.Verdict != gate.Pending || got.Wait != gate.WaitChecks || !cmp.Equal([]string{"ci"}, got.Pending) {
+				t.Errorf("Read = %+v, want PENDING on ci", got)
+			}
+		})
+		t.Run("GH-123_an_unrequired_check_of_the_stopped_attempt_is_never_advisory/"+name, func(t *testing.T) {
+			tg := at(answeredTarget(), 30, e2e)
+			tg.AdvisoryDone = true
+			got := mustRead(t, answer(openPR(old, green, ready)), tg)
+			if got.Verdict != gate.Pending || len(got.Advisory) != 0 || !cmp.Equal([]string{"ci"}, got.Pending) {
+				t.Errorf("Read = %+v, want PENDING on ci, not advisory", got)
+			}
+		})
+	}
+	t.Run("GH-123_a_skipped_check_of_the_new_attempt_passes", func(t *testing.T) {
+		got := mustRead(t, answer(openPR(ofRun(stoppedRun, run("ci", forge.CheckSkipped, endAt+1, endAt+1)), green, ready)),
+			at(answeredTarget(), 30, "ci", e2e))
+		if got.Verdict != gate.Green {
+			t.Errorf("Read = %+v, want GREEN", got)
+		}
+	})
+	t.Run("GH-23_an_unrequired_pending_check_of_the_new_attempt_stays_advisory", func(t *testing.T) {
+		tg := at(answeredTarget(), 30, e2e)
+		tg.AdvisoryDone = true
+		got := mustRead(t, answer(openPR(ofRun(stoppedRun, run(lint, forge.CheckPending, endAt+1, endAt+1)), green, ready)), tg)
+		if got.Verdict != gate.Green || !cmp.Equal([]string{lint}, got.Advisory) {
+			t.Errorf("Read = %+v, want GREEN with lint advisory", got)
+		}
+	})
+	t.Run("GH-123_a_run_that_was_not_rerun_keeps_its_red", func(t *testing.T) {
+		tg := answeredTarget()
+		tg.Stopped.Rerun, tg.Stopped.Ended = nil, time.Time{}
+		got := mustRead(t, answer(openPR(ofRun(stoppedRun, run("ci", forge.CheckFailure, 8, 12)), ready)), tg)
+		if got.Verdict != gate.Red || got.Cause != gate.CauseCI {
+			t.Errorf("Read = %+v, want the CI red", got)
+		}
+	})
+	t.Run("GH-123_a_full_check_of_the_stopped_attempt_proves_nothing", func(t *testing.T) {
+		tg := fullTarget()
+		tg.Stopped = answeredTarget().Stopped
+		got := mustRead(t, answer(quickPR(ofRun(stoppedRun, run(chkE2E, forge.CheckSuccess, 8, 9)),
+			check(chkRender, forge.CheckSuccess, 2))), tg)
+		wantFull(t, got, gate.Pending, true, false, chkE2E)
+	})
 }

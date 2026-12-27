@@ -343,32 +343,52 @@ func TestRunCutShort(t *testing.T) {
 		return fmt.Sprintf(`{"name":"j","conclusion":%q,"startedAt":"2026-07-01T10:%s:00Z","completedAt":"2026-07-01T10:%s:00Z"}`,
 			conclusion, start, end)
 	}
-	jobs := func(js ...string) testutil.Reply {
-		return testutil.Reply{Stdout: `{"jobs":[` + strings.Join(js, ",") + `]}`}
+	ran := func(conclusion string, js ...string) testutil.Reply {
+		return testutil.Reply{Stdout: fmt.Sprintf(`{"conclusion":%q,"updatedAt":"2026-07-01T10:08:00Z","jobs":[%s]}`, conclusion,
+			strings.Join(js, ","))}
 	}
+	ended := time.Date(2026, 7, 1, 10, 8, 0, 0, time.UTC)
+	byNeeds := []string{job("success", "00", "01"), job("cancelled", "00", "05"), job("cancelled", "00", "06"),
+		job("failure", "05", "07")}
+	byItself := []string{job("failure", "00", "04"), job("cancelled", "00", "05"), job("failure", "05", "06")}
 	for _, tc := range []struct {
 		name  string
 		reply testutil.Reply
 		want  bool
+		end   time.Time
 		err   error
 	}{
-		{"GH-123_a_job_that_failed_because_its_needs_were_cancelled", jobs(job("success", "00", "01"),
-			job("cancelled", "00", "05"), job("cancelled", "00", "06"), job("failure", "05", "07")), true, nil},
-		{"GH-123_a_job_that_failed_first_and_cancelled_its_siblings", jobs(job("failure", "00", "04"),
-			job("cancelled", "00", "05"), job("failure", "05", "06")), false, nil},
-		{"GH-123_a_job_that_did_not_start_beside_a_cancelled_one", jobs(job("startup_failure", "00", "05"),
-			job("cancelled", "00", "05")), false, nil},
-		{"GH-123_a_failure_without_a_cancelled_job", jobs(job("failure", "00", "04")), false, nil},
-		{"GH-123_a_cancelled_job_without_an_end", jobs(`{"name":"j","conclusion":"cancelled"}`, job("failure", "05", "06")),
-			false, nil},
-		{"GH-123_unreadable_jobs", testutil.Reply{Stdout: notJSON}, false, forge.ErrUnreadable},
-		{"GH-123_a_read_the_network_fails", testutil.Reply{ExitCode: 1, Stderr: netStderr}, false, forge.ErrNetwork},
+		{"GH-123_a_job_that_failed_because_its_needs_were_cancelled", ran("failure", byNeeds...), true, ended, nil},
+		{"GH-123_a_cancelled_run_with_such_a_job", ran("cancelled", byNeeds...), true, ended, nil},
+		{"GH-123_a_job_that_failed_first_and_cancelled_its_siblings", ran("failure", byItself...), false, ended, nil},
+		{"GH-123_a_cancelled_run_with_a_job_that_failed_by_itself", ran("cancelled", byItself...), false, ended, nil},
+		{"GH-123_a_cancelled_run_whose_only_job_result_is_a_failure", ran("cancelled", job("failure", "00", "04")),
+			false, ended, nil},
+		{"GH-123_a_cancelled_run_without_a_failed_job", ran("cancelled", job("success", "00", "01"),
+			job("skipped", "05", "05")), true, ended, nil},
+		{"GH-123_a_cancelled_run_that_never_had_a_job", ran("cancelled"), true, ended, nil},
+		{"GH-123_a_job_with_an_unknown_conclusion_counts_as_failed", ran("cancelled", job("new_word", "00", "05"),
+			job("cancelled", "00", "05")), false, ended, nil},
+		{"GH-123_a_job_that_did_not_start_beside_a_cancelled_one", ran("failure", job("startup_failure", "00", "05"),
+			job("cancelled", "00", "05")), false, ended, nil},
+		{"GH-123_a_failure_without_a_cancelled_job", ran("failure", job("failure", "00", "04")), false, ended, nil},
+		{"GH-123_a_failed_run_without_a_failed_or_cancelled_job", ran("failure"), false, ended, nil},
+		{"GH-123_a_cancelled_job_without_an_end", ran("failure", `{"name":"j","conclusion":"cancelled"}`,
+			job("failure", "05", "06")), false, ended, nil},
+		{"GH-123_a_job_that_ends_after_the_run_was_updated_moves_the_end", ran("cancelled", job("cancelled", "00", "09")),
+			true, ended.Add(time.Minute), nil},
+		{"GH-123_a_run_without_an_end_is_unreadable", testutil.Reply{Stdout: `{"conclusion":"cancelled","jobs":[]}`}, false,
+			time.Time{}, forge.ErrUnreadable},
+		{"GH-123_unreadable_jobs", testutil.Reply{Stdout: notJSON}, false, time.Time{}, forge.ErrUnreadable},
+		{"GH-123_a_read_the_network_fails", testutil.Reply{ExitCode: 1, Stderr: netStderr}, false, time.Time{},
+			forge.ErrNetwork},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, r := newClient(t)
-			r.Expect([]string{"gh", verbRun, verbView, "4711", flagRepo, repo, flagJSON, "jobs"}, tc.reply)
-			if got, err := c.RunCutShort(context.Background(), repo, runID); got != tc.want || !errors.Is(err, tc.err) {
-				t.Errorf("RunCutShort = %v, %v; want %v, %v", got, err, tc.want, tc.err)
+			r.Expect([]string{"gh", verbRun, verbView, "4711", flagRepo, repo, flagJSON, "conclusion,updatedAt,jobs"}, tc.reply)
+			got, end, err := c.RunCutShort(context.Background(), repo, runID)
+			if got != tc.want || !end.Equal(tc.end) || !errors.Is(err, tc.err) {
+				t.Errorf("RunCutShort = %v, %v, %v; want %v, %v, %v", got, end, err, tc.want, tc.end, tc.err)
 			}
 		})
 	}

@@ -88,10 +88,29 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-123_a_rerun_without_a_readable_end_is_an_error", func(t *testing.T) {
+		for _, attrs := range []model.Attrs{{model.AttrHead: "h1", model.AttrRuns: "7"},
+			{model.AttrHead: "h1", model.AttrRuns: "7", model.AttrStoppedEnd: "noon"}} {
+			h := newHarness(t, stopConfig())
+			h.addTask(ownerTask("a1"))
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelled, Project: projAlpha, TaskID: "a1",
+					Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: "7"}}); err != nil {
+					return err
+				}
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCIRerun, Project: projAlpha, TaskID: "a1", Attrs: attrs})
+				return err
+			})
+			if st, err := bare(h, nil).d.stoppedCI(t.Context(), "a1"); err == nil {
+				t.Errorf("stoppedCI with %v = %+v, nil; want an error", attrs, st)
+			}
+		}
+	})
+
 	t.Run("GH-123_a_rerun_that_cannot_be_recorded_fails_the_step_and_is_recorded_later", func(t *testing.T) {
 		r, rv, ci, live, w := stoppedRound(t)
 		ci.onRerun = func() {
-			r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess))
+			r.f.answer(rerunOfRun(greenAt("h1"), forge.CheckSuccess))
 			if err := r.exec(r.ctx(), `CREATE TRIGGER fault_rerun BEFORE INSERT ON events WHEN NEW.detail LIKE 'runs 7 on h1%' `+
 				`BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
 				t.Error(err)

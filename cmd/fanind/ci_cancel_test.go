@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime/testutil"
+	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -33,7 +35,9 @@ var headRunsArgv = strings.Fields("gh run list --repo " + ghRepo + " --commit " 
 	" --limit 100 --json databaseId,event,headBranch,status,conclusion")
 
 // jobsArgv reads the jobs of run id.
-func jobsArgv(id int64) []string { return append(runArgv("view", id), "--json", "jobs") }
+func jobsArgv(id int64) []string {
+	return append(runArgv("view", id), "--json", "conclusion,updatedAt,jobs")
+}
 
 func runArgv(verb string, id int64) []string {
 	return []string{"gh", "run", verb, strconv.FormatInt(id, 10), ghRepoFlag, ghRepo}
@@ -146,14 +150,21 @@ func TestDaemonRerunCancelled(t *testing.T) {
 	const ended = `[{"databaseId":7,"event":"pull_request","headBranch":"feat/x","status":"completed","conclusion":"cancelled"},` +
 		`{"databaseId":8,"event":"pull_request","headBranch":"feat/x","status":"completed","conclusion":"failure"}]`
 	ids := []int64{7, 8}
+	jobs := func(minute, conclusion string, js string) testutil.Reply {
+		return testutil.Reply{Stdout: `{"conclusion":"` + conclusion + `","updatedAt":"2026-07-01T10:` + minute + `:00Z","jobs":[` + js + `]}`}
+	}
+	const failedAlone = `{"name":"unit","conclusion":"failure","startedAt":"2026-07-01T10:00:00Z","completedAt":"2026-07-01T10:04:00Z"}`
+	cancelled := jobs("06", "cancelled", "")
+	endAt := func(minute int) time.Time { return time.Date(2026, 7, 1, 10, minute, 0, 0, time.UTC) }
 	t.Run("GH-123_only_the_runs_that_ended_cancelled_run_again", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
-		r.Expect(jobsArgv(8), testutil.Reply{Stdout: `{"jobs":[{"name":"unit","conclusion":"failure"}]}`})
+		r.Expect(jobsArgv(7), cancelled)
+		r.Expect(jobsArgv(8), jobs("09", "failure", failedAlone))
 		r.Expect(runArgv("rerun", 7), testutil.Reply{})
 		got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids)
-		if diff := cmp.Diff([]int64{7}, got); err != nil || !done || diff != "" {
+		if diff := cmp.Diff(sched.CIRerun{Runs: []int64{7}, Ended: endAt(6)}, got); err != nil || !done || diff != "" {
 			t.Errorf("RerunCancelled done %v err %v (-want +got):\n%s", done, err, diff)
 		}
 	})
@@ -161,20 +172,32 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
-		r.Expect(jobsArgv(8), testutil.Reply{Stdout: `{"jobs":[` +
-			`{"name":"unit","conclusion":"cancelled","startedAt":"2026-07-01T10:00:00Z","completedAt":"2026-07-01T10:05:00Z"},` +
-			`{"name":"test","conclusion":"failure","startedAt":"2026-07-01T10:05:01Z","completedAt":"2026-07-01T10:05:03Z"}]}`})
+		r.Expect(jobsArgv(7), cancelled)
+		r.Expect(jobsArgv(8), jobs("07", "failure", `{"name":"unit","conclusion":"cancelled","startedAt":"2026-07-01T10:00:00Z","completedAt":"2026-07-01T10:05:00Z"},`+
+			`{"name":"test","conclusion":"failure","startedAt":"2026-07-01T10:05:01Z","completedAt":"2026-07-01T10:05:03Z"}`))
 		r.Expect(runArgv("rerun", 7), testutil.Reply{})
 		r.Expect(runArgv("rerun", 8), testutil.Reply{})
 		got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids)
-		if diff := cmp.Diff(ids, got); err != nil || !done || diff != "" {
+		if diff := cmp.Diff(sched.CIRerun{Runs: ids, Ended: endAt(7)}, got); err != nil || !done || diff != "" {
 			t.Errorf("RerunCancelled done %v err %v (-want +got):\n%s", done, err, diff)
+		}
+	})
+	t.Run("GH-123_a_cancelled_run_with_a_job_that_failed_by_itself_stays_red", func(t *testing.T) {
+		f, p, r := ciSeam(t)
+		r.Expect(originArgv, origin)
+		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
+		r.Expect(jobsArgv(7), jobs("06", "cancelled", failedAlone+
+			`,{"name":"e2e","conclusion":"cancelled","startedAt":"2026-07-01T10:00:00Z","completedAt":"2026-07-01T10:05:00Z"}`))
+		r.Expect(jobsArgv(8), jobs("09", "failure", failedAlone))
+		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); err != nil || !done || len(got.Runs) != 0 {
+			t.Errorf("RerunCancelled = %+v, %v, %v; want no rerun", got, done, err)
 		}
 	})
 	t.Run("GH-123_unreadable_jobs_of_a_failed_run_rerun_nothing", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
+		r.Expect(jobsArgv(7), cancelled)
 		r.Expect(jobsArgv(8), testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
 		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrNetwork) || done {
 			t.Errorf("RerunCancelled = %v, %v, %v; want ErrNetwork", got, done, err)
@@ -185,7 +208,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: strings.Replace(ended, `"completed","conclusion":"failure"`,
 			`"in_progress","conclusion":""`, 1)})
-		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); err != nil || done || len(got) != 0 {
+		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); err != nil || done || len(got.Runs) != 0 {
 			t.Errorf("RerunCancelled = %v, %v, %v; want none and not done", got, done, err)
 		}
 	})
@@ -207,7 +230,8 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		}
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
-		r.Expect(jobsArgv(8), testutil.Reply{Stdout: `{"jobs":[]}`})
+		r.Expect(jobsArgv(7), cancelled)
+		r.Expect(jobsArgv(8), jobs("09", "failure", failedAlone))
 		r.Expect(runArgv("rerun", 7), bad)
 		if _, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrNetwork) || done {
 			t.Errorf("RerunCancelled on a failed rerun: done %v err %v; want ErrNetwork", done, err)

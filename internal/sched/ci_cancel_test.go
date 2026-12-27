@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -68,25 +69,25 @@ func (f *fakeCIRuns) CancelRun(_ context.Context, _ config.Project, id int64) er
 	return f.cancelErr
 }
 
-func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, _ string, ids []int64) ([]int64, bool, error) {
+func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, _ string, ids []int64) (CIRerun, bool, error) {
 	offLoop("CIRuns.RerunCancelled")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.tries++
 	if f.tries <= len(f.rerunErrs) {
-		return nil, false, f.rerunErrs[f.tries-1]
+		return CIRerun{}, false, f.rerunErrs[f.tries-1]
 	}
 	if f.tries <= f.notEnded {
-		return nil, false, nil
+		return CIRerun{}, false, nil
 	}
 	if f.noneLeft {
-		return nil, true, nil
+		return CIRerun{}, true, nil
 	}
 	f.reruns = append(f.reruns, slices.Clone(ids))
 	if f.onRerun != nil {
 		f.onRerun()
 	}
-	return ids, true, nil
+	return CIRerun{Runs: ids, Ended: stoppedEnd}, true, nil
 }
 
 // calls are the heads asked for, the runs cancelled and the reruns so far.
@@ -106,6 +107,16 @@ func (f *fakeCIRuns) rerunTries() int {
 func ciOfRun(pr forge.PR, state forge.CheckState) forge.PR {
 	pr.Checks = slices.Clone(pr.Checks)
 	pr.Checks[0].State, pr.Checks[0].RunID = state, ciRunID
+	return pr
+}
+
+// stoppedEnd is when the forge says the stopped attempt of ciRunID ended.
+var stoppedEnd = epoch.Add(2 * time.Minute)
+
+// rerunOfRun is ciOfRun whose CI check is of the attempt that started after stoppedEnd.
+func rerunOfRun(pr forge.PR, state forge.CheckState) forge.PR {
+	pr = ciOfRun(pr, state)
+	pr.Checks[0].StartedAt, pr.Checks[0].UpdatedAt = stoppedEnd.Add(time.Minute), stoppedEnd.Add(2*time.Minute)
 	return pr
 }
 
@@ -377,7 +388,7 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 	parallel(t)
 	t.Run("GH-123_a_fresh_ready_review_of_the_head_reruns_the_runs_once_and_waits_for_them", func(t *testing.T) {
 		r, rv, ci, live, run := stoppedRound(t)
-		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckPending)) }
+		ci.onRerun = func() { r.f.answer(rerunOfRun(greenAt("h1"), forge.CheckPending)) }
 		readyAgain(rv, live)
 		r.report(run, donePR)
 		r.until(r.hasEvent("a1", model.EventCIRerun))
@@ -388,7 +399,7 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 			t.Errorf("task state while the runs go = %s, want %s", got, model.TaskGating)
 		}
 		r.noMerge()
-		r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess))
+		r.f.answer(rerunOfRun(greenAt("h1"), forge.CheckSuccess))
 		r.advance(gate.WatchInterval)
 		r.until(r.taskIn("a1", model.TaskDone))
 		if _, _, reruns := ci.calls(); !cmp.Equal([][]int64{{ciRunID}}, reruns) {
@@ -404,7 +415,7 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 
 	t.Run("GH-123_a_restart_between_cancel_and_rerun_still_reruns_once", func(t *testing.T) {
 		r, rv, ci, live, run := stoppedRound(t)
-		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess)) }
+		ci.onRerun = func() { r.f.answer(rerunOfRun(greenAt("h1"), forge.CheckSuccess)) }
 		r.quiet()
 		r.restart()
 		readyAgain(rv, live)
@@ -421,7 +432,7 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 	t.Run("GH-123_a_failed_or_early_rerun_is_tried_again_at_the_next_read", func(t *testing.T) {
 		r, rv, ci, live, run := stoppedRound(t)
 		ci.rerunErrs, ci.notEnded = []error{forge.ErrNetwork}, 2
-		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess)) }
+		ci.onRerun = func() { r.f.answer(rerunOfRun(greenAt("h1"), forge.CheckSuccess)) }
 		readyAgain(rv, live)
 		r.report(run, donePR)
 		r.until(r.logged(CIRerunFailed))
@@ -439,6 +450,45 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskDone))
 		if got := ci.rerunTries(); got != 3 {
 			t.Errorf("rerun tries = %d, want 3: failed, not ended, started", got)
+		}
+	})
+
+	t.Run("GH-123_a_skipped_check_of_the_stopped_attempt_does_not_merge", func(t *testing.T) {
+		r, rv, ci, live, run := stoppedRound(t)
+		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSkipped)) }
+		readyAgain(rv, live)
+		r.report(run, donePR)
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.noBackground()
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task state = %s, want %s", got, model.TaskGating)
+		}
+		r.noMerge()
+		r.f.answer(rerunOfRun(greenAt("h1"), forge.CheckSuccess))
+		r.advance(gate.WatchInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
+	t.Run("GH-123_a_failure_of_its_own_is_red_recorded_and_sticks_to_the_head", func(t *testing.T) {
+		r, rv, ci, live, run := stoppedRound(t)
+		ci.noneLeft = true
+		readyAgain(rv, live)
+		rv.mu.Lock()
+		rv.posts[1] = ciOfRun(greenAt("h1"), forge.CheckFailure)
+		rv.posts[1].Checks[0].UpdatedAt = r.clk.Now().Add(time.Minute)
+		rv.mu.Unlock()
+		r.report(run, donePR)
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		if text := r.nudgedWith(run, 2); !strings.Contains(text, "failed: ci") {
+			t.Errorf("nudge = %q, want the failed check", text)
+		}
+		red, ok := earlierCIRed(r.eventsOf("a1", model.EventGateVerdict), "h1")
+		if !ok || !slices.Equal(red.Red, []string{"ci"}) {
+			t.Errorf("recorded CI red of h1 = %+v, %v; want ci", red, ok)
 		}
 	})
 
