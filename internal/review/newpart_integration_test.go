@@ -91,6 +91,24 @@ func (r *readyRepo) head() string {
 	return strings.TrimSpace(repoGit(r.t, r.dir, "rev-parse", "HEAD"))
 }
 
+// subSHA is the commit a gitlink of the PR points to; git never needs the object.
+const subSHA = "1234567890123456789012345678901234567890"
+
+// migration is a path below a migrations directory, which a new part may not touch.
+const migration = "internal/store/migrations/0001_x.sql"
+
+// gitlink commits a gitlink sub at subSHA with content and an own line of code.
+func (r *readyRepo) gitlink(content map[string]string) {
+	r.t.Helper()
+	// an empty directory is an unpopulated submodule, which add -A keeps
+	if err := os.Mkdir(filepath.Join(r.dir, "sub"), 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	repoGit(r.t, r.dir, "update-index", "--add", "--cacheinfo", "160000,"+subSHA+",sub")
+	r.commit(content)
+	r.commit(map[string]string{"internal/fix.go": ownLine + "\n"})
+}
+
 // onBranch commits content on branch, made from the base if it is new, and comes back to the PR branch.
 func (r *readyRepo) onBranch(branch string, content map[string]string) {
 	r.t.Helper()
@@ -155,7 +173,7 @@ func (r *readyRepo) review(edit func(*fakeForge, *review.Request, *promptRunner,
 	f.statuses = []forge.Status{{Repo: repo, SHA: r.since, Context: gate.ReviewContext, State: forge.StatusSuccess}}
 	req := request()
 	req.Dir, req.Head, req.Since = r.dir, f.pr.HeadSHA, r.since
-	req.History = []review.PastReview{{Head: r.since, Kind: model.ReviewWhole, Decisions: review.DecisionsKey("")}}
+	req.History = []review.PastReview{{Head: r.since, Kind: model.ReviewWhole, Base: baseBranch, Decisions: review.DecisionsKey("")}}
 	run := &promptRunner{forge: f}
 	s := newSetup(run, f)
 	s.runner = run
@@ -193,6 +211,13 @@ func TestNewPartRealGitOC86(t *testing.T) {
 			r.commit(map[string]string{"shared.txt": "first of the PR\nsecond\n"})
 			r.merge(baseBranch, map[string]string{"shared.txt": resolveLine + "\nsecond\n"})
 		}, []string{"+" + resolveLine, "+first of the PR"}, []string{baseLine}, model.ReviewNewPart},
+		{"OC-86_a_submodule_bump_hidden_by_the_git_config_is_read", func(r *readyRepo) {
+			repoGit(t, r.dir, "config", "diff.ignoreSubmodules", "all")
+			r.gitlink(nil)
+		}, []string{"+Subproject commit " + subSHA}, nil, model.ReviewNewPart},
+		{"OC-86_a_submodule_bump_hidden_by_gitmodules_is_read", func(r *readyRepo) {
+			r.gitlink(map[string]string{".gitmodules": "[submodule \"sub\"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n"})
+		}, []string{"+Subproject commit " + subSHA}, nil, model.ReviewNewPart},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newReadyRepo(t, 100)
@@ -262,8 +287,28 @@ func TestNewPartFallbackRealGitOC87(t *testing.T) {
 		{"OC-87_the_third_review_in_a_row", 100, small, func(_ *fakeForge, req *review.Request, _ *promptRunner,
 			_ *review.Config) {
 			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewNewPart},
-				{Head: req.Since, Kind: model.ReviewNewPart, Decisions: review.DecisionsKey("")}}
+				{Head: req.Since, Kind: model.ReviewNewPart, Base: baseBranch, Decisions: review.DecisionsKey("")}}
 		}, review.FallbackThird},
+		{"OC-87_a_binary_file", 100, func(r *readyRepo) {
+			r.commit(map[string]string{"internal/logo.bin": "\x00\x01\x02"})
+		}, nil, review.FallbackBinary},
+		{"OC-87_a_file_the_base_marks_binary", 100, func(r *readyRepo) {
+			r.onBranch(baseBranch, map[string]string{".gitattributes": "*.dat -diff\n"})
+			r.merge(baseBranch, nil)
+			r.commit(map[string]string{"internal/x.dat": ownLine + "\n"})
+		}, nil, review.FallbackBinary},
+		{"OC-87_a_hand_resolved_conflict_on_a_migration", 100, func(r *readyRepo) {
+			r.onBranch(baseBranch, map[string]string{migration: "select 1;\n"})
+			r.merge(baseBranch, nil)
+			r.commit(map[string]string{migration: "select 2;\n"})
+			r.since = r.head()
+			repoGit(t, r.dir, "checkout", "-q", baseBranch)
+			repoGit(t, r.dir, "rm", "-q", migration)
+			repoGit(t, r.dir, "commit", "-q", "-m", "drop")
+			repoGit(t, r.dir, "checkout", "-q", headBranch)
+			r.merge(baseBranch, map[string]string{migration: "select 2;\n"})
+			small(r)
+		}, nil, review.FallbackGuarded},
 		{"OC-87_a_failing_git_call", 100, small, func(_ *fakeForge, _ *review.Request, run *promptRunner,
 			_ *review.Config) {
 			run.failing = "--remerge-diff"

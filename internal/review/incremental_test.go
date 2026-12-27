@@ -162,7 +162,7 @@ func TestReviewSkipPaths(t *testing.T) {
 		}
 		rr.Done()
 		want := review.Result{HeadSHA: headSHA, Verdict: review.Ready, Text: review.SkipText, Kind: model.ReviewSkipped,
-			Decisions: review.DecisionsKey("")}
+			Decisions: review.DecisionsKey(""), Base: baseBranch}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("Result (-want +got):\n%s", diff)
 		}
