@@ -161,7 +161,9 @@ func TestEndpointUnknownKeyMC11(t *testing.T) {
 func TestEndpointRefusedAtLoadMC10(t *testing.T) {
 	const secretURL = "'https://user:hunter2@example.com'"
 	withSecret := replaced(endpointURL, secretURL)
-	also := func(old, repl string) string { return endpointKinds(func(e string) string { return replaced(old, repl)(withSecret(e)) }) }
+	also := func(old, repl string) string {
+		return endpointKinds(func(e string) string { return replaced(old, repl)(withSecret(e)) })
+	}
 	for _, tc := range []struct{ name, kinds string }{
 		{"MC-10_only_the_url", endpointKinds(withSecret)},
 		{"MC-10_no_config_dir", also("      config_dir: /srv/fanin/claude-local\n", "")},
