@@ -73,6 +73,10 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 				"PR from another", p.Name, pr, err)
 		}
 		t.Learned = string(cause)
+		if t.LearnPR, err = f.learns.PRLearnLabelled(ctx, p.Name, pr); err != nil {
+			return nil, gate.Target{}, fmt.Errorf("read the label of the task of %s PR #%d: %w; the gate cannot tell a "+
+				"learn PR from another", p.Name, pr, err)
+		}
 	}
 	if kind == forge.KindGitea {
 		t.Mirror = f.mirrors.For(p)
@@ -160,6 +164,8 @@ func (f *forges) requiredChecks(ctx context.Context, client forge.Forge, p confi
 // prLearnCause reads the red cause of a PR's open learn task, "" for none (store.Store, SCENARIOS LR-8).
 type prLearnCause interface {
 	PRLearnCause(ctx context.Context, project string, pr int) (model.RedCause, error)
+	// PRLearnLabelled reports whether the open task of the PR carries the learn label (LR-24).
+	PRLearnLabelled(ctx context.Context, project string, pr int) (bool, error)
 }
 
 // prReservations reads the open task of a PR and the series numbers it reserved (store.Store).
