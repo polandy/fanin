@@ -76,6 +76,12 @@ func (NoDeliverer) Deliver(_ context.Context, req PushRequest) (faninmcp.PushAns
 		"you can, else report blocked env_broken", faninmcp.ErrPushNotDelivered, req.Branch)
 }
 
+// DecisionReader reads which recorded decisions the description of PR pr does not carry (SCENARIOS AW-66, AW-73); a
+// read that fails or is slow is an error the caller logs and goes on from.
+type DecisionReader interface {
+	Missing(ctx context.Context, run model.Run, pr int) (model.DescriptionRead, error)
+}
+
 // PusherDeps are the Pusher's collaborators; all are required except Log.
 type PusherDeps struct {
 	Runs      PushRuns
@@ -88,6 +94,8 @@ type PusherDeps struct {
 	HostHeads func(host string) (PushHeads, error)
 	Store     PushStore
 	Guard     PushGuard
+	// Decisions names the missing decisions in the answer; nil names none (SCENARIOS AW-73).
+	Decisions DecisionReader
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 }
@@ -152,7 +160,24 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 	}
 	log.InfoContext(ctx, "sched: push delivered", "branch", run.Branch, "pr", res.PR, "opened", res.Opened)
 	res.Note = note
+	res.Missing = p.missing(ctx, log, run, res.PR)
 	return res, nil
+}
+
+// missing is what the description of pr misses; an unread description names nothing and is logged (SCENARIOS AW-73).
+func (p *Pusher) missing(ctx context.Context, log *slog.Logger, run model.Run, pr int) string {
+	if p.d.Decisions == nil {
+		return ""
+	}
+	read, err := p.d.Decisions.Missing(ctx, run, pr)
+	if err != nil {
+		log.WarnContext(ctx, "sched: PR description unread, the push names no missing decisions", "pr", pr, "err", err)
+		return ""
+	}
+	if len(read.Missing) == 0 {
+		return ""
+	}
+	return faninmcp.MissingDecisionsText(read.Missing)
 }
 
 // check runs the Guard on the run's worktree, which must have the run's branch checked out at one commit before and

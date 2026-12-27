@@ -1,0 +1,81 @@
+package sched
+
+import (
+	"context"
+	"slices"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/pkg/faninmcp"
+)
+
+// ReviewDecisionsHeld is logged when a review start waits because the worker is sent back for missing decisions.
+const ReviewDecisionsHeld = "sched: fanin review waits, the PR description misses decisions"
+
+// decisionsHold reads the decisions the PR description misses before the review of head starts and reports whether
+// the start waits: for the read, or for a worker sent back once for this head. A read that fails, a worker that is
+// gone or a spent nudge budget lets the review run (SCENARIOS AW-74).
+func (s *GateControl) decisionsHold(ctx context.Context, p config.Project, run model.Run, pr int,
+	head string) (bool, error) {
+	if s.d.Decisions == nil || head == "" || s.decided[run.TaskID] == head {
+		return false, nil
+	}
+	if s.deciding[run.TaskID] {
+		return true, nil
+	}
+	s.deciding[run.TaskID] = true
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	s.host.goCounted(ctx, log, func(ctx context.Context) {
+		read, err := s.d.Decisions.Missing(ctx, run, pr)
+		s.host.post(ctx, func(ctx context.Context) {
+			delete(s.deciding, run.TaskID)
+			if ctx.Err() != nil || s.host.gone(ctx, run.TaskID) {
+				return
+			}
+			if err := s.decisionsRead(ctx, p, run, pr, head, read, err); err != nil {
+				s.host.fail(ctx, err)
+			}
+		})
+	})
+	return true, nil
+}
+
+// decisionsRead sends the worker back once for the missing decisions of head, else starts the review.
+func (s *GateControl) decisionsRead(ctx context.Context, p config.Project, run model.Run, pr int, head string,
+	read model.DescriptionRead, readErr error) error {
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	s.decided[run.TaskID] = head
+	if readErr != nil {
+		log.WarnContext(ctx, "sched: PR description unread, the review starts", "pr", pr, "err", readErr)
+		return s.review(ctx, p, run, pr, head)
+	}
+	if len(read.Missing) == 0 {
+		return s.review(ctx, p, run, pr, head)
+	}
+	told, err := s.toldDecisions(ctx, run, head)
+	if err != nil {
+		return err
+	}
+	cur, err := s.d.Store.Run(ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	if told || cur.State.Terminal() || cur.Worker.Pane == "" || cur.Budget.ReviewNudges >= ReviewNudges {
+		return s.review(ctx, p, run, pr, head)
+	}
+	log.InfoContext(ctx, ReviewDecisionsHeld, "pr", pr, "head", head, "missing", len(read.Missing))
+	return s.nudgeRed(ctx, p, cur, prompt.NudgeDecisions, prompt.Vars{Hint: faninmcp.MissingDecisionsText(read.Missing)},
+		nil, func(b *model.Budget) { b.ReviewNudges++ }, withHead(head))
+}
+
+// toldDecisions reports whether the task got nudge-decisions on head already, from any of its runs.
+func (s *GateControl) toldDecisions(ctx context.Context, run model.Run, head string) (bool, error) {
+	evs, err := s.d.Store.TaskEventsOfType(ctx, run.TaskID, model.EventWorkerNudged)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(evs, func(ev model.Event) bool {
+		return ev.Detail == string(prompt.NudgeDecisions) && ev.Attrs[model.AttrHead] == head
+	}), nil
+}

@@ -129,15 +129,23 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   branch the stored result does not. A repeat that names nothing new leaves none, nor
   does a malformed report (400) that names neither a PR nor a branch. A note that cannot be written is the
   answer's error, so the worker reports again. A scope widening reads it ([gate](gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
-- The first `done_pr` of a current run that holds no result is checked against its PR description (SCENARIOS
-  AW-66), with the rule the review uses ([decisions reach the spec](review.md#decisions-reach-the-spec-scenarios-oc-52)).
+- A `done_pr` of a current run is checked against its PR description (SCENARIOS AW-66), with the rule the review uses ([decisions reach the spec](review.md#decisions-reach-the-spec-scenarios-oc-52)).
   While items are missing the report is a 400 that lists them and ends with `edit the PR description with gh pr edit, or
-  call fanin_push with your branch and the whole new body, then report done_pr again`; no result is recorded and the run stays working. A run is refused at most once: the
-  refusal is a `progress` event with the attr `description_refused`, so it survives a restart, and the next `done_pr`
-  is accepted for the review to decide. A refusal the event write budget would drop is not made. A PR or file list
+  call fanin_push with your branch and the whole new body, then report done_pr again`; no result is recorded and the run stays working. A PR head is refused at most once per run: the
+  refusal is a `progress` event with the attr `description_refused` (the head, or `true` without one), so it survives a
+  restart, and the next `done_pr` on that head is accepted for the review to decide. A new head, or a decision recorded
+  after a `done_pr` was accepted, is checked again, also on a run that holds its result. A refusal the event write budget would drop is not made. A PR or file list
   that fails, is rate limited or takes over 20 seconds accepts the report with a warning, and a project without
   `loop: fanin` is not checked. A `result.json` has no answer channel: its refusal is only logged, the file stays and
   the next feed is accepted. `pushed` stored as `done_pr` and every other kind are not checked.
+- `fanin_push` names the same missing items (SCENARIOS AW-73): once the PR is opened or reused, the answer carries
+  `missing` with the list and the instruction of the refusal, and its text adds it after the note. The push is
+  never refused for it. A description that cannot be read or takes over 20 seconds adds nothing and logs a warning. A `fanin` below `faninmcp.Protocol` 9 shows no missing items (the field is ignored); no older host is broken.
+- Before a review run starts on a head, fanind computes the same list (SCENARIOS AW-74). When items are missing and the
+  head was not sent back yet, the worker gets them as `nudge-decisions` and no review starts; it starts on the next gate
+  turn once the description is corrected or the head moves. The nudge counts as a review nudge and records the head
+  (`worker_nudged` attr `head`), so a head is sent back once, also after a restart. A gone worker, a spent review
+  nudge budget, an unreadable or slow description or an already sent-back head starts the review as before.
 - A worker that does answer review blockers in the `text` of a `done_pr` (one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`) is read by the next review (OC-24); the review nudge no longer asks for it.
 - `fanin_progress` takes an optional `text`, capped the same way, and appends a `progress` event (detail
   `heartbeat` when empty).

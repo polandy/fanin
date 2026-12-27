@@ -576,11 +576,12 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   decision recorded with `fanin_decide`, or names one under `## Decisions (self)` without a spec document the PR
   changes and without `no spec impact: <reason>`.
 - Then: the report is refused with the missing items and the instruction to edit the description with `gh pr edit` or `fanin_push`
-  and report again; no result is recorded and the run stays working. The same run is refused only once, also after a
-  restart; its next `done_pr` is accepted and the review decides. A complete description is accepted at once. A forge
+  and report again; no result is recorded and the run stays working. A PR head is refused only once, also after a
+  restart; its next `done_pr` on that head is accepted and the review decides. A new head, or a decision recorded
+  after a first `done_pr` was accepted, is checked again: the run need not be without a result. A complete description is accepted at once. A forge
   read that fails, is rate limited or takes over 20 seconds accepts the report and logs a warning. `pushed` turned
   into `done_pr` and every other kind are not checked.
-- Source: owner task fanin-1406. Test: `internal/report/description_test.go`, `internal/review/decisions_test.go`,
+- Source: owner task fanin-1406, per head by owner task fanin-1886. Test: `internal/report/description_test.go`, `internal/review/decisions_test.go`,
   `cmd/fanind/prdescription_test.go`, `internal/api/report_routes_test.go`. Mark: NEW.
 
 **AW-67**
@@ -642,3 +643,20 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   store fails the handover.
 - Source: stella-66, 2026-12-26 (run 3 asked again what run 2 had been answered). Test:
   `internal/sched/handover_answers_test.go`, `internal/prompt/handover_test.go`. Mark: NEW.
+
+**AW-73**
+- Given: a worker calls `fanin_push` for its branch, and the PR the push opens or reuses is read.
+- Then: the push always goes through. When the description misses a decision (the rule of AW-66), the answer names the
+  items and the instruction of the AW-66 refusal; a complete description names nothing. A description that cannot be
+  read, or takes over 20 seconds, names nothing and logs a warning.
+- Source: owner task fanin-1886. Test: `internal/sched/push_decisions_test.go`, `internal/report/description_test.go`,
+  `pkg/faninmcp/push_test.go`. Mark: NEW.
+
+**AW-74**
+- Given: fanind is about to start a review run on a PR head, and the description misses a decision (AW-66's rule).
+- Then: the worker gets the items as `nudge-decisions` (a `review` nudge, counted against the review nudges, recording
+  the head) and no review starts; the review runs on the next gate turn, when the description is corrected or the head
+  moves. A head is sent back once, also after a restart. A worker that is gone, a spent review nudge budget, a failing
+  or slow forge read or a nudged head lets the review run as today, with a warning for the read. OC-52 stays the
+  backstop: a missing decision is never ready.
+- Source: owner task fanin-1886. Test: `internal/sched/review_decisions_test.go`. Mark: NEW.
