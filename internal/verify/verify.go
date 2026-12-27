@@ -285,24 +285,11 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 			}
 		}
 	}
-	cmd := runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree, Env: c.env, Timeout: limit}
-	stopKill, files := func() bool { return false }, stepFiles{}
-	if c.end != nil {
-		files = newStepFiles()
-		cmd.Argv, stopKill = files.wrapped(step.Run), s.killOnEnd(run, c, files)
-	}
-	res, err := c.r.Run(run, cmd)
-	killFailed := stopKill()
-	if _, ended := c.end.ended(); ended {
-		if killFailed {
-			s.removeStepFiles(run, c, files)
-		}
-		return faninmcp.VerifyResult{}, c.end.err()
+	res, err := s.runStep(run, c, step, limit)
+	if errors.Is(err, ErrRunEnded) {
+		return faninmcp.VerifyResult{}, err
 	}
 	var exit *runtime.ExitError
-	if c.end != nil && err != nil && !errors.As(err, &exit) {
-		s.removeStepFiles(run, c, files)
-	}
 	out := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	switch {
 	case err == nil:
@@ -318,6 +305,30 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 	}
 	s.settle(run, c, step, out.Outcome)
 	return out, nil
+}
+
+// runStep runs step's command, under the kill wrapper when the tier is watched; a run that ended meanwhile answers
+// ErrRunEnded. A step its wrapper could not clean up after has its files removed.
+func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, limit time.Duration) (runtime.Result,
+	error) {
+	cmd := runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree, Env: c.env, Timeout: limit}
+	if c.end == nil {
+		return c.r.Run(run, cmd)
+	}
+	files := newStepFiles()
+	cmd.Argv = files.wrapped(step.Run)
+	stopKill := s.killOnEnd(run, c, files)
+	res, err := c.r.Run(run, cmd)
+	killFailed := stopKill()
+	_, ended := c.end.ended()
+	var exit *runtime.ExitError
+	if killFailed || !ended && err != nil && !errors.As(err, &exit) {
+		s.removeStepFiles(run, c, files)
+	}
+	if ended {
+		return runtime.Result{}, c.end.err()
+	}
+	return res, err
 }
 
 // detached returns a context for a step with ctx's values that ends only with its cancel or when Stop closes.
