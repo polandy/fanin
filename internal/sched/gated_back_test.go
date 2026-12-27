@@ -176,6 +176,28 @@ func TestSentBackHeadNeverMerges(t *testing.T) {
 		}
 		r.noMerge()
 	})
+	t.Run("MG-52_a_deferred_send_back_on_a_pr_merged_elsewhere_settles_the_task_and_nudges_no_worker", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.ciFixes = &fakeCIFixes{merged: map[int]bool{prNumber: true}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerSentBack, Project: projAlpha, TaskID: "a1",
+				Detail: ownerFinding, Attrs: model.Attrs{model.AttrHead: mergedPR().HeadSHA}})
+			return err
+		})
+		r.quiet()
+		r.f.answer(mergedPR())
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, MergedOutsideDetail) {
+			t.Errorf("task detail = %q, want %q...", got, MergedOutsideDetail)
+		}
+		if n := len(r.rt.sent(run.Worker.Agent)); n != 0 {
+			t.Errorf("nudges = %d, want none for a PR merged elsewhere", n)
+		}
+	})
 	t.Run("MG-52_a_delivered_send_back_on_a_head_reported_red_again_takes_the_red_path", func(t *testing.T) {
 		r, run, svc := gatedBackRig(t, mergeConfig())
 		r.sendBack(svc)
