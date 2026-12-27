@@ -1211,9 +1211,9 @@ against the `worker_max_wall` of a live run, so waiting for the restart uses up 
 A `fanin_verify` whose run has ended (a final run state, or its task merged, done, failed or canceled) is cancelled at
 once, also when the run ends during the drain: a wait for the host's lease gives up its place and a running step's
 process group is killed on its host, so neither the drain nor `fanin deploy ready` waits for it. The kill reads the
-group from `/proc` and falls back to `ps` where there is no `/proc` (macOS). A step `fanind` cannot kill is logged (`verify: cannot end the step of an
-ended run`) and keeps its host's lease until it ends or reaches `verify_timeout`. The verify of a push in progress
-(`fanin_push` or the push hook) is never cancelled.
+group from `/proc` and falls back to `ps` where there is no `/proc` (macOS). A step `fanind` cannot kill is logged
+(`verify: cannot end the step of an ended run`) and keeps its host's lease until it ends or reaches `verify_timeout`.
+The verify of a push in progress (`fanin_push` or the push hook) is never cancelled.
 
 The full drain keeps what a restart cannot leave half-done going: gate reads and the
 merge of a PR whose gate is green go on (a gate read is read-only, a merge is one forge call). It starts no worker

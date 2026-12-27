@@ -417,8 +417,9 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   place after a `busy` answer, when the run ends (a final run state, or its task `post_merge`, `done`, `failed` or
   `canceled`).
 - Then: on the next store commit the tier is cancelled: the wait gives up its place, the running step's process group is
-  killed on its host by the id its wrapper wrote (a step cancelled before it started never runs), the kept place is
-  given up, and the lease goes to the next waiting run, which starts. The drain and `fanin deploy ready` no longer name
+  killed on its host by the id its wrapper wrote (read from `/proc`, with `ps` only where there is none; a step
+  cancelled before it started never runs), the kept place is given up, and the lease goes to the next waiting run,
+  which starts. The drain and `fanin deploy ready` no longer name
   the run, and a drain waiting only for it is ready. The call ends with `verify.ErrRunEnded` naming the reason and
   fanind logs `verify: canceled`; no outcome, pass or booked status comes from it. The watch keeps running after
   fanind's stop signal until the drain is over, so a run that ends during the drain has its tier cancelled too.
@@ -436,7 +437,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Given: an ended run's running step whose process group cannot be killed on its host (also a refused signal); a
   watched step stopped by its `verify_timeout`.
 - Then: the cause is logged (`verify: cannot end the step of an ended run`); the step runs on and the host's lease
-  stays held until its command has returned, then goes to the next waiting run; the tier still ends cancelled. The
-  timed-out step's group file is removed afterwards; a removal that fails is logged (`verify: cannot remove the group
+  stays held until its command has returned, then goes to the next waiting run; the tier still ends cancelled, and its
+  cancel marker is removed. A kill whose signal is refused while the group file is there fails. The timed-out step's
+  group file is removed afterwards; a removal that fails is logged (`verify: cannot remove the group
   file of a stopped step`) and the answer stays the timeout.
 - Source: owner task fanin-1779. Test: `internal/verify/ends_test.go`. Mark: CHANGES (new).

@@ -286,14 +286,17 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 		}
 	}
 	cmd := runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree, Env: c.env, Timeout: limit}
-	stopKill, files := func() {}, stepFiles{}
+	stopKill, files := func() bool { return false }, stepFiles{}
 	if c.end != nil {
 		files = newStepFiles()
 		cmd.Argv, stopKill = files.wrapped(step.Run), s.killOnEnd(run, c, files)
 	}
 	res, err := c.r.Run(run, cmd)
-	stopKill()
+	killFailed := stopKill()
 	if _, ended := c.end.ended(); ended {
+		if killFailed {
+			s.removeStepFiles(run, c, files)
+		}
 		return faninmcp.VerifyResult{}, c.end.err()
 	}
 	var exit *runtime.ExitError

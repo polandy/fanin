@@ -58,9 +58,11 @@ func (f stepFiles) wrapped(step string) []string {
 }
 
 // killOnEnd ends the step's process group on its host once the tier's run ended; the returned stop waits for a kill
-// in progress. A failed kill is logged and the step runs on to its end or its limit (SCENARIOS VF-66).
-func (s *Service) killOnEnd(ctx context.Context, c *tier, f stepFiles) func() {
+// in progress and reports whether a kill failed. A failed kill is logged and the step runs on to its end or its limit
+// (SCENARIOS VF-66).
+func (s *Service) killOnEnd(ctx context.Context, c *tier, f stepFiles) func() bool {
 	done, finished := make(chan struct{}), make(chan struct{})
+	failed := false
 	safego.Go(ctx, s.d.Log, func(ctx context.Context) {
 		defer close(finished)
 		select {
@@ -71,12 +73,14 @@ func (s *Service) killOnEnd(ctx context.Context, c *tier, f stepFiles) func() {
 		_, err := c.r.Run(ctx, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, killScript, hook.Shell, f.group,
 			f.cancel}, Dir: c.tree, Env: c.env, Timeout: killTimeout})
 		if err != nil {
+			failed = true
 			c.log.WarnContext(ctx, CannotEndLog, "err", err)
 		}
 	})
-	return func() {
+	return func() bool {
 		close(done)
 		<-finished
+		return failed
 	}
 }
 

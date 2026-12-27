@@ -136,8 +136,10 @@ the drain and `fanin deploy ready` waiting for a result nobody reads. fanind can
   verdict.
 - **Failures.** An unreadable answer whether the run ended cancels nothing: it is logged (`verify: cannot read whether
   the run ended; its verify goes on`) and the tier finishes. A kill that fails (no `git` on the host, neither `/proc`
-  nor `ps`, a refused signal while the step still runs) is logged with its cause (`verify: cannot end the step of an ended run`); the step runs to its end or
-  `verify_timeout`, its host lease is released only then, and the tier still ends cancelled.
+  nor `ps`, a refused signal while the step still runs) is logged with its cause (`verify: cannot end the step of an
+  ended run`); the step runs to its end or `verify_timeout`, its host lease is released only then, and the tier still
+  ends cancelled. Once the step has returned, its group file and cancel marker are removed by the same separate call
+  as after a timeout.
 
 ## Runner
 
