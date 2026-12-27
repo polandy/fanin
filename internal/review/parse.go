@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -42,6 +41,7 @@ func (e unreadableError) Unwrap() error { return ErrUnreadable }
 var (
 	errNoHeader  = unreadableError{reason: "does not start with ## " + CommentMark}
 	errNoVerdict = unreadableError{reason: "has no merge readiness verdict after the header"}
+	errOpenBlock = unreadableError{reason: "has a ```fanin-* block that is never closed, so no ready verdict counts"}
 
 	labelPattern    = regexp.MustCompile(`merge[- ]?readiness`)
 	notPattern      = regexp.MustCompile(`(^|[^a-z0-9])not([^a-z0-9]|$)`)
@@ -51,18 +51,27 @@ var (
 	headerTailChars = " \t*_`"
 )
 
-// Parse returns a comment's verdict and canonical text, or ErrUnreadable when it lacks the header or a verdict.
+// Parse returns a comment's verdict and canonical text, or ErrUnreadable when it lacks the header or a verdict. With a
+// block that never closes only a not ready counts, from the block too (SCENARIOS OC-82).
 func Parse(body string) (Verdict, string, error) {
-	lines := withoutFindings(strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n"))
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	raw := strings.Split(body, "\n")
+	lines, tail := withoutFindings(raw)
 	header := -1
 	for i, l := range lines {
-		if strings.HasPrefix(strings.ToLower(bare(l)), strings.ToLower(CommentMark)) {
+		if strings.HasPrefix(strings.ToLower(bare(l)), strings.ToLower(CommentMark)) && (i < tail || header < 0) {
 			header = i
 		}
 	}
-	if header < 0 {
+	// A header after text on its line goes before one in the open block, which would hide the verdict above it.
+	beforeOpen := strings.Join(raw[:len(raw)-(len(lines)-tail)], "\n")
+	if header < 0 || header >= tail && inlineHeader(beforeOpen) >= 0 {
 		if at := inlineHeader(body); at > 0 {
-			return Parse(body[at:])
+			v, text, err := Parse(body[at:])
+			if v == Ready && tail < len(lines) {
+				return "", "", errOpenBlock
+			}
+			return v, text, err
 		}
 		return "", "", errNoHeader
 	}
@@ -80,11 +89,14 @@ func Parse(body string) (Verdict, string, error) {
 				break
 			}
 		}
-		if v != "" {
+		if v == NotReady || v == Ready && i < tail {
 			verdictLine, verdict = i, v
 		}
 	}
-	if verdict == "" {
+	switch {
+	case tail < len(lines) && verdict != NotReady:
+		return "", "", errOpenBlock
+	case verdict == "":
 		return "", "", errNoVerdict
 	}
 	rest := strings.TrimRight(bare(lines[header])[len(CommentMark):], headerTailChars)
@@ -144,18 +156,6 @@ func verdictOf(lower string) Verdict {
 		return Ready
 	}
 	return ""
-}
-
-// LatestText returns the canonical text of the newest comment that parses as a review, whole: the Blockers section
-// leads, then the Findings, then the rest and the verdict line.
-func LatestText(comments []forge.Comment) (string, error) {
-	for i := len(comments) - 1; i >= 0; i-- {
-		if _, text, err := Parse(comments[i].Body); err == nil {
-			return blockersFirst(text), nil
-		}
-	}
-	return "", fmt.Errorf("%w: none of %d comments has the ## %s header and a verdict; the nudge uses the gate's reasons",
-		ErrUnreadable, len(comments), CommentMark)
 }
 
 // OpenBlockers returns the Blockers section of a review text on one line, cut to TextLimit characters, or "" when it has none.
@@ -322,19 +322,24 @@ func checkFinding(f model.Finding) error {
 	return nil
 }
 
-// withoutFindings drops the FindingsFence blocks from lines: the canonical text carries the prose, not the data.
-func withoutFindings(lines []string) []string {
-	out := make([]string, 0, len(lines))
-	open := false
-	for _, l := range lines {
+// withoutFindings drops the FindingsFence blocks from lines: the canonical text carries the prose, not the data. A
+// block that never closes stays, as it may hide a not ready; tail is where it starts, len of the result without one.
+func withoutFindings(lines []string) (out []string, tail int) {
+	out = make([]string, 0, len(lines))
+	open, from := false, 0
+	for i, l := range lines {
 		switch {
 		case !open && (fenceOpen.MatchString(l) || blockersOpen.MatchString(l)):
-			open = true
+			open, from = true, i
 		case open && fencePattern.MatchString(l):
 			open = false
 		case !open:
 			out = append(out, l)
 		}
 	}
-	return out
+	tail = len(out)
+	if open {
+		out = append(out, lines[from:]...)
+	}
+	return out, tail
 }

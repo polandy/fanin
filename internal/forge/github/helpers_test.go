@@ -50,7 +50,8 @@ var (
 	start    = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 )
 
-// prDoc is the gh pr view answer for PR 42; tests change single fields to break it.
+// prDoc is the gh pr view answer for PR 42 without a commit status, see reviewedDoc for one with it; tests
+// change single fields to break it.
 func prDoc() map[string]any {
 	return map[string]any{
 		"number": number, "title": title, "body": prBody, "url": "https://github.com/acme/widget/pull/42",
@@ -59,7 +60,6 @@ func prDoc() map[string]any {
 		keyRollup: []any{
 			checkRun("ci", completed, success, "2026-11-25T09:00:00Z", doneAt),
 			checkRun("lint", "IN_PROGRESS", "", "2026-11-25T09:01:00Z", "0001-01-01T00:00:00Z"),
-			withDescription(commitStatus(reviewContext, success, keyStarted, "2026-11-25T09:06:00Z"), reviewText),
 		},
 	}
 }
@@ -76,12 +76,6 @@ func commitStatus(context, state, timeKey, at string) map[string]any {
 	if timeKey != "" {
 		st[timeKey] = at
 	}
-	return st
-}
-
-// withDescription sets the description of a commit status.
-func withDescription(st map[string]any, text string) map[string]any {
-	st["description"] = text
 	return st
 }
 

@@ -73,9 +73,9 @@ func TestRefChecks(t *testing.T) {
 		got, err := c.RefChecks(t.Context(), repo, fullSHA)
 		late := at.Add(25 * time.Minute)
 		want := []forge.RefCheck{
-			{Ref: headBranch, Check: forge.Check{Name: lintJob, Workflow: "ci", State: forge.CheckFailure, UpdatedAt: at, StartedAt: at}},
-			{Ref: fullRef, Check: forge.Check{Name: "full set", Workflow: "ci", State: forge.CheckPending, UpdatedAt: at, StartedAt: at}},
-			{Ref: fullRef, Check: forge.Check{Name: lintJob, Workflow: "ci", State: forge.CheckSkipped, UpdatedAt: late, StartedAt: late}},
+			{Ref: headBranch, Check: forge.Check{Name: lintJob, CheckRun: true, Workflow: "ci", State: forge.CheckFailure, UpdatedAt: at, StartedAt: at}},
+			{Ref: fullRef, Check: forge.Check{Name: "full set", CheckRun: true, Workflow: "ci", State: forge.CheckPending, UpdatedAt: at, StartedAt: at}},
+			{Ref: fullRef, Check: forge.Check{Name: lintJob, CheckRun: true, Workflow: "ci", State: forge.CheckSkipped, UpdatedAt: late, StartedAt: late}},
 			{Check: forge.Check{Name: reviewContext, State: forge.CheckSuccess, UpdatedAt: at}},
 		}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {

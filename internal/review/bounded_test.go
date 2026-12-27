@@ -2,7 +2,6 @@ package review_test
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -51,14 +50,18 @@ func TestReviewSchema(t *testing.T) {
 			t.Errorf("OC-49: retry prompt does not carry the schema error: %q", second)
 		}
 	})
-	t.Run("OC-49_fails_with_the_reason_after_the_retry", func(t *testing.T) {
+	t.Run("OC-49_not_ready_logs_the_reason_after_the_retry", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
 		f := newForge(nil, []forge.Comment{comment(9, bad)})
-		_, err := newSetup(rr, f).reviewer().Review(context.Background(), request())
-		if !errors.Is(err, review.ErrUnreadable) || !strings.Contains(err.Error(), "schema") ||
-			!strings.Contains(err.Error(), "2 tries") {
-			t.Errorf("OC-49: err = %v, want ErrUnreadable naming the schema after 2 tries", err)
+		logs := captureLog(t)
+		got, err := newSetup(rr, f).reviewer().Review(context.Background(), request())
+		if err != nil || got.Verdict != review.NotReady {
+			t.Errorf("OC-49: Review = %+v, %v; want not ready", got, err)
+		}
+		if l := logs.String(); !strings.Contains(l, review.HeldPosted) || !strings.Contains(l, "schema") ||
+			!strings.Contains(l, "2 tries") {
+			t.Errorf("OC-49: log %q lacks the schema error after 2 tries", l)
 		}
 	})
 }
