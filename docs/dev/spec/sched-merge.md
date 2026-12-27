@@ -199,7 +199,9 @@ Both run in the bare repo of fanind's own (`OwnRepos`, see [MG-43](#a-go-survive
   - The commit of `fanin/full` is fetched by its id first; the tip of a train is already in the own repo.
   - `--force-with-lease=<ref>:<expected commit>` binds the push to the commit fanind expects there, none for a new ref. Another
     commit is `ErrPushRejected`. A ref that already holds the commit is success, and starts no new run.
-  - It pushes to the URL of `origin`, which must name the project's repository. A project whose `origin` named another repo since
+  - It pushes to the URL of `origin`, which must be exactly the project's repository on github.com, over https or ssh
+    (`forge.IsGitHubRemote`). Another host, a local path, another scheme and an ssh host alias push nothing, also when the path
+    ends in the same owner/name. A project whose `origin` named another repo since
     fanind started pushes nothing until a restart, as for a go (MG-43).
 - **Predicted tree** (`GitBranchWork.PredictTree`). `git merge-tree --write-tree <base head> <head>` gives the tree the squash
   merge will land. A conflict is `ErrMergeConflicts`, a failed or unreadable git another error; neither gives a tree.

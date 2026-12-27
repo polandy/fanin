@@ -11,7 +11,6 @@ import (
 	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/doctor"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/gitea"
 	"github.com/polandy/fanin/internal/forge/github"
@@ -350,13 +349,9 @@ func (f *forges) PushPR(ctx context.Context, p config.Project, remote string, pr
 	if err := f.origins.steady(p.Name); err != nil {
 		return forge.PR{}, err
 	}
-	target, err := doctor.ParseRepo(strings.TrimSpace(remote))
-	if err != nil {
-		return forge.PR{}, fmt.Errorf("push for %s: %w", p.Name, err)
-	}
-	if target != repo {
-		return forge.PR{}, fmt.Errorf("%w: push for %s to %s, its repo is %s; check origin", forge.ErrInvalidRequest, p.Name,
-			target, repo)
+	if !forge.IsGitHubRemote(strings.TrimSpace(remote), repo) {
+		return forge.PR{}, fmt.Errorf("%w: push for %s to %s; set origin to the https or ssh URL of %s on github.com",
+			forge.ErrInvalidRequest, p.Name, forge.Redact(remote), repo)
 	}
 	return client.PR(ctx, repo, pr)
 }

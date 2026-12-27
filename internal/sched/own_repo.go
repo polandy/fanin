@@ -152,8 +152,6 @@ func (g GitBranchWork) PushRef(ctx context.Context, p config.Project, req RefPus
 	if g.Own == nil || g.Own.Dir == "" || g.Own.PRs == nil {
 		return fmt.Errorf("%w: project %s", errNoOwnRepo, p.Name)
 	}
-	g.Own.mu.Lock()
-	defer g.Own.mu.Unlock()
 	url, err := g.originURL(ctx, p)
 	if err != nil {
 		return err
@@ -167,6 +165,8 @@ func (g GitBranchWork) PushRef(ctx context.Context, p config.Project, req RefPus
 			return err
 		}
 	}
+	g.Own.mu.Lock()
+	defer g.Own.mu.Unlock()
 	repo, err := g.Own.open(ctx, p)
 	if err != nil {
 		return err

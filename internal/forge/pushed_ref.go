@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -40,6 +42,28 @@ func (r OwnRef) Check(base string) error {
 		return fmt.Errorf("%w: %s is the project's base branch; set another base", ErrInvalidRequest, r)
 	}
 	return nil
+}
+
+// gitHubHosts are the hosts of github.com; the second serves ssh on port 443.
+var gitHubHosts = []string{"github.com", "ssh.github.com"}
+
+// IsGitHubRemote reports whether a git remote is exactly repo (owner/name) on github.com, over https or ssh; a local
+// path, another host and an ssh alias are not (SCENARIOS MG-51).
+func IsGitHubRemote(remote, repo string) bool {
+	host, path, scp := strings.Cut(remote, ":")
+	if strings.Contains(remote, "://") {
+		u, err := url.Parse(remote)
+		if err != nil || u.Scheme != "https" && u.Scheme != "ssh" || u.RawQuery != "" || u.Fragment != "" {
+			return false
+		}
+		host, path = u.Hostname(), strings.TrimPrefix(u.EscapedPath(), "/")
+	} else {
+		if !scp || strings.Contains(host, "/") { // a slash before the colon makes it a local path
+			return false
+		}
+		host = host[strings.LastIndex(host, "@")+1:]
+	}
+	return slices.Contains(gitHubHosts, strings.ToLower(host)) && strings.TrimSuffix(path, ".git") == repo
 }
 
 // OwnHead is ErrForkHead unless the head of pr is in pr's own repository; an unreadable origin counts as a fork.
