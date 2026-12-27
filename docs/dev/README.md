@@ -52,6 +52,7 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - [sched-reactor](spec/sched-reactor.md): The reactor, its components and dependencies
 - [sched-reconcile](spec/sched-reconcile.md): Resume, stuck tasks, repairs and resource reaper
 - [sched-restart](spec/sched-restart.md): Restart, drain, leases and limits
+- [sched-stack](spec/sched-stack.md): A task that starts on the PR branch of its gating predecessor
 - [sched-tasks](spec/sched-tasks.md): Analysis, plan and learn task kinds
 - [sched-timers](spec/sched-timers.md): Watchdog timers, dialogs and nudges
 - [sched](spec/sched.md): Scheduler overview and index
