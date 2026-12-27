@@ -347,3 +347,11 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   copy atomically; a copy that fails fails the backup.
 - Source: [ADR-0022](../adr/0022-archive-finished-tasks.md), `docs/user/operation.md`. Test:
   `cmd/fanin/cmd_archive_test.go`. Mark: CHANGES (new).
+
+**OB-46**
+- Given: many results of background work (gate reads, verifies, worker events) that wait on the scheduler loop.
+- Then: the loop applies every waiting one in the order they came before its next step, whatever woke it, at most
+  `PostsPerTurn` (64) per turn; the rest follow after that step. Once ctx ended none runs any more; a drain or stop
+  asked for meanwhile begins before the next one. Each result is timed on its own (OB-24).
+- Source: owner task fanin-1798 (2026-12-26). Test: `internal/sched/post_test.go` (`TestPostsOfOneTurn`,
+  `TestPostsAndTheEndOfTheLoop`). Mark: NEW.
