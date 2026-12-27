@@ -104,6 +104,9 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 // OwnPrefix leads the ID of every blocker fanind raises itself, such as model.BlockerDecisionSpec.
 const OwnPrefix = "fanind-"
 
+// ReviewerPrefix leads the ledger ID of a reviewer's entry whose ID has OwnPrefix although fanind never raised it.
+const ReviewerPrefix = "review-"
+
 // Own reports whether fanind raised b itself.
 func Own(b model.Blocker) bool { return strings.HasPrefix(b.ID, OwnPrefix) }
 

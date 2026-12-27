@@ -251,8 +251,8 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 					t.Errorf("summary = %q, want %q", got.Blockers[0].Summary, w)
 				}
 			}
-			if len(got.Own) != 1 || got.Own[0].ID != want.ID {
-				t.Errorf("own = %+v, want the feature map blocker", got.Own)
+			if len(got.Own) != 1 || got.Own[0].ID != want.ID || !got.Own[0].Fanind {
+				t.Errorf("own = %+v, want the feature map blocker marked as fanind's", got.Own)
 			}
 			if p := promptOf(t, r.rr, 0); !strings.Contains(p, review.FeatureMapInvalidHeader) ||
 				!strings.Contains(p, "`"+want.ID+"`") || strings.Contains(p, review.FeatureMapHeader) {
@@ -351,9 +351,13 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 		accepted := reviewedBlocker(t, map[string]string{uiName: tooManyPaths()}, changed)
 		accepted.Status = model.BlockerAccepted
 		for name, later := range map[string]map[string]string{
-			"plus_a_broken_zz.md": {uiName: tooManyPaths(), "zz.md": "Drive nothing.\n"},
-			"22_other_entries":    {uiName: manyPaths("web")},
+			"plus_a_broken_zz.md":       {uiName: tooManyPaths(), "zz.md": "Drive nothing.\n"},
+			"22_other_entries":          {uiName: manyPaths("web")},
+			"same_length_other_content": {uiName: manyPaths("db")},
 		} {
+			if name == "same_length_other_content" && len(later[uiName]) != len(tooManyPaths()) {
+				t.Fatalf("%s: lengths %d and %d, want equal", name, len(later[uiName]), len(tooManyPaths()))
+			}
 			got := reviewedBlocker(t, later, changed)
 			if got.ID == accepted.ID {
 				t.Errorf("%s: id %q, want a new id for a different map", name, got.ID)

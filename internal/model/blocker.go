@@ -115,6 +115,8 @@ type Blocker struct {
 	RuleQuote string `json:"rule_quote,omitempty"`
 	// Head is the PR head the evidence was given on; fanind sets it, empty on a legacy ledger.
 	Head string `json:"head,omitempty"`
+	// Fanind marks a blocker fanind raised itself; review clears it on every blocker the reviewer wrote.
+	Fanind bool `json:"fanind,omitempty"`
 	// Round is the review round that raised the blocker; the ledger sets it.
 	Round int `json:"-"`
 }
