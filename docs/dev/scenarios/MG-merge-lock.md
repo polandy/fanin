@@ -661,7 +661,8 @@ These scenarios cover how merges are serialised and what happens after one.
   refused (`ErrNotReady`, which closes that confirmation) while the task's gated head, else its newest verdict head, is
   H or unknown; a go for the worker's new head is taken. A gate turn on H asks for no go: before the worker was sent to
   work it sends the worker back with the owner's text (as after a restart or a slot wait), also when H turned red
-  meanwhile (CI, review or a base conflict, whose line follows `SentBackRedLead`); after, a green H means the worker
+  meanwhile (CI, review or a base conflict, whose line follows `SentBackRedLead`), while a PR closed or merged
+  meanwhile takes its own path and nudges no worker (merged elsewhere ends merged, MG-8); after, a green H means the worker
   reported it again without a push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`), a red H
   takes the normal red path.
 - Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`.

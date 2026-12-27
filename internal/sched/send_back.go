@@ -64,13 +64,22 @@ func (s *GateControl) sendBack(ctx context.Context, p config.Project, run model.
 	return s.nudgeRed(ctx, p, run, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, nil, withHead(head))
 }
 
+// workerRed are the red causes whose fix is the worker's, as redPR sends them back; any other red (a closed PR, an
+// outage, an unposted check) takes its own path and leaves a deferred send back for a later gate turn.
+var workerRed = map[gate.Cause]bool{gate.CauseConflict: true, gate.CauseCI: true, gate.CauseVerify: true,
+	gate.CauseSeries: true, gate.CauseReserve: true, gate.CauseBehind: true, gate.CauseLearned: true,
+	gate.CauseTimingFix: true, gate.CauseReview: true, gate.CauseNoReview: true}
+
 // gatedSentBack handles a final gate answer res on a head that the owner sent back: it never merges nor asks for the
-// go. A worker not yet sent to work since is sent back with the owner's finding, and with a red res its verdict too;
+// go. A worker not yet sent to work since is sent back with the owner's finding, and with a worker red its verdict too;
 // one that reported the head again goes to the owner when res is green, and takes the normal red path when it is red.
 // A red of unknown head counts as the sent-back head. handled is false for any other head.
 func (s *GateControl) gatedSentBack(ctx context.Context, p config.Project, run model.Run, pr int,
 	res gate.Result) (handled bool, err error) {
 	red := res.Verdict == gate.Red && res.Cause != gate.CauseOwner
+	if red && !workerRed[res.Cause] {
+		return false, nil
+	}
 	back, ok, err := s.sentBackEvent(ctx, run.TaskID, res.Head, red)
 	if err != nil || !ok {
 		return false, err

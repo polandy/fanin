@@ -287,8 +287,10 @@ a go and never merges.
   (`nudgeRed`, AW-64). A task that is no longer in `gating` is left alone.
 - A gate turn on the sent-back head (`gatedSentBack`, before the red path and `settleGo`) neither merges nor asks. When
   no run was put to work since the event (a slot wait, a drain, a restart, a task that was running) it sends the worker
-  back with the owner's text, whatever the verdict: a red one (CI, review, a base conflict) adds its line after
-  `SentBackRedLead`, and a red whose head the gate does not name counts as the sent-back head. When a run was put to work
+  back with the owner's text, also on a red whose fix is the worker's (`workerRed`: CI, review, a base conflict and the
+  other causes `redPR` sends back), whose line follows `SentBackRedLead`; such a red whose head the gate does not name
+  counts as the sent-back head. Any other red (a closed or merged PR, a forge outage, an unposted check) takes its own
+  path, so a PR merged elsewhere ends merged (MG-8), and the send back waits for a later gate turn. When a run was put to work
   since, the finding was delivered: a green or owner-red verdict means the worker reported that head again without a
   push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`); a red one takes the normal red path. The worker's new head is gated in the normal way, with a fresh review, and
   the gated question is asked again for it.
