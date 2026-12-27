@@ -208,3 +208,20 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
   `--after X`. A plain, `@merged` or `@verified` wait queues; the strictest of two waits on X counts. A text that names
   nobody may wait with `@started`. The same rule holds for a task of another project (XP-4).
 - Source: owner task fanin-1714. Test: `internal/intake/after_text_test.go`. Mark: CHANGES (new).
+
+**IN-31**
+- Given: a task whose submitter named a weak worker kind, with a thin-task finding, more than
+  `intake.weak_max_paths` production paths or a whole package (`too_wide`), or no test file or scenario id
+  (`no_test_target`).
+- Then: refused with `ErrInvalid` naming each finding and suggesting a stronger kind or a split, `accept_warnings` or
+  not; nothing is queued. `claude` is suggested only when it is configured and not weak. A strong kind draws the thin
+  findings as warnings as before and neither of the two new ones.
+- Source: owner task fanin-1022. Test: `internal/intake/weak_test.go`. Mark: CHANGES (new).
+
+**IN-32**
+- Given: the same task, whose weak kind comes from the project's `worker_kind`.
+- Then: it goes to the kind `claude` with the findings and the notice `weak_rerouted` stored on it. `too_wide` and
+  `no_test_target` are skipped; a thin finding has the same outcome as in a project on `claude` (`accept_warnings`
+  queues it unless `intake.strict`). It is refused as in IN-31 when the submitter named a model, when `claude` is
+  missing or weak, or when a project model setting or the `upgrade` flag names a model `claude` lacks (MC-20).
+- Source: owner task fanin-1022. Test: `internal/intake/weak_test.go`. Mark: CHANGES (new).

@@ -105,7 +105,7 @@ func dryRun(ctx context.Context, c *client.Client, out cli.Output, label string,
 		return intake.Checked{}, err
 	}
 	printWarnings(out, label, got.Warnings)
-	res := intake.Checked{Lane: got.Lane, Strict: got.Strict}
+	res := intake.Checked{Lane: got.Lane, Strict: got.Strict, Weak: got.WeakKind}
 	for _, w := range got.Warnings {
 		res.Warnings = append(res.Warnings, model.IntakeWarning{Code: w.Code, Message: w.Message})
 	}

@@ -12,6 +12,11 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 )
 
+const (
+	kindLeftWeak = "local"
+	aliasSmall   = "small"
+)
+
 // diagnosisRig is a PR rig whose project allows four fix rounds per run and names an upgrade model.
 func diagnosisRig(t *testing.T, upgrade string) *mergeRig {
 	t.Helper()
@@ -90,6 +95,49 @@ func TestDiagnosisRun(t *testing.T) {
 		}
 		if runs := r.runs("a1"); len(runs) != 1 {
 			t.Errorf("runs = %d, want the one run", len(runs))
+		}
+	})
+
+	t.Run("AW-39_a_task_that_left_a_weak_project_kind_has_no_upgrade_run", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.WorkerKinds[kindLeftWeak] = config.WorkerKind{Runtime: config.RuntimeHerdr, Models: []string{aliasSmall},
+			DefaultModel: aliasSmall, Weak: new(true)}
+		p := &cfg.Projects[0]
+		p.Budgets.FixRoundsPerRun = 4
+		p.Budgets.MaxRunsPerTask = 4
+		p.WorkerKind = kindLeftWeak
+		p.ModelRules = config.ModelRules{Upgrade: aliasSmall}
+		r := prRig(t, cfg, redPR())
+		r.start()
+		run := r.startPR("a1", config.DefaultWorkerKind)
+		for i := 1; i <= 3; i++ {
+			r.redRound(run, i)
+		}
+		if slices.Contains(r.events("a1", model.EventWorkerNudged), DiagnosisDetail) {
+			t.Error("a diagnosis run started on the model the task already runs")
+		}
+		task := r.task("a1")
+		set, _ := cfg.Project(p.Name)
+		if r.s.canUpgrade(set, task) {
+			t.Error("canUpgrade = true; the weak kind's upgrade model does not apply")
+		}
+	})
+
+	t.Run("AW-39_a_task_that_left_a_weak_project_kind_takes_an_upgrade_model_its_kind_has", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.WorkerKinds[kindLeftWeak] = config.WorkerKind{Runtime: config.RuntimeHerdr, Models: []string{aliasSmall},
+			DefaultModel: aliasSmall, Weak: new(true)}
+		p := &cfg.Projects[0]
+		p.WorkerKind = kindLeftWeak
+		p.ModelRules = config.ModelRules{Upgrade: cfg.WorkerKinds[config.DefaultWorkerKind].Models[0]}
+		r := prRig(t, cfg, redPR())
+		r.start()
+		r.startPR("a1", config.DefaultWorkerKind)
+		set, _ := cfg.Project(p.Name)
+		task := r.task("a1")
+		task.ChosenModel = ""
+		if !r.s.canUpgrade(set, task) {
+			t.Error("canUpgrade = false; the task's kind has the upgrade model")
 		}
 	})
 

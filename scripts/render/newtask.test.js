@@ -129,6 +129,43 @@ test('UI-R60 a strict project shows the findings as refusals with nothing to con
   assert.strictEqual(adds(daemon).length, 0);
 });
 
+test('UI-R60 IN-32 a rerouted task queues without a confirm and shows what moved it', async (t) => {
+  const check = () => ({ status: 200, body: { strict: true, queues: true,
+    warnings: [warn('too_wide'), warn('weak_rerouted')] } });
+  const { daemon, page } = await setup(t, answer({ check }));
+  await page.locator('#newtask [name=project]').selectOption('q');
+  await page.locator('#newtask [name=text]').fill(FULL);
+  await checked(page, 'ok');
+  assert.deepStrictEqual(await codes(page), ['too_wide']);
+  await page.locator('#nt-check').getByText('weak_rerouted message').waitFor();
+  assert.strictEqual(await page.locator('#nt-confirm').count(), 0);
+  await submit(page).click();
+  await page.waitForFunction(() => location.hash !== '#new');
+  assert.strictEqual(adds(daemon)[0].accept_warnings, undefined);
+});
+
+test('UI-R60 IN-32 a rerouted task with thin findings asks for the confirm', async (t) => {
+  const check = () => ({ status: 200, body: { strict: false,
+    warnings: [warn('no_docs'), warn('too_wide'), warn('weak_rerouted')] } });
+  const { page } = await setup(t, answer({ check }));
+  await page.locator('#newtask [name=project]').selectOption('q');
+  await page.locator('#newtask [name=text]').fill(FULL);
+  await checked(page, 'warn');
+  assert.strictEqual(await page.locator('#nt-confirm').count(), 1);
+  assert.strictEqual(await submit(page).isDisabled(), true);
+});
+
+test('UI-R60 IN-31 a task that is not ready for a weak worker names the worker and offers no confirm', async (t) => {
+  const check = (b) => { const r = thinOf(b, true); r.body.weak_kind = 'local'; return r; };
+  const { page } = await setup(t, answer({ check }));
+  await page.locator('#newtask [name=project]').selectOption('q');
+  await page.locator('#newtask [name=text]').fill('do it');
+  await checked(page, 'strict');
+  await page.locator('#nt-check').getByText('not ready for the weak worker kind local; fix the findings or split the task').waitFor();
+  assert.strictEqual(await page.locator('#nt-confirm').count(), 0);
+  assert.strictEqual(await submit(page).isDisabled(), true);
+});
+
 test('UI-R60 an invalid scope path is refused at the paths field and nothing is queued', async (t) => {
   const msg = 'intake: invalid task request: allowed_paths: scope: invalid allowed_paths: entry "../secrets/key" has a .. segment; name a path inside the repo';
   const check = (b) => ((b.allowed_paths || []).some((p) => p.startsWith('../')) ? { status: 400, body: H.apiError('bad_request', msg) } : thinOf(b));
