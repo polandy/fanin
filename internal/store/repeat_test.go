@@ -124,3 +124,42 @@ func TestRP60RepeatRefusesBadRows(t *testing.T) {
 		}
 	}
 }
+
+// see SCENARIOS RP-62: a replay ends or keeps only the row it started; a newer call stored meanwhile stays untouched.
+func TestRP62ReplayKeepsANewerCall(t *testing.T) {
+	s, _ := newStore(t)
+	seedRun(t, s)
+	start := func() bool {
+		var took bool
+		mustTx(t, s, func(ctx context.Context, tx *Tx) (err error) {
+			took, err = tx.StartRepeat(ctx, "r1", RepeatVerify)
+			return err
+		})
+		return took
+	}
+	put := func(head string) {
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.PutRepeat(ctx, Repeat{RunID: "r1", Kind: RepeatVerify, Head: head})
+		})
+	}
+	put(headOld)
+	if !start() {
+		t.Fatal("StartRepeat = false, want the row started")
+	}
+	put(headNew)
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.UnstartRepeat(ctx, "r1", RepeatVerify) })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.DropStartedRepeat(ctx, "r1", RepeatVerify) })
+	if got := readRepeats(t, s); len(got) != 1 || got[0].Head != headNew || got[0].Started {
+		t.Fatalf("repeats = %+v, want the newer call kept unstarted", got)
+	}
+	start()
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.UnstartRepeat(ctx, "r1", RepeatVerify) })
+	if got := readRepeats(t, s); len(got) != 1 || got[0].Started {
+		t.Fatalf("repeats = %+v, want the started row unstarted", got)
+	}
+	start()
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.DropStartedRepeat(ctx, "r1", RepeatVerify) })
+	if got := readRepeats(t, s); len(got) != 0 {
+		t.Errorf("repeats = %+v, want the started row dropped", got)
+	}
+}

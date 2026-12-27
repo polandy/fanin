@@ -38,10 +38,25 @@ type fakeVerify struct {
 	res    faninmcp.VerifyResult
 	err    error
 	// during runs inside the call, e.g. to end the run meanwhile.
-	during func()
+	during   func()
+	headHook func()
+}
+
+// onHead runs hook once inside the next Head call.
+func (f *fakeVerify) onHead(hook func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.headHook = hook
 }
 
 func (f *fakeVerify) Head(_ context.Context, _ model.RunID, tok string) (string, error) {
+	f.mu.Lock()
+	hook := f.headHook
+	f.headHook = nil
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	if tok != token {
 		return "", errors.New("wrong token")
 	}

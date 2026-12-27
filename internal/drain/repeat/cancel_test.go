@@ -15,42 +15,144 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-// see SCENARIOS RP-63: a canceled drain runs the stored calls at once, as a restart would; the worker gets the result
-// in its pane and the row goes.
-func TestRP63CanceledDrainRunsTheRepeats(t *testing.T) {
-	e := newEnv(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	ds := drain.New()
-	ds.Start()
-	toldc := make(chan string, 1)
+// watcher runs Repeater.Watch with each pass and each pane text signalled on a channel.
+type watcher struct {
+	r      *repeat.Repeater
+	passes chan struct{}
+	told   chan string
+	done   chan struct{}
+	stop   context.CancelFunc
+}
+
+func (e *env) watch(t *testing.T, ds *drain.State) *watcher {
+	t.Helper()
+	w := &watcher{passes: make(chan struct{}), told: make(chan string, 4), done: make(chan struct{})}
 	r, err := repeat.New(repeat.Deps{Store: e.st, Verify: e.verify, Push: e.push, Drain: ds,
+		AfterReplay: func() { w.passes <- struct{}{} },
 		Tell: func(_ context.Context, _ string, _ model.Run, text string) error {
-			toldc <- text
+			w.told <- text
 			return nil
 		}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Hold(ctx, "r1", token, store.RepeatVerify, nil, drain.ErrDraining); err != nil {
+	w.r = r
+	return w
+}
+
+func (w *watcher) start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	w.stop = cancel
+	safego.Go(ctx, slog.Default(), func(ctx context.Context) {
+		defer close(w.done)
+		w.r.Watch(ctx)
+	})
+}
+
+// end stops Watch while it waits between passes.
+func (w *watcher) end() {
+	w.stop()
+	<-w.done
+}
+
+// see SCENARIOS RP-63: a canceled drain runs the stored calls at once, as a restart would; the worker gets the result
+// in its pane and the row goes.
+func TestRP63CanceledDrainRunsTheRepeats(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	ds := drain.New()
+	ds.Start()
+	w := e.watch(t, ds)
+	if _, err := w.r.Hold(ctx, "r1", token, store.RepeatVerify, nil, drain.ErrDraining); err != nil {
 		t.Fatal(err)
 	}
 	e.verify.res = faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
-	done := make(chan struct{})
-	safego.Go(ctx, slog.Default(), func(ctx context.Context) {
-		defer close(done)
-		r.Watch(ctx)
-	})
+	w.start()
+	<-w.passes // the first pass ran while draining: nothing
+	if e.verify.runs != 0 || len(e.repeats(t)) != 1 {
+		t.Fatalf("while draining: runs %d, repeats %+v; want nothing run and the row kept", e.verify.runs, e.repeats(t))
+	}
 	if on, err := ds.Cancel(); !on || err != nil {
 		t.Fatalf("Cancel = %v, %v; want the drain canceled", on, err)
 	}
-	if text := <-toldc; !strings.Contains(text, "repeated your fanin_verify") {
+	if text := <-w.told; !strings.Contains(text, "repeated your fanin_verify") {
 		t.Errorf("told %q, want the repeated verify's result", text)
 	}
-	cancel()
-	<-done
+	<-w.passes
+	w.end()
 	if e.verify.runs != 1 || len(e.repeats(t)) != 0 {
 		t.Errorf("runs %d, repeats %+v; want one run and the row gone", e.verify.runs, e.repeats(t))
+	}
+}
+
+// see SCENARIOS RP-63: a call whose drain is canceled while fanind stores it still runs once it is stored.
+func TestRP63CancelDuringHoldRunsTheRepeat(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	ds := drain.New()
+	ds.Start()
+	w := e.watch(t, ds)
+	w.start()
+	<-w.passes
+	e.verify.onHead(func() {
+		if on, err := ds.Cancel(); !on || err != nil {
+			t.Errorf("Cancel = %v, %v; want the drain canceled", on, err)
+		}
+		<-w.passes // Watch woke on the cancel and found no row yet
+	})
+	if _, err := w.r.Hold(ctx, "r1", token, store.RepeatVerify, nil, drain.ErrDraining); err != nil {
+		t.Fatal(err)
+	}
+	if text := <-w.told; !strings.Contains(text, "repeated your fanin_verify") {
+		t.Errorf("told %q, want the repeated verify's result", text)
+	}
+	<-w.passes
+	w.end()
+	if got := e.repeats(t); len(got) != 0 {
+		t.Errorf("repeats = %+v, want the row gone", got)
+	}
+}
+
+// see SCENARIOS RP-62: a stop of fanind while the repeated call runs still ends its row, so the next start does not
+// take it for a repeat a crash cut.
+func TestRP62StopDuringTheCallEndsTheRow(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.repeater(t, nil).Hold(context.Background(), "r1", token, store.RepeatVerify, nil,
+		drain.ErrDraining); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	e.verify.during = cancel
+	if err := e.repeater(t, drain.New()).Replay(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.repeats(t); len(got) != 0 {
+		t.Errorf("repeats = %+v, want the row gone", got)
+	}
+	if len(e.told) != 1 {
+		t.Errorf("told = %+v, want the result told once", e.told)
+	}
+}
+
+// see SCENARIOS RP-62: a newer call of the same kind stored while the repeat runs is kept for the next replay.
+func TestRP62NewerCallDuringTheRepeatIsKept(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	r := e.repeater(t, nil)
+	if _, err := r.Hold(ctx, "r1", token, store.RepeatVerify, nil, drain.ErrDraining); err != nil {
+		t.Fatal(err)
+	}
+	e.verify.during = func() {
+		e.verify.head = headB
+		if _, err := r.Hold(ctx, "r1", token, store.RepeatVerify, nil, drain.ErrDraining); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := e.repeater(t, drain.New()).Replay(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.repeats(t); len(got) != 1 || got[0].Head != headB || got[0].Started {
+		t.Errorf("repeats = %+v, want the newer call at %s kept unstarted", got, headB)
 	}
 }
 
