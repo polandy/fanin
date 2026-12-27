@@ -91,12 +91,17 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}
+	return outcomeOf(res), nil
+}
+
+// outcomeOf is the outcome the scheduler records for the review result res.
+func outcomeOf(res review.Result) sched.ReviewOutcome {
 	verdict := model.ReviewNotReady
 	if res.Verdict == review.Ready {
 		verdict = model.ReviewReady
 	}
 	return sched.ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Findings: res.Findings,
-		Blockers: res.Blockers, Description: res.Description, Facts: res.Facts, Reading: readingOf(res)}, nil
+		Blockers: res.Blockers, Description: res.Description, Facts: res.Facts, Reading: readingOf(res)}
 }
 
 // readingOf is what res read, with the earlier head of a fix-diff, new-part or carried review.

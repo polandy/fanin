@@ -114,10 +114,14 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR, bef
 }
 
 // historyWhy says why the task's reviews ask for a whole review: no record of the review of since with its decisions,
-// other decisions now, or NewPartRun new-part reviews in a row, where carried and skipped reviews do not count.
+// other decisions now than the newest review up to since that read the PR saw, or NewPartRun new-part reviews in a
+// row. Carried and skipped reviews read no PR, so they neither set the decisions baseline nor count in the run.
 func historyWhy(h []PastReview, since, decisions string) string {
 	i := len(h) - 1
 	for i >= 0 && h[i].Head != since {
+		i--
+	}
+	for i >= 0 && notRun(h[i].Kind) {
 		i--
 	}
 	switch {
@@ -128,9 +132,9 @@ func historyWhy(h []PastReview, since, decisions string) string {
 	}
 	run := 0
 	for j := len(h) - 1; j >= 0 && run < NewPartRun; j-- {
-		switch h[j].Kind {
-		case model.ReviewCarried, model.ReviewSkipped:
-		case model.ReviewNewPart:
+		switch {
+		case notRun(h[j].Kind):
+		case h[j].Kind == model.ReviewNewPart:
 			run++
 		default:
 			return ""
@@ -140,6 +144,11 @@ func historyWhy(h []PastReview, since, decisions string) string {
 		return FallbackThird
 	}
 	return ""
+}
+
+// notRun reports a review kind that read no PR: a carried base merge or a skipped head.
+func notRun(k model.ReviewKind) bool {
+	return k == model.ReviewCarried || k == model.ReviewSkipped
 }
 
 // readNewPart reads the new part since from git; an error is a git answer that is unreadable or odd.

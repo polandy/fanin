@@ -197,7 +197,9 @@ fence it cannot close.
 - **The whole PR is read instead** (`Result.Fallback`, one of the `review.Fallback*` constants) when:
   1. the newest comment that parses as a review is not ready (an owner's acceptance, OC-50), or there is none;
   2. the task's history has no record of the review of `Since` with its decisions key, or the `## Decisions (self)`
-     items of the PR body changed since (`review.DecisionsKey`: the normalized items, sorted, hashed);
+     items of the PR body changed since the newest review up to `Since` that ran (`review.DecisionsKey`: the
+     normalized items, sorted, hashed). A carried or skipped review read no body, so the key it records never moves
+     this baseline: decisions added before a carried base merge still read the whole PR;
   3. the last `review.NewPartRun` (2) reviews that ran were new-part reviews: every third one is whole. Carried and
      skipped reviews read nothing; they neither count nor break the run;
   4. `git merge-base --is-ancestor <since> <head>` exits 1: the branch was rewritten;

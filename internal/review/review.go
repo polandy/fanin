@@ -115,7 +115,8 @@ type Config struct {
 type PastReview struct {
 	Head string
 	Kind model.ReviewKind
-	// Decisions is the DecisionsKey of the PR body the review saw; empty when none was recorded.
+	// Decisions is the DecisionsKey of the PR body at the review; empty when none was recorded. Only a review that
+	// ran sets the baseline the next new-part review compares with.
 	Decisions string
 }
 
@@ -219,7 +220,8 @@ func Worktree(dir string, number int) string {
 
 // Review reviews the PR head in a detached worktree and posts the verdict on that head; a PR of low-risk paths only
 // is ready and a head that only merges the base into a ready head carries that review, both without a run; a fix
-// in the files of a not-ready review is reviewed on its diff since. An error posts nothing.
+// in the files of a not-ready review is reviewed on its diff since, and a head after a ready review on its new part
+// unless a fallback reads the whole PR. An error posts nothing.
 func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err := r.validate(req); err != nil {
 		return Result{}, err

@@ -40,6 +40,15 @@ func TestReviewReadingOC88(t *testing.T) {
 			}
 		}
 	})
+	t.Run("OC-88_the_recorded_outcome_carries_what_the_review_read", func(t *testing.T) {
+		res := review.Result{HeadSHA: carriedHead, Verdict: review.Ready, Kind: model.ReviewNewPart, Since: pastHead,
+			Decisions: "k1"}
+		got := outcomeOf(res)
+		want := sched.ReviewReading{Kind: model.ReviewNewPart, Earlier: pastHead, Decisions: "k1"}
+		if got.Reading != want || got.Head != carriedHead || got.Verdict != model.ReviewReady {
+			t.Errorf("outcomeOf(%+v) = %+v, want head %s, ready and reading %+v", res, got, carriedHead, want)
+		}
+	})
 	t.Run("OC-88_guard_paths_and_the_owner_list_reach_the_review_config", func(t *testing.T) {
 		p := config.Project{Quality: &config.Quality{GuardPaths: []string{"scripts/guard.sh"}}}
 		p.Gate.OwnerPathsFile = "OWNERS.txt"
