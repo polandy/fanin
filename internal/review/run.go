@@ -108,7 +108,8 @@ func (r *Reviewer) accept(ctx context.Context, req Request, posted []forge.Comme
 		return err
 	}
 	if verdict == NotReady && first.unparsed {
-		own := heldIDs([]model.Blocker{noBlockerNamed(cmp.Or(first.url, posted[0].URL))}, req.Ledger, res.HeadSHA, first.url)
+		own := heldIDs([]model.Blocker{noBlockerNamed(cmp.Or(first.url, posted[0].URL))}, req.Ledger, res.HeadSHA,
+			first.url, first.text)
 		res.Blockers = append(res.Blockers, own...)
 	}
 	if req.full {

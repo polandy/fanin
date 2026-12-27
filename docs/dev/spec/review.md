@@ -118,9 +118,11 @@ into a ready one, so what stands at the end of a call does not depend on whether
   the error. Its blockers are the standing ones, each `in_fix_diff`. A not ready without a readable open blocker, marked or
   not, becomes a must-fix blocker whose evidence is the comment's link. The kept text lists these blockers. The cause is
   logged (`review.HeldPosted`).
-- Each of these blockers gets an ID of its own, `fanind-held-<hash>-<n>`; the hash covers the head, the comment and the
-  blockers, and the summary names the reviewer's ID. The ledger never reopens an accepted ID, so a reused one would pass a
-  new objection. A blocker that stands in the ledger under its ID keeps it. One that is a
+- Each of these blockers gets an ID of its own, `fanind-held-<hash>-<n>`; the hash covers the head, the comment's link and
+  the blockers, and the summary names the reviewer's ID. For a not ready without a readable open blocker it also covers the
+  comment's text, so an edit to another objection on the same head gives another ID. An ID the ledger holds as accepted,
+  done or a follow-up is never given again, not even to the same text (`freeID` takes the next hash): the ledger never
+  reopens an accepted ID, so a reused one would pass a new objection. Cost: the owner accepts a repeated objection again. A blocker that stands in the ledger under its ID keeps it. One that is a
   follow-up there does not: the ledger would keep that class, and the objection would block nothing.
 - A finished review needs the same for what it takes from a comment that may not be the run's own: without the marker,
   remembered from an earlier call, or one of several with the marker (`coveredIDs`). A standing blocker of it whose ID the

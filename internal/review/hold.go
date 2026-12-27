@@ -168,7 +168,7 @@ func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firs
 	if first.unparsed || len(blockers) == 0 {
 		blockers = append(blockers, noBlockerNamed(first.url))
 	}
-	blockers = heldIDs(blockers, req.Ledger, res.HeadSHA, first.url)
+	blockers = heldIDs(blockers, req.Ledger, res.HeadSHA, first.url, first.text)
 	lines := make([]string, len(blockers))
 	for i, b := range blockers {
 		lines[i] = "- " + blockerLine(b)
@@ -199,27 +199,39 @@ func noBlockerNamed(url string) model.Blocker {
 
 // heldIDs gives each blocker of a held not ready on head an ID of its own, so that nothing the owner accepted before
 // covers it. One that stands in ledger keeps its ID; a follow-up there blocks nothing, and the ledger keeps its class.
-// So does one that coveredIDs renamed.
-func heldIDs(blockers, ledger []model.Blocker, head, url string) []model.Blocker {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%+v", head, url, blockers))
-	key := hex.EncodeToString(sum[:])[:heldHashLen]
+// So does one that coveredIDs renamed. text is what the comment says when it names no
+// readable blocker that tells its objection from another.
+func heldIDs(blockers, ledger []model.Blocker, head, url, text string) []model.Blocker {
+	objection := fmt.Sprintf("%s\n%s\n%+v\n%s", head, url, blockers, text)
 	out := slices.Clone(blockers)
 	for i, b := range out {
 		at := slices.IndexFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID })
 		if at >= 0 && stands(ledger[at]) || at < 0 && strings.HasPrefix(b.ID, HeldPrefix) {
 			continue
 		}
-		out[i].ID = HeldPrefix + key + "-" + strconv.Itoa(i+1)
+		out[i].ID = freeID(ledger, objection, i+1)
 		out[i].Summary = strings.TrimSpace(b.ID + HeldNote + b.Summary)
 	}
 	return out
+}
+
+// freeID returns the ID of the n-th blocker of objection. It is never one that ledger holds as accepted, done or a
+// follow-up: that would settle a new objection before anyone read it.
+func freeID(ledger []model.Blocker, objection string, n int) string {
+	for try := 0; ; try++ {
+		sum := sha256.Sum256(fmt.Appendf(nil, "%d\n%s", try, objection))
+		id := HeldPrefix + hex.EncodeToString(sum[:])[:heldHashLen] + "-" + strconv.Itoa(n)
+		if !slices.ContainsFunc(ledger, func(l model.Blocker) bool { return l.ID == id && !stands(l) }) {
+			return id
+		}
+	}
 }
 
 // coveredIDs gives those blockers of an untrusted comment whose ID the ledger knows an ID of their own, as heldIDs
 // does: the ledger would keep an accepted one accepted and a follow-up a follow-up. One new to the ledger keeps its ID,
 // and so does one the ledger reopens.
 func coveredIDs(blockers, ledger []model.Blocker, head, url string) []model.Blocker {
-	out := heldIDs(blockers, ledger, head, url)
+	out := heldIDs(blockers, ledger, head, url, "")
 	for i, b := range blockers {
 		at := slices.IndexFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID })
 		if at < 0 || reopens(ledger[at]) {

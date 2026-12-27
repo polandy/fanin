@@ -32,6 +32,8 @@ type firstAnswer struct {
 	// notReady is true when an answer said not ready, and url is the first comment that holds the PR back.
 	notReady bool
 	url      string
+	// text is what the comments that hold the PR back say; it tells one objection without a blocker from another.
+	text string
 }
 
 // holds reports whether something of a not ready answer stands, so that the head must not pass (SCENARIOS OC-85).
@@ -98,7 +100,7 @@ func inFixDiff(blockers []model.Blocker) {
 // add returns f with what the comment behind one holds.
 func (f firstAnswer) add(one firstAnswer) firstAnswer {
 	return firstAnswer{blockers: f.join(one.blockers), unparsed: f.unparsed || one.unparsed,
-		notReady: f.notReady || one.notReady, url: cmp.Or(f.url, one.url)}
+		notReady: f.notReady || one.notReady, url: cmp.Or(f.url, one.url), text: f.text + one.text}
 }
 
 // readFirst returns the blockers of an unreadable first answer, or that it was not ready without naming one.
@@ -112,7 +114,7 @@ func readFirst(c forge.Comment) firstAnswer {
 		f.blockers, f.unparsed = blockers, f.notReady && len(standingOf(blockers)) == 0
 	}
 	if f.holds() {
-		f.url = c.URL
+		f.url, f.text = c.URL, c.Body
 	}
 	return f
 }
@@ -126,7 +128,7 @@ func readUnmarked(c forge.Comment) firstAnswer {
 	if blockErr == nil && (errors.Is(err, errNoHeader) || err == nil && verdict == Ready) {
 		return f
 	}
-	f.notReady, f.url = true, c.URL
+	f.notReady, f.url, f.text = true, c.URL, c.Body
 	f.unparsed = f.unparsed || len(standingOf(f.blockers)) == 0
 	return f
 }

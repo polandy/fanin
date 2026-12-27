@@ -747,6 +747,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
   included, counts as a must-fix blocker too. The cause is logged (`review.HeldPosted`).
 - Then: each blocker of such a held review has an ID of its own, `fanind-held-<hash>-<n>`, so nothing the owner accepted
   before covers it. Only one that stands in the ledger under its ID keeps it; an open follow-up there does not stand.
+- Then: a comment that names no readable blocker and is edited to another objection on the same head gets another ID, and
+  no held blocker gets an ID that is accepted or done in the ledger. So the new objection blocks.
 - Then: a finished review gives such an ID to a standing blocker it takes from a comment without the marker, a remembered
   one, or one of several with the marker, when the ledger knows its ID and it does not stand there. So an acceptance older
   than that comment covers none of them either.
@@ -764,4 +766,4 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: each head has its own memory, which a review of another head leaves alone, and which ends with a posted verdict on
   its head. From then on the ledger holds the blockers (OC-24).
 - Source: six guard checks of PR #1053. Test: `internal/sched/review_held_test.go`, `internal/review/hold_test.go`,
-  `internal/review/marker_held_test.go`. Mark: CHANGES (new).
+  `internal/review/hold_edit_test.go`, `internal/review/marker_held_test.go`. Mark: CHANGES (new).

@@ -81,10 +81,11 @@ func TestEditedObjectionIsNotAcceptedOC85(t *testing.T) {
 	}
 	t.Run("OC-85_an_objection_that_stands_keeps_its_ID_and_another_gets_its_own", func(t *testing.T) {
 		first := standIn(t, reviewed(t, nil, "Looking.", bareNotReadyBody, false))
-		if again := standIn(t, reviewed(t, []model.Blocker{first}, "Looking again.", bareNotReadyBody, false)); again.ID != first.ID {
+		known := []model.Blocker{first}
+		if again := standIn(t, reviewed(t, known, "Looking again.", bareNotReadyBody, false)); again.ID != first.ID {
 			t.Errorf("ID = %s, want the open %s", again.ID, first.ID)
 		}
-		if again := standIn(t, reviewed(t, []model.Blocker{first}, "Looking again.", other, false)); again.ID == first.ID {
+		if again := standIn(t, reviewed(t, known, "Looking again.", other, false)); again.ID == first.ID {
 			t.Errorf("the edited objection has the ID %s of the open one", again.ID)
 		}
 	})
