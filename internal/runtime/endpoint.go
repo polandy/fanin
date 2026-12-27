@@ -71,9 +71,12 @@ type Endpoint struct {
 	// ConfigDir and KeyFile are paths on the run's host; an empty KeyFile is a server without a key.
 	ConfigDir string
 	KeyFile   string
+	// Host is the worker host that serves the endpoint; empty for this host or any.
+	Host string
 }
 
-// Ready refuses an incomplete endpoint and, for a run on this host, an unusable key file (SCENARIOS MC-19).
+// Ready refuses an incomplete endpoint and, for a run on this host, one of another host or an unusable key file
+// (SCENARIOS MC-19).
 func (e *Endpoint) Ready(local bool) error {
 	if e == nil {
 		return nil
@@ -88,6 +91,10 @@ func (e *Endpoint) Ready(local bool) error {
 	if e.Model == "" {
 		return fmt.Errorf("%w: Endpoint.Model is empty; name the run's model alias under endpoint.models of the worker kind",
 			ErrInvalidSpec)
+	}
+	if local && e.Host != "" {
+		return fmt.Errorf("%w: the endpoint is served on host %s and this run starts on the control host; "+
+			"use a worker kind whose endpoint.host is local or unset", ErrInvalidSpec, e.Host)
 	}
 	if e.KeyFile == "" || !local {
 		return nil

@@ -101,7 +101,8 @@
 
 **MC-19**
 - A key file that is missing, unreadable or empty starts nothing, and the task shows the reason without the key; on a
-  remote host the wrapper refuses. An incomplete endpoint, or one under herdr on another host, is refused too.
+  remote host the wrapper refuses. An incomplete endpoint, or one under herdr on another host, is refused too, and so is a
+  pick, plan or triage (they run on the control host) of a kind whose `endpoint.host` is a worker host.
 - Source: owner task fanin-1874. Test: as MC-18. Mark: CHANGES (new).
 
 **MC-20**

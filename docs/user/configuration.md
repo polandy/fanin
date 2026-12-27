@@ -777,10 +777,11 @@ normal account.
   worktree directory there once; else the first run stops at Claude's trust question.
 - **Project model.** Set the project's `model` to an alias of the endpoint. Without it the picker's choice (`sonnet` or
   `opus`) is used, which the kind refuses.
-- **Remote hosts.** For a project on a remote worker host, workers read `key_file` and `config_dir` on that host, but
-  plan, pick and triage runs start on the control host, where fanind runs. So both hosts need the key file at the same
-  path, and `config_dir` is used on each. `base_url` must reach the server from both: a loopback address means a
-  different server on each host.
+- **Remote hosts.** Workers read `key_file` and `config_dir` on the host they run on, but plan, pick and triage runs
+  always start on the control host, where fanind runs. If `endpoint.host` is a worker host, those runs are refused: a
+  plan task fails with the reason, so give it to a kind the control host can use, and do not name the kind in
+  `picker.kind`. Without `endpoint.host`, a project with remote workers needs the key file and `config_dir` at the same
+  paths on both hosts, and `base_url` must reach the server from both. A worker host also needs `worker_runtime: hc`.
 
 fanin does not check yet that the server answers before it starts a run, and allow rules in the repository's own
 `.claude/settings.json` still apply.

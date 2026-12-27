@@ -201,8 +201,10 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
   terminal's last lines. A failed pick or triage takes its usual fallback. An endpoint
   without base URL, model or config directory is `ErrInvalidSpec`.
 - **Remote projects.** A worker on a remote host uses `key_file`, `config_dir` and `base_url` as seen from that host.
-  Pick, plan and triage of the same project run on the control host with the same values, so the control host needs the
-  key file, the config directory and a reachable `base_url` too; a loopback `base_url` names a different server on each.
+  Pick, plan and triage always run on the control host. With `endpoint.host` naming a worker host they are refused
+  before the start (`ErrInvalidSpec`, `Endpoint.Host`), since the same loopback URL is another server there: a plan
+  task fails with that reason, a pick or triage takes its usual fallback. Without `endpoint.host` they use the same
+  values, so the control host needs the key file and the config directory too.
 - A kind without an endpoint has the argv and environment it had before (MC-20).
 
 `Config.WorkerModel(project, owner, picked)` gives the worker model (PK-5): the owner's, else the project's

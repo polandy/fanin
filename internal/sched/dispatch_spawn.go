@@ -186,7 +186,11 @@ func endpointOf(cfg config.Config, kind, alias string) *runtime.Endpoint {
 	if e == nil {
 		return nil
 	}
-	return &runtime.Endpoint{BaseURL: e.BaseURL, Model: e.Models[alias], ConfigDir: e.ConfigDir, KeyFile: e.KeyFile}
+	r := &runtime.Endpoint{BaseURL: e.BaseURL, Model: e.Models[alias], ConfigDir: e.ConfigDir, KeyFile: e.KeyFile}
+	if e.Host != config.HostLocal {
+		r.Host = e.Host
+	}
+	return r
 }
 
 // pickerEndpoint is endpointOf for the picker kind on p's picker model; the triage runs on it too.
