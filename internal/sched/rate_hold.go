@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -66,4 +67,17 @@ func (s *Scheduler) rateHeld(ctx context.Context, p config.Project, run model.Ru
 		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: kind, DueAt: hold.until})
 		return err
 	})
+}
+
+// freshHoldTimer reports whether kind is the timer that ends the forge hold queued task t waits in for its fresh
+// review; it belongs to the task, not to its ended run (SCENARIOS GH-108).
+func (s *GateControl) freshHoldTimer(t model.Task, kind string) bool {
+	_, waits := s.fresh.until[t.ID]
+	return waits && s.fresh.hold[t.ID] && t.State == model.TaskQueued && kind == gate.TimerRetry
+}
+
+// endedTimers returns the timers to disarm once task or its latest run has ended: all but its freshHoldTimer.
+func (s *Scheduler) endedTimers(ctx context.Context, task model.Task) ([]store.Timer, error) {
+	timers, err := s.taskTimers(ctx, task.ID)
+	return slices.DeleteFunc(timers, func(t store.Timer) bool { return s.freshHoldTimer(task, t.Kind) }), err
 }
