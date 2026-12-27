@@ -841,6 +841,10 @@ A `ci` hold comes from a failed check on the base branch's head and names its fi
 once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when
 its checks are green and cancels a fix task that has not started. A cancelled or superseded run never opens one.
 When you cancel the fix task while the base is still red, fanind asks whether to keep the hold or lift it.
+A hold takes an open PR as its fix instead of queuing a task only when the PR changes the workflow file of every failing
+check, or a file the check is named after. When such a task ends without a merge or its PR turns red, the hold
+gets its own `fix red CI on <base>` task within 5 minutes and asks you nothing. A task you named with
+`fanin hold fix` or `fanin hold add ci --fix` stays the fix.
 A base that goes red on its own, with no merge, gets the same hold: every 5 minutes fanind reads the base head of
 each project that has no ci hold and opens one on a red head, with the same fix task a merge would get. It opens
 none for a head whose hold you lifted, for a red only on `merge.head_only_checks`, or for a green or still-running
@@ -1339,6 +1343,10 @@ view lists the workers per host with its slots in use out of its capacity (the s
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
 
+### Install it as an app
+
+Open the HTTPS address of the UI, sign in, then use the browser menu and choose Install (or Add to Home Screen). This also works behind a reverse proxy that asks for a login: the browser fetches the manifest with your session cookie. Plain http is not installable; that is the browser's rule, and the UI stays usable in a tab.
+
 ### Deploy status view
 
 **Deploy status** in the ⋯ menu opens `#deploy`, which answers whether main is deployed and whether it is healthy.
@@ -1699,7 +1707,8 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   without a readable block is retried once and then fails like a comment without a verdict.
   `fanin_build_info` carries `version` and `commit`. It needs the owner token as a bearer (a Prometheus `authorization` block). An
   unreadable store is a 500.
-- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
+- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step and applies no
+  finished result for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
   60 s.
 - `fanin overview [project...]` first prints a `Gate` block with the gating tasks of the shown projects, as

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14161a">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -52,12 +52,12 @@
   <span id="who" class="who" hidden></span>
   <button id="signout" class="signout" type="button" hidden>Sign out</button>
 </header>
-<div id="update" class="notice update" role="status" hidden><b>Update</b><span>A new version is available</span><button id="update-reload" type="button">Reload</button><button id="update-dismiss" type="button">Dismiss</button></div>
-<p id="band" class="notice band" hidden></p>
-<p id="drainnote" class="notice" role="status" hidden></p>
-<p id="notice" class="notice" role="alert" hidden></p>
-<p id="loadnote" class="notice" role="status" hidden></p>
-<p id="done" class="notice done" role="status" hidden></p>
+<div id="update" class="notice info update" role="status" hidden><b>Update</b><span>A new version is available</span><button id="update-reload" type="button">Reload</button><button id="update-dismiss" type="button">Dismiss</button></div>
+<p id="band" class="notice warn band" hidden></p>
+<p id="drainnote" class="notice info" role="status" hidden></p>
+<p id="notice" class="notice bad" role="alert" hidden></p>
+<p id="loadnote" class="notice info" role="status" hidden></p>
+<p id="done" class="notice ok done" role="status" hidden></p>
 <div id="workspace" class="workspace">
 <main id="main" tabindex="-1"></main>
 <dialog id="drawer" class="drawer" aria-labelledby="drawer-title"></dialog>

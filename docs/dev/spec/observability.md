@@ -68,8 +68,8 @@ loses nothing (OB-23); retention that deletes old facts lowers them. Labels are 
 
 `internal/watchdog` feeds systemd's watchdog. When `NOTIFY_SOCKET` and `WATCHDOG_USEC` are set (the unit has
 `WatchdogSec`), the scheduler loop sends `WATCHDOG=1` through `Deps.Beat` after each completed iteration (step,
-flush, wake computation), at most once per a quarter of the interval. Nothing else feeds it: a loop that is stuck
-in a step stops feeding and systemd restarts fanind. An idle loop wakes at least every `ReconcileEvery` (60 s), so
+flush, wake computation) and after each post it applied, at most once per a quarter of the interval. Nothing else
+feeds it: a loop that is stuck in a step or a post stops feeding and systemd restarts fanind. An idle loop wakes at least every `ReconcileEvery` (60 s), so
 `WatchdogSec` must stay well above that; the unit uses 180 s. A bad `WATCHDOG_USEC` stops fanind at start; a failed
 send is logged and tried again. Without the variables the feeder is off. A daemon with no `loop: fanin` project has no loop to feed from: a
 ticker (`Feeder.Run`, every quarter of the interval) feeds instead, so the unit's `WatchdogSec` never restarts it.

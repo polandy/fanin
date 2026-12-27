@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -52,6 +53,12 @@ func (s *Scheduler) reconfigure(ctx context.Context, cfg config.Config) error {
 			return err
 		}
 		next = append(next, p)
+	}
+	// Earlier posts of the same turn may have ended tasks of a project that leaves; no later step applies its events.
+	if slices.ContainsFunc(s.projects, func(p config.Project) bool { return !hasProject(next, p.Name) }) {
+		if err := s.readEvents(ctx); err != nil {
+			return err
+		}
 	}
 	stored, err := s.d.Store.EventCursors(ctx)
 	if err != nil {
