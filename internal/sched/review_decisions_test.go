@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 )
@@ -25,13 +26,15 @@ type fakeDecisions struct {
 	missing []string
 	err     error
 	reads   int
+	// head is the head the answer names; empty names none.
+	head string
 }
 
 func (f *fakeDecisions) Missing(context.Context, model.Run, int) (model.DescriptionRead, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
-	return model.DescriptionRead{Missing: f.missing}, f.err
+	return model.DescriptionRead{Head: f.head, Missing: f.missing}, f.err
 }
 
 func (f *fakeDecisions) set(missing ...string) {
@@ -179,7 +182,7 @@ func TestReviewDecisionsLetTheReviewRun(t *testing.T) {
 type gatedDecisions struct {
 	entered chan struct{}
 	// releases holds one gate per read, in the order the reads start.
-	releases [2]chan struct{}
+	releases [3]chan struct{}
 	calls    atomic.Int32
 	// head is the head every read answers for.
 	head string
@@ -187,7 +190,7 @@ type gatedDecisions struct {
 
 func newGatedDecisions() *gatedDecisions {
 	return &gatedDecisions{entered: make(chan struct{}, 4),
-		releases: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}}
+		releases: [3]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{}, 1)}}
 }
 
 // release lets the n-th read (from 0) answer.
@@ -323,6 +326,91 @@ func TestFreshReviewHoldEndsWithoutAReview(t *testing.T) {
 		r.step(t)
 		if r.s.fresh.hold[deferredTask] || len(rv.reviewed()) != 0 {
 			t.Errorf("hold = %v, reviewed = %v, want the task freed and no review", r.s.fresh.hold[deferredTask], rv.reviewed())
+		}
+	})
+}
+
+// slotFull is a gate host whose gate return waits for a slot.
+type slotFull struct {
+	gateHost
+	asked int
+}
+
+func (h *slotFull) awaitSlot(context.Context, config.Project, model.Run) (bool, error) {
+	h.asked++
+	return true, nil
+}
+
+// see SCENARIOS AW-74
+func TestReviewDecisionsBounded(t *testing.T) {
+	parallel(t)
+	t.Run("AW-74_an_answer_for_another_head_starts_the_review_and_reads_once", func(t *testing.T) {
+		dec := &fakeDecisions{head: headOther, missing: []string{decisionItem}}
+		r, rv := decisionSite(t, dec, "pane = 'p1'")
+		if err := r.s.review(t.Context(), r.p, r.run, heldPR, headFirst); err != nil {
+			t.Fatal(err)
+		}
+		r.step(t) // the answer starts the review
+		if !r.s.inFlight(deferredTask, model.LeaseReview) {
+			t.Fatal("the answer of another head started no review")
+		}
+		r.step(t) // the review returns
+		for range 3 {
+			if err := r.s.review(t.Context(), r.p, r.run, heldPR, headFirst); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := dec.readCount(); got != 1 {
+			t.Errorf("forge reads = %d, want 1: the head is settled after one answer", got)
+		}
+		if got := rv.reviewed(); len(got) == 0 || got[0] != headFirst {
+			t.Errorf("reviewed = %v, want the review of %s as before the read", got, headFirst)
+		}
+		if evs := r.h.eventsOf(deferredTask, model.EventWorkerNudged); len(evs) != 0 {
+			t.Errorf("nudges = %v, want none: the read named another head", evs)
+		}
+	})
+	t.Run("AW-74_the_late_answer_of_a_dropped_read_leaves_a_newer_read_of_the_same_head", func(t *testing.T) {
+		g := newGatedDecisions()
+		r, _ := decisionSite(t, nil, "")
+		r.s.d.Decisions = g
+		for _, head := range []string{headFirst, headOther, headFirst} {
+			if err := r.s.review(t.Context(), r.p, r.run, heldPR, head); err != nil {
+				t.Fatal(err)
+			}
+			<-g.entered
+		}
+		g.release(0)
+		r.step(t)
+		if r.s.inFlight(deferredTask, model.LeaseReview) || len(r.h.eventsOf(deferredTask, model.EventWorkerNudged)) != 0 {
+			t.Fatal("the answer of a dropped read was applied")
+		}
+		g.release(2)
+		r.step(t)
+		if !r.s.inFlight(deferredTask, model.LeaseReview) {
+			t.Error("the newer read of the same head lost its answer")
+		}
+		g.release(1)
+		r.step(t)
+		<-r.s.done
+	})
+	t.Run("AW-74_a_nudge_for_missing_decisions_waits_for_a_free_slot", func(t *testing.T) {
+		dec := &fakeDecisions{missing: []string{decisionItem}}
+		r, rv := decisionSite(t, dec, "pane = 'p1'")
+		host := &slotFull{gateHost: r.s.GateControl.host}
+		r.s.GateControl.host = host
+		if err := r.s.review(t.Context(), r.p, r.run, heldPR, headFirst); err != nil {
+			t.Fatal(err)
+		}
+		r.step(t)
+		if host.asked == 0 {
+			t.Error("no slot was asked for the return of the worker")
+		}
+		if evs := r.h.eventsOf(deferredTask, model.EventWorkerNudged); len(evs) != 0 || len(rv.reviewed()) != 0 {
+			t.Errorf("nudges = %v, reviewed = %v; want neither while no slot is free", evs, rv.reviewed())
+		}
+		if r.s.decided[deferredTask] != "" {
+			t.Error("the head is settled although the worker was not sent back")
 		}
 	})
 }
