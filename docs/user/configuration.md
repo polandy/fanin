@@ -775,6 +775,9 @@ must list the host. While that host is not `up`, or the project does not list it
 and `fanin why` names the reason per host; it is never started elsewhere. A task whose worktree is already on another
 host waits there too.
 
+A `quota_fallback` to such a kind is skipped while its host does not take the task; the task then waits for its quota. A
+handover off the pinned host (the kind was changed while a run lived) starts no run; the task stops with the reason.
+
 ### Quota-aware dispatch
 
 A kind with a `usage` block has its account's usage windows read before each run starts, so a run that would hit the

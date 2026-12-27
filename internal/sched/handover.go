@@ -75,7 +75,7 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 // handOverWith is handOver with opts; it waits while the host is not up (RH-31).
 func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run model.Run, reason string,
 	why model.RolloverReason, fallback model.TaskState, o handOpts) error {
-	held, err := s.holdForHost(ctx, p, run, "handover", func(ctx context.Context, p config.Project) error {
+	held, err := s.holdHandover(ctx, p, run, fallback, func(ctx context.Context, p config.Project) error {
 		return s.handOverWith(ctx, p, run, reason, why, fallback, o)
 	})
 	if err != nil || held {

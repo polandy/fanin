@@ -189,6 +189,26 @@ func (s *Scheduler) holdForHost(ctx context.Context, p config.Project, run model
 	return true, nil
 }
 
+// holdHandover is holdForHost for a handover, which also starts no run off its endpoint's host: the task goes to
+// fallback with the reason (LD-33).
+func (s *Scheduler) holdHandover(ctx context.Context, p config.Project, run model.Run, fallback model.TaskState,
+	step func(ctx context.Context, p config.Project) error) (bool, error) {
+	held, err := s.holdForHost(ctx, p, run, "handover", step)
+	if err != nil || held {
+		return held, err
+	}
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return true, fmt.Errorf("sched: read task %s for its handover: %w", run.TaskID, err)
+	}
+	p = OnTaskHost(p, task)
+	why := s.d.offEndpoint(p, cmp.Or(task.WorkerKind, p.WorkerKind), hostName(p))
+	if why.Kind == "" {
+		return false, nil
+	}
+	return true, s.toOwner(ctx, p, run, fallback, model.StopOther, "handover refused: "+why.Text)
+}
+
 // hostHolds arms a run timer again while the run's host is not up, or its watch has not resumed since; it reports
 // whether it did, so no timer nudges, stalls or ends the run (RH-31).
 func (s *Timers) hostHolds(ctx context.Context, p config.Project, t store.Timer, run model.Run) (bool, error) {

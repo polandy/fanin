@@ -223,8 +223,10 @@ A host is left out for a new task, each with its reason in the answer (`internal
 - `endpoint.host` holds for every start, the one host of a project and a kept host included: a task kept elsewhere
   waits there. There is no fallback to another host or kind. A pinned host the project does not list is in no
   candidate list, so the task waits with every host's reason. A host that takes no new work (not `up`, or held by the
-  load) is waited for. A step that asks no placement (a handover) builds no run off the pinned host: it fails with
-  the reason.
+  load) is waited for. A quota fallback to such a kind is taken only while a host takes it; otherwise the next
+  candidate is tried, and without one the task waits for its quota and is judged again within a minute. A fallback
+  whose start no host takes is forgotten. A handover off the pinned host starts no run: the task goes to the state a
+  spent run budget would give it, with the reason.
 - Labels and `host_check` also hold for the one host of a project and for a [kept host](kept-host.md); without `needs`
   and `host_check` such a start is as before. A kept host the project no longer lists still needs the labels; only the
   `host_check` is not run and not asked for there.

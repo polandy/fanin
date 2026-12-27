@@ -47,7 +47,7 @@ func TestEndpointHostMC16(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := checkEndpoint(fileWorkerKinds, endpointKind, f.Kinds[endpointKind])
-			if tc.name != "bad_host_name" && (err == nil) != tc.ok {
+			if (err == nil) != tc.ok {
 				t.Errorf("check: %v, want ok=%t", err, tc.ok)
 			}
 			if !tc.ok && err != nil && !strings.Contains(err.Error(), "/endpoint/host") {
