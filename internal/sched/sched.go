@@ -103,6 +103,8 @@ type Scheduler struct {
 	fixUnknown map[model.TaskID]bool
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
+	// ciRerunning marks a task whose stopped CI runs are being started again off the loop (SCENARIOS GH-120).
+	ciRerunning map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
 	baseReading map[string]bool
 	baseUnread  map[string]bool
@@ -155,7 +157,7 @@ func New(d Deps) (*Scheduler, error) {
 		releaseReading: map[string]bool{}, ownRed: map[model.RunID]ownRedReport{},
 		reserveGaps:   map[model.RunID]model.Result{},
 		fixUnknown:    map[model.TaskID]bool{},
-		outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
+		outageReading: map[model.TaskID]bool{}, ciRerunning: map[model.TaskID]bool{}, baseReading: map[string]bool{},
 		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, hostOwes: map[model.RunID]hostOwed{}, reaper: newReaperState()}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)

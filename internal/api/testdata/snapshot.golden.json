@@ -673,6 +673,8 @@
       "timer_failed",
       "autonomy_set",
       "auto_answer_rejected",
+      "ci_cancelled",
+      "ci_rerun",
       "owner_note",
       "verify_hold_started",
       "host_idle"
@@ -801,6 +803,8 @@
       "timer_failed",
       "autonomy_set",
       "auto_answer_rejected",
+      "ci_cancelled",
+      "ci_rerun",
       "owner_note",
       "verify_hold_started",
       "host_idle"

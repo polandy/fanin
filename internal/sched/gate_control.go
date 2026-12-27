@@ -198,6 +198,7 @@ type gateHost interface {
 	view(ctx context.Context, p config.Project) (projectView, error)
 	settleGo(ctx context.Context, p config.Project, run model.Run, res gate.Result, next func(context.Context) error) error
 	standingGo(id model.TaskID, head string) bool
+	stopsCI(p config.Project, run model.Run, pr int, res gate.Result) nudgeOpt
 	stuckReading() map[model.TaskID]bool
 	wakeStallBy(due time.Time)
 }

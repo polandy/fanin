@@ -76,6 +76,7 @@
     "/settings/gate/gitea/noci_after_polls": "default",
     "/settings/gate/gitea/poll_interval": "default",
     "/settings/gate/github/advisory_wait": "default",
+    "/settings/gate/github/cancel_rejected_ci": "default",
     "/settings/gate/github/max_waits": "default",
     "/settings/gate/github/required_wait": "default",
     "/settings/gate/github/settle": "default",
@@ -185,6 +186,7 @@
       },
       "github": {
         "advisory_wait": "20m0s",
+        "cancel_rejected_ci": true,
         "max_waits": 12,
         "required_wait": "15m0s",
         "settle": "20s",

@@ -1,0 +1,54 @@
+package model
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+const (
+	// EventCICancelled records, before the cancel, that fanind stops the CI runs of a head its review sent back; its
+	// attrs carry head and runs (SCENARIOS GH-118).
+	EventCICancelled EventType = "ci_cancelled"
+	// EventCIRerun records that fanind started the runs it stopped on a head again; its attr runs names them and is
+	// absent when every run had ended on its own (SCENARIOS GH-120).
+	EventCIRerun EventType = "ci_rerun"
+)
+
+// AttrRuns is the workflow run ids of a ci_cancelled or ci_rerun, written by JoinRunIDs.
+const AttrRuns = "runs"
+
+func init() {
+	AllEventTypes = append(AllEventTypes, EventCICancelled, EventCIRerun)
+	EventClasses[EventCICancelled] = EventClassState
+	EventClasses[EventCIRerun] = EventClassState
+}
+
+// runIDSep separates the ids of AttrRuns.
+const runIDSep = ","
+
+// JoinRunIDs is the AttrRuns value of ids.
+func JoinRunIDs(ids []int64) string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = strconv.FormatInt(id, 10)
+	}
+	return strings.Join(out, runIDSep)
+}
+
+// ParseRunIDs reads an AttrRuns value; an empty one has no ids.
+func ParseRunIDs(s string) ([]int64, error) {
+	if s == "" {
+		return nil, nil
+	}
+	parts := strings.Split(s, runIDSep)
+	ids := make([]int64, len(parts))
+	for i, p := range parts {
+		id, err := strconv.ParseInt(p, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("model: attr %s %q: run id %q: %w", AttrRuns, s, p, err)
+		}
+		ids[i] = id
+	}
+	return ids, nil
+}

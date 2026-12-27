@@ -227,7 +227,11 @@ func (s *Timers) nudgeWith(ctx context.Context, p config.Project, run model.Run,
 		text := withFailLog(ctx, name, v, failLog, text)
 		err := o.send(ctx, s.d.Runtime, log, h, text)
 		s.host.post(ctx, func(ctx context.Context) {
-			if err == nil || ctx.Err() != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			if err == nil {
+				o.delivered(ctx)
 				return
 			}
 			if o.goneHandover && errors.Is(err, runtime.ErrTerminalGone) && s.host.nudgeGone(ctx, p, run, err, text) {

@@ -74,6 +74,8 @@ type GitHubGate struct {
 	StatusComponent string `yaml:"status_component"`
 	// StatusInterval is how often a forge CI outage polls StatusURL.
 	StatusInterval Duration `yaml:"status_interval"`
+	// CancelRejectedCI stops the CI runs of a head whose review sent the worker back (GH-118).
+	CancelRejectedCI bool `yaml:"cancel_rejected_ci"`
 }
 
 // GiteaGate are the poll limits of a Gitea gate (GT-4).

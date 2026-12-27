@@ -499,6 +499,29 @@ The gap this closes (fanin-1698): a worker's `disputed` line sent a Not ready re
 without a review was gated while it ruled, `catchUpThen` found the `review` lease held, and the ruling stored the
 ledger and returned without a timer, so the task sat in gating with no driver until the undriven watchdog flagged it.
 
+## The CI of a sent back head (GH-118 to GH-120)
+
+A head whose review is not ready gets a new commit, so its CI only takes runners from other PRs. With
+`gate.github.cancel_rejected_ci` and `Deps.CIRuns` set, `stopRejectedCI` (`internal/sched/ci_cancel.go`) runs right
+after the nudge that carries the review was delivered: a review nudge, a fix or conflict nudge that names the review
+too, or the first prompt of the fresh run that takes a cold worker over.
+
+- It cancels only when the gated head is the newest reviewed one, that review is not ready and not accepted, no arbiter
+  rules on the task, and an open blocker needs a commit: one that is neither of class `description` (an edit of the PR
+  text resolves it) nor `follow_up` (it has its own task). A head is stopped at most once.
+- `CIRuns.ActiveRuns` lists the runs off the loop: `pull_request` runs of the head that have not ended, none on the base
+  branch, and none at all when the PR has moved to another head. A forge without `forge.RunCanceler` (Gitea) has none.
+- The event `ci_cancelled` (attrs `head`, `runs`) is stored first, and only while the task is still running or queued;
+  then each run is cancelled. A run that has ended is no error. Any other error is logged with the run id
+  (`sched: CI run not cancelled, it runs on`), and so is an unreadable run list; neither changes the gate.
+- A known CI failure of the head stays in the nudge that was sent.
+
+A fresh review can find the same head ready without a new commit. The gate then reads PENDING
+([gate](gate.md#ci-fanind-stopped-scenarios-gh-118-to-gh-121)) and `rerunStopped` answers the cancel: it waits until every
+recorded run has ended, reruns those that ended cancelled, and stores `ci_rerun` with the runs it started (no `runs`
+when each had ended on its own). A failed rerun, or a run that has not ended, is tried again at the next gate read. A
+rerun whose event was lost in a restart is not repeated: its run is active, or no longer cancelled.
+
 ## Cleanup after the merge (MG-7)
 
 After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,

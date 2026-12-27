@@ -169,7 +169,7 @@ func (s *GateControl) recheckGreen(ctx context.Context, p config.Project, id mod
 	s.host.stuckReading()[id] = true
 	log := s.logFor(p.Name, id, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
-		res, err := s.readStuck(ctx, p, pr)
+		res, err := s.readStuck(ctx, p, id, pr)
 		s.host.post(ctx, func(ctx context.Context) {
 			delete(s.host.stuckReading(), id)
 			if err := s.stuckRead(ctx, p, run, pr, v, res, err); err != nil {
@@ -180,10 +180,13 @@ func (s *GateControl) recheckGreen(ctx context.Context, p config.Project, id mod
 	return nil
 }
 
-// readStuck reads the gate of PR pr of p once.
-func (s *GateControl) readStuck(ctx context.Context, p config.Project, pr int) (gate.Result, error) {
+// readStuck reads the gate of PR pr of task id once.
+func (s *GateControl) readStuck(ctx context.Context, p config.Project, id model.TaskID, pr int) (gate.Result, error) {
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
+		return gate.Result{}, err
+	}
+	if target.Stopped, err = s.d.stoppedCI(ctx, id); err != nil {
 		return gate.Result{}, err
 	}
 	return gate.Read(ctx, r, target)

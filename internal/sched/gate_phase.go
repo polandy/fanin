@@ -31,7 +31,7 @@ func (s *Scheduler) noteReading(ctx context.Context, p string, id model.TaskID, 
 		if err != nil {
 			return err
 		}
-		r = gate.NewReading(tap.pr, step.Result, base, reviewing, s.catchingUp[id])
+		r = gate.NewReading(tap.held(), step.Result, base, reviewing, s.catchingUp[id])
 	default:
 		return nil
 	}
@@ -96,6 +96,11 @@ func (s *Scheduler) gateWaiting(ctx context.Context, p config.Project, run model
 	s.gates[run.TaskID] = step.State
 	if !step.RateLimitedUntil.IsZero() {
 		if err := s.startRateHold(ctx, p, run, step.RateLimitedUntil); err != nil {
+			return err
+		}
+	}
+	if step.Stopped {
+		if err := s.rerunStopped(ctx, p, run); err != nil {
 			return err
 		}
 	}

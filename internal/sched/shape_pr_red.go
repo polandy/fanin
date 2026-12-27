@@ -45,7 +45,8 @@ func (s *GateControl) reviewRed(ctx context.Context, p config.Project, run, cur 
 		return s.repoll(ctx, p, run, pr, res.Head, paused+"; review nudged on this head")
 	}
 	s.nudgedReview[run.ID] = reviewNudged{key: key}
-	return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
+	return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil,
+		func(b *model.Budget) { b.ReviewNudges++ }, s.host.stopsCI(p, run, pr, res))
 }
 
 // fixRed sends the worker back with a fix, conflict or verify nudge unless a hold parks it, a spent conflict
@@ -93,6 +94,9 @@ func (s *GateControl) fixRed(ctx context.Context, p config.Project, run, cur mod
 	opts, err := s.host.effortOpts(ctx, p, cur)
 	if err != nil {
 		return err
+	}
+	if slices.Contains(res.Also, gate.CauseReview) {
+		opts = append(opts, s.host.stopsCI(p, run, pr, res))
 	}
 	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ }, opts...)
 }

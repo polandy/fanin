@@ -57,6 +57,7 @@ const (
 	WaitChecksUnreadable Wait = "statuses unreadable"
 	WaitFilesUnreadable  Wait = "files unreadable"
 	WaitRerun            Wait = "re-run of the red check pending"
+	WaitStopped          Wait = "rerun of the CI fanind stopped pending"
 )
 
 // Cause says what a RED verdict needs: the scheduler nudges a CI, review or conflict red and blocks the rest.
@@ -220,6 +221,8 @@ type Target struct {
 	// EarlierReds are the red CI verdicts already recorded for the PR's task; a red check whose newest run ended
 	// before the one on its head is a result the fix round has not replaced yet (SCENARIOS GH-91).
 	EarlierReds []EarlierRed
+	// Stopped are the workflow runs fanind cancelled itself; what they left on their head is never red (GH-120).
+	Stopped StoppedCI
 	// Learned is the red cause of the PR's learn task; its body must carry the Learned section and trailer (LR-8).
 	Learned string
 	// LearnPR is set when the open task of the PR is labelled learn: its PR adds files and edits only Markdown.
@@ -270,7 +273,7 @@ func read(ctx context.Context, r Reader, t Target) (Result, string, error) {
 				res = outage(pr.HeadSHA, res.Runs.StartupFailed)
 			}
 		}
-		return res, pr.HeadSHA, nil
+		return t.awaitStopped(res, pr.HeadSHA), pr.HeadSHA, nil
 	case forge.KindGitea:
 		if t.Mirror != nil {
 			return readGiteaMirror(ctx, r, t)

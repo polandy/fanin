@@ -40,7 +40,7 @@ func GitHub(pr forge.PR, t Target) Result {
 			review = &pr.Checks[i]
 		}
 	}
-	ci = forge.LatestPerCheck(ci)
+	ci = t.Stopped.Hold(pr.HeadSHA, forge.LatestPerCheck(ci))
 	verdict := reviewReason(review, pr.HeadSHA)
 	adv := advisory(ci, t.Required)
 	held := ci
@@ -52,7 +52,7 @@ func GitHub(pr forge.PR, t Target) Result {
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, clashReason(clash), review != nil, verdict); ok {
 		return t.awaitRerun(clashHead(res, pr.HeadSHA), pr.HeadSHA, held)
 	}
-	if t.ReviewParallel && review != nil && reviewDone(review.State) && verdict != "" {
+	if (t.ReviewParallel || t.Stopped.awaitsRerun(pr.HeadSHA)) && review != nil && reviewDone(review.State) && verdict != "" {
 		res := red(CauseReview, verdict)
 		res.Head, res.Advisory = pr.HeadSHA, adv
 		return res

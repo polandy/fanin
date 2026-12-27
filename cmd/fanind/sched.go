@@ -176,6 +176,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 		OCReview:    ocReviews{st: st, forges: fg, runner: runner},
 		Scopes:      fg,
 		Outages:     fg,
+		CIRuns:      fg,
 		Bots:        fg,
 		Clashes:     freshClashes{fg},
 		BaseSync:    fg,

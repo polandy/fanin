@@ -30,6 +30,8 @@ type nudgePlan struct {
 	goneHandover bool
 	// head is the PR head the nudge is about, kept on its event; empty names none.
 	head string
+	// sent runs on the loop once the worker has the nudge; nil does nothing.
+	sent func(ctx context.Context)
 }
 
 // newPlan applies opts to an empty plan.
@@ -39,6 +41,13 @@ func newPlan(opts []nudgeOpt) nudgePlan {
 		f(&o)
 	}
 	return o
+}
+
+// delivered runs the plan's sent hook, if it has one.
+func (o nudgePlan) delivered(ctx context.Context) {
+	if o.sent != nil {
+		o.sent(ctx)
+	}
 }
 
 // record appends the worker_nudged event of the effort step, if the plan has one.
@@ -71,6 +80,9 @@ func withGoneHandover() nudgeOpt { return func(o *nudgePlan) { o.goneHandover = 
 
 // withHead records the PR head the nudge is about.
 func withHead(sha string) nudgeOpt { return func(o *nudgePlan) { o.head = sha } }
+
+// withSent runs fn on the loop once the nudge was sent.
+func withSent(fn func(ctx context.Context)) nudgeOpt { return func(o *nudgePlan) { o.sent = fn } }
 
 // withEffort sends the effort command for level before the nudge and records the step.
 func withEffort(level string) nudgeOpt { return func(o *nudgePlan) { o.effort = level } }

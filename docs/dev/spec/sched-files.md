@@ -221,6 +221,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `hygiene.go` | Repairs title and behind-base state of a reported PR head | `hygiene_test.go` |
 | `hygiene_tree.go` | Defers PR hygiene while a worker works in the worktree, else asks the owner once | `hygiene_tree_test.go` |
 | `hygiene_outage.go` | Keeps a task gating when PR hygiene meets a forge network failure | - |
+| `ci_cancel.go` | Cancels the CI runs of a head its review sent back and reruns them when that head turns out ready | `ci_cancel_test.go`, `ci_cancel_faults_test.go` |
 | `outage.go` | Holds merges on a forge CI outage and polls its status | `outage_test.go` |
 | `quality.go` | Records review verdicts and red CI runs in the quality record | - |
 | `rate_hold.go` | Holds a forge account's calls after a rate limit | `rate_hold_test.go` |
