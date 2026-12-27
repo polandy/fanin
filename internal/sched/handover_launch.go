@@ -10,7 +10,8 @@ import (
 
 // launch writes the run's files and starts its worker in the background; a failure fails the run (SP-8). A
 // start that needs what the reaper is removing waits for that removal (SCENARIOS SW-26).
-func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Task, run model.Run, spec runtime.RunSpec) {
+func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Task, run model.Run,
+	spec runtime.RunSpec) {
 	spec.RunID, spec.Agent = run.ID, run.Worker.Agent
 	if s.waitsForReaper(p, task, run, spec) {
 		return
