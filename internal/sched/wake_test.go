@@ -229,6 +229,7 @@ func wakeAfterHandoff(t *testing.T, unread bool) {
 	h.start()
 	h.quiet()
 	if unread {
+		h.settle() // takes a wait quiet left, so the next onWait is a later step's
 		hold.Store(true)
 		h.marker()
 		<-reached

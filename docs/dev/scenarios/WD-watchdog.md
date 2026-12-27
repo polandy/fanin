@@ -72,7 +72,10 @@ These scenarios cover how a hung loop is detected and killed.
   fed (counted until the loop applied it) is on its way, it posts a wake. While one is, it blocks until one ends or the loop waits again (each posts a harness signal); it never yields in a loop. The loop withdraws that wake at its next
   wait, before it hands the wait over, so a wake the driver posts after it took a wait outlives that handoff and
   steps only a parked loop; between that withdraw and the handoff `settle` posts none. When another reader took the wait its wake was withdrawn at (the loop signals each
-  withdrawn wake once it handed that wait over), `settle` posts a fresh wake. The harness's `quiet` returns once a wait shows its marker read, which can be before the loop handed that wait over; the next `settle` or `until` takes it, so a test that holds the loop at a handoff keys on the step that ran its own post and takes every wait up to it, never on a wait number counted after `quiet`. Every runtime event a test feeds goes through `feedEvent`; an uncounted one drives the in-flight count below
+  withdrawn wake once it handed that wait over), `settle` posts a fresh wake.
+  The harness's `quiet` returns once a wait shows its marker read, which can be before the loop handed that wait
+  over; the next `settle` or `until` takes it, so a test that holds the loop at a handoff keys on the step that ran
+  its own post and takes every wait up to it, never on a wait number counted after `quiet`. Every runtime event a test feeds goes through `feedEvent`; an uncounted one drives the in-flight count below
   zero, and `settle` then fails at once instead of never waking the loop again. `until` (and `onLoopUntil`, `quiet`) fails with the same message once 100 steps in a
   row that it had to wake wrote nothing and started nothing: the loop parked with nothing due. Its `quiet` fails
   the same way at once while a failed step holds the loop or a project past the test clock's now: no step reads the
