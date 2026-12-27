@@ -41,7 +41,7 @@ func milestoneOpen(ctx context.Context, q querier, project string) (bool, error)
 	return n > 0, nil
 }
 
-// pullNotWaiting lists the states in which a pulled task holds no further pull: parked again, holding a slot, or closed.
+// pullNotWaiting lists the states in which a pulled task holds no further pull: parked again, holding a slot, closed.
 var pullNotWaiting = []model.TaskState{model.TaskBacklog, model.TaskRunning, model.TaskDone, model.TaskCanceled}
 
 // PulledWaiting reports whether a task of project that PullBacklog queued still waits for its first start: it is in
