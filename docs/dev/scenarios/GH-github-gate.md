@@ -1111,12 +1111,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-120**
 - Given: a head whose runs fanind cancelled (GH-118), and a fresh review that finds the unchanged head ready.
 - Then: the gate is PENDING, never red for a check the cancel ended and never green on skipped jobs. Once every recorded
-  run has ended, those that ended cancelled are rerun once, `ci_rerun` is stored, and the gate waits for them: green
-  merges, a failure after the rerun is red. A restart between cancel and rerun still reruns once; a failed rerun is tried
-  again at the next gate read. A check that failed before the cancel stays red, and a review that is not ready is red
-  without a rerun. An unreadable `ci_cancelled` or `ci_rerun` is an error, never an unstopped head.
+  run has ended, those the cancel ended (also as `failure`, by a job that failed only since others were cancelled) are
+  rerun once, `ci_rerun` is stored, and the gate waits for them: green merges, a failure after the rerun is red. A
+  restart between cancel and rerun still reruns once; a failed rerun is tried again at the next gate read. A check that
+  failed before the cancel stays red, and a review that is not ready is red without a rerun. The evidence of a review
+  shows a check the cancel ended as pending. An unreadable `ci_cancelled` or `ci_rerun` is an error, never an unstopped
+  head.
 - Source: owner task fanin-1407. Test: `internal/sched/ci_cancel_test.go`, `internal/sched/ci_cancel_faults_test.go`,
-  `internal/gate/stopped_test.go`, `cmd/fanind/ci_cancel_test.go`. Mark: NEW.
+  `internal/gate/stopped_test.go`, `internal/review/stopped_ci_test.go`, `cmd/fanind/ci_cancel_test.go`,
+  `internal/forge/github/workflows_test.go`. Mark: NEW.
 
 **GH-121**
 - Given: a cancelled check that fanind did not cause: no `ci_cancelled` for the head, a run that event does not name, or a

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -62,7 +63,7 @@ func (f *forges) CancelRun(ctx context.Context, p config.Project, id int64) erro
 	return rc.CancelRun(ctx, repo, id)
 }
 
-// RerunCancelled reruns those of ids that ended cancelled on head and returns them; done is false, and nothing is
+// RerunCancelled reruns those of ids that a cancel ended on head and returns them; done is false, and nothing is
 // rerun, while one of ids has not ended (SCENARIOS GH-120).
 func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64) (rerun []int64,
 	done bool, err error) {
@@ -84,21 +85,8 @@ func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head stri
 	if err != nil {
 		return nil, false, err
 	}
-	byID := map[int64]forge.WorkflowRun{}
-	for _, r := range runs {
-		byID[r.ID] = r
-	}
-	for _, id := range ids {
-		r, ok := byID[id]
-		if !ok {
-			return nil, false, fmt.Errorf("%w: run %d of %s is not among the runs on %s", forge.ErrNotFound, id, repo, head)
-		}
-		if !r.Done {
-			return nil, false, nil
-		}
-		if r.Cancelled {
-			rerun = append(rerun, id)
-		}
+	if rerun, done, err = endedByCancel(ctx, rl, repo, head, runs, ids); err != nil || !done {
+		return nil, false, err
 	}
 	for _, id := range rerun {
 		if err := re.Rerun(ctx, repo, id); err != nil {
@@ -106,4 +94,29 @@ func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head stri
 		}
 	}
 	return rerun, true, nil
+}
+
+// endedByCancel returns those of ids among the runs on head that a cancel ended; done is false while one of ids has
+// not ended (SCENARIOS GH-120).
+func endedByCancel(ctx context.Context, rl forge.RunLister, repo, head string, runs []forge.WorkflowRun,
+	ids []int64) (cut []int64, done bool, err error) {
+	for _, id := range ids {
+		i := slices.IndexFunc(runs, func(r forge.WorkflowRun) bool { return r.ID == id })
+		if i < 0 {
+			return nil, false, fmt.Errorf("%w: run %d of %s is not among the runs on %s", forge.ErrNotFound, id, repo, head)
+		}
+		if !runs[i].Done {
+			return nil, false, nil
+		}
+		byCancel := runs[i].Cancelled
+		if runs[i].Failed {
+			if byCancel, err = rl.RunCutShort(ctx, repo, id); err != nil {
+				return nil, false, err
+			}
+		}
+		if byCancel {
+			cut = append(cut, id)
+		}
+	}
+	return cut, true, nil
 }

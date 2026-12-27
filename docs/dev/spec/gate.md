@@ -670,8 +670,9 @@ re-gate under the merge lock, is turned back into that red: the failed checks an
 and the reasons end with "red earlier on this head; a later green attempt of the same head never counts, only a new
 head can turn the gate green". A green attempt of a rerun job, whoever started it, therefore changes nothing; only a
 new head (a fix commit or a branch update) can turn the gate green. fanind itself never reruns a red job (it
-reruns only runs it [stopped itself](#ci-fanind-stopped-scenarios-gh-118-to-gh-121)): a flaky triage queues a fix task instead ([sched](sched-gate.md#failure-triage)). A red whose failed checks all read only the PR title or body (`description`, `spec trailers`, `conventional title`,
-`title`) never pins the head (GH-93): a body edit re-runs those checks on the same head, and when they pass the same
+reruns only runs it [stopped itself](#ci-fanind-stopped-scenarios-gh-118-to-gh-121)): a flaky triage queues a fix task
+instead ([sched](sched-gate.md#failure-triage)). A red whose failed checks all read only the PR title or body
+(`description`, `spec trailers`, `conventional title`, `title`) never pins the head (GH-93): a body edit re-runs those checks on the same head, and when they pass the same
 head can go green. A red that names any other check sticks as above. Only CI reds stick: a review, conflict, behind,
 series, pending or verify red may turn green on the same head, as a new review or a new base can change them. A
 forge outage (`startup_failure`) is no red and is rerun as GH-56 says.
@@ -693,6 +694,8 @@ head, the run ids, the time of the cancel, and the runs started again with their
   so there is nothing to wait for, and a rejected head is never rerun.
 - After the rerun, only a check of a rerun run that finished no later than the rerun started is held, as the old attempt
   the forge still shows. A newer failed or cancelled one is red as today.
+- The evidence of a review of such a head shows the checks the same way, held ones as pending
+  ([review](review.md#evidence-and-claims-scenarios-oc-9)).
 - A cancelled check of any other run, or on a head without a `ci_cancelled`, is red as today (GH-121).
 
 ## A fix round that edits only the PR description (SCENARIOS GH-91)

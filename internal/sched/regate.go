@@ -21,7 +21,7 @@ func (s *GateControl) readGate(ctx context.Context, j mergeJob) (res gate.Result
 	}
 	// An analysis PR's go covers no owner finding: its question names none.
 	target.GuardGo = j.goHead != "" && j.shape != model.ShapeAnalysis
-	tap := &ciTap{Reader: r}
+	tap := &ciTap{Reader: r, stopped: target.Stopped}
 	r = tap
 	res, err = gate.Read(ctx, r, target)
 	if err == nil && res.Wait == gate.WaitAdvisory {

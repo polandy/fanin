@@ -235,6 +235,7 @@ func (s *Timers) nudgeWith(ctx context.Context, p config.Project, run model.Run,
 				return
 			}
 			if o.goneHandover && errors.Is(err, runtime.ErrTerminalGone) && s.host.nudgeGone(ctx, p, run, err, text) {
+				o.delivered(ctx)
 				return
 			}
 			s.host.nudgeLost(ctx, p, run, err)

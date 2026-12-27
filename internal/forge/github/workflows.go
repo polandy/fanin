@@ -238,9 +238,44 @@ func (c *Client) HeadRuns(ctx context.Context, repo, sha string) ([]forge.Workfl
 				repo, sha, r.ID, r.Event, r.Status)
 		}
 		runs[i] = forge.WorkflowRun{ID: r.ID, Event: r.Event, Branch: r.Branch, Done: r.Status == statusDone,
-			Cancelled: r.Status == statusDone && r.Conclusion == conclCancelled}
+			Cancelled: r.Status == statusDone && r.Conclusion == conclCancelled,
+			Failed:    r.Status == statusDone && r.Conclusion == conclFailure}
 	}
 	return runs, nil
+}
+
+// RunCutShort reports whether the failed run id failed only because it was cancelled (see SCENARIOS GH-120).
+func (c *Client) RunCutShort(ctx context.Context, repo string, id int64) (bool, error) {
+	out, err := c.gh(ctx, nil, "run", "view", strconv.FormatInt(id, 10), "--repo", repo, "--json", "jobs")
+	if err != nil {
+		return false, err
+	}
+	var raw struct {
+		Jobs []struct {
+			Conclusion  string    `json:"conclusion"`
+			StartedAt   time.Time `json:"startedAt"`
+			CompletedAt time.Time `json:"completedAt"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal(out, &raw); err != nil {
+		return false, fmt.Errorf("%w: gh jobs of run %d in %s: %w", forge.ErrUnreadable, id, repo, err)
+	}
+	var cancelled time.Time
+	for _, j := range raw.Jobs {
+		if j.Conclusion == conclCancelled && !j.CompletedAt.IsZero() &&
+			(cancelled.IsZero() || j.CompletedAt.Before(cancelled)) {
+			cancelled = j.CompletedAt
+		}
+	}
+	if cancelled.IsZero() {
+		return false, nil
+	}
+	for _, j := range raw.Jobs {
+		if failedConclusion(j.Conclusion) && j.StartedAt.Before(cancelled) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // endedRunMarker is what gh answers to the cancel of a run that has already ended.

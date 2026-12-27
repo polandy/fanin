@@ -356,7 +356,7 @@ func TestRunCutShort(t *testing.T) {
 			job("cancelled", "00", "05"), job("cancelled", "00", "06"), job("failure", "05", "07")), true, nil},
 		{"GH-120_a_job_that_failed_first_and_cancelled_its_siblings", jobs(job("failure", "00", "04"),
 			job("cancelled", "00", "05"), job("failure", "05", "06")), false, nil},
-		{"GH-120_a_job_that_timed_out_beside_a_cancelled_one", jobs(job("timed_out", "00", "05"),
+		{"GH-120_a_job_that_did_not_start_beside_a_cancelled_one", jobs(job("startup_failure", "00", "05"),
 			job("cancelled", "00", "05")), false, nil},
 		{"GH-120_a_failure_without_a_cancelled_job", jobs(job("failure", "00", "04")), false, nil},
 		{"GH-120_a_cancelled_job_without_an_end", jobs(`{"name":"j","conclusion":"cancelled"}`, job("failure", "05", "06")),

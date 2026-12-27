@@ -28,7 +28,7 @@ type CIRuns interface {
 	ActiveRuns(ctx context.Context, p config.Project, pr int, head string) ([]int64, error)
 	// CancelRun cancels one run; a run that has ended is no error.
 	CancelRun(ctx context.Context, p config.Project, id int64) error
-	// RerunCancelled reruns those of ids that ended cancelled on head and returns them; done is false, and nothing is
+	// RerunCancelled reruns those of ids that a cancel ended on head and returns them; done is false, and nothing is
 	// rerun, while one of ids has not ended.
 	RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64) (rerun []int64, done bool, err error)
 }
@@ -127,10 +127,14 @@ func (s *Scheduler) cancelRuns(ctx context.Context, p config.Project, run model.
 	return nil
 }
 
-// stoppedCI is what the events of task id say about the CI fanind stopped last; the zero value for none.
 func (d *Deps) stoppedCI(ctx context.Context, id model.TaskID) (gate.StoppedCI, error) {
+	return StoppedCI(ctx, d.Store, id)
+}
+
+// StoppedCI is what the events of task id in s say about the CI fanind stopped last; the zero value for none.
+func StoppedCI(ctx context.Context, s *store.Store, id model.TaskID) (gate.StoppedCI, error) {
 	var st gate.StoppedCI
-	cancels, err := d.Store.TaskEventsOfType(ctx, id, model.EventCICancelled)
+	cancels, err := s.TaskEventsOfType(ctx, id, model.EventCICancelled)
 	if err != nil || len(cancels) == 0 {
 		return st, err
 	}
@@ -139,7 +143,7 @@ func (d *Deps) stoppedCI(ctx context.Context, id model.TaskID) (gate.StoppedCI, 
 	if st.Runs, err = model.ParseRunIDs(last.Attrs[model.AttrRuns]); err != nil {
 		return st, fmt.Errorf("sched: read the stopped CI of %s: %w", id, err)
 	}
-	reruns, err := d.Store.TaskEventsOfType(ctx, id, model.EventCIRerun)
+	reruns, err := s.TaskEventsOfType(ctx, id, model.EventCIRerun)
 	if err != nil || len(reruns) == 0 || reruns[len(reruns)-1].Seq < last.Seq {
 		return st, err
 	}

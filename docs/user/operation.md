@@ -892,6 +892,11 @@ A `merge` hold `forge CI outage #<n>: …` comes from GitHub failing to start th
 reruns the failed runs once and lifts the hold by itself. If the runs fail to start again after that rerun, the gate
 counts as broken and you get the `stop` hold above. The `forge_outage` events of the task trace each step.
 
+A CI run that shows as cancelled on a PR whose review was not ready was most likely stopped by fanind: the worker is
+changing the code, so the runners go to other PRs. The task's `ci_cancelled` event names the head and the runs. If the
+same head is found ready after all, fanind reruns them (`ci_rerun`) and waits for them before it merges. Set
+`gate.github.cancel_rejected_ci: false` to let them run on.
+
 When a task pauses at `max_runs_per_task`, fanind saves and pushes the stopped run's work the same way, then asks.
 If the branch has commits past the base, the question recommends `open pr`: one more short run that only merges
 the base, runs the CI mirror, pushes and opens the PR, listing what is unfinished. Runs past the limit that you

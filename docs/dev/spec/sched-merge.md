@@ -510,7 +510,7 @@ ledger and returned without a timer, so the task sat in gating with no driver un
 A head whose review is not ready gets a new commit, so its CI only takes runners from other PRs. With
 `gate.github.cancel_rejected_ci` and `Deps.CIRuns` set, `stopRejectedCI` (`internal/sched/ci_cancel.go`) runs right
 after the nudge that carries the review was delivered: a review nudge, a fix or conflict nudge that names the review
-too, or the first prompt of the fresh run that takes a cold worker over.
+too, or the first prompt of the fresh run that takes over a cold worker or one whose terminal is gone.
 
 - It cancels only when the gated head is the newest reviewed one, that review is not ready and not accepted, no arbiter
   rules on the task, and an open blocker needs a commit: one that is neither of class `description` (an edit of the PR
@@ -524,8 +524,11 @@ too, or the first prompt of the fresh run that takes a cold worker over.
 
 A fresh review can find the same head ready without a new commit. The gate then reads PENDING
 ([gate](gate.md#ci-fanind-stopped-scenarios-gh-118-to-gh-121)) and `rerunStopped` answers the cancel: it waits until every
-recorded run has ended, reruns those that ended cancelled, and stores `ci_rerun` with the runs it started (no `runs`
+recorded run has ended, reruns those that the cancel ended, and stores `ci_rerun` with the runs it started (no `runs`
 when each had ended on its own). A failed rerun, or a run that has not ended, is tried again at the next gate read. A
+run the cancel ended is one GitHub concluded as `cancelled`, or as `failure` when a job was cancelled and every failed
+job started after that (`forge.RunLister.RunCutShort`), such as an `if: always()` job that checks its cancelled needs. A
+job that failed before any job was cancelled is a real red: its run is not rerun and stays red after `ci_rerun`. A
 rerun whose event was lost in a restart is not repeated: its run is active, or no longer cancelled.
 
 ## Cleanup after the merge (MG-7)
