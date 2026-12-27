@@ -64,9 +64,9 @@ func TestGH120Reading(t *testing.T) {
 func TestGH120WaitingStepNamesTheMissingCheck(t *testing.T) {
 	render := check(chkRender, forge.CheckSuccess, 2)
 	for name, pr := range map[string]forge.PR{
-		"skipped": quickPR(check(chkE2E, forge.CheckSkipped, 2), render),
-		"absent":  quickPR(render),
-		"pending": quickPR(check(chkE2E, forge.CheckPending, 2), render),
+		"skipped":    quickPR(check(chkE2E, forge.CheckSkipped, 2), render),
+		"not_posted": quickPR(render),
+		"pending":    quickPR(check(chkE2E, forge.CheckPending, 2), render),
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := gate.NewWatcher(answer(pr), clock.NewManual(start.Add(30*time.Minute)), limits(), "p", "t-1", fullTarget())
