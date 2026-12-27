@@ -334,7 +334,7 @@ func TestRP62CrashDuringTheRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.StartRepeat(ctx, "r1", store.RepeatVerify)
+			_, _, err := tx.StartRepeat(ctx, "r1", store.RepeatVerify)
 			return err
 		}); err != nil {
 			t.Fatal(err)

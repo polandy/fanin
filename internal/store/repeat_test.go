@@ -66,13 +66,20 @@ func TestRP60RepeatRows(t *testing.T) {
 		t.Errorf("HasRepeat = %v, %v; want true", has, err)
 	}
 	for i, want := range []bool{true, false} {
-		var took bool
+		var (
+			took bool
+			got  Repeat
+		)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) (err error) {
-			took, err = tx.StartRepeat(ctx, "r1", RepeatVerify)
+			got, took, err = tx.StartRepeat(ctx, "r1", RepeatVerify)
 			return err
 		})
 		if took != want {
 			t.Errorf("StartRepeat #%d = %v, want %v", i+1, took, want)
+		}
+		wantRow := Repeat{RunID: "r1", Kind: RepeatVerify, Head: headNew, Since: t0, Started: true}
+		if took && !cmp.Equal(got, wantRow) {
+			t.Errorf("StartRepeat row = %+v, want the stored newest %+v", got, wantRow)
 		}
 	}
 	if got := readRepeats(t, s); !got[1].Started || got[0].Started {
@@ -132,7 +139,7 @@ func TestRP62ReplayKeepsANewerCall(t *testing.T) {
 	start := func() bool {
 		var took bool
 		mustTx(t, s, func(ctx context.Context, tx *Tx) (err error) {
-			took, err = tx.StartRepeat(ctx, "r1", RepeatVerify)
+			_, took, err = tx.StartRepeat(ctx, "r1", RepeatVerify)
 			return err
 		})
 		return took

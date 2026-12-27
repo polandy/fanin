@@ -203,3 +203,83 @@ func TestRP60UnreadableHeadAtReplayTellsTheWorker(t *testing.T) {
 		t.Errorf("repeats = %+v, want the row gone", got)
 	}
 }
+
+// listedRepeater returns a Repeater that runs listed between the listing of the rows and the start of one.
+func (e *env) listedRepeater(t *testing.T, listed func()) *repeat.Repeater {
+	t.Helper()
+	r, err := repeat.New(repeat.Deps{Store: e.st, Verify: e.verify, Push: e.push, Drain: drain.New(), Listed: listed,
+		Tell: func(_ context.Context, _ string, run model.Run, text string) error {
+			e.told = append(e.told, told{run: run.ID, text: text})
+			return nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// see SCENARIOS RP-62: a newer call of the same kind stored between the listing and the start is the one that runs;
+// a row taken over meanwhile runs nothing and tells nothing.
+func TestRP62NewerCallAfterTheListingRuns(t *testing.T) {
+	ctx := context.Background()
+	t.Run("newer_head", func(t *testing.T) {
+		e := newEnv(t)
+		r := e.repeater(t, nil)
+		if _, err := r.Hold(ctx, "r1", token, store.RepeatVerify, nil, drain.ErrDraining); err != nil {
+			t.Fatal(err)
+		}
+		e.verify.res = faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass, Passed: []string{"lint"}}
+		replay := e.listedRepeater(t, func() {
+			e.verify.head = headB
+			if _, err := r.Hold(ctx, "r1", token, store.RepeatVerify, nil, drain.ErrDraining); err != nil {
+				t.Error(err)
+			}
+		})
+		if err := replay.Replay(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if e.verify.runs != 1 || len(e.told) != 1 || !strings.Contains(e.told[0].text, headB) {
+			t.Errorf("runs %d, told %+v; want the newer call at %s run and told", e.verify.runs, e.told, headB)
+		}
+		if got := e.repeats(t); len(got) != 0 {
+			t.Errorf("repeats = %+v, want none left", got)
+		}
+	})
+	t.Run("same_head_new_text", func(t *testing.T) {
+		e := newEnv(t)
+		r := e.repeater(t, nil)
+		old, newer := faninmcp.Push{Branch: branch, Title: "old"}, faninmcp.Push{Branch: branch, Title: "new"}
+		if _, err := r.Hold(ctx, "r1", token, store.RepeatPush, &old, drain.ErrDraining); err != nil {
+			t.Fatal(err)
+		}
+		replay := e.listedRepeater(t, func() {
+			if _, err := r.Hold(ctx, "r1", token, store.RepeatPush, &newer, drain.ErrDraining); err != nil {
+				t.Error(err)
+			}
+		})
+		if err := replay.Replay(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if len(e.push.got) != 1 || e.push.got[0].Title != newer.Title || len(e.repeats(t)) != 0 {
+			t.Errorf("pushed %+v, repeats %+v; want the newer text pushed once", e.push.got, e.repeats(t))
+		}
+	})
+	t.Run("taken_over", func(t *testing.T) {
+		e := newEnv(t)
+		r := e.repeater(t, nil)
+		if _, err := r.Hold(ctx, "r1", token, store.RepeatVerify, nil, drain.ErrDraining); err != nil {
+			t.Fatal(err)
+		}
+		replay := e.listedRepeater(t, func() {
+			if err := r.Taken(ctx, "r1", store.RepeatVerify); err != nil {
+				t.Error(err)
+			}
+		})
+		if err := replay.Replay(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if e.verify.runs != 0 || len(e.told) != 0 {
+			t.Errorf("runs %d, told %+v; want nothing run and nothing told", e.verify.runs, e.told)
+		}
+	})
+}
