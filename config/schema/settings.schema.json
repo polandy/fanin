@@ -159,7 +159,10 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {"description": "false turns learning off; unset means on exactly when allowed_paths is set; true without allowed_paths parks the learn task and asks the owner (LR-6)", "type": "boolean"},
-            "threshold": {"description": "red verdicts of one cause inside lessons.window that queue a learn task", "type": "integer", "minimum": 2, "maximum": 100, "default": 5},
+            "threshold": {"description": "distinct tasks with one cause inside lessons.window that queue a learn task", "type": "integer", "minimum": 2, "maximum": 100, "default": 10},
+            "max_open": {"description": "learn tasks of the project that may be open at once, curate tasks included (LR-25)", "type": "integer", "minimum": 1, "maximum": 5, "default": 1},
+            "max_per_week": {"description": "learn tasks created per project in the last 7 days (LR-26)", "type": "integer", "minimum": 1, "maximum": 20, "default": 3},
+            "max_tokens_per_week": {"description": "billable tokens of learn tasks in the last 7 days at which nothing more is queued (LR-27)", "type": "integer", "minimum": 1000000, "default": 20000000},
             "evidence": {"description": "the newest red verdict texts the learn task carries", "type": "integer", "minimum": 1, "maximum": 10, "default": 5},
             "min_tasks": {"description": "tasks that must run in the project after a learn merge before its fix is judged; fewer is inconclusive (LR-11)", "type": "integer", "minimum": 1, "maximum": 1000, "default": 5},
             "min_drop": {"description": "fall in percent of the cause's reds per task that makes a learn fix effective (LR-11)", "type": "integer", "minimum": 1, "maximum": 100, "default": 50},

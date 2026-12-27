@@ -94,6 +94,9 @@
     "/settings/intake/strict": "default",
     "/settings/learn/curate_after": "default",
     "/settings/learn/evidence": "default",
+    "/settings/learn/max_open": "default",
+    "/settings/learn/max_per_week": "default",
+    "/settings/learn/max_tokens_per_week": "default",
     "/settings/learn/min_drop": "default",
     "/settings/learn/min_tasks": "default",
     "/settings/learn/threshold": "default",
@@ -210,9 +213,12 @@
     "learn": {
       "curate_after": 5,
       "evidence": 5,
+      "max_open": 1,
+      "max_per_week": 3,
+      "max_tokens_per_week": 20000000,
       "min_drop": 50,
       "min_tasks": 5,
-      "threshold": 5
+      "threshold": 10
     },
     "lessons": {
       "max": 5,

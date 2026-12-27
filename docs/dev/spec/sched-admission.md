@@ -338,7 +338,8 @@ duplicate's text (`DupNoteHeader`). `settleDuplicates` runs on the open task's `
 superseded by it) and on its failed or canceled state (the oldest live duplicate enters the lane, the others are
 re-pointed to it). A store error reading the lane tasks or a cause aborts the transaction: nothing is marked.
 
-`model.Admit` lets a `high` task through the parked ceiling, and the ceiling reason lists the parked PRs that hold it.
+`model.Admit` lets a `high` task through the parked ceiling, except one labelled `learn`
+([learn](learn.md#the-learn-task)), and the ceiling reason lists the parked PRs that hold it.
 
 `watchParked` (`internal/sched/parked.go`) raises one `parked` question when a ready task is refused at the ceiling
 and a parked PR that only the owner unparks has no open question of its own (`ownerParked`; the question names those
