@@ -242,6 +242,7 @@ A red cause that keeps coming back in one project becomes one learn task through
   `TestLR30ALearnPRYieldsAClash`), `internal/model/pileup_test.go`, `internal/store/inherit_test.go`,
   `internal/store/hostruns_test.go`. Mark: NEW.
 
+**LR-31**
 - Given: reds or owner workarounds of one cause.
 - Then: the counter is the number of distinct tasks in the counted range (threshold default 10): five reds of one task
   queue nothing, ten tasks queue one learn task.
