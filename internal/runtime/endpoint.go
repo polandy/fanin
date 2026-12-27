@@ -52,9 +52,10 @@ const (
 	// userConfigFiles are what claude reads in CLAUDE_CONFIG_DIR whatever --setting-sources says.
 	userConfigFiles = "settings.json .claude.json .config.json"
 	// ownerKeyPattern matches a JSON key with one of these names or with a \u escape; grep -E and Go read it alike.
-	ownerKeyPattern = `"(apiKeyHelper|CLAUDE_CODE_OAUTH_TOKEN[A-Z_]*|CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR|(` +
+	ownerKeyPattern = `"(apiKeyHelper|primaryApiKey|CLAUDE_CODE_OAUTH_TOKEN[A-Z_]*|CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR|(` +
 		ownerPrefixes + `)[A-Za-z0-9_]*|[^"]*\\u[^"]*)"[[:space:]]*:`
-	ownerKeyFix = "sets apiKeyHelper or a login, ANTHROPIC_, CLAUDE_CODE_USE_ or CLAUDE_CODE_EXTRA_ variable " +
+	ownerKeyFix = "sets apiKeyHelper, primaryApiKey (a Console login) or a login, ANTHROPIC_, CLAUDE_CODE_USE_ or " +
+		"CLAUDE_CODE_EXTRA_ variable " +
 		"(or a name with a unicode escape); remove it, the endpoint block sets server and key"
 )
 

@@ -203,7 +203,8 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
   repository's skills, agents and `CLAUDE.md`; the worker prompt tells the run to work by `CLAUDE.md`, so it reads the
   file itself.
 - **User settings (MC-21).** `settings.json`, `.claude.json` and `.config.json` in `config_dir` cannot be switched off,
-  and their `env` wins over the process environment. If one has a key, at any depth, named `apiKeyHelper` or like a
+  and their `env` wins over the process environment. If one has a key, at any depth, named `apiKeyHelper`, `primaryApiKey` (the key a
+  Console `/login` stores) or like a
   variable the wrapper drops, or a key written with a `\u` escape, the run does not start: `runtime.ErrEndpointConfig`
   from `Endpoint.Ready` on this host, and the wrapper itself on every host. So does a file that cannot be read or
   checked (the wrapper needs `tr` and `grep`). The check runs at the start; a change during the run is not seen.

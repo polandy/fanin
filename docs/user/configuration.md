@@ -788,7 +788,8 @@ normal account.
   apply. Put allow rules into the project's `permissions.allow`, and deny rules such a run must keep into `permissions.deny` of
   `settings.json` in `config_dir`. Claude does not load the repository's `CLAUDE.md`, skills and agents by itself either; the
   worker's task tells it to work by `CLAUDE.md`.
-- **Settings in `config_dir`.** Keep `apiKeyHelper` and `ANTHROPIC_...`, `CLAUDE_CODE_USE_...`,
+- **Settings in `config_dir`.** Keep `apiKeyHelper`, `primaryApiKey` (the key a Console
+  `/login` stores: do not log in with this directory, or `/logout` again) and `ANTHROPIC_...`, `CLAUDE_CODE_USE_...`,
   `CLAUDE_CODE_EXTRA_...`, `CLAUDE_CODE_OAUTH_TOKEN...` and `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` variables out of its
   `settings.json`, `.claude.json` and `.config.json`: a run does not start while one of them is there, and the error
   names the file. Managed settings of the machine (`/etc/claude-code`) still apply and are not checked.

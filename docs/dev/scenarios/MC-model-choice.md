@@ -116,7 +116,8 @@
 **MC-21**
 - An endpoint run starts with `--setting-sources user`: `.claude/settings.json` and `.claude/settings.local.json` of the
   repository, the main checkout's included, reach neither its credentials nor its server, and their allow, ask and deny
-  rules and hooks do not apply. `settings.json`, `.claude.json` or `.config.json` in `config_dir` with an `apiKeyHelper`
+  rules and hooks do not apply. `settings.json`, `.claude.json` or `.config.json` in `config_dir` with an `apiKeyHelper`,
+  a `primaryApiKey` (a stored Console login)
   or a variable MC-18 drops, or that cannot be checked, starts nothing: the error names the file and never the value; on
   a remote host the wrapper refuses.
 - Source: guard check of PR #1088. Test: `internal/runtime/endpoint_test.go`,
