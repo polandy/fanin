@@ -20,6 +20,7 @@ const (
 	EventTimerFailed EventType = "timer_failed"
 	EventGateVerdict EventType = "gate_verdict"
 	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-39).
+	// On a carried gate the from attr is the head before when the new one is fanind's own base merge (MG-56).
 	EventGateStarted EventType = "gate_started"
 	// EventGateRefused records a gate read refused because the gating task has no stored PR (SCENARIOS GH-80).
 	EventGateRefused      EventType = "gate_refused"
@@ -78,6 +79,9 @@ const (
 	// EventGoEnded records an owner's go for the head in the from attr that head is not covered by; its detail says why
 	// (SCENARIOS MG-43).
 	EventGoEnded EventType = "go_ended"
+	// EventBaseMerged records that fanind itself merged the base into the head in the from attr; the head attr is the
+	// merge commit, absent when the forge named none (SCENARIOS MG-56).
+	EventBaseMerged EventType = "base_merged"
 	// EventOwnerIntervened records an owner workaround, with its kind key in the kind attr (SCENARIOS OA-52).
 	EventOwnerIntervened EventType = "owner_intervened"
 	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
@@ -332,7 +336,7 @@ var AllEventTypes = []EventType{
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
-	EventGreenDiscarded, EventTimerFailed,
+	EventBaseMerged, EventGreenDiscarded, EventTimerFailed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

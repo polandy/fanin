@@ -4,14 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -226,4 +230,103 @@ func TestForeignHeadLosesThePlaceInLine(t *testing.T) {
 			})
 		}
 	}
+}
+
+// ownMergeEvents are the base merges fanind recorded for a1, each as "<head before> <commit>".
+func (r *mergeRig) ownMergeEvents() []string {
+	var got []string
+	for _, ev := range r.fullEvents("a1", model.EventBaseMerged) {
+		got = append(got, ev.Attrs[model.AttrFrom]+" "+ev.Attrs[model.AttrHead])
+	}
+	return got
+}
+
+func (r *mergeRig) wantOwnMerges(want ...string) {
+	r.t.Helper()
+	if diff := cmp.Diff(want, r.ownMergeEvents()); diff != "" {
+		r.t.Errorf("recorded own merges (-want +got):\n%s", diff)
+	}
+}
+
+// see SCENARIOS MG-56
+func TestOwnMergeJudgement(t *testing.T) {
+	parallel(t)
+	t.Run("MG-56_two_own_merges_in_a_row_are_walked_back_to_the_gated_head", func(t *testing.T) {
+		s := &Scheduler{d: Deps{Branches: &pureBranches{parents: map[string]string{headFourth: headThird,
+			headThird: headSecond}}}}
+		own := ownMerges{commits: []string{headThird, headFourth}}
+		if err := s.ownHead(t.Context(), config.Project{}, model.Run{}, prNumber, headSecond, headFourth, own); err != nil {
+			t.Errorf("ownHead = %v, want nil", err)
+		}
+		own.commits = own.commits[1:]
+		if err := s.ownHead(t.Context(), config.Project{}, model.Run{}, prNumber, headSecond, headFourth, own); err == nil {
+			t.Error("ownHead over a merge fanind did not make = nil, want an error")
+		}
+	})
+	t.Run("MG-56_a_branch_work_that_cannot_judge_a_merge_leaves_the_gate", func(t *testing.T) {
+		s := &Scheduler{d: Deps{Branches: &fakeBranchWork{}}}
+		own := ownMerges{commits: []string{headThird}}
+		if err := s.ownHead(t.Context(), config.Project{}, model.Run{}, prNumber, headSecond, headThird, own); err == nil {
+			t.Error("ownHead = nil, want an error")
+		}
+	})
+	t.Run("MG-56_an_unreadable_task_is_no_green_scope", func(t *testing.T) {
+		s := &Scheduler{d: Deps{Store: closedStore(t, clock.NewManual(epoch)), Scopes: newFakeScopes()}}
+		if err := s.ownScope(t.Context(), config.Project{}, model.Run{TaskID: "a1"}, prNumber, headThird); err == nil {
+			t.Error("ownScope = nil, want the store error")
+		}
+	})
+	t.Run("MG-56_unreadable_own_merges_are_an_error_and_an_unstored_one_is_logged", func(t *testing.T) {
+		var logs strings.Builder
+		s := &Scheduler{d: Deps{Store: closedStore(t, clock.NewManual(epoch)),
+			Log: slog.New(slog.NewTextHandler(&logs, nil))}}
+		if _, err := s.ownMergesOf(t.Context(), "a1"); err == nil {
+			t.Error("ownMergesOf = nil, want the store error")
+		}
+		s.noteOwnMerge(t.Context(), config.Project{Name: projAlpha}, model.Run{TaskID: "a1"}, headSecond, headThird)
+		if !strings.Contains(logs.String(), "own base merge not recorded") {
+			t.Errorf("log = %q, want the unrecorded merge", logs.String())
+		}
+	})
+	t.Run("MG-56_a_head_seen_twice_during_its_judgement_is_gated_once", func(t *testing.T) {
+		r, _, _, turn := caughtUpRig(t, headThird)
+		r.f.answer(headed(pendingPR(), headThird))
+		r.onLoop(func(ctx context.Context) {
+			for range 2 {
+				if err := r.s.headSeen(ctx, r.alpha(), "a1", prNumber, headed(pendingPR(), headThird)); err != nil {
+					t.Errorf("headSeen = %v, want nil", err)
+				}
+			}
+		})
+		r.noBackground()
+		if got := r.startsAt(headThird); got != 1 {
+			t.Errorf("gate starts on head3 = %d, want 1", got)
+		}
+		if diff := cmp.Diff(turn, r.turnOf("a1")); diff != "" {
+			t.Errorf("place in the merge line (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// see SCENARIOS MG-56
+func TestOwnMergeRecorded(t *testing.T) {
+	parallel(t)
+	t.Run("MG-56_the_catch-up_before_a_review_is_recorded", func(t *testing.T) {
+		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headPushed))
+		r.hygiene = &scriptHygiene{reps: []hygiene.Report{{}, {Merged: true, Commit: headPushed}, {}}, onCall: func(n int) {
+			if n == 2 {
+				r.f.answer(noReviewPR(headPushed))
+			}
+		}}
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		r.wantOwnMerges(headFirst + " " + headPushed)
+	})
+	t.Run("MG-56_the_catch-up_before_the_go_question_is_recorded", func(t *testing.T) {
+		g := newGoRig(t)
+		g.base.moves(goH0)
+		g.asked()
+		g.wantOwnMerges(goH0 + " " + goM1)
+	})
 }
