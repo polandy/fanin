@@ -280,11 +280,11 @@ Stage 1:
 7. A red full set sends the worker back with the log and passes the turn on.
 8. A restart while the full set runs keeps the turn and pushes no second time.
 9. Without `gate.full_checks` the gate and the merge behave as before.
-10. The project's script tests, each value of `FULL_AT_TURN`: unset, empty and unknown run everything; `release` runs only the release PR light; `true` runs the costly jobs on the two refs only.
-11. A branch with the release prefix but another name, or with the exact name but another author, runs full.
-12. Table for `full set` on `fanin/full`: a quick job red, pending, skipped, missing or unreadable in the PR's run of that commit, or only green on another commit, makes it red. On `fanin/train` the quick jobs run.
-13. A light run never reports `full set` as success, so an auto-merge does not get past it.
-14. A release PR gets the full set only after the go, and merges only when it is green; a new head ends the go.
+10. A release PR gets the full set only after the go, and merges only when it is green; a new head ends the go.
+11. The project's script tests, each value of `FULL_AT_TURN`: unset, empty and unknown run everything; `release` runs only the release PR light; `true` runs the costly jobs on the two refs only.
+12. A branch with the release prefix but another name, or with the exact name but another author, runs full.
+13. Table for `full set` on `fanin/full`: a quick job red, pending, skipped, missing or unreadable in the PR's run of that commit, or only green on another commit, makes it red. On `fanin/train` the quick jobs run.
+14. A light run never reports `full set` as success, so an auto-merge does not get past it.
 
 Beside the stages:
 
