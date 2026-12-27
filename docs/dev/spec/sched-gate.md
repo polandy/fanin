@@ -307,6 +307,28 @@ read or a gate read in flight is read by the next pass.
   (`uncheckedHead`), and a merge of a carried gate binds only to its gated head (`checkedHead`), else it ends as a moved
   head. While fanind catches the branch up, the head waits for a later read. A base merge fanind made keeps the run
   `working`.
+- head ≠ `gated_head` on a carried gate, but the head only adds base merges fanind made itself (MG-56, `head_gating.go`):
+  the task stays `gating` and is gated again on the new head, so it keeps its place in the
+  [merge line](sched-merge.md#merge-line-mg-44-to-mg-50).
+  - *Record.* Every base merge fanind makes and the forge names appends a `base_merged` event with the head before (`from`)
+    and the merge commit (`head`), so the answer is the same after the catch-up has ended and after a restart. A merge that
+    was pushed before a later step of the same repair failed is recorded too; an update that found the base already in the
+    branch made no merge and counts as a moved head. A merge the forge does not name (Gitea, a fork's PR on GitHub) is not
+    recorded and its head counts as a push: it cannot be told from a base merge somebody else pushed.
+  - *Proof.* fanind walks from the new head back to the gated one: each commit must be a recorded one and a pure merge of the
+    base (MG-43).
+  - *Checks.* The new head then gets the same checks as any other head of a carried gate, only without leaving `gating`: PR
+    hygiene, with its rules and the duplicate file numbers (PH-10, PH-19), then `fanin/scope`, whose implied files are
+    recorded as one decision (SC-24). When hygiene itself pushes another base merge, the PR is read again and that head is
+    judged instead; when that hygiene failed after its push, the head keeps the place but a standing go does not cross it.
+    During a drain nothing is judged; a later read takes the head.
+    The one check not asked again is the claim (GH-15, GH-64): the head stays on the branch that was claimed before.
+  - *Else.* Anything else leaves the gate as above: another commit, a merge somebody else made, a merge that cannot be
+    read, a hygiene violation, a hygiene that failed or found the worktree in use, a scope that is not green or cannot be
+    posted.
+  - The `gate_started` event of such a turn has the attr `from` and leaves the gate carried, so a later push of the run
+    still gets its own hygiene and scope check. An event that could not be stored is logged; after a restart that head
+    counts as a push.
 - head ≠ `gated_head`, any other task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
   unless a gate read, a merge or a hold is in flight; the next pass retries then.
 - head unreadable (the gate reader or the PR read fails): `sched: PR head unreadable, no gate started` at error

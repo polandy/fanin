@@ -100,6 +100,9 @@ func (s *Scheduler) askCurrent(ctx context.Context, p config.Project, run model.
 	last := s.caughtUp[id]
 	return s.aside(ctx, p, run, func(ctx context.Context) asideEnd {
 		updated, merge, err := s.updateForGo(ctx, p, pr, head, last)
+		if updated {
+			s.noteOwnMerge(ctx, p, run, head, merge)
+		}
 		return func(ctx context.Context, live bool) error {
 			if updated {
 				s.madeMerge(id, merge)
