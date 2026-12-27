@@ -5048,7 +5048,15 @@ components:
           description: The lane the task would take in a serial_parallel lanes project; empty elsewhere.
         strict:
           type: boolean
-          description: True when the project's intake.strict refuses a task with any finding.
+          description: >-
+            True when intake refuses the findings and accept_warnings does not help: the project's intake.strict or a
+            weak worker kind.
+        weak_kind:
+          type: string
+          description: The weak worker kind the task is not ready for (SCENARIOS IN-31); absent otherwise.
+        queues:
+          type: boolean
+          description: True when the add queues the task without accept_warnings (SCENARIOS IN-32).
     PathList:
       type: object
       description: >-
