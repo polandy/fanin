@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -107,4 +109,58 @@ func TestRP59CutEndsTheRemoteStep(t *testing.T) {
 		// the first step's writer is gone (EOF above), so the fifo's only writer now is the repeated step
 		cutOne(t)
 	})
+}
+
+// TestRP59CutOfALocalStepLogsNoFailedKill covers SCENARIOS RP-59 with a local step: the runner already ended the
+// step's group with the cut, so the kill finds the group gone, which counts as ended, and logs nothing.
+func TestRP59CutOfALocalStepLogsNoFailedKill(t *testing.T) {
+	tree := gitTree(t)
+	hold := filepath.Join(tree, "hold")
+	if err := syscall.Mkfifo(hold, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clk := clock.NewManual(time.Unix(0, 0))
+	ds := drain.New().WithHoldLimit(clk, func() time.Duration { return time.Minute })
+	r := exec.Runner{}
+	step := config.VerifyStep{Name: stepTest, Run: "exec sleep 600 > " + hold, Heavy: true}
+	s, err := New(Deps{Config: config.Config{Projects: []config.Project{project(projAlpha, config.HostLocal, step)}},
+		Runs: runsOf(map[model.RunID]string{flightRun: projAlpha}), Runner: r, Clock: clk, Leases: NewLeases(),
+		OnHost: onHost, Hosts: func(string) (runtime.Runner, error) { return r, nil },
+		Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+			return tree, true, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := &lockedBuffer{}
+	s.d.Log, s.d.InFlight = slog.New(slog.NewTextHandler(logs, nil)), ds
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Run(context.Background(), flightRun, testToken)
+		done <- err
+	}()
+	alive, err := os.Open(hold)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer alive.Close()
+	ds.Start()
+	clk.Advance(time.Minute)
+	if !ds.CutHold(clk.Now()) {
+		t.Fatal("the hold was not cut")
+	}
+	if err := <-done; !errors.Is(err, drain.ErrInterrupted) {
+		t.Fatalf("Run = %v, want drain.ErrInterrupted", err)
+	}
+	if _, err := io.ReadAll(alive); err != nil {
+		t.Fatalf("read the step's fifo = %v, want EOF once the step is gone", err)
+	}
+	if got := logs.String(); strings.Contains(got, CannotCutLog) {
+		t.Errorf("log = %q, want no failed kill for a group the runner already ended", got)
+	}
+	next, err := s.d.Leases.Take(t.Context(), clk, config.HostLocal, "next", 0)
+	if err != nil {
+		t.Fatalf("Take after the cut = %v, want the free lease", err)
+	}
+	next()
 }
