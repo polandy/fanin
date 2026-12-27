@@ -27,6 +27,12 @@ const (
 // startIntakeDaemon serves the API with intake over a real store; alpha is a GitHub project.
 func startIntakeDaemon(t *testing.T) (*store.Store, string) {
 	t.Helper()
+	return startIntakeDaemonWith(t, config.WorkerKind{Models: []string{modelOpus}})
+}
+
+// startIntakeDaemonWith is startIntakeDaemon with claude as the given kind.
+func startIntakeDaemonWith(t *testing.T, claude config.WorkerKind) (*store.Store, string) {
+	t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(statusT0))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -38,7 +44,7 @@ func startIntakeDaemon(t *testing.T) (*store.Store, string) {
 	})
 	cfg := config.Config{
 		Forges:      map[string]config.Forge{"gh": {Kind: config.ForgeGitHub}},
-		WorkerKinds: map[string]config.WorkerKind{"claude": {Models: []string{modelOpus}}, intake.KindOpencode: {}},
+		WorkerKinds: map[string]config.WorkerKind{"claude": claude, intake.KindOpencode: {}},
 		Projects:    []config.Project{{Name: projAlpha, Forge: "gh", WorkerKind: "claude"}},
 	}
 	reg := api.NewRegistry()

@@ -68,6 +68,8 @@ func weakCases() []weakCase {
 		{"too_wide_glob", readyText, []string{"internal/fetch/**"}, WarnTooWide, false},
 		{"too_wide_directory", readyText, []string{fetchDir}, WarnTooWide, false},
 		{"too_wide_typed_glob", readyText, []string{"internal/**/*.go"}, WarnTooWide, false},
+		{"too_wide_star", readyText, []string{"internal/fetch/*"}, WarnTooWide, false},
+		{"too_wide_extension", readyText, []string{"internal/fetch/*.go"}, WarnTooWide, false},
 		{"no_test_target", drop(" in internal/fetch/fetch_test.go"), ok, WarnNoTestTarget, false},
 	}
 }
@@ -84,7 +86,7 @@ func TestWeakKindFindingsIN31(t *testing.T) {
 			if !errors.As(err, &thin) || !errors.Is(err, ErrInvalid) || !slices.Contains(thinCodes(thin.Warnings), tc.code) {
 				t.Fatalf("Enqueue = %v; want a refusal naming %s", err, tc.code)
 			}
-			for _, part := range []string{tc.code, kindWeak, config.DefaultWorkerKind, "split"} {
+			for _, part := range []string{tc.code, kindWeak, "such as " + config.DefaultWorkerKind, "split"} {
 				if !strings.Contains(err.Error(), part) {
 					t.Errorf("error %q lacks %q", err, part)
 				}
@@ -102,6 +104,16 @@ func TestWeakKindFindingsIN31(t *testing.T) {
 			codes := thinCodes(got.Warnings)
 			if slices.Contains(codes, tc.code) != tc.strongToo || slices.Contains(codes, WarnRerouted) {
 				t.Errorf("warnings = %v; want %s: %v and no reroute", codes, tc.code, tc.strongToo)
+			}
+		})
+	}
+	for _, p := range []string{"pkg/test_a.py", "pkg/a_test.py", "pkg/a.test.js", "pkg/*_test.go", "pkg/test_*.py"} {
+		t.Run("IN-31_a_test_file_is_no_production_path_"+p, func(t *testing.T) {
+			svc, _ := weakService(t, kindClaude, nil)
+			r := thinReq(readyText, "a.py", "b.py", p)
+			r.Worker = kindWeak
+			if _, err := svc.Enqueue(ctx, r); err != nil {
+				t.Errorf("Enqueue = %v; want %s not counted", err, p)
 			}
 		})
 	}
@@ -197,8 +209,25 @@ func TestWeakKindRerouteIN32(t *testing.T) {
 			if !errors.As(err, &thin) || thin.Weak != kindWeak || len(openTasks(t, st)) != 0 {
 				t.Fatalf("Enqueue = %v; want the weak refusal", err)
 			}
+			suggests := strings.Contains(err.Error(), "such as "+config.DefaultWorkerKind)
+			if suggests != (tc.model != "") || !strings.Contains(err.Error(), "split") {
+				t.Errorf("error %q; suggests %s: %v", err, config.DefaultWorkerKind, suggests)
+			}
 		})
 	}
+	t.Run("IN-31_a_weak_default_kind_is_not_suggested_to_itself", func(t *testing.T) {
+		svc, _ := weakService(t, kindWeak, func(c *config.Config) {
+			k := c.WorkerKinds[config.DefaultWorkerKind]
+			k.Weak = new(true)
+			c.WorkerKinds[config.DefaultWorkerKind] = k
+		})
+		r := thinReq(readyText, "internal/fetch/**")
+		r.Worker = config.DefaultWorkerKind
+		err := svc.Lint(ctx, r)
+		if err == nil || strings.Contains(err.Error(), "such as") || !strings.Contains(err.Error(), "split") {
+			t.Errorf("Lint = %v; want the refusal without a suggested kind", err)
+		}
+	})
 	t.Run("IN-32_an_unchecked_source_is_not_rerouted", func(t *testing.T) {
 		svc, _ := weakService(t, kindWeak, nil)
 		got, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "fix it"})
