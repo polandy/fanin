@@ -97,6 +97,8 @@ test-shuffle: test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuff
 test-shuffle-rest:
 	scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s $(SHUFFLE_PKGS)
 
+# A sched shard fills the cores itself; side by side its neighbors' CPU counts against its SHUFFLE_TIMEOUT.
+test-shuffle-sched: SHARD_JOBS = 1
 test-shuffle-sched:
 	$(call shuffle-shards,./internal/sched)
 
