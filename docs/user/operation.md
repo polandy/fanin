@@ -1704,7 +1704,8 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   without a readable block is retried once and then fails like a comment without a verdict.
   `fanin_build_info` carries `version` and `commit`. It needs the owner token as a bearer (a Prometheus `authorization` block). An
   unreadable store is a 500.
-- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
+- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step and applies no
+  finished result for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
   60 s.
 - `fanin overview [project...]` first prints a `Gate` block with the gating tasks of the shown projects, as
