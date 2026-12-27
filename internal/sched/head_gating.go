@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -73,7 +74,10 @@ func (s *Scheduler) gatingHead(ctx context.Context, p config.Project, run model.
 		if err != nil {
 			return true, err
 		}
-		if own.may(head.HeadSHA) {
+		if slices.Contains(own, head.HeadSHA) {
+			if s.d.Drain.On() {
+				return true, nil // hygiene may push, so a read after the drain takes the head
+			}
 			s.judgeHead(ctx, p, run, pr, head, own)
 			return true, nil
 		}
@@ -193,32 +197,21 @@ func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run mode
 // BaseMergedDetail is the detail of a base_merged event: the base and the head it was merged into.
 const BaseMergedDetail = "%s merged into %s"
 
-// ownMerges are the base merges fanind made of one task: commits are the ones the forge named, onto the heads it
-// merged the base into without a commit named.
-type ownMerges struct{ commits, onto []string }
-
-// may reports whether head could be an own merge, so that it is worth judging.
-func (o ownMerges) may(head string) bool { return len(o.onto) > 0 || slices.Contains(o.commits, head) }
-
-// made reports whether fanind made the pure base merge commit, whose first parent is parent.
-func (o ownMerges) made(commit, parent string) bool {
-	return slices.Contains(o.commits, commit) || slices.Contains(o.onto, parent)
-}
-
 // judgedHead is the judgement of a new head on a carried gate: own says that it adds only base merges fanind made to
-// from and that fanin/scope is green on it.
+// from, that hygiene found nothing on it and that fanin/scope is green on it.
 type judgedHead struct {
 	from string
 	own  bool
 }
 
-// noteOwnMerge stores that fanind merged the base into head of run's task, as commit, "" when the forge named none. It
-// runs off the loop; the branch is updated already, so a store error is only logged.
+// noteOwnMerge stores that fanind merged the base into head of run's task as commit. A merge the forge did not name is
+// not stored: nobody could tell it from one somebody else pushed, so its head counts as a push. It runs off the loop;
+// the branch is updated already, so a store error is only logged.
 func (s *Scheduler) noteOwnMerge(ctx context.Context, p config.Project, run model.Run, head, commit string) {
-	attrs := model.Attrs{model.AttrFrom: head}
-	if commit != "" {
-		attrs[model.AttrHead] = commit
+	if commit == "" {
+		return
 	}
+	attrs := model.Attrs{model.AttrFrom: head, model.AttrHead: commit}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventBaseMerged, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: fmt.Sprintf(BaseMergedDetail, p.Base, head), Attrs: attrs})
@@ -233,33 +226,29 @@ func (s *Scheduler) noteOwnMerge(ctx context.Context, p config.Project, run mode
 // noteTidied stores the base merge a repair of head pushed, also when a later step of the repair failed; one without a
 // commit is a merge the worker had made.
 func (s *Scheduler) noteTidied(ctx context.Context, p config.Project, run model.Run, head string, rep hygiene.Report) {
-	if rep.Commit != "" {
-		s.noteOwnMerge(ctx, p, run, head, rep.Commit)
-	}
+	s.noteOwnMerge(ctx, p, run, head, rep.Commit)
 }
 
-// ownMergesOf reads the base merges fanind made of task id, also those from before a restart. A go never crosses a
+// ownMergesOf reads the commits of the base merges fanind made of task id, also those from before a restart. A go never crosses a
 // head on them: it asks s.made alone (SCENARIOS MG-43).
-func (s *Scheduler) ownMergesOf(ctx context.Context, id model.TaskID) (ownMerges, error) {
+func (s *Scheduler) ownMergesOf(ctx context.Context, id model.TaskID) ([]string, error) {
 	evs, err := s.d.Store.TaskEventsOfType(ctx, id, model.EventBaseMerged)
 	if err != nil {
-		return ownMerges{}, fmt.Errorf("sched: read the own base merges of %s: %w", id, err)
+		return nil, fmt.Errorf("sched: read the own base merges of %s: %w", id, err)
 	}
-	own := ownMerges{commits: slices.Clone(s.made[id])}
+	own := slices.Clone(s.made[id])
 	for _, ev := range evs {
-		if commit := ev.Attrs[model.AttrHead]; commit != "" {
-			own.commits = append(own.commits, commit)
-		} else {
-			own.onto = append(own.onto, ev.Attrs[model.AttrFrom])
-		}
+		own = append(own, ev.Attrs[model.AttrHead])
 	}
 	return own, nil
 }
 
-// judgeHead judges off the loop whether head only adds own merges to the gated head of gating run's task and hands the
-// answer to headJudged, which looks at the task anew (SCENARIOS MG-56).
+// judgeHead judges off the loop whether head only adds own merges to the gated head of gating run's task and passes
+// hygiene and scope, and hands the answer to headJudged, which looks at the task anew. When hygiene pushed another base
+// merge, the PR is read again and that head judged instead. The task counts as catching up meanwhile, since hygiene works
+// in its worktree (SCENARIOS MG-56).
 func (s *Scheduler) judgeHead(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR,
-	own ownMerges) {
+	own []string) {
 	id := run.TaskID
 	if s.heads.polls[id] {
 		s.heads.again[id] = true
@@ -267,16 +256,24 @@ func (s *Scheduler) judgeHead(ctx context.Context, p config.Project, run model.R
 	}
 	from := s.heads.gated[id]
 	log := s.logFor(p.Name, id, run.ID)
-	s.heads.polls[id] = true
+	s.heads.polls[id], s.catchingUp[id] = true, true
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		err := s.ownHead(ctx, p, run, pr, from, head.HeadSHA, own)
+		var rep hygiene.Report
+		err := s.ownHead(ctx, p, from, head.HeadSHA, own)
+		if err == nil {
+			rep, err = s.ownHygiene(ctx, p, run, head)
+		}
+		if err == nil && !rep.Merged {
+			err = s.ownScope(ctx, p, run, pr, head.HeadSHA)
+		}
 		if err != nil && ctx.Err() == nil {
 			log.WarnContext(ctx, "sched: new head is not taken as fanind's own base merge", "pr", pr, "from", from,
 				"head", head.HeadSHA, "err", err)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.heads.polls, id)
-			again := s.heads.again[id]
+			delete(s.catchingUp, id)
+			again := s.heads.again[id] || rep.Merged
 			delete(s.heads.again, id)
 			if ctx.Err() != nil {
 				return
@@ -284,7 +281,14 @@ func (s *Scheduler) judgeHead(ctx context.Context, p config.Project, run model.R
 			if again {
 				defer s.readHead(ctx, p, id, run, pr)
 			}
+			if rep.Merged {
+				s.madeMerge(id, rep.Commit)
+				return
+			}
 			if err == nil {
+				if rep.Title != "" {
+					head.Title = rep.Title
+				}
 				head = *withScope(head, forge.StatusSuccess, s.d.Clock.Now())
 			}
 			if err := s.headJudged(ctx, p, id, pr, head, &judgedHead{from: from, own: err == nil}); err != nil {
@@ -294,32 +298,57 @@ func (s *Scheduler) judgeHead(ctx context.Context, p config.Project, run model.R
 	})
 }
 
-// ownHead walks from head back to from; nil means every commit between is a pure base merge fanind made and
-// fanin/scope is posted green on head.
-func (s *Scheduler) ownHead(ctx context.Context, p config.Project, run model.Run, pr int, from, head string,
-	own ownMerges) error {
+// ownHead walks from head back to from; nil means every commit between is a pure base merge fanind made.
+func (s *Scheduler) ownHead(ctx context.Context, p config.Project, from, head string, own []string) error {
 	pm, ok := s.d.Branches.(PureMerges)
 	if !ok {
 		return errors.New("the branch work cannot check a merge")
 	}
 	cur := head
-	for range len(own.commits) + len(own.onto) {
+	for range own {
+		if !slices.Contains(own, cur) {
+			break
+		}
 		parent, err := pm.PureMerge(ctx, p, cur)
 		if err != nil {
 			return err
 		}
-		if !own.made(cur, parent) {
-			break
-		}
 		if parent == from {
-			return s.ownScope(ctx, p, run, pr, head)
+			return nil
 		}
 		cur = parent
 	}
 	return fmt.Errorf("fanind did not make commit %s on %s", cur, from)
 }
 
-// ownScope posts fanin/scope on head and is nil only when it is green.
+// ownHygiene runs PR hygiene on head, an own merge, as hygieneHead does on any other head; an error says that head must
+// leave the gate and take that way. rep.Merged says that hygiene pushed a newer head, which is judged by itself.
+func (s *Scheduler) ownHygiene(ctx context.Context, p config.Project, run model.Run, head forge.PR) (hygiene.Report,
+	error) {
+	if s.d.Hygiene == nil {
+		return hygiene.Report{}, nil
+	}
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return hygiene.Report{}, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	rep, err := s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, head)
+	s.noteTidied(ctx, p, run, head.HeadSHA, rep)
+	switch {
+	case rep.Merged:
+		return rep, nil
+	case err != nil:
+		return rep, fmt.Errorf("sched: tidy the head %s: %w", head.HeadSHA, err)
+	case rep.InUse != nil:
+		return rep, fmt.Errorf("hygiene did not check %s: the worktree %s is in use", head.HeadSHA, rep.InUse.Dir)
+	case len(rep.Violations) > 0:
+		return rep, fmt.Errorf("%s breaks a PR rule: %s", head.HeadSHA, strings.Join(rep.Violations, " "))
+	}
+	return rep, nil
+}
+
+// ownScope posts fanin/scope on head and is nil only when it is green; the files the scope implies are recorded as on
+// any other head (SCENARIOS SC-24).
 func (s *Scheduler) ownScope(ctx context.Context, p config.Project, run model.Run, pr int, head string) error {
 	if s.d.Scopes == nil {
 		return nil
@@ -335,5 +364,5 @@ func (s *Scheduler) ownScope(ctx context.Context, p config.Project, run model.Ru
 	if verdict.State != forge.StatusSuccess {
 		return fmt.Errorf("the scope of %s is %s", head, verdict.State)
 	}
-	return nil
+	return s.recordImplied(ctx, run, verdict.Implied)
 }

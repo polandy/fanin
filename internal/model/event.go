@@ -80,7 +80,7 @@ const (
 	// (SCENARIOS MG-43).
 	EventGoEnded EventType = "go_ended"
 	// EventBaseMerged records that fanind itself merged the base into the head in the from attr; the head attr is the
-	// merge commit, absent when the forge named none (SCENARIOS MG-56).
+	// merge commit. A merge the forge did not name is not recorded (SCENARIOS MG-56).
 	EventBaseMerged EventType = "base_merged"
 	// EventOwnerIntervened records an owner workaround, with its kind key in the kind attr (SCENARIOS OA-52).
 	EventOwnerIntervened EventType = "owner_intervened"

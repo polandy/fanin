@@ -216,7 +216,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `gate_refuse.go` | Asks the owner when a gating task has no stored PR | - |
 | `head_carry.go` | Keeps a fresh run at work on a head it did not push and tracks the steps of a head's turn | `head_carry_test.go` |
 | `head_gate.go` | Tracks PR heads and gates again when a push moves one | `head_gate_test.go` |
-| `head_gating.go` | Sends a head pushed on a carried gate through hygiene and scope before any gate or merge; records fanind's own base merges and gates one in place | `head_gating_test.go`, `merge_turn_keep_test.go` |
+| `head_gating.go` | Sends a head pushed on a carried gate through hygiene and scope before any gate or merge; records fanind's own base merges and gates one in place once hygiene and scope passed on it | `head_gating_test.go`, `merge_turn_keep_test.go` |
 | `forge_outage.go` | Waits out a forge network failure of a review, verify or catch-up without counting an attempt | `forge_outage_test.go` |
 | `hygiene.go` | Repairs title and behind-base state of a reported PR head | `hygiene_test.go` |
 | `hygiene_tree.go` | Defers PR hygiene while a worker works in the worktree, else asks the owner once | `hygiene_tree_test.go` |

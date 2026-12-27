@@ -379,19 +379,19 @@ func TestOwnMergeJudgement(t *testing.T) {
 	t.Run("MG-56_two_own_merges_in_a_row_are_walked_back_to_the_gated_head", func(t *testing.T) {
 		s := &Scheduler{d: Deps{Branches: &pureBranches{parents: map[string]string{headFourth: headThird,
 			headThird: headSecond}}}}
-		own := ownMerges{commits: []string{headThird, headFourth}}
-		if err := s.ownHead(t.Context(), config.Project{}, model.Run{}, prNumber, headSecond, headFourth, own); err != nil {
+		own := []string{headThird, headFourth}
+		if err := s.ownHead(t.Context(), config.Project{}, headSecond, headFourth, own); err != nil {
 			t.Errorf("ownHead = %v, want nil", err)
 		}
-		own.commits = own.commits[1:]
-		if err := s.ownHead(t.Context(), config.Project{}, model.Run{}, prNumber, headSecond, headFourth, own); err == nil {
+		own = own[1:]
+		if err := s.ownHead(t.Context(), config.Project{}, headSecond, headFourth, own); err == nil {
 			t.Error("ownHead over a merge fanind did not make = nil, want an error")
 		}
 	})
 	t.Run("MG-56_a_branch_work_that_cannot_judge_a_merge_leaves_the_gate", func(t *testing.T) {
 		s := &Scheduler{d: Deps{Branches: &fakeBranchWork{}}}
-		own := ownMerges{commits: []string{headThird}}
-		if err := s.ownHead(t.Context(), config.Project{}, model.Run{}, prNumber, headSecond, headThird, own); err == nil {
+		own := []string{headThird}
+		if err := s.ownHead(t.Context(), config.Project{}, headSecond, headThird, own); err == nil {
 			t.Error("ownHead = nil, want an error")
 		}
 	})
@@ -411,6 +411,13 @@ func TestOwnMergeJudgement(t *testing.T) {
 		s.noteOwnMerge(t.Context(), config.Project{Name: projAlpha}, model.Run{TaskID: "a1"}, headSecond, headThird)
 		if !strings.Contains(logs.String(), "own base merge not recorded") {
 			t.Errorf("log = %q, want the unrecorded merge", logs.String())
+		}
+		if _, err := s.ownHygiene(t.Context(), config.Project{}, model.Run{TaskID: "a1"}, forge.PR{}); err != nil {
+			t.Errorf("ownHygiene without a Hygiene = %v, want nil", err)
+		}
+		s.d.Hygiene = &fakeHygiene{}
+		if _, err := s.ownHygiene(t.Context(), config.Project{}, model.Run{TaskID: "a1"}, forge.PR{}); err == nil {
+			t.Error("ownHygiene = nil, want the store error")
 		}
 	})
 	t.Run("MG-56_a_head_seen_twice_during_its_judgement_is_gated_once", func(t *testing.T) {
