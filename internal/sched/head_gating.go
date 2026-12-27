@@ -229,8 +229,8 @@ func (s *Scheduler) noteTidied(ctx context.Context, p config.Project, run model.
 	s.noteOwnMerge(ctx, p, run, head, rep.Commit)
 }
 
-// ownMergesOf reads the commits of the base merges fanind made of task id, also those from before a restart. A go never crosses a
-// head on them: it asks s.made alone (SCENARIOS MG-43).
+// ownMergesOf reads the commits of the base merges fanind made of task id, also those from before a restart. A go never
+// crosses a head on them: it asks s.made alone (SCENARIOS MG-43).
 func (s *Scheduler) ownMergesOf(ctx context.Context, id model.TaskID) ([]string, error) {
 	evs, err := s.d.Store.TaskEventsOfType(ctx, id, model.EventBaseMerged)
 	if err != nil {
@@ -244,9 +244,8 @@ func (s *Scheduler) ownMergesOf(ctx context.Context, id model.TaskID) ([]string,
 }
 
 // judgeHead judges off the loop whether head only adds own merges to the gated head of gating run's task and passes
-// hygiene and scope, and hands the answer to headJudged, which looks at the task anew. When hygiene pushed another base
-// merge, the PR is read again and that head judged instead. The task counts as catching up meanwhile, since hygiene works
-// in its worktree (SCENARIOS MG-56).
+// hygiene and scope; headVerdict takes the answer. The task counts as catching up meanwhile, since hygiene works in its
+// worktree (SCENARIOS MG-56).
 func (s *Scheduler) judgeHead(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR,
 	own []string) {
 	id := run.TaskID
@@ -271,31 +270,39 @@ func (s *Scheduler) judgeHead(ctx context.Context, p config.Project, run model.R
 				"head", head.HeadSHA, "err", err)
 		}
 		s.post(ctx, func(ctx context.Context) {
-			delete(s.heads.polls, id)
 			delete(s.catchingUp, id)
-			again := s.heads.again[id] || rep.Merged
-			delete(s.heads.again, id)
-			if ctx.Err() != nil {
-				return
-			}
-			if again {
-				defer s.readHead(ctx, p, id, run, pr)
-			}
-			if rep.Merged {
-				s.madeMerge(id, rep.Commit)
-				return
-			}
-			if err == nil {
-				if rep.Title != "" {
-					head.Title = rep.Title
-				}
-				head = *withScope(head, forge.StatusSuccess, s.d.Clock.Now())
-			}
-			if err := s.headJudged(ctx, p, id, pr, head, &judgedHead{from: from, own: err == nil}); err != nil {
-				s.fail(ctx, fmt.Errorf("sched: gate the judged head of #%d of %s: %w", pr, id, err))
-			}
+			s.headVerdict(ctx, p, run, pr, head, rep, judgedHead{from: from, own: err == nil})
 		})
 	})
+}
+
+// headVerdict hands the judgement of head to headJudged, which looks at the task anew. When hygiene pushed another base
+// merge, the PR is read again instead and that head judged.
+func (s *Scheduler) headVerdict(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR,
+	rep hygiene.Report, judged judgedHead) {
+	id := run.TaskID
+	delete(s.heads.polls, id)
+	again := s.heads.again[id] || rep.Merged
+	delete(s.heads.again, id)
+	if ctx.Err() != nil {
+		return
+	}
+	if again {
+		defer s.readHead(ctx, p, id, run, pr)
+	}
+	if rep.Merged {
+		s.madeMerge(id, rep.Commit)
+		return
+	}
+	if rep.Title != "" {
+		head.Title = rep.Title
+	}
+	if judged.own {
+		head = *withScope(head, forge.StatusSuccess, s.d.Clock.Now())
+	}
+	if err := s.headJudged(ctx, p, id, pr, head, &judged); err != nil {
+		s.fail(ctx, fmt.Errorf("sched: gate the judged head of #%d of %s: %w", pr, id, err))
+	}
 }
 
 // ownHead walks from head back to from; nil means every commit between is a pure base merge fanind made.
