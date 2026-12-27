@@ -1,0 +1,193 @@
+package sched
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// see SCENARIOS GH-118, GH-120
+func TestStoppedCIStoreFaults(t *testing.T) {
+	parallel(t)
+	run := model.Run{ID: RunID("a1", 1), TaskID: "a1"}
+	bare := func(h *harness, ci CIRuns) *Scheduler {
+		return wired(&Scheduler{d: Deps{Store: h.st, Clock: h.clk, CIRuns: ci, Log: slog.New(slog.DiscardHandler)},
+			ciRerunning: map[model.TaskID]bool{}})
+	}
+
+	t.Run("GH-118_a_cancel_that_cannot_be_recorded_is_not_sent", func(t *testing.T) {
+		h := newHarness(t, stopConfig())
+		h.addTask(ownerTask("a1"))
+		ci := &fakeCIRuns{}
+		h.fault(tableEvents, sqlInsert)
+		if err := bare(h, ci).cancelRuns(t.Context(), h.cfg.Projects[0], run, "h1", []int64{ciRunID}); err == nil {
+			t.Error("cancelRuns with a failing event write = nil, want an error")
+		}
+		if _, cancelled, _ := ci.calls(); len(cancelled) != 0 {
+			t.Errorf("cancelled runs = %v, want none without the event", cancelled)
+		}
+	})
+
+	t.Run("GH-120_an_unreadable_store_is_an_error_never_an_unstopped_head", func(t *testing.T) {
+		h := newHarness(t, stopConfig())
+		s := bare(h, &fakeCIRuns{})
+		if err := h.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := s.d.stoppedCI(t.Context(), "a1"); err == nil {
+			t.Errorf("stoppedCI = %+v, nil; want an error", st)
+		}
+		if head, err := s.rejectedHead(t.Context(), h.cfg.Projects[0], "a1", prNumber, "h1"); err == nil {
+			t.Errorf("rejectedHead = %q, nil; want an error", head)
+		}
+		if err := s.rerunStopped(t.Context(), h.cfg.Projects[0], run); err == nil {
+			t.Error("rerunStopped = nil, want an error")
+		}
+	})
+
+	t.Run("GH-120_an_unreadable_run_id_is_an_error", func(t *testing.T) {
+		for _, bad := range []model.EventType{model.EventCICancelled, model.EventCIRerun} {
+			h := newHarness(t, stopConfig())
+			h.addTask(ownerTask("a1"))
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				for _, typ := range []model.EventType{model.EventCICancelled, model.EventCIRerun} {
+					runs := "7"
+					if typ == bad {
+						runs = "seven"
+					}
+					if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "a1",
+						Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: runs}}); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if st, err := bare(h, nil).d.stoppedCI(t.Context(), "a1"); err == nil {
+				t.Errorf("stoppedCI with a broken %s = %+v, nil; want an error", bad, st)
+			}
+		}
+	})
+
+	t.Run("GH-120_a_rerun_that_cannot_be_recorded_fails_the_step_and_is_recorded_later", func(t *testing.T) {
+		r, rv, ci, live, w := stoppedRound(t)
+		ci.onRerun = func() {
+			r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess))
+			if err := r.exec(r.ctx(), `CREATE TRIGGER fault_rerun BEFORE INSERT ON events WHEN NEW.detail LIKE 'runs 7 on h1%' `+
+				`BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
+				t.Error(err)
+			}
+		}
+		readyAgain(rv, live)
+		r.report(w, donePR)
+		r.until(r.logged("record the CI rerun of a1"))
+		if got := r.ciEvents(model.EventCIRerun); len(got) != 0 {
+			t.Errorf("ci_rerun events = %v, want none while the write fails", got)
+		}
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task state = %s, want %s", got, model.TaskGating)
+		}
+		r.sql(`DROP TRIGGER fault_rerun`)
+		ci.mu.Lock()
+		ci.noneLeft = true
+		ci.mu.Unlock()
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+}
+
+// see SCENARIOS GH-118, GH-119, GH-120
+func TestStoppedCIGuards(t *testing.T) {
+	parallel(t)
+	t.Run("GH-119_a_head_stopped_before_and_a_head_not_reviewed_are_never_stopped", func(t *testing.T) {
+		r, _, ci, _, run := stoppedRound(t)
+		r.onLoop(func(ctx context.Context) {
+			for _, head := range []string{"h1", "h2"} {
+				if got, err := r.s.rejectedHead(ctx, r.alpha(), "a1", prNumber, head); err != nil || got != "" {
+					t.Errorf("rejectedHead for %s = %q, %v; want none", head, got, err)
+				}
+				r.s.stopRejectedCI(ctx, r.alpha(), run, prNumber, head)
+			}
+		})
+		if asked, cancelled, _ := ci.calls(); len(asked) != 1 || len(cancelled) != 1 {
+			t.Errorf("forge asked for %v, cancelled %v; want only the first stop", asked, cancelled)
+		}
+	})
+
+	t.Run("GH-118_an_unreadable_blocker_ledger_is_logged_and_nothing_is_cancelled", func(t *testing.T) {
+		r, _, ci, _ := stopRig(t, stopConfig(), openBlocker("D1", model.BlockerDescription))
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.noBackground()
+		r.onLoop(func(ctx context.Context) {
+			if err := r.exec(ctx, `ALTER TABLE blocker_ledgers RENAME TO ledgers_gone`); err != nil {
+				t.Error(err)
+			}
+			r.s.stopRejectedCI(ctx, r.alpha(), run, prNumber, "h1")
+			if err := r.exec(ctx, `ALTER TABLE ledgers_gone RENAME TO blocker_ledgers`); err != nil {
+				t.Error(err)
+			}
+		})
+		if log := r.logs.String(); !strings.Contains(log, CIStopSkipped) || !strings.Contains(log, "read the blocker ledger") {
+			t.Errorf("log lacks %q with the unreadable ledger", CIStopSkipped)
+		}
+		if asked, cancelled, _ := ci.calls(); len(asked)+len(cancelled) != 0 {
+			t.Errorf("forge asked for %v, cancelled %v; want no call", asked, cancelled)
+		}
+	})
+
+	t.Run("GH-120_a_rerun_in_flight_starts_no_second_one", func(t *testing.T) {
+		r, _, ci, _, run := stoppedRound(t)
+		r.onLoop(func(ctx context.Context) {
+			r.s.ciRerunning["a1"] = true
+			if err := r.s.rerunStopped(ctx, r.alpha(), run); err != nil {
+				t.Errorf("rerunStopped = %v", err)
+			}
+			delete(r.s.ciRerunning, "a1")
+			if err := r.s.rerunStopped(ctx, r.alpha(), run); err != nil {
+				t.Errorf("rerunStopped = %v", err)
+			}
+		})
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		if got := ci.rerunTries(); got != 1 {
+			t.Errorf("rerun tries = %d, want 1: only the call without one in flight", got)
+		}
+	})
+}
+
+// see SCENARIOS GH-118
+func TestCIOfAColdHandoverIsCancelled(t *testing.T) {
+	parallel(t)
+	t.Run("GH-118_a_review_that_hands_a_cold_worker_over_cancels_the_runs_too", func(t *testing.T) {
+		cfg := stopConfig()
+		cfg.Projects[0].Budgets.ColdHandoverTokens = coldTokens
+		r, rv, ci, _ := stopRig(t, cfg, mustFix())
+		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
+		r.start()
+		run := r.startPR("a1", "")
+		r.withContext(run.ID, bigContext)
+		r.report(run, donePR)
+		r.await(rv.held)
+		r.clk.Advance(6 * time.Minute)
+		close(rv.hold)
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		starts := r.rt.starts()
+		if got := starts[len(starts)-1].Prompt; !strings.Contains(got, ColdFirstInstruction) {
+			t.Errorf("fresh run prompt = %q, want the nudge as its first instruction", got)
+		}
+		if got := r.cancelledRuns(ci, 1); len(got) != 1 || got[0] != ciRunID {
+			t.Errorf("cancelled runs = %v, want %d", got, ciRunID)
+		}
+	})
+}

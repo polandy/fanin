@@ -274,3 +274,65 @@ func TestRerun(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS GH-118
+func TestHeadRuns(t *testing.T) {
+	argv := []string{"gh", verbRun, verbList, flagRepo, repo, flagCommit, headSHA, flagLimit, "100", flagJSON,
+		"databaseId,event,headBranch,status,conclusion"}
+	t.Run("GH-118_every_run_is_named_with_its_event_and_end", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: `[{"databaseId":7,"event":"pull_request","headBranch":"feat/x","status":"queued","conclusion":""},` +
+			`{"databaseId":8,"event":"push","headBranch":"main","status":"completed","conclusion":"cancelled"},` +
+			`{"databaseId":9,"event":"pull_request","headBranch":"feat/x","status":"completed","conclusion":"failure"}]`})
+		got, err := c.HeadRuns(context.Background(), repo, headSHA)
+		want := []forge.WorkflowRun{{ID: 7, Event: forge.EventPullRequest, Branch: "feat/x"},
+			{ID: 8, Event: "push", Branch: "main", Done: true, Cancelled: true},
+			{ID: 9, Event: forge.EventPullRequest, Branch: "feat/x", Done: true}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Errorf("HeadRuns err %v (-want +got):\n%s", err, diff)
+		}
+	})
+	full := strings.Repeat(`{"databaseId":7,"event":"push","status":"queued"},`, 100)
+	for _, tc := range []struct {
+		name  string
+		reply testutil.Reply
+		want  error
+	}{
+		{"GH-118_a_list_the_forge_fails_is_an_error", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
+		{"GH-118_an_unreadable_list_is_an_error", testutil.Reply{Stdout: notJSON}, forge.ErrUnreadable},
+		{"GH-118_a_run_without_an_event_is_an_error", testutil.Reply{Stdout: `[{"databaseId":7,"status":"queued"}]`},
+			forge.ErrUnreadable},
+		{"GH-118_a_full_page_is_an_error", testutil.Reply{Stdout: "[" + strings.TrimSuffix(full, ",") + "]"},
+			forge.ErrUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect(argv, tc.reply)
+			if got, err := c.HeadRuns(context.Background(), repo, headSHA); !errors.Is(err, tc.want) {
+				t.Errorf("HeadRuns = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS GH-118
+func TestCancelRun(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		reply testutil.Reply
+		want  error
+	}{
+		{"GH-118_a_run_is_cancelled", testutil.Reply{}, nil},
+		{"GH-118_a_run_that_has_ended_is_no_error", testutil.Reply{ExitCode: 1,
+			Stderr: "Cannot cancel a workflow run that is completed"}, nil},
+		{"GH-118_a_cancel_the_network_fails_is_an_error", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect([]string{"gh", verbRun, "cancel", "4711", flagRepo, repo}, tc.reply)
+			if err := c.CancelRun(context.Background(), repo, runID); !errors.Is(err, tc.want) {
+				t.Errorf("CancelRun = %v; want %v", err, tc.want)
+			}
+		})
+	}
+}

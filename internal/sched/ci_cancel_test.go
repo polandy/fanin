@@ -1,0 +1,477 @@
+package sched
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/arbiter"
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/review"
+)
+
+// ciRunID is the workflow run of the rig's CI check.
+const ciRunID = 7
+
+// fakeCIRuns is a CIRuns whose runs of head go on until they are cancelled; it records every call.
+type fakeCIRuns struct {
+	mu sync.Mutex
+	// head is the PR's head, active its runs still going.
+	head   string
+	active []int64
+	// listErr fails ActiveRuns, cancelErr CancelRun; rerunErrs and notEnded answer the first RerunCancelled calls.
+	listErr, cancelErr error
+	rerunErrs          []error
+	notEnded           int
+	// noneLeft answers RerunCancelled with no run that ended cancelled.
+	noneLeft bool
+	// onCancel and onRerun run inside each call, as the forge's own change of the checks would.
+	onCancel func(id int64)
+	onRerun  func()
+
+	asked     []string
+	cancelled []int64
+	tries     int
+	reruns    [][]int64
+}
+
+func (f *fakeCIRuns) ActiveRuns(_ context.Context, _ config.Project, _ int, head string) ([]int64, error) {
+	offLoop("CIRuns.ActiveRuns")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, head)
+	if f.listErr != nil || head != f.head {
+		return nil, f.listErr
+	}
+	return slices.Clone(f.active), nil
+}
+
+func (f *fakeCIRuns) CancelRun(_ context.Context, _ config.Project, id int64) error {
+	offLoop("CIRuns.CancelRun")
+	if f.onCancel != nil {
+		f.onCancel(id)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cancelled = append(f.cancelled, id)
+	return f.cancelErr
+}
+
+func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, _ string, ids []int64) ([]int64, bool, error) {
+	offLoop("CIRuns.RerunCancelled")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tries++
+	if f.tries <= len(f.rerunErrs) {
+		return nil, false, f.rerunErrs[f.tries-1]
+	}
+	if f.tries <= f.notEnded {
+		return nil, false, nil
+	}
+	if f.noneLeft {
+		return nil, true, nil
+	}
+	f.reruns = append(f.reruns, slices.Clone(ids))
+	if f.onRerun != nil {
+		f.onRerun()
+	}
+	return ids, true, nil
+}
+
+// calls are the heads asked for, the runs cancelled and the reruns so far.
+func (f *fakeCIRuns) calls() (asked []string, cancelled []int64, reruns [][]int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.asked), slices.Clone(f.cancelled), slices.Clone(f.reruns)
+}
+
+func (f *fakeCIRuns) rerunTries() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.tries
+}
+
+// ciOfRun is pr with its CI check in state of run ciRunID, finished one minute after the test's epoch.
+func ciOfRun(pr forge.PR, state forge.CheckState) forge.PR {
+	pr.Checks = slices.Clone(pr.Checks)
+	pr.Checks[0].State, pr.Checks[0].RunID = state, ciRunID
+	return pr
+}
+
+// stopConfig is parallelConfig whose gate stops the CI of a sent back head.
+func stopConfig() config.Config {
+	cfg := parallelConfig(true)
+	cfg.Projects[0].Gate.GitHub.CancelRejectedCI = true
+	return cfg
+}
+
+// stopRig is a parallel review rig on head h1 whose CI run ciRunID is going while its reviews are Not ready with
+// blockers; the live PR title lets a test ask for a fresh review of the same head.
+func stopRig(t *testing.T, cfg config.Config, blockers ...model.Blocker) (*mergeRig, *fakeReviewer, *fakeCIRuns, *livePR) {
+	t.Helper()
+	r, rv := reviewRig(t, cfg, ciOfRun(noReviewPR("h1"), forge.CheckPending),
+		ciOfRun(headed(reviewRedPR(), "h1"), forge.CheckPending))
+	rv.verdict, rv.blockers = model.ReviewNotReady, [][]model.Blocker{blockers}
+	rv.desc = review.Fingerprint(forge.PR{Title: titleBefore})
+	live := &livePR{title: titleBefore}
+	r.prs = live
+	ci := &fakeCIRuns{head: "h1", active: []int64{ciRunID}}
+	r.runStopper = ci
+	return r, rv, ci, live
+}
+
+// cancelledRuns waits for n cancels and returns the runs cancelled.
+func (r *mergeRig) cancelledRuns(ci *fakeCIRuns, n int) []int64 {
+	r.t.Helper()
+	r.untilOff(func() bool { _, got, _ := ci.calls(); return len(got) >= n })
+	r.noBackground()
+	_, got, _ := ci.calls()
+	return got
+}
+
+// ciStops are the head and runs of each ci_cancelled of a1.
+func (r *mergeRig) ciStops() []string { return r.ciEvents(model.EventCICancelled) }
+
+func (r *mergeRig) ciEvents(typ model.EventType) []string {
+	r.t.Helper()
+	var out []string
+	for _, ev := range r.eventsOf("a1", typ) {
+		out = append(out, ev.Attrs[model.AttrHead]+" "+ev.Attrs[model.AttrRuns])
+	}
+	return out
+}
+
+func mustFix() model.Blocker { return openBlocker("B1", model.BlockerMustFix) }
+
+// see SCENARIOS GH-118
+func TestCIOfARejectedHeadIsCancelled(t *testing.T) {
+	parallel(t)
+	t.Run("GH-118_the_runs_of_the_head_are_cancelled_after_the_nudge_and_the_event_comes_first", func(t *testing.T) {
+		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
+		ci.active = []int64{ciRunID, 8}
+		var stored, nudged []int
+		var agent string
+		ci.onCancel = func(int64) {
+			evs, err := r.st.TaskEventsOfType(r.ctx(), "a1", model.EventCICancelled)
+			if err != nil {
+				t.Error(err)
+			}
+			stored, nudged = append(stored, len(evs)), append(nudged, len(r.rt.sent(agent)))
+		}
+		r.start()
+		run := r.startPR("a1", "")
+		agent = run.Worker.Agent
+		text := r.redRound(run, 1)
+		if got := r.cancelledRuns(ci, 2); !slices.Equal(got, []int64{ciRunID, 8}) {
+			t.Errorf("cancelled runs = %v, want both active runs of the head", got)
+		}
+		if diff := cmp.Diff([]string{"h1 7,8"}, r.ciStops()); diff != "" {
+			t.Errorf("ci_cancelled events (-want +got):\n%s", diff)
+		}
+		if !slices.Equal(stored, []int{1, 1}) || !slices.Equal(nudged, []int{1, 1}) {
+			t.Errorf("at each cancel: events %v, nudges %v; want one of each before the call", stored, nudged)
+		}
+		if !strings.Contains(text, reviewNote) {
+			t.Errorf("nudge = %q, want the review", text)
+		}
+	})
+
+	t.Run("GH-118_a_known_CI_failure_beside_the_review_stays_in_the_nudge_and_its_run_is_cancelled", func(t *testing.T) {
+		r, rv, ci, _ := stopRig(t, stopConfig(), mustFix())
+		rv.posts = []forge.PR{ciOfRun(headed(reviewRedPR(), "h1"), forge.CheckFailure)}
+		r.start()
+		run := r.startPR("a1", "")
+		text := r.redRound(run, 1)
+		if !strings.Contains(text, "failed: ci") || !strings.Contains(text, reviewNote) {
+			t.Errorf("nudge = %q, want the CI failure and the review", text)
+		}
+		if got := r.cancelledRuns(ci, 1); !slices.Equal(got, []int64{ciRunID}) {
+			t.Errorf("cancelled runs = %v, want the run of the failed check", got)
+		}
+	})
+
+	t.Run("GH-118_a_cancel_that_fails_is_logged_with_the_run_and_the_worker_goes_on", func(t *testing.T) {
+		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
+		ci.cancelErr = forge.ErrNetwork
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.cancelledRuns(ci, 1)
+		if log := r.logs.String(); !strings.Contains(log, CICancelFailed) || !strings.Contains(log, "ci_run=7") {
+			t.Errorf("log lacks %q with ci_run=7", CICancelFailed)
+		}
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
+		}
+		r.f.answer(ciOfRun(greenAt("h2"), forge.CheckSuccess))
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
+	t.Run("GH-118_a_run_list_the_forge_fails_is_logged_and_nothing_is_recorded", func(t *testing.T) {
+		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
+		ci.listErr = forge.ErrNetwork
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.until(r.logged(CIStopSkipped))
+		if got := r.ciStops(); len(got) != 0 {
+			t.Errorf("ci_cancelled events = %v, want none", got)
+		}
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
+		}
+	})
+}
+
+// see SCENARIOS GH-119
+func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
+	parallel(t)
+	off := stopConfig()
+	off.Projects[0].Gate.GitHub.CancelRejectedCI = false
+	followUp := openBlocker("F1", model.BlockerFollowUp)
+	desc := openBlocker("D1", model.BlockerDescription)
+	for _, tc := range []struct {
+		name     string
+		cfg      config.Config
+		blockers []model.Blocker
+	}{
+		{"GH-119_only_description_blockers", stopConfig(), []model.Blocker{desc}},
+		{"GH-119_a_follow_up_beside_a_description_blocker", stopConfig(), []model.Blocker{desc, followUp}},
+		{"GH-119_the_setting_is_off", off, []model.Blocker{mustFix()}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, _, ci, _ := stopRig(t, tc.cfg, tc.blockers...)
+			r.start()
+			run := r.startPR("a1", "")
+			if text := r.redRound(run, 1); !strings.Contains(text, reviewNote) {
+				t.Errorf("nudge = %q, want the review", text)
+			}
+			r.noBackground()
+			if asked, cancelled, _ := ci.calls(); len(asked)+len(cancelled) != 0 {
+				t.Errorf("forge asked for %v, cancelled %v; want no call", asked, cancelled)
+			}
+		})
+	}
+
+	t.Run("GH-119_the_head_moved_before_the_cancel", func(t *testing.T) {
+		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
+		ci.head = "h2"
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.untilOff(func() bool { asked, _, _ := ci.calls(); return len(asked) == 1 })
+		r.noBackground()
+		if asked, cancelled, _ := ci.calls(); !slices.Equal(asked, []string{"h1"}) || len(cancelled) != 0 {
+			t.Errorf("asked for %v, cancelled %v; want the reviewed head and no cancel", asked, cancelled)
+		}
+		if got := r.ciStops(); len(got) != 0 {
+			t.Errorf("ci_cancelled events = %v, want none", got)
+		}
+	})
+
+	t.Run("GH-119_the_worker_reported_again_before_the_cancel", func(t *testing.T) {
+		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.cancelledRuns(ci, 1)
+		r.f.answer(ciOfRun(noReviewPR("h2"), forge.CheckPending))
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskGating))
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.cancelRuns(ctx, r.alpha(), run, "h2", []int64{9}); err != nil {
+				t.Errorf("cancelRuns = %v", err)
+			}
+		})
+		r.quiet()
+		if diff := cmp.Diff([]string{"h1 7"}, r.ciStops()); diff != "" {
+			t.Errorf("ci_cancelled events (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("GH-119_an_accepted_review", func(t *testing.T) {
+		r, rv, ci, _ := stopRig(t, stopConfig(), openBlocker("B1", model.BlockerOwnerDecision))
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := rv.accepted(); !slices.Equal(got, []string{"h1"}) {
+			t.Errorf("accepted heads = %v, want h1", got)
+		}
+		if asked, cancelled, _ := ci.calls(); len(asked)+len(cancelled) != 0 {
+			t.Errorf("forge asked for %v, cancelled %v; want no call", asked, cancelled)
+		}
+	})
+
+	t.Run("GH-119_a_ruling_arbiter", func(t *testing.T) {
+		cfg := stopConfig()
+		cfg.Projects[0].Arbiter = "recommend"
+		r, rv, ci, _ := stopRig(t, cfg, mustFix())
+		rv.posts = append(rv.posts, ciOfRun(headed(reviewRedPR(), "h2"), forge.CheckPending))
+		rv.blockers = append(rv.blockers, []model.Blocker{mustFix()})
+		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}, wait: make(chan struct{})}
+		r.arbiter = ar
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.cancelledRuns(ci, 1)
+		ci.mu.Lock()
+		ci.head = "h2"
+		ci.mu.Unlock()
+		r.f.answer(ciOfRun(noReviewPR("h2"), forge.CheckPending))
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber, Text: "B1: disputed: the rule does not apply"})
+		r.onLoopUntil(func() bool { return r.s.arbiterRules("a1") })
+		r.onLoop(func(ctx context.Context) { r.s.stopRejectedCI(ctx, r.alpha(), run, prNumber, "h2") })
+		if asked, _, _ := ci.calls(); !slices.Equal(asked, []string{"h1"}) {
+			t.Errorf("heads asked for while the arbiter rules = %v, want only the earlier h1", asked)
+		}
+		if got := len(r.rt.sent(run.Worker.Agent)); got != 1 {
+			t.Errorf("nudges while the arbiter rules = %d, want the one of h1", got)
+		}
+		close(ar.wait)
+		r.nudgedWith(run, 2)
+		if got := r.cancelledRuns(ci, 2); !slices.Equal(got, []int64{ciRunID, ciRunID}) {
+			t.Errorf("cancelled runs = %v, want h2 cancelled once the ruling sent the worker back", got)
+		}
+	})
+}
+
+// stoppedRound plays the review round that stops the CI of h1; the forge then shows the CI check as cancelled.
+func stoppedRound(t *testing.T) (*mergeRig, *fakeReviewer, *fakeCIRuns, *livePR, model.Run) {
+	t.Helper()
+	r, rv, ci, live := stopRig(t, stopConfig(), mustFix())
+	r.start()
+	run := r.startPR("a1", "")
+	r.redRound(run, 1)
+	r.cancelledRuns(ci, 1)
+	r.f.answer(ciOfRun(headed(reviewRedPR(), "h1"), forge.CheckCancelled))
+	return r, rv, ci, live, run
+}
+
+// readyAgain lets the fresh review of the unchanged h1 be ready while its CI check still reads cancelled.
+func readyAgain(rv *fakeReviewer, live *livePR) {
+	rv.mu.Lock()
+	rv.readyFrom = 2
+	rv.posts = append(rv.posts, ciOfRun(greenAt("h1"), forge.CheckCancelled))
+	rv.mu.Unlock()
+	live.set(titleAfter)
+}
+
+// see SCENARIOS GH-120
+func TestStoppedCIRunsAgain(t *testing.T) {
+	parallel(t)
+	t.Run("GH-120_a_fresh_ready_review_of_the_head_reruns_the_runs_once_and_waits_for_them", func(t *testing.T) {
+		r, rv, ci, live, run := stoppedRound(t)
+		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckPending)) }
+		readyAgain(rv, live)
+		r.report(run, donePR)
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.noBackground()
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task state while the runs go = %s, want %s", got, model.TaskGating)
+		}
+		r.noMerge()
+		r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess))
+		r.advance(gate.WatchInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if _, _, reruns := ci.calls(); !cmp.Equal([][]int64{{ciRunID}}, reruns) {
+			t.Errorf("reruns = %v, want the recorded run once", reruns)
+		}
+		if diff := cmp.Diff([]string{"h1 7"}, r.ciEvents(model.EventCIRerun)); diff != "" {
+			t.Errorf("ci_rerun events (-want +got):\n%s", diff)
+		}
+		if got := len(r.rt.sent(run.Worker.Agent)); got != 1 {
+			t.Errorf("nudges = %d, want only the review's: the cancelled check is no red", got)
+		}
+	})
+
+	t.Run("GH-120_a_restart_between_cancel_and_rerun_still_reruns_once", func(t *testing.T) {
+		r, rv, ci, live, run := stoppedRound(t)
+		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess)) }
+		r.quiet()
+		r.restart()
+		readyAgain(rv, live)
+		r.report(r.run(run.ID), donePR)
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if _, _, reruns := ci.calls(); !cmp.Equal([][]int64{{ciRunID}}, reruns) {
+			t.Errorf("reruns = %v, want the recorded run once", reruns)
+		}
+	})
+
+	t.Run("GH-120_a_failed_or_early_rerun_is_tried_again_at_the_next_read", func(t *testing.T) {
+		r, rv, ci, live, run := stoppedRound(t)
+		ci.rerunErrs, ci.notEnded = []error{forge.ErrNetwork}, 2
+		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess)) }
+		readyAgain(rv, live)
+		r.report(run, donePR)
+		r.until(r.logged(CIRerunFailed))
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.until(r.logged(CIRerunNotEnded))
+		if got := r.ciEvents(model.EventCIRerun); len(got) != 0 {
+			t.Errorf("ci_rerun events before a rerun = %v, want none", got)
+		}
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := ci.rerunTries(); got != 3 {
+			t.Errorf("rerun tries = %d, want 3: failed, not ended, started", got)
+		}
+	})
+
+	t.Run("GH-120_a_run_that_ended_on_its_own_is_recorded_without_a_rerun", func(t *testing.T) {
+		r, rv, ci, live, run := stoppedRound(t)
+		ci.noneLeft = true
+		readyAgain(rv, live)
+		rv.mu.Lock()
+		rv.posts[1] = ciOfRun(greenAt("h1"), forge.CheckSuccess)
+		rv.mu.Unlock()
+		r.report(run, donePR)
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		r.noBackground()
+		r.advance(gate.WatchInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{"h1 "}, r.ciEvents(model.EventCIRerun)); diff != "" {
+			t.Errorf("ci_rerun events (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// see SCENARIOS GH-121
+func TestCICancelledBySomeoneElse(t *testing.T) {
+	parallel(t)
+	t.Run("GH-121_a_check_somebody_else_cancelled_is_a_CI_red", func(t *testing.T) {
+		r, _ := reviewRig(t, stopConfig(), ciOfRun(greenAt("h1"), forge.CheckCancelled))
+		ci := &fakeCIRuns{head: "h1"}
+		r.runStopper = ci
+		r.start()
+		run := r.startPR("a1", "")
+		if text := r.redRound(run, 1); !strings.Contains(text, "failed: ci cancelled") {
+			t.Errorf("nudge = %q, want the cancelled check", text)
+		}
+		r.noBackground()
+		if asked, cancelled, _ := ci.calls(); ci.rerunTries()+len(asked)+len(cancelled) != 0 {
+			t.Errorf("CI calls: %d reruns, asked %v, cancelled %v; want none", ci.rerunTries(), asked, cancelled)
+		}
+	})
+}
