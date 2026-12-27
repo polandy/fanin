@@ -20,6 +20,7 @@ const (
 	ciFullSetName  = "full set"
 	ciTestPartsJob = "test-parts"
 	ciCostlyIf     = "needs.plan.outputs.costly != 'false'"
+	ciReuseIf      = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
 )
 
 var (
@@ -170,6 +171,9 @@ func TestQL66FullSetNeedsEveryCostlyJob(t *testing.T) {
 // TestQL67ReuseRequiresTheFullSet: see SCENARIOS QL-67.
 func TestQL67ReuseRequiresTheFullSet(t *testing.T) {
 	m := ciRequired.FindStringSubmatch(ratchetFile(t, ciReuseScript))
+	if got := loadCIWorkflow(t).Jobs[ciReuseJob].If; got != ciReuseIf {
+		t.Errorf("job %q must run only on a push to main (if %q), got if %q", ciReuseJob, ciReuseIf, got)
+	}
 	if m == nil {
 		t.Fatalf("%s lacks its required='[...]' line", ciReuseScript)
 	}
