@@ -3,6 +3,7 @@ package review_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -398,5 +399,97 @@ func TestMissingDecisionsAW66(t *testing.T) {
 				t.Errorf("MissingDecisions (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+// TestSpecFolderWordsOC52 covers SCENARIOS OC-52: a folder counts when one of its words is docs, doc, spec or specs.
+func TestSpecFolderWordsOC52(t *testing.T) {
+	tests := []struct {
+		file string
+		want bool
+	}{
+		{"dev-docs/prd-addendum/3.31-excursions.md", true},
+		{"dev-docs/ui-spec/global-patterns.md", true},
+		{"my_specs/x.md", true},
+		{"a.doc/x.md", true},
+		{"mydocs/x.md", false},
+		{"inspect/x.md", false},
+		{"dev-docs/x.go", false},
+	}
+	for _, tt := range tests {
+		t.Run("OC-52_folder_words_"+tt.file, func(t *testing.T) {
+			if got := review.IsSpecDoc(tt.file); got != tt.want {
+				t.Errorf("IsSpecDoc(%q) = %v, want %v", tt.file, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestMissingDecisionsRejectedLinkOC52 covers SCENARIOS OC-52: a missing decision names the linked path that was
+// not accepted and why.
+func TestMissingDecisionsRejectedLinkOC52(t *testing.T) {
+	const (
+		changed   = "dev-docs/ui-spec/global-patterns.md"
+		unchanged = "dev-docs/prd-addendum/3.31-excursions.md"
+		plainMD   = "notes/todo.md"
+	)
+	files := []string{changed, plainMD, "README.md", "docs/dev/spec/review.md"}
+	const (
+		readmeSpec = "docs/dev/spec/README.md"
+		shortLink  = "spec/review.md"
+	)
+	tests := []struct {
+		name, item string
+		want       []string
+	}{
+		{"accepted", "Kept it: " + changed, nil},
+		{"unchanged", "Kept it: " + unchanged, []string{"Kept it: " + unchanged +
+			" [not accepted: " + unchanged + " (no changed file has exactly this path; link the full repo path of a changed file)]"}},
+		{"not_a_spec", "Kept it: " + plainMD, []string{"Kept it: " + plainMD +
+			" [not accepted: " + plainMD + " (not a spec document)]"}},
+		{"readme_in_spec_folder", "Kept it: " + readmeSpec, []string{"Kept it: " + readmeSpec +
+			" [not accepted: " + readmeSpec + " (no changed file has exactly this path; link the full repo path of a changed file)]"}},
+		{"short_link", "Kept it: " + shortLink, []string{"Kept it: " + shortLink +
+			" [not accepted: " + shortLink + " (no changed file has exactly this path; link the full repo path of a changed file)]"}},
+		{"no_link", "Kept it", []string{"Kept it"}},
+	}
+	long := strings.Repeat("word ", review.TextLimit) + unchanged
+	tests = append(tests, struct {
+		name, item string
+		want       []string
+	}{"long_decision", long, []string{
+		strings.Repeat("word ", review.TextLimit)[:review.TextLimit-len([]rune(longSuffix(unchanged)))] +
+			longSuffix(unchanged)}})
+	for _, tt := range tests {
+		t.Run("OC-52_"+tt.name, func(t *testing.T) {
+			got := review.MissingDecisions("## Decisions (self)\n- "+tt.item+"\n", nil, files)
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("MissingDecisions (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// longSuffix is the rejected-link suffix of a spec path the PR did not change.
+func longSuffix(p string) string {
+	return " [not accepted: " + p + " (no changed file has exactly this path; link the full repo path of a changed file)]"
+}
+
+// TestMissingDecisionsLongSuffixOC52 covers SCENARIOS OC-52: many rejected links never push an entry past TextLimit.
+func TestMissingDecisionsLongSuffixOC52(t *testing.T) {
+	var links []string
+	for i := range 40 {
+		links = append(links, fmt.Sprintf("docs/dev/spec/unchanged-%02d.md", i))
+	}
+	item := "Kept it: " + strings.Join(links, " ")
+	got := review.MissingDecisions("## Decisions (self)\n- "+item+"\n", nil, []string{"notes/todo.md"})
+	if len(got) != 1 {
+		t.Fatalf("MissingDecisions = %d entries, want 1", len(got))
+	}
+	if n := len([]rune(got[0])); n > review.TextLimit {
+		t.Errorf("entry has %d runes, want at most TextLimit %d", n, review.TextLimit)
+	}
+	if !strings.Contains(got[0], " [not accepted: docs/dev/spec/unchanged-00.md") {
+		t.Errorf("entry %q lacks the start of the rejection suffix", got[0])
 	}
 }

@@ -288,6 +288,8 @@ fanin milestone show alpha-m1                                       # the report
 fanin milestone close alpha-m1 --reason "goal dropped"             # close it and write the retrospective
 ```
 
+The approval shows who asked: you on the command line, an assistant, or "the API", which includes requests from the web UI.
+
 **New task** in the web UI header (behind "⋯" on a phone) queues a task without the CLI: project, model (the
 project's worker models, or the project default), priority, shape (PR, Analyze, Plan), the text, allowed paths, lane
 (lanes projects only) and the tasks it waits for. Allowed paths suggests the folders and files of the project's
@@ -1572,7 +1574,7 @@ for each run; without them the command refuses to start and names the missing va
   or concept document of the affected feature in the same PR (an architecture decision with a rationale also gets an
   ADR, which the spec links), and the PR description's `## Decisions (self)` section names every recorded decision with
   a link to the spec section it changed, or with `no spec impact: <reason>`. fanin's review blocks a decision whose
-  link names no spec or concept document the PR changes (Markdown below `docs/`, `doc/`, `spec/` or `specs/`, or a
+  link names no spec or concept document the PR changes (Markdown below a folder with `docs`, `doc`, `spec` or `specs` as a word of its name, such as `dev-docs/` or `ui-spec/`, or a
   file named `*spec*`, `*concept*` or `*requirements*`), and a PR that names fewer decisions than the worker recorded.
   Only the worker's own decisions count, each question and choice once: what fanin recorded itself (a scope widening) is
   left out. The blocker lists the recorded questions the description does not quote, as candidates.
