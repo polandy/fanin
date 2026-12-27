@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -104,6 +105,33 @@ func TestStart(t *testing.T) {
 			t.Fatalf("Start: %v", err)
 		}
 	})
+
+	for _, tc := range []struct {
+		name string
+		mode model.PermissionMode
+		want string
+	}{
+		{"PM-17_no_mode_is_auto", "", "auto"},
+		{"PM-17_auto", model.PermissionAuto, "auto"},
+		{"PM-17_dontAsk", model.PermissionDontAsk, "dontAsk"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.setup()
+			s := spec
+			s.PermissionMode = tc.mode
+			f.runner.Expect(hd("agent", "start", agent, "--pane", pane, "--timeout", "120000", "--kind", "claude", "--",
+				"--permission-mode", tc.want, "--strict-mcp-config", "--mcp-config", mcpFile, "--name", session),
+				testutil.Reply{})
+			f.runner.Expect(promptArgv, testutil.Reply{})
+			f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+			f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
+
+			if _, _, err := f.start(t, s); err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+		})
+	}
 
 	t.Run("VF-19_claude_gets_the_skill_dir_as_add_dir", func(t *testing.T) {
 		f := newFixture(t)
