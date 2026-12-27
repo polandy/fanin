@@ -347,6 +347,30 @@ func TestUnaskedLeavesClaudeRuleFormsPM20(t *testing.T) {
 			t.Errorf("denial counter = %d; want 0", got)
 		}
 	})
+	t.Run("PM-20_claude_built_in_read_only_bash_gets_no_verdict_without_an_entry", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionDontAsk, nil)
+		for _, cmd := range []string{"find . -name '*.go'", "du -sh .", "cd internal", "git rev-parse HEAD",
+			"git log --oneline -5", "git diff --stat", "git blame go.mod", "git ls-files", "git branch"} {
+			if a, err := e.svc.Decide(ctx, runID, testToken, unasked(toolBash, cmd)); err != nil ||
+				a != (faninmcp.HookAnswer{}) {
+				t.Errorf("Decide(%q) = %+v, %v; want no verdict", cmd, a, err)
+			}
+		}
+		if got := e.denials(t); got != 0 {
+			t.Errorf("denial counter = %d; want 0", got)
+		}
+	})
+	t.Run("PM-20_a_git_form_that_writes_is_denied", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionDontAsk, nil)
+		for _, cmd := range []string{"git commit -m x", "git checkout main", "git"} {
+			if a, err := e.svc.Decide(ctx, runID, testToken, unasked(toolBash, cmd)); err != nil || !a.Deny {
+				t.Errorf("Decide(%q) = %+v, %v; want Deny", cmd, a, err)
+			}
+		}
+		if got := e.denials(t); got != 3 {
+			t.Errorf("denial counter = %d; want 3", got)
+		}
+	})
 	t.Run("PM-20_a_scratch_form_is_approved_not_left_to_claude", func(t *testing.T) {
 		e := newModeEnv(t, model.PermissionDontAsk, nil)
 		h := unasked(toolBash, "mktemp -d -p /tmp/claude-501/alpha/s1/scratchpad")
