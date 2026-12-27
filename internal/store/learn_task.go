@@ -19,6 +19,9 @@ const learnTaskSelect = `SELECT l.task_id, l.project, l.cause, l.count, l.thresh
 	ORDER BY r.started_at DESC LIMIT 1), 0)
 	FROM learn_tasks l JOIN tasks t ON t.id = l.task_id`
 
+// learnLabelLike matches the labels column of a learn task.
+const learnLabelLike = `%"` + model.LabelLearn + `"%`
+
 // CreateLearn records the learn row of a task created in the same transaction (SCENARIOS LR-1).
 func (t *Tx) CreateLearn(ctx context.Context, l model.LearnTask) error {
 	_, rule := model.ReviewRuleOf(l.Cause)
@@ -164,12 +167,16 @@ func (s *Store) RedEvidence(ctx context.Context, project string, cause model.Red
 	if err != nil {
 		return nil, fmt.Errorf("store: read the red evidence of %s %s: %w", project, cause, err)
 	}
+	skip, err := s.learnTaskIDs(ctx, project)
+	if err != nil {
+		return nil, err
+	}
 	var out []model.RedEvidence
 	for _, ev := range evs {
 		if len(out) >= n {
 			break
 		}
-		if c, ok := model.RedCauseOf(ev); !ok || c != cause {
+		if c, ok := model.RedCauseOf(ev); !ok || c != cause || skip[ev.TaskID] {
 			continue
 		}
 		e := model.RedEvidence{TaskID: ev.TaskID, At: ev.At}
@@ -216,20 +223,131 @@ func (t *Tx) SetLearnVerdict(ctx context.Context, id model.TaskID, v model.Learn
 func (s *Store) TasksCreated(ctx context.Context, project string, from, to time.Time) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE project = ? AND created_at > ?
-		AND created_at <= ? AND labels NOT LIKE ?`, project, toDB(from), toDB(to), `%"`+model.LabelLearn+`"%`).Scan(&n)
+		AND created_at <= ? AND labels NOT LIKE ?`, project, toDB(from), toDB(to), learnLabelLike).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("store: count the tasks of %s: %w", project, err)
 	}
 	return n, nil
 }
 
+// learnTaskIDs reads the ids of project's learn-labelled tasks, which count in no learn read.
+func (s *Store) learnTaskIDs(ctx context.Context, project string) (map[model.TaskID]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM tasks WHERE project = ? AND labels LIKE ?`, project,
+		learnLabelLike)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the learn tasks of %s: %w", project, err)
+	}
+	ids, err := scanAll(rows, func(sc scanner) (model.TaskID, error) {
+		var id string
+		err := sc.Scan(&id)
+		return model.TaskID(id), err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the learn tasks of %s: %w", project, err)
+	}
+	out := make(map[model.TaskID]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// LearnReds is RedCauses without the learn tasks (SCENARIOS LR-29).
+func (s *Store) LearnReds(ctx context.Context, project string, from, to time.Time) ([]model.RedCauseRow, error) {
+	rows, err := s.RedCauses(ctx, project, from, to)
+	if err != nil {
+		return nil, err
+	}
+	skip, err := s.learnTaskIDs(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(r model.RedCauseRow) bool { return skip[r.TaskID] }), nil
+}
+
+// LearnInterventions is Interventions without the learn tasks (SCENARIOS LR-29).
+func (s *Store) LearnInterventions(ctx context.Context, project string,
+	from, to time.Time) ([]model.InterventionRow, error) {
+	rows, err := s.Interventions(ctx, project, from, to)
+	if err != nil {
+		return nil, err
+	}
+	skip, err := s.learnTaskIDs(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(r model.InterventionRow) bool { return skip[r.TaskID] }), nil
+}
+
+// LearnLoad is what a project's learn tasks take of its limits.
+type LearnLoad struct {
+	// Open counts the learn tasks that have not ended: neither terminal nor failed.
+	Open int
+	// Created counts the learn tasks created since the week's start.
+	Created int
+	// Tokens sums the billable tokens of the learn tasks' runs that ended since then.
+	Tokens int64
+}
+
+// LearnLoad reads the load of project's learn tasks since since (SCENARIOS LR-25 to LR-27).
+func (t *Tx) LearnLoad(ctx context.Context, project string, since time.Time) (LearnLoad, error) {
+	var l LearnLoad
+	err := t.tx.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN state NOT IN (?, ?, ?) THEN 1 END),
+		COUNT(CASE WHEN created_at > ? THEN 1 END) FROM tasks WHERE project = ? AND labels LIKE ?`,
+		string(model.TaskDone), string(model.TaskFailed), string(model.TaskCanceled), toDB(since), project,
+		learnLabelLike).Scan(&l.Open, &l.Created)
+	if err != nil {
+		return LearnLoad{}, fmt.Errorf("store: count the learn tasks of %s: %w", project, err)
+	}
+	err = t.tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(f.billable_tokens), 0) FROM run_facts f
+		JOIN tasks t ON t.id = f.task_id WHERE t.project = ? AND t.labels LIKE ? AND f.ended_at > ?`,
+		project, learnLabelLike, toDB(since)).Scan(&l.Tokens)
+	if err != nil {
+		return LearnLoad{}, fmt.Errorf("store: sum the learn tokens of %s: %w", project, err)
+	}
+	return l, nil
+}
+
+// LearnEnd is one ended fix or follow-up task.
+type LearnEnd struct {
+	TaskID  model.TaskID
+	State   model.TaskState
+	Verdict model.LearnVerdict
+	// At is the merge, or the task's last change when it did not merge.
+	At time.Time
+}
+
+// LearnEnds reads the newest n ended fix and follow-up tasks of project, newest first; check tasks of review rules
+// are left out (SCENARIOS LR-28).
+func (t *Tx) LearnEnds(ctx context.Context, project string, n int) ([]LearnEnd, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT l.task_id, t.state, l.verdict,
+		COALESCE(NULLIF(l.merged_at, 0), t.updated_at) AS ended FROM learn_tasks l JOIN tasks t ON t.id = l.task_id
+		WHERE l.project = ? AND l.kind IN (?, ?) AND l.cause NOT LIKE ? AND t.state IN (?, ?, ?)
+		ORDER BY ended DESC, l.task_id DESC LIMIT ?`, project, string(model.LearnFix), string(model.LearnFollowUp),
+		reviewCauses, string(model.TaskDone), string(model.TaskFailed), string(model.TaskCanceled), n)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the ended learn tasks of %s: %w", project, err)
+	}
+	out, err := scanAll(rows, func(sc scanner) (LearnEnd, error) {
+		var id, state, verdict string
+		var at int64
+		err := sc.Scan(&id, &state, &verdict, &at)
+		return LearnEnd{TaskID: model.TaskID(id), State: model.TaskState(state),
+			Verdict: model.LearnVerdict(verdict), At: fromDB(at)}, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the ended learn tasks of %s: %w", project, err)
+	}
+	return out, nil
+}
+
 // causeCount counts the red verdicts of cause, or the owner interventions of its kind, in (from, to].
 func (s *Store) causeCount(ctx context.Context, project string, cause model.RedCause, from, to time.Time) (int, error) {
 	if cause.Intervention() {
-		rows, err := s.Interventions(ctx, project, from, to)
+		rows, err := s.LearnInterventions(ctx, project, from, to)
 		return len(slices.DeleteFunc(rows, func(r model.InterventionRow) bool { return r.Kind != string(cause) })), err
 	}
-	reds, err := s.RedCauses(ctx, project, from, to)
+	reds, err := s.LearnReds(ctx, project, from, to)
 	return len(slices.DeleteFunc(reds, func(r model.RedCauseRow) bool { return r.Cause != cause })), err
 }
 

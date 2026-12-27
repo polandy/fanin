@@ -83,6 +83,11 @@ type Scheduler struct {
 	verified    map[model.TaskID]string
 	verifyFails map[model.TaskID]verifyFails
 	verifyOut   map[model.TaskID]VerifyOutcome
+	// learnSkips is the learn skips logged on learnSkipDay, by project, cause and reason (SCENARIOS LR-25).
+	learnSkipDay string
+	learnSkips   map[string]bool
+	// learnNoted is the end of the breaker each project was last told about.
+	learnNoted map[string]time.Time
 	// verifyWaits is the project of each task whose verify found the project's verify lock held (SCENARIOS VF-51).
 	verifyWaits map[model.TaskID]string
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).

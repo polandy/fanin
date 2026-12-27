@@ -614,7 +614,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Given: a `verify` step runs and its caller hangs up (the push hook's timeout, an interrupted tool call).
 - Then: the step runs to its end or its limit and its pass is stored as in AW-68; the call ends with an error and
   starts no further step. The next call on that commit runs only what did not pass yet. fanind's stop, after the
-  drain, kills a running step; that step stores no pass and runs again.
+  drain, kills a running step; that step stores no pass and runs again. The end of the run cancels its `fanin_verify`
+  tier and kills its step too (VF-64).
 - Source: incident 2026-12-24 (nine heavy steps ended `signal: killed` when the caller's request was canceled, and
   their work was lost). Test: `internal/verify/passed_test.go`. Mark: NEW.
 
