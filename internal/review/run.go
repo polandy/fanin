@@ -75,11 +75,8 @@ func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt strin
 		if err == nil {
 			return res, first, nil
 		}
-		first = readFirsts(ctx, req, pr.HeadSHA, first, posted)
-		retryNote := first.note()
-		if se := (strangeOwnError{}); errors.As(err, &se) {
-			first, retryNote = se.retry(first)
-		}
+		var retryNote string
+		first, retryNote = retryOf(readFirsts(ctx, req, pr.HeadSHA, first, posted), err)
 		var ue unreadableError
 		if try == MaxTries || !errors.As(err, &ue) {
 			return res, first, triesError(req, try, err)

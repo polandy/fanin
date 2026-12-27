@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"regexp"
@@ -315,6 +316,14 @@ func heldOf(first firstAnswer) []string {
 		}
 	}
 	return ids
+}
+
+// retryOf is what the correction retry after err builds on and the note it gets (see strangeOwnError.retry).
+func retryOf(first firstAnswer, err error) (firstAnswer, string) {
+	if se := (strangeOwnError{}); errors.As(err, &se) {
+		return se.retry(first)
+	}
+	return first, first.note()
 }
 
 // strangeOwnError is the unreadable review of strangeOwn.
