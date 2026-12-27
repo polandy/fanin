@@ -270,7 +270,8 @@ limit, and answers once
 - A step that runs is not cut when its caller hangs up (the push hook's timeout, an interrupted tool call): it runs
   to its end or to `verify_timeout`, its pass is stored, and the call ends with an error without starting a further
   step (SCENARIOS AW-69). The next call on that commit reuses what passed. A wait for the lease does end with its
-  caller. Only fanind's stop, after the drain, kills a running step.
+  caller. Only fanind's stop, after the drain, the drain's hold limit (SCENARIOS RP-59) and the end of the run kill a
+  running step: a `fanin_verify` tier whose run has ended is cancelled and its step killed on its host (SCENARIOS VF-64, [verify](verify.md#the-fast-tier-of-an-ended-run)).
 - Before each step it runs or waits for, and with the outcome (a step reused at the start of the call sends none), fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
   a run waiting on a long step is not stalled. Keep `verify_timeout` below `stall_after`.
 - Refused before any command runs (SCENARIOS AW-20): a wrong token or stale run as for reports; a project without
