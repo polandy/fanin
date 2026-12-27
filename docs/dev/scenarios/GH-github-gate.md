@@ -1003,7 +1003,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - A head the fresh run pushes while the task gates on the carried one, before or after its `done_pr`, gets its own hygiene
   and scope check: the task goes back to `running` (`PR head moved`) and the head takes the way of GH-39. A gate read or
   the re-read under the merge lock that meets such a head first gives no verdict and merges nothing. So files outside the
-  scope ask the owner. A base merge fanind made goes the same way, and the run stays `working`.
+  scope ask the owner. A base merge fanind made itself keeps the task `gating` and is gated there, after the same hygiene
+  and scope check (MG-56); one that cannot be proven goes the way of a push, and the run stays `working`.
 - When origin cannot be read at the start, fanind logs a warning and every new head counts as the run's own push.
 - Source: owner task fanin-1646 (live on 2026-12-24: run 2 was moved to `reported` by a head run 1 had pushed). Test:
   `internal/sched/head_carry_test.go`, `internal/sched/head_gating_test.go`. Mark: NEW.
@@ -1033,7 +1034,9 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: no review starts (no lease) and one `gate_retry` is due at the end of the hold; after it exactly one review
   starts. A hold of another account stops nothing. A review that fails on a rate limit, or for any reason while the
   hold is active, counts no attempt, asks no question and sets no project hold, and runs again after the hold;
-  failures after the hold ended count up to `ReviewAttempts` as before. A store error from the hold is returned.
+  failures after the hold ended count up to `ReviewAttempts` as before. A store error from the hold is returned. The
+  `gate_retry` of a queued task whose fresh review waits for the hold (OC-64) stays armed until then, also when the
+  dispatch ran before the events of the owner's resume were read, and through each reconcile pass.
 - Source: owner task fanin-1310. Test: `internal/sched/review_hold_test.go`. Mark: NEW.
 
 **GH-109**

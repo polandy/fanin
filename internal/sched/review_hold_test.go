@@ -181,6 +181,46 @@ func TestFreshReviewRateHold(t *testing.T) {
 }
 
 // see SCENARIOS GH-108
+func TestFreshReviewHoldKeepsItsTimer(t *testing.T) {
+	parallel(t)
+	t.Run("GH-108_a_resume_dispatched_before_its_events_are_read_keeps_the_timer_of_the_hold", func(t *testing.T) {
+		r, rv := freshRig(t, 2, nil)
+		r.start()
+		run := r.startPR("a1", "")
+		r.pauseOnReview(run)
+		r.noBackground()
+		reset := r.clk.Now().Add(resetIn)
+		due := reset.Add(gate.RateLimitMargin)
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.startRateHold(ctx, r.s.projects[0], run, reset); err != nil {
+				t.Error(err)
+			}
+			r.resumeTask("a1")
+			if err := r.s.dispatch(ctx); err != nil {
+				t.Error(err)
+			}
+			if got := r.timers("a1")[gate.TimerRetry]; !got.Equal(due) {
+				t.Errorf("gate_retry after the dispatch = %v, want the end of the hold %v", got, due)
+			}
+		})
+		r.noBackground()
+		if got := r.timers("a1")[gate.TimerRetry]; !got.Equal(due) {
+			t.Fatalf("gate_retry after the events of the resume = %v, want the end of the hold %v", got, due)
+		}
+		r.advance(ReconcileEvery)
+		r.noBackground()
+		if got := r.timers("a1")[gate.TimerRetry]; !got.Equal(due) {
+			t.Fatalf("gate_retry after a reconcile pass = %v, want the end of the hold %v", got, due)
+		}
+		r.advance(due.Sub(r.clk.Now()))
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		if got := rv.reviewed(); len(got) != 2 {
+			t.Errorf("reviews after the hold = %v, want the fresh review before the worker", got)
+		}
+	})
+}
+
+// see SCENARIOS GH-108
 func TestFreshReviewFailsInHold(t *testing.T) {
 	parallel(t)
 	t.Run("GH-108_a_fresh_review_that_fails_on_a_rate_limit_keeps_the_task_held_until_it_ran_again", func(t *testing.T) {

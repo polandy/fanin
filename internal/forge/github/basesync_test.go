@@ -61,7 +61,8 @@ func TestUpdateBranch(t *testing.T) {
 	}{
 		{name: "MG-43_names_the_merge_commit_on_top_of_the_head", pull: pull(headSHA, repo), argv: mergesArgv,
 			write: merged(headSHA), merge: "m1"},
-		{name: "MG-43_a_branch_that_holds_the_base_names_no_commit", pull: pull(headSHA, repo), argv: mergesArgv},
+		{name: "MG-56_a_branch_that_holds_the_base_already_is_a_moved_head", pull: pull(headSHA, repo), argv: mergesArgv,
+			want: forge.ErrHeadMoved},
 		{name: "MG-43_a_fork_is_updated_bound_to_the_head_without_a_commit", pull: pull(headSHA, "other/fork"),
 			argv: updateArgv, write: testutil.Reply{Stdout: `{"message":"Updating pull request branch."}`}},
 		{name: "MG-43_a_moved_head_is_not_updated", pull: pull("other", repo), want: forge.ErrHeadMoved},
