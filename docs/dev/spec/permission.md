@@ -64,15 +64,23 @@ routes `unasked` to `Decide` like `permission`; for it, `Decide`:
 
 - gives no verdict, and records nothing, for `AskUserQuestion`, for a tool that needs no rule (anything outside
   `Bash`, `Edit`, `MultiEdit`, `Write`, `NotebookEdit`, `WebFetch`, `WebSearch` and the `mcp__` tools, such as `Read`
-  or `Grep`), and for a call an allowlist entry covers (by `allowrule`, or an `mcp__<server>` or `mcp__<server>__*`
-  entry for every tool of that server, as Claude reads it): Claude decides those itself.
+  or `Grep`), and for every call a Claude rule may cover: Claude decides those itself. For `Bash` that is a command
+  an allowlist entry matches (`allowrule`), a compound command (any of `; & | < > $` and the others of
+  `shellOps`, which Claude splits before it matches) and one whose first word is a read-only command
+  Claude runs without a rule (`readOnlyCommands`: `cat`, `head`, `tail`, `grep`, `rg`, `ls`, `pwd`, `echo`, `wc`
+  and a few more). For any other tool it is a call for which an entry names the tool's family, in whatever form:
+  `Edit`, `MultiEdit`, `Write` and `NotebookEdit` share their rules, as in Claude, and the entry's pattern is not
+  judged, since fanin reads neither the `url` of a `WebFetch(domain:...)` rule nor Claude's anchoring of path rules
+  (`docs/**` below the working directory, `//srv/...` absolute); an `mcp__<server>` or `mcp__<server>__*` entry
+  names every tool of that server.
 - approves a scratch or move form, which no allow rule of Claude's covers, and records `permission_approved`, as above.
 - reads, for any other call, the mode the run started in from the `permission_mode` attr of its `run_started` event
   (`Store.RunPermissionMode`, PM-18), never from the current config, and denies the call at once in `dontAsk`, as
   below; in `auto` it gives no verdict.
 
-Matching is fanin's (`allowrule`), so a call Claude might split and allow, such as a Bash command with `&&`, is denied
-when no pattern matches it whole; the reason names the form to use. A hook that fails (fanind unreachable, exit 1)
+So fanind denies only where no Claude rule can apply: a single, not read-only Bash command no entry matches, or a
+call of another rule tool whose family no entry names. A call it leaves to Claude that Claude then denies is not
+counted. A hook that fails (fanind unreachable, exit 1)
 gives no verdict, and Claude denies the uncovered call itself, uncounted; so does the `fanin` of a worker host below
 `faninmcp.Protocol` 9, which refuses the `unasked` signal, so `MinProtocol` stays.
 

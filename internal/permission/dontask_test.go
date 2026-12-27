@@ -347,6 +347,16 @@ func TestUnaskedLeavesClaudeRuleFormsPM20(t *testing.T) {
 			t.Errorf("denial counter = %d; want 0", got)
 		}
 	})
+	t.Run("PM-20_a_scratch_form_is_approved_not_left_to_claude", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionDontAsk, nil)
+		h := unasked(toolBash, "mktemp -d -p /tmp/claude-501/alpha/s1/scratchpad")
+		if a, err := e.svc.Decide(ctx, runID, testToken, h); err != nil || !a.Allow {
+			t.Fatalf("Decide = %+v, %v; want Allow", a, err)
+		}
+		if evs := e.events(t, model.EventPermissionApproved); len(evs) != 1 {
+			t.Errorf("permission_approved events = %d; want 1", len(evs))
+		}
+	})
 	t.Run("PM-20_a_call_no_entry_of_its_family_names_is_denied", func(t *testing.T) {
 		e := newModeEnv(t, model.PermissionDontAsk, nil, "WebFetch(domain:pkg.go.dev)", "Bash(git status*)")
 		for _, h := range []faninmcp.Hook{unasked("Write", "/srv/wt/a.go"), unasked("NotebookEdit", ""),

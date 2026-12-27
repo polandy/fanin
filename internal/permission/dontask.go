@@ -31,8 +31,19 @@ const (
 	mcpAnyTool = mcpSep + "*"
 )
 
-// leftToClaude reports an unasked call (PM-20) that fanind leaves to claude: one of a tool that needs no rule, or one
-// a rule of the project's allowlist covers, which claude allows itself. A scratch or move form is not left to claude.
+// editTools share their rules in claude: a rule of one covers the others.
+var editTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
+
+// readOnlyCommands are Bash commands claude runs without a rule.
+var readOnlyCommands = []string{"cat", "head", "tail", "grep", "rg", "ls", "pwd", "echo", "wc", "which", "file", "stat",
+	"diff", "sort", "uniq", "cut", "tr", "date", "whoami", "basename", "dirname", "realpath", "true", "false"}
+
+// shellOps mark a compound Bash command, which claude splits before it matches its rules.
+const shellOps = ";&|<>$`\n\r(){}"
+
+// leftToClaude reports an unasked call (PM-20) that fanind leaves to claude, which decides it itself: a call of a tool
+// that needs no rule, a compound or read-only Bash command, a Bash call the allowlist covers, and a call of another
+// tool that an entry of its family names, in whatever form. A scratch or move form is not left to claude.
 func (s *Service) leftToClaude(project string, h faninmcp.Hook, log *slog.Logger) bool {
 	if h.Event != faninmcp.HookUnasked {
 		return false
@@ -40,11 +51,27 @@ func (s *Service) leftToClaude(project string, h faninmcp.Hook, log *slog.Logger
 	if !slices.Contains(ruleTools, h.Tool) && !strings.HasPrefix(h.Tool, mcpPrefix) {
 		return true
 	}
-	entries, ok := s.d.Allow(project)
-	if ok && slices.ContainsFunc(entries, func(e string) bool { return serverRule(e, h.Tool) }) {
-		return true
+	if h.Tool == toolBash {
+		if allowrule.Scratch(h.Tool, h.Input) {
+			return false
+		}
+		first, _, _ := strings.Cut(strings.TrimSpace(h.Input), " ")
+		return strings.ContainsAny(h.Input, shellOps) || slices.Contains(readOnlyCommands, first) ||
+			s.allowed(project, h, log)
 	}
-	return !allowrule.Scratch(h.Tool, h.Input) && s.allowed(project, h, log)
+	entries, _ := s.d.Allow(project)
+	return slices.ContainsFunc(entries, func(e string) bool { return namesTool(e, h.Tool) })
+}
+
+// namesTool reports an allowlist entry whose rule claude may apply to tool: one of tool's family, with or without a
+// pattern, or a rule for every tool of an MCP server.
+func namesTool(entry, tool string) bool {
+	name, _, _ := strings.Cut(entry, "(")
+	family := []string{tool}
+	if slices.Contains(editTools, tool) {
+		family = editTools
+	}
+	return slices.Contains(family, name) || serverRule(entry, tool)
 }
 
 // serverRule reports an allowlist entry mcp__<server> or mcp__<server>__* that covers every tool of that server, as
