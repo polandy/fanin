@@ -32,6 +32,14 @@ const (
 	ownerKey = "sk-owner-9876543210"
 )
 
+// ownerVars are inherited and must not reach claude; the invented names stand for what a later claude may read.
+var ownerVars = []string{
+	"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_UNIX_SOCKET", "ANTHROPIC_MODEL",
+	"ANTHROPIC_INVENTED", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_MANTLE",
+	"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_USE_INVENTED",
+	"CLAUDE_CODE_EXTRA_BODY", "CLAUDE_CODE_EXTRA_METADATA", "CLAUDE_CODE_EXTRA_INVENTED",
+}
+
 // launchRig has a fake claude that dumps its environment, a prepared run directory and every argv and log line fanind made.
 type launchRig struct {
 	t      *testing.T
@@ -76,7 +84,7 @@ func (r *launchRig) logger() *slog.Logger { return slog.New(slog.NewTextHandler(
 func (r *launchRig) launch(ctx context.Context, argv, env []string) (runtime.Result, error) {
 	var owner []string
 	for _, name := range ownerVars {
-		owner = append(owner, name+"="+ownerKey)
+		owner = append(owner, name+"="+ownerKey+"\n second line")
 	}
 	return exec.Runner{}.Run(ctx, runtime.Cmd{Argv: argv, Env: append(owner, env...), Timeout: dumpLimit})
 }
@@ -240,6 +248,24 @@ func TestEndpointReachesClaude(t *testing.T) {
 }
 
 // see SCENARIOS MC-19
+func TestEndpointWrapperNeedsTheEnvironmentList(t *testing.T) {
+	r := newLaunchRig(t, "")
+	empty := filepath.Join(t.TempDir(), "env")
+	if err := os.WriteFile(empty, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := append(r.spec.Endpoint.Env(), "PATH="+filepath.Dir(empty)+":"+r.path)
+	_, err := r.launch(t.Context(), r.spec.Endpoint.Wrap([]string{"claude"}), env)
+	var exit *runtime.ExitError
+	if !errors.As(err, &exit) || !strings.Contains(exit.StderrTail, "cannot list the environment") {
+		t.Errorf("wrapper = %v, want a refusal without the list of variables", err)
+	}
+	if _, err := os.Stat(r.dump); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("claude started: %v", err)
+	}
+}
+
+// see SCENARIOS MC-19
 //
 // TestEndpointWrapperFailsClosed runs the wrapper alone, as on a remote host, where no check runs before it.
 func TestEndpointWrapperFailsClosed(t *testing.T) {
@@ -252,6 +278,10 @@ func TestEndpointWrapperFailsClosed(t *testing.T) {
 		{"unreadable", unreadable, "missing or unreadable"},
 		{"empty", writeKey(t, ""), keyEmpty},
 		{"blank", writeKey(t, " \r\n"), keyEmpty},
+		{"carriage_returns", writeKey(t, "\r\r\n"), keyEmpty},
+		{"form_feed", writeKey(t, "\f\n"), keyEmpty},
+		{"no_break_space", writeKey(t, "\u00a0\n"), keyEmpty},
+		{"zero_width_space", writeKey(t, "\u200b\n"), keyEmpty},
 	} {
 		t.Run("MC-19_"+tc.name, func(t *testing.T) {
 			r := newLaunchRig(t, tc.file)
