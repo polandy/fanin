@@ -212,6 +212,7 @@ func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger, secrets [
 	oc.ShimDir = filepath.Join(filepath.Dir(cfg.Store), OCShimDir)
 	hd := herdr.DefaultConfig()
 	hd.Acks = acks
+	hd.ShimDir = filepath.Join(filepath.Dir(cfg.Store), ClaudeShimDir)
 	hcc := hc.DefaultConfig()
 	hcc.Acks = acks
 	hcc.LocalRunDir = runtail.RunsDir(cfg.Store)

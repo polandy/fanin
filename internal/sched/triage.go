@@ -148,7 +148,7 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 		return fmt.Errorf("sched: read the decisions of task %s: %w", run.TaskID, err)
 	}
 	req := triage.Request{Project: p.Name, Dir: p.Path, Model: p.Roles.Picker.Model, Task: task.Prompt, Red: why,
-		Evidence: res.RedKey, Decisions: decisionLines(decided)}
+		Evidence: res.RedKey, Decisions: decisionLines(decided), Endpoint: pickerEndpoint(s.d.Config, p)}
 	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseTriage, string(run.ID), func(ctx context.Context) error {
 		return s.triaged(ctx, p, run, pr, res, triage.Result{}, ErrLeaseExpired, flakyMain{})
 	})

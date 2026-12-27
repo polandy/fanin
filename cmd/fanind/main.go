@@ -118,6 +118,9 @@ const StateDir = config.StateDirName
 // OCShimDir is the directory next to the store that holds the opencode launcher shim.
 const OCShimDir = "oc-bin"
 
+// ClaudeShimDir is the directory next to the store that holds the claude wrapper of endpoint kinds.
+const ClaudeShimDir = "claude-bin"
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	hup := make(chan os.Signal, 1)

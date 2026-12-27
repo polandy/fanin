@@ -91,6 +91,8 @@ type Config struct {
 	// Acks reads the run's beats; nil checks no acknowledgement. AckWait is the window per paste and re-send (AW-62).
 	Acks    runtime.Acks
 	AckWait time.Duration
+	// ShimDir takes the claude wrapper of runs with an endpoint, which are refused without it (SCENARIOS MC-18).
+	ShimDir string
 }
 
 // DefaultConfig returns the limits of SCENARIOS SP-2, SP-6, AW-3 to AW-8 and AW-62.
@@ -145,6 +147,9 @@ func (r *Runtime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.RunH
 	if err := validate(spec); err != nil {
 		return runtime.RunHandle{}, err
 	}
+	if err := r.checkEndpoint(spec); err != nil {
+		return runtime.RunHandle{}, err
+	}
 	h := runtime.RunHandle{TaskID: spec.TaskID, RunID: spec.RunID, Project: spec.Project, Host: spec.Host, Agent: spec.Agent}
 	var err error
 	if h.Workspace, err = r.workspace(ctx, spec); err != nil {
@@ -165,15 +170,8 @@ func (r *Runtime) run(ctx context.Context, spec runtime.RunSpec, h runtime.RunHa
 	if err := r.wait(ctx, r.cfg.ShellPause); err != nil {
 		return err
 	}
-	if spec.PathDir != "" {
-		if _, err := r.herdr(ctx, h.Host, "pane", "run", h.Pane, fmt.Sprintf(PathCommand, spec.PathDir)); err != nil {
-			return fmt.Errorf("cannot put %s on PATH in pane %s: %w", spec.PathDir, h.Pane, err)
-		}
-	}
-	if env := runtime.ClaudeTempEnv(spec.TempDir); len(env) > 0 {
-		if _, err := r.herdr(ctx, h.Host, "pane", "run", h.Pane, exports(env)); err != nil {
-			return fmt.Errorf("cannot set the temp directory %s in pane %s: %w", spec.TempDir, h.Pane, err)
-		}
+	if err := r.prepareShell(ctx, spec, h); err != nil {
+		return err
 	}
 	if err := r.startAgent(ctx, spec, h); err != nil {
 		return err
@@ -310,11 +308,9 @@ func (r *Runtime) startArgv(spec runtime.RunSpec, pane string) []string {
 	if spec.Settings != "" {
 		argv = append(argv, "--settings", spec.Settings)
 	}
-	if spec.SkillDir != "" {
-		argv = append(argv, "--add-dir", spec.SkillDir)
-	}
-	if spec.Model != "" {
-		argv = append(argv, "--model", spec.Model)
+	argv = append(argv, spec.SkillArgs()...)
+	if m := spec.ModelArg(); m != "" {
+		argv = append(argv, "--model", m)
 	}
 	return append(argv, "--name", spec.SessionName())
 }

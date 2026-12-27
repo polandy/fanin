@@ -216,7 +216,8 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host, class: class}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
-		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken}
+		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken,
+		Endpoint: pickerEndpoint(s.d.Config, p)}
 	log := s.logFor(p.Name, task.ID, "")
 	s.host.goCounted(actx, log, func(ctx context.Context) {
 		res, err := s.d.Picker.Pick(ctx, req)

@@ -26,7 +26,8 @@ One run is one hc terminal. hc has no workspace or tab: the terminal is the unit
   is the host's name in `hosts.yaml`; `fanin doctor` checks that `hc machine ls` lists it (see Config). A remote
   run's address is always `<host>/t7` (a bare answer is qualified with the host), so every later call (read, send,
   keys, get, kill, rm, events) reaches the host's terminal and never a control-host terminal of the same number.
-  A remote `RunSpec` whose `Worktree`, `MCPConfig`, `Settings`, `SkillDir` or `PathDir` lies under the control host's
+  A remote `RunSpec` whose `Worktree`, `MCPConfig`, `Settings`, `SkillDir`, `PathDir`, `Endpoint.ConfigDir` or
+  `Endpoint.KeyFile` lies under the control host's
   run directory (`Config.LocalRunDir`) is `ErrInvalidSpec` before any hc call: those paths are on the host (RH-16).
 - **Labels.** Every terminal carries `fanin.task=<task id>`, `fanin.run=<run id>` and `fanin.project=<project>`.
   They let `fanind` find its own terminals after a restart and tell them from the owner's; what a restart keeps and
@@ -64,7 +65,11 @@ permission mode, `auto` when it names none (PM-17). The prompt goes in as claude
 first argument, so no send can be dropped while claude boots. With a temp directory the launch starts with
 `env TMPDIR=<dir> CLAUDE_CODE_TMPDIR=<dir>` (SP-39). With a PATH directory the launch is
 `sh -c 'PATH="$0:$PATH" exec "$@"' <dir> claude ...`; the `exec` leaves claude as the terminal's own program, so its
-status reports reach hc. The argv shows in `hc get` and `hc ls`; a prompt never carries a secret.
+status reports reach hc. A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-18-mc-21-to-mc-25))
+adds the endpoint's variables to the `env` prefix and puts `sh -c <wrapper> fanin-endpoint` in front of `claude`, with
+`--permission-mode dontAsk`, the endpoint's model id and, with a skill directory, `--plugin-dir <dir>/.claude`; the
+wrapper checks the config directory and reads the key on the run's host, and starts claude with `--setting-sources user`.
+The argv shows in `hc get` and `hc ls`; a prompt never carries a secret.
 
 `send --force` answers a dialog, so only Type uses it. Never used: `wait --children` (see Observe), `interrupt`,
 `server stop` or `server restart`, `keep`.
