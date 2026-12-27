@@ -41,7 +41,7 @@ func (s *Scheduler) holdFresh(ctx context.Context, p config.Project, run model.R
 	if err := s.review(ctx, p, run, pr, head); err != nil {
 		return freshBegin{}, err
 	}
-	if !s.inFlight(run.TaskID, model.LeaseReview) && s.deciding[run.TaskID] == "" {
+	if !s.inFlight(run.TaskID, model.LeaseReview) && s.deciding[run.TaskID].head == "" {
 		delete(s.fresh.hold, run.TaskID)
 		if held, err := s.rateHeld(ctx, p, run, gate.TimerRetry); err != nil || held {
 			if held {

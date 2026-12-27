@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
@@ -22,19 +23,21 @@ func (s *GateControl) decisionsHold(ctx context.Context, p config.Project, run m
 	if s.d.Decisions == nil || head == "" || s.decided[run.TaskID] == head {
 		return false, nil
 	}
-	if s.deciding[run.TaskID] == head {
+	if s.deciding[run.TaskID].head == head {
 		return true, nil
 	}
 	start, err := s.decisionState(ctx, run)
 	if err != nil {
 		return false, err
 	}
-	s.deciding[run.TaskID] = head
+	s.decideSeq++
+	seq := s.decideSeq
+	s.deciding[run.TaskID] = decidingRead{head: head, seq: seq}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		read, err := s.d.Decisions.Missing(ctx, run, pr)
 		s.host.post(ctx, func(ctx context.Context) {
-			if err := s.decisionsAnswered(ctx, p, run, pr, head, start, read, err); err != nil {
+			if err := s.decisionsAnswered(ctx, p, run, pr, head, seq, start, read, err); err != nil {
 				s.host.fail(ctx, err)
 			}
 		})
@@ -42,11 +45,18 @@ func (s *GateControl) decisionsHold(ctx context.Context, p config.Project, run m
 	return true, nil
 }
 
-// decisionsAnswered applies the read of head to the task it started for; an answer of a head a newer read took over,
-// of an ended task or of a task that left the states it started in is dropped, and the gate decides again.
+// decidingRead is the description read of one head a task waits for; seq tells it from a later read of the same head.
+type decidingRead struct {
+	head string
+	seq  uint64
+}
+
+// decisionsAnswered applies read number seq of head to the task it started for; an answer a newer read took over,
+// of an ended task or of a task that left the states it started in is dropped, and the gate decides again. An answer
+// that names another head settles this one unread, so the review runs as it did before the read.
 func (s *GateControl) decisionsAnswered(ctx context.Context, p config.Project, run model.Run, pr int, head string,
-	start decidedState, read model.DescriptionRead, readErr error) error {
-	if s.deciding[run.TaskID] != head {
+	seq uint64, start decidedState, read model.DescriptionRead, readErr error) error {
+	if s.deciding[run.TaskID].seq != seq {
 		return nil
 	}
 	delete(s.deciding, run.TaskID)
@@ -54,9 +64,12 @@ func (s *GateControl) decisionsAnswered(ctx context.Context, p config.Project, r
 		return nil
 	}
 	now, err := s.decisionState(ctx, run)
-	if err != nil || now != start || read.Head != "" && read.Head != head {
+	if err != nil || now != start {
 		delete(s.fresh.hold, run.TaskID)
 		return err
+	}
+	if read.Head != "" && read.Head != head {
+		readErr = fmt.Errorf("sched: the PR description read names head %s, not %s", read.Head, head)
 	}
 	if err := s.decisionsRead(ctx, p, run, pr, head, read, readErr); err != nil {
 		return err
@@ -85,12 +98,13 @@ func (s *GateControl) releaseFresh(ctx context.Context, p config.Project, run mo
 func (s *GateControl) decisionsRead(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	read model.DescriptionRead, readErr error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.decided[run.TaskID] = head
 	if readErr != nil {
+		s.decided[run.TaskID] = head
 		log.WarnContext(ctx, "sched: PR description unread, the review starts", "pr", pr, "err", readErr)
 		return s.review(ctx, p, run, pr, head)
 	}
 	if len(read.Missing) == 0 {
+		s.decided[run.TaskID] = head
 		return s.review(ctx, p, run, pr, head)
 	}
 	told, err := s.toldDecisions(ctx, run, head)
@@ -102,8 +116,14 @@ func (s *GateControl) decisionsRead(ctx context.Context, p config.Project, run m
 		return err
 	}
 	if told || cur.State.Terminal() || cur.Worker.Pane == "" || cur.Budget.ReviewNudges >= ReviewNudges {
+		s.decided[run.TaskID] = head
 		return s.review(ctx, p, run, pr, head)
 	}
+	// A worker that waits for a slot is sent back when it has one: the head stays unsettled and is read again.
+	if waits, err := s.host.awaitSlot(ctx, p, run); waits || err != nil {
+		return err
+	}
+	s.decided[run.TaskID] = head
 	log.InfoContext(ctx, ReviewDecisionsHeld, "pr", pr, "head", head, "missing", len(read.Missing))
 	return s.nudgeRed(ctx, p, cur, prompt.NudgeDecisions, prompt.Vars{Hint: faninmcp.MissingDecisionsText(read.Missing)},
 		nil, func(b *model.Budget) { b.ReviewNudges++ }, withHead(head))

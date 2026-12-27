@@ -658,5 +658,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   the head) and no review starts; the review runs on the next gate turn, when the description is corrected or the head
   moves. A head is sent back once, also after a restart. A worker that is gone, a spent review nudge budget, a failing
   or slow forge read or a nudged head lets the review run as today, with a warning for the read. OC-52 stays the
-  backstop: a missing decision is never ready.
+  backstop: a missing decision is never ready. An answer that names another head settles the asked head unread: the
+  review runs as before, with no second read. A worker that waits for a slot is sent back when it has one, the head
+  read again.
 - Source: owner task fanin-1886. Test: `internal/sched/review_decisions_test.go`. Mark: NEW.

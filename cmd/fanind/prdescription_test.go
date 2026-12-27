@@ -16,6 +16,9 @@ import (
 	"github.com/polandy/fanin/internal/storetest"
 )
 
+// descHead is the head every descForge PR is at.
+const descHead = "abc123"
+
 // descForge is a forge with one PR body and file list.
 type descForge struct {
 	forge.Forge
@@ -25,7 +28,7 @@ type descForge struct {
 }
 
 func (f descForge) PR(context.Context, string, int) (forge.PR, error) {
-	return forge.PR{Body: f.body}, f.prErr
+	return forge.PR{Body: f.body, HeadSHA: descHead}, f.prErr
 }
 
 func (f descForge) Files(context.Context, string, int) ([]string, error) { return f.files, f.filesErr }
@@ -73,6 +76,13 @@ func TestPRDescriptionsAW66(t *testing.T) {
 			got, err := d.Missing(ctx, run, 42)
 			if !errors.Is(err, tc.wantErr) || len(got.Missing) != tc.wantItems {
 				t.Errorf("Missing = %v, %v; want %d items and %v", got, err, tc.wantItems, tc.wantErr)
+			}
+			wantHead := descHead
+			if tc.reads == 0 || tc.wantErr != nil {
+				wantHead = ""
+			}
+			if got.Head != wantHead {
+				t.Errorf("Head = %q, want %q", got.Head, wantHead)
 			}
 		})
 	}

@@ -314,7 +314,7 @@ func TestFreshReviewHoldEndsWithoutAReview(t *testing.T) {
 				r.s.fresh.until[deferredTask], r.s.rateHoldEnd(r.p))
 		}
 	})
-	t.Run("AW-74_an_answer_for_another_head_frees_the_held_task", func(t *testing.T) {
+	t.Run("AW-74_an_answer_for_another_head_starts_the_review_of_the_held_task", func(t *testing.T) {
 		g := newGatedDecisions()
 		r, rv := decisionSite(t, nil, "")
 		r.s.d.Decisions, g.head = g, headOther
@@ -324,8 +324,13 @@ func TestFreshReviewHoldEndsWithoutAReview(t *testing.T) {
 		<-g.entered
 		g.release(0)
 		r.step(t)
-		if r.s.fresh.hold[deferredTask] || len(rv.reviewed()) != 0 {
-			t.Errorf("hold = %v, reviewed = %v, want the task freed and no review", r.s.fresh.hold[deferredTask], rv.reviewed())
+		if !r.s.inFlight(deferredTask, model.LeaseReview) || !r.s.fresh.hold[deferredTask] {
+			t.Errorf("review in flight = %v, hold = %v, want the review of the head to run under the hold",
+				r.s.inFlight(deferredTask, model.LeaseReview), r.s.fresh.hold[deferredTask])
+		}
+		<-r.s.done
+		if got := rv.reviewed(); len(got) != 1 || got[0] != headFirst {
+			t.Errorf("reviewed = %v, want [%s]", got, headFirst)
 		}
 	})
 }

@@ -32,9 +32,10 @@ type GateControl struct {
 	reviewFails  map[model.TaskID]reviewFails
 	nudgedReview map[model.RunID]reviewNudged
 	// decided is the head whose decisions fanind read last for a task, and found none missing or sent back.
-	decided  map[model.TaskID]string
-	deciding map[model.TaskID]string
-	fresh    freshState // OC-63 to OC-65: the fresh reviews of an unchanged head
+	decided   map[model.TaskID]string
+	deciding  map[model.TaskID]decidingRead
+	decideSeq uint64
+	fresh     freshState // OC-63 to OC-65: the fresh reviews of an unchanged head
 	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-47).
 	reviewDrain map[model.TaskID]string
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
@@ -209,7 +210,7 @@ func newGateControl(d *Deps, host gateHost) GateControl {
 	return GateControl{d: d, host: host, headReads: map[model.TaskID]int{}, expected: map[model.TaskID]expectedHead{}, filesReads: map[model.TaskID]int{},
 		reviewed: map[model.TaskID]string{}, reviewFails: map[model.TaskID]reviewFails{},
 		nudgedReview: map[model.RunID]reviewNudged{},
-		decided:      map[model.TaskID]string{}, deciding: map[model.TaskID]string{},
+		decided:      map[model.TaskID]string{}, deciding: map[model.TaskID]decidingRead{},
 		fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{},
 			until: map[model.TaskID]time.Time{}, again: map[model.TaskID]bool{}},
 		reviewDrain: map[model.TaskID]string{}, ciReading: map[string]bool{},
