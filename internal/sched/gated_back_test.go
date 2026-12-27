@@ -213,8 +213,8 @@ func TestSentBackHeadNeverMerges(t *testing.T) {
 	})
 }
 
-// told reports whether a message to run's worker carried the owner's finding.
-func (r *mergeRig) told(run model.Run) bool {
+// toldFinding reports whether a message to run's worker carried the owner's finding.
+func (r *mergeRig) toldFinding(run model.Run) bool {
 	for _, text := range r.rt.sent(run.Worker.Agent) {
 		if strings.Contains(text, ownerFinding) {
 			return true
@@ -295,7 +295,7 @@ func TestSentBackFindingIsDelivered(t *testing.T) {
 		r.report(r.run(RunID("a2", 1)), model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x"})
 		r.noBackground()
 		r.advance(2 * SlotRepoll)
-		r.until(func() bool { return r.told(run) })
+		r.until(func() bool { return r.toldFinding(run) })
 		if n := len(r.gatedQuestions()); n != 0 {
 			t.Errorf("open gated questions = %d, want none before the worker read the finding", n)
 		}
@@ -328,7 +328,9 @@ func TestSentBackFindingIsDelivered(t *testing.T) {
 		r.sendBack(svc)
 		r.until(r.logged("record the nudge of run"))
 		r.sqlOnLoop("DROP TRIGGER fault_nudge")
-		r.until(func() bool { return r.told(run) })
+		r.noBackground()
+		r.advance(RetryAfter)
+		r.until(func() bool { return r.toldFinding(run) })
 		r.until(func() bool { return len(r.events("a1", model.EventSentBackDelivered)) == 1 })
 		r.noMerge()
 	})

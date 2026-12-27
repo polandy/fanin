@@ -673,7 +673,8 @@ and project Pause open a sheet with their consequence; project Resume acts at on
   its own text field (`optionText`, `form.opt-text`) with a submit button named after the option (on touch "Send: <choice>"
   waits for the text), and sends the option number with the trimmed text (`answer` plus `text`); an empty or blank text
   cannot be sent. Its draft lives under `<question id>:<n>`: a changed snapshot and a reload keep it, and it goes with
-  its question (`pruneDrafts` matches the part before `:`). An opened field stays open through a repaint, empty or not,
+  its question (`pruneDrafts` matches the part before `:`). An option with such a draft stays picked after a reload, so on
+  touch "Send: <choice>" sends that option with its text and never another one. An opened field stays open through a repaint, empty or not,
   and the render shell gives it focus and caret back by question and option (`OPT_FIELD`) in the drawer, on the task
   page and in review. *Replaced by select then
   send on every device in the [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-10): a click or a

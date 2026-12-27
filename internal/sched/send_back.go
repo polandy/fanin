@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // The words of a PR the owner sent back from its gated question (SCENARIOS MG-51, MG-52).
@@ -22,8 +23,9 @@ const (
 	sentBackGo goEnd = "the owner sent the PR back"
 )
 
-// ownerSentBack applies owner_sent_back ev: a gating PR task's worker goes back to work with the owner's finding; a
-// task that left gating meanwhile is left alone, its next gate turn on that head finds the event (gatedSentBack).
+// ownerSentBack applies owner_sent_back ev: a gating PR task's worker goes back to work with the owner's finding. A
+// task the send back already put to work without the finding recorded gets it again; any other task is left alone
+// and its next gate turn delivers it (gatedSentBack).
 func (s *GateControl) ownerSentBack(ctx context.Context, p config.Project, ev model.Event) error {
 	task, err := s.d.Store.Task(ctx, ev.TaskID)
 	if err != nil {
@@ -33,22 +35,34 @@ func (s *GateControl) ownerSentBack(ctx context.Context, p config.Project, ev mo
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s sent back by the owner: %w", ev.TaskID, err)
 	}
-	if task.State != model.TaskGating || task.Shape != model.ShapePR || len(runs) == 0 {
-		s.logFor(p.Name, task.ID, "").InfoContext(ctx, "sched: owner send back left alone: the task waits for no go",
+	done, err := s.delivered(ctx, ev)
+	if err != nil || done || task.Shape != model.ShapePR || len(runs) == 0 {
+		return err
+	}
+	last := runs[len(runs)-1]
+	again := false
+	if task.State == model.TaskRunning && last.State == model.RunWorking {
+		if again, err = s.workedSince(ctx, task.ID, ev.Seq); err != nil {
+			return err
+		}
+	}
+	if task.State != model.TaskGating && !again {
+		s.logFor(p.Name, task.ID, "").InfoContext(ctx, "sched: owner send back waits for the next gate turn",
 			"state", task.State, "head", ev.Attrs[model.AttrHead])
 		return nil
 	}
-	return s.sendBack(ctx, p, runs[len(runs)-1], task.PR, ev.Attrs[model.AttrHead], ev.Detail, "")
+	return s.sendBack(ctx, p, last, task.PR, ev, "")
 }
 
-// sendBack ends any go for head, closes the gated question and nudges run with the owner's text as a review
-// finding, and red, the red verdict of head, when set; a cold or gone worker is handed over to a fresh run with it.
-// It counts no review nudge.
-func (s *GateControl) sendBack(ctx context.Context, p config.Project, run model.Run, pr int,
-	head, text, red string) error {
+// sendBack ends any go, closes the gated question and nudges run with the finding of send back ev as a review
+// finding, and red, a red verdict, when set; a cold or gone worker is handed over to a fresh run with it. It counts no
+// review nudge, and it records the delivery, so a failed one is repeated.
+func (s *GateControl) sendBack(ctx context.Context, p config.Project, run model.Run, pr int, ev model.Event,
+	red string) error {
 	if waits, err := s.host.awaitSlot(ctx, p, run); waits || err != nil {
 		return err
 	}
+	head := ev.Attrs[model.AttrHead]
 	if err := s.host.endGo(ctx, p, run, head, sentBackGo); err != nil {
 		return err
 	}
@@ -57,11 +71,32 @@ func (s *GateControl) sendBack(ctx context.Context, p config.Project, run model.
 	}
 	delete(s.covers, run.TaskID)
 	delete(s.reviewed, run.TaskID)
-	hint := fmt.Sprintf("#%d at %s: %s%s", pr, head, OwnerFindingLead, text)
+	hint := fmt.Sprintf("#%d at %s: %s%s", pr, head, OwnerFindingLead, ev.Detail)
 	if red != "" {
 		hint += SentBackRedLead + red
 	}
-	return s.nudgeRed(ctx, p, run, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, nil, withHead(head))
+	if err := s.nudgeRed(ctx, p, run, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, nil, withHead(head)); err != nil {
+		return err
+	}
+	return s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventSentBackDelivered, Project: p.Name, TaskID: run.TaskID,
+			RunID: run.ID, Attrs: model.Attrs{model.AttrHead: head}})
+		return err
+	})
+}
+
+// delivered reports whether the finding of send back ev reached the worker.
+func (s *GateControl) delivered(ctx context.Context, ev model.Event) (bool, error) {
+	evs, err := s.d.Store.TaskEventsOfType(ctx, ev.TaskID, model.EventSentBackDelivered)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the send back deliveries of %s: %w", ev.TaskID, err)
+	}
+	for _, d := range evs {
+		if d.Seq > ev.Seq {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // workerRed are the red causes whose fix is the worker's, as redPR sends them back; any other red (a closed PR, an
@@ -70,52 +105,81 @@ var workerRed = map[gate.Cause]bool{gate.CauseConflict: true, gate.CauseCI: true
 	gate.CauseSeries: true, gate.CauseReserve: true, gate.CauseBehind: true, gate.CauseLearned: true,
 	gate.CauseTimingFix: true, gate.CauseReview: true, gate.CauseNoReview: true}
 
-// gatedSentBack handles a final gate answer res on a head that the owner sent back: it never merges nor asks for the
-// go. A worker not yet sent to work since is sent back with the owner's finding, and with a worker red its verdict too;
-// one that reported the head again goes to the owner when res is green, and takes the normal red path when it is red.
-// A red of unknown head counts as the sent-back head. handled is false for any other head.
+// gatedSentBack handles a final gate answer res of a task the owner sent back: it never merges nor asks for the go.
+// An undelivered send back goes to the worker on any head, with a worker red's verdict too. Once it was delivered,
+// a head the owner ever sent back goes to the owner when res is green and takes the normal red path when it is red.
+// Any other red (a closed PR, an outage) takes its own path. handled is false for any other answer.
 func (s *GateControl) gatedSentBack(ctx context.Context, p config.Project, run model.Run, pr int,
 	res gate.Result) (handled bool, err error) {
 	red := res.Verdict == gate.Red && res.Cause != gate.CauseOwner
 	if red && !workerRed[res.Cause] {
 		return false, nil
 	}
-	back, ok, err := s.sentBackEvent(ctx, run.TaskID, res.Head, red)
-	if err != nil || !ok {
-		return false, err
+	evs, err := s.d.Store.TaskEventsOfType(ctx, run.TaskID, model.EventOwnerSentBack)
+	if err != nil || len(evs) == 0 {
+		return false, sentBackErr(run.TaskID, err)
 	}
-	worked, err := s.workedSince(ctx, run.TaskID, back.Seq)
+	newest := evs[len(evs)-1]
+	done, err := s.delivered(ctx, newest)
 	if err != nil {
 		return true, err
 	}
-	head := back.Attrs[model.AttrHead]
-	switch {
-	case !worked && red:
-		return true, s.sendBack(ctx, p, run, pr, head, back.Detail, res.String())
-	case !worked:
-		return true, s.sendBack(ctx, p, run, pr, head, back.Detail, "")
-	case red:
+	if !done {
+		line := ""
+		if red {
+			line = res.String()
+		}
+		return true, s.sendBack(ctx, p, run, pr, newest, line)
+	}
+	if red || !sentBackHead(evs, res.Head) {
 		return false, nil
 	}
-	return true, s.host.blockAnalysis(ctx, p, run, model.StopOther, fmt.Sprintf(SentBackUnmovedDetail, pr, head))
+	return true, s.host.blockAnalysis(ctx, p, run, model.StopOther, fmt.Sprintf(SentBackUnmovedDetail, pr, res.Head))
 }
 
-// sentBackEvent is the newest owner_sent_back of task id; ok is false when there is none for head. With anyHead an
-// empty head matches it too.
-func (s *GateControl) sentBackEvent(ctx context.Context, id model.TaskID, head string,
-	anyHead bool) (model.Event, bool, error) {
-	evs, err := s.d.Store.TaskEventsOfType(ctx, id, model.EventOwnerSentBack)
+// sentBackErr wraps a failed read of task id's send backs; nil stays nil.
+func sentBackErr(id model.TaskID, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("sched: read the owner send backs of %s: %w", id, err)
+}
+
+// sentBackHead reports whether head is one of the heads of send backs evs.
+func sentBackHead(evs []model.Event, head string) bool {
+	for _, ev := range evs {
+		if head != "" && ev.Attrs[model.AttrHead] == head {
+			return true
+		}
+	}
+	return false
+}
+
+// sentBackStop refuses the forge merge of head when the owner ever sent that head back; otherwise it records the call
+// in the same transaction, so a send back after it is refused (SCENARIOS MG-52).
+func (s *MergeQueue) sentBackStop(ctx context.Context, j mergeJob, head string) (mergeEnd, bool) {
+	back := false
+	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		evs, err := tx.TaskEventsOfType(ctx, j.run.TaskID, model.EventOwnerSentBack)
+		if err != nil {
+			return err
+		}
+		if back = sentBackHead(evs, head); back {
+			return nil
+		}
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventMergeCalled, Project: j.p.Name, TaskID: j.run.TaskID,
+			RunID: j.run.ID, Attrs: model.Attrs{model.AttrHead: head}})
+		return err
+	})
 	if err != nil {
-		return model.Event{}, false, fmt.Errorf("sched: read the owner send backs of %s: %w", id, err)
+		return mergeEnd{err: fmt.Errorf("sched: check the send backs of %s before its merge: %w", j.run.TaskID, err)}, true
 	}
-	if len(evs) == 0 {
-		return model.Event{}, false, nil
+	if back {
+		s.logFor(j.p.Name, j.run.TaskID, j.run.ID).InfoContext(ctx, "sched: merge dropped: the owner sent that head back",
+			"pr", j.ref(), "head", head)
+		return mergeEnd{outdated: true}, true
 	}
-	back := evs[len(evs)-1]
-	if (head != "" && back.Attrs[model.AttrHead] == head) || (head == "" && anyHead) {
-		return back, true, nil
-	}
-	return model.Event{}, false, nil
+	return mergeEnd{}, false
 }
 
 // workedSince reports whether a run of task id was put to work after event seq.

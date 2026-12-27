@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -41,6 +42,9 @@ func (s *Service) answerSendBack(ctx context.Context, q model.OwnerQuestion, d D
 		if err := goSince(ctx, tx, q, head); err != nil {
 			return err
 		}
+		if err := mergeCalledSince(ctx, tx, q, head); err != nil {
+			return err
+		}
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
 			return err
 		}
@@ -70,6 +74,36 @@ func goSince(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, head stri
 	return nil
 }
 
+// mergeCalledSince refuses a send back once fanind called the forge merge of head after q was asked: that call can no
+// longer be stopped.
+func mergeCalledSince(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, head string) error {
+	evs, err := tx.TaskEventsOfType(ctx, q.TaskID, model.EventMergeCalled)
+	if err != nil {
+		return err
+	}
+	for _, ev := range evs {
+		if !ev.At.Before(q.AskedAt) && ev.Attrs[model.AttrHead] == head {
+			return fmt.Errorf("%w: fanind is merging head %s of task %q and that merge can no longer be stopped; "+
+				"if it fails, fanin asks again", ErrNotReady, head, q.TaskID)
+		}
+	}
+	return nil
+}
+
+// sentBackSince reports whether the owner sent task id's PR back at or after at.
+func sentBackSince(ctx context.Context, tx *store.Tx, id model.TaskID, at time.Time) (bool, error) {
+	evs, err := tx.TaskEventsOfType(ctx, id, model.EventOwnerSentBack)
+	if err != nil {
+		return false, err
+	}
+	for _, ev := range evs {
+		if !ev.At.Before(at) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // knownHead is the head of task id's last gate turn, else of its newest verdict; none is ErrNotReady.
 func knownHead(ctx context.Context, tx *store.Tx, id model.TaskID) (string, error) {
 	gated, verdict, err := tx.PRHeads(ctx, id)
@@ -82,21 +116,23 @@ func knownHead(ctx context.Context, tx *store.Tx, id model.TaskID) (string, erro
 	return "", fmt.Errorf("%w: task %q has no known PR head to send back; fanin gates the PR first", ErrNotReady, id)
 }
 
-// checkSentBack refuses a go while the PR head of task id is the one the owner sent back: the gate of the worker's
+// checkSentBack refuses a go while the PR head of task id is one the owner ever sent back: the gate of the worker's
 // new head asks again (SCENARIOS MG-52). Unknown heads after a send back refuse too.
 func checkSentBack(ctx context.Context, tx *store.Tx, id model.TaskID) error {
 	evs, err := tx.TaskEventsOfType(ctx, id, model.EventOwnerSentBack)
 	if err != nil || len(evs) == 0 {
 		return err
 	}
-	back := evs[len(evs)-1].Attrs[model.AttrHead]
 	gated, verdict, err := tx.PRHeads(ctx, id)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	if cur := cmp.Or(gated, verdict); cur == "" || cur == back {
-		return fmt.Errorf("%w: the owner sent head %s of task %q back to its worker; fanin gates the new head and "+
-			"asks for the go again when it is green", ErrNotReady, back, id)
+	cur := cmp.Or(gated, verdict)
+	for _, ev := range evs {
+		if back := ev.Attrs[model.AttrHead]; cur == "" || cur == back {
+			return fmt.Errorf("%w: the owner sent head %s of task %q back to its worker; fanin gates the new head and "+
+				"asks for the go again when it is green", ErrNotReady, back, id)
+		}
 	}
 	return nil
 }

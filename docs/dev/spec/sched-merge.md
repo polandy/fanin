@@ -273,27 +273,37 @@ a go and never merges.
 - Owner side (`owner.answerSendBack`): the task must be a `pr` task in `gating` (else `ErrNotReady`; a stuck-green
   question of another shape offers the option too, and only Go or Leave it apply there) and the question's head current
   (`headCurrent`, the same check as `Go`, else `ErrHeadMoved`). An `owner_go` for that head, or one without a head,
-  appended since the question was asked refuses it too (`goSince`, `ErrNotReady`): the loop may already merge on it. One transaction answers the question (`Send it back:
-  <text>`) and appends `owner_sent_back` with the attr `head` (the question's head, else the gated or verdict head; none
-  known is `ErrNotReady`) and the trimmed text as detail. A note for the next run is refused (`ErrNoNextRun`): the
-  text is the note.
-- The head never merges (MG-52): `checkGo` refuses a go (`fanin go`, a `Go` answer, the approval of a go confirmation
-  asked before, which then closes as stale) while the task's gated head, else its newest verdict head, is the sent-back
-  head or unknown. A go for the worker's new head is taken.
+  appended since the question was asked refuses it (`goSince`, `ErrNotReady`): the loop may already merge on it. A
+  `merge_called` for that head since the question was asked refuses it too (`mergeCalledSince`, `ErrNotReady`, "that
+  merge can no longer be stopped"). One transaction answers the question (`Send it back: <text>`) and appends
+  `owner_sent_back` with the attr `head` (the question's head, else the gated or verdict head; none known is
+  `ErrNotReady`) and the trimmed text as detail. A note for the next run is refused (`ErrNoNextRun`): the text is the
+  note.
+- A sent-back head never merges (MG-52), and this holds for every head the owner ever sent back, not only the newest:
+  - `checkGo` refuses a go (`fanin go`, a `Go` answer) while the task's gated head, else its newest verdict head, is a
+    sent-back head or unknown. A go for the worker's new head is taken.
+  - `Approve` of a go confirmation asked before a send back of its task closes it as stale (`goSentBack`), whatever
+    head waits by then.
+  - Right before the forge call, the merge checks the send backs and records `merge_called` for its head in one
+    transaction (`sentBackStop`). A sent-back head drops the merge as outdated, so the gate decides anew; this covers a
+    merge that waited in line (a hold, the merge turn, the base CI) when the owner answered. The owner side refuses a
+    send back once `merge_called` is in, so exactly one of the two wins.
 - Scheduler (`ownerSentBack`): a gating PR task's latest run goes back to work through `sendBack`: it waits for a slot
   like any gate return, ends a go for that head (`go_ended`, `the owner sent the PR back`), closes the gated question and
   forgets the head's review, then nudges with `nudge-review` whose hint names the PR, the head and the owner's text after
   `OwnerFindingLead`. It counts no review nudge. A cold or gone worker is handed over to a fresh run with that nudge
-  (`nudgeRed`, AW-64). A task that is no longer in `gating` is left alone.
-- A gate turn on the sent-back head (`gatedSentBack`, before the red path and `settleGo`) neither merges nor asks. When
-  no run was put to work since the event (a slot wait, a drain, a restart, a task that was running) it sends the worker
-  back with the owner's text, also on a red whose fix is the worker's (`workerRed`: CI, review, a base conflict and the
-  other causes `redPR` sends back), whose line follows `SentBackRedLead`; such a red whose head the gate does not name
-  counts as the sent-back head. Any other red (a closed or merged PR, a forge outage, an unposted check) takes its own
-  path, so a PR merged elsewhere ends merged (MG-8), and the send back waits for a later gate turn. When a run was put to work
-  since, the finding was delivered: a green or owner-red verdict means the worker reported that head again without a
-  push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`); a red one takes the normal red path. The worker's new head is gated in the normal way, with a fresh review, and
-  the gated question is asked again for it.
+  (`nudgeRed`, AW-64). After the nudge or handover it appends `sent_back_delivered`. A send back without it is
+  undelivered: when the send back put the run to work but the nudge failed (a store error), the retried event delivers
+  it again; any other task that left `gating` waits for its next gate turn.
+- A gate turn of a task with a send back (`gatedSentBack`, before the red path and `settleGo`) neither merges nor asks.
+  An undelivered send back goes to the worker on any head, so a head that moved during a slot or drain wait never merges
+  or asks before the worker read the finding. It goes also on a red whose fix is the worker's (`workerRed`: CI, review,
+  a base conflict and the other causes `redPR` sends back), whose line follows `SentBackRedLead`. Any other red (a closed
+  or merged PR, a forge outage, an unposted check) takes its own path, so a PR merged elsewhere ends merged (MG-8), and
+  the send back waits for a later gate turn. Once delivered, a green or owner-red verdict on a head the owner ever sent
+  back means the worker reported it again without a push, and the task goes to the owner (`needs_owner`,
+  `SentBackUnmovedDetail`); a red one takes the normal red path. The worker's new head is gated in the normal way, with a
+  fresh review, and the gated question is asked again for it.
 - The worker's text reuses `nudge-review` instead of a template of its own: the owner's finding is a review finding,
   so the worker fixes it on the same branch and pushes, exactly as for a review red.
 

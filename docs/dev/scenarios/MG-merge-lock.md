@@ -650,20 +650,24 @@ These scenarios cover how merges are serialised and what happens after one.
   same answer works through the API (`answer` 3 with `text`), `fanin answer <task> 3 --text TEXT`, the owner MCP's
   `fanin_answer` and the web UI, where the option opens a text field and sends nothing without a text, by mouse and
   by touch, with no sideways scroll at 360, 390 and 1194 px. The opened field, its note, focus and caret survive a
-  changed snapshot in the drawer, on the task page and in review; the note survives a reload and goes with its question.
+  changed snapshot in the drawer, on the task page and in review; the note survives a reload, keeps its option picked on
+  touch, and goes with its question.
 - Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`,
   `cmd/fanin/cmd_answer_back_test.go`, `internal/ownermcp/ownermcp_test.go`, `scripts/render/sendback.test.js`.
   Mark: NEW.
 
 **MG-52**
 - Given: the owner sent head H back (MG-51).
-- Then: H never merges. `fanin go`, a `Go` answer or the approval of a go confirmation asked before the send back is
-  refused (`ErrNotReady`, which closes that confirmation) while the task's gated head, else its newest verdict head, is
-  H or unknown; a go for the worker's new head is taken. A gate turn on H asks for no go: before the worker was sent to
-  work it sends the worker back with the owner's text (as after a restart or a slot wait), also when H turned red
-  meanwhile (CI, review or a base conflict, whose line follows `SentBackRedLead`), while a PR closed or merged
-  meanwhile takes its own path and nudges no worker (merged elsewhere ends merged, MG-8); after, a green H means the worker
-  reported it again without a push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`), a red H
-  takes the normal red path.
+- Then: H never merges, nor does any older head the owner sent back. `fanin go` or a `Go` answer is refused
+  (`ErrNotReady`) while the task's gated head, else its newest verdict head, is a sent-back head or unknown, and the
+  approval of a go confirmation asked before the send back is refused whatever head waits by then; a go for the
+  worker's new head is taken. A merge of H that waited in line (a hold, the merge turn, the base CI) is dropped right
+  before the forge call (`sentBackStop`), and a send back once that call is recorded (`merge_called`) is refused. A gate
+  turn asks for no go while the finding is undelivered: it sends the worker back with the owner's text on any head (as
+  after a restart, a slot wait or a head that moved meanwhile), also when the head turned red meanwhile (CI, review or a
+  base conflict, whose line follows `SentBackRedLead`), while a PR closed or merged meanwhile takes its own path and
+  nudges no worker (merged elsewhere ends merged, MG-8). A nudge whose record failed is delivered again; the delivery is
+  recorded (`sent_back_delivered`). Once delivered, a green sent-back head means the worker reported it again without a
+  push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`), a red one takes the normal red path.
 - Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`.
   Mark: NEW.

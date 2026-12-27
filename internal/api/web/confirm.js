@@ -106,7 +106,9 @@ export function ageText(iso) {
 export function answerUI(q, send) {
   const coarse = touchInput();
   const group = 'a-' + q.id + '-' + (++answerSeq);
-  const chosen = () => answerPicks.get(q.id) || (coarse ? q.recommended : 0) || 0;
+  // An option whose text survived a reload stays picked, so its note never goes out as another option.
+  const drafted = q.options.findIndex((o, i) => o.free_text && drafts.get(q.id + ':' + (i + 1))) + 1;
+  const chosen = () => answerPicks.get(q.id) || drafted || (coarse ? q.recommended : 0) || 0;
   const controls = [];
   const lock = async (answer, text) => {
     controls.forEach((c) => { c.disabled = true; });

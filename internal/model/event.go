@@ -81,6 +81,12 @@ const (
 	// EventOwnerSentBack records the owner's "Send it back" answer to a gated question: the head in the head attr
 	// never merges and the detail is the owner's finding for the worker (SCENARIOS MG-51).
 	EventOwnerSentBack EventType = "owner_sent_back"
+	// EventMergeCalled records that fanind calls the forge merge of the head in the head attr; a send back of that
+	// head after it is refused (SCENARIOS MG-52).
+	EventMergeCalled EventType = "merge_called"
+	// EventSentBackDelivered records that the worker got the owner's finding of the send back of the head in the head
+	// attr; a send back without it is delivered again (SCENARIOS MG-52).
+	EventSentBackDelivered EventType = "sent_back_delivered"
 	// EventOwnerIntervened records an owner workaround, with its kind key in the kind attr (SCENARIOS OA-52).
 	EventOwnerIntervened EventType = "owner_intervened"
 	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
@@ -335,7 +341,7 @@ var AllEventTypes = []EventType{
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
-	EventGreenDiscarded, EventTimerFailed, EventOwnerSentBack,
+	EventGreenDiscarded, EventTimerFailed, EventOwnerSentBack, EventMergeCalled, EventSentBackDelivered,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
