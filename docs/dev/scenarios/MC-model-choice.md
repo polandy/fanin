@@ -82,3 +82,8 @@
 **MC-15**
 - The shipped `config/examples` names an endpoint kind and loads.
 - Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new).
+
+**MC-16**
+- `endpoint.host` names the only host the kind's runs start on (LD-33). A loopback `base_url` (`http` or `https`)
+  without it is a config error. A host name hosts.yaml lacks loads: the tasks wait instead.
+- Source: —. Test: `internal/config/endpointhost_test.go`. Mark: CHANGES (new key).
