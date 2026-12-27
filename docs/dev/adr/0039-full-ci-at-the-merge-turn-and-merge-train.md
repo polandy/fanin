@@ -93,12 +93,29 @@ Stage 2 is built right away but switched on only after stage 1 has measured the 
   turn, never enough to merge. "All green" also needs every name of `gate.full_checks` with the state `success` on that
   very commit. For these names `skipped`, `cancelled`, absent and unreadable are not green.
 - **One summary job.** The workflow ends in one job (`if: always()`) that fails unless every costly job succeeded; it may
-  accept a skip only for a reason it checks itself, such as no app file changed. `gate.full_checks` names that job, so a
-  new shard cannot be forgotten.
+  accept a skip only for a reason it checks itself, such as no app file changed. `gate.full_checks` names that job (`full set`), so a
+  new shard cannot be forgotten. A light run never reports `full set` as success.
+- **The switch.** Merging a project's workflow change alone changes nothing. The repository variable `FULL_AT_TURN` decides:
+
+  | Value | What runs |
+  |---|---|
+  | unset, or anything else than the two below | every run is full, as today |
+  | `release` | only release PRs run light, everything else runs full |
+  | `true` | the costly jobs run only on `fanin/full` and `fanin/train`; release PRs run light too |
+
+- **The order.** First the workflow is merged, then branch protection requires `full set`, then the variable is set. The other way round is
+  unsafe: while `full set` is not required, the skipped costly jobs count as success and a light PR could merge without them. Switching back goes in reverse, the variable first.
+- **What a release PR is.** Its branch has exactly the name release-please uses in that repository and its author is the release app or bot. Anything else,
+  such as another branch with the same prefix, runs full.
+- **Quick jobs count in the full set.** A quick job that is skipped on a push to `fanin/full` becomes the newest check of its name on that commit and
+  hides a red or unfinished one of the PR's run. So `full set` is green only when every quick job is proven green for that very commit: it runs in the same run, or the
+  summary job reads the PR's run of that commit, which must be complete with every quick job `success`. Missing, pending, skipped or unreadable is red. No PR run exists for the commit of a
+  train, so there the quick jobs always run.
 - **The proof.** The merge call takes a proof: the tested commit, its tree and its green full checks. Under the project lock
   fanind reads the base head, computes the tree the merge will give and refuses the merge when it is not the proven tree,
   or when any part cannot be read. No code path merges without a proof while `gate.full_checks` is set.
-- **On the forge.** Branch protection requires the quick checks and the status `fanin/full`. fanind posts it on the PR head as
+- **On the forge.** Branch protection requires the quick checks and `full set`, so the forge's auto-merge, such as a Dependabot workflow's, waits for it like any
+  other merge. `full set` never runs on the head of a train member, so before stage 2 is switched on the status `fanin/full` is required in its place. fanind posts that status on the PR head as
   success right before the merge, never earlier, and sets it to pending when the merge does not happen. So a merge by hand is
   blocked too. fanind never takes this status as its own proof, and the gate treats it as fanin's status, not as a
   required check that never started.
@@ -107,7 +124,7 @@ Stage 2 is built right away but switched on only after stage 1 has measured the 
   Stella (118 finished) and 162 in skipper-cd (148 finished). It waits for the owner's go, so it is not in line, and its full set
   runs only after the go, when it is about to be released. The go is for quick green; the merge still needs the full set green on that head.
   Of the finished runs' minutes about 600 in 12 hours are costly ones (estimate); they are part of the saving below, not on top of it.
-  honeycomb already does this with a light run whose gate check stays red. Risk: a release-only failure shows after the go, and a push to the base replaces
+  A release PR runs light only with the switch at `release` or `true`. honeycomb already does this with a light run whose gate check stays red. Risk: a release-only failure shows after the go, and a push to the base replaces
   the head and ends the go, unless `merge.release_freeze: auto` holds the other merges (MG-31).
 
 The saving is an estimate. It counts every PR run of the 12 hours as one full run (run-equivalents: honeycomb 95, Stella 123, fanin 131, skipper-cd 89) and
@@ -230,7 +247,7 @@ behaviour; 4, one full train, is the recommended value). Every further finished 
 
 Each task writes its scenarios first and takes the next free scenario IDs then. Existing test files are extended where named. A project's workflow and branch
 protection are guard changes and need the owner's go. The project workflows ship dormant behind the repository variable
-`FULL_AT_TURN`; Stella and skipper-cd get the light release run at once. A row without a task ID is not ordered yet.
+`FULL_AT_TURN` (stage 1, The switch), the light release run included. A row without a task ID is not ordered yet.
 
 | Stage | Task | Files | Tests |
 |---|---|---|---|
@@ -263,7 +280,11 @@ Stage 1:
 7. A red full set sends the worker back with the log and passes the turn on.
 8. A restart while the full set runs keeps the turn and pushes no second time.
 9. Without `gate.full_checks` the gate and the merge behave as before.
-10. A release PR gets the full set only after the go, and merges only when it is green; a new head ends the go.
+10. The project's script tests, each value of `FULL_AT_TURN`: unset, empty and unknown run everything; `release` runs only the release PR light; `true` runs the costly jobs on the two refs only.
+11. A branch with the release prefix but another name, or with the exact name but another author, runs full.
+12. Table for `full set` on `fanin/full`: a quick job red, pending, skipped, missing or unreadable in the PR's run of that commit, or only green on another commit, makes it red. On `fanin/train` the quick jobs run.
+13. A light run never reports `full set` as success, so an auto-merge does not get past it.
+14. A release PR gets the full set only after the go, and merges only when it is green; a new head ends the go.
 
 Beside the stages:
 
