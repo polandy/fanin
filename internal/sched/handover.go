@@ -169,7 +169,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		if err := tx.PlaceTask(ctx, task.ID, hostName(p)); err != nil {
 			return err
 		}
-		return tx.CreateRun(ctx, next)
+		return createStackedRun(ctx, tx, next)
 	})
 	if err != nil {
 		return fmt.Errorf("sched: hand run %s over: %w", run.ID, err)
@@ -283,7 +283,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 	s.trackTemp(p, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		defer cancel()
-		err := s.prepareTree(sctx, p, &spec)
+		err := s.prepareStacked(sctx, p, run, &spec)
 		if err == nil {
 			s.removeLegacySkills(sctx, log, spec)
 			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)
