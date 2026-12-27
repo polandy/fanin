@@ -321,7 +321,8 @@ and answer 410.
   and `max_parked_prs` parked ones (default 2: paused, needs-owner, failed, or gating with its merge held). The PR
   limit is apart from the slots (`max_parallel`): a task in gating takes no slot, so the next queued task starts
   while CI and review run, as long as `max_active_prs` is above `max_parallel` (`fanin config validate` warns when
-  it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work; with
+  it is not; for values to start from see [Choose the limits](#choose-the-limits)). A red PR that goes back to its
+  worker waits for a free slot and starts before queued new work; with
   `return_slots` set it starts at once on one of those extra slots, which new tasks never take. While
   the active limit is full, the overview and the board list the other tasks under Next with
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
@@ -493,7 +494,17 @@ and answer 410.
   superseded; when it fails or is cancelled, the oldest duplicate enters the lane.
 - The backlog holds ideas that are not tasks yet: `task add --backlog` files one (not with `--branch`, `--pr` or
   `--fix-for`). The scheduler never picks a backlog task, it has no waiting reason, and it counts in neither the
-  owner counter nor the Now page. `task promote` (owner token, `--reason` optional) queues it; `task drop` cancels it;
+  owner counter nor the Now page. The one exception is a project with `backlog_pull: fixes`
+  ([Configuration](configuration.md)): there a free slot that no queued task can use takes one parked `fix:` or
+  `perf:` task that could start at once, one per free slot. Such a task's `task_state` event reads `pulled from the
+  backlog by fanin: a slot was free`, where a promote reads `promoted from the backlog by the owner`; from then on it
+  is an ordinary queued task. `fanin why <task>` names the pull too: for a parked fix it reads "is in the backlog
+  until the owner promotes it or fanin pulls it for a free slot once it could start and no milestone is open
+  (backlog_pull: fixes)", and for a pulled task that is still queued it adds "fanin pulled it from the backlog: a
+  slot was free." after the reason. A pulled task whose start was refused or failed, or that is paused or waits
+  for you before any run of it worked, holds further pulls of the project until it runs or you cancel it, so a
+  broken start never empties the backlog.
+  `task promote` (owner token, `--reason` optional) queues it; `task drop` cancels it;
   both refuse a task that is not in the backlog (409). `fanin status` lists it as `backlog N` among the open items,
   `fanin overview` in its own `backlog (n):` section, and the pipeline and phone views fold it into one row per
   project (click to unfold). The snapshot shows state and stage `backlog` and `board[].backlog`.
@@ -599,6 +610,36 @@ and answer 410.
   the PR merges, and a go that ends frees it again. At `max_parked_prs` tasks waiting for you no ordinary task starts.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
+
+## Choose the limits
+
+`max_parallel`, `max_active_prs`, the worker model and the task size work together. The figures below were measured
+on several projects over one week in December 2026: a starting point, not a law.
+
+1. **CI runners bound the merges.** Once they are the bottleneck, more running tasks do not give more merges. A forge
+   limits how many jobs run at once, and all projects of an account share that limit. Multiply the jobs of one full CI
+   run by the PRs that gate at once, add this up over the projects, and keep the sum below the limit. A gating task
+   shows `CI on <head> waits for runners` while the runners are busy.
+2. **Set `max_active_prs` to about twice `max_parallel`.** A gating PR takes no slot, but each further one ages, meets
+   more merges into the base and needs more catch-ups and reviews.
+3. **Lower limits alone save few tokens**, up to a tenth. The cost is in the review rounds: about a quarter of all
+   tokens went into repeated rounds, and the PRs with five or more reviews were 14 % of the merges but 36 % of the cost.
+4. **Keep tasks small and the worker model cheap.** Aim at about 1000 changed lines at most. Make the cheaper model
+   the default (`model`) and give the stronger one to guards, migrations, concurrency and tasks the cheaper one failed
+   (`model_rules.paths`, `fanin task add --model`, or `--upgrade` with `model_rules.upgrade`). Do not use
+   `worker_model` for the default: it overrides `model_rules`, and only `--model` and `--upgrade` still win over it.
+   Keep the review model strong: `review_model` is `sonnet` unless you set it.
+   See [the settings](configuration.md#project-keys).
+5. **At a third round for the same reason, question the approach** (simplify or split the task) before another round.
+6. **Check against your own numbers.** `--range` and `--project` narrow the `fanin stats` commands below:
+   - Queue time: `fanin stats breakdown --metric queued_wait --by project` (mean seconds from creation to first
+     start). With `--by kind`, each value is the mean time queued for that reason, requeues included, over the
+     finished tasks that waited for it.
+   - Rounds per PR: the verdicts of one task in `fanin task events <id>`; across tasks, `fanin stats breakdown
+     --metric runs_per_merge --by size` (or `--by model`) counts runs, a proxy for rounds. `fanin overview` shows
+     the tokens of review and fix rounds apart.
+   - Tokens per merge: `fanin stats report`, and `fanin stats breakdown --metric tokens_per_merge --by model` (or
+     `--by size`). The web UI's `#stats` page shows runs and tokens per merged PR too.
 
 ## Autonomy policy and limits
 

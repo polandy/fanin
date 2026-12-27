@@ -81,6 +81,8 @@ type Config struct {
 	Projects func() []string
 	// ClosesPRs says whether fanind closes the PR of a cancelled task of project; nil: every project.
 	ClosesPRs func(project string) bool
+	// BacklogPulls says whether the project's backlog pull may queue backlog task t; nil: never (SCENARIOS CH-125).
+	BacklogPulls func(t model.Task) bool
 	// ConfigGeneration counts the config reloads; the snapshot's ETag names it (SCENARIOS AC-18). Nil is always 0.
 	ConfigGeneration func() uint64
 	// Kinds resolves the kind and runtime of a run; without it both stay empty.
