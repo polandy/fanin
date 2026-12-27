@@ -109,7 +109,10 @@ settings:
     max: 5 # default
     memory_chars: 1500 # default
   learn:
-    threshold: 5 # default
+    threshold: 10 # default
+    max_open: 1 # default
+    max_per_week: 3 # default
+    max_tokens_per_week: 20000000 # default
     evidence: 5 # default
     min_tasks: 5 # default
     min_drop: 50 # default

@@ -34,7 +34,8 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 			}
 		}
 		o.Paths, o.Lane, o.FixLane, o.Queued = t.AllowedPaths, t.Lane, t.FixLane, t.State == model.TaskQueued
-		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
+		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]),
+			model.PriorityOrder(t.StandingPriority())
 		o.Class = model.ClassOf(t.State, held, s.host.undrivenFlagged(t.ID))
 		if err = s.parkOpen(ctx, p, t, hold, held, &o); err != nil {
 			return nil, err
