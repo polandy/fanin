@@ -314,6 +314,65 @@ func TestOwnMergeHygiene(t *testing.T) {
 	})
 }
 
+// see SCENARIOS MG-56, MG-43
+func TestGoOverTheHygieneOfAnOwnMerge(t *testing.T) {
+	parallel(t)
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"that_ended_well_carries_the_go", nil},
+		{"that_failed_ends_the_go", errors.New("read the PR's files")},
+		{"that_lost_the_network_ends_the_go", fmt.Errorf("%w: read the PR's files", forge.ErrNetwork)},
+	} {
+		t.Run("MG-56_a_base_merge_by_a_hygiene_"+tc.name, func(t *testing.T) {
+			hy := &mergingHygiene{on: headThird, commit: headFourth, err: tc.err}
+			g := &goRig{bw: &pureBranches{parents: map[string]string{headThird: headSecond, headFourth: headThird}}}
+			g.bw.remote = headSecond
+			r, _, run := carriedGate(t, nil, func(r *mergeRig) {
+				g.bw.rt = r.rt
+				g.base = &movingBase{f: r.f, behind: map[string]bool{}, ids: map[string]string{headSecond: headThird}}
+				r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
+				r.branches, r.baseSync, r.hygiene = g.bw, g.base, hy
+			})
+			g.mergeRig = r
+			hy.pushed = func() { r.f.answer(headed(pendingPR(), headFourth)) }
+			r.report(run, donePR)
+			r.until(r.runIn(run.ID, model.RunReported))
+			r.noBackground()
+			r.f.mu.Lock()
+			r.f.files = []string{guardedMakefile}
+			r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
+			r.f.mu.Unlock()
+			r.f.answer(headed(greenPR(), headSecond))
+			r.gateReads("a1")
+			g.untilAsked(1)
+			g.base.moves(headSecond)
+			g.answerGo()
+			g.step(func() bool { return len(g.base.updated()) == 1 })
+			turn := r.turnOf("a1")
+			if !turn.HasTurn() {
+				t.Fatalf("a1 has no merge turn after its catch-up: %+v", turn)
+			}
+			r.sees(headThird)
+			if diff := cmp.Diff(turn, r.turnOf("a1")); diff != "" {
+				t.Errorf("place in the merge line (-want +got):\n%s", diff)
+			}
+			r.wantOwnMerges(headSecond+" "+headThird, headThird+" "+headFourth)
+			r.f.answer(headed(greenPR(), headFourth))
+			r.gateReads("a1")
+			if tc.err != nil {
+				g.asksAgainFor(headFourth, "fanind did not make commit "+headFourth)
+				return
+			}
+			g.step(func() bool { return r.task("a1").State == model.TaskDone })
+			if diff := cmp.Diff([]string{headFourth}, r.m.boundHeads()); diff != "" {
+				t.Errorf("merged heads (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 // mergingHygiene pushes the base merge commit once when it tidies the head on, and answers err along with it.
 type mergingHygiene struct {
 	mu         sync.Mutex
@@ -386,6 +445,10 @@ func TestOwnMergeJudgement(t *testing.T) {
 		own = own[1:]
 		if err := s.ownHead(t.Context(), config.Project{}, headSecond, headFourth, own); err == nil {
 			t.Error("ownHead over a merge fanind did not make = nil, want an error")
+		}
+		own = append(own, "older1", "older2")
+		if err := s.ownHead(t.Context(), config.Project{}, headSecond, headFourth, own); err == nil {
+			t.Error("ownHead over a foreign merge with more own merges than steps = nil, want an error")
 		}
 	})
 	t.Run("MG-56_a_branch_work_that_cannot_judge_a_merge_leaves_the_gate", func(t *testing.T) {
