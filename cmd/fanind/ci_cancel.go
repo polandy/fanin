@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/sched"
 )
 
 // ActiveRuns returns the pull_request runs of head that have not ended; none when head is no longer the head of PR
@@ -65,57 +66,66 @@ func (f *forges) CancelRun(ctx context.Context, p config.Project, id int64) erro
 
 // RerunCancelled reruns those of ids that a cancel ended on head and returns them; done is false, and nothing is
 // rerun, while one of ids has not ended (SCENARIOS GH-123).
-func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64) (rerun []int64,
-	done bool, err error) {
+func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64) (
+	rerun sched.CIRerun, done bool, err error) {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
-		return nil, false, err
+		return sched.CIRerun{}, false, err
 	}
 	rl, canList := client.(forge.RunLister)
 	re, canRerun := client.(forge.Rerunner)
 	if !canList || !canRerun {
-		return nil, false, fmt.Errorf("%w: forge %q of %s cannot rerun workflow runs", forge.ErrInvalidRequest, p.Forge,
-			p.Name)
+		return sched.CIRerun{}, false, fmt.Errorf("%w: forge %q of %s cannot rerun workflow runs",
+			forge.ErrInvalidRequest, p.Forge, p.Name)
 	}
 	repo, err := f.repo(ctx, p)
 	if err != nil {
-		return nil, false, err
+		return sched.CIRerun{}, false, err
 	}
 	runs, err := rl.HeadRuns(ctx, repo, head)
 	if err != nil {
-		return nil, false, err
+		return sched.CIRerun{}, false, err
 	}
 	if rerun, done, err = endedByCancel(ctx, rl, repo, head, runs, ids); err != nil || !done {
-		return nil, false, err
+		return sched.CIRerun{}, false, err
 	}
-	for _, id := range rerun {
+	for _, id := range rerun.Runs {
 		if err := re.Rerun(ctx, repo, id); err != nil {
-			return nil, false, err
+			return sched.CIRerun{}, false, err
 		}
 	}
 	return rerun, true, nil
 }
 
-// endedByCancel returns those of ids among the runs on head that a cancel ended; done is false while one of ids has
-// not ended (SCENARIOS GH-123).
+// endedByCancel returns those of ids among the runs on head that only a cancel ended, and when the last of them ended;
+// done is false while one of ids has not ended. A run with a job that failed by itself is none (SCENARIOS GH-123).
 func endedByCancel(ctx context.Context, rl forge.RunLister, repo, head string, runs []forge.WorkflowRun,
-	ids []int64) (cut []int64, done bool, err error) {
+	ids []int64) (cut sched.CIRerun, done bool, err error) {
+	var stopped []int64
 	for _, id := range ids {
 		i := slices.IndexFunc(runs, func(r forge.WorkflowRun) bool { return r.ID == id })
 		if i < 0 {
-			return nil, false, fmt.Errorf("%w: run %d of %s is not among the runs on %s", forge.ErrNotFound, id, repo, head)
+			return sched.CIRerun{}, false, fmt.Errorf("%w: run %d of %s is not among the runs on %s", forge.ErrNotFound, id,
+				repo, head)
 		}
 		if !runs[i].Done {
-			return nil, false, nil
+			return sched.CIRerun{}, false, nil
 		}
-		byCancel := runs[i].Cancelled
-		if runs[i].Failed {
-			if byCancel, err = rl.RunCutShort(ctx, repo, id); err != nil {
-				return nil, false, err
-			}
+		if runs[i].Cancelled || runs[i].Failed {
+			stopped = append(stopped, id)
 		}
-		if byCancel {
-			cut = append(cut, id)
+	}
+	for _, id := range stopped {
+		byCancel, ended, err := rl.RunCutShort(ctx, repo, id)
+		if err != nil {
+			return sched.CIRerun{}, false, err
+		}
+		if !byCancel {
+			continue
+		}
+		cut.Runs = append(cut.Runs, id)
+		if ended.After(cut.Ended) {
+			cut.Ended = ended
 		}
 	}
 	return cut, true, nil

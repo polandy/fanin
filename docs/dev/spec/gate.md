@@ -725,11 +725,13 @@ forge outage (`startup_failure`) is no red and is rerun as GH-56 says.
 
 The scheduler cancels the CI runs of a head its review sent back ([sched](sched-merge.md#the-ci-of-a-sent-back-head-gh-121-to-gh-123)).
 `Target.Stopped` (`gate.StoppedCI`) carries what the task's newest `ci_cancelled` and the `ci_rerun` after it say: the
-head, the run ids, the time of the cancel, and the runs started again with their time. The rules on that head:
+head, the run ids, the time of the cancel, the runs started again and when their stopped attempt ended. The rules on that head:
 
 - A check of a recorded run (by `forge.Check.RunID`) that is cancelled, or that failed after the cancel, reads as
   pending, never red. The second case is a job with `if: always()` that fails because the jobs it needs were
-  cancelled. A check that failed before the cancel stays red.
+  cancelled. A check that failed before the cancel stays red. A job that failed by itself after the cancel was
+  recorded is held only until the `ci_rerun`: its run is not started again, so the check is red, and the verdict records
+  it like any CI red (GH-83).
 - Until a `ci_rerun` answers the cancel, the head is never green: what would be GREEN is PENDING with `Wait` "rerun of
   the CI fanind stopped pending" (`gate.WaitStopped`), also when no check reads cancelled, since a job that needs a
   cancelled one can be reported as skipped, which passes. The step tells the scheduler (`Step.Stopped`), which reruns
@@ -738,8 +740,13 @@ head, the run ids, the time of the cancel, and the runs started again with their
   `Result.QuickGreen` stays false until the `ci_rerun`. A full check the cancel left counts as missing, not as failed.
 - A review that is not ready is red at once on such a head, also without `Target.ReviewParallel`: its CI does not run,
   so there is nothing to wait for, and a rejected head is never rerun.
-- After the rerun, only a check of a rerun run that finished no later than the rerun started is held, as the old attempt
-  the forge still shows. A newer failed or cancelled one is red as today.
+- After the rerun, every ended check of a rerun run reads as pending, whatever its state (skipped and success too), until
+  it is proven to be of the new attempt: its `StartedAt` is after the end of the stopped attempt. Both times are the
+  forge's own. A check without a start time proves nothing and waits. A check of the new attempt counts as today, also
+  when it failed or was cancelled.
+- A held check is never advisory, also when `gate.required_checks` does not list it: it is not dropped after
+  `gate.github.advisory_wait`, and holds the head until the new attempt posts or the wait limits end it RED. A held
+  full check counts as missing. A pending check of the new attempt that is not required stays advisory.
 - The evidence of a review of such a head shows the checks the same way, held ones as pending
   ([review](review.md#evidence-and-claims-scenarios-oc-9)).
 - A cancelled check of any other run, or on a head without a `ci_cancelled`, is red as today (GH-124).

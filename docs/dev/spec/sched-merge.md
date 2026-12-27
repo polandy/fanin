@@ -524,12 +524,17 @@ too, or the first prompt of the fresh run that takes over a cold worker or one w
 
 A fresh review can find the same head ready without a new commit. The gate then reads PENDING
 ([gate](gate.md#ci-fanind-stopped-scenarios-gh-121-to-gh-124)) and `rerunStopped` answers the cancel: it waits until every
-recorded run has ended, reruns those that the cancel ended, and stores `ci_rerun` with the runs it started (no `runs`
-when each had ended on its own). A failed rerun, or a run that has not ended, is tried again at the next gate read. A
-run the cancel ended is one GitHub concluded as `cancelled`, or as `failure` when a job was cancelled and every failed
-job started after that (`forge.RunLister.RunCutShort`), such as an `if: always()` job that checks its cancelled needs. A
-job that failed before any job was cancelled is a real red: its run is not rerun and stays red after `ci_rerun`. A
-rerun whose event was lost in a restart is not repeated: its run is active, or no longer cancelled.
+recorded run has ended, reruns those that only the cancel ended, and stores `ci_rerun` with the runs it started and
+`stopped_end`, when the last of their stopped attempts ended by the forge's clock (neither attr when it started none). A
+failed rerun, or a run that has not ended, is tried again at the next gate read. A rerun whose event was lost in a
+restart is not repeated: its run is active, or no longer ended by the cancel.
+
+`forge.RunLister.RunCutShort` reads the jobs of each recorded run that GitHub concluded as `cancelled` or as `failure`.
+Only the cancel ended the run when no job failed, or when every failed job started after a job was cancelled, such as an
+`if: always()` job that checks its cancelled needs. A run concluded as `failure` also needs a cancelled job. A job that
+failed by itself, before or after the cancel was recorded, is a real red: its run is not rerun, so it stays red after
+`ci_rerun`, is recorded and sticks to the head (GH-83). A job with an unknown conclusion or start counts as such a
+failure.
 
 ## Cleanup after the merge (MG-7)
 

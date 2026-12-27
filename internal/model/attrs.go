@@ -285,7 +285,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},
 	EventAutoAnswered: autoAnsweredSpec, EventAutoRefused: autoRefusedSpec,
 	EventAutoResumed: {AttrKind: {values: []string{AutoResumeStall}}},
-	EventCICancelled: {AttrHead: {}, AttrRuns: {}}, EventCIRerun: {AttrHead: {}, AttrRuns: {}},
+	EventCICancelled: {AttrHead: {}, AttrRuns: {}}, EventCIRerun: {AttrHead: {}, AttrRuns: {}, AttrStoppedEnd: {}},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},

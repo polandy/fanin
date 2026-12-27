@@ -13,7 +13,7 @@ import (
 // is the newest ReviewContext status on the head; review findings wait until CI settles. A PENDING on checks names
 // the required checks nobody posted yet (see SCENARIOS GH-20). With Target.FullChecks a green needs each of them too.
 func GitHub(pr forge.PR, t Target) Result {
-	return t.withFull(t.quick(pr), pr.Checks)
+	return t.withFull(t.quick(pr), t.Stopped.Hold(pr.HeadSHA, forge.LatestPerCheck(pr.Checks)))
 }
 
 // quick is the verdict of pr without the full checks that are set aside; without Target.FullChecks it is the verdict.
@@ -22,10 +22,8 @@ func (t Target) quick(pr forge.PR) Result {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
 	}
 	ci, review, verify, clash := splitChecks(pr.Checks)
-	ci = t.Stopped.Hold(pr.HeadSHA, forge.LatestPerCheck(ci))
-	ci = slices.DeleteFunc(ci, func(c forge.Check) bool { return setAside(t.FullChecks, c) })
+	ci, adv := t.heldCI(pr.HeadSHA, ci)
 	verdict := reviewReason(review, pr.HeadSHA)
-	adv := advisory(ci, t.Required)
 	held := ci
 	if len(adv) > 0 {
 		held = slices.DeleteFunc(slices.Clone(ci), func(c forge.Check) bool { return slices.Contains(adv, c.Name) && c.State == forge.CheckPending })

@@ -14,10 +14,11 @@ type StoppedCI struct {
 	// Runs are the ids fanind set out to cancel at At.
 	Runs []int64
 	At   time.Time
-	// Answered is set once every run ended and the cancelled ones, Rerun, were started again at RerunAt.
+	// Answered is set once every run ended and those that only the cancel ended, Rerun, were started again.
 	Answered bool
 	Rerun    []int64
-	RerunAt  time.Time
+	// Ended is when the last stopped attempt of Rerun ended by the forge's clock.
+	Ended time.Time
 }
 
 // awaitsRerun reports whether fanind stopped runs on head that it has not answered with a rerun yet.
@@ -25,7 +26,7 @@ func (s StoppedCI) awaitsRerun(head string) bool {
 	return s.Head != "" && s.Head == head && len(s.Runs) > 0 && !s.Answered
 }
 
-// Hold returns the latest checks of head with every red that fanind's own cancel left turned into a pending check.
+// Hold returns the latest checks of head with every one that fanind's own cancel left turned into a pending check.
 func (s StoppedCI) Hold(head string, checks []forge.Check) []forge.Check {
 	if s.Head == "" || s.Head != head {
 		return checks
@@ -39,16 +40,42 @@ func (s StoppedCI) Hold(head string, checks []forge.Check) []forge.Check {
 	return out
 }
 
-// left reports whether red check c comes from fanind's cancel: a cancelled job, or one that failed after the cancel
-// because the jobs it needs were cancelled. After the rerun only what ended before it still does.
+// heldNames are the names of the checks of head that Hold turns into pending ones.
+func (s StoppedCI) heldNames(head string, checks []forge.Check) []string {
+	if s.Head == "" || s.Head != head {
+		return nil
+	}
+	var names []string
+	for _, c := range checks {
+		if s.left(c) {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
+
+// left reports whether the ended check c comes from fanind's cancel. Before the rerun that is a cancelled job, or one
+// that failed after the cancel; after it, every check of a rerun run not proven to have started after the old attempt.
 func (s StoppedCI) left(c forge.Check) bool {
 	switch {
-	case c.State != forge.CheckCancelled && c.State != forge.CheckFailure:
+	case c.State == forge.CheckPending:
 		return false
 	case s.Answered:
-		return slices.Contains(s.Rerun, c.RunID) && !c.UpdatedAt.After(s.RerunAt)
+		return slices.Contains(s.Rerun, c.RunID) && !c.StartedAt.After(s.Ended)
+	case !slices.Contains(s.Runs, c.RunID):
+		return false
 	}
-	return slices.Contains(s.Runs, c.RunID) && (c.State == forge.CheckCancelled || c.UpdatedAt.After(s.At))
+	return c.State == forge.CheckCancelled || c.State == forge.CheckFailure && c.UpdatedAt.After(s.At)
+}
+
+// heldCI is the latest checks of ci on head as the gate judges them, and those that are advisory: one that Hold keeps
+// waiting never is (SCENARIOS GH-123).
+func (t Target) heldCI(head string, ci []forge.Check) (checks []forge.Check, adv []string) {
+	latest := forge.LatestPerCheck(ci)
+	held := t.Stopped.heldNames(head, latest)
+	checks = slices.DeleteFunc(t.Stopped.Hold(head, latest), func(c forge.Check) bool { return setAside(t.FullChecks, c) })
+	adv = slices.DeleteFunc(advisory(checks, t.Required), func(n string) bool { return slices.Contains(held, n) })
+	return checks, adv
 }
 
 // awaitStopped holds back a res that is not RED while runs fanind stopped on head wait for their rerun: skipped jobs

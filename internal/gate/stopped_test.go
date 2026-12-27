@@ -164,7 +164,7 @@ func TestGateStoppedAttemptNeverCounts(t *testing.T) {
 	green := ofRun(stoppedRun, run(e2e, forge.CheckSuccess, endAt+1, endAt+3))
 	noStart := ofRun(stoppedRun, check("ci", forge.CheckSkipped, endAt+5))
 	for name, old := range map[string]forge.Check{
-		"skipped":                     ofRun(stoppedRun, run("ci", forge.CheckSkipped, 12, 12)),
+		"skipped_by_the_cancel":       ofRun(stoppedRun, run("ci", forge.CheckSkipped, 12, 12)),
 		"skipped_as_the_run_ended":    ofRun(stoppedRun, run("ci", forge.CheckSkipped, endAt, endAt)),
 		"success":                     ofRun(stoppedRun, run("ci", forge.CheckSuccess, 8, 9)),
 		"cancelled":                   ofRun(stoppedRun, run("ci", forge.CheckCancelled, 8, 12)),

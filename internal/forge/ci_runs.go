@@ -1,6 +1,9 @@
 package forge
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // EventPullRequest is the event of a workflow run a pull request started.
 const EventPullRequest = "pull_request"
@@ -18,9 +21,10 @@ type WorkflowRun struct {
 type RunLister interface {
 	// HeadRuns returns every run on sha; a read that fails or may be cut short is an error, never a shorter list.
 	HeadRuns(ctx context.Context, repo, sha string) ([]WorkflowRun, error)
-	// RunCutShort reports whether the failed run id failed only because it was cancelled: a job was cancelled, and
-	// every failed job started after that (see SCENARIOS GH-123).
-	RunCutShort(ctx context.Context, repo string, id int64) (bool, error)
+	// RunCutShort reports whether the ended run id is cancelled or failed only because it was cancelled, and when its
+	// latest attempt ended by the forge's clock: no job failed, or each that did started after a job was cancelled (see
+	// SCENARIOS GH-123).
+	RunCutShort(ctx context.Context, repo string, id int64) (cut bool, ended time.Time, err error)
 }
 
 // RunCanceler stops a workflow run (see SCENARIOS GH-121).
