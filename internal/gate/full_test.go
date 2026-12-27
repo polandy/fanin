@@ -54,7 +54,7 @@ func TestGH118OpenFullCheckIsQuickGreen(t *testing.T) {
 	}
 	for name, more := range map[string][]forge.Check{
 		"skipped":              {check(chkE2E, forge.CheckSkipped, 2), render},
-		"neutral":              {neutral(chkE2E), render},
+		"neutral_conclusion":   {neutral(chkE2E), render},
 		"absent":               {render},
 		"expected":             {expected(chkE2E), render},
 		"waits_for_a_runner":   {queuedCheck(chkE2E, 2), render},
@@ -108,7 +108,7 @@ func TestGH118NotQuickGreen(t *testing.T) {
 			[]string{chkE2E, chkRender}},
 		{"cancelled_full_check", quickPR(check(chkE2E, forge.CheckCancelled, 2), render), gate.Red, gate.CauseCI, "",
 			[]string{chkE2E, chkRender}},
-		{"conflict", conflict, gate.Red, gate.CauseConflict, "", []string{chkRender}},
+		{"conflicts_with_base", conflict, gate.Red, gate.CauseConflict, "", []string{chkRender}},
 		{"mergeable_unknown", unknown, gate.Pending, "", gate.WaitMergeable, []string{chkRender}},
 		{"quick_check_failed", quickPR(check(chkLint, forge.CheckFailure, 2), e2e, render), gate.Red, gate.CauseCI, "",
 			[]string{chkRender}},
