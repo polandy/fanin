@@ -88,7 +88,7 @@ func TestDaemonActiveRuns(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: headRunsJSON})
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		ids, err := f.ActiveRuns(t.Context(), p, ghPRNumber, outageHead)
 		if diff := cmp.Diff([]int64{7, 8}, ids); err != nil || diff != "" {
 			t.Errorf("ActiveRuns err %v (-want +got):\n%s", err, diff)
@@ -98,7 +98,7 @@ func TestDaemonActiveRuns(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: headRunsJSON})
-		r.Expect(viewArgv, testutil.Reply{Stdout: strings.ReplaceAll(ghView("SUCCESS"), outageHead, "def456")})
+		expectView(r, strings.ReplaceAll(ghView("SUCCESS"), outageHead, "def456"))
 		if ids, err := f.ActiveRuns(t.Context(), p, ghPRNumber, outageHead); err != nil || len(ids) != 0 {
 			t.Errorf("ActiveRuns = %v, %v; want none", ids, err)
 		}
