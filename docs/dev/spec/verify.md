@@ -120,36 +120,26 @@ the drain and `fanin deploy ready` waiting for a result nobody reads. fanind can
   hook is a push in progress: it is never cancelled. A live run keeps its tier. A gate or merge runs no fast tier.
 - **What ends.** A tier waiting for the host lease gives up its place and the next waiting run gets the lease; a
   place kept after a `busy` answer (AW-67) is given up too. A running step is ended on its host, where it runs: each step
-  of a watched tier, and of any tier the drain's hold limit can cut (SCENARIOS RP-59), runs under a wrapper that writes
-  its process group id into a file of the worktree's git dir (`git rev-parse --git-path fanin-verify-<random>.pgid`).
-  The cancel, by the run's end or by the drain's cut, runs `kill -KILL -- -<pgid>` there through the host's runner, so
-  exactly that step's processes end, nothing is matched by name, and on a worker host the step ends too, not only the
-  local `ssh` client. A cancel before the wrapper wrote the file leaves a marker, and the wrapper then exits without
-  starting the step. A step that has not started yet does not start. The lease is released and the drain's count ends
-  only when the step's command has returned and a cut's kill has run, so the next heavy step never overlaps it. The
-  wrapper reads its group from `/proc/$$/stat` and falls back to `ps` where there is no `/proc`. A process a step moves
-  into a group of its own (`setsid`, job control) is outside that group and is not killed; the lease still waits for the
-  step's command. A step stopped by its `verify_timeout`, fanind's stop or the drain's cut, which its wrapper cannot
-  clean up after, has its group file and marker removed by a separate call once the kill has run; a failed removal is
+  of a watched tier runs under a wrapper that writes its process group id into a file of the worktree's git dir
+  (`git rev-parse --git-path fanin-verify-<random>.pgid`); the cancel runs `kill -KILL -- -<pgid>` there through the
+  host's runner, so exactly that step's processes end and nothing is matched by name. A cancel before the wrapper wrote
+  the file leaves a marker, and the wrapper then exits without starting the step. A step that has not started yet does not
+  start. The lease is released and the drain's count ends only when the step's command has returned, so the next heavy
+  step never overlaps it. The wrapper reads its group from `/proc/$$/stat` and falls back to `ps` where there is no
+  `/proc`. A process a step moves into a group of its own (`setsid`, job control) is outside that group and is not
+  killed; the lease still waits for the step's command. A step stopped by its `verify_timeout` or fanind's stop, which
+  its wrapper cannot clean up after, has its group file and marker removed by a separate call; a failed removal is
   logged (`verify: cannot remove the group file of a stopped step`) and changes no answer.
 - **The record.** A cancelled tier ends with `verify.ErrRunEnded` naming the reason (`run succeeded`, `task
   post_merge`) and fanind logs `verify: canceled` with the reason. It has no outcome: no progress event (the run is
   over), no pass stored, nothing booked for the head's statuses, so it causes no repair run, no fix round and no red
-  verdict. A tier the drain's hold limit cut (SCENARIOS RP-59) ends with `drain.ErrInterrupted` instead; when its run
-  has ended too, it is `verify.ErrRunEnded`, because a call of an ended run is not repeated.
+  verdict.
 - **Failures.** An unreadable answer whether the run ended cancels nothing: it is logged (`verify: cannot read whether
   the run ended; its verify goes on`) and the tier finishes. A kill that fails (no `git` on the host, neither `/proc`
   nor `ps`, a refused signal while the step still runs) is logged with its cause (`verify: cannot end the step of an
   ended run`); the step runs to its end or `verify_timeout`, its host lease is released only then, and the tier still
   ends cancelled. Once the step has returned, its group file and cancel marker are removed by the same separate call
-  as after a timeout. A kill that finds the group already gone (`No such process`) counts as ended and logs nothing;
-  one that finds no group file leaves the cancel marker, which the wrapper removes when it starts, without running
-  the step. After the drain's cut the local call has already ended, so a failed kill is no step gone: it is logged as
-  `verify: cannot end the step the drain cut` (with the run's end at the same time the kill runs once and the ended
-  run's line is logged), the call answers `drain.ErrInterrupted` and the drain goes on, but the group file and marker
-  stay and the host lease stays held. fanind repeats the kill every minute on its clock until the host confirms the
-  group gone or the file absent, then releases the lease and logs `verify: the step the drain cut has ended`; fanind's
-  stop ends the repeat, and after a restart the group file is left in the worktree's git dir.
+  as after a timeout.
 
 ## Runner
 

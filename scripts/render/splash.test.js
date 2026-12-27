@@ -28,9 +28,9 @@ const COLORS = {
 };
 const IDENTITY = ['none', 'matrix(1, 0, 0, 1, 0, 0)'];
 
-// cspOf is the daemon's real content security policy (internal/api/security_headers.go), so a splash that needs inline script or style fails here.
+// cspOf is the daemon's real content security policy (internal/api/api.go), so a splash that needs inline script or style fails here.
 const cspOf = () => /const contentSecurityPolicy = ((?:"[^"]*"\s*\+?\s*)+)/.exec(
-  fs.readFileSync(path.join(__dirname, '../../internal/api/security_headers.go'), 'utf8'))[1].match(/"([^"]*)"/g).map((s) => s.slice(1, -1)).join('');
+  fs.readFileSync(path.join(__dirname, '../../internal/api/api.go'), 'utf8'))[1].match(/"([^"]*)"/g).map((s) => s.slice(1, -1)).join('');
 
 // probes record the splash events, the layout shifts and the policy violations from before the first script runs.
 const probes = () => {

@@ -55,7 +55,7 @@ nothing of the following, because every piece of it is a store row or a terminal
 - **Events committed while fanind was down** are applied once when it comes back (RP-7): a result row stored meanwhile
   gates once and merges once.
 
-### Drain (RP-16 to RP-20, RP-41 to RP-43, RP-53 to RP-62)
+### Drain (RP-16 to RP-20, RP-41 to RP-43, RP-53 to RP-57)
 
 `Deps.Drain` is the drain switch fanind's API and scheduler share (`internal/drain`); nil never drains.
 `drain.Start` (`POST /api/v1/drain`, `fanin drain`) drains without stopping; `drain.Stop` (fanind's stop signal)
@@ -69,16 +69,8 @@ end:
   refuses nothing, and leases, reviews, fanind's own verify runs, picks, PR hygiene, spawns and gate rounds go on
   (RP-53). Without a verify run in flight `Start` is the full drain at once (RP-55).
 - **Full drain** (`draining`): when the last verify run ends, the same lock turns the hold into the full drain, so no
-  verify run slips in between; the rest of this section is about it (RP-54).
-- **Hold limit** (RP-59): the hold lasts at most `self_deploy.verify_hold_max` (`Config.VerifyHoldMax`, default 5m,
-  also without `self_deploy`), from the `Start` that entered it on the injected clock. fanind's `verify-hold` loop
-  (`drain.WatchHold`) then calls `CutHold`: it closes the hold's cut channel (`drain.Cut`, read by each tier right
-  after `BeginVerify`) and turns the hold into the full drain under the same lock. `verify.Service` cancels the
-  running step's context on the cut, so the runtime kills its process, ends a heavy step's wait for the host lease,
-  starts no further step and answers `drain.ErrInterrupted` (an `ErrDraining`) without an outcome note: the cut run
-  is no verdict, no verify failure and no fix round. A cancel inside the hold keeps the runs and replaces a closed cut
-  channel, so a later verify is not cut at once. The push guard's tier is cut the same way; its `git push` is denied
-  with the drain text and is no repeat.
+  verify run slips in between; the rest of this section is about it (RP-54). The hold has no limit of its own: each
+  verify step ends by its `verify_timeout`, and a deploy script that gives up cancels the drain.
 - The loop wakes on `Changed()` and records the start of the hold as one `verify_hold_started` daemon event; a cancel or
   a restart out of the hold as `drain_ended` (`verify hold ended`). They bound the
   [wall credit](sched-timers.md) of the live runs (WD-39).
@@ -88,41 +80,7 @@ end:
 - `verify.Service` counts each tier through `verify.Deps.InFlight`, from before its first step until the last step's
   process ended, also when the caller hung up. The verify route and the push guard are both counted there; the push
   route counts the push itself too (RP-56).
-- fanind logs `drain: holding new verify runs` with the count, then `drain: verify runs ended, draining`, or
-  `drain: verify hold reached verify_hold_max; ...` with the runs it stopped.
-
-#### Repeat after the restart (RP-60 to RP-63)
-
-A `fanin_verify` or `fanin_push` that the hold or the full drain refuses, or whose tier the limit cut, is stored as a
-repeat (`internal/drain/repeat`, table `drain_repeats`: run, kind `verify` or `push`, the worktree's head read through
-`verify.Service.Head`, the push's branch, title and body). The route answers 503 `draining` with a text that names the
-head and says that fanind runs the call again by itself once after the restart (or once the drain is canceled) and
-sends the result to the pane, so
-the worker neither retries in a loop nor reports blocked. A head that cannot be read stores nothing and the 503 keeps
-the plain drain text. A second refusal of the same kind replaces the row.
-
-- At the start, and each time a drain is canceled (`fanin drain --cancel`, also the one `deploy-self.sh` runs after a
-  failed deploy; it wakes on `Changed()`), fanind's `repeat` loop (`Repeater.Watch`) runs each stored row side by
-  side, unless fanind drains (RP-63). A row stored when no drain is on any more (the drain was canceled between the
-  refusal and the store) wakes the loop too, so it never waits for a later cancel or restart. It marks the row
-  started first; a row that was already started (a crash cut its repeat) is not run again, and the worker is told to
-  call the tool again. A run or task that ended drops the row with no message. A head that moved drops it with no
-  message. A head that cannot be read is no verdict: the row goes and the worker is told, with the error, to call the
-  tool again. Otherwise the call runs with the run's own token: a verify through the same service as the route, a
-  push through the same `sched.Pusher`, so a push never skips its verify. A repeated push counts as in flight in the
-  drain (`BeginVerify`) until it returns, as on the push route, so a drain started during its delivery holds instead
-  of restarting fanind. If fanind drains again, the row is kept unstarted for the next replay. The row is deleted
-  even when fanind stops during the call, so a finished repeat is never left marked started. A replay deletes or
-  unstarts only the row it started (`DropStartedRepeat`, `UnstartRepeat`): a newer call of the same kind that a new
-  drain stored meanwhile clears the start and stays for the next replay.
-- The result, a refusal or an error reaches the worker as a prompt in its pane (`WorkerRuntime.Prompt`), unless the
-  run ended meanwhile; then the row goes. A worker that makes the call again itself and gets an answer takes the
-  repeat over: the route drops the row of that kind, also when the answer is a refusal (403 or 502 of a push, 409 of a
-  verify).
-- While a repeat of the run is stored, a `blocked` report with reason `env_broken` or `verify_red_outside_diff` is
-  refused (`report.ErrRepeatPending`, 409) and records nothing; `needs_secret` and `needs_decision` pass (RP-61).
-- The rows live in the store, so a crash of the restart keeps them; ending the run (and so ending its task) deletes
-  them (RP-62).
+- fanind logs `drain: holding new verify runs` with the count, then `drain: verify runs ended, draining`.
 
 The full drain:
 

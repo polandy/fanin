@@ -53,10 +53,8 @@ The self-deploy record, the drift it shows and the deploy drain.
   for, then `gates and merges continue:` with the gate reads and merges in flight and the gating tasks; gate reads and
   merges never keep it from `drained`. In the verify hold (RP-53) it prints `Holding new verify runs; other work goes
   on. Waiting for:` with one line per verify run instead, and the text above once the full drain is on; it never waits
-  itself. The hold lasts at most `self_deploy.verify_hold_max` (RP-59), so a self-deploy holds pushes for minutes, not
-  for the longest verify run; the verify runs it stops and the calls it refuses are repeated after the restart
-  (RP-60), or right after the cancel of a failed deploy (RP-63). The web UI shows the notice of the stage fanind is
-  in. An unreachable fanind fails. `deploy-self.sh deploy` calls it before it waits on `fanin deploy ready`; a
+  itself. The web UI shows the notice of the stage fanind is in. An unreachable fanind
+  fails. `deploy-self.sh deploy` calls it before it waits on `fanin deploy ready`; a
   failed drain (an older fanin) is a warning, and deploy ready still guards the restart.
 - Source: —. Test: `cmd/fanin/cmd_drain_test.go`, `internal/api/web_routes_test.go`,
   `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).

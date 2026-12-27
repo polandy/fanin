@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -89,8 +90,6 @@ type Deps struct {
 // InFlight counts a run's verify tier until end; its error refuses the tier before a step ran (internal/drain).
 type InFlight interface {
 	BeginVerify(run string) (end func(), err error)
-	// Cut closes when the drain stops the verify runs in flight; nil never closes.
-	Cut() <-chan struct{}
 }
 
 // Service runs verify tiers.
@@ -162,14 +161,12 @@ func notConfigured(project string) error {
 func (s *Service) checks(ctx context.Context, id model.RunID, token string, r runtime.Runner, p config.Project,
 	tree string, log *slog.Logger) (faninmcp.VerifyResult, error) {
 	steps := tierOf(p)
-	var cut <-chan struct{}
 	if len(steps) > 0 && s.d.InFlight != nil {
 		end, err := s.d.InFlight.BeginVerify(string(id))
 		if err != nil {
 			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
 		}
 		defer end()
-		cut = s.d.InFlight.Cut()
 	}
 	te, unwatch := s.d.Ends.begin(id)
 	defer unwatch()
@@ -188,7 +185,7 @@ func (s *Service) checks(ctx context.Context, id model.RunID, token string, r ru
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured(p.Name)
 	}
-	res, err := s.steps(ctx, id, token, &tier{r: r, p: p, tree: tree, owner: string(id), end: te, log: log, cut: cut})
+	res, err := s.steps(ctx, id, token, &tier{r: r, p: p, tree: tree, owner: string(id), end: te, log: log})
 	if errors.Is(err, ErrRunEnded) {
 		reason, _ := te.ended()
 		log.InfoContext(ctx, CanceledLog, "reason", reason)
@@ -255,25 +252,21 @@ func (s *Service) steps(ctx context.Context, id model.RunID, token string, c *ti
 // step runs one step, under the host lease when it is heavy, and settles its pass. The step runs until it ends,
 // its limit or fanind's stop, also when ctx ends meanwhile: the work of a caller that hung up is kept (AW-69).
 func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (faninmcp.VerifyResult, error) {
-	if cause := c.stopped(); cause != nil {
-		return faninmcp.VerifyResult{}, cause
+	if _, ended := c.end.ended(); ended {
+		return faninmcp.VerifyResult{}, c.end.err()
 	}
 	limit := c.p.VerifyTimeout.Std()
-	run, cancel := s.detached(ctx, c.cut)
+	run, cancel := s.detached(ctx)
 	defer cancel()
-	var release func()
-	defer func() {
-		if release != nil {
-			release()
-		}
-	}()
 	if step.Heavy {
-		var err error
-		if release, err = s.takeLease(ctx, c, limit); err != nil {
-			release = nil
+		wait, stopWait := s.untilEnd(ctx, c)
+		release, err := s.d.Leases.Take(wait, s.d.Clock, c.p.Host, c.owner, limit)
+		stopWait()
+		if err == nil {
+			defer release()
 		}
-		if cause := c.stopped(); cause != nil {
-			return faninmcp.VerifyResult{}, cause
+		if _, ended := c.end.ended(); ended {
+			return faninmcp.VerifyResult{}, c.end.err()
 		}
 		var busy *BusyError
 		if errors.As(err, &busy) {
@@ -292,9 +285,9 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 			}
 		}
 	}
-	res, err := s.runStep(run, c, step, limit, &release)
-	if cause := c.stopped(); cause != nil {
-		return faninmcp.VerifyResult{}, cause
+	res, err := s.runStep(run, c, step, limit)
+	if errors.Is(err, ErrRunEnded) {
+		return faninmcp.VerifyResult{}, err
 	}
 	var exit *runtime.ExitError
 	out := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
@@ -314,35 +307,43 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 	return out, nil
 }
 
-// runStep runs step's command, under the kill wrapper when the tier is watched or can be cut; a run that ended
-// meanwhile answers ErrRunEnded. A step its wrapper could not clean up after has its files removed; a cut step whose
-// kill failed keeps them and takes *lease over until a repeated kill confirms it gone.
-func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, limit time.Duration,
-	lease *func()) (runtime.Result, error) {
+// runStep runs step's command, under the kill wrapper when the tier is watched; a run that ended meanwhile answers
+// ErrRunEnded. A step its wrapper could not clean up after has its files removed.
+func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, limit time.Duration) (runtime.Result,
+	error) {
 	cmd := runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree, Env: c.env, Timeout: limit}
-	if c.end == nil && c.cut == nil {
+	if c.end == nil {
 		return c.r.Run(run, cmd)
 	}
 	files := newStepFiles()
 	cmd.Argv = files.wrapped(step.Run)
-	stopKill := s.killOnStop(run, c, files)
+	stopKill := s.killOnEnd(run, c, files)
 	res, err := c.r.Run(run, cmd)
-	outcome := stopKill()
+	killFailed := stopKill()
 	_, ended := c.end.ended()
 	var exit *runtime.ExitError
-	switch {
-	case outcome == killFailed && isClosed(c.cut):
-		// the local call ended with the cut, the step may still run: keep its files and its lease
-		s.retryKill(run, c, files, *lease)
-		*lease = nil
-	case outcome == killEnded || outcome == killNoFile:
-	case outcome == killFailed || !ended && err != nil && !errors.As(err, &exit):
+	if killFailed || !ended && err != nil && !errors.As(err, &exit) {
 		s.removeStepFiles(run, c, files)
 	}
 	if ended {
 		return runtime.Result{}, c.end.err()
 	}
 	return res, err
+}
+
+// detached returns a context for a step with ctx's values that ends only with its cancel or when Stop closes.
+func (s *Service) detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	run, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	if s.d.Stop != nil {
+		safego.Go(run, s.d.Log, func(run context.Context) {
+			select {
+			case <-s.d.Stop:
+				cancel()
+			case <-run.Done():
+			}
+		})
+	}
+	return run, cancel
 }
 
 // env is what every step of run id gets on top of the runner's environment.

@@ -1240,13 +1240,7 @@ A stop drains `fanind` instead of cutting the work it owns:
 `fanin_verify` or push answers `draining`, and reviews, gate reads, merges and new workers go on. It then prints
 `Holding new verify runs; other work goes on. Waiting for:` with one line per verify run. When the last of them ends,
 `fanind` goes into the full drain by itself; run `fanin drain` again to see what that waits for. Without a verify run in
-flight the full drain starts at once. The hold lasts at most `self_deploy.verify_hold_max` (default 5m, see
-[install](install.md)): then `fanind` stops the verify runs still in flight as interrupted by the drain (no failed
-verify, no fix round) and goes into the full drain. Every stopped verify run, and every `fanin_verify` or push refused
-in either stage, is stored with the head it was asked for. After the restart, or right after `fanin drain --cancel`,
-`fanind` runs each one once by itself and sends the result into the worker's pane; a worker whose head moved, or whose
-run ended, gets nothing. The `draining` answer tells the worker so, and its `blocked` report for the drain is refused
-while such a repeat is stored. The time in which either stage refuses verify runs and pushes does not count
+flight the full drain starts at once. The time in which either stage refuses verify runs and pushes does not count
 against the `worker_max_wall` of a live run, so waiting for the restart uses up no wall time.
 A `fanin_verify` whose run has ended (a final run state, or its task merged, done, failed or canceled) is cancelled at
 once, also when the run ends during the drain: a wait for the host's lease gives up its place and a running step's

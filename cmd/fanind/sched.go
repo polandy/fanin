@@ -87,8 +87,7 @@ func startSched(ctx context.Context, live *config.Live, st *store.Store,
 		closer.Run(c, d.clock, func() []config.Project { return faninProjects(live.Current()) })
 	})
 	log.Info("fanind: scheduler running", "projects", s.Projects())
-	parts := reloadParts{sched: s, forges: fg, loopDone: done, screens: liveScreens{rt: sd.Runtime}, workers: sd.Runtime}
-	return parts, func() {
+	return reloadParts{sched: s, forges: fg, loopDone: done, screens: liveScreens{rt: sd.Runtime}}, func() {
 		stop()
 		<-done
 	}, nil

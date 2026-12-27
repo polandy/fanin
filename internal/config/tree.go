@@ -323,7 +323,7 @@ func (t tree) build() (Config, error) {
 	if sd := f.SelfDeploy; sd != nil {
 		cfg.SelfDeploy = &SelfDeploy{Project: sd.Project, Command: sd.Command,
 			RetryAfter:  cmp.Or(sd.RetryAfter, Duration(DefaultSelfDeployRetry)),
-			MinInterval: sd.MinInterval, VerifyHoldMax: sd.VerifyHoldMax}
+			MinInterval: sd.MinInterval}
 	}
 	var hosts hostsFile
 	var forges forgesFile

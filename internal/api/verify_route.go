@@ -8,7 +8,6 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -38,14 +37,12 @@ func registerVerify(r *Registry) {
 			res, err := s.cfg.Verify.Run(r.Context(), model.RunID(r.PathValue("id")), bearer(r))
 			switch {
 			case errors.Is(err, drain.ErrDraining):
-				s.writeRefused(w, r, store.RepeatVerify, nil, err)
+				writeDraining(w)
 			case errors.Is(err, verify.ErrNotConfigured), errors.Is(err, verify.ErrNoWorktree):
-				s.taken(r, store.RepeatVerify)
 				WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 			case err != nil:
 				writeReportError(s, w, r, err)
 			default:
-				s.taken(r, store.RepeatVerify)
 				WriteJSON(w, http.StatusOK, res)
 			}
 		})
