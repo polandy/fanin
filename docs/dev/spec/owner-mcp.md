@@ -76,7 +76,7 @@ Queueing is `POST /api/v1/tasks`, which takes the queue token or the owner token
   after the owner agreed. Elicitation is not used: this SDK serves it as a multi-round-trip result from protocol
   2026-07-28 and as a request before, and the parameter works with every client.
 - Pending confirmation (OA-78, [ADR-0023](../adr/0023-two-step-confirmation-with-a-separate-credential.md)): with
-  `confirm: true`, `fanin_go` and `fanin_cancel` only request the action (`client.RequestGo`, `RequestCancel`); nothing
+  `confirm: true`, `fanin_go` and `fanin_cancel` only request the action (`client.RequestGoAs`, `RequestCancelAs`); nothing
   changes yet. The answer is the line `fanin go` and `fanin task cancel` print (`client.PendingLine`: `<task>: <action>
   waits for the owner's confirmation <id> until <expiry>`), then that only the owner approves it, with
   `fanin confirm <id>` or Approve in the web UI, and that no MCP tool can approve it. There is no approve or deny tool:

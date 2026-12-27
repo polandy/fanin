@@ -58,10 +58,13 @@ const unknownState = "unknown"
 
 // budgetAdvice is the recommended command per phase; none resumes without a changed input.
 var budgetAdvice = map[model.BudgetPhase]string{
-	model.PhaseReported:      "read fanind's log for why the reported PR of %s did not reach the gate and fix that cause",
-	model.PhaseGateRead:      "check the PR of %s on the forge and fanind's log for its gate read, then fix the token or forge cause",
-	model.PhaseReviewStart:   "read fanind's log for why the review of %s did not start and fix the reviewer setup",
-	model.PhaseCIPending:     "open the checks of the PR of %s on the forge; re-run or fix the CI run that does not finish",
+	model.PhaseReported: "read fanind's log for why the reported pull request of %s did not reach the checks " +
+		"and fix that cause",
+	model.PhaseGateRead: "check the pull request of %s on the forge and fanind's log for the read of its checks, " +
+		"then fix the token or forge cause",
+	model.PhaseReviewStart: "read fanind's log for why the review of %s did not start and fix the reviewer setup",
+	model.PhaseCIPending: "open the checks of the pull request of %s on the forge; " +
+		"re-run or fix the CI run that does not finish",
 	model.PhaseCIBacklog:     "wait: the check runs of %s wait for a free runner; add runners or cancel other queued runs to speed it up",
 	model.PhaseQueuedBlocked: "merge or cancel what %s waits on, or drop the wait with fanin task release",
 	model.PhaseOwnerWait:     "answer the open question of %s, or cancel it with fanin task cancel",
@@ -69,10 +72,10 @@ var budgetAdvice = map[model.BudgetPhase]string{
 
 // budgetWaitsFor is the one thing a task waits for per phase; a queued task with a stuck end names that instead.
 var budgetWaitsFor = map[model.BudgetPhase]string{
-	model.PhaseReported:      "the gate to take up its report",
-	model.PhaseGateRead:      "a gate read of its PR",
-	model.PhaseReviewStart:   "a review of its PR to start",
-	model.PhaseCIPending:     "the checks of its PR to finish",
+	model.PhaseReported:      "the checks to take up its report",
+	model.PhaseGateRead:      "a read of the checks of its pull request",
+	model.PhaseReviewStart:   "a review of its pull request to start",
+	model.PhaseCIPending:     "the checks of its pull request to finish",
 	model.PhaseCIBacklog:     "a free CI runner",
 	model.PhaseQueuedBlocked: "its next start, though nothing it waited on blocks it",
 	model.PhaseOwnerWait:     "your answer",
@@ -86,7 +89,7 @@ func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.
 	waits := " It waits for " + budgetWaitsFor[phase] + "."
 	switch {
 	case phase == model.PhaseQueuedBlocked && end.ceiling:
-		waits = " It waits for the parked PR ceiling to free up."
+		waits = " It waits for a free place among the open pull requests."
 	case phase == model.PhaseQueuedBlocked && end.task != "":
 		waits = fmt.Sprintf(" It waits on %s, which is %s.", end.task, cmp.Or(string(end.state), unknownState))
 	}
