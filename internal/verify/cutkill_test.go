@@ -3,6 +3,8 @@ package verify
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -21,17 +23,27 @@ type remoteRunner struct {
 	running map[string]bool // group file -> the group still runs on the host
 	unnamed int             // steps run without a group file, which nothing can end on the host
 	killed  int
+	killErr error
 }
+
+// errKillCanceled is a kill whose context had ended: the ssh client would not even start.
+var errKillCanceled = errors.New("kill started with an ended context")
 
 func (h *remoteRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
 	h.mu.Lock()
 	switch {
 	case len(cmd.Argv) > 4 && cmd.Argv[2] == killScript:
+		defer h.mu.Unlock()
+		if ctx.Err() != nil {
+			return runtime.Result{}, errKillCanceled
+		}
+		if h.killErr != nil {
+			return runtime.Result{}, h.killErr
+		}
 		if h.running[cmd.Argv[4]] {
 			delete(h.running, cmd.Argv[4])
 			h.killed++
 		}
-		h.mu.Unlock()
 		return runtime.Result{}, nil
 	case len(cmd.Argv) > 4 && cmd.Argv[2] == cleanScript:
 		h.mu.Unlock()
@@ -88,5 +100,35 @@ func TestRP59CutKillsTheStepOnItsHost(t *testing.T) {
 					"step killed", len(h.running), h.unnamed, h.killed)
 			}
 		})
+	}
+}
+
+// see SCENARIOS RP-59: a kill after a cut that fails is logged as the cut's, not as the end of a run, and the call
+// still answers drain.ErrInterrupted.
+func TestRP59CutKillFails(t *testing.T) {
+	runs := runsOf(map[model.RunID]string{flightRun: projAlpha})
+	h := &remoteRunner{started: make(chan struct{}), running: map[string]bool{}, killErr: errors.New("no git on the host")}
+	clk := clock.NewManual(time.Unix(0, 0))
+	ds := drain.New().WithHoldLimit(clk, func() time.Duration { return time.Minute })
+	s := newService(t, h, clk, runs, project(projAlpha, "", lint))
+	s.d.InFlight = ds
+	logs := &lockedBuffer{}
+	s.d.Log = slog.New(slog.NewTextHandler(logs, nil))
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Run(t.Context(), flightRun, testToken)
+		done <- err
+	}()
+	<-h.started
+	ds.Start()
+	clk.Advance(time.Minute)
+	if !ds.CutHold(clk.Now()) {
+		t.Fatal("the hold was not cut")
+	}
+	if err := <-done; !errors.Is(err, drain.ErrInterrupted) {
+		t.Fatalf("Run = %v, want drain.ErrInterrupted", err)
+	}
+	if got := logs.String(); !strings.Contains(got, CannotCutLog) || strings.Contains(got, CannotEndLog) {
+		t.Errorf("log = %q; want %q and not %q", got, CannotCutLog, CannotEndLog)
 	}
 }
