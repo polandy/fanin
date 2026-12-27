@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,7 +14,9 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime/testutil"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // headRunsJSON lists two active pull_request runs, an ended one, a push run and one on the base branch.
@@ -27,6 +31,9 @@ const giteaTokenEnv = "TEST_GITEA_TOKEN"
 
 var headRunsArgv = strings.Fields("gh run list --repo " + ghRepo + " --commit " + outageHead +
 	" --limit 100 --json databaseId,event,headBranch,status,conclusion")
+
+// jobsArgv reads the jobs of run id.
+func jobsArgv(id int64) []string { return append(runArgv("view", id), "--json", "jobs") }
 
 func runArgv(verb string, id int64) []string {
 	return []string{"gh", "run", verb, strconv.FormatInt(id, 10), ghRepoFlag, ghRepo}
@@ -143,10 +150,34 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
+		r.Expect(jobsArgv(8), testutil.Reply{Stdout: `{"jobs":[{"name":"unit","conclusion":"failure"}]}`})
 		r.Expect(runArgv("rerun", 7), testutil.Reply{})
 		got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids)
 		if diff := cmp.Diff([]int64{7}, got); err != nil || !done || diff != "" {
 			t.Errorf("RerunCancelled done %v err %v (-want +got):\n%s", done, err, diff)
+		}
+	})
+	t.Run("GH-120_a_run_the_cancel_turned_into_a_failure_runs_again", func(t *testing.T) {
+		f, p, r := ciSeam(t)
+		r.Expect(originArgv, origin)
+		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
+		r.Expect(jobsArgv(8), testutil.Reply{Stdout: `{"jobs":[` +
+			`{"name":"unit","conclusion":"cancelled","startedAt":"2026-07-01T10:00:00Z","completedAt":"2026-07-01T10:05:00Z"},` +
+			`{"name":"test","conclusion":"failure","startedAt":"2026-07-01T10:05:01Z","completedAt":"2026-07-01T10:05:03Z"}]}`})
+		r.Expect(runArgv("rerun", 7), testutil.Reply{})
+		r.Expect(runArgv("rerun", 8), testutil.Reply{})
+		got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids)
+		if diff := cmp.Diff(ids, got); err != nil || !done || diff != "" {
+			t.Errorf("RerunCancelled done %v err %v (-want +got):\n%s", done, err, diff)
+		}
+	})
+	t.Run("GH-120_unreadable_jobs_of_a_failed_run_rerun_nothing", func(t *testing.T) {
+		f, p, r := ciSeam(t)
+		r.Expect(originArgv, origin)
+		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
+		r.Expect(jobsArgv(8), testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
+		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrNetwork) || done {
+			t.Errorf("RerunCancelled = %v, %v, %v; want ErrNetwork", got, done, err)
 		}
 	})
 	t.Run("GH-120_nothing_runs_again_while_one_run_has_not_ended", func(t *testing.T) {
@@ -176,6 +207,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		}
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
+		r.Expect(jobsArgv(8), testutil.Reply{Stdout: `{"jobs":[]}`})
 		r.Expect(runArgv("rerun", 7), bad)
 		if _, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrNetwork) || done {
 			t.Errorf("RerunCancelled on a failed rerun: done %v err %v; want ErrNetwork", done, err)
@@ -185,6 +217,40 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		f, p := giteaSeam(t)
 		if _, _, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("RerunCancelled = %v, want ErrInvalidRequest", err)
+		}
+	})
+}
+
+// see SCENARIOS GH-120
+func TestReviewRequestStoppedCI(t *testing.T) {
+	t.Run("GH-120_the_review_request_names_the_CI_fanind_stopped", func(t *testing.T) {
+		rv, _, _ := keyedReviewer(t, "")
+		p := config.Project{Name: projectBeta}
+		err := rv.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelled, Project: projectBeta, TaskID: reviewRun.TaskID,
+				Attrs: model.Attrs{model.AttrHead: outageHead, model.AttrRuns: "7"}})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := rv.request(t.Context(), p, reviewRun, ghPRNumber)
+		if err != nil || req.Stopped.Head != outageHead || !slices.Equal(req.Stopped.Runs, []int64{7}) {
+			t.Errorf("request stopped CI = %+v, %v; want run 7 of %s", req.Stopped, err, outageHead)
+		}
+	})
+	t.Run("GH-120_unreadable_run_ids_are_an_error", func(t *testing.T) {
+		rv, _, _ := keyedReviewer(t, "")
+		err := rv.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelled, Project: projectBeta, TaskID: reviewRun.TaskID,
+				Attrs: model.Attrs{model.AttrHead: outageHead, model.AttrRuns: "seven"}})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if req, err := rv.request(t.Context(), config.Project{Name: projectBeta}, reviewRun, ghPRNumber); err == nil {
+			t.Errorf("request = %+v, nil; want an error", req.Stopped)
 		}
 	})
 }

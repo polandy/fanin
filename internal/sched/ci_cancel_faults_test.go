@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -199,6 +201,30 @@ func TestCIOfAColdHandoverIsCancelled(t *testing.T) {
 		}
 		if got := r.cancelledRuns(ci, 1); len(got) != 1 || got[0] != ciRunID {
 			t.Errorf("cancelled runs = %v, want %d", got, ciRunID)
+		}
+	})
+}
+
+// see SCENARIOS GH-118
+func TestCIOfAGoneWorkerIsCancelled(t *testing.T) {
+	parallel(t)
+	t.Run("GH-118_a_review_whose_worker_terminal_is_gone_cancels_the_runs_too", func(t *testing.T) {
+		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
+		r.rt.promptErrs = map[string]error{
+			AgentName("a1", 1): fmt.Errorf("%w: %w: gone", runtime.ErrPromptRefused, runtime.ErrTerminalGone)}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		starts := r.rt.starts()
+		if got := starts[len(starts)-1].Prompt; !strings.Contains(got, reviewNote) {
+			t.Errorf("fresh run prompt = %q, want the review", got)
+		}
+		if got := r.cancelledRuns(ci, 1); len(got) != 1 || got[0] != ciRunID {
+			t.Errorf("cancelled runs = %v, want %d", got, ciRunID)
+		}
+		if got := r.ciStops(); len(got) != 1 || got[0] != "h1 7" {
+			t.Errorf("ci_cancelled events = %v, want h1 7", got)
 		}
 	})
 }
