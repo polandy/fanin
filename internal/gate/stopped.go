@@ -2,6 +2,7 @@ package gate
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/forge"
@@ -56,9 +57,10 @@ func (s StoppedCI) heldNames(head string, checks []forge.Check) []string {
 
 // left reports whether the ended check c comes from fanind's cancel. Before the rerun that is a cancelled job, or one
 // that failed after the cancel; after it, every check of a rerun run not proven to have started after the old attempt.
+// A check run named like a status of fanind's own never is: it stays red (SCENARIOS GH-114).
 func (s StoppedCI) left(c forge.Check) bool {
 	switch {
-	case c.State == forge.CheckPending:
+	case c.State == forge.CheckPending, c.CheckRun && strings.HasPrefix(c.Name, OwnPrefix):
 		return false
 	case s.Answered:
 		return slices.Contains(s.Rerun, c.RunID) && !c.StartedAt.After(s.Ended)

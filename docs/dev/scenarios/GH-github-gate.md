@@ -1159,6 +1159,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   red: its run is not rerun, the red is recorded and sticks to the head (GH-83).
 - After the rerun a check of the stopped attempt counts as pending in every state, skipped and success included, required
   or not, and is never advisory, until its start is after the end of that attempt. An unknown start counts as old.
+- A check run named like a status of fanind's own (`fanin/...`) is never held, before or after the rerun: it is a CI red.
 - With `gate.full_checks` the head is not quick green (GH-118) before `ci_rerun`, and a full check the cancel left counts
   as missing, not as failed.
 - Source: owner task fanin-1407. Test: `internal/sched/ci_cancel_test.go`, `internal/sched/ci_cancel_faults_test.go`,

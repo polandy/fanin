@@ -751,6 +751,7 @@ head, the run ids, the time of the cancel, the runs started again and when their
 - A held check is never advisory, also when `gate.required_checks` does not list it: it is not dropped after
   `gate.github.advisory_wait`, and holds the head until the new attempt posts or the wait limits end it RED. A held
   full check counts as missing. A pending check of the new attempt that is not required stays advisory.
+- A check run named like a status of fanind's own (`fanin/...`, GH-114) is never held: it is red on a stopped head too.
 - The evidence of a review of such a head shows the checks the same way, held ones as pending
   ([review](review.md#evidence-and-claims-scenarios-oc-9)).
 - A cancelled check of any other run, or on a head without a `ci_cancelled`, is red as today (GH-124).
