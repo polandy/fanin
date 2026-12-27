@@ -604,14 +604,9 @@ decision and links the spec section it changed.
   a blocker. Workers need not repeat the path in every item.
 - fanind's own blocker is visible where the worker and owner look, not only in the verdict text: fanind posts a
   follow-up comment headed `## PR quality review: fanind blocker` with the blocker's ID, class, summary, evidence and
-<<<<<<< HEAD
   acceptance (with the feature map blocker of VF-67 and the review's other open blockers, when there are any), the
-  decisions it names and `Merge readiness: Not ready`. As the newest review comment it is what the
-  worker's review nudge reads (blockers first, verbatim). The `fanin/review` status describes the blocker summary
-=======
-  acceptance, the decisions it names and `Merge readiness: Not ready`. fanind keeps this text as the PR's
-  newest review, so the worker's review nudge carries it (blockers first, verbatim). The `fanin/review` status describes the blocker summary
->>>>>>> origin/main
+  decisions it names and `Merge readiness: Not ready`. fanind keeps this text as the PR's newest review, so the
+  worker's review nudge carries it (blockers first, verbatim). The `fanin/review` status describes the blocker summary
   (`not ready: <summary>`, cut to 140 characters) and links the follow-up. A forge that cannot post the comment, or a
   failed post, is logged: the status still names the blocker and links the original comment, the gate stays red with
   that reason, and it is no unreadable review and no hold. The result text ends with the blocker's line, so it is
