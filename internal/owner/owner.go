@@ -351,6 +351,8 @@ func (s *Service) answerKind(ctx context.Context, q model.OwnerQuestion, d Deliv
 		note, err = s.milestones.AnswerMilestone(ctx, q, d)
 	case q.Kind == model.QuestionGated && d.Text == model.GatedGo:
 		err = s.answerGatedGo(ctx, q, d)
+	case q.Kind == model.QuestionGated && d.Text == model.GatedSendBack:
+		err = s.answerSendBack(ctx, q, d)
 	case q.Kind == model.QuestionMockup && (d.Text == MockupApprove || d.Text == MockupReject):
 		note, err = s.answerMockup(ctx, q, d)
 	default:

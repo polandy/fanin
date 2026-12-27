@@ -102,8 +102,8 @@ function pipeNextQuestion(doneTask) {
 
 // pipeQuestion is {parts, acts}: the question with its options, and on touch the Send button for the footer.
 export function pipeQuestion(q) {
-  const ui = answerUI(q, async (text) => {
-    const ok = await actionDo('answered', () => actionAnswer(q, text));
+  const ui = answerUI(q, async (answer, text) => {
+    const ok = await actionDo('answered', () => actionAnswer(q, answer, text));
     if (ok && !review && pipePhone() && pipeSel === q.task_id) pipeNextQuestion(q.task_id);
     return ok;
   });

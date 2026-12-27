@@ -32,6 +32,8 @@ type nudgePlan struct {
 	head string
 	// sent runs on the loop once the worker has the nudge; nil does nothing.
 	sent func(ctx context.Context)
+	// also writes in the transaction that records the nudge as sent; nil writes nothing.
+	also func(ctx context.Context, tx *store.Tx) error
 }
 
 // newPlan applies opts to an empty plan.
@@ -50,8 +52,13 @@ func (o nudgePlan) delivered(ctx context.Context) {
 	}
 }
 
-// record appends the worker_nudged event of the effort step, if the plan has one.
+// record writes also and appends the worker_nudged event of the effort step, if the plan has them.
 func (o nudgePlan) record(ctx context.Context, tx *store.Tx, p config.Project, run model.Run) error {
+	if o.also != nil {
+		if err := o.also(ctx, tx); err != nil {
+			return err
+		}
+	}
 	if o.effort == "" {
 		return nil
 	}
@@ -83,6 +90,11 @@ func withHead(sha string) nudgeOpt { return func(o *nudgePlan) { o.head = sha } 
 
 // withSent runs fn on the loop once the nudge was sent.
 func withSent(fn func(ctx context.Context)) nudgeOpt { return func(o *nudgePlan) { o.sent = fn } }
+
+// withRecord writes fn in the transaction that records the nudge as sent, never while it is held.
+func withRecord(fn func(ctx context.Context, tx *store.Tx) error) nudgeOpt {
+	return func(o *nudgePlan) { o.also = fn }
+}
 
 // withEffort sends the effort command for level before the nudge and records the step.
 func withEffort(level string) nudgeOpt { return func(o *nudgePlan) { o.effort = level } }

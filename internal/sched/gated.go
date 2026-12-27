@@ -16,6 +16,7 @@ const (
 	gatedGoHint = "the go for this PR head; the PR merges, a moved head is refused"
 	gatedLeave  = "Leave it"
 	gatedLeaveH = "no change; the PR stays in ready for go"
+	gatedBackH  = "send the worker your text as a finding; this head never merges, its new head is gated and reviewed"
 	// DraftNote ends the verdict and the question of a green PR that is still a draft.
 	DraftNote = "the PR is a draft; mark it ready on the forge, then fanin go"
 )
@@ -82,7 +83,8 @@ func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.T
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Project: p.Name, Kind: model.QuestionGated, Cause: cause, Question: text,
 		Head: head, Options: []model.Option{{Label: model.GatedGo, Description: gatedGoHint},
-			{Label: gatedLeave, Description: gatedLeaveH}},
+			{Label: gatedLeave, Description: gatedLeaveH},
+			{Label: model.GatedSendBack, Description: gatedBackH, FreeText: true}},
 		Recommended: 0}
 	if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
 		return fmt.Errorf("sched: ask the owner about the gated task %s: %w", id, err)

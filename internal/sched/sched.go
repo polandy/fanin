@@ -219,6 +219,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	if err := s.resumeReviews(ctx); err != nil {
 		return err
 	}
+	if err := s.resumeSentBacks(ctx); err != nil {
+		return err
+	}
 	for _, p := range s.projects {
 		if err := s.armHolds(ctx, p.Name); err != nil {
 			return err

@@ -216,6 +216,7 @@ the task, hold or project and what happened. A refused or failed command exits w
 fanin answer t1 2              # pick option 2 of t1's open question
 fanin answer t1 ship it today  # free text, only where the question allows it
 fanin answer t1 --text "use a table"   # types the text into the dialog's "Type something." option
+fanin answer t1 3 --text "add the failure test"  # Send it back on a green PR that waits for your go; the text is required
 fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open question at revision 4
                                  # --question is required when t1 has several open questions
 fanin go t1                    # ask for the go of a task in its gates; prints the pending confirmation id
@@ -818,6 +819,20 @@ A green PR that needs your go (a guard loosening, a release, `merge.policy: go`)
 raises one question naming the PR and the finding; `fanin go <task>`, or the answer `Go`, merges it. The question is
 for the PR head it was asked about: a `Go` after the head moved is refused, and fanind gates the new head and asks
 again once it is green.
+
+When your second look finds a flaw (a guard loosened on purpose that should not be, a missing failure test), answer
+`Send it back` with a text: `fanin answer <task> 3 --text "add the failure test"`, the same option and text through
+the API (`answer` and `text`) or the owner MCP's `fanin_answer`, or in the web UI pick `Send it back`, type the text
+into the field that opens and send it. An empty text is refused and nothing changes, and so is a send back after you
+gave the go for that head (fanin may already merge it), while fanind's merge call of that head runs (a failed call
+lets you send it back again), or on a task that is no PR task. fanind closes the question, ends
+any go given or asked for that head (a pending `fanin go` confirmation is then refused on approval) and sends the
+worker back with your text as a finding; a worker whose session is gone or cold is handed over to a fresh run with it.
+That head never merges, nor does any head you sent back earlier: `fanin go` on it is refused, and a merge of it that
+waits in line is dropped. The worker's new head goes through the gate in the normal way,
+with a fresh review, and you are asked again once it is green. If the head turns red or moves while the worker waits for a
+slot, the worker still gets your text (with the red) before anything is asked or merged. If the worker reports the same head again without a push, the
+task goes to you as `needs_owner`.
 
 fanind merges the base into a PR that is behind it before it asks, so the question is about an up-to-date head. When
 the base moves after your go, fanind merges it in, waits for CI and the review and then merges on the same go: it asks

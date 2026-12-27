@@ -90,7 +90,9 @@ func (s *Service) Approve(ctx context.Context, id string) error {
 		var check error
 		switch c.Action {
 		case model.ConfirmGo:
-			_, check = checkGo(ctx, tx, c.Task)
+			if _, check = checkGo(ctx, tx, c.Task); check == nil {
+				check = goSentBack(ctx, tx, c)
+			}
 		default:
 			_, _, check = checkCancel(ctx, tx, c.Task, c.Replacement, c.Cascade)
 		}
@@ -153,4 +155,15 @@ func openConfirmation(ctx context.Context, tx *store.Tx, id string, refusal *err
 		return c, true, tx.CloseConfirmation(ctx, id, model.ConfirmExpired, closedExpired)
 	}
 	return c, false, nil
+}
+
+// goSentBack refuses go confirmation c once the owner sent its task's PR back after c was asked, whatever head waits
+// now (SCENARIOS MG-52).
+func goSentBack(ctx context.Context, tx *store.Tx, c model.Confirmation) error {
+	back, err := sentBackSince(ctx, tx, c.Task, c.RequestedAt)
+	if err != nil || !back {
+		return err
+	}
+	return fmt.Errorf("%w: the owner sent the PR of task %q back after this go was asked; fanin asks for the go of "+
+		"the new head when it is green", ErrNotReady, c.Task)
 }

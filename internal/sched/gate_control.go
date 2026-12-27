@@ -103,7 +103,7 @@ type gateHost interface {
 		why model.RolloverReason, fallback model.TaskState) error
 	coldWake(ctx context.Context, p config.Project, run model.Run) (bool, error)
 	coldHandover(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
-		failures bool, count func(*model.Budget)) error
+		failures bool, count func(*model.Budget), also func(ctx context.Context, tx *store.Tx) error) error
 	verifySettling(id model.TaskID, res gate.Result) bool
 	awaitVerifyStatus(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
 	hasLease(ctx context.Context, id model.TaskID, kind model.LeaseKind) (bool, error)
