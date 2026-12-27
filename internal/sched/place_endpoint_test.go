@@ -5,11 +5,13 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime/quota"
 )
 
 const (
@@ -126,5 +128,95 @@ func TestLD33APickedTaskOffItsEndpointHostCostsNoPick(t *testing.T) {
 	h.quiet()
 	if len(picks) != 0 || len(h.runs("a1")) != 0 {
 		t.Errorf("a1: %d picks and %d runs, want none", len(picks), len(h.runs("a1")))
+	}
+}
+
+// quotaToEndpoint is usageConfig whose quota fallback is an endpoint kind served by pinned.
+func quotaToEndpoint(pinned string) config.Config {
+	cfg := usageConfig(config.QuotaCandidate{Kind: kindEndpoint, Model: modelSonnet})
+	worker := cfg.Projects[0].WorkerKind
+	endpointPinned(pinned)(&cfg)
+	cfg.Projects[0].WorkerKind = worker
+	return cfg
+}
+
+// TestLD33AnUnhostedQuotaFallbackIsNotKept covers SCENARIOS LD-33 and QD-6: the task starts once its own quota is back.
+func TestLD33AnUnhostedQuotaFallbackIsNotKept(t *testing.T) {
+	h, u := usageHarness(t, quotaToEndpoint(hostUnlisted))
+	now := h.clk.Now()
+	week := now.Add(7 * 24 * time.Hour)
+	u.set(kindCC, reading(90, now.Add(planReset), 10, week), nil)
+	h.start()
+	h.addTask(ownerTask("a1"))
+	h.planned("a1", 1)
+	h.quiet()
+	h.assertHeld("a1")
+	u.set(kindCC, reading(10, now.Add(3*planReset), 10, week), nil)
+	h.clk.Advance(quota.ReadEvery)
+	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	if got := h.events("a1", model.EventModelQuotaFallback); len(got) != 0 {
+		t.Errorf("model_quota_fallback = %q, want none for a fallback no host takes", got)
+	}
+}
+
+// TestLD33AQuotaFallbackRefusedAfterItsPickIsForgotten covers SCENARIOS LD-33: the pinned host goes down during the pick.
+func TestLD33AQuotaFallbackRefusedAfterItsPickIsForgotten(t *testing.T) {
+	h := spreadHarness(t, []string{config.HostLocal, hostNext}, bothUp(), func(p *config.Project) {
+		p.QuotaFallback = []config.QuotaCandidate{{Kind: kindEndpoint, Model: modelSonnet}}
+	})
+	quotaCfg := quotaToEndpoint(hostNext)
+	h.cfg.WorkerKinds = quotaCfg.WorkerKinds
+	u := newFakeUsage()
+	h.usageReader = u
+	now := h.clk.Now()
+	week := now.Add(7 * 24 * time.Hour)
+	u.set(kindCC, reading(90, now.Add(planReset), 10, week), nil)
+	h.pk.during = func() {
+		h.far.mu.Lock()
+		defer h.far.mu.Unlock()
+		h.far.states[hostNext] = model.HostUnreachable
+	}
+	h.start()
+	h.addTask(pickTask("a1"))
+	h.until(func() bool { return len(h.events("a1", model.EventModelQuotaFallback)) == 1 })
+	h.quiet()
+	h.assertHeld("a1")
+	u.set(kindCC, reading(10, now.Add(3*planReset), 10, week), nil)
+	h.clk.Advance(quota.ReadEvery)
+	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	if got := h.run(RunID("a1", 1)).Worker.Host; got != "" {
+		t.Errorf("run on %q, want the control host", got)
+	}
+}
+
+// TestLD33TheSpreadKeepsAKeptTaskOffAnEndpointElsewhere covers SCENARIOS LD-33 with several hosts.
+func TestLD33TheSpreadKeepsAKeptTaskOffAnEndpointElsewhere(t *testing.T) {
+	h := endpointHarness(t, []string{hostFar, hostNext}, bothUp(), hostNext)
+	h.start()
+	got, err := h.placeOf(model.Task{ID: "a1", Host: hostFar})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Host != "" || len(got.Candidates) != 2 || got.Candidates[0].Reason.Kind != PlaceEndpoint {
+		t.Errorf("placement = %+v, want no host and %s refused as %s", got, hostFar, PlaceEndpoint)
+	}
+}
+
+// TestLD33AHandoverOffTheEndpointHostGoesToTheOwner covers SCENARIOS LD-33: the spent run does not stay live.
+func TestLD33AHandoverOffTheEndpointHostGoesToTheOwner(t *testing.T) {
+	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
+	h.start()
+	run := h.startOwner("a1")
+	h.onLoop(func(ctx context.Context) {
+		kind := h.s.d.Config.WorkerKinds[kindCC]
+		kind.Endpoint = &config.Endpoint{Host: hostNext}
+		h.s.d.Config.WorkerKinds[kindCC] = kind
+		if err := h.s.handOver(ctx, h.s.projects[0], run, "spent", model.RolloverStall, model.TaskPaused); err != nil {
+			t.Errorf("handOver: %v", err)
+		}
+	})
+	h.quiet()
+	if n, got := len(h.runs("a1")), h.task("a1").State; n != 1 || got != model.TaskPaused {
+		t.Errorf("a1 = %s with %d runs, want paused with the one run", got, n)
 	}
 }
