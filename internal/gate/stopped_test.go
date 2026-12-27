@@ -1,6 +1,7 @@
 package gate_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -216,4 +217,19 @@ func TestGateStoppedAttemptNeverCounts(t *testing.T) {
 			check(chkRender, forge.CheckSuccess, 2))), tg)
 		wantFull(t, got, gate.Pending, true, false, chkE2E)
 	})
+}
+
+// see SCENARIOS GH-114, GH-123
+func TestGateStoppedCINeverHoldsAnImpostor(t *testing.T) {
+	const fake = gate.OwnPrefix + "scope"
+	for name, tg := range map[string]gate.Target{"before_the_rerun": stoppedTarget(), "after_the_rerun": answeredTarget()} {
+		t.Run("GH-123_a_check_run_named_like_a_fanin_status_in_a_stopped_run_is_red/"+name, func(t *testing.T) {
+			c := ofRun(stoppedRun, run(fake, forge.CheckSuccess, 11, 12))
+			c.CheckRun = true
+			got := mustRead(t, answer(openPR(c, check("ci", forge.CheckSuccess, 5), review(forge.CheckSuccess, 5, ""))), tg)
+			if got.Verdict != gate.Red || got.Cause != gate.CauseCI || !strings.Contains(strings.Join(got.Reasons, " "), fake+gate.ImpostorNote) {
+				t.Errorf("Read = %+v, want a CI red that names %s", got, fake)
+			}
+		})
+	}
 }
