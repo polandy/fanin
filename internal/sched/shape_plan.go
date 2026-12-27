@@ -133,7 +133,7 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := plan.Request{Project: p.Name, Dir: p.Path, Base: p.Base, Model: mdl, Text: task.Prompt,
-		Previous: prev.JSON, Feedback: feedback}
+		Previous: prev.JSON, Feedback: feedback, Endpoint: endpointOf(s.d.Config, wp.WorkerKind, mdl)}
 	rev := prev.Revision + 1
 	log := s.logFor(p.Name, task.ID, "")
 	s.goCounted(actx, log, func(ctx context.Context) {

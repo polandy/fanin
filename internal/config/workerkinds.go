@@ -20,7 +20,7 @@ type WorkerKind struct {
 	CacheTTL string `yaml:"cache_ttl,omitempty"`
 	// Usage, when set, gates each run of the kind on its usage windows (SCENARIOS QD-1).
 	Usage *Usage `yaml:"usage,omitempty"`
-	// Endpoint, when set, is the server the kind's runs talk to; nothing launches with it yet (SCENARIOS MC-9).
+	// Endpoint, when set, is the server the kind's runs talk to (SCENARIOS MC-9, MC-18).
 	Endpoint *Endpoint `yaml:"endpoint,omitempty"`
 	// PermissionMode is the --permission-mode of the kind's runs; empty is Permission's default (SCENARIOS PM-16).
 	PermissionMode model.PermissionMode `yaml:"permission_mode,omitempty"`

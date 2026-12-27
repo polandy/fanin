@@ -258,7 +258,8 @@ that writes a project's verify skill) and the verify run call it before the agen
   finds a skill under `.claude/skills/<name>/SKILL.md` in the worktree, in a `--plugin-dir` plugin and in the
   `.claude/skills/` of a `--add-dir` directory. fanin uses the last: `Provision` writes
   `<worktree>-skills/.claude/skills/<name>/SKILL.md` (`skills.Dir(worktree)`) and returns that directory, and the run
-  gets it as `--add-dir` (`runtime.RunSpec.SkillDir` for herdr and hc, `headless.Spec.AddDirs` for the verify run). The
+  gets it as `--add-dir` (`runtime.RunSpec.SkillDir` for herdr and hc, `headless.Spec.AddDirs` for the verify run). A
+  worker of an endpoint kind gets it as `--plugin-dir` too (MC-22) and sees `.claude:<name>`. Otherwise the
   skill names stay the same and no plugin manifest is needed.
 - **Never in the worktree.** Nothing is written into the worktree or the repository's `info/exclude`, so no project
   tool that globs the tree (markdownlint `**/*.md`, a line-length check) can see a provisioned skill, and it never

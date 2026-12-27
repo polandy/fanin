@@ -45,6 +45,17 @@ and approves the fixed forms; a deny rule still wins (PM-15, PM-20). The mode is
 - The boundary is only as good as the deny list and the hooks; an action nobody listed is trusted to the mode. Add
   the rule, with its scenario, when a new one is found.
 - `--strict-mcp-config` limits the worker to fanin's MCP server.
+- A worker of an endpoint kind, in `dontAsk` as decided above, also starts with
+  `--setting-sources user`, so claude does not load the repository's own settings files (MC-21). Plan, pick and triage
+  runs of an endpoint kind start the same way, headless with
+  `--permission-mode default` and in the project's checkout. fanin carries the repository's
+  deny and ask rules over to all of them, and refuses the start when it cannot read them (MC-23); an ask rule
+  denies there, since nobody is asked. The repository's allow rules do not apply, and neither do its hooks: a guard kept only in a repository hook
+  does not bind these runs. The same holds for `env` variables that do not set claude itself, such as a proxy. Every
+  other setting of the repository that can restrict a run, `sandbox` first, or that fanin does not know refuses the
+  start; carrying it over would tie fanin to the meaning of each. `config_dir` replaces `~/.claude`, so the owner's own
+  deny and ask rules, hooks and sandbox there do not bind these runs either; put them into `config_dir`. fanin's deny list binds all workers, its hooks too; a headless run has only its tool list
+  and the carried rules.
 - Headless verify runs use `acceptEdits` instead (`internal/verify/agent.go`); they have no owner to ask.
 
 Tested by the scenario prefixes GD (GD-3, GD-6), PM (PM-1 to PM-8, PM-15 to PM-20), AW (AW-21 to AW-23) and HC.

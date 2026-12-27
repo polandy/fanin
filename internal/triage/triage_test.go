@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -163,5 +166,54 @@ func TestTriageTR10_RecordedDecisionsAreNeverOwnerOnly(t *testing.T) {
 	}
 	if strings.Contains(triage.Prompt(req()), "recorded") {
 		t.Errorf("a request without decisions must not name any")
+	}
+}
+
+// see SCENARIOS MC-18
+func TestTriageRunsAgainstTheEndpoint(t *testing.T) {
+	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
+	rr := testutil.NewRecordingRunner(t)
+	want := argv("qwen")
+	want = slices.Insert(want, slices.Index(want, "--allowedTools"), "--permission-mode", "default")
+	rr.Expect(ep.Wrap(want), reply("TRIAGE flaky: a race"))
+	r := req()
+	r.Endpoint = ep
+	if _, err := triager(rr, clock.NewManual(time.Unix(0, 0))).Triage(context.Background(), r); err != nil {
+		t.Fatalf("Triage: %v", err)
+	}
+	rr.Done()
+}
+
+// see SCENARIOS MC-23
+func TestTriageRefusesARepositorySandbox(t *testing.T) {
+	for _, tc := range []struct {
+		name, settings string
+		starts         int
+	}{
+		{"MC-23_a_repository_with_a_sandbox_is_refused", `{"sandbox":{"enabled":true}}`, 0},
+		{"MC-23_a_repository_without_one_starts", `{"model":"opus"}`, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, ".claude"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(tc.settings), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			rr := testutil.NewRecordingRunner(t)
+			ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
+			if tc.starts > 0 {
+				want := argv("qwen")
+				want = slices.Insert(want, slices.Index(want, "--allowedTools"), "--permission-mode", "default")
+				rr.Expect(ep.Wrap(want), reply("TRIAGE flaky: a race"))
+			}
+			r := req()
+			r.Dir, r.Endpoint = dir, ep
+			_, err := triager(rr, clock.NewManual(time.Unix(0, 0))).Triage(t.Context(), r)
+			if refused := errors.Is(err, runtime.ErrRepoRules); refused != (tc.starts == 0) || len(rr.Calls()) != tc.starts {
+				t.Errorf("Triage = %v with %d starts, want %d", err, len(rr.Calls()), tc.starts)
+			}
+		})
 	}
 }
