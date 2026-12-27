@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -64,9 +65,9 @@ func (f *forges) CancelRun(ctx context.Context, p config.Project, id int64) erro
 	return rc.CancelRun(ctx, repo, id)
 }
 
-// RerunCancelled reruns those of ids that a cancel ended on head and returns them; done is false, and nothing is
-// rerun, while one of ids has not ended (SCENARIOS GH-123).
-func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64) (
+// RerunCancelled reruns those of ids that only the cancel sent at stop ended on head and returns them; done is false,
+// and nothing is rerun, while one of ids has not ended (SCENARIOS GH-123).
+func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64, stop time.Time) (
 	rerun sched.CIRerun, done bool, err error) {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
@@ -86,7 +87,7 @@ func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head stri
 	if err != nil {
 		return sched.CIRerun{}, false, err
 	}
-	if rerun, done, err = endedByCancel(ctx, rl, repo, head, runs, ids); err != nil || !done {
+	if rerun, done, err = endedByCancel(ctx, rl, repo, head, runs, ids, stop); err != nil || !done {
 		return sched.CIRerun{}, false, err
 	}
 	for _, id := range rerun.Runs {
@@ -97,10 +98,11 @@ func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head stri
 	return rerun, true, nil
 }
 
-// endedByCancel returns those of ids among the runs on head that only a cancel ended, and when the last of them ended;
-// done is false while one of ids has not ended. A run with a job that failed by itself is none (SCENARIOS GH-123).
+// endedByCancel returns those of ids among the runs on head that only the cancel sent at stop ended, and when the last
+// of them ended; done is false while one of ids has not ended. A run with a job that ended by itself, failed or
+// cancelled, is none (SCENARIOS GH-123, GH-124).
 func endedByCancel(ctx context.Context, rl forge.RunLister, repo, head string, runs []forge.WorkflowRun,
-	ids []int64) (cut sched.CIRerun, done bool, err error) {
+	ids []int64, stop time.Time) (cut sched.CIRerun, done bool, err error) {
 	var stopped []int64
 	for _, id := range ids {
 		i := slices.IndexFunc(runs, func(r forge.WorkflowRun) bool { return r.ID == id })
@@ -116,7 +118,7 @@ func endedByCancel(ctx context.Context, rl forge.RunLister, repo, head string, r
 		}
 	}
 	for _, id := range stopped {
-		byCancel, ended, err := rl.RunCutShort(ctx, repo, id)
+		byCancel, ended, err := rl.RunCutShort(ctx, repo, id, stop)
 		if err != nil {
 			return sched.CIRerun{}, false, err
 		}

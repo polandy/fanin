@@ -255,9 +255,9 @@ type runEndJSON struct {
 	} `json:"jobs"`
 }
 
-// RunCutShort reports whether the ended run id is cancelled or failed only because it was cancelled, and when it
-// ended (see SCENARIOS GH-123).
-func (c *Client) RunCutShort(ctx context.Context, repo string, id int64) (cut bool, ended time.Time, err error) {
+// RunCutShort reports whether only a cancel sent at stop ended run id, and when it ended (see SCENARIOS GH-123, GH-124).
+func (c *Client) RunCutShort(ctx context.Context, repo string, id int64, stop time.Time) (cut bool, ended time.Time,
+	err error) {
 	out, err := c.gh(ctx, nil, "run", "view", strconv.FormatInt(id, 10), "--repo", repo, "--json",
 		"conclusion,updatedAt,jobs")
 	if err != nil {
@@ -270,7 +270,7 @@ func (c *Client) RunCutShort(ctx context.Context, repo string, id int64) (cut bo
 	if run.UpdatedAt.IsZero() {
 		return false, time.Time{}, fmt.Errorf("%w: gh run view of run %d in %s: no updatedAt", forge.ErrUnreadable, id, repo)
 	}
-	return run.cutShort(), run.ended(), nil
+	return run.cutShort(stop), run.ended(), nil
 }
 
 // ended is the latest time the run or one of its jobs names.
@@ -284,13 +284,19 @@ func (r runEndJSON) ended() time.Time {
 	return end
 }
 
-// cutShort reports whether only a cancel ended r; a job whose conclusion or start is unknown counts as its own failure.
-func (r runEndJSON) cutShort() bool {
-	var cancelled time.Time
+// cutShort reports whether only a cancel sent at stop ended r. A job cancelled no later than stop ended by itself, as
+// did a failed one that started no later than the first job the cancel ended; an unknown conclusion or time counts so.
+func (r runEndJSON) cutShort(stop time.Time) bool {
+	var first time.Time
 	for _, j := range r.Jobs {
-		if j.Conclusion == conclCancelled && !j.CompletedAt.IsZero() &&
-			(cancelled.IsZero() || j.CompletedAt.Before(cancelled)) {
-			cancelled = j.CompletedAt
+		if j.Conclusion != conclCancelled {
+			continue
+		}
+		if !j.CompletedAt.After(stop) {
+			return false
+		}
+		if first.IsZero() || j.CompletedAt.Before(first) {
+			first = j.CompletedAt
 		}
 	}
 	for _, j := range r.Jobs {
@@ -298,11 +304,11 @@ func (r runEndJSON) cutShort() bool {
 		if known && state != forge.CheckFailure {
 			continue
 		}
-		if cancelled.IsZero() || j.StartedAt.Before(cancelled) {
+		if first.IsZero() || !j.StartedAt.After(first) {
 			return false
 		}
 	}
-	return r.Conclusion == conclCancelled || !cancelled.IsZero()
+	return r.Conclusion == conclCancelled || !first.IsZero()
 }
 
 // endedRunMarker is what gh answers to the cancel of a run that has already ended.

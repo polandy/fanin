@@ -1167,7 +1167,10 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   `internal/forge/github/workflows_test.go`. Mark: NEW.
 
 **GH-124**
-- Given: a cancelled check that fanind did not cause: no `ci_cancelled` for the head, a run that event does not name, or a
-  run cancelled again after its rerun.
-- Then: CI red as before, with the check in the nudge; nothing is rerun.
-- Source: owner task fanin-1407. Test: `internal/gate/stopped_test.go`, `internal/sched/ci_cancel_test.go`. Mark: NEW.
+- Given: a cancelled check that fanind did not cause: no `ci_cancelled` for the head, a run that event does not name, a
+  run cancelled again after its rerun, or a job of a recorded run that ended cancelled before the stop (its own
+  `timeout-minutes`, a manual cancel), at the same time or without an end time.
+- Then: CI red as before, with the check in the nudge; nothing is rerun, also when a body edit replaces another red of
+  the head (GH-91), and also for the run of a job that failed after such a timeout.
+- Source: owner task fanin-1407. Test: `internal/gate/stopped_test.go`, `internal/sched/ci_cancel_test.go`,
+  `internal/forge/github/workflows_test.go`, `cmd/fanind/ci_cancel_test.go`. Mark: NEW.

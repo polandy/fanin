@@ -29,9 +29,10 @@ type CIRuns interface {
 	ActiveRuns(ctx context.Context, p config.Project, pr int, head string) ([]int64, error)
 	// CancelRun cancels one run; a run that has ended is no error.
 	CancelRun(ctx context.Context, p config.Project, id int64) error
-	// RerunCancelled reruns those of ids that a cancel ended on head and returns them; done is false, and nothing is
-	// rerun, while one of ids has not ended.
-	RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64) (rerun CIRerun, done bool, err error)
+	// RerunCancelled reruns those of ids that only the cancel sent at stop ended on head and returns them; done is false,
+	// and nothing is rerun, while one of ids has not ended.
+	RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64, stop time.Time) (rerun CIRerun,
+		done bool, err error)
 }
 
 // CIRerun is the runs started again after a cancel and when the last of their stopped attempts ended by the forge's
@@ -182,7 +183,7 @@ func (s *Scheduler) rerunStopped(ctx context.Context, p config.Project, run mode
 	s.ciRerunning[run.TaskID] = true
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		rerun, done, err := s.d.CIRuns.RerunCancelled(ctx, p, st.Head, st.Runs)
+		rerun, done, err := s.d.CIRuns.RerunCancelled(ctx, p, st.Head, st.Runs, st.At)
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.ciRerunning, run.TaskID)
 			switch {

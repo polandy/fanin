@@ -950,7 +950,8 @@ counts as broken and you get the `stop` hold above. The `forge_outage` events of
 
 A CI run that shows as cancelled on a PR whose review was not ready was most likely stopped by fanind: the worker is
 changing the code, so the runners go to other PRs. The task's `ci_cancelled` event names the head and the runs. If the
-same head is found ready after all, fanind reruns them (`ci_rerun`) and waits for them before it merges. Set
+same head is found ready after all, fanind reruns them (`ci_rerun`) and waits for them before it merges. A job that
+timed out or was cancelled by hand before that stays a red check, and fanind does not rerun it. Set
 `gate.github.cancel_rejected_ci: false` to let them run on.
 
 When a task pauses at `max_runs_per_task`, fanind saves and pushes the stopped run's work the same way, then asks.

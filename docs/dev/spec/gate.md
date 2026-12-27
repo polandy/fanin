@@ -731,9 +731,11 @@ The scheduler cancels the CI runs of a head its review sent back ([sched](sched-
 `Target.Stopped` (`gate.StoppedCI`) carries what the task's newest `ci_cancelled` and the `ci_rerun` after it say: the
 head, the run ids, the time of the cancel, the runs started again and when their stopped attempt ended. The rules on that head:
 
-- A check of a recorded run (by `forge.Check.RunID`) that is cancelled, or that failed after the cancel, reads as
-  pending, never red. The second case is a job with `if: always()` that fails because the jobs it needs were
-  cancelled. A check that failed before the cancel stays red. A job that failed by itself after the cancel was
+- A check of a recorded run (by `forge.Check.RunID`) that ended cancelled or failed after the stop reads as pending,
+  never red. A failed one is a job with `if: always()` that fails because the jobs it needs were cancelled. A check
+  that failed or ended cancelled before the stop (its own `timeout-minutes`, a manual cancel) stays red, and its run is
+  not started again (GH-124). The stop time is fanind's clock and the end of a check the forge's, so doubt decides for
+  red: a check that ended at the very time of the stop, or without an end time, is red. A job that failed by itself after the cancel was
   recorded is held only until the `ci_rerun`: its run is not started again, so the check is red, and the verdict records
   it like any CI red (GH-83).
 - Until a `ci_rerun` answers the cancel, the head is never green: what would be GREEN is PENDING with `Wait` "rerun of
@@ -754,7 +756,8 @@ head, the run ids, the time of the cancel, the runs started again and when their
 - A check run named like a status of fanind's own (`fanin/...`, GH-114) is never held: it is red on a stopped head too.
 - The evidence of a review of such a head shows the checks the same way, held ones as pending
   ([review](review.md#evidence-and-claims-scenarios-oc-9)).
-- A cancelled check of any other run, or on a head without a `ci_cancelled`, is red as today (GH-124).
+- A cancelled check of any other run, one that ended before the stop, or one on a head without a `ci_cancelled`, is red
+  as today (GH-124).
 
 ## A fix round that edits only the PR description (SCENARIOS GH-91)
 

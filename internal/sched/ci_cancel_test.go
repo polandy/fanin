@@ -107,10 +107,14 @@ func (f *fakeCIRuns) rerunTries() int {
 	return f.tries
 }
 
-// ciOfRun is pr with its CI check in state of run ciRunID, finished one minute after the test's epoch.
+// ciOfRun is pr with its CI check in state of run ciRunID; a cancelled one ended one minute after the test's epoch, so
+// after a stop at the epoch.
 func ciOfRun(pr forge.PR, state forge.CheckState) forge.PR {
 	pr.Checks = slices.Clone(pr.Checks)
 	pr.Checks[0].State, pr.Checks[0].RunID = state, ciRunID
+	if state == forge.CheckCancelled {
+		pr.Checks[0].UpdatedAt = epoch.Add(time.Minute)
+	}
 	return pr
 }
 

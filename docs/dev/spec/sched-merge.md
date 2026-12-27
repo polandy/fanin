@@ -606,12 +606,13 @@ recorded run has ended, reruns those that only the cancel ended, and stores `ci_
 failed rerun, or a run that has not ended, is tried again at the next gate read. A rerun whose event was lost in a
 restart is not repeated: its run is active, or no longer ended by the cancel.
 
-`forge.RunLister.RunCutShort` reads the jobs of each recorded run that GitHub concluded as `cancelled` or as `failure`.
-Only the cancel ended the run when no job failed, or when every failed job started after a job was cancelled, such as an
-`if: always()` job that checks its cancelled needs. A run concluded as `failure` also needs a cancelled job. A job that
-failed by itself, before or after the cancel was recorded, is a real red: its run is not rerun, so it stays red after
-`ci_rerun`, is recorded and sticks to the head (GH-83). A job with an unknown conclusion or start counts as such a
-failure.
+`forge.RunLister.RunCutShort` reads the jobs of each recorded run that GitHub concluded as `cancelled` or as `failure`,
+with the time of the `ci_cancelled`. Only the cancel ended the run when every cancelled job ended after that time, and
+no job failed or every failed one started after the first cancelled job ended, such as an `if: always()` job that checks
+its cancelled needs. A run concluded as `failure` also needs a cancelled job. A job that failed by itself, before or after
+the cancel was recorded, or that ended cancelled before it (its own timeout, a manual cancel; GH-124), is a real red: its
+run is not rerun, so it stays red after `ci_rerun`, is recorded and sticks to the head (GH-83). An unknown conclusion, a
+missing time or an equal one counts as such a red, since the stop is timed by fanind's clock and the jobs by the forge's.
 
 ## Cleanup after the merge (MG-7)
 

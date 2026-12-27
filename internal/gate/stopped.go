@@ -55,8 +55,8 @@ func (s StoppedCI) heldNames(head string, checks []forge.Check) []string {
 	return names
 }
 
-// left reports whether the ended check c comes from fanind's cancel. Before the rerun that is a cancelled job, or one
-// that failed after the cancel; after it, every check of a rerun run not proven to have started after the old attempt.
+// left reports whether the ended check c comes from fanind's cancel. Before the rerun that is a job that ended
+// cancelled or failed after the stop (SCENARIOS GH-124); after it, every check of a rerun run not proven to have started after the old attempt.
 // A check run named like a status of fanind's own never is: it stays red (SCENARIOS GH-114).
 func (s StoppedCI) left(c forge.Check) bool {
 	switch {
@@ -67,7 +67,7 @@ func (s StoppedCI) left(c forge.Check) bool {
 	case !slices.Contains(s.Runs, c.RunID):
 		return false
 	}
-	return c.State == forge.CheckCancelled || c.State == forge.CheckFailure && c.UpdatedAt.After(s.At)
+	return (c.State == forge.CheckCancelled || c.State == forge.CheckFailure) && c.UpdatedAt.After(s.At)
 }
 
 // heldCI is the latest checks of ci on head as the gate judges them, and those that are advisory: one that Hold keeps
