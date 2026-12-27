@@ -508,6 +508,81 @@ func TestBacklogPullFaults(t *testing.T) {
 				h.events("f1", model.EventTaskState))
 		}
 	})
+	for name, change := range map[string]string{
+		"retitled_to_a_feature":          `UPDATE tasks SET title = 'feat: f1' WHERE id = 'f1'`,
+		"moved_into_a_planned_milestone": `UPDATE tasks SET milestone = (SELECT id FROM milestones) WHERE id = 'f1'`,
+		"behind_a_milestone_activated":   `UPDATE milestones SET state = 'active'`,
+	} {
+		t.Run("CH-121_a_task_"+name+"_between_the_probe_and_the_move_is_not_queued", func(t *testing.T) {
+			h := newHarness(t, pullConfig(1))
+			var changed atomic.Bool
+			h.placer = &fakePlacer{answer: func(_ int, task model.Task, p config.Project) (Placement, error) {
+				if task.ID != "f1" || changed.Swap(true) {
+					return Placement{Host: hostName(p)}, nil
+				}
+				db, err := h.rawDB()
+				if err == nil {
+					_, err = db.ExecContext(t.Context(), change)
+				}
+				return Placement{Host: hostName(p)}, err
+			}}
+			h.unchecked.Store(true)
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.CreateMilestone(ctx, model.Milestone{Project: projAlpha, Title: pullMilestone, Goal: pullMilestone})
+				return err
+			})
+			h.addTask(parkedFix("f1"))
+			h.start()
+			h.until(changed.Load)
+			h.quiet()
+			h.parkedStill("f1")
+		})
+	}
+	for _, slots := range []int{1, 2} {
+		left := func(h *harness, ids ...model.TaskID) (n int) {
+			for _, id := range ids {
+				if h.task(id).State != model.TaskBacklog {
+					n++
+				}
+			}
+			return n
+		}
+		t.Run(fmt.Sprintf("CH-121_a_refused_start_holds_the_next_pull_with_%d_slots", slots), func(t *testing.T) {
+			cfg := pullConfig(slots)
+			cfg.Projects[0].Path, cfg.Projects[0].InstructionsFile = t.TempDir(), "docs/none.md"
+			h := newHarness(t, cfg)
+			h.addTogether(parkedFix("f1"), parkedFix("f2"), parkedFix("f3"), parkedFix("f4"))
+			h.start()
+			h.until(h.taskIn("f1", model.TaskFailed))
+			h.quiet()
+			if got := left(h, "f1", "f2", "f3", "f4"); got != 1 {
+				t.Errorf("%d tasks left the backlog behind a refused start, want only f1", got)
+			}
+		})
+		t.Run(fmt.Sprintf("CH-121_a_start_that_met_a_network_outage_holds_the_next_pull_with_%d_slots", slots), func(t *testing.T) {
+			cfg := pullConfig(slots)
+			cfg.Projects[0].Gate.NetworkOutage = config.Duration(2 * time.Hour)
+			h := newHarness(t, cfg)
+			for range slots {
+				h.wt.errs = append(h.wt.errs, errDNS)
+			}
+			ids := []model.TaskID{"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8"}
+			for _, id := range ids {
+				h.addTask(parkedFix(id))
+			}
+			h.start()
+			for _, id := range ids[:slots] {
+				h.until(func() bool {
+					_, ok := h.timers(id)[TimerSpawnRetry]
+					return ok && h.task(id).State == model.TaskQueued
+				})
+			}
+			h.quiet()
+			if got := left(h, ids...); got != slots {
+				t.Errorf("%d tasks left the backlog behind %d failed starts, want one per slot", got, slots)
+			}
+		})
+	}
 	t.Run("CH-121_a_failed_move_leaves_the_task_in_the_backlog_and_the_next_step_tries_again", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		h.addTask(parkedFix("f1"))
