@@ -317,7 +317,9 @@
   the header, behind a ⋯ menu at 860 px and below, remembered in `localStorage`; in the dark scheme an overlay (drawer,
   sheet, menu) is a lighter step than the cards. The viewport has `viewport-fit=cover` and every edge pads by its
   `env(safe-area-inset-*)`; a web manifest (standalone, icons 192 and 512), `apple-touch-icon` and light and dark
-  `theme-color` make the UI installable. No service worker, no offline mode.
+  `theme-color` make the UI installable. The manifest link has `crossorigin="use-credentials"`, so behind a login proxy the
+  browser fetches it with the session cookie and reads the real manifest (render test through a node proxy; the
+  installability check lists no error). Without the cookie the proxy answers a login redirect. No service worker, no offline mode.
 - Source: the owner's review of 2026-12-02 (U13, M22, D10, M25, decision E-M6) and the split of UI-R14 of 2026-12-05.
   Test: `scripts/render/install.test.js`, `attention_test.go` `TestUIR13RedGateKind`, `web_routes_test.go`. Mark: CHANGES (new).
 
@@ -1089,8 +1091,9 @@
 - When: the build read (UI-R64) reports another build than at load.
 - Then: the banner "A new version is available" (lead word "Update") shows with **Reload**, which loads the page again; the page never
   reloads by itself, the dialog stays open with its text and caret, the footer keeps the page's build, and nothing
-  scrolls sideways; the same build shows no banner.
-- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+  scrolls sideways; the same build shows no banner. The banner has the info tone, and each notice bar the tone of its kind
+  (band warn, drain and load info, action bad, done ok): tinted ground, normal text, lead word in the tone colour, in light and dark.
+- Source: owner task fanin-1087, fanin-1192. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
 
 **UI-R62**
 - Given: the update banner.
@@ -1182,3 +1185,11 @@
 - When: the owner opens the question and the task page
 - Then: every link with a URL is a button `<a class="btn">` "<label> ↗" that opens a new tab (`rel="noopener"`) and is named "<label> (opens in a new tab)", in the order served. On the mockup question the first `mockup` link is primary with "Look at it first." beside it until it was pressed once in the page session, then it is a normal button with "opened" beside it; the options are never blocked by it. The task page shows them as the row "Links" under the header and no longer draws a second result or attachment link for the same URL. A question or task without links, and a link with an empty URL, draw no row and no empty box. Nothing scrolls sideways at 320, 390 and 1440 px, and axe finds no violation.
 - Source: owner task fanin-1248. Test: `scripts/render/links.test.js`. Mark: CHANGES (new).
+
+**UI-T32**
+- Given: the task page of a running task, one that waits for the owner and a failed one, at 320 and 390 px, light and dark.
+- Then: the six steps are one row of equal segments, each a label over a 4 px line: past in the ok colour with a tick, the
+  current one in the running colour and bold, amber while the task waits for the owner, red with "✗" for a failed task,
+  ahead in the muted line colour. Nothing scrolls sideways. The pipeline drawer's bar is unchanged.
+- Source: owner task fanin-1240. Test: `scripts/render/taskpage.test.js`. Mark: CHANGES (new).
+

@@ -133,7 +133,8 @@ const (
 
 // AllGateReasons lists every GateReason.
 var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
-	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed, ReasonLearned, ReasonTimingFix}
+	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed, ReasonLearned, ReasonTimingFix,
+	ReasonLearnModifiesCode}
 
 // ReviewFailed is the verdict of a review_result whose review run failed or timed out.
 const ReviewFailed ReviewVerdict = "failed"
@@ -265,8 +266,9 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventProgress: {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {values: []string{AttrTrue}},
 		AttrReportDropped: {values: []string{AttrTrue}}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {}}, EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
-	EventTriaged:   {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
-	EventFixOrigin: {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
+	EventTriaged:     {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
+	EventSuspectTest: {AttrHoldID: {}},
+	EventFixOrigin:   {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
 	EventSharedRedLifted: {AttrHoldID: {}, AttrReason: {}}, EventSharedRedUnreadable: {AttrPR: {integer: true}, AttrHead: {}},
 	EventLateResult: {AttrPR: {integer: true}}, EventForgeRateLimited: {AttrPR: {integer: true}, AttrCutMerge: {values: []string{"own", "outside"}}},
 	EventFixQueued: {AttrSource: valueSet(AllFixSources)}, EventFixBlocked: {AttrReason: valueSet(AllFixBlockReasons)},
