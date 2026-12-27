@@ -208,7 +208,8 @@ without a success. Unless they failed, they and `fanin/full` count neither in th
 condition is the one of the quick checks. A head past every other row is then `ci_runs`, never `merging`, with the
 sentence "Quick green on abc123d; e2e must still pass before it merges." and no ETA. The sentences of `held` and
 `merge_turn` say "Quick green" instead of "Green", and those of `review_runs` say "the quick checks are green". It
-adds no phase value, so no client changes.
+adds no phase value, so no client changes. The step of a gate turn that waits carries `FullChecks` and `FullMissing`
+and nothing else of the answer, so the stored reading names them while the head is quick green.
 
 **Record.** The scheduler stores the reading with the phase it gives on its own (`gate.ReadingPhase`, the rows from
 `unreadable` down without the hold and the turn) in `task_gate` (see [store](store.md#tables)). A read whose reading

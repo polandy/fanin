@@ -296,7 +296,7 @@ func read(ctx context.Context, r Reader, t Target) (Result, string, error) {
 				res.Runs = runs
 			}
 			if !res.Runs.Active && len(res.Runs.StartupFailed) > 0 {
-				res = outage(pr.HeadSHA, res.Runs.StartupFailed)
+				res = outage(pr.HeadSHA, res.Runs.StartupFailed).keepFull(res)
 			}
 		}
 		return res, pr.HeadSHA, nil
