@@ -37,6 +37,7 @@ settings:
   fix_lane_slots: 2 # default
   return_slots: 0 # default
   serial: false # default
+  backlog_pull: "off" # default
   serial_parallel: "off" # default
   chain:
     stack: false # default

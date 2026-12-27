@@ -164,7 +164,8 @@ stalled, or a reported one whose agent is still seen at work (WD-37), its pane n
 task that the pass does not disarm, the `state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff
 (`timer`); a merge hold of a gating task (`hold`); a green, ready verdict waiting for the go (`go`); a queued
 task's open `after` task (`dependency`); any other queued task, which the start pass takes (`queue`); a `backlog`
-task, parked until the owner promotes it or its planned milestone starts (`backlog`). Queued tasks are thus always
+task, parked until the owner promotes it, its planned milestone starts or the backlog pull queues it (CH-120)
+(`backlog`). Queued tasks are thus always
 driven (their stalls are WD-27 and WD-28), and so are backlog tasks and the owner's states; a running, gating or
 `post_merge` task can be undriven. A task another repair is already working on counts as driven, so it raises no
 second alarm.
