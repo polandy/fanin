@@ -683,8 +683,9 @@ These scenarios cover how merges are serialised and what happens after one.
   after a restart, a slot wait or a head that moved meanwhile), also when the head turned red meanwhile (CI, review or a
   base conflict, whose line follows `SentBackRedLead`), while a PR closed or merged meanwhile takes its own path and
   nudges no worker (merged elsewhere ends merged, MG-8). A nudge whose record failed is delivered again; the delivery is
-  recorded (`sent_back_delivered`) only once the nudge is sent: a nudge a quota backoff or a down host holds records
-  nothing, and after a restart the finding still reaches the worker at the reset or once the host is up. Once delivered, a green sent-back head means the worker reported it again without a
+  recorded (`sent_back_delivered`) only once the nudge is sent or the fresh run that carries it is created: a nudge a
+  quota backoff or a down host holds, or a cold handover a down host holds, records nothing, and after a restart the
+  finding still reaches the worker (or a fresh run) at the reset or once the host is up. Once delivered, a green sent-back head means the worker reported it again without a
   push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`), a red one takes the normal red path.
 - Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`.
   Mark: NEW.

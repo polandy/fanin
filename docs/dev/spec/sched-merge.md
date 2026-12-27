@@ -296,8 +296,10 @@ a go and never merges.
   like any gate return, ends a go for that head (`go_ended`, `the owner sent the PR back`), closes the gated question and
   forgets the head's review, then nudges with `nudge-review` whose hint names the PR, the head and the owner's text after
   `OwnerFindingLead`. It counts no review nudge. A cold or gone worker is handed over to a fresh run with that nudge
-  (`nudgeRed`, AW-64). `sent_back_delivered` is appended in the transaction that records the nudge or the handover as
-  sent (`withRecord`), never while a quota backoff or a down host holds the nudge in memory (`deferNudge`). A send back
+  (`nudgeRed`, AW-64). `sent_back_delivered` is appended in the transaction that records the nudge as sent
+  (`withRecord`), never while a quota backoff or a down host holds the nudge in memory (`deferNudge`); for a cold or
+  gone worker it is appended in the transaction that creates the fresh run carrying the finding (`handOpts.also`), never
+  while a down host holds the handover or when the handover stops at the run budget. A send back
   without it is undelivered: when the send back put the run to work but the nudge failed (a store error), the retried
   event delivers it again; on start (`resumeSentBacks`) each open PR task's newest undelivered send back goes to its
   working run, or waits for the slot, the reset or the host as any send back does; a failed one waits for the next gate

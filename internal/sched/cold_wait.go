@@ -79,7 +79,7 @@ func (s *Scheduler) coldHandover(ctx context.Context, p config.Project, run mode
 	}
 	var counts model.Budget
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := recordNudge(ctx, tx, p, run, name, kind, count, nudgePlan{also: also}); err != nil {
+		if err := recordNudge(ctx, tx, p, run, name, kind, count, nudgePlan{}); err != nil {
 			return err
 		}
 		cur, err := tx.Run(ctx, run.ID)
@@ -93,5 +93,5 @@ func (s *Scheduler) coldHandover(ctx context.Context, p config.Project, run mode
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: cold gate wake, continuing in a fresh run",
 		"agent", run.Worker.Agent, "nudge", string(name), "context", run.Budget.SeenInput)
 	return s.handOverWith(ctx, p, run, reason, model.RolloverCacheCold, model.TaskNeedsOwner,
-		handOpts{failures: failures, notes: []string{ColdFirstInstruction + text}, counts: counts})
+		handOpts{failures: failures, notes: []string{ColdFirstInstruction + text}, counts: counts, also: also})
 }
