@@ -43,7 +43,7 @@ func TestCarriedHeadUnreadableStore(t *testing.T) {
 			return r.s.beginMerge(ctx, mergeJob{p: p, run: run, pr: prNumber})
 		}},
 		{"GH-105_the_new_head_of_a_gate", func(ctx context.Context, p config.Project) error {
-			taken, err := r.s.gatingHead(ctx, p, run, prNumber, headed(pendingPR(), headSecond))
+			taken, err := r.s.gatingHead(ctx, p, run, prNumber, headed(pendingPR(), headSecond), nil)
 			if !taken {
 				t.Error("gatingHead = not taken on an unreadable store, want no way to the gate")
 			}
