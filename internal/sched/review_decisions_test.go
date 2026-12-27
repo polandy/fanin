@@ -31,7 +31,7 @@ func (f *fakeDecisions) Missing(context.Context, model.Run, int) (model.Descript
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
-	return model.DescriptionRead{Head: headFirst, Missing: f.missing}, f.err
+	return model.DescriptionRead{Missing: f.missing}, f.err
 }
 
 func (f *fakeDecisions) set(missing ...string) {
@@ -181,6 +181,8 @@ type gatedDecisions struct {
 	// releases holds one gate per read, in the order the reads start.
 	releases [2]chan struct{}
 	calls    atomic.Int32
+	// head is the head every read answers for.
+	head string
 }
 
 func newGatedDecisions() *gatedDecisions {
@@ -195,7 +197,7 @@ func (g *gatedDecisions) Missing(context.Context, model.Run, int) (model.Descrip
 	n := g.calls.Add(1) - 1
 	g.entered <- struct{}{}
 	<-g.releases[n]
-	return model.DescriptionRead{Missing: []string{decisionItem}}, nil
+	return model.DescriptionRead{Head: g.head, Missing: []string{decisionItem}}, nil
 }
 
 const headOther = "h2"
@@ -281,6 +283,46 @@ func TestFreshReviewWaitsForDecisionsRead(t *testing.T) {
 		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 		if got := rv.reviewed(); len(got) != 2 {
 			t.Errorf("reviewed heads = %v, want two before the worker starts", got)
+		}
+	})
+}
+
+// see SCENARIOS AW-74
+func TestFreshReviewHoldEndsWithoutAReview(t *testing.T) {
+	parallel(t)
+	t.Run("AW-74_a_rate_hold_that_begins_during_the_read_holds_the_task_until_it_ends", func(t *testing.T) {
+		g := newGatedDecisions()
+		r, rv := decisionSite(t, nil, "")
+		r.s.d.Decisions = g
+		if _, err := r.s.holdFresh(t.Context(), r.p, r.run, heldPR, headFirst); err != nil {
+			t.Fatal(err)
+		}
+		<-g.entered
+		if err := r.s.startRateHold(t.Context(), r.p, r.run, epoch.Add(resetIn)); err != nil {
+			t.Fatal(err)
+		}
+		g.release(0)
+		r.step(t)
+		if got := rv.reviewed(); len(got) != 0 {
+			t.Errorf("reviewed = %v, want none during the hold", got)
+		}
+		if !r.s.fresh.hold[deferredTask] || !r.s.fresh.until[deferredTask].Equal(r.s.rateHoldEnd(r.p)) {
+			t.Errorf("hold = %v until %v, want held until the end of the rate hold %v", r.s.fresh.hold[deferredTask],
+				r.s.fresh.until[deferredTask], r.s.rateHoldEnd(r.p))
+		}
+	})
+	t.Run("AW-74_an_answer_for_another_head_frees_the_held_task", func(t *testing.T) {
+		g := newGatedDecisions()
+		r, rv := decisionSite(t, nil, "")
+		r.s.d.Decisions, g.head = g, headOther
+		if _, err := r.s.holdFresh(t.Context(), r.p, r.run, heldPR, headFirst); err != nil {
+			t.Fatal(err)
+		}
+		<-g.entered
+		g.release(0)
+		r.step(t)
+		if r.s.fresh.hold[deferredTask] || len(rv.reviewed()) != 0 {
+			t.Errorf("hold = %v, reviewed = %v, want the task freed and no review", r.s.fresh.hold[deferredTask], rv.reviewed())
 		}
 	})
 }
