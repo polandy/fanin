@@ -599,3 +599,13 @@
   named by the CI digest and not green on the base, or a red triaged as flaky that is not green on the base) carries
   `found_by` `gate_other`; the PR's own task carries none.
 - Source: owner task fanin-1558. Test: `internal/sched/found_by_test.go`. Mark: CHANGES (new).
+
+**SF-108**
+- `model.PlanItems` folds a canceled or failed task into the task its `superseded_by` names when that one is listed,
+  in the same project, created no earlier and not chosen by an earlier-created task (a tie by ID): one item from the
+  first creation to the last end. Three tasks folded into one are one item going on and two dropped; a task on a
+  cycle hands nothing over. `model.PlanOver` counts in `(from, to]` with OpenEnd = OpenStart + Added - Dropped -
+  Finished, a zero creation time in every opening figure and never in Added, and a retry adds nothing.
+  `model.PlanSeries` keeps open = planned - done per bucket, with buckets before the record zero and the bucket of now
+  ending at now. 200 random histories hold all of it at every event time.
+- Source: owner task fanin-1546. Test: `internal/model/stats_plan_test.go`. Mark: CHANGES (new).
