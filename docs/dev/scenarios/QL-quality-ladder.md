@@ -485,3 +485,33 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: review of owner task fanin-1745. Test: `internal/gate/patches_test.go`,
   `internal/forge/github/complete_files_test.go`, `internal/forge/gitea/complete_files_test.go`,
   `internal/sched/reader_forward_test.go`. Mark: CHANGES (new).
+
+**QL-65**
+- Given: a run of fanin's CI workflow, by its event, its ref and the repository variable `FULL_AT_TURN`.
+- Then: `scripts/ci-full.sh plan` runs the quick jobs (`lint`, `checks`) and the costly jobs (`test` with its parts,
+  `coverage`, `integration`, `flake`, `render`) on every `pull_request` while the switch is unset, empty or anything but
+  `true`, and only the quick jobs while it is `true`. A push to `fanin/train` runs both, a push to `fanin/full` only the
+  costly ones, a push to `main` and a `merge_group` run both, whatever the switch; any other event runs both. A plan job
+  that fails or answers nothing runs every job. Pushes to `fanin/full` and `fanin/train` share one run per ref, and a
+  newer push cancels the older run.
+- Source: owner task fanin-1862 (ADR-0039 stage 1). Test: `scripts/test-checks.sh`,
+  `internal/scenariocheck/ci_full_test.go`. Mark: CHANGES (new).
+
+**QL-66**
+- Given: the summary job `full set` of a CI run.
+- Then: it runs under `always()`, needs every costly job and is green only when each of them succeeded in this run, or
+  when the run reuses a tree whose `full set` passed (QL-67). A skipped, failed, cancelled or missing costly job, or an
+  unreadable answer, makes it red, so a `pull_request` run with the switch on (every costly job skipped) never shows a
+  green `full set`.
+- Source: owner task fanin-1862 (ADR-0039 "One summary job"). Test: `scripts/test-checks.sh`,
+  `internal/scenariocheck/ci_full_test.go`. Mark: CHANGES (new).
+
+**QL-67**
+- Given: a push to `main` and `scripts/ci-reuse.sh`.
+- Then: the run is reused only when a source commit with the same tree passed `lint`, `checks`, `test`, `coverage`,
+  `integration`, `flake`, `render` and `full set`. A source is the head of the one merged pull request whose merge
+  commit is the pushed commit, or the commit at `fanin/train`. A source that cannot be read, has another tree or a red,
+  pending, skipped or missing check proves nothing; without a proving source the run is a full run, and its one line
+  names why for each source.
+- Source: owner task fanin-1862 (ADR-0039 stage 2 "The runs on main"). Test: `scripts/test-checks.sh`,
+  `internal/scenariocheck/ci_full_test.go`. Mark: CHANGES (new).
