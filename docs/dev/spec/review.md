@@ -135,7 +135,9 @@ into a ready one, so what stands at the end of a call does not depend on whether
 - Such a held review did not finish, so nothing builds on it. The kept text carries `held`, and the ledger takes the
   blockers without counting a round, a stall or the cap. The next review covers the whole PR (`Texts.unfinished`): no
   incremental note, no diff to look at, no late-finding rule, and its blockers count as `in_fix_diff`. This is also the
-  rule when the kept review is unreadable or not the one of the head fanin reviewed last. Cost: one full review more.
+  rule when the kept review is unreadable or of a head other than `Since` and the newest review up to `Since` that ran
+  (a carried base merge keeps no text, so the text of the review it carried counts as finished). Cost: one full
+  review more.
 - The call may fail before that: the first run times out after its comment, a comment read or the status post fails, a push
   cancels the review, or fanind stops. So each head has a memory in `state/reviews/<project>/<pr>.<head>.start.json`: the
   comments the first call on it started from, and each comment that holds the head back, written as soon as it is read. An
@@ -270,10 +272,10 @@ fixed and that the fix adds none (an unfixed minor finding does not block), with
 posted as for any run; `Result.Since` names the earlier head. Any other git exit or an unreadable status is an
 error and posts nothing.
 
-## After a ready review only the new part is reviewed (SCENARIOS OC-86 to OC-88, ADR-0040)
+## After a ready review only the new part is reviewed (SCENARIOS OC-86 to OC-88, ADR-0041)
 
 A push after a ready review gets a run that reads what is new since that head, not the whole PR
-([ADR-0040](../adr/0040-review-the-new-part-after-a-ready-review.md)). It applies when `Request.Since` is a hex SHA
+([ADR-0041](../adr/0041-review-the-new-part-after-a-ready-review.md)). It applies when `Request.Since` is a hex SHA
 other than the head and its newest `fanin/review` is a success; a head that only merges the base is carried before
 (ADR-0002) and a not-ready `Since` takes the fix-diff path above. The note under the heading `review.NewPartHeader`
 carries the earlier review's text as fanind kept it from that run (cut to `review.EarlierLimit`) and the new part, cut at `review.DiffMax` bytes in a
@@ -284,7 +286,8 @@ fence it cannot close.
   <since>..<head>`: `--remerge-diff` shows a merge as the diff between git's own re-merge (with its conflict markers)
   and the commit, so a clean merge shows nothing and a hand resolution shows only the resolution.
 - **What the run is told:** judge the new part with the same blocking rule and the same ledger (the delta note of the
-  ledger is added as for any run), open any file it touches or that calls it, check that it does not break what the
+  ledger is added as for any run, with the late-finding rule, but without its "diff since the last review" sentence, as
+  the note names what to read), open any file it touches or that calls it, check that it does not break what the
   earlier review relied on, and give a verdict that covers the PR at this head. The gate is unchanged: every head still
   needs its own `fanin/review`.
 - **The whole PR is read instead** (`Result.Fallback`, one of the `review.Fallback*` constants) when:
@@ -308,6 +311,8 @@ fence it cannot close.
      (`review.NewPartMaxShare`) of the PR's own diff (`git diff --numstat origin/<base>...<head>`);
   8. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
      unreadable forge status is still an error that posts nothing.
+
+  Such a run is not told to read only the diff since the last review: the ledger's delta note leaves that sentence out.
 - **The record** (`Result.Kind`, OC-88): every result names what it read, `whole`, `fix_diff`, `new_part`, `carried`
   or `skipped` (`model.ReviewKind`), with the earlier head (`Result.Since`, or `Result.ReviewedHead` of a carry), the
   decisions key and the fallback. The scheduler stores them as the `review_result` attrs `review_kind`,

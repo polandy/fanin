@@ -96,14 +96,14 @@ func (t Texts) Latest(project string, number int) (string, error) {
 	return blockersFirst(text), nil
 }
 
-// unfinished reports whether no finished review of req.Since is kept: the newest did not finish, is of another head or
-// cannot be read. The next review then builds on none (SCENARIOS OC-85).
+// unfinished reports whether no finished review of req.Since is kept: the newest did not finish, is of a head other than
+// Since or the newest review up to Since that ran, or cannot be read. The next review then builds on none (OC-85).
 func (t Texts) unfinished(req Request) bool {
 	k, err := t.read(req.Project, req.Number)
 	if err != nil {
 		return !errors.Is(err, os.ErrNotExist)
 	}
-	return k.Held || req.Since != "" && k.Head != req.Since
+	return k.Held || req.Since != "" && k.Head != req.Since && k.Head != ranHead(req.History, req.Since)
 }
 
 // notReady returns the kept review of the request's PR when it finished, reviewed head since and was not ready.

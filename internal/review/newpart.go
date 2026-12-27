@@ -93,12 +93,7 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR) (*n
 	if ok, err := r.ready(ctx, req.Repo, since); err != nil || !ok {
 		return nil, "", err
 	}
-	// A carry keeps no text: the text is the one of the newest review up to since that ran.
-	textHead := since
-	if i := ranReview(req.History, since); i >= 0 {
-		textHead = req.History[i].Head
-	}
-	body, ok := r.texts.ready(ctx, req, textHead)
+	body, ok := r.texts.ready(ctx, req, ranHead(req.History, since))
 	if !ok {
 		return nil, FallbackNoComment, nil
 	}
@@ -155,6 +150,15 @@ func ranReview(h []PastReview, since string) int {
 		i--
 	}
 	return i
+}
+
+// ranHead is the head whose kept text stands for since: a carry keeps no text, so it is the newest review up to since
+// that ran, or since itself when none is recorded.
+func ranHead(h []PastReview, since string) string {
+	if i := ranReview(h, since); i >= 0 {
+		return h[i].Head
+	}
+	return since
 }
 
 // notRun reports a review kind that read no PR: a carried base merge or a skipped head.

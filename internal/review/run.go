@@ -18,6 +18,7 @@ import (
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence, rd reading) (Result, error) {
 	req.full = r.texts.unfinished(req)
+	req.ownScope = rd.kind == model.ReviewNewPart || rd.fallback != ""
 	res, first, err := r.tries(ctx, req, pr, wt, before, ev, rd)
 	if err == nil || !first.holds() || ctx.Err() != nil {
 		return res, err

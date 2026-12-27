@@ -152,6 +152,8 @@ type Request struct {
 	KnownKeys []RuleKey // the rule keys a finding should reuse (SCENARIOS LR-21)
 	// full is set when the last review did not finish: this one covers the whole PR as a first one does (SCENARIOS OC-85).
 	full bool
+	// ownScope is set when the reading names what the run reads: the new part (OC-86) or the whole PR (OC-87).
+	ownScope bool
 }
 
 // Result is a posted verdict.

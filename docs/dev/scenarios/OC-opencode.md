@@ -759,7 +759,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: a held review is no round: the round counts of the ledger and of the blockers-only prompt (OC-48) stay, and its
   `review_result` detail says so (`sched.HeldDetail`). The next review covers the whole PR: it is no incremental one (OC-16), its prompt
   has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24). The same holds when the kept
-  review is unreadable or of another head than the last reviewed one.
+  review is unreadable or of another head than the last reviewed one; after a carried base merge, the text of the
+  review that ran before the carry is the finished one.
 - Then: when even that was not possible (the first run timed out, the status or a read failed, a push cancelled the
   review, fanind stopped), the next call on the same head holds every comment of the review login that held the head back
   since the first call began. One that was read stays as it was read, also when it was edited or deleted since. It is
@@ -776,8 +777,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   hand (`git log -p --first-parent --remerge-diff --reverse R..H`); a clean merge adds nothing to it. The prompt carries
   R's review text as fanind kept it (OC-83; when R is a carried base merge, the text of the ready review it carried)
   and the new part, and asks for a verdict on the PR at H under the same
-  blocking rule and ledger, checking that the new part does not break what the earlier review relied on. H still gets
-  its own `fanin/review`.
+  blocking rule and ledger, checking that the new part does not break what the earlier review relied on. With an open
+  ledger blocker the prompt keeps the late-finding rule and neither says that the last review did not finish nor
+  orders the diff since R; the run's blockers keep their own `in_fix_diff`. H still gets its own `fanin/review`.
 - Source: owner task fanin-1885 (about 400 whole reviews after ready ones in three days, 22 % of those after own
   commits found something). Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`.
   Mark: CHANGES (new).
@@ -790,7 +792,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
   reviews (every third one is whole; a carry or skip does not count); R is no ancestor of H (rewritten); the
   first-parent chain from H does not reach R or holds an octopus merge; a merge's second parent is not on the base; the
   new part is empty, touches a protected, workflow, guard, migration or owner path (or the owner list), has over 400
-  changed lines or over half of the PR's own diff; or a git call fails or answers unreadably.
+  changed lines or over half of the PR's own diff; or a git call fails or answers unreadably. Such a run is not told
+  to read only the diff since R.
 - Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`.
   Mark: CHANGES (new).
 

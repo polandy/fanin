@@ -193,7 +193,8 @@ func openLedger(ledger []model.Blocker) bool {
 
 // deltaNote tells the run to review the diff since the last review against the ledger: the owner's late-finding
 // rule applies and each open blocker is set done or open (OC-24); a ledger without open blockers adds nothing. After a
-// review that did not finish the whole PR is reviewed and the late-finding rule is off (OC-85).
+// review that did not finish the whole PR is reviewed and the late-finding rule is off (OC-85). A reading of its own
+// scope gets no diff sentence (OC-86, OC-87).
 func deltaNote(req Request, head string) string {
 	ledger, since := req.Ledger, req.Since
 	if !openLedger(ledger) {
@@ -209,7 +210,7 @@ func deltaNote(req Request, head string) string {
 	switch {
 	case req.full:
 		b.WriteString("The last review did not finish, so review the whole PR, not only the diff since. ")
-	case shaPattern.MatchString(since) && since != head:
+	case !req.ownScope && shaPattern.MatchString(since) && since != head:
 		fmt.Fprintf(&b, "Review the diff since the last review, `git diff %s..%s`, not the whole PR. ", since, head)
 	}
 	b.WriteString("List every ledger blocker in your `" + BlockersFence + "` block with the same id and set it done or " +
