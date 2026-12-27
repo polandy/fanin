@@ -98,7 +98,7 @@ const (
 	AttrWaitedS = "waited_s"
 	// AttrMerges is how many merges a deploy_started covers; a retry covers none.
 	AttrMerges = "merges"
-	// AttrFrom is the commit fanind ran when a self-deploy was triggered.
+	// AttrFrom is the commit fanind ran when a self-deploy was triggered, or the PR head before a move.
 	AttrFrom = "from"
 	// AttrSinceMergeS is how many seconds a deployed commit took from the merge to the start.
 	AttrSinceMergeS = "since_merge_s"
@@ -273,6 +273,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventLateResult: {AttrPR: {integer: true}}, EventForgeRateLimited: {AttrPR: {integer: true}, AttrCutMerge: {values: []string{"own", "outside"}}},
 	EventFixQueued: {AttrSource: valueSet(AllFixSources)}, EventFixBlocked: {AttrReason: valueSet(AllFixBlockReasons)},
 	EventSchedInvariantViolated: {AttrKind: valueSet(AllInvariantKinds)}, EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
+	EventBaseMerged: {AttrFrom: {}, AttrHead: {}}, EventGateStarted: {AttrFrom: {}},
 	EventMerged: {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventGoCarried: {AttrFrom: {}, AttrHead: {}}, EventGoEnded: {AttrFrom: {}, AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}, AttrHead: {}},
 	EventRunState: {AttrHead: {}, AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),

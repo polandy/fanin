@@ -59,6 +59,7 @@ func (s *Scheduler) staleBackstop(ctx context.Context, j mergeJob, head string) 
 		"pr", j.pr, "head", head, "behind", n)
 	merge, err := s.d.BaseSync.UpdateBranch(ctx, j.p, j.pr, head)
 	if err == nil {
+		s.noteOwnMerge(ctx, j.p, j.run, head, merge)
 		s.noteCatchUp(ctx, j, head)
 	}
 	switch {
