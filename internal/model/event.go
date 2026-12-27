@@ -79,6 +79,18 @@ const (
 	// EventGoEnded records an owner's go for the head in the from attr that head is not covered by; its detail says why
 	// (SCENARIOS MG-43).
 	EventGoEnded EventType = "go_ended"
+	// EventOwnerSentBack records the owner's "Send it back" answer to a gated question: the head in the head attr
+	// never merges and the detail is the owner's finding for the worker (SCENARIOS MG-51).
+	EventOwnerSentBack EventType = "owner_sent_back"
+	// EventMergeCalled records that fanind calls the forge merge of the head in the head attr; a send back of that
+	// head after it is refused (SCENARIOS MG-52).
+	EventMergeCalled EventType = "merge_called"
+	// EventMergeCallFailed records that the forge merge call of the head in the head attr ended without a merge; a send
+	// back of that head is taken again (SCENARIOS MG-52).
+	EventMergeCallFailed EventType = "merge_call_failed"
+	// EventSentBackDelivered records that the worker got the owner's finding of the send back of the head in the head
+	// attr; a send back without it is delivered again (SCENARIOS MG-52).
+	EventSentBackDelivered EventType = "sent_back_delivered"
 	// EventBaseMerged records that fanind itself merged the base into the head in the from attr; the head attr is the
 	// merge commit. A merge the forge did not name is not recorded (SCENARIOS MG-56).
 	EventBaseMerged EventType = "base_merged"
@@ -336,7 +348,8 @@ var AllEventTypes = []EventType{
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
-	EventBaseMerged, EventGreenDiscarded, EventTimerFailed,
+	EventBaseMerged, EventGreenDiscarded, EventTimerFailed, EventOwnerSentBack, EventMergeCalled,
+	EventSentBackDelivered, EventMergeCallFailed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

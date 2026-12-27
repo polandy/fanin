@@ -503,7 +503,7 @@ type Ack struct {
 	Status string  `json:"status"`
 }
 
-// AnswerRequest AnswerRequest is the body of POST /api/v1/tasks/{id}/answer: an option number 1-9, or free text when the question allows it, or Text for a free-text dialog option. QuestionID and Revision bind it to the question the owner read; empty ones are not checked.
+// AnswerRequest AnswerRequest is the body of POST /api/v1/tasks/{id}/answer: an option number 1-9, or free text when the question allows it, or Text for a free-text option. QuestionID and Revision bind it to the question the owner read; empty ones are not checked.
 type AnswerRequest struct {
 	Answer *string `json:"answer,omitempty"`
 
@@ -512,7 +512,7 @@ type AnswerRequest struct {
 	QuestionId *string `json:"question_id,omitempty"`
 	Revision   *int    `json:"revision,omitempty"`
 
-	// Text Text is typed into a dialog's free-text option; Answer may name that option or stay empty.
+	// Text Text goes with a free-text option: typed into a dialog's, or the owner's note of a gated question's Send it back, which refuses an empty one; Answer may name that option or stay empty.
 	Text *string `json:"text,omitempty"`
 }
 

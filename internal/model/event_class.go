@@ -67,6 +67,9 @@ var EventClasses = map[EventType]EventClass{
 	EventBaseMerged:     EventClassState,
 	EventGreenDiscarded: EventClassState,
 	EventTimerFailed:    EventClassState,
+	EventOwnerSentBack:  EventClassState,
+	EventMergeCalled:    EventClassState, EventSentBackDelivered: EventClassState,
+	EventMergeCallFailed: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.
