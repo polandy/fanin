@@ -142,6 +142,17 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		{"OC-87_added_decisions_read_the_whole_PR", func(f *fakeForge, _ *review.Request, _ *npGit, _ *review.Config) {
 			f.pr.Body = decided
 		}, review.FallbackDecisions},
+		{"OC-87_decisions_added_before_a_carried_base_merge_read_the_whole_PR", func(f *fakeForge, req *review.Request,
+			_ *npGit, _ *review.Config) {
+			f.pr.Body = decided
+			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Decisions: review.DecisionsKey("")},
+				{Head: parentSHA, Kind: model.ReviewCarried, Decisions: review.DecisionsKey(decided)}}
+		}, review.FallbackDecisions},
+		{"OC-87_a_carried_head_without_a_review_that_ran_reads_the_whole_PR", func(_ *fakeForge, req *review.Request,
+			_ *npGit, _ *review.Config) {
+			req.History = []review.PastReview{{Head: parentSHA, Kind: model.ReviewSkipped,
+				Decisions: review.DecisionsKey("")}}
+		}, review.FallbackNoRecord},
 		{"OC-87_the_third_review_in_a_row_is_whole", func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
 			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewNewPart},
 				{Head: midSHA, Kind: model.ReviewCarried}, {Head: parentSHA, Kind: model.ReviewNewPart,
