@@ -611,3 +611,27 @@ func TestDP30MinInterval(t *testing.T) {
 		t.Errorf("Load = %v, want ErrInvalid naming /self_deploy/min_interval", err)
 	}
 }
+
+// see SCENARIOS RP-59: self_deploy.verify_hold_max bounds the verify hold; it defaults to 5m, also without
+// self_deploy, and a value that is no duration above zero is refused.
+func TestRP59VerifyHoldMax(t *testing.T) {
+	cfg, _ := mustLoad(t, baseTree())
+	if got := cfg.VerifyHoldMax(); got != 5*time.Minute {
+		t.Errorf("VerifyHoldMax without self_deploy = %v, want 5m", got)
+	}
+	cfg, _ = mustLoad(t, with(map[string]string{fileFanin: faninYAML + selfDeployYAML}))
+	if got := cfg.VerifyHoldMax(); got != DefaultVerifyHoldMax {
+		t.Errorf("VerifyHoldMax unset = %v, want the default", got)
+	}
+	cfg, _ = mustLoad(t, with(map[string]string{fileFanin: faninYAML + selfDeployYAML + "  verify_hold_max: 90s\n"}))
+	if got := cfg.VerifyHoldMax(); got != 90*time.Second {
+		t.Errorf("VerifyHoldMax = %v, want 90s", got)
+	}
+	for _, bad := range []string{"0s", "-1m", "5 minutes"} {
+		_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + selfDeployYAML +
+			"  verify_hold_max: " + bad + "\n"})))
+		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "verify_hold_max") {
+			t.Errorf("Load with verify_hold_max %s = %v, want ErrInvalid naming verify_hold_max", bad, err)
+		}
+	}
+}
