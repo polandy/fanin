@@ -165,8 +165,37 @@ resolve.
 
 The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
 allowlist as their only allow rules, and they start only while the endpoint answers; reporting, hooks, gate, review
-and merge stay as they are. So far only the config is built: nothing reads `endpoint` at a launch, so such a kind
-starts like any other, with the alias as its model.
+and merge stay as they are. The launch below and the permission mode are built. Not built yet: the check that the
+endpoint answers before a start, and dropping the allow rules of the worktree's own `.claude/settings.json`.
+
+### Launch of an endpoint kind (MC-16 to MC-18)
+
+`runtime.Endpoint` in `internal/runtime/endpoint.go` holds the base URL, the model id behind the alias, `config_dir`
+and the path of `key_file`. The scheduler sets it on the `RunSpec` of a worker and on the headless request of a plan
+run, both by the worker kind, and of a pick and a triage by `picker.kind`: a run talks to the server its model name
+belongs to. Reviews and verify runs keep their own models on the owner's account.
+
+- **Environment.** `Endpoint.Env` sets `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_ATTRIBUTION_HEADER=0`
+  (`runtime.EnvAttribution`; the attribution line at the start of the system prompt defeats a local server's prefix
+  cache) and the endpoint's model id in `ANTHROPIC_MODEL` (main), `ANTHROPIC_DEFAULT_HAIKU_MODEL` (small),
+  `CLAUDE_CODE_SUBAGENT_MODEL` and the `SONNET`, `OPUS` and `FABLE` variants of the default model, since a subagent
+  that names an alias would else ask for a model the endpoint does not know. `--model` carries the same id.
+- **Key.** Only the path of the key file is passed on (`FANIN_ENDPOINT_KEY_FILE`). A small `sh` wrapper reads the first
+  line of the file at each start, exports it as `ANTHROPIC_AUTH_TOKEN`, drops the path and execs `claude`. So the key is
+  in no argv, run settings, run directory or log. It is in the environment of `claude`, whose commands can read it.
+- **No key file.** The token is the placeholder `runtime.NoEndpointKey`, so claude asks for no login.
+- **The owner's credentials.** The wrapper unsets `ANTHROPIC_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS`,
+  `CLAUDE_CODE_OAUTH_TOKEN` and the Bedrock, Vertex and Foundry switches, so none reaches the endpoint or overrides it.
+- **Where the wrapper sits.** hc and headless put it in front of `claude` in the command line. herdr starts the
+  `claude` it finds on the pane's PATH, so the same script is a shim there ([herdr](runtime-herdr.md#endpoint-runs-mc-16-mc-17)).
+- **Permission mode.** `--permission-mode default` in place of `auto`: a call no rule covers goes through the
+  `PermissionRequest` hook to fanin's allowlist, else to the owner. Headless runs never use `auto`.
+- **Fails closed (MC-17).** A key file that is missing, unreadable, no regular file or without a key on its first line is
+  `runtime.ErrEndpointKey` before anything starts; the task fails with that reason, which names the file and never its
+  content. A run on a remote host has both paths on that host: there the wrapper refuses, and its line is in the start
+  error with the terminal's last lines. A failed pick, plan run or triage takes its usual failure path. An endpoint
+  without base URL, model or config directory is `ErrInvalidSpec`.
+- A kind without an endpoint has the argv and environment it had before (MC-18).
 
 `Config.WorkerModel(project, owner, picked)` gives the worker model (PK-5): the owner's, else the project's
 `model`, else the picked one, else the kind's `default_model`; `""` for a kind without models. A model outside

@@ -15,7 +15,10 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-const endpointKey = "sk-endpoint-0123456789"
+const (
+	endpointKey   = "sk-endpoint-0123456789"
+	endpointShims = "/srv/shims"
+)
 
 func endpointSpec(t *testing.T) runtime.RunSpec {
 	t.Helper()
@@ -34,11 +37,11 @@ func TestStartEndpoint(t *testing.T) {
 	t.Run("MC-16_the_launch_sets_the_endpoint_and_wraps_claude", func(t *testing.T) {
 		f := newFixture(t)
 		s := endpointSpec(t)
-		s.TempDir, s.PathDir = "/srv/tmp/run", "/path/to/shims"
-		claude := []string{"claude", "--permission-mode", "default", "--strict-mcp-config", "--mcp-config", mcpFile,
-			"--model", "qwen", "--name", session, prompt}
+		s.TempDir, s.PathDir = "/srv/tmp/run", endpointShims
+		claude := slices.Concat([]string{"claude", "--permission-mode", "default"}, launch[3:6],
+			[]string{"--model", "qwen"}, launch[6:])
 		argv := slices.Concat(runArgv[:len(runArgv)-len(launch)], []string{"env", "TMPDIR=/srv/tmp/run", "CLAUDE_CODE_TMPDIR=/srv/tmp/run"},
-			s.Endpoint.Env(), []string{"sh", "-c", `PATH="$0:$PATH" exec "$@"`, "/path/to/shims"}, s.Endpoint.Wrap(claude))
+			s.Endpoint.Env(), []string{"sh", "-c", `PATH="$0:$PATH" exec "$@"`, endpointShims}, s.Endpoint.Wrap(claude))
 		f.runner.Expect(argv, testutil.Reply{Stdout: runAnswer})
 		done := f.startAsync(s)
 		l := f.ready(t)

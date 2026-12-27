@@ -14,6 +14,8 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+const extraEnv = "A=1"
+
 // see SCENARIOS MC-16, MC-17, MC-18
 func TestRunEndpoint(t *testing.T) {
 	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
@@ -23,12 +25,12 @@ func TestRunEndpoint(t *testing.T) {
 		argv[slices.Index(argv, model)] = ep.Model
 		rr.Expect(ep.Wrap(argv), testutil.Reply{Stdout: okJSON})
 		s := spec()
-		s.Env, s.Endpoint = []string{"A=1"}, ep
+		s.Env, s.Endpoint = []string{extraEnv}, ep
 		if _, err := newRuntime(rr, clock.NewManual(time.Unix(0, 0))).Run(t.Context(), s); err != nil {
 			t.Fatalf("Run: %v", err)
 		}
 		rr.Done()
-		if diff := cmp.Diff(append([]string{"A=1"}, ep.Env()...), rr.Calls()[0].Env); diff != "" {
+		if diff := cmp.Diff(append([]string{extraEnv}, ep.Env()...), rr.Calls()[0].Env); diff != "" {
 			t.Errorf("env (-want +got):\n%s", diff)
 		}
 	})
@@ -50,11 +52,11 @@ func TestRunEndpoint(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		rr.Expect(wantArgv, testutil.Reply{Stdout: okJSON})
 		s := spec()
-		s.Env = []string{"A=1"}
+		s.Env = []string{extraEnv}
 		if _, err := newRuntime(rr, clock.NewManual(time.Unix(0, 0))).Run(t.Context(), s); err != nil {
 			t.Fatalf("Run: %v", err)
 		}
-		if diff := cmp.Diff([]string{"A=1"}, rr.Calls()[0].Env); diff != "" {
+		if diff := cmp.Diff([]string{extraEnv}, rr.Calls()[0].Env); diff != "" {
 			t.Errorf("env (-want +got):\n%s", diff)
 		}
 	})

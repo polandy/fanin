@@ -759,8 +759,23 @@ kinds:
       key_file: /srv/fanin/secrets/local-key # optional: a server without a key needs none
 ```
 
-**Do not use such a kind in a project yet:** fanin only checks and stores the block. A run of the kind still starts
-like any other Claude run, against your normal account, with the alias as `--model`.
+A run of the kind is a normal Claude Code session that talks to this server: the worker and plan runs of a project with
+this `worker_kind`, and picker and triage runs when `picker.kind` names it. Reviews stay on your normal account.
+
+- **Key.** Put the key on the first line of `key_file`, readable by the user the run starts as. It is read at each start,
+  so a new key needs no restart, and it appears in no command line, run file or log. The session has it in its
+  environment, where the commands of the worker can read it: use a key of its own with a spending limit. A missing,
+  unreadable or empty file fails the task with the reason.
+- **Permissions.** These workers never run in Claude's `auto` mode. A call that neither Claude's default mode nor the
+  project's `permissions.allow` lets through becomes a question to you, so fill that list first.
+- **Config directory.** `config_dir` replaces `~/.claude`, so your login and your own allow rules do not apply. Trust the
+  worktree directory there once; else the first run stops at Claude's trust question.
+- **Project model.** Set the project's `model` to an alias of the endpoint. Without it the picker's choice (`sonnet` or
+  `opus`) is used, which the kind refuses.
+- **Remote hosts.** On a remote worker host `key_file` and `config_dir` are paths on that host.
+
+fanin does not check yet that the server answers before it starts a run, and allow rules in the repository's own
+`.claude/settings.json` still apply.
 
 The aliases under `endpoint.models` are the kind's models: name them in `default_model`, `model_rules` and the other
 model keys, and leave out `models`. `base_url` takes no user info, query or fragment, `key_file` and `config_dir` are

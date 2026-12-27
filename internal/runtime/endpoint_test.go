@@ -17,6 +17,7 @@ const (
 	endpointModel = "qwen3-coder-30b"
 	endpointDir   = "/srv/fanin/claude-local"
 	endpointKey   = "sk-endpoint-0123456789"
+	keyEmpty      = "empty"
 )
 
 func endpointWith(keyFile string) *runtime.Endpoint {
@@ -80,20 +81,15 @@ func TestEndpointReady(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "absent")
 	for _, tc := range []struct {
 		name, file, want string
-		// asRoot says root meets the case too.
-		asRoot bool
 	}{
-		{"MC-17_missing", missing, "no such file", true},
-		{"MC-17_unreadable", unreadable, "permission denied", false},
-		{"MC-17_a_directory", t.TempDir(), "not a regular file", true},
-		{"MC-17_empty", writeKey(t, ""), "empty", true},
-		{"MC-17_only_blanks", writeKey(t, " \t\r\n"), "empty", true},
-		{"MC-17_a_blank_first_line", writeKey(t, "\n"+endpointKey+"\n"), "empty", true},
+		{"MC-17_missing", missing, "no such file"},
+		{"MC-17_unreadable", unreadable, "permission denied"},
+		{"MC-17_a_directory", t.TempDir(), "not a regular file"},
+		{"MC-17_empty", writeKey(t, ""), keyEmpty},
+		{"MC-17_only_blanks", writeKey(t, " \t\r\n"), keyEmpty},
+		{"MC-17_a_blank_first_line", writeKey(t, "\n"+endpointKey+"\n"), keyEmpty},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if !tc.asRoot && os.Geteuid() == 0 {
-				t.Skip("root reads every file")
-			}
 			err := endpointWith(tc.file).Ready(true)
 			if !errors.Is(err, runtime.ErrEndpointKey) {
 				t.Fatalf("Ready = %v, want ErrEndpointKey", err)

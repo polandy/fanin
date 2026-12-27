@@ -20,7 +20,7 @@ touching release files.
 
 Option C. The herdr and hc adapters start a Claude worker with `--permission-mode auto --strict-mcp-config
 --mcp-config <file>` (`internal/runtime/herdr/herdr.go` `startArgv`, `internal/runtime/hc/start.go`,
-`permissionArg`). `sched.Files.Prepare` (`internal/sched/files.go`) writes the run's settings with:
+`runtime.RunSpec.PermissionMode`). `sched.Files.Prepare` (`internal/sched/files.go`) writes the run's settings with:
 
 - `deniedClaude`: no `fanin answer`, `fanin task`, `gh pr merge`, status writes, the owner answer tool, force pushes,
   pushes to `main` or `master`, and edits of changelogs and lock files; the same commands as `deniedOpencode`;
@@ -37,6 +37,8 @@ denials in their own config.
 - The boundary is only as good as the deny list and the hooks; an action nobody listed is trusted to the mode. Add
   the rule, with its scenario, when a new one is found.
 - `--strict-mcp-config` limits the worker to fanin's MCP server.
+- A worker of an endpoint kind runs in mode `default` instead: `auto` trusts the model's own judgement, which is
+  unproven for a model behind another server. Its uncovered calls ask the owner (MC-16).
 - Headless verify runs use `acceptEdits` instead (`internal/verify/agent.go`); they have no owner to ask.
 
 Tested by the scenario prefixes GD (GD-3, GD-6), PM (PM-1 to PM-8), AW (AW-21 to AW-23) and HC.

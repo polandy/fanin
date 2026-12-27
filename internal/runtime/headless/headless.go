@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +44,8 @@ type Spec struct {
 	Timeout  time.Duration
 	// Env entries (KEY=value) are added to the process environment.
 	Env []string
+	// Endpoint, when set, is the server the run talks to, with its model in place of Model (SCENARIOS MC-16).
+	Endpoint *runtime.Endpoint
 }
 
 // Usage is the token count of one run.
@@ -139,7 +142,11 @@ func (s Spec) validate() error {
 }
 
 func (s Spec) argv() []string {
-	argv := []string{Command, "-p", "--output-format", "json", "--model", s.Model}
+	model := s.Model
+	if s.Endpoint != nil {
+		model = s.Endpoint.Model
+	}
+	argv := []string{Command, "-p", "--output-format", "json", "--model", model}
 	if s.MaxTurns > 0 {
 		argv = append(argv, "--max-turns", strconv.Itoa(s.MaxTurns))
 	}
@@ -155,7 +162,7 @@ func (s Spec) argv() []string {
 	if len(s.DisallowedTools) > 0 {
 		argv = append(argv, "--disallowedTools", strings.Join(s.DisallowedTools, ","))
 	}
-	return argv
+	return s.Endpoint.Wrap(argv)
 }
 
 // Run starts claude with the prompt on stdin and waits for its answer; a run past Timeout is killed (ErrTimeout). A
@@ -167,7 +174,12 @@ func (r *Runtime) Run(ctx context.Context, spec Spec) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
 	}
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(), Stdin: []byte(spec.Prompt), Dir: spec.Dir, Env: spec.Env, Timeout: spec.Timeout})
+	if err := spec.Endpoint.Ready(true); err != nil {
+		return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
+	}
+	env := slices.Concat(spec.Env, spec.Endpoint.Env())
+	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(), Stdin: []byte(spec.Prompt), Dir: spec.Dir,
+		Env: env, Timeout: spec.Timeout})
 	if err != nil {
 		return Result{Usage: failedUsage(res.Stdout, err)}, runError(spec, res, err)
 	}

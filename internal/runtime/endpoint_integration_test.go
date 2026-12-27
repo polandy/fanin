@@ -54,7 +54,7 @@ func newLaunchRig(t *testing.T, keyFile string) *launchRig {
 	}
 	fake := "#!/bin/sh\nenv >'" + r.dump + "'\nprintf '%s\\n' \"$@\" >'" + r.dump + ".argv'\n" +
 		`echo '{"result":"ok","usage":{"input_tokens":1}}'` + "\n"
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(fake), 0o700); err != nil { //nolint:gosec // a fake must be executable
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(fake), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", r.path)
@@ -244,13 +244,10 @@ func TestEndpointWrapperFailsClosed(t *testing.T) {
 	for _, tc := range []struct{ name, file, want string }{
 		{"missing", filepath.Join(t.TempDir(), "absent"), "missing or unreadable"},
 		{"unreadable", unreadable, "missing or unreadable"},
-		{"empty", writeKey(t, ""), "empty"},
-		{"blank", writeKey(t, " \r\n"), "empty"},
+		{"empty", writeKey(t, ""), keyEmpty},
+		{"blank", writeKey(t, " \r\n"), keyEmpty},
 	} {
 		t.Run("MC-17_"+tc.name, func(t *testing.T) {
-			if tc.name == "unreadable" && os.Geteuid() == 0 {
-				t.Skip("root reads every file")
-			}
 			r := newLaunchRig(t, tc.file)
 			_, err := r.launch(t.Context(), r.spec.Endpoint.Wrap([]string{"claude"}), r.spec.Endpoint.Env())
 			var exit *runtime.ExitError

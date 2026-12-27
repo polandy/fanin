@@ -63,6 +63,9 @@ func (r *Runtime) validate(s runtime.RunSpec) error {
 		return fmt.Errorf("%w: RunSpec.Agent %q is no hc terminal name (%s); derive it with sched.AgentName",
 			runtime.ErrInvalidSpec, s.Agent, AgentNamePattern)
 	}
+	if err := s.Endpoint.Ready(!remote(s.Host)); err != nil {
+		return fmt.Errorf("agent %q: %w", s.Agent, err)
+	}
 	return r.validateRemote(s)
 }
 
@@ -72,10 +75,15 @@ func (r *Runtime) validateRemote(s runtime.RunSpec) error {
 		return nil
 	}
 	root := filepath.Clean(r.cfg.LocalRunDir)
-	for _, f := range []struct{ key, value string }{
+	paths := []struct{ key, value string }{
 		{"Worktree", s.Worktree}, {"MCPConfig", s.MCPConfig}, {"Settings", s.Settings}, {"SkillDir", s.SkillDir},
 		{"PathDir", s.PathDir},
-	} {
+	}
+	if e := s.Endpoint; e != nil {
+		paths = append(paths, struct{ key, value string }{"Endpoint.ConfigDir", e.ConfigDir},
+			struct{ key, value string }{"Endpoint.KeyFile", e.KeyFile})
+	}
+	for _, f := range paths {
 		if f.value == "" {
 			continue
 		}
@@ -97,21 +105,27 @@ func runArgv(s runtime.RunSpec) []string {
 	}
 	argv = append(argv, "--name", s.Agent, "--cwd", s.Worktree, "--label", LabelTask+"="+string(s.TaskID),
 		"--label", LabelRun+"="+string(s.RunID), "--label", LabelProject+"="+s.Project, "--")
-	if env := runtime.ClaudeTempEnv(s.TempDir); len(env) > 0 {
+	if env := append(runtime.ClaudeTempEnv(s.TempDir), s.Endpoint.Env()...); len(env) > 0 {
 		argv = append(append(argv, "env"), env...)
 	}
 	if s.PathDir != "" {
 		argv = append(argv, "sh", "-c", pathScript, s.PathDir)
 	}
-	argv = append(argv, claudeProgram, "--permission-mode", permissionArg, "--strict-mcp-config", "--mcp-config", s.MCPConfig)
+	return append(argv, s.Endpoint.Wrap(claudeArgv(s))...)
+}
+
+// claudeArgv is claude's command line with the prompt as its last argument.
+func claudeArgv(s runtime.RunSpec) []string {
+	argv := []string{claudeProgram, "--permission-mode", s.PermissionMode(), "--strict-mcp-config",
+		"--mcp-config", s.MCPConfig}
 	if s.Settings != "" {
 		argv = append(argv, "--settings", s.Settings)
 	}
 	if s.SkillDir != "" {
 		argv = append(argv, "--add-dir", s.SkillDir)
 	}
-	if s.Model != "" {
-		argv = append(argv, "--model", s.Model)
+	if m := s.ModelArg(); m != "" {
+		argv = append(argv, "--model", m)
 	}
 	return append(argv, "--name", s.SessionName(), strings.ToValidUTF8(s.Prompt, ""))
 }

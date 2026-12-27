@@ -35,6 +35,8 @@ type Request struct {
 	// Previous and Feedback, for a revision, are the plan the owner did not approve and the owner's answer to it.
 	Previous string
 	Feedback string
+	// Endpoint, when set, is the server the run talks to (SCENARIOS MC-16).
+	Endpoint *runtime.Endpoint
 }
 
 // Result is one valid plan and what its run cost.
@@ -78,7 +80,7 @@ func (p *Planner) Plan(ctx context.Context, req Request) (Result, error) {
 	var usage headless.Usage
 	for attempt := 0; ; attempt++ {
 		out, err := p.rt.Run(ctx, headless.Spec{Model: req.Model, Prompt: prompt, Dir: req.Dir,
-			AllowedTools: Tools, Timeout: p.timeout})
+			AllowedTools: Tools, Timeout: p.timeout, Endpoint: req.Endpoint})
 		if err != nil {
 			return Result{Usage: usage}, fmt.Errorf("%w: plan run for %q failed: %w", ErrBadPlan, req.Project, err)
 		}

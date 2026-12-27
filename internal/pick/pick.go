@@ -61,6 +61,8 @@ type Request struct {
 	TodoFile string
 	// InProgress names the tasks that are already taken; the picker skips them.
 	InProgress []string
+	// Endpoint, when set, is the server the run talks to (SCENARIOS MC-16).
+	Endpoint *runtime.Endpoint
 }
 
 // Result is a pick or an idle answer; Usage is what the picker cost either way.
@@ -111,6 +113,7 @@ func (p *Picker) Pick(ctx context.Context, req Request) (Result, error) {
 	}
 	out, err := p.rt.Run(ctx, headless.Spec{
 		Model: cmp.Or(req.Model, p.cfg.Model), Prompt: Prompt(req), Dir: req.Dir, AllowedTools: tools, Timeout: p.cfg.Timeout,
+		Endpoint: req.Endpoint,
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: picker for %q failed: %w", ErrBadPick, req.Project, err)

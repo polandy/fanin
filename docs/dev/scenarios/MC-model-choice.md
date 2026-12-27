@@ -82,3 +82,25 @@
 **MC-15**
 - The shipped `config/examples` names an endpoint kind and loads.
 - Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new).
+
+**MC-16**
+- A run of an endpoint kind starts `claude` under hc, herdr and headless with the endpoint's base URL, token, main, small
+  and subagent model, config directory and `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, never in permission mode `auto` and
+  without the owner's own credentials. Pick and triage follow `picker.kind`, worker and plan run the worker kind. The key
+  is read at each start and is in no argv, run directory or log.
+- Source: owner task fanin-1874. Test: `internal/runtime/endpoint_test.go`,
+  `internal/runtime/endpoint_integration_test.go`, `internal/runtime/hc/endpoint_test.go`,
+  `internal/runtime/herdr/endpoint_test.go`, `internal/runtime/headless/endpoint_test.go`,
+  `internal/sched/dispatch_spawn_endpoint_test.go`, `internal/pick/pick_test.go`, `internal/triage/triage_test.go`,
+  `internal/plan/plan_test.go`. Mark: CHANGES (new).
+
+**MC-17**
+- A key file that is missing, unreadable or empty starts nothing, and the task shows the reason without the key; on a
+  remote host the wrapper refuses. An incomplete endpoint, or one under herdr on another host, is refused too.
+- Source: owner task fanin-1874. Test: as MC-16. Mark: CHANGES (new).
+
+**MC-18**
+- A kind without an endpoint starts with the same argv and environment as before.
+- Source: owner task fanin-1874. Test: `internal/runtime/endpoint_test.go`, `internal/runtime/headless/endpoint_test.go`,
+  `internal/sched/dispatch_spawn_endpoint_test.go`, and the unchanged argv of `internal/runtime/hc/start_test.go` and
+  `internal/runtime/herdr/start_test.go`. Mark: PARITY.

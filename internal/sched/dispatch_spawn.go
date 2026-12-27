@@ -93,7 +93,8 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	spec := runtime.RunSpec{TaskID: task.ID, Project: p.Name, Worktree: p.Path, Title: task.Title, Model: choice.Model,
-		Base: p.Base, Runtime: p.WorkerRuntime, Host: remoteHost(p)}
+		Base: p.Base, Runtime: p.WorkerRuntime, Host: remoteHost(p),
+		Endpoint: endpointOf(s.d.Config, kind, choice.Model)}
 	if kind == intake.KindOpencode {
 		spec.Kind = runtime.KindOpencode
 	}
@@ -173,4 +174,19 @@ func remoteHost(p config.Project) string {
 // RunID is the ID of the task's run number n.
 func RunID(task model.TaskID, n int) model.RunID {
 	return model.RunID(fmt.Sprintf("%s-run-%d", task, n))
+}
+
+// endpointOf is the server a run of kind on the model alias talks to, nil for a kind without an endpoint. An alias the
+// endpoint does not name leaves the model empty, which the start refuses (SCENARIOS MC-16, MC-17).
+func endpointOf(cfg config.Config, kind, alias string) *runtime.Endpoint {
+	e := cfg.WorkerKinds[kind].Endpoint
+	if e == nil {
+		return nil
+	}
+	return &runtime.Endpoint{BaseURL: e.BaseURL, Model: e.Models[alias], ConfigDir: e.ConfigDir, KeyFile: e.KeyFile}
+}
+
+// pickerEndpoint is endpointOf for the picker kind on p's picker model; the triage runs on it too.
+func pickerEndpoint(cfg config.Config, p config.Project) *runtime.Endpoint {
+	return endpointOf(cfg, cfg.Picker.Kind, cmp.Or(p.Roles.Picker.Model, cfg.Picker.Model))
 }

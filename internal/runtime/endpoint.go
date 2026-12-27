@@ -1,0 +1,152 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+)
+
+// ErrEndpointKey is returned when the key file of an endpoint is missing, unreadable or empty (SCENARIOS MC-17).
+var ErrEndpointKey = errors.New("runtime: endpoint key unusable")
+
+// The variables that point Claude Code at an endpoint (SCENARIOS MC-16).
+const (
+	EnvBaseURL   = "ANTHROPIC_BASE_URL"
+	EnvAuthToken = "ANTHROPIC_AUTH_TOKEN"
+	EnvConfigDir = "CLAUDE_CONFIG_DIR"
+	// EnvAttribution set to 0 drops the per-request line in the system prompt that defeats a server's prefix cache.
+	EnvAttribution = "CLAUDE_CODE_ATTRIBUTION_HEADER"
+	// EnvEndpointKeyFile tells the wrapper where the key is; claude does not get it.
+	EnvEndpointKeyFile = "FANIN_ENDPOINT_KEY_FILE"
+)
+
+// endpointModelVars name the main, small and subagent model, and what each Claude alias stands for.
+var endpointModelVars = []string{
+	"ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
+	"ANTHROPIC_DEFAULT_FABLE_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL",
+}
+
+// NoEndpointKey is the token sent to a server without a key, so claude asks for no login.
+const NoEndpointKey = "fanin-no-key"
+
+// The permission modes of a Claude worker (docs/dev/adr/0019-workers-in-permission-mode-auto.md).
+const (
+	permissionAuto    = "auto"
+	permissionDefault = "default"
+)
+
+// endpointScript reads the key file, exports the token and execs its arguments; the owner's credentials go first.
+const endpointScript = `unset ANTHROPIC_API_KEY ANTHROPIC_CUSTOM_HEADERS CLAUDE_CODE_OAUTH_TOKEN
+unset CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY
+f=$` + EnvEndpointKeyFile + ` k=` + NoEndpointKey + `
+fail() { echo "fanin: endpoint key file $f is $1; fix endpoint.key_file" >&2; exit 1; }
+if [ -n "$f" ]; then
+  k=
+  [ -f "$f" ] && [ -r "$f" ] || fail "missing or unreadable"
+  read -r k <"$f" || :
+  k=${k%"$(printf '\r')"}
+  [ -n "$k" ] || fail empty
+fi
+unset ` + EnvEndpointKeyFile + `
+export ` + EnvAuthToken + `="$k"
+exec "$@"
+`
+
+// EndpointShim is an executable named claude that runs the next claude on PATH through the wrapper.
+const EndpointShim = `#!/bin/sh
+d=${0%/*} p=
+set -f; IFS=:
+for e in $PATH; do [ "$e" = "$d" ] || p=$p:$e; done
+unset IFS; set +f
+PATH=${p#:}; export PATH
+set -- ` + KindClaude + ` "$@"
+` + endpointScript
+
+// Endpoint is the Anthropic-compatible server a run talks to; a nil Endpoint is the owner's own Claude account.
+type Endpoint struct {
+	BaseURL string
+	// Model is the endpoint's model id.
+	Model string
+	// ConfigDir and KeyFile are paths on the run's host; an empty KeyFile is a server without a key.
+	ConfigDir string
+	KeyFile   string
+}
+
+// Ready refuses an incomplete endpoint and, for a run on this host, an unusable key file (SCENARIOS MC-17).
+func (e *Endpoint) Ready(local bool) error {
+	if e == nil {
+		return nil
+	}
+	for _, f := range []struct{ key, value string }{
+		{"BaseURL", e.BaseURL}, {"Model", e.Model}, {"ConfigDir", e.ConfigDir},
+	} {
+		if f.value == "" {
+			return fmt.Errorf("%w: Endpoint.%s is empty; set it in the endpoint block of the worker kind", ErrInvalidSpec, f.key)
+		}
+	}
+	if e.KeyFile == "" || !local {
+		return nil
+	}
+	return checkKeyFile(e.KeyFile)
+}
+
+// checkKeyFile reads the key as the wrapper does: the first line, without blanks around it.
+func checkKeyFile(path string) error {
+	bad := func(what any) error {
+		return fmt.Errorf("%w: key file %s: %v; write the key on its first line or fix endpoint.key_file",
+			ErrEndpointKey, path, what)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return bad(err)
+	}
+	if !info.Mode().IsRegular() {
+		return bad("not a regular file")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return bad(err)
+	}
+	if first, _, _ := strings.Cut(string(data), "\n"); strings.TrimSpace(first) == "" {
+		return bad("it is empty")
+	}
+	return nil
+}
+
+// Env is what the run's process gets besides its token; it holds the key file's path, never the key.
+func (e *Endpoint) Env() []string {
+	if e == nil {
+		return nil
+	}
+	env := []string{EnvBaseURL + "=" + e.BaseURL, EnvConfigDir + "=" + e.ConfigDir, EnvAttribution + "=0",
+		EnvEndpointKeyFile + "=" + e.KeyFile}
+	for _, name := range endpointModelVars {
+		env = append(env, name+"="+e.Model)
+	}
+	return env
+}
+
+// Wrap is argv behind the wrapper that reads the key file at each start; it needs Env in its environment.
+func (e *Endpoint) Wrap(argv []string) []string {
+	if e == nil {
+		return argv
+	}
+	return append([]string{"sh", "-c", endpointScript, "fanin-endpoint"}, argv...)
+}
+
+// ModelArg is the --model of the run: the endpoint's id for an endpoint kind, else Model.
+func (s RunSpec) ModelArg() string {
+	if s.Endpoint != nil {
+		return s.Endpoint.Model
+	}
+	return s.Model
+}
+
+// PermissionMode is the --permission-mode of the run; a run against an endpoint never gets auto (SCENARIOS MC-16).
+func (s RunSpec) PermissionMode() string {
+	if s.Endpoint != nil {
+		return permissionDefault
+	}
+	return permissionAuto
+}

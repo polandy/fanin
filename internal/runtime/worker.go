@@ -95,6 +95,8 @@ type RunSpec struct {
 	TempDir string
 	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.
 	Runtime string
+	// Endpoint, when set, is the server a claude run talks to in place of the owner's account (SCENARIOS MC-16).
+	Endpoint *Endpoint
 }
 
 // SessionName is "<project> · <short title> · <agent>" (see SCENARIOS SP-1).
