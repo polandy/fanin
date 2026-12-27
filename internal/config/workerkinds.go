@@ -1,6 +1,9 @@
 package config
 
 import (
+	"cmp"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -9,7 +12,7 @@ import (
 // WorkerKind is one way to run a worker; a kind without Models takes no model.
 type WorkerKind struct {
 	Runtime      string   `yaml:"runtime"`
-	Models       []string `yaml:"models,omitempty"`
+	Models       []string `yaml:"models,omitempty"` // of an endpoint kind: the aliases of endpoint.models
 	DefaultModel string   `yaml:"default_model,omitempty"`
 	OptInModels  []string `yaml:"opt_in_models,omitempty"` // only an explicit owner model selects these (MC-7)
 	EffortLadder []string `yaml:"effort_ladder,omitempty"` // low to high; empty is off (AW-58)
@@ -17,6 +20,8 @@ type WorkerKind struct {
 	CacheTTL string `yaml:"cache_ttl,omitempty"`
 	// Usage, when set, gates each run of the kind on its usage windows (SCENARIOS QD-1).
 	Usage *Usage `yaml:"usage,omitempty"`
+	// Endpoint, when set, is the server the kind's runs talk to; nothing launches with it yet (SCENARIOS MC-9).
+	Endpoint *Endpoint `yaml:"endpoint,omitempty"`
 }
 
 // The defaults of a usage block (SCENARIOS QD-1).
@@ -44,6 +49,24 @@ type Usage struct {
 type QuotaCandidate struct {
 	Kind  string `yaml:"kind"`
 	Model string `yaml:"model,omitempty"`
+}
+
+// addWorkerKinds applies the defaults of each kind read from path and checks its endpoint.
+func addWorkerKinds(into map[string]WorkerKind, path string, kinds map[string]WorkerKind) error {
+	for _, name := range slices.Sorted(maps.Keys(kinds)) {
+		k := kinds[name]
+		if u := k.Usage; u != nil {
+			u.WarnPct, u.Recheck = cmp.Or(u.WarnPct, DefaultUsageWarnPct), cmp.Or(u.Recheck, Duration(DefaultUsageRecheck))
+		}
+		if err := checkEndpoint(path, name, k); err != nil {
+			return err
+		}
+		if k.Endpoint != nil {
+			k.Models = slices.Sorted(maps.Keys(k.Endpoint.Models))
+		}
+		into[name] = k
+	}
+	return nil
 }
 
 // CacheTTLDuration is the prompt cache TTL of the kind; Load has checked the value.
