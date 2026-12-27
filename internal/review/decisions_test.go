@@ -603,3 +603,41 @@ func TestMissingDecisionsLongSuffixOC52(t *testing.T) {
 		t.Errorf("entry %q lacks the start of the rejection suffix", got[0])
 	}
 }
+
+// doubledBody is a not-ready review that lists one finding under fanind's decision ID and under its reviewer ID.
+func doubledBody() string {
+	spec, renamed := model.BlockerDecisionSpec, ledger.ReviewerID(model.BlockerDecisionSpec)
+	return withBlockers("["+strings.Replace(followUpJSON, `"B2"`, `"`+spec+`"`, 1)+","+
+		strings.Replace(mustFixJSON, `"B1"`, `"`+renamed+`"`, 1)+"]", "Not ready")
+}
+
+// see SCENARIOS VF-67
+func TestReviewOneFindingUnderBothIDsIsUnreadableVF67(t *testing.T) {
+	spec, renamed := model.BlockerDecisionSpec, ledger.ReviewerID(model.BlockerDecisionSpec)
+	t.Run("VF-67_a_review_naming_a_finding_under_both_ids_is_asked_again", func(t *testing.T) {
+		got, rr, err := runReview(t, request(), doubledBody(), withBlockers("["+mustFixJSON+"]", "Not ready"))
+		if err != nil || got.Verdict != review.NotReady {
+			t.Fatalf("Review = %+v, %v; want not ready on the retry", got, err)
+		}
+		second := string(rr.Calls()[5].Stdin)
+		if !strings.Contains(second, review.CorrectionNote) || !strings.Contains(second, spec) ||
+			!strings.Contains(second, renamed) {
+			t.Errorf("retry prompt does not name %s and %s: %q", spec, renamed, second)
+		}
+	})
+	t.Run("VF-67_a_second_such_review_is_unreadable", func(t *testing.T) {
+		if _, _, err := runReview(t, request(), doubledBody(), doubledBody()); !errors.Is(err, review.ErrUnreadable) {
+			t.Errorf("err = %v, want ErrUnreadable", err)
+		}
+	})
+	t.Run("VF-67_both_ids_of_the_ledger_stay_readable", func(t *testing.T) {
+		req := request()
+		own := model.Blocker{ID: spec, Class: model.BlockerFollowUp, Summary: "s", Evidence: "e", Acceptance: "a",
+			Status: model.BlockerOpen, Fanind: true}
+		req.Ledger = []model.Blocker{own}
+		got, _, err := runReview(t, req, doubledBody())
+		if err != nil || len(got.Blockers) != 2 {
+			t.Errorf("Review = %+v, %v; want both blockers of a known fanind ID read", got.Blockers, err)
+		}
+	})
+}
