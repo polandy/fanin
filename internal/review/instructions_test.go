@@ -39,7 +39,7 @@ func instructionSetup(t *testing.T, g *instructionGit, claude bool) (*testutil.R
 	}
 	f := newForge(nil, []forge.Comment{comment(9, readyBody)})
 	s := newSetup(rr, f)
-	g.Runner = rr
+	g.Runner, g.forge = rr, f
 	s.runner = g
 	return rr, f, s
 }
@@ -53,7 +53,7 @@ func TestInstructionPromptOC77(t *testing.T) {
 			t.Fatalf("Review: %v", err)
 		}
 		rr.Done()
-		got := string(rr.Calls()[4].Stdin)
+		got := unmarked(rr.Calls()[4].Stdin)
 		path := filepath.Join("testdata", "prompt-instructions.golden.md")
 		if *update {
 			if err := os.WriteFile(path, []byte(got), 0o644); err != nil {

@@ -53,8 +53,12 @@ func TestDaemonReviewer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := sd.Reviewer.(*reviews); !ok {
-			t.Errorf("Reviewer = %T, want *reviews", sd.Reviewer)
+		rv, ok := sd.Reviewer.(*reviews)
+		if !ok {
+			t.Fatalf("Reviewer = %T, want *reviews", sd.Reviewer)
+		}
+		if want := review.Texts(filepath.Join(cfg.StateDir(), reviewTextsDir)); rv.forges.texts != want {
+			t.Errorf("review texts in %q, want %q", rv.forges.texts, want)
 		}
 	})
 
@@ -208,7 +212,7 @@ func TestDaemonFacts(t *testing.T) {
 		p := betaOf(t, cfg)
 		view := strings.Replace(ghView("SUCCESS"), `"headRefOid":"abc123"`, `"headRefOid":"`+reviewHead+`"`, 1)
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: view})
+		expectView(r, view)
 		r.Expect([]string{gitProgram, "-C", p.Path, "fetch", "-q", "origin", baseBranch, ghHeadBranch}, testutil.Reply{})
 		r.Expect([]string{gitProgram, "-C", p.Path, "log", "--reverse", "--first-parent", "--diff-merges=off", nameOnlyFlag, "--format=\x1e%H",
 			"origin/main.." + reviewHead}, testutil.Reply{Stdout: "\x1e1111111\n\nx_test.go\n\x1e2222222\n\nx.go\n"})

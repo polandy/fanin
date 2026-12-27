@@ -12,7 +12,7 @@ with `net/http` (see Gitea below).
 
 | Method | GitHub call |
 |---|---|
-| `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup,headRepository,headRepositoryOwner`; the last two are `PR.HeadRepo` (`owner/name`), empty for a deleted fork (MG-57) |
+| `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup,headRepository,headRepositoryOwner`; the last two are `PR.HeadRepo` (`owner/name`), empty for a deleted fork (MG-57); for an open PR with a commit status also `gh api graphql` with the `status` of its head commit, see [status descriptions](#status-descriptions-of-a-github-pull-request-scenarios-oc-84) |
 | `Files(repo, n)` | `gh api repos/R/compare/base...head` with the base branch and head commit of `PR(repo, n)`: [changed files](#changed-files-of-a-github-pull-request-scenarios-sc-55) |
 | `AddedFiles(repo, n)` | the same list, entries whose `status` is `added`: the paths a PR adds (CH-30) |
 | `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable); `isCrossRepository` is `PR.Fork` (RH-45) |
@@ -153,6 +153,15 @@ head-bound reads `Files`, `AddedFiles`, `Commits` and `Patches` are kept for the
 head moves. Without a noted head they always run, and a failed read is never kept. A listed head that moved drops
 that PR's view. Any write of the client (PR create, edit, comment, merge, auto-merge, status, branch update or
 delete, rerun, asset push) drops every kept view. Each map holds at most 1024 entries and starts over when full.
+
+## Status descriptions of a GitHub pull request (SCENARIOS OC-84)
+
+`gh pr view` gives no description of a commit status, but the gate needs it: it tells a ready `fanin/review` from before
+OC-82 from a new one, an adopted review, and the reason of a red status. So `PR` of an open PR with at least one posted
+status reads the `status` of its head commit, one GraphQL call more (one point, no pages), and takes each posted status
+whole from there: a status posted between the two reads counts with its own state, time and description. A failed read, an
+answer without the commit's statuses, or a status of the PR that is missing there makes `PR` an error, never a status
+without its description. A closed or merged PR needs none.
 
 ## Changed files of a GitHub pull request (SCENARIOS SC-55)
 

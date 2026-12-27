@@ -69,9 +69,9 @@ func TestDaemonMerger(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		r.Expect(mergeArgv, testutil.Reply{})
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err != nil {
 			t.Errorf("Merge = %v, want nil", err)
@@ -87,9 +87,9 @@ func TestDaemonMerger(t *testing.T) {
 		p.Merge.Trailers = []string{"Merged-By: fanind"}
 		view := withBody(ghView("SUCCESS"), `Adds x.\n\n## Test plan\n- [x] make ci\n`)
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: view})
+		expectView(r, view)
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
-		r.Expect(viewArgv, testutil.Reply{Stdout: view})
+		expectView(r, view)
 		argv := slices.Clone(mergeArgv)
 		argv[slices.Index(argv, "--body")+1] = "Adds x.\n\nMerged-By: fanind"
 		r.Expect(argv, testutil.Reply{})
@@ -105,9 +105,9 @@ func TestDaemonMerger(t *testing.T) {
 		}
 		view := withBody(ghView("SUCCESS"), `Adds x.\n\nSpec-Unchanged: no spec\nRefs: #5`)
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: view})
+		expectView(r, view)
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`, `fix: y\n\nSpec-Unchanged: no spec\nCo-Authored-By: Ann <a@b.c>`)})
-		r.Expect(viewArgv, testutil.Reply{Stdout: view})
+		expectView(r, view)
 		argv := slices.Clone(mergeArgv)
 		argv[slices.Index(argv, "--body")+1] = "Adds x.\n\nSpec-Unchanged: no spec\nCo-Authored-By: Ann <a@b.c>\nRefs: #5"
 		r.Expect(argv, testutil.Reply{})
@@ -122,7 +122,7 @@ func TestDaemonMerger(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "old999"); !errors.Is(err, forge.ErrHeadMoved) {
 			t.Errorf("Merge = %v, want ErrHeadMoved", err)
 		}
@@ -144,8 +144,8 @@ func TestDaemonMerger(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: strings.Replace(ghView("SUCCESS"), `"title":"feat: x"`,
-			`"title":"x"`, 1)})
+		expectView(r, strings.Replace(ghView("SUCCESS"), `"title":"feat: x"`,
+			`"title":"x"`, 1))
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`x`)})
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("Merge = %v, want ErrInvalidRequest", err)
@@ -160,7 +160,7 @@ func TestDaemonMerger(t *testing.T) {
 		p := betaOf(t, cfg)
 		p.Merge.Trailers = []string{"no colon"}
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		if err := f.Merge(t.Context(), p, ghPRNumber, "abc123"); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("Merge = %v, want ErrInvalidRequest", err)
 		}
@@ -172,7 +172,7 @@ func TestDaemonMerger(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: mergedView()})
+		expectView(r, mergedView())
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err != nil {
 			t.Errorf("Merge = %v, want nil", err)
 		}
@@ -191,11 +191,11 @@ func TestDaemonMerger(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "error connecting to api.github.com: i/o timeout"})
-		r.Expect(viewArgv, testutil.Reply{Stdout: mergedView()})
+		expectView(r, mergedView())
 		done := make(chan error, 1)
 		safego.Go(t.Context(), slog.New(slog.DiscardHandler), func(ctx context.Context) {
 			done <- f.Merge(ctx, betaOf(t, cfg), ghPRNumber, "abc123")
@@ -221,11 +221,11 @@ func TestDaemonMerger(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "Pull request is not mergeable"})
-		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		expectView(r, ghView("SUCCESS"))
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err == nil {
 			t.Error("Merge = nil, want the forge's refusal")
 		}

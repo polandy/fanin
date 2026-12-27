@@ -48,6 +48,7 @@ type forges struct {
 	mirrorDir    func(config.Project) string // control-side mirror of a remote project; nil refuses them (RH-8)
 	trees        runtime.Runner              // runs git in the runs' worktrees where they are; nil is runner
 	feed         sched.BaseFeed              // feeds a remote project's clone; nil fails its pushes (RH-39)
+	texts        review.Texts                // keeps the text of each PR's newest review (OC-83)
 	origins      seenRepos                   // the repos each project's origin named since the start (MG-43)
 }
 
@@ -230,25 +231,10 @@ func (f *forges) FailedLog(ctx context.Context, p config.Project, pr int) (strin
 	return fl.FailedLog(ctx, repo, head.HeadSHA, forge.FailLogMax)
 }
 
-// ReviewText reads the latest review comment of PR pr of p, whole, Blockers first (SCENARIOS GH-10).
-func (f *forges) ReviewText(ctx context.Context, p config.Project, pr int) (string, error) {
-	client, _, err := f.res.For(p.Name)
-	if err != nil {
-		return "", err
-	}
-	repo, err := f.repo(ctx, p)
-	if err != nil {
-		return "", err
-	}
-	rf, ok := client.(review.Forge)
-	if !ok {
-		return "", fmt.Errorf("%w: forge %q of %s cannot read PR comments", forge.ErrInvalidRequest, p.Forge, p.Name)
-	}
-	comments, err := rf.Comments(ctx, repo, pr)
-	if err != nil {
-		return "", err
-	}
-	return review.LatestText(comments)
+// ReviewText returns the newest review of PR pr of p, whole, Blockers first, as its run gave it and never from the
+// PR's comments (SCENARIOS GH-10, OC-83).
+func (f *forges) ReviewText(_ context.Context, p config.Project, pr int) (string, error) {
+	return f.texts.Latest(p.Name, pr)
 }
 
 // Merge squash-merges PR pr of p bound to head with p's merge trailers (SCENARIOS MG-6); an empty head is

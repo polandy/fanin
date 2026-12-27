@@ -114,7 +114,8 @@ type Result struct {
 	Also    []Cause
 	Reasons []string
 	// Head is the PR head a green verdict or a CauseReview or CauseNoReview RED is for.
-	Head string
+	Head     string
+	Unmarked bool // a CauseNoReview RED over a ready review from before OC-82: review the head again (OC-84)
 	// Failed names the failed checks of a CauseCI RED; the scheduler sets it, with Head, from the PR it read.
 	Failed []string
 	// RedKey is the red-cause key of a CauseCI RED: Failed with the failing step and first error of each; the

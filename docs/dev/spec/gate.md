@@ -14,7 +14,10 @@ before any forge call; a worker's PR number goes through `forge.ParseNumber` fir
 
 The review is a commit status `fanin/review` (`gate.ReviewContext`) on the PR head (concept D5): the forge reads
 the head's checks only, so a review of an older head is no review. Only the newest `fanin/review` status counts;
-its description carries the review's reasons. Every other check is CI. The first rule that matches wins:
+its description carries the review's reasons. A ready one from before the review marker is no review and the head is
+reviewed again ([review.md](review.md#whose-comment-is-the-review-scenarios-oc-82-to-oc-84), OC-84). Names below
+`fanin/` count only as commit statuses: any workflow or app can name a check run so (`forge.Check.CheckRun`), so a check
+run with such a name is a failed check in whatever state it is, and never that status (`gate.OwnChecks`, GH-114). Every other check is CI. The first rule that matches wins:
 
 | Rule | Verdict |
 |---|---|
@@ -112,7 +115,8 @@ owner-path rules on all green only, as they do for a green verdict without the s
 **`fanin/full`** (`gate.FullContext`) is fanin's own status about the full checks. With `gate.full_checks` set the gate
 leaves it out: its success proves no check, its failure or absence holds nothing, it is no CI check, and a branch
 protection that requires it does not make it a required check that has not started. Without the setting the gate reads
-it like any other check, so a leftover requirement still shows as not started.
+it like any other check, so a leftover requirement still shows as not started. A check run of that name is no status of
+fanin's and stays a CI RED (GH-114).
 
 **Gitea.** Only the GitHub gate reads full checks. The config refuses the key for a project on another forge, and
 `gate.Read` answers such a target with `forge.ErrInvalidRequest`, so the setting is never silently ignored.

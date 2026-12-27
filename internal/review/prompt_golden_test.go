@@ -24,7 +24,7 @@ func TestReviewPromptGolden(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Review: %v", err)
 			}
-			got := string(rr.Calls()[4].Stdin)
+			got := unmarked(rr.Calls()[4].Stdin)
 			path := filepath.Join("testdata", fmt.Sprintf("prompt-round-%d.golden.md", round))
 			if *update {
 				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
