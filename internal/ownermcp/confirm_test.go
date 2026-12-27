@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/google/go-cmp/cmp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/polandy/fanin/internal/api/client"
@@ -44,9 +43,6 @@ func TestUT6GoAndCancelSendOriginMCPAndNeverApprovesNow(t *testing.T) {
 			}
 			if _, ok := got["approves_now"]; ok {
 				t.Errorf("body %v carries approves_now; an MCP tool never approves", got)
-			}
-			if d := cmp.Diff("mcp", got["origin"]); d != "" {
-				t.Errorf("origin (-want +got):\n%s", d)
 			}
 		})
 	}

@@ -873,8 +873,9 @@ This is the one place for the rule; the other documents refer to it.
   dismissed and has no newer confirmation of the same action and task; an expired one gives no attention and no card.
   Not built: `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
 - Built (UT-3): the requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer
-  carries `created`: `true` when this request stored the row, `false` when an identical pending one was returned. `fanin go`, `fanin task cancel` and the owner MCP send their origin (UT-6). Not built: "Asked by" reads "you, in the
-  web UI", "you, on the command line", "an assistant (owner MCP)" or "the API".
+  carries `created`: `true` when this request stored the row, `false` when an identical pending one was returned. `fanin go`, `fanin task cancel` and the owner MCP send
+  their origin (UT-6). "Asked by" reads "you, in the web UI", "you, on the command line", "an assistant (owner MCP)"
+  or "the API"; the web UI sends no origin yet, so its requests read "the API".
 - **Card.** Rows Action ("Merge", "Cancel"), Task (id as a link, title), Effect, Asked by ("Asked <time> ago by
   <who>."). Effect of a cancel: "Cancelled together with the <n> tasks that wait for it" with the list and
   "Replaced by: no task"; "Cancelled and replaced" with the replacement and "Nothing waits for it, so no other task

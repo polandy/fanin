@@ -48,7 +48,6 @@ each added with the PR that builds it.
   nothing is approved. Flags, output and exit codes do not change.
 - Source: —. Test: `cmd/fanin/cmd_confirm_test.go`, `internal/ownermcp/confirm_test.go`. Mark: CHANGES (new).
 
-
 **UT-9**
 - Given: a task with a pull request, a result file or attachments, and the owner questions about it.
 - Then: `task.links` on `GET /api/v1/tasks/{id}` lists, in this order, the pull request (when `pr_url` is set), the
