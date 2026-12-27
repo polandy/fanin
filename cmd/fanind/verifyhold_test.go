@@ -14,7 +14,7 @@ import (
 // begins, and its loop cuts the hold on the clock.
 func TestRP59DaemonCutsTheHold(t *testing.T) {
 	withLimit := func(d time.Duration) config.Config {
-		return config.Config{SelfDeploy: &config.SelfDeploy{VerifyHoldMax: config.Duration(d)}}
+		return config.Config{VerifyHold: config.Duration(d)}
 	}
 	log := slog.New(slog.DiscardHandler)
 	clk := clock.NewManual(t0)

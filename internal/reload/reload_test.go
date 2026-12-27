@@ -370,3 +370,35 @@ func TestReloadRemoteLoopFaninCR16(t *testing.T) {
 		}
 	})
 }
+
+// TestReloadVerifyHoldMaxRP59 covers SCENARIOS RP-59, CR-4: a reload applies self_deploy.verify_hold_max at once, while
+// the rest of self_deploy stays restart-only and is kept.
+func TestReloadVerifyHoldMaxRP59(t *testing.T) {
+	e := newEnv(t)
+	selfDeploy := func(extra string) string {
+		return faninYAML + "self_deploy:\n  project: alpha\n  command: deploy-self\n" + extra
+	}
+	for _, step := range []struct {
+		extra string
+		want  time.Duration
+	}{
+		{"  verify_hold_max: 90s\n", 90 * time.Second},
+		{"  retry_after: 30m\n  verify_hold_max: 2m\n", 2 * time.Minute},
+	} {
+		write(t, e.dir, map[string]string{fileFanin: selfDeploy(step.extra)})
+		res, err := e.svc.Reload(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := Result{Applied: []config.Change{{Key: config.KeyVerifyHoldMax, Class: config.ClassLive}},
+			Kept: []config.Change{{Key: "self_deploy", Class: config.ClassRestart}}}
+		if diff := cmp.Diff(want, res); diff != "" {
+			t.Errorf("verify_hold_max %v (-want +got):\n%s", step.want, diff)
+		}
+		live := e.live.Current()
+		if got := live.VerifyHoldMax(); got != step.want || live.SelfDeploy != nil {
+			t.Errorf("live verify_hold_max %v, self_deploy %+v; want %v and self_deploy kept off until a restart", got,
+				live.SelfDeploy, step.want)
+		}
+	}
+}
