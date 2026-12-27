@@ -211,9 +211,9 @@ func reviewedBlocker(t *testing.T, features map[string]string, changed []string)
 	return got.Own[0]
 }
 
-// TestReviewInvalidFeatureMapVF64 covers SCENARIOS VF-67: an invalid feature map the PR changes is fanind's own
+// TestReviewInvalidFeatureMapVF67 covers SCENARIOS VF-67: an invalid feature map the PR changes is fanind's own
 // must-fix blocker on a not-ready verdict, never a failed review.
-func TestReviewInvalidFeatureMapVF64(t *testing.T) {
+func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 	file := featureDir + "/" + uiName
 	changed := []string{"internal/ui/page.go", file}
 	fm := fmBlocker(t, map[string]string{uiName: tooManyPaths()}, []string{file})

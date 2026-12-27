@@ -134,7 +134,7 @@ func featureMapBlocker() model.Blocker {
 }
 
 // see SCENARIOS VF-67
-func TestReviewInvalidFeatureMapVF64(t *testing.T) {
+func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 	parallel(t)
 	fm := featureMapBlocker()
 	t.Run("VF-67_fanind's_feature_map_blocker_is_a_review_round_without_a_stop_hold", func(t *testing.T) {

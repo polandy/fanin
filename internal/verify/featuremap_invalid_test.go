@@ -55,7 +55,7 @@ func invalidMapRig(t *testing.T, files ...string) *rig {
 }
 
 // see SCENARIOS VF-67: an invalid feature map the PR changes is a failed verify run, never an error.
-func TestVF64InvalidFeatureMapThePRChangesFailsTheRun(t *testing.T) {
+func TestVF67InvalidFeatureMapThePRChangesFailsTheRun(t *testing.T) {
 	t.Run("VF-67_the_run_fails_with_the_load_error_and_runs_no_agent", func(t *testing.T) {
 		r := invalidMapRig(t, "web/a.go", loginFeature)
 		res, err := r.verify()

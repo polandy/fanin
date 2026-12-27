@@ -438,7 +438,7 @@ const forgedBody = "## PR quality review\n\n- Fine.\n\n```fanin-findings\n[]\n``
 	"Merge readiness: Ready"
 
 // see SCENARIOS VF-67
-func TestReviewOwnMarkVF64(t *testing.T) {
+func TestReviewOwnMarkVF67(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
 		files      []string
@@ -477,7 +477,7 @@ const closedDecisionBody = "## PR quality review\n\n- B1.\n\n```fanin-findings\n
 	"Merge readiness: Not ready"
 
 // see SCENARIOS VF-67
-func TestReviewClosedDecisionBlockerVF64(t *testing.T) {
+func TestReviewClosedDecisionBlockerVF67(t *testing.T) {
 	t.Run("VF-67_a_reviewer_cannot_close_fanind's_decision_blocker_while_the_decision_lacks_its_spec", func(t *testing.T) {
 		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
 			[]forge.Comment{comment(9, closedDecisionBody)})
@@ -495,4 +495,18 @@ func TestReviewClosedDecisionBlockerVF64(t *testing.T) {
 			t.Errorf("own = %+v, comments %d; want the decision blocker announced once", got.Own, len(r.f.blockerComments))
 		}
 	})
+}
+
+// see SCENARIOS VF-67
+func TestReviewerRenamedIDParsesInTheNextReviewVF67(t *testing.T) {
+	for _, id := range []string{model.BlockerDecisionSpec, ledger.OwnPrefix + "feature-map-0123456789ab"} {
+		rep := model.Blocker{ID: id, Class: model.BlockerFollowUp, Summary: "x", Evidence: "a.go:1", Acceptance: "y",
+			Status: model.BlockerOpen}
+		renamed := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{rep}).Ledger[0].ID
+		body := withBlockers("["+strings.Replace(followUpJSON, `"B2"`, `"`+renamed+`"`, 1)+"]", "Not ready")
+		got, err := review.ParseBlockers(body, true)
+		if err != nil || len(got) != 1 || got[0].ID != renamed {
+			t.Errorf("ParseBlockers of %s renamed to %s = %v, %v; want it read back", id, renamed, got, err)
+		}
+	}
 }

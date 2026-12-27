@@ -39,7 +39,7 @@ func (r *mergeRig) wantRaised(id string) {
 }
 
 // see SCENARIOS VF-67
-func TestOwnBlockerLedgerVF64(t *testing.T) {
+func TestOwnBlockerLedgerVF67(t *testing.T) {
 	parallel(t)
 	for _, id := range []string{ownFeatureMap, model.BlockerDecisionSpec} {
 		t.Run("VF-67_a_reviewer_follow-up_of_fanind's_id_does_not_hold_back_fanind's_later_blocker_"+id, func(t *testing.T) {
@@ -51,7 +51,7 @@ func TestOwnBlockerLedgerVF64(t *testing.T) {
 			r.blockerRound(run, 1)
 			r.blockerRound(run, 2)
 			r.wantRaised(id)
-			if b := r.ledgerEntry(ledger.ReviewerPrefix + id); b.Class != model.BlockerFollowUp || b.Fanind {
+			if b := r.ledgerEntry(ledger.ReviewerID(id)); b.Class != model.BlockerFollowUp || b.Fanind {
 				t.Errorf("reviewer entry = %+v, want its follow-up under its own id", b)
 			}
 			r.noMerge()
@@ -72,7 +72,7 @@ func TestOwnBlockerLedgerVF64(t *testing.T) {
 		r.until(r.runIn(run.ID, model.RunWorking))
 		r.blockerRound(run, 2)
 		r.wantRaised(ownFeatureMap)
-		if got := r.statusOf(prNumber, ledger.ReviewerPrefix+ownFeatureMap); got != model.BlockerAccepted {
+		if got := r.statusOf(prNumber, ledger.ReviewerID(ownFeatureMap)); got != model.BlockerAccepted {
 			t.Errorf("reviewer entry = %s, want %s", got, model.BlockerAccepted)
 		}
 		r.noMerge()

@@ -2,6 +2,7 @@ package ledger_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -11,7 +12,7 @@ import (
 )
 
 // see SCENARIOS VF-67
-func TestPinnedVF64(t *testing.T) {
+func TestPinnedVF67(t *testing.T) {
 	for _, tt := range []struct {
 		b    model.Blocker
 		want bool
@@ -281,14 +282,14 @@ func TestApplyOwnBlocker(t *testing.T) {
 		})
 		t.Run("VF-67_a_reviewer_entry_of_a_fanind_id_fanind_never_raised_is_kept_under_another_id_"+id, func(t *testing.T) {
 			got := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{blk(id, model.BlockerFollowUp, model.BlockerOpen)})
-			if d := cmp.Diff([]string{ledger.ReviewerPrefix + id}, ids(got.Ledger)); d != "" {
+			if d := cmp.Diff([]string{ledger.ReviewerID(id)}, ids(got.Ledger)); d != "" {
 				t.Errorf("ledger (-want +got):\n%s", d)
 			}
 			if ledger.Pinned(got.Ledger[0]) {
 				t.Errorf("%s is pinned, want the reviewer's entry unpinned", got.Ledger[0].ID)
 			}
 			next := ledger.Apply(got.Ledger, st, []model.Blocker{raised(id)})
-			if d := cmp.Diff([]string{ledger.ReviewerPrefix + id, id}, ids(next.Ledger)); d != "" {
+			if d := cmp.Diff([]string{ledger.ReviewerID(id), id}, ids(next.Ledger)); d != "" {
 				t.Errorf("ledger after fanind's raise (-want +got):\n%s", d)
 			}
 			if b := next.Ledger[1]; b.Class != model.BlockerMustFix || !b.Open() || !b.Fanind {
@@ -296,4 +297,53 @@ func TestApplyOwnBlocker(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS VF-67
+func TestApplyRenamedIDNeverLosesAStrongerEntryVF67(t *testing.T) {
+	st := model.BlockerProgress{Rounds: 1}
+	spec := model.BlockerDecisionSpec
+	followUp := blk(spec, model.BlockerFollowUp, model.BlockerOpen)
+	for _, taken := range []string{ledger.ReviewerPrefix + spec, ledger.ReviewerID(spec)} {
+		mustFix := open(taken)
+		t.Run("VF-67_one_review_keeps_the_open_must-fix_beside_a_renamed_follow-up_"+taken, func(t *testing.T) {
+			for _, rep := range [][]model.Blocker{{followUp, mustFix}, {mustFix, followUp}} {
+				got := ledger.Apply(nil, model.BlockerProgress{}, rep)
+				if b := find(got.Ledger, taken); b.Class != model.BlockerMustFix || !b.Open() {
+					t.Errorf("reported %v: %s = %+v, want the open must-fix", ids(rep), taken, b)
+				}
+			}
+		})
+		t.Run("VF-67_a_renamed_done_entry_never_closes_a_known_open_must-fix_"+taken, func(t *testing.T) {
+			for _, rep := range [][]model.Blocker{{mustFix, done(spec)}, {done(spec), mustFix}} {
+				got := ledger.Apply([]model.Blocker{mustFix}, st, rep)
+				if b := find(got.Ledger, taken); b.Class != model.BlockerMustFix || !b.Open() {
+					t.Errorf("reported %v: %s = %+v, want the open must-fix", ids(rep), taken, b)
+				}
+			}
+		})
+	}
+}
+
+// see SCENARIOS VF-67
+func TestReviewerIDVF67(t *testing.T) {
+	long := ledger.OwnPrefix + "feature-map-0123456789ab"
+	for _, id := range []string{model.BlockerDecisionSpec, long} {
+		got := ledger.ReviewerID(id)
+		if len(got) > 32 || got != ledger.ReviewerID(id) || !strings.HasPrefix(got, ledger.ReviewerPrefix) {
+			t.Errorf("ReviewerID(%s) = %q, want a stable ID of at most 32 characters with %s", id, got, ledger.ReviewerPrefix)
+		}
+	}
+	if ledger.ReviewerID(model.BlockerDecisionSpec) == ledger.ReviewerID(long) {
+		t.Errorf("ReviewerID gives two IDs the same %q", ledger.ReviewerID(long))
+	}
+}
+
+func find(bs []model.Blocker, id string) model.Blocker {
+	for _, b := range bs {
+		if b.ID == id {
+			return b
+		}
+	}
+	return model.Blocker{}
 }
