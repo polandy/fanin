@@ -21,30 +21,7 @@ func (t Target) quick(pr forge.PR) Result {
 	if pr.State != forge.StateOpen {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
 	}
-	var ci []forge.Check
-	var review, verify, clash *forge.Check
-	for i, c := range pr.Checks {
-		if c.Name == ClashContext {
-			clash = newest(clash, &pr.Checks[i])
-			continue
-		}
-		if c.Name == VerifyContext {
-			if !c.Expected && (verify == nil || c.UpdatedAt.After(verify.UpdatedAt)) {
-				verify = &pr.Checks[i]
-			}
-			continue
-		}
-		if c.Name != ReviewContext {
-			ci = append(ci, c)
-			continue
-		}
-		if c.Expected {
-			continue
-		}
-		if review == nil || c.UpdatedAt.After(review.UpdatedAt) {
-			review = &pr.Checks[i]
-		}
-	}
+	ci, review, verify, clash := splitChecks(pr.Checks)
 	ci = slices.DeleteFunc(forge.LatestPerCheck(ci), func(c forge.Check) bool { return setAside(t.FullChecks, c) })
 	verdict := reviewReason(review, pr.HeadSHA)
 	adv := advisory(ci, t.Required)
@@ -53,7 +30,7 @@ func (t Target) quick(pr forge.PR) Result {
 		held = slices.DeleteFunc(slices.Clone(ci), func(c forge.Check) bool { return slices.Contains(adv, c.Name) && c.State == forge.CheckPending })
 	}
 	bad, queued, running := sortChecks(held, t.Now)
-	missing := notStarted(ci, slices.DeleteFunc(slices.Clone(t.Required), func(n string) bool { return n == VerifyContext || !t.quickRequired(n) }))
+	missing := notStarted(ci, t.quickRequired())
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, clashReason(clash), review != nil, verdict); ok {
 		return t.awaitRerun(clashHead(res, pr.HeadSHA), pr.HeadSHA, held)
 	}
@@ -97,6 +74,33 @@ func (t Target) quick(pr forge.PR) Result {
 	res.Draft = pr.Draft
 	res.Reviewer, res.Advisory = ReviewContext, adv
 	return res
+}
+
+// splitChecks takes fanin's own newest review, verify and clash statuses out of checks; an expected one is none.
+func splitChecks(checks []forge.Check) (ci []forge.Check, review, verify, clash *forge.Check) {
+	for i, c := range checks {
+		if c.Name == ClashContext {
+			clash = newest(clash, &checks[i])
+			continue
+		}
+		if c.Name == VerifyContext {
+			if !c.Expected && (verify == nil || c.UpdatedAt.After(verify.UpdatedAt)) {
+				verify = &checks[i]
+			}
+			continue
+		}
+		if c.Name != ReviewContext {
+			ci = append(ci, c)
+			continue
+		}
+		if c.Expected {
+			continue
+		}
+		if review == nil || c.UpdatedAt.After(review.UpdatedAt) {
+			review = &checks[i]
+		}
+	}
+	return ci, review, verify, clash
 }
 
 // awaitRerun is the PENDING that holds the CI red res back while every failed check of held predates the fix round
@@ -220,9 +224,11 @@ func setAside(full []string, c forge.Check) bool {
 	return c.Name == FullContext || (slices.Contains(full, c.Name) && !fullGreen(c) && !failed(c.State))
 }
 
-// quickRequired reports whether the required check name has to be posted for quick green.
-func (t Target) quickRequired(name string) bool {
-	return len(t.FullChecks) == 0 || (name != FullContext && !slices.Contains(t.FullChecks, name))
+// quickRequired lists the required checks that have to be posted for quick green.
+func (t Target) quickRequired() []string {
+	return slices.DeleteFunc(slices.Clone(t.Required), func(n string) bool {
+		return n == VerifyContext || (len(t.FullChecks) > 0 && (n == FullContext || slices.Contains(t.FullChecks, n)))
+	})
 }
 
 // missingFull names the full checks without a success on the head, in config order; a name several workflows post
