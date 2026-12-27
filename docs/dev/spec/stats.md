@@ -311,6 +311,8 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `red_causes` | count | red `gate_verdict` events in the window, read from the event log at query time with their cause key (`red_cause` attr, or derived for an older verdict; [prompt](prompt.md#lessons), RC-6); `infra` included; lower is better, no target |
 | `escaped_defects` | count | tasks with a non-empty `found_by` by creation, not by finish ([Escaped defects](#escaped-defects-sf-100-to-sf-107)); lower is better, no target |
 | `escapes_per_100_merges` | count | `escaped_defects` times 100 over the merges of the window; no value without a merge; lower is better, no target |
+| `auto_answers`, `auto_refusals` | count | `auto_answered` and `auto_refused` events in the window, read from the event log at query time ([autopilot](autopilot.md#stats), AU-40); fewer refusals is better, no target |
+| `owner_wait` | seconds | mean wait per real question answered in the window by someone other than fanin, read from the event log at query time (AU-40); lower is better, no target |
 
 The project set filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
 `by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens and the split measures),
@@ -318,9 +320,12 @@ The project set filters every metric but slot utilisation and peak workers, whic
 occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
 that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
 `answer_off_recommendation`, see [owner](owner.md); red causes: the count per cause key such as `lint`, `coverage` or
-`infra`, RC-6) or `found_by` (escaped defects: the count per finder, SF-104). The arbiter measures break down by project only; the Stats view's
-Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|model|size|kind|cause|found_by] [--range R]
-[--project P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
+`infra`, RC-6) or `found_by` (escaped defects: the count per finder, SF-104). The arbiter measures break down by
+project only; the Stats view's Arbiter card shows the four per project. `auto_answers`, `auto_refusals` and
+`owner_wait` also break down by `class`, and `auto_refusals` by `limit` ([autopilot](autopilot.md#stats), AU-40).
+`fanin stats breakdown [--metric M] [--by project|model|size|class|limit|kind|cause|found_by] [--range R] [--project
+P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first,
+optionally for one series `bucket`;
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
 none. `health` reports the watermark against the newest event, the facts version against `model.FactsVersion`,
 `compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,
