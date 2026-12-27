@@ -507,6 +507,7 @@ shard_labels() { for i in 1 2 3 4 5 6 7 8; do echo "shard $i/8 of $1"; done; }
 
 expect pass "shards run one at a time outside CI" bash -c "env -u CI -u SHARD_JOBS -u MAKEFLAGS make -n test-shuffle-owner | grep -q 'run-parallel.sh 1 '"
 expect pass "shards run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-shuffle-owner | grep -q 'run-parallel.sh 3 '"
+expect pass "sched shards run one at a time in CI too" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-shuffle-sched | grep -q 'run-parallel.sh 1 '"
 expect pass "crash replay parts run one at a time in CI too" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-crash | grep -q 'run-parallel.sh 1 '"
 expect pass "coverage shards run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n coverage | grep -q 'cover-sharded.sh 300 75 4 3 '"
 
