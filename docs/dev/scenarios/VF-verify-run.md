@@ -461,8 +461,9 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   wrote before fanind raised it, as a follow-up or an owner decision the owner accepted, is kept as `review-<12 hex
   digits of its SHA-256>`, an ID that fits the blocker schema in the next review, and never holds back fanind's later
   blocker, which stands open and must-fix; an owner acceptance of the blocker fanind itself raised stays for the same
-  map. Two entries of one ID in a review keep the stronger, so a renamed done or follow-up entry never closes an open
-  must-fix. A reviewer cannot close `fanind-decision-spec` while fanind finds a decision without its spec. The arbiter
+  map. Two entries of one ID in a review are merged field by field, in either order, so a renamed done or follow-up
+  entry never closes an open must-fix and an entry without `in_fix_diff` never demotes an admitted must-fix or owner
+  decision. A reviewer cannot close `fanind-decision-spec` while fanind finds a decision without its spec. The arbiter
   treats it, and `fanind-decision-spec`, like a critical blocker: a split never moves it into a
   follow-up task, and `arbiter: decide` never downgrades it.
 - And: the verify run before the review ends `fail` without an agent, its reason the load error and its status

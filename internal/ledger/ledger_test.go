@@ -361,6 +361,36 @@ func TestApplyRenamedIDKeepsTheAdmittedEntryVF67(t *testing.T) {
 }
 
 // see SCENARIOS VF-67
+func TestApplyMergeKeepsTheStrongerImpactVF67(t *testing.T) {
+	spec := model.BlockerDecisionSpec
+	for _, tc := range []struct{ weak, strong model.BlockerImpact }{
+		{"", model.ImpactUntestedBehaviour},
+		{model.ImpactUntestedBehaviour, model.ImpactWrongBehaviour},
+	} {
+		taken := open(ledger.ReviewerID(spec))
+		taken.Impact = tc.weak
+		renamed := open(spec)
+		renamed.Impact = tc.strong
+		for _, rep := range [][]model.Blocker{{taken, renamed}, {renamed, taken}} {
+			if b := find(ledger.Apply(nil, model.BlockerProgress{}, rep).Ledger, taken.ID); b.Impact != tc.strong {
+				t.Errorf("reported %v: %s impact = %q, want %q", ids(rep), taken.ID, b.Impact, tc.strong)
+			}
+		}
+	}
+}
+
+// see SCENARIOS VF-67
+func TestApplyMergeKeepsTheHigherClassVF67(t *testing.T) {
+	spec := model.BlockerDecisionSpec
+	taken := blk(ledger.ReviewerID(spec), model.BlockerFollowUp, model.BlockerOpen)
+	for _, rep := range [][]model.Blocker{{taken, done(spec)}, {done(spec), taken}} {
+		if b := find(ledger.Apply(nil, model.BlockerProgress{}, rep).Ledger, taken.ID); b.Class != model.BlockerMustFix || !b.Open() {
+			t.Errorf("reported %v: %s = %+v, want an open must-fix", ids(rep), taken.ID, b)
+		}
+	}
+}
+
+// see SCENARIOS VF-67
 func TestReviewerIDVF67(t *testing.T) {
 	long := ledger.OwnPrefix + "feature-map-0123456789ab"
 	for _, id := range []string{model.BlockerDecisionSpec, long} {
