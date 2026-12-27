@@ -630,6 +630,11 @@ func TestReviewOneFindingUnderBothIDsIsUnreadableVF67(t *testing.T) {
 			t.Errorf("err = %v, want ErrUnreadable", err)
 		}
 	})
+	t.Run("VF-67_the_retry_of_such_a_not_ready_review_cannot_be_ready", func(t *testing.T) {
+		if _, _, err := runReview(t, request(), doubledBody(), withBlockers("[]", "Ready")); !errors.Is(err, review.ErrUnreadable) {
+			t.Errorf("err = %v, want ErrUnreadable", err)
+		}
+	})
 	t.Run("VF-67_both_ids_of_the_ledger_stay_readable", func(t *testing.T) {
 		req := request()
 		own := model.Blocker{ID: spec, Class: model.BlockerFollowUp, Summary: "s", Evidence: "e", Acceptance: "a",

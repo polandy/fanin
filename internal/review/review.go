@@ -363,6 +363,9 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			err = unreported(c.Body, ev.shots)
 		}
 		if err == nil {
+			err = doubled(res.Blockers, req.Ledger, ownIDs(ev))
+		}
+		if err == nil {
 			verdict, text = raiseOwn(&res, verdict, text, ev)
 		}
 		if err == nil {
@@ -374,6 +377,9 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, err)
 		}
 		first = readFirst(ctx, req, c.Body)
+		if errors.As(err, new(doubledError)) {
+			first = firstAnswer{unparsed: verdict != Ready}
+		}
 		prompt = base + correction(ue.reason) + first.note()
 	}
 }

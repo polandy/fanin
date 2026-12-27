@@ -49,7 +49,7 @@ type Outcome struct {
 // Apply merges the blockers of a review round into prev. A known blocker takes only its status and evidence, with the
 // head it was given on, from the review, unless the owner accepted it; one the review leaves out stays open. A blocker
 // fanind raises itself replaces a known one of its ID, unless the owner accepted fanind's own; a reviewer's entry with
-// an OwnPrefix ID fanind never raised enters under ReviewerID, and two entries of one ID are merged (see merge). From
+// an OwnPrefix ID fanind never raised enters under ReviewerID. From
 // round 2 a new blocker is admitted only when it lies in the fix diff, is critical or quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a
 // later round counts when blockers stand and their number did not shrink.
 func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Blocker) Outcome {
@@ -58,7 +58,7 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 	for _, b := range prev {
 		known[b.ID] = true
 	}
-	reported = strongest(rename(reported, known))
+	reported = rename(reported, known)
 	byID := make(map[string]model.Blocker, len(reported))
 	for _, r := range reported {
 		byID[r.ID] = r
@@ -117,67 +117,6 @@ func rename(reported []model.Blocker, known map[string]bool) []model.Blocker {
 		}
 	}
 	return out
-}
-
-// strongest keeps one entry per ID, at the place of its first, merged so that no field is weaker than in either.
-func strongest(reported []model.Blocker) []model.Blocker {
-	at := make(map[string]int, len(reported))
-	out := make([]model.Blocker, 0, len(reported))
-	for _, r := range reported {
-		if i, ok := at[r.ID]; ok {
-			out[i] = merge(out[i], r)
-			continue
-		}
-		at[r.ID] = len(out)
-		out = append(out, r)
-	}
-	return out
-}
-
-// merge is two entries of one ID: the text of the stronger (see stronger), the higher class and impact, in_fix_diff
-// of either and a rule quote of either.
-func merge(a, b model.Blocker) model.Blocker {
-	out, other := a, b
-	if stronger(b, a) {
-		out, other = b, a
-	}
-	if classRank[other.Class] > classRank[out.Class] {
-		out.Class = other.Class
-	}
-	if impactRank(other.Impact) > impactRank(out.Impact) {
-		out.Impact = other.Impact
-	}
-	out.InFixDiff = out.InFixDiff || other.InFixDiff
-	if out.RuleQuote == "" {
-		out.RuleQuote = other.RuleQuote
-	}
-	return out
-}
-
-// impactRank ranks an impact: one that blocks and queues a task, one that only blocks, none.
-func impactRank(i model.BlockerImpact) int {
-	switch {
-	case i.Valid():
-		return 2
-	case i.Blocks():
-		return 1
-	}
-	return 0
-}
-
-// classRank orders the classes by how much they hold a PR back; a class not listed ranks lowest.
-var classRank = map[model.BlockerClass]int{model.BlockerFollowUp: 1, model.BlockerOwnerDecision: 2,
-	model.BlockerDescription: 3, model.BlockerMustFix: 4, model.BlockerCritical: 5}
-
-// stronger reports whether a holds the PR back more than b: fanind's own, then open, then the higher class.
-func stronger(a, b model.Blocker) bool {
-	switch {
-	case a.Fanind != b.Fanind:
-		return a.Fanind
-	case a.Open() != b.Open():
-		return a.Open()
-	}
-	return classRank[a.Class] > classRank[b.Class]
 }
 
 // ReviewerID is the ledger ID of a reviewer's entry with OwnPrefix ID id: ReviewerPrefix and the first

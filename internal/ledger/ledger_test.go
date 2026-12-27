@@ -300,97 +300,6 @@ func TestApplyOwnBlocker(t *testing.T) {
 }
 
 // see SCENARIOS VF-67
-func TestApplyRenamedIDNeverLosesAStrongerEntryVF67(t *testing.T) {
-	st := model.BlockerProgress{Rounds: 1}
-	spec := model.BlockerDecisionSpec
-	followUp := blk(spec, model.BlockerFollowUp, model.BlockerOpen)
-	for _, taken := range []string{ledger.ReviewerPrefix + spec, ledger.ReviewerID(spec)} {
-		mustFix := open(taken)
-		t.Run("VF-67_one_review_keeps_the_open_must-fix_beside_a_renamed_follow-up_"+taken, func(t *testing.T) {
-			for _, rep := range [][]model.Blocker{{followUp, mustFix}, {mustFix, followUp}} {
-				got := ledger.Apply(nil, model.BlockerProgress{}, rep)
-				if b := find(got.Ledger, taken); b.Class != model.BlockerMustFix || !b.Open() {
-					t.Errorf("reported %v: %s = %+v, want the open must-fix", ids(rep), taken, b)
-				}
-			}
-		})
-		t.Run("VF-67_a_renamed_done_entry_never_closes_a_known_open_must-fix_"+taken, func(t *testing.T) {
-			for _, rep := range [][]model.Blocker{{mustFix, done(spec)}, {done(spec), mustFix}} {
-				got := ledger.Apply([]model.Blocker{mustFix}, st, rep)
-				if b := find(got.Ledger, taken); b.Class != model.BlockerMustFix || !b.Open() {
-					t.Errorf("reported %v: %s = %+v, want the open must-fix", ids(rep), taken, b)
-				}
-			}
-		})
-	}
-}
-
-// see SCENARIOS VF-67
-func TestApplyRenamedIDKeepsTheAdmittedEntryVF67(t *testing.T) {
-	st := model.BlockerProgress{Rounds: 1}
-	spec := model.BlockerDecisionSpec
-	for _, class := range []model.BlockerClass{model.BlockerMustFix, model.BlockerOwnerDecision} {
-		taken := blk(ledger.ReviewerID(spec), class, model.BlockerOpen)
-		renamed := blk(spec, class, model.BlockerOpen)
-		renamed.InFixDiff = true
-		t.Run("VF-67_a_renamed_entry_in_the_fix_diff_keeps_the_"+string(class)+"_admitted", func(t *testing.T) {
-			for _, rep := range [][]model.Blocker{{taken, renamed}, {renamed, taken}} {
-				got := ledger.Apply(nil, st, rep)
-				b := find(got.Ledger, taken.ID)
-				if b.Class != class || !b.Open() || !b.InFixDiff || len(got.Demoted) != 0 {
-					t.Errorf("reported %v: %s = %+v, demoted %v; want an open %s in the fix diff", ids(rep), taken.ID, b,
-						got.Demoted, class)
-				}
-				if class == model.BlockerOwnerDecision && (len(got.Decisions) != 1 || got.Decisions[0].ID != taken.ID) {
-					t.Errorf("reported %v: decisions = %v, want %s put to the owner", ids(rep), ids(got.Decisions), taken.ID)
-				}
-			}
-		})
-	}
-	t.Run("VF-67_a_rule_quote_of_either_entry_is_kept", func(t *testing.T) {
-		taken := open(ledger.ReviewerID(spec))
-		quoted := open(spec)
-		quoted.RuleQuote = "CLAUDE.md: fail closed"
-		for _, rep := range [][]model.Blocker{{taken, quoted}, {quoted, taken}} {
-			b := find(ledger.Apply(nil, st, rep).Ledger, taken.ID)
-			if b.RuleQuote != quoted.RuleQuote || b.Class != model.BlockerMustFix || !b.Open() {
-				t.Errorf("reported %v: %s = %+v, want the open must-fix with the rule quote", ids(rep), taken.ID, b)
-			}
-		}
-	})
-}
-
-// see SCENARIOS VF-67
-func TestApplyMergeKeepsTheStrongerImpactVF67(t *testing.T) {
-	spec := model.BlockerDecisionSpec
-	for _, tc := range []struct{ weak, strong model.BlockerImpact }{
-		{"", model.ImpactUntestedBehaviour},
-		{model.ImpactUntestedBehaviour, model.ImpactWrongBehaviour},
-	} {
-		taken := open(ledger.ReviewerID(spec))
-		taken.Impact = tc.weak
-		renamed := open(spec)
-		renamed.Impact = tc.strong
-		for _, rep := range [][]model.Blocker{{taken, renamed}, {renamed, taken}} {
-			if b := find(ledger.Apply(nil, model.BlockerProgress{}, rep).Ledger, taken.ID); b.Impact != tc.strong {
-				t.Errorf("reported %v: %s impact = %q, want %q", ids(rep), taken.ID, b.Impact, tc.strong)
-			}
-		}
-	}
-}
-
-// see SCENARIOS VF-67
-func TestApplyMergeKeepsTheHigherClassVF67(t *testing.T) {
-	spec := model.BlockerDecisionSpec
-	taken := blk(ledger.ReviewerID(spec), model.BlockerFollowUp, model.BlockerOpen)
-	for _, rep := range [][]model.Blocker{{taken, done(spec)}, {done(spec), taken}} {
-		if b := find(ledger.Apply(nil, model.BlockerProgress{}, rep).Ledger, taken.ID); b.Class != model.BlockerMustFix || !b.Open() {
-			t.Errorf("reported %v: %s = %+v, want an open must-fix", ids(rep), taken.ID, b)
-		}
-	}
-}
-
-// see SCENARIOS VF-67
 func TestReviewerIDVF67(t *testing.T) {
 	long := ledger.OwnPrefix + "feature-map-0123456789ab"
 	for _, id := range []string{model.BlockerDecisionSpec, long} {
@@ -402,13 +311,4 @@ func TestReviewerIDVF67(t *testing.T) {
 	if ledger.ReviewerID(model.BlockerDecisionSpec) == ledger.ReviewerID(long) {
 		t.Errorf("ReviewerID gives two IDs the same %q", ledger.ReviewerID(long))
 	}
-}
-
-func find(bs []model.Blocker, id string) model.Blocker {
-	for _, b := range bs {
-		if b.ID == id {
-			return b
-		}
-	}
-	return model.Blocker{}
 }

@@ -366,12 +366,11 @@ any file below the skill's `features/` directory (the map is one unit: a duplica
   `review-` and the first 12 hex digits of the ID's SHA-256 (`ledger.ReviewerID`, 19 characters): it is the
   reviewer's own blocker, not pinned, and it never holds back the blocker fanind raises later under the real ID. The
   ID is the same for the same entry in every round and always fits the blocker schema's 32 characters, so the next
-  review can name it. When one review reports two entries of one ID (a renamed one beside one the reviewer wrote
-  under that ID), the ledger merges them field by field, in either order, as the correction retry does: the text and
-  status of the stronger (fanind's own, then an open one, then the higher class), the higher class (critical,
-  must-fix, description, owner decision, follow-up) and impact of either, `in_fix_diff` if either has it and a
-  `rule_quote` of either. So a renamed done or follow-up entry never closes or weakens an open must-fix, and an
-  entry without `in_fix_diff` never makes the late-findings rule demote an admitted must-fix or owner decision. A ledger stored before the mark has no marked entry, so fanind's
+  review can name it. A review that names one finding under both IDs, a `fanind-` ID the ledger would rename and
+  that renamed ID, is unreadable: one ledger entry would stand for two blockers, so closing one would close both. The
+  retry carries none of its blockers, as for an answer whose blocker block does not parse, so a ready retry is
+  unreadable too. A known `fanind-` ID (one in the ledger or one fanind raises on this review) is not renamed, and
+  the review may name it beside the renamed ID. A ledger stored before the mark has no marked entry, so fanind's
   next raise of an ID reopens even an accepted entry of it.
 - The arbiter treats fanind's own blockers like critical ones (`ledger.Pinned`: critical, or an ID with
   `ledger.OwnPrefix` `fanind-`): its prompt forbids downgrading them, `arbiter.Check` refuses a ruling that does

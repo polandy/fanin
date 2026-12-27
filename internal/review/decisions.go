@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -284,6 +285,43 @@ func raiseOwn(res *Result, verdict Verdict, text string, ev evidence) (Verdict, 
 	add := " " + oneLine(strings.Join(lines, " "), TextLimit/2)
 	return verdict, oneLine(text, TextLimit-len([]rune(add))) + add
 }
+
+// ownIDs are the IDs of the blockers fanind raises itself on this review (see raiseOwn).
+func ownIDs(ev evidence) []string {
+	var ids []string
+	if len(ev.undocumented) > 0 {
+		ids = append(ids, decisionBlockerID)
+	}
+	if ev.invalidMap != nil {
+		ids = append(ids, ev.invalidMap.blocker().ID)
+	}
+	return ids
+}
+
+// doubled refuses a review that names one finding under a fanind ID the ledger renames and under its renamed ID
+// (ledger.ReviewerID): one ledger entry would stand for two blockers (VF-67).
+func doubled(blockers, prev []model.Blocker, own []string) error {
+	known := func(id string) bool {
+		return slices.Contains(own, id) || slices.ContainsFunc(prev, func(b model.Blocker) bool { return b.ID == id })
+	}
+	for _, b := range blockers {
+		renamed := ledger.ReviewerID(b.ID)
+		if !ledger.Own(b) || known(b.ID) || !slices.ContainsFunc(blockers, func(x model.Blocker) bool {
+			return x.ID == renamed
+		}) {
+			continue
+		}
+		return doubledError{unreadableError{reason: fmt.Sprintf("names one finding as %s and as %s, the ID fanind "+
+			"files %s under; keep it under one of them", b.ID, renamed, b.ID)}}
+	}
+	return nil
+}
+
+// doubledError is the unreadable review of doubled; its retry carries none of its blockers.
+type doubledError struct{ ue unreadableError }
+
+func (e doubledError) Error() string { return e.ue.Error() }
+func (e doubledError) Unwrap() error { return e.ue }
 
 // blockerLine is a fanind blocker as the worker reads it: ID, class, summary, evidence and acceptance, verbatim.
 func blockerLine(b model.Blocker) string {
