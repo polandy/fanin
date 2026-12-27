@@ -551,6 +551,10 @@ func (failingFiles) Prepare(context.Context, config.Project, model.Run, map[stri
 	return RunPaths{}, errDisk
 }
 
+func (failingFiles) CarryRules(context.Context, config.Project, model.RunID, string) error {
+	return errDisk
+}
+
 func (failingFiles) RunDir(run model.RunID) string { return string(run) }
 
 func (failingFiles) RemoveRunDir(string) error { return errDisk }

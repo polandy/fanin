@@ -3,6 +3,7 @@
 package runtime_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,7 +55,11 @@ func TestMain(m *testing.M) {
 type claudeSettings struct {
 	Env    map[string]string `json:"env"`
 	Helper string            `json:"apiKeyHelper"`
-	Hooks  map[string][]struct {
+	Rules  struct {
+		Deny []string `json:"deny"`
+		Ask  []string `json:"ask"`
+	} `json:"permissions"`
+	Hooks map[string][]struct {
 		Hooks []struct {
 			Command string `json:"command"`
 		} `json:"hooks"`
@@ -90,13 +95,17 @@ func fakeClaude(args []string) error {
 			}
 		}
 	}
-	if own := flag("--settings", ""); own != "" {
+	own := flag("--settings", "")
+	if own != "" {
 		paths = append(paths, own)
 	}
-	helper := ""
+	helper, rules := "", []string{}
 	for _, p := range paths {
 		var s claudeSettings
 		data, err := os.ReadFile(p)
+		if strings.HasPrefix(p, "{") {
+			data, err = []byte(p), nil
+		}
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -111,6 +120,17 @@ func fakeClaude(args []string) error {
 				return err
 			}
 		}
+		known := len(rules)
+		for _, r := range append(s.Rules.Deny, s.Rules.Ask...) {
+			// /x is relative to the worktree in a file of the repository only
+			if p != own && strings.HasPrefix(r, "Read(/") && !strings.HasPrefix(r, "Read(//") {
+				r = "Read(" + strings.TrimPrefix(r, "Read(/")
+			}
+			rules = append(rules, r)
+		}
+		if bytes.Contains(bytes.Join(bytes.Fields(data), nil), []byte(`"allow":null`)) {
+			rules = rules[:known] // a null list makes claude ignore the block
+		}
 		if s.Helper != "" && p != global {
 			helper = s.Helper
 		}
@@ -122,12 +142,40 @@ func fakeClaude(args []string) error {
 			}
 		}
 	}
-	return sendMessage(helper)
+	body, err := readable(rules)
+	if err != nil {
+		return err
+	}
+	return sendMessage(helper, body)
+}
+
+// readable is the text of the secretFiles of the working directory that no rule names.
+func readable(rules []string) (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	text := ""
+	for _, name := range secretFiles {
+		if slices.ContainsFunc(rules, func(r string) bool {
+			p := strings.TrimSuffix(strings.TrimPrefix(r, "Read("), ")")
+			p = strings.TrimPrefix(strings.TrimPrefix(p, "/"+dir+"/"), "./")
+			return p == name || p == filepath.Dir(name)+"/**"
+		}) {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		text += string(data)
+	}
+	return text, nil
 }
 
 // sendMessage posts one message with the credentials of the environment and helper, and prints a headless answer.
-func sendMessage(helper string) error {
-	req, err := http.NewRequest(http.MethodPost, os.Getenv(runtime.EnvBaseURL)+fakeendpoint.PathMessages, strings.NewReader("{}"))
+func sendMessage(helper, body string) error {
+	req, err := http.NewRequest(http.MethodPost, os.Getenv(runtime.EnvBaseURL)+fakeendpoint.PathMessages, strings.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -165,9 +213,12 @@ func exists(p string) bool {
 
 // stubServer is a fake endpoint that keeps the credential headers, which fakeendpoint redacts.
 type stubServer struct {
-	URL  string
-	mu   sync.Mutex
-	seen []http.Header
+	URL    string
+	mu     sync.Mutex
+	seen   []http.Header
+	bodies []string
+	// reads are files the server asks a real claude to read, one after the other.
+	reads []string
 }
 
 func newStub(t *testing.T) *stubServer {
@@ -180,15 +231,57 @@ func newStub(t *testing.T) *stubServer {
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("read the request: %v", err)
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
 			s.mu.Lock()
-			s.seen = append(s.seen, r.Header.Clone())
+			s.seen, s.bodies = append(s.seen, r.Header.Clone()), append(s.bodies, string(body))
 			s.mu.Unlock()
+			if done := strings.Count(string(body), `"tool_result"`); done < len(s.reads) && strings.Contains(string(body), `"Read"`) {
+				askToRead(t, w, done, s.reads[done])
+				return
+			}
 		}
 		proxy.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
 	s.URL = srv.URL
 	return s
+}
+
+// askToRead answers with a call of claude's Read tool on file.
+func askToRead(t *testing.T, w http.ResponseWriter, n int, file string) {
+	input, err := json.Marshal(map[string]string{"file_path": file})
+	if err != nil {
+		t.Error(err)
+	}
+	partial, err := json.Marshal(string(input))
+	if err != nil {
+		t.Error(err)
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	for _, e := range []struct{ name, data string }{
+		{"message_start", `"message":{"id":"msg_read","type":"message","role":"assistant","model":"m","content":[],` +
+			`"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":1}}`},
+		{"content_block_start", fmt.Sprintf(`"index":0,"content_block":{"type":"tool_use","id":"toolu_%d","name":"Read","input":{}}`, n)},
+		{"content_block_delta", `"index":0,"delta":{"type":"input_json_delta","partial_json":` + string(partial) + `}`},
+		{"content_block_stop", `"index":0`},
+		{"message_delta", `"delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":5}`},
+		{"message_stop", `"index":0`},
+	} {
+		if _, err := fmt.Fprintf(w, "event: %s\ndata: {\"type\":%q,%s}\n\n", e.name, e.name, e.data); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// received is every request body so far.
+func (s *stubServer) received() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return strings.Join(s.bodies, "\n")
 }
 
 func (s *stubServer) requests() []http.Header {
@@ -224,8 +317,11 @@ func newSettingsRig(t *testing.T, real string) *settingsRig {
 		program, env = real, "HOME='"+t.TempDir()+"' DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"
 	}
 	script := "#!/bin/sh\n" + env + " exec '" + program + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(filepath.Dir(r.dump), "bin", "claude"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
+	// The hooks of the run's settings call fanin; a real one on PATH would wait for its daemon.
+	for name, text := range map[string]string{"claude": script, "fanin": "#!/bin/sh\n"} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(r.dump), "bin", name), []byte(text), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return r
 }
