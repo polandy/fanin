@@ -189,6 +189,8 @@ func TestReload(t *testing.T) {
 		{"CR-2_an_invalid_config_is_kept_out", map[string]string{fileAlpha: alphaYAML + "colour: blue\n"}, config.ErrInvalid},
 		{"CR-3_a_truncated_file_is_kept_out", map[string]string{fileAlpha: "path: /path/to/alpha\nhost: [\n"}, config.ErrInvalid},
 		{"CR-3_a_missing_fanin_yaml_is_kept_out", map[string]string{fileFanin: ""}, config.ErrRead},
+		{"MC-11_a_bad_endpoint_block_is_kept_out", map[string]string{"worker-kinds.yaml": "kinds:\n  claude:\n" +
+			"    runtime: herdr\n    endpoint: {base_url: http://models.example.com}\n"}, config.ErrInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
