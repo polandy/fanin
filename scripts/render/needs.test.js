@@ -112,6 +112,7 @@ test('UI-R13 a queued task with an open question is in the Needs you band', asyn
       const header = Number(await d.page.locator('#needs-btn .count').innerText());
       const items = await d.page.evaluate(async () => { const a = await import('./app.js'); return (await import('./pipeline-review.js')).needsItems(a.snap).map((i) => i.kind); });
       assert.ok(await d.page.locator('.band-row .node[data-id="ask"]').isVisible(), 'the card sits in the band');
+      assert.match(await d.page.locator('.lane[data-project="p"] .band-h').innerText(), /^waits for you/i, 'UI-T12 the band header');
       const band = Number((await d.page.locator('.lane[data-project="p"] .band-h .c').innerText()).trim());
       assert.strictEqual(header, items.length);
       assert.strictEqual(band, items.filter((k) => ['question', 'failed', 'paused', 'needs_owner'].includes(k)).length);

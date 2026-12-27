@@ -24,7 +24,6 @@ function snapshotOf() {
   ];
   return H.snapshotOf({
     tasks,
-    questions: [H.question('q1', 'qa1', { question: 'Which table?', asked_at: H.at(4) })],
     runs: [{ id: 'r1', task_id: 'run1', number: 1, state: 'running', branch: 'feat/page', started_at: iso('2026-12-05T10:22:00Z'), context_pct: 42,
       budget: { total_tokens: 320958 } }],
     questions: [H.question('qq1', 'ask', { allow_text: true, question: 'Which store?', options: [{ label: 'sqlite' }, { label: 'postgres' }] })],
@@ -280,6 +279,7 @@ async function t12Stub() {
         gate_verdict: { ...T12_VERDICT, state: 'red', summary: 'merge blocked' } }),
       H.task('qa1', 'p', 'needs_owner', { title: 'Question task', created_at: H.at(4) }),
     ],
+    questions: [H.question('q1', 'qa1', { question: 'Which table?', asked_at: H.at(4) })],
     runs: [{ id: 'r1', task_id: 'run1', number: 1, state: 'running', branch: 'feat/page', started_at: iso('2026-12-05T10:22:00Z') }],
   });
   const daemon = await H.startDaemon({ snapshot: snap });
@@ -349,7 +349,7 @@ test('UI-T12 plain words on the task page', async (t) => {
     try { assert.match(await go.page.locator('#taskpage').innerText(), /The checks are done; the pull request waits for you\./); } finally { await go.context.close(); }
     const unk = await open(browser, daemon, '#task/unk1');
     try { assert.match(await unk.page.locator('#taskpage').innerText(), /Check state unknown\./); } finally { await unk.context.close(); }
-    const qa = await open(browser, daemon, '#task/qa1');
+    const qa = await open(browser, daemon, '#task/ask');
     try { assert.match(await qa.page.locator('#taskpage').innerText(), /Waits for you,/); } finally { await qa.context.close(); }
   });
 
