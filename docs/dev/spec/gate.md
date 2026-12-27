@@ -755,12 +755,12 @@ then no run of the head is started again: it needs a new commit. The rules on th
   recorded is held only until the `ci_rerun`: its run is not started again, so the check is red, and the verdict records
   it like any CI red (GH-83).
 - A check does not name its attempt. So a check of a later attempt of a recorded run (a rerun by hand, or one whose
-  `ci_rerun` was not stored) can read as pending until every recorded run has ended; then the attempt is compared and the
-  run is not started again; when it ended cancelled, it is lost (GH-124).
-- Until a `ci_rerun` answers the `ci_cancelled`, the head is never green: what would be GREEN is PENDING with `Wait` "rerun of
-  the CI fanind stopped pending" (`gate.WaitStopped`), also when no check reads cancelled, since a job that needs a
-  cancelled one can be reported as skipped, which passes. The step tells the scheduler (`Step.Stopped`), which reruns
-  the runs. The wait counts like any GitHub PENDING (`max_waits`).
+  `ci_rerun` was not stored) can read as pending until every recorded run has ended; then the attempt is compared and
+  the run is not started again; when it ended cancelled, it is lost (GH-124).
+- Until a `ci_rerun` answers the `ci_cancelled`, the head is never green: what would be GREEN is PENDING with `Wait`
+  "rerun of the CI fanind stopped pending" (`gate.WaitStopped`), also when no check reads cancelled, since a job that
+  needs a cancelled one can be reported as skipped, which passes. The step tells the scheduler (`Step.Stopped`), which
+  reruns the runs. The wait counts like any GitHub PENDING (`max_waits`).
 - With [full checks](#quick-green-and-all-green-scenarios-gh-118-gh-119) such a head is not quick green either:
   `Result.QuickGreen` stays false until the `ci_rerun`. A full check the cancel left counts as missing, not as failed.
 - A review that is not ready is red at once on such a head, also without `Target.ReviewParallel`: its CI does not run,

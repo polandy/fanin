@@ -594,9 +594,10 @@ too, or the first prompt of the fresh run that takes over a cold worker or one w
   text resolves it) nor `follow_up` (it has its own task). A head is stopped at most once.
 - `CIRuns.ActiveRuns` lists the runs off the loop: `pull_request` runs of the head that have not ended, none on the base
   branch, and none at all when the PR has moved to another head. A forge without `forge.RunCanceler` (Gitea) has none.
-- The event `ci_cancelled` (attrs `head`, `runs`, `attempts`) is stored first, and only while the task is still running or queued;
-  then each run is cancelled. A run that has ended is no error. Any other error is logged with the run id
-  (`sched: cancel of a CI run not confirmed, the gate reads the run again`), and so is an unreadable run list; neither changes the gate.
+- The event `ci_cancelled` (attrs `head`, `runs`, `attempts`) is stored first, and only while the task is still running
+  or queued; then each run is cancelled. A run that has ended is no error. Any other error is logged with the run id
+  (`sched: cancel of a CI run not confirmed, the gate reads the run again`), and so is an unreadable run list; neither
+  changes the gate.
 - After the calls `ci_cancel_accepted` (attrs `head`, `runs`, `attempts`) stores the runs whose cancel the forge
   accepted. Only their cancelled checks are held and only they are rerun. A run whose cancel failed or that had already
   ended is not among them; when none is, or fanind stops before the event is stored, there is no event. That a cancel
@@ -605,12 +606,13 @@ too, or the first prompt of the fresh run that takes over a cold worker or one w
 - A known CI failure of the head stays in the nudge that was sent.
 
 A fresh review can find the same head ready without a new commit. The gate then reads PENDING
-([gate](gate.md#ci-fanind-stopped-scenarios-gh-121-to-gh-124)) and `rerunStopped` answers the cancel: it waits until every
-run of the `ci_cancelled` has ended and its cancel was answered, reruns those that only an accepted cancel ended, and stores `ci_rerun` with the runs
-it started and `stopped_end`, when the last of their stopped attempts ended by the forge's clock (neither attr when it
-started none). A run that ended cancelled and is not rerun is lost: `ci_rerun` names it in `lost`, no run of the head is
-rerun, and the gate is RED. A run that ended by itself is in neither. A failed rerun, or a run that has not ended, is tried again at the next gate read. A rerun whose event was lost in a
-restart is not repeated: its run is active, or no longer ended by the cancel.
+([gate](gate.md#ci-fanind-stopped-scenarios-gh-121-to-gh-124)) and `rerunStopped` answers the cancel: it waits until
+every run of the `ci_cancelled` has ended and its cancel was answered, reruns those that only an accepted cancel ended,
+and stores `ci_rerun` with the runs it started and `stopped_end`, when the last of their stopped attempts ended by the
+forge's clock (neither attr when it started none). A run that ended cancelled and is not rerun is lost: `ci_rerun` names
+it in `lost`, no run of the head is rerun, and the gate is RED. A run that ended by itself is in neither. A failed
+rerun, or a run that has not ended, is tried again at the next gate read. A rerun whose event was lost in a restart is
+not repeated: its run is active, or no longer ended by the cancel.
 
 `forge.RunLister.RunEnd` reads the jobs of each recorded run that GitHub concluded as `cancelled` or as `failure`,
 with the time of the `ci_cancelled` and the stopped attempt. Only the cancel ended the run when its newest attempt is
