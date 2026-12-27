@@ -559,6 +559,44 @@ func TestBacklogPullFaults(t *testing.T) {
 				t.Errorf("%d tasks left the backlog behind a refused start, want only f1", got)
 			}
 		})
+		t.Run(fmt.Sprintf("CH-123_a_refused_start_of_a_fix_that_ran_before_holds_the_next_pull_with_%d_slots", slots), func(t *testing.T) {
+			cfg := pullConfig(slots)
+			cfg.Projects[0].Path, cfg.Projects[0].InstructionsFile = t.TempDir(), "docs/none.md"
+			h := newHarness(t, cfg)
+			ids := []model.TaskID{"f1", "f2", "f3", "f4"}
+			for _, id := range ids {
+				h.addTask(parkedFix(id))
+				h.tx(func(ctx context.Context, tx *store.Tx) error {
+					run := RunID(id, 1)
+					for _, to := range []model.TaskState{model.TaskQueued, model.TaskRunning} {
+						if err := tx.SetTaskState(ctx, id, to, "promoted and started"); err != nil {
+							return err
+						}
+					}
+					if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1, Slot: 1, Token: "t",
+						State: model.RunStarting}); err != nil {
+						return err
+					}
+					for _, to := range []model.RunState{model.RunWorking, model.RunFailed} {
+						if err := tx.SetRunState(ctx, run, to, ""); err != nil {
+							return err
+						}
+					}
+					for _, to := range []model.TaskState{model.TaskQueued, model.TaskBacklog} {
+						if err := tx.SetTaskState(ctx, id, to, "queued again and parked"); err != nil {
+							return err
+						}
+					}
+					return nil
+				})
+			}
+			h.start()
+			h.until(h.taskIn("f1", model.TaskFailed))
+			h.quiet()
+			if got := left(h, ids...); got != 1 {
+				t.Errorf("%d tasks left the backlog behind a refused start, want only f1", got)
+			}
+		})
 		t.Run(fmt.Sprintf("CH-123_a_start_that_met_a_network_outage_holds_the_next_pull_with_%d_slots", slots), func(t *testing.T) {
 			cfg := pullConfig(slots)
 			cfg.Projects[0].Gate.NetworkOutage = config.Duration(2 * time.Hour)

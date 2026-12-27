@@ -197,6 +197,31 @@ func TestBacklogPullStore(t *testing.T) {
 		if waits() {
 			t.Error("PulledWaiting = true for b1 failed after a run that worked, want false")
 		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.SetRunState(ctx, "b1-run-2", model.RunFailed, ""); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "b1", model.TaskQueued, "retried by the owner"); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "b1", model.TaskBacklog, "parked again")
+		})
+		if _, err := s.PullBacklog(ctx, "b1", anyTask); err != nil {
+			t.Fatal(err)
+		}
+		if !waits() {
+			t.Error("PulledWaiting = false for b1 pulled again after a run that worked before the pull, want true")
+		}
+		run(3, model.RunWorking)
+		if waits() {
+			t.Error("PulledWaiting = true for b1 running after the second pull, want false")
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskState(ctx, "b1", model.TaskFailed, "the worker gave up")
+		})
+		if waits() {
+			t.Error("PulledWaiting = true for b1 failed after a run that worked since the second pull, want false")
+		}
 	})
 
 	t.Run("CH-123_the_move_applies_the_rule_and_the_open_milestone_to_the_row_it_reads", func(t *testing.T) {
