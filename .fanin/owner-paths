@@ -114,6 +114,8 @@ internal/sched/sticky_red.go
 internal/sched/merge_decided.go
 internal/sched/restart_result.go
 internal/sched/learn_task.go
+internal/sched/learn_count.go
+internal/sched/learn_limit.go
 internal/sched/shape_analysis.go
 internal/sched/go_current.go
 internal/sched/go_review.go

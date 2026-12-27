@@ -1120,7 +1120,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UT-16 | `confirmations[]` carries `title`, `effects`, `dependents`, `verb`, `danger`, `project`, `task_title`, `pr`; a line only for an effect the command applies | N6a |
 | UT-17 | `GET /api/v1/confirmations/session`: `unlocked` and `until` from the cookie; an invalid cookie is `unlocked: false`, never an error that looks unlocked | N6a |
 | UT-18 | The daemon's gate words and waiting sentences use the target words | N7c |
-| UT-19 | Push texts use the target words | N7d |
 | UT-20 | `project_info[].bottleneck` by the nine rules; an unreadable cause is `error` | N8a |
 | UT-21 | The usual time by project, shape and size with its two fallbacks; fewer than 5 samples give none | N9a |
 | UT-22 | `tasks[].long` at, below and above the threshold; no usual time, no flag | N9b |
