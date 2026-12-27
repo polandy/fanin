@@ -80,44 +80,16 @@ func TestLoopWake(t *testing.T) {
 	})
 	// The review's order: a step that posted no wake returns on wait k, the next one posts its wake while the loop is
 	// still between handing k over and going back to its select; that wake must outlive the handoff of k.
-	t.Run("WD-8_a_wake_posted_after_a_handoff_survives_it", func(t *testing.T) {
-		h := newHarness(t, testConfig())
-		var target atomic.Int64
-		held, release := make(chan struct{}), make(chan struct{})
-		h.handed = func(wait int64) {
-			if wait == target.Load() {
-				close(held)
-				<-release
-			}
-		}
-		h.start()
-		h.quiet()
-		target.Store(h.waits.Load() + 1)
-		h.posting.Add(1) // counted work on its way: the next step posts no wake of its own
-		h.postOff(t.Context(), func(context.Context) {})
-		h.settle()
-		<-held
-		woke := make(chan *pokeWake, 1)
-		h.woken = func() {
-			h.pokeMu.Lock()
-			defer h.pokeMu.Unlock()
-			select {
-			case woke <- h.poke:
-			default:
-			}
-		}
-		h.posted()
-		settled := make(chan struct{})
-		go func() { defer close(settled); h.settle() }()
-		p := <-woke
-		close(release)
-		<-p.settled
-		if !p.woke {
-			t.Errorf("the wake posted after the loop handed wait %d over was withdrawn before the loop took it", target.Load())
-			h.postOff(t.Context(), func(context.Context) {}) // the driver waits for a step nothing owes it: give it one
-		}
-		<-settled
-	})
+	// unread forces quiet's order: the loop read the marker and still holds the wait that read it.
+	for _, c := range []struct {
+		name   string
+		unread bool
+	}{
+		{"WD-8_a_wake_posted_after_a_handoff_survives_it", false},
+		{"WD-8_a_wake_posted_after_a_handoff_survives_it_while_the_wait_that_read_the_marker_is_not_taken", true},
+	} {
+		t.Run(c.name, func(t *testing.T) { wakeAfterHandoff(t, c.unread) })
+	}
 	// The wake settle posted is withdrawn at a wait another reader took: settle must post a fresh one, not wait on it.
 	t.Run("WD-8_settle_wakes_again_when_its_wake_is_withdrawn_at_a_wait_it_did_not_take", func(t *testing.T) {
 		h := newHarness(t, testConfig())
@@ -230,4 +202,67 @@ func TestLoopStateParkedLate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// wakeAfterHandoff is WD-8's handoff order; unread lets the loop read a fresh marker and hand that wait over late.
+func wakeAfterHandoff(t *testing.T, unread bool) {
+	h := newHarness(t, testConfig())
+	var target atomic.Int64
+	var hold atomic.Bool
+	ran := false // the loop's own: its step took the test's post
+	reached, goOn := make(chan struct{}), make(chan struct{})
+	h.onWait = func() {
+		if hold.CompareAndSwap(true, false) {
+			close(reached)
+			<-goOn
+		}
+	}
+	held, release := make(chan struct{}), make(chan struct{})
+	h.handed = func(wait int64) {
+		if ran {
+			ran = false
+			target.Store(wait)
+			close(held)
+			<-release
+		}
+	}
+	h.start()
+	h.quiet()
+	if unread {
+		h.settle() // takes a wait quiet left, so the next onWait is a later step's
+		hold.Store(true)
+		h.marker()
+		<-reached
+		close(goOn)
+	}
+	h.posting.Add(1) // counted work on its way: the next step posts no wake of its own
+	h.postOff(t.Context(), func(context.Context) { ran = true })
+	// Take every wait up to the post's: quiet may leave the wait that read its marker untaken.
+	for taking := true; taking; {
+		select {
+		case <-h.waiting:
+		case <-held:
+			taking = false
+		}
+	}
+	woke := make(chan *pokeWake, 1)
+	h.woken = func() {
+		h.pokeMu.Lock()
+		defer h.pokeMu.Unlock()
+		select {
+		case woke <- h.poke:
+		default:
+		}
+	}
+	h.posted()
+	settled := make(chan struct{})
+	go func() { defer close(settled); h.settle() }()
+	p := <-woke
+	close(release)
+	<-p.settled
+	if !p.woke {
+		t.Errorf("the wake posted after the loop handed wait %d over was withdrawn before the loop took it", target.Load())
+		h.postOff(t.Context(), func(context.Context) {}) // the driver waits for a step nothing owes it: give it one
+	}
+	<-settled
 }
