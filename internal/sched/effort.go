@@ -52,6 +52,14 @@ func (o nudgePlan) delivered(ctx context.Context) {
 	}
 }
 
+// handedOver runs the sent hook after a cold handover that returned no err, and returns err.
+func (o nudgePlan) handedOver(ctx context.Context, err error) error {
+	if err == nil {
+		o.delivered(ctx)
+	}
+	return err
+}
+
 // record writes also and appends the worker_nudged event of the effort step, if the plan has them.
 func (o nudgePlan) record(ctx context.Context, tx *store.Tx, p config.Project, run model.Run) error {
 	if o.also != nil {

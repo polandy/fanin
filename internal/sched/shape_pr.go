@@ -354,11 +354,7 @@ func (s *GateControl) nudgeRed(ctx context.Context, p config.Project, run model.
 			return err
 		}
 		plan := newPlan(opts)
-		if err := s.host.coldHandover(ctx, p, run, name, v, failLog != nil, count, plan.also); err != nil {
-			return err
-		}
-		plan.delivered(ctx)
-		return nil
+		return plan.handedOver(ctx, s.host.coldHandover(ctx, p, run, name, v, failLog != nil, count, plan.also))
 	}
 	if err := s.backToWork(ctx, p, run, v.Hint); err != nil {
 		return err
