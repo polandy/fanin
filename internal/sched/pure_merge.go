@@ -19,6 +19,9 @@ const gitNo = 1
 // ErrNotPure is a commit that is more than a clean merge of the base; the error text says why.
 var ErrNotPure = errors.New("not a pure merge of the base")
 
+// ErrMergeConflicts is a merge of two commits that conflicts, so it has no tree.
+var ErrMergeConflicts = errors.New("sched: the merge conflicts")
+
 // errGitAnswer is a git answer that cannot be read; it is never a verdict.
 var errGitAnswer = errors.New("sched: unreadable git answer")
 
@@ -41,20 +44,33 @@ func commitParents(ctx context.Context, git gitRun, commit string) ([]string, er
 	return ids[1:], nil
 }
 
-// pureMerge is nil when merge commit holds exactly what a fresh, clean merge of its parents first and second gives;
-// ErrNotPure says what differs, any other error is no verdict.
-func pureMerge(ctx context.Context, git gitRun, commit, first, second string) error {
+// mergeTree returns the tree of a fresh merge of second into first; ErrMergeConflicts is a conflict, any other error no
+// verdict.
+func mergeTree(ctx context.Context, git gitRun, first, second string) (string, error) {
 	out, clean, err := gitAsk(ctx, git, "merge-tree", "--write-tree", first, second)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !clean {
-		return fmt.Errorf("%w: %s and %s conflict", ErrNotPure, first, second)
+		return "", fmt.Errorf("%w: %s and %s", ErrMergeConflicts, first, second)
 	}
 	tree, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
 	if !treePattern.MatchString(tree) {
-		return fmt.Errorf("%w: git merge-tree of %s and %s answered %q; check the git version (2.38 or newer)", errGitAnswer,
-			first, second, out)
+		return "", fmt.Errorf("%w: git merge-tree of %s and %s answered %q; check the git version (2.38 or newer)",
+			errGitAnswer, first, second, out)
+	}
+	return tree, nil
+}
+
+// pureMerge is nil when merge commit holds exactly what a fresh, clean merge of its parents first and second gives;
+// ErrNotPure says what differs, any other error is no verdict.
+func pureMerge(ctx context.Context, git gitRun, commit, first, second string) error {
+	tree, err := mergeTree(ctx, git, first, second)
+	if errors.Is(err, ErrMergeConflicts) {
+		return fmt.Errorf("%w: %s and %s conflict", ErrNotPure, first, second)
+	}
+	if err != nil {
+		return err
 	}
 	got, err := git(ctx, "rev-parse", commit+"^{tree}")
 	if err != nil {
