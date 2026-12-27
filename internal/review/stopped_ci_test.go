@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-// see SCENARIOS GH-120
+// see SCENARIOS GH-123
 func TestReviewEvidenceOfStoppedCI(t *testing.T) {
 	const stoppedRun, foreignRun = 7, 8
 	for _, tc := range []struct {
@@ -20,8 +20,8 @@ func TestReviewEvidenceOfStoppedCI(t *testing.T) {
 		want string
 		logs int
 	}{
-		{"GH-120_a_check_fanind_cancelled_is_pending_and_reads_no_log", stoppedRun, "e2e: pending", 0},
-		{"GH-121_a_check_somebody_else_cancelled_stays_cancelled", foreignRun, "e2e: cancelled", 1},
+		{"GH-123_a_check_fanind_cancelled_is_pending_and_reads_no_log", stoppedRun, "e2e: pending", 0},
+		{"GH-124_a_check_somebody_else_cancelled_stays_cancelled", foreignRun, "e2e: cancelled", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rr := testutil.NewRecordingRunner(t)

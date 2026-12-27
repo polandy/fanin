@@ -7,7 +7,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 )
 
-// StoppedCI is the workflow runs fanind cancelled on a head its review sent back (SCENARIOS GH-120). The zero value
+// StoppedCI is the workflow runs fanind cancelled on a head its review sent back (SCENARIOS GH-123). The zero value
 // stopped none.
 type StoppedCI struct {
 	Head string

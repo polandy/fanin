@@ -275,11 +275,11 @@ func TestRerun(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-118
+// see SCENARIOS GH-121
 func TestHeadRuns(t *testing.T) {
 	argv := []string{"gh", verbRun, verbList, flagRepo, repo, flagCommit, headSHA, flagLimit, "100", flagJSON,
 		"databaseId,event,headBranch,status,conclusion"}
-	t.Run("GH-118_every_run_is_named_with_its_event_and_end", func(t *testing.T) {
+	t.Run("GH-121_every_run_is_named_with_its_event_and_end", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: `[{"databaseId":7,"event":"pull_request","headBranch":"feat/x","status":"queued","conclusion":""},` +
 			`{"databaseId":8,"event":"push","headBranch":"main","status":"completed","conclusion":"cancelled"},` +
@@ -298,11 +298,11 @@ func TestHeadRuns(t *testing.T) {
 		reply testutil.Reply
 		want  error
 	}{
-		{"GH-118_a_list_the_forge_fails_is_an_error", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
-		{"GH-118_an_unreadable_list_is_an_error", testutil.Reply{Stdout: notJSON}, forge.ErrUnreadable},
-		{"GH-118_a_run_without_an_event_is_an_error", testutil.Reply{Stdout: `[{"databaseId":7,"status":"queued"}]`},
+		{"GH-121_a_list_the_forge_fails_is_an_error", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
+		{"GH-121_an_unreadable_list_is_an_error", testutil.Reply{Stdout: notJSON}, forge.ErrUnreadable},
+		{"GH-121_a_run_without_an_event_is_an_error", testutil.Reply{Stdout: `[{"databaseId":7,"status":"queued"}]`},
 			forge.ErrUnreadable},
-		{"GH-118_a_full_page_is_an_error", testutil.Reply{Stdout: "[" + strings.TrimSuffix(full, ",") + "]"},
+		{"GH-121_a_full_page_is_an_error", testutil.Reply{Stdout: "[" + strings.TrimSuffix(full, ",") + "]"},
 			forge.ErrUnreadable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -315,17 +315,17 @@ func TestHeadRuns(t *testing.T) {
 	}
 }
 
-// see SCENARIOS GH-118
+// see SCENARIOS GH-121
 func TestCancelRun(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		reply testutil.Reply
 		want  error
 	}{
-		{"GH-118_a_run_is_cancelled", testutil.Reply{}, nil},
-		{"GH-118_a_run_that_has_ended_is_no_error", testutil.Reply{ExitCode: 1,
+		{"GH-121_a_run_is_cancelled", testutil.Reply{}, nil},
+		{"GH-121_a_run_that_has_ended_is_no_error", testutil.Reply{ExitCode: 1,
 			Stderr: "Cannot cancel a workflow run that is completed"}, nil},
-		{"GH-118_a_cancel_the_network_fails_is_an_error", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
+		{"GH-121_a_cancel_the_network_fails_is_an_error", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, r := newClient(t)
@@ -337,7 +337,7 @@ func TestCancelRun(t *testing.T) {
 	}
 }
 
-// see SCENARIOS GH-120
+// see SCENARIOS GH-123
 func TestRunCutShort(t *testing.T) {
 	job := func(conclusion, start, end string) string {
 		return fmt.Sprintf(`{"name":"j","conclusion":%q,"startedAt":"2026-07-01T10:%s:00Z","completedAt":"2026-07-01T10:%s:00Z"}`,
@@ -352,17 +352,17 @@ func TestRunCutShort(t *testing.T) {
 		want  bool
 		err   error
 	}{
-		{"GH-120_a_job_that_failed_because_its_needs_were_cancelled", jobs(job("success", "00", "01"),
+		{"GH-123_a_job_that_failed_because_its_needs_were_cancelled", jobs(job("success", "00", "01"),
 			job("cancelled", "00", "05"), job("cancelled", "00", "06"), job("failure", "05", "07")), true, nil},
-		{"GH-120_a_job_that_failed_first_and_cancelled_its_siblings", jobs(job("failure", "00", "04"),
+		{"GH-123_a_job_that_failed_first_and_cancelled_its_siblings", jobs(job("failure", "00", "04"),
 			job("cancelled", "00", "05"), job("failure", "05", "06")), false, nil},
-		{"GH-120_a_job_that_did_not_start_beside_a_cancelled_one", jobs(job("startup_failure", "00", "05"),
+		{"GH-123_a_job_that_did_not_start_beside_a_cancelled_one", jobs(job("startup_failure", "00", "05"),
 			job("cancelled", "00", "05")), false, nil},
-		{"GH-120_a_failure_without_a_cancelled_job", jobs(job("failure", "00", "04")), false, nil},
-		{"GH-120_a_cancelled_job_without_an_end", jobs(`{"name":"j","conclusion":"cancelled"}`, job("failure", "05", "06")),
+		{"GH-123_a_failure_without_a_cancelled_job", jobs(job("failure", "00", "04")), false, nil},
+		{"GH-123_a_cancelled_job_without_an_end", jobs(`{"name":"j","conclusion":"cancelled"}`, job("failure", "05", "06")),
 			false, nil},
-		{"GH-120_unreadable_jobs", testutil.Reply{Stdout: notJSON}, false, forge.ErrUnreadable},
-		{"GH-120_a_read_the_network_fails", testutil.Reply{ExitCode: 1, Stderr: netStderr}, false, forge.ErrNetwork},
+		{"GH-123_unreadable_jobs", testutil.Reply{Stdout: notJSON}, false, forge.ErrUnreadable},
+		{"GH-123_a_read_the_network_fails", testutil.Reply{ExitCode: 1, Stderr: netStderr}, false, forge.ErrNetwork},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, r := newClient(t)

@@ -210,7 +210,7 @@ func (c *Client) Rerun(ctx context.Context, repo string, id int64) error {
 	return nil
 }
 
-// HeadRuns lists the workflow runs on sha; a full page may hide one and is an error (see SCENARIOS GH-118).
+// HeadRuns lists the workflow runs on sha; a full page may hide one and is an error (see SCENARIOS GH-121).
 func (c *Client) HeadRuns(ctx context.Context, repo, sha string) ([]forge.WorkflowRun, error) {
 	out, err := c.gh(ctx, nil, "run", "list", "--repo", repo, "--commit", sha, "--limit", strconv.Itoa(RunsPage),
 		"--json", "databaseId,event,headBranch,status,conclusion")
@@ -244,7 +244,7 @@ func (c *Client) HeadRuns(ctx context.Context, repo, sha string) ([]forge.Workfl
 	return runs, nil
 }
 
-// RunCutShort reports whether the failed run id failed only because it was cancelled (see SCENARIOS GH-120).
+// RunCutShort reports whether the failed run id failed only because it was cancelled (see SCENARIOS GH-123).
 func (c *Client) RunCutShort(ctx context.Context, repo string, id int64) (bool, error) {
 	out, err := c.gh(ctx, nil, "run", "view", strconv.FormatInt(id, 10), "--repo", repo, "--json", "jobs")
 	if err != nil {
@@ -281,7 +281,7 @@ func (c *Client) RunCutShort(ctx context.Context, repo string, id int64) (bool, 
 // endedRunMarker is what gh answers to the cancel of a run that has already ended.
 const endedRunMarker = "cancel a workflow run that is completed"
 
-// CancelRun cancels run id in repo; one that has already ended is no error (see SCENARIOS GH-118).
+// CancelRun cancels run id in repo; one that has already ended is no error (see SCENARIOS GH-121).
 func (c *Client) CancelRun(ctx context.Context, repo string, id int64) error {
 	_, err := c.ghWrite(ctx, nil, "run", "cancel", strconv.FormatInt(id, 10), "--repo", repo)
 	if err == nil || strings.Contains(err.Error(), endedRunMarker) {

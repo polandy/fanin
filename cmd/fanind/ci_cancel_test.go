@@ -78,9 +78,9 @@ func giteaSeam(t *testing.T) (*forges, config.Project) {
 	return f, betaOf(t, cfg)
 }
 
-// see SCENARIOS GH-118, GH-119
+// see SCENARIOS GH-121, GH-122
 func TestDaemonActiveRuns(t *testing.T) {
-	t.Run("GH-118_only_the_unfinished_pull_request_runs_of_the_head_are_named", func(t *testing.T) {
+	t.Run("GH-121_only_the_unfinished_pull_request_runs_of_the_head_are_named", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: headRunsJSON})
@@ -90,7 +90,7 @@ func TestDaemonActiveRuns(t *testing.T) {
 			t.Errorf("ActiveRuns err %v (-want +got):\n%s", err, diff)
 		}
 	})
-	t.Run("GH-119_a_head_the_PR_moved_past_has_none", func(t *testing.T) {
+	t.Run("GH-122_a_head_the_PR_moved_past_has_none", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: headRunsJSON})
@@ -99,7 +99,7 @@ func TestDaemonActiveRuns(t *testing.T) {
 			t.Errorf("ActiveRuns = %v, %v; want none", ids, err)
 		}
 	})
-	t.Run("GH-119_a_head_without_an_active_run_reads_no_PR", func(t *testing.T) {
+	t.Run("GH-122_a_head_without_an_active_run_reads_no_PR", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: "[]"})
@@ -107,7 +107,7 @@ func TestDaemonActiveRuns(t *testing.T) {
 			t.Errorf("ActiveRuns = %v, %v; want none", ids, err)
 		}
 	})
-	t.Run("GH-118_an_unreadable_run_list_is_an_error", func(t *testing.T) {
+	t.Run("GH-121_an_unreadable_run_list_is_an_error", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
@@ -115,7 +115,7 @@ func TestDaemonActiveRuns(t *testing.T) {
 			t.Errorf("ActiveRuns = %v, %v; want ErrNetwork", ids, err)
 		}
 	})
-	t.Run("GH-119_a_forge_that_cannot_cancel_runs_has_none", func(t *testing.T) {
+	t.Run("GH-122_a_forge_that_cannot_cancel_runs_has_none", func(t *testing.T) {
 		f, p := giteaSeam(t)
 		if ids, err := f.ActiveRuns(t.Context(), p, ghPRNumber, outageHead); err != nil || len(ids) != 0 {
 			t.Errorf("ActiveRuns = %v, %v; want none and no error", ids, err)
@@ -123,9 +123,9 @@ func TestDaemonActiveRuns(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-118
+// see SCENARIOS GH-121
 func TestDaemonCancelRun(t *testing.T) {
-	t.Run("GH-118_the_run_is_cancelled", func(t *testing.T) {
+	t.Run("GH-121_the_run_is_cancelled", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(runArgv("cancel", 7), testutil.Reply{})
@@ -133,7 +133,7 @@ func TestDaemonCancelRun(t *testing.T) {
 			t.Errorf("CancelRun = %v", err)
 		}
 	})
-	t.Run("GH-118_a_forge_that_cannot_cancel_is_an_error", func(t *testing.T) {
+	t.Run("GH-121_a_forge_that_cannot_cancel_is_an_error", func(t *testing.T) {
 		f, p := giteaSeam(t)
 		if err := f.CancelRun(t.Context(), p, 7); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("CancelRun = %v, want ErrInvalidRequest", err)
@@ -141,12 +141,12 @@ func TestDaemonCancelRun(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-120
+// see SCENARIOS GH-123
 func TestDaemonRerunCancelled(t *testing.T) {
 	const ended = `[{"databaseId":7,"event":"pull_request","headBranch":"feat/x","status":"completed","conclusion":"cancelled"},` +
 		`{"databaseId":8,"event":"pull_request","headBranch":"feat/x","status":"completed","conclusion":"failure"}]`
 	ids := []int64{7, 8}
-	t.Run("GH-120_only_the_runs_that_ended_cancelled_run_again", func(t *testing.T) {
+	t.Run("GH-123_only_the_runs_that_ended_cancelled_run_again", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
@@ -157,7 +157,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 			t.Errorf("RerunCancelled done %v err %v (-want +got):\n%s", done, err, diff)
 		}
 	})
-	t.Run("GH-120_a_run_the_cancel_turned_into_a_failure_runs_again", func(t *testing.T) {
+	t.Run("GH-123_a_run_the_cancel_turned_into_a_failure_runs_again", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
@@ -171,7 +171,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 			t.Errorf("RerunCancelled done %v err %v (-want +got):\n%s", done, err, diff)
 		}
 	})
-	t.Run("GH-120_unreadable_jobs_of_a_failed_run_rerun_nothing", func(t *testing.T) {
+	t.Run("GH-123_unreadable_jobs_of_a_failed_run_rerun_nothing", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
@@ -180,7 +180,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 			t.Errorf("RerunCancelled = %v, %v, %v; want ErrNetwork", got, done, err)
 		}
 	})
-	t.Run("GH-120_nothing_runs_again_while_one_run_has_not_ended", func(t *testing.T) {
+	t.Run("GH-123_nothing_runs_again_while_one_run_has_not_ended", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: strings.Replace(ended, `"completed","conclusion":"failure"`,
@@ -189,7 +189,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 			t.Errorf("RerunCancelled = %v, %v, %v; want none and not done", got, done, err)
 		}
 	})
-	t.Run("GH-120_a_recorded_run_the_forge_does_not_list_is_an_error", func(t *testing.T) {
+	t.Run("GH-123_a_recorded_run_the_forge_does_not_list_is_an_error", func(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: "[]"})
@@ -197,7 +197,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 			t.Errorf("RerunCancelled done %v err %v; want ErrNotFound", done, err)
 		}
 	})
-	t.Run("GH-120_a_failed_read_or_rerun_is_an_error", func(t *testing.T) {
+	t.Run("GH-123_a_failed_read_or_rerun_is_an_error", func(t *testing.T) {
 		bad := testutil.Reply{ExitCode: 1, Stderr: ghBadGateway}
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
@@ -213,7 +213,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 			t.Errorf("RerunCancelled on a failed rerun: done %v err %v; want ErrNetwork", done, err)
 		}
 	})
-	t.Run("GH-120_a_forge_that_cannot_rerun_is_an_error", func(t *testing.T) {
+	t.Run("GH-123_a_forge_that_cannot_rerun_is_an_error", func(t *testing.T) {
 		f, p := giteaSeam(t)
 		if _, _, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("RerunCancelled = %v, want ErrInvalidRequest", err)
@@ -221,9 +221,9 @@ func TestDaemonRerunCancelled(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-120
+// see SCENARIOS GH-123
 func TestReviewRequestStoppedCI(t *testing.T) {
-	t.Run("GH-120_the_review_request_names_the_CI_fanind_stopped", func(t *testing.T) {
+	t.Run("GH-123_the_review_request_names_the_CI_fanind_stopped", func(t *testing.T) {
 		rv, _, _ := keyedReviewer(t, "")
 		p := config.Project{Name: projectBeta}
 		err := rv.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
@@ -239,7 +239,7 @@ func TestReviewRequestStoppedCI(t *testing.T) {
 			t.Errorf("request stopped CI = %+v, %v; want run 7 of %s", req.Stopped, err, outageHead)
 		}
 	})
-	t.Run("GH-120_unreadable_run_ids_are_an_error", func(t *testing.T) {
+	t.Run("GH-123_unreadable_run_ids_are_an_error", func(t *testing.T) {
 		rv, _, _ := keyedReviewer(t, "")
 		err := rv.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelled, Project: projectBeta, TaskID: reviewRun.TaskID,

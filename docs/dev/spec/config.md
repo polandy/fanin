@@ -297,7 +297,7 @@ Settings, in a project file or under `defaults`:
 | `gate.github.status_url` | URL | `https://www.githubstatus.com/api/v2/components.json` | Statuspage components endpoint polled during a forge CI outage (runs ended in `startup_failure`); unreadable keeps the merge hold (GH-56) |
 | `gate.github.status_component` | string | `Actions` | component of `status_url` that must report `operational` before the failed runs are rerun once and the merge hold lifts (GH-56) |
 | `gate.github.status_interval` | duration | `5m` | how often the status page is polled during a forge CI outage (GH-56) |
-| `gate.github.cancel_rejected_ci` | boolean | `true` | cancel the CI runs still going on a PR head once its review is not ready and the worker was sent back to change the code; they are rerun when the same head turns out ready (GH-118 to GH-120); see [`gate.md`](gate.md#ci-fanind-stopped-scenarios-gh-118-to-gh-121) |
+| `gate.github.cancel_rejected_ci` | boolean | `true` | cancel the CI runs still going on a PR head once its review is not ready and the worker was sent back to change the code; they are rerun when the same head turns out ready (GH-121 to GH-123); see [`gate.md`](gate.md#ci-fanind-stopped-scenarios-gh-121-to-gh-124) |
 | `gate.gitea.poll_interval` | duration | `60s` | (GT-4) |
 | `gate.gitea.noci_after_polls` | integer ≥ 1 | `5` | polls without a status before `NOCI` |
 | `gate.gitea.max_polls` | integer ≥ 1 | `40` | polls of running checks before RED |

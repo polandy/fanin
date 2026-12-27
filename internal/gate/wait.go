@@ -93,7 +93,7 @@ type Step struct {
 	Err error
 	// RateLimitedUntil is the reset of the forge rate limit this turn waits out; zero for any other turn.
 	RateLimitedUntil time.Time
-	// Stopped is set while the gate waits for the rerun of the runs fanind stopped (SCENARIOS GH-120).
+	// Stopped is set while the gate waits for the rerun of the runs fanind stopped (SCENARIOS GH-123).
 	Stopped bool
 	// Timer is the armed timer when the gate is not final.
 	Timer store.Timer

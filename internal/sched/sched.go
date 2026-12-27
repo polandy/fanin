@@ -103,7 +103,7 @@ type Scheduler struct {
 	fixUnknown map[model.TaskID]bool
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
-	// ciRerunning marks a task whose stopped CI runs are being started again off the loop (SCENARIOS GH-120).
+	// ciRerunning marks a task whose stopped CI runs are being started again off the loop (SCENARIOS GH-123).
 	ciRerunning map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
 	baseReading map[string]bool

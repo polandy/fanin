@@ -10,7 +10,7 @@ import (
 )
 
 // ActiveRuns returns the pull_request runs of head that have not ended; none when head is no longer the head of PR
-// pr or p's forge cannot cancel, list and rerun runs (SCENARIOS GH-118, GH-119).
+// pr or p's forge cannot cancel, list and rerun runs (SCENARIOS GH-121, GH-122).
 func (f *forges) ActiveRuns(ctx context.Context, p config.Project, pr int, head string) ([]int64, error) {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
@@ -46,7 +46,7 @@ func (f *forges) ActiveRuns(ctx context.Context, p config.Project, pr int, head 
 	return ids, nil
 }
 
-// CancelRun cancels one workflow run of p's repo; a run that has ended is no error (SCENARIOS GH-118).
+// CancelRun cancels one workflow run of p's repo; a run that has ended is no error (SCENARIOS GH-121).
 func (f *forges) CancelRun(ctx context.Context, p config.Project, id int64) error {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
@@ -64,7 +64,7 @@ func (f *forges) CancelRun(ctx context.Context, p config.Project, id int64) erro
 }
 
 // RerunCancelled reruns those of ids that a cancel ended on head and returns them; done is false, and nothing is
-// rerun, while one of ids has not ended (SCENARIOS GH-120).
+// rerun, while one of ids has not ended (SCENARIOS GH-123).
 func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head string, ids []int64) (rerun []int64,
 	done bool, err error) {
 	client, _, err := f.res.For(p.Name)
@@ -97,7 +97,7 @@ func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head stri
 }
 
 // endedByCancel returns those of ids among the runs on head that a cancel ended; done is false while one of ids has
-// not ended (SCENARIOS GH-120).
+// not ended (SCENARIOS GH-123).
 func endedByCancel(ctx context.Context, rl forge.RunLister, repo, head string, runs []forge.WorkflowRun,
 	ids []int64) (cut []int64, done bool, err error) {
 	for _, id := range ids {

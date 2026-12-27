@@ -505,7 +505,7 @@ The gap this closes (fanin-1698): a worker's `disputed` line sent a Not ready re
 without a review was gated while it ruled, `catchUpThen` found the `review` lease held, and the ruling stored the
 ledger and returned without a timer, so the task sat in gating with no driver until the undriven watchdog flagged it.
 
-## The CI of a sent back head (GH-118 to GH-120)
+## The CI of a sent back head (GH-121 to GH-123)
 
 A head whose review is not ready gets a new commit, so its CI only takes runners from other PRs. With
 `gate.github.cancel_rejected_ci` and `Deps.CIRuns` set, `stopRejectedCI` (`internal/sched/ci_cancel.go`) runs right
@@ -523,7 +523,7 @@ too, or the first prompt of the fresh run that takes over a cold worker or one w
 - A known CI failure of the head stays in the nudge that was sent.
 
 A fresh review can find the same head ready without a new commit. The gate then reads PENDING
-([gate](gate.md#ci-fanind-stopped-scenarios-gh-118-to-gh-121)) and `rerunStopped` answers the cancel: it waits until every
+([gate](gate.md#ci-fanind-stopped-scenarios-gh-121-to-gh-124)) and `rerunStopped` answers the cancel: it waits until every
 recorded run has ended, reruns those that the cancel ended, and stores `ci_rerun` with the runs it started (no `runs`
 when each had ended on its own). A failed rerun, or a run that has not ended, is tried again at the next gate read. A
 run the cancel ended is one GitHub concluded as `cancelled`, or as `failure` when a job was cancelled and every failed

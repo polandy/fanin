@@ -1088,7 +1088,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   gate hold.
 - Source: owner task fanin-1296. Test: `internal/sched/forge_outage_test.go`. Mark: NEW.
 
-**GH-118**
+**GH-121**
 - Given: `gate.github.cancel_rejected_ci` (default on), a PR head whose review is not ready with an open blocker that
   needs a commit, CI runs of that head still queued or running, and the nudge with that review delivered.
 - Then: `ci_cancelled` is stored with the head and the run ids, then exactly the unfinished `pull_request` runs of that
@@ -1099,7 +1099,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   `internal/sched/ci_cancel_test.go`, `internal/sched/ci_cancel_faults_test.go`, `cmd/fanind/ci_cancel_test.go`,
   `internal/forge/github/workflows_test.go`. Mark: NEW.
 
-**GH-119**
+**GH-122**
 - Given: a gating PR with CI runs going, and one of: only `description` or `follow_up` blockers are open, the owner
   accepted the review, the arbiter rules, the PR moved to another head, the head was stopped before, the task left its
   worker before the cancel, the setting is off, or the forge cannot cancel runs (Gitea).
@@ -1108,8 +1108,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner task fanin-1407. Test: `internal/sched/ci_cancel_test.go`, `internal/sched/ci_cancel_faults_test.go`,
   `cmd/fanind/ci_cancel_test.go`. Mark: NEW.
 
-**GH-120**
-- Given: a head whose runs fanind cancelled (GH-118), and a fresh review that finds the unchanged head ready.
+**GH-123**
+- Given: a head whose runs fanind cancelled (GH-121), and a fresh review that finds the unchanged head ready.
 - Then: the gate is PENDING, never red for a check the cancel ended and never green on skipped jobs. Once every recorded
   run has ended, those the cancel ended (also as `failure`, by a job that failed only since others were cancelled) are
   rerun once, `ci_rerun` is stored, and the gate waits for them: green merges, a failure after the rerun is red. A
@@ -1121,7 +1121,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   `internal/gate/stopped_test.go`, `internal/review/stopped_ci_test.go`, `cmd/fanind/ci_cancel_test.go`,
   `internal/forge/github/workflows_test.go`. Mark: NEW.
 
-**GH-121**
+**GH-124**
 - Given: a cancelled check that fanind did not cause: no `ci_cancelled` for the head, a run that event does not name, or a
   run cancelled again after its rerun.
 - Then: CI red as before, with the check in the nudge; nothing is rerun.

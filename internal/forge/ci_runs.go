@@ -5,7 +5,7 @@ import "context"
 // EventPullRequest is the event of a workflow run a pull request started.
 const EventPullRequest = "pull_request"
 
-// WorkflowRun is one CI run of a commit (see SCENARIOS GH-118).
+// WorkflowRun is one CI run of a commit (see SCENARIOS GH-121).
 type WorkflowRun struct {
 	ID int64
 	// Event is what started the run, such as EventPullRequest; Branch is the branch it ran for.
@@ -19,11 +19,11 @@ type RunLister interface {
 	// HeadRuns returns every run on sha; a read that fails or may be cut short is an error, never a shorter list.
 	HeadRuns(ctx context.Context, repo, sha string) ([]WorkflowRun, error)
 	// RunCutShort reports whether the failed run id failed only because it was cancelled: a job was cancelled, and
-	// every failed job started after that (see SCENARIOS GH-120).
+	// every failed job started after that (see SCENARIOS GH-123).
 	RunCutShort(ctx context.Context, repo string, id int64) (bool, error)
 }
 
-// RunCanceler stops a workflow run (see SCENARIOS GH-118).
+// RunCanceler stops a workflow run (see SCENARIOS GH-121).
 type RunCanceler interface {
 	// CancelRun cancels run id in repo; a run that has already ended is no error.
 	CancelRun(ctx context.Context, repo string, id int64) error

@@ -89,7 +89,7 @@ type Deps struct {
 	BaseCI BaseCI
 	// Outages reads the forge status and reruns runs an outage kept from starting; nil is a broken gate (GH-56).
 	Outages ForgeOutages
-	// CIRuns stops the CI of a head its review sent back and runs it again; nil stops none (GH-118).
+	// CIRuns stops the CI of a head its review sent back and runs it again; nil stops none (GH-121).
 	CIRuns CIRuns
 	// Triage triages a repeat failure; nil keeps today's path (TR-1, TR-3).
 	Triage Triager

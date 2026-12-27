@@ -20,7 +20,7 @@ type ciTap struct {
 	stopped gate.StoppedCI
 }
 
-// held is the read PR with the checks as the gate judges them (SCENARIOS GH-120).
+// held is the read PR with the checks as the gate judges them (SCENARIOS GH-123).
 func (c *ciTap) held() forge.PR {
 	pr := c.pr
 	pr.Checks = c.stopped.Hold(pr.HeadSHA, pr.Checks)

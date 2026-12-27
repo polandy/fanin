@@ -98,7 +98,7 @@ func (s *GateControl) fixRed(ctx context.Context, p config.Project, run, cur mod
 	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ }, opts...)
 }
 
-// fixOpts are the options of a fix round's nudge; one that carries a not-ready review too stops the CI (GH-118).
+// fixOpts are the options of a fix round's nudge; one that carries a not-ready review too stops the CI (GH-121).
 func (s *GateControl) fixOpts(ctx context.Context, p config.Project, run, cur model.Run, pr int,
 	res gate.Result) ([]nudgeOpt, error) {
 	opts, err := s.host.effortOpts(ctx, p, cur)

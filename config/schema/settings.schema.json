@@ -266,7 +266,7 @@
                 "status_url": {"description": "the forge's public Statuspage components endpoint, polled during a forge CI outage (GH-56)", "type": "string", "pattern": "^https?://", "default": "https://www.githubstatus.com/api/v2/components.json"},
                 "status_component": {"description": "the component of status_url whose status says whether CI runs (GH-56)", "type": "string", "minLength": 1, "default": "Actions"},
                 "status_interval": {"description": "how often a forge CI outage polls status_url (GH-56)", "$ref": "#/$defs/duration", "default": "5m"},
-                "cancel_rejected_ci": {"description": "cancel the pull_request runs still going on a head whose review sent the worker back to change the code; they run again when that head turns ready without a new commit (GH-118)", "type": "boolean", "default": true}
+                "cancel_rejected_ci": {"description": "cancel the pull_request runs still going on a head whose review sent the worker back to change the code; they run again when that head turns ready without a new commit (GH-121)", "type": "boolean", "default": true}
               }
             },
             "required_checks": {"description": "check names every PR head must post; one that never starts ends the gate RED", "type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},

@@ -38,7 +38,7 @@ func ofRun(id int64, c forge.Check) forge.Check {
 	return c
 }
 
-// see SCENARIOS GH-120, GH-121
+// see SCENARIOS GH-123, GH-124
 func TestGateStoppedCI(t *testing.T) {
 	ready := review(forge.CheckSuccess, 5, "")
 	notReady := review(forge.CheckFailure, 5, "no docs")
@@ -62,33 +62,33 @@ func TestGateStoppedCI(t *testing.T) {
 		pr   forge.PR
 		want gate.Result
 	}{
-		{"GH-120_a_check_fanind_cancelled_is_pending_not_red", stoppedTarget(),
+		{"GH-123_a_check_fanind_cancelled_is_pending_not_red", stoppedTarget(),
 			openPR(job(forge.CheckCancelled, 11), ready), waits("ci")},
-		{"GH-120_a_job_that_failed_because_its_needs_were_cancelled_is_pending", stoppedTarget(),
+		{"GH-123_a_job_that_failed_because_its_needs_were_cancelled_is_pending", stoppedTarget(),
 			openPR(job(forge.CheckFailure, 11), ready), waits("ci")},
-		{"GH-120_a_stopped_run_whose_jobs_read_skipped_is_not_green", stoppedTarget(),
+		{"GH-123_a_stopped_run_whose_jobs_read_skipped_is_not_green", stoppedTarget(),
 			openPR(job(forge.CheckSkipped, 11), ready), waits()},
-		{"GH-120_a_not_ready_review_decides_a_stopped_head_without_its_CI", stoppedTarget(),
+		{"GH-123_a_not_ready_review_decides_a_stopped_head_without_its_CI", stoppedTarget(),
 			openPR(job(forge.CheckCancelled, 11), notReady), redAt(gate.CauseReview, "review: not ready: no docs")},
-		{"GH-120_a_check_that_failed_before_the_cancel_stays_red", stoppedTarget(),
+		{"GH-123_a_check_that_failed_before_the_cancel_stays_red", stoppedTarget(),
 			openPR(job(forge.CheckCancelled, 11), lint, ready), redFor(gate.CauseCI, "failed: lint failure")},
-		{"GH-120_the_old_attempt_shown_after_the_rerun_is_pending", answeredTarget(),
+		{"GH-123_the_old_attempt_shown_after_the_rerun_is_pending", answeredTarget(),
 			openPR(job(forge.CheckCancelled, 11), ready), func() gate.Result {
 				res := pendingFor(gate.WaitChecks)
 				res.Running, res.Pending = gate.Jobs{Count: 1}, []string{"ci"}
 				return res
 			}()},
-		{"GH-120_a_green_rerun_is_green", answeredTarget(), openPR(job(forge.CheckSuccess, 25), ready), greenRes},
-		{"GH-120_a_rerun_that_fails_is_red", answeredTarget(), openPR(job(forge.CheckFailure, 25), ready),
+		{"GH-123_a_green_rerun_is_green", answeredTarget(), openPR(job(forge.CheckSuccess, 25), ready), greenRes},
+		{"GH-123_a_rerun_that_fails_is_red", answeredTarget(), openPR(job(forge.CheckFailure, 25), ready),
 			redFor(gate.CauseCI, "failed: ci failure")},
-		{"GH-121_a_rerun_cancelled_again_is_red", answeredTarget(), openPR(job(forge.CheckCancelled, 25), ready),
+		{"GH-124_a_rerun_cancelled_again_is_red", answeredTarget(), openPR(job(forge.CheckCancelled, 25), ready),
 			redFor(gate.CauseCI, "failed: ci cancelled")},
-		{"GH-121_a_check_of_a_run_fanind_did_not_stop_is_red", stoppedTarget(),
+		{"GH-124_a_check_of_a_run_fanind_did_not_stop_is_red", stoppedTarget(),
 			openPR(ofRun(otherRun, check("ci", forge.CheckCancelled, 11)), ready),
 			redFor(gate.CauseCI, "failed: ci cancelled")},
-		{"GH-121_a_cancelled_check_on_another_head_is_red", moved, openPR(job(forge.CheckCancelled, 11), ready),
+		{"GH-124_a_cancelled_check_on_another_head_is_red", moved, openPR(job(forge.CheckCancelled, 11), ready),
 			redFor(gate.CauseCI, "failed: ci cancelled")},
-		{"GH-121_a_cancelled_check_without_a_stop_is_red", githubTarget(), openPR(job(forge.CheckCancelled, 11), ready),
+		{"GH-124_a_cancelled_check_without_a_stop_is_red", githubTarget(), openPR(job(forge.CheckCancelled, 11), ready),
 			redFor(gate.CauseCI, "failed: ci cancelled")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -99,7 +99,7 @@ func TestGateStoppedCI(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-120_a_red_that_awaits_its_own_rerun_keeps_that_wait", func(t *testing.T) {
+	t.Run("GH-123_a_red_that_awaits_its_own_rerun_keeps_that_wait", func(t *testing.T) {
 		got := mustRead(t, &fakeForge{reads: []read{{pr: openPR(job(forge.CheckCancelled, 11),
 			ofRun(otherRun, check("lint", forge.CheckFailure, 8)), ready)}}}, stale)
 		if got.Wait != gate.WaitRerun || got.Rerun == nil {
@@ -107,7 +107,7 @@ func TestGateStoppedCI(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-120_the_wait_for_the_rerun_is_told_to_the_scheduler_and_ends_at_the_wait_limits", func(t *testing.T) {
+	t.Run("GH-123_the_wait_for_the_rerun_is_told_to_the_scheduler_and_ends_at_the_wait_limits", func(t *testing.T) {
 		pr := openPR(job(forge.CheckCancelled, 11), ready)
 		step, armed := drive(t, &fakeForge{reads: []read{{pr: pr}}}, limits(), stoppedTarget())
 		if !step.Final || step.Stopped || step.Result.Cause != gate.CauseTimeout {

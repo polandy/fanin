@@ -15,7 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// see SCENARIOS GH-118, GH-120
+// see SCENARIOS GH-121, GH-123
 func TestStoppedCIStoreFaults(t *testing.T) {
 	parallel(t)
 	run := model.Run{ID: RunID("a1", 1), TaskID: "a1"}
@@ -24,7 +24,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 			ciRerunning: map[model.TaskID]bool{}})
 	}
 
-	t.Run("GH-118_a_cancel_that_cannot_be_recorded_is_not_sent", func(t *testing.T) {
+	t.Run("GH-121_a_cancel_that_cannot_be_recorded_is_not_sent", func(t *testing.T) {
 		h := newHarness(t, stopConfig())
 		h.addTask(ownerTask("a1"))
 		ci := &fakeCIRuns{}
@@ -37,7 +37,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-120_an_unreadable_store_is_an_error_never_an_unstopped_head", func(t *testing.T) {
+	t.Run("GH-123_an_unreadable_store_is_an_error_never_an_unstopped_head", func(t *testing.T) {
 		h := newHarness(t, stopConfig())
 		s := bare(h, &fakeCIRuns{})
 		if err := h.st.Close(); err != nil {
@@ -65,7 +65,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-120_an_unreadable_run_id_is_an_error", func(t *testing.T) {
+	t.Run("GH-123_an_unreadable_run_id_is_an_error", func(t *testing.T) {
 		for _, bad := range []model.EventType{model.EventCICancelled, model.EventCIRerun} {
 			h := newHarness(t, stopConfig())
 			h.addTask(ownerTask("a1"))
@@ -88,7 +88,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-120_a_rerun_that_cannot_be_recorded_fails_the_step_and_is_recorded_later", func(t *testing.T) {
+	t.Run("GH-123_a_rerun_that_cannot_be_recorded_fails_the_step_and_is_recorded_later", func(t *testing.T) {
 		r, rv, ci, live, w := stoppedRound(t)
 		ci.onRerun = func() {
 			r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess))
@@ -119,10 +119,10 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-118, GH-119, GH-120
+// see SCENARIOS GH-121, GH-122, GH-123
 func TestStoppedCIGuards(t *testing.T) {
 	parallel(t)
-	t.Run("GH-119_a_head_stopped_before_and_a_head_not_reviewed_are_never_stopped", func(t *testing.T) {
+	t.Run("GH-122_a_head_stopped_before_and_a_head_not_reviewed_are_never_stopped", func(t *testing.T) {
 		r, _, ci, _, run := stoppedRound(t)
 		r.onLoop(func(ctx context.Context) {
 			for _, head := range []string{"h1", "h2"} {
@@ -137,7 +137,7 @@ func TestStoppedCIGuards(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-118_an_unreadable_blocker_ledger_is_logged_and_nothing_is_cancelled", func(t *testing.T) {
+	t.Run("GH-121_an_unreadable_blocker_ledger_is_logged_and_nothing_is_cancelled", func(t *testing.T) {
 		r, _, ci, _ := stopRig(t, stopConfig(), openBlocker("D1", model.BlockerDescription))
 		r.start()
 		run := r.startPR("a1", "")
@@ -160,7 +160,7 @@ func TestStoppedCIGuards(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-120_a_rerun_in_flight_starts_no_second_one", func(t *testing.T) {
+	t.Run("GH-123_a_rerun_in_flight_starts_no_second_one", func(t *testing.T) {
 		r, _, ci, _, run := stoppedRound(t)
 		r.onLoop(func(ctx context.Context) {
 			r.s.ciRerunning["a1"] = true
@@ -179,10 +179,10 @@ func TestStoppedCIGuards(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-118
+// see SCENARIOS GH-121
 func TestCIOfAColdHandoverIsCancelled(t *testing.T) {
 	parallel(t)
-	t.Run("GH-118_a_review_that_hands_a_cold_worker_over_cancels_the_runs_too", func(t *testing.T) {
+	t.Run("GH-121_a_review_that_hands_a_cold_worker_over_cancels_the_runs_too", func(t *testing.T) {
 		cfg := stopConfig()
 		cfg.Projects[0].Budgets.ColdHandoverTokens = coldTokens
 		r, rv, ci, _ := stopRig(t, cfg, mustFix())
@@ -205,10 +205,10 @@ func TestCIOfAColdHandoverIsCancelled(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-118
+// see SCENARIOS GH-121
 func TestCIOfAGoneWorkerIsCancelled(t *testing.T) {
 	parallel(t)
-	t.Run("GH-118_a_review_whose_worker_terminal_is_gone_cancels_the_runs_too", func(t *testing.T) {
+	t.Run("GH-121_a_review_whose_worker_terminal_is_gone_cancels_the_runs_too", func(t *testing.T) {
 		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
 		r.rt.promptErrs = map[string]error{
 			AgentName("a1", 1): fmt.Errorf("%w: %w: gone", runtime.ErrPromptRefused, runtime.ErrTerminalGone)}

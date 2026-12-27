@@ -135,7 +135,7 @@ type Request struct {
 	Decisions []string
 	// Scope is what the review judges files outside an advisory allowed_paths by; the zero value adds nothing.
 	Scope     OutsideScope
-	Stopped   gate.StoppedCI // the CI fanind stopped itself, read as pending (SCENARIOS GH-120)
+	Stopped   gate.StoppedCI // the CI fanind stopped itself, read as pending (SCENARIOS GH-123)
 	KnownKeys []RuleKey      // the rule keys a finding should reuse (SCENARIOS LR-21)
 }
 

@@ -8,10 +8,10 @@ import (
 
 const (
 	// EventCICancelled records, before the cancel, that fanind stops the CI runs of a head its review sent back; its
-	// attrs carry head and runs (SCENARIOS GH-118).
+	// attrs carry head and runs (SCENARIOS GH-121).
 	EventCICancelled EventType = "ci_cancelled"
 	// EventCIRerun records that fanind started the runs it stopped on a head again; its attr runs names them and is
-	// absent when every run had ended on its own (SCENARIOS GH-120).
+	// absent when every run had ended on its own (SCENARIOS GH-123).
 	EventCIRerun EventType = "ci_rerun"
 )
 

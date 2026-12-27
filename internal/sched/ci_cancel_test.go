@@ -154,10 +154,10 @@ func (r *mergeRig) ciEvents(typ model.EventType) []string {
 
 func mustFix() model.Blocker { return openBlocker("B1", model.BlockerMustFix) }
 
-// see SCENARIOS GH-118
+// see SCENARIOS GH-121
 func TestCIOfARejectedHeadIsCancelled(t *testing.T) {
 	parallel(t)
-	t.Run("GH-118_the_runs_of_the_head_are_cancelled_after_the_nudge_and_the_event_comes_first", func(t *testing.T) {
+	t.Run("GH-121_the_runs_of_the_head_are_cancelled_after_the_nudge_and_the_event_comes_first", func(t *testing.T) {
 		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
 		ci.active = []int64{ciRunID, 8}
 		var stored, nudged []int
@@ -187,7 +187,7 @@ func TestCIOfARejectedHeadIsCancelled(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-118_a_known_CI_failure_beside_the_review_stays_in_the_nudge_and_its_run_is_cancelled", func(t *testing.T) {
+	t.Run("GH-121_a_known_CI_failure_beside_the_review_stays_in_the_nudge_and_its_run_is_cancelled", func(t *testing.T) {
 		r, rv, ci, _ := stopRig(t, stopConfig(), mustFix())
 		rv.posts = []forge.PR{ciOfRun(headed(reviewRedPR(), "h1"), forge.CheckFailure)}
 		r.start()
@@ -201,7 +201,7 @@ func TestCIOfARejectedHeadIsCancelled(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-118_a_cancel_that_fails_is_logged_with_the_run_and_the_worker_goes_on", func(t *testing.T) {
+	t.Run("GH-121_a_cancel_that_fails_is_logged_with_the_run_and_the_worker_goes_on", func(t *testing.T) {
 		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
 		ci.cancelErr = forge.ErrNetwork
 		r.start()
@@ -219,7 +219,7 @@ func TestCIOfARejectedHeadIsCancelled(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskDone))
 	})
 
-	t.Run("GH-118_a_run_list_the_forge_fails_is_logged_and_nothing_is_recorded", func(t *testing.T) {
+	t.Run("GH-121_a_run_list_the_forge_fails_is_logged_and_nothing_is_recorded", func(t *testing.T) {
 		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
 		ci.listErr = forge.ErrNetwork
 		r.start()
@@ -235,7 +235,7 @@ func TestCIOfARejectedHeadIsCancelled(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-119
+// see SCENARIOS GH-122
 func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 	parallel(t)
 	off := stopConfig()
@@ -247,9 +247,9 @@ func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 		cfg      config.Config
 		blockers []model.Blocker
 	}{
-		{"GH-119_only_description_blockers", stopConfig(), []model.Blocker{desc}},
-		{"GH-119_a_follow_up_beside_a_description_blocker", stopConfig(), []model.Blocker{desc, followUp}},
-		{"GH-119_the_setting_is_off", off, []model.Blocker{mustFix()}},
+		{"GH-122_only_description_blockers", stopConfig(), []model.Blocker{desc}},
+		{"GH-122_a_follow_up_beside_a_description_blocker", stopConfig(), []model.Blocker{desc, followUp}},
+		{"GH-122_the_setting_is_off", off, []model.Blocker{mustFix()}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, _, ci, _ := stopRig(t, tc.cfg, tc.blockers...)
@@ -265,7 +265,7 @@ func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-119_the_head_moved_before_the_cancel", func(t *testing.T) {
+	t.Run("GH-122_the_head_moved_before_the_cancel", func(t *testing.T) {
 		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
 		ci.head = "h2"
 		r.start()
@@ -281,7 +281,7 @@ func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-119_the_worker_reported_again_before_the_cancel", func(t *testing.T) {
+	t.Run("GH-122_the_worker_reported_again_before_the_cancel", func(t *testing.T) {
 		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
 		r.start()
 		run := r.startPR("a1", "")
@@ -301,7 +301,7 @@ func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-119_an_accepted_review", func(t *testing.T) {
+	t.Run("GH-122_an_accepted_review", func(t *testing.T) {
 		r, rv, ci, _ := stopRig(t, stopConfig(), openBlocker("B1", model.BlockerOwnerDecision))
 		r.withOwner()
 		r.start()
@@ -318,7 +318,7 @@ func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-119_a_ruling_arbiter", func(t *testing.T) {
+	t.Run("GH-122_a_ruling_arbiter", func(t *testing.T) {
 		cfg := stopConfig()
 		cfg.Projects[0].Arbiter = arbiterMode
 		r, rv, ci, _ := stopRig(t, cfg, mustFix())
@@ -372,10 +372,10 @@ func readyAgain(rv *fakeReviewer, live *livePR) {
 	live.set(titleAfter)
 }
 
-// see SCENARIOS GH-120
+// see SCENARIOS GH-123
 func TestStoppedCIRunsAgain(t *testing.T) {
 	parallel(t)
-	t.Run("GH-120_a_fresh_ready_review_of_the_head_reruns_the_runs_once_and_waits_for_them", func(t *testing.T) {
+	t.Run("GH-123_a_fresh_ready_review_of_the_head_reruns_the_runs_once_and_waits_for_them", func(t *testing.T) {
 		r, rv, ci, live, run := stoppedRound(t)
 		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckPending)) }
 		readyAgain(rv, live)
@@ -402,7 +402,7 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-120_a_restart_between_cancel_and_rerun_still_reruns_once", func(t *testing.T) {
+	t.Run("GH-123_a_restart_between_cancel_and_rerun_still_reruns_once", func(t *testing.T) {
 		r, rv, ci, live, run := stoppedRound(t)
 		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess)) }
 		r.quiet()
@@ -418,7 +418,7 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-120_a_failed_or_early_rerun_is_tried_again_at_the_next_read", func(t *testing.T) {
+	t.Run("GH-123_a_failed_or_early_rerun_is_tried_again_at_the_next_read", func(t *testing.T) {
 		r, rv, ci, live, run := stoppedRound(t)
 		ci.rerunErrs, ci.notEnded = []error{forge.ErrNetwork}, 2
 		ci.onRerun = func() { r.f.answer(ciOfRun(greenAt("h1"), forge.CheckSuccess)) }
@@ -442,7 +442,7 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-120_a_run_that_ended_on_its_own_is_recorded_without_a_rerun", func(t *testing.T) {
+	t.Run("GH-123_a_run_that_ended_on_its_own_is_recorded_without_a_rerun", func(t *testing.T) {
 		r, rv, ci, live, run := stoppedRound(t)
 		ci.noneLeft = true
 		readyAgain(rv, live)
@@ -460,10 +460,10 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-121
+// see SCENARIOS GH-124
 func TestCICancelledBySomeoneElse(t *testing.T) {
 	parallel(t)
-	t.Run("GH-121_a_check_somebody_else_cancelled_is_a_CI_red", func(t *testing.T) {
+	t.Run("GH-124_a_check_somebody_else_cancelled_is_a_CI_red", func(t *testing.T) {
 		r, _ := reviewRig(t, stopConfig(), ciOfRun(greenAt("h1"), forge.CheckCancelled))
 		ci := &fakeCIRuns{head: "h1"}
 		r.runStopper = ci

@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// The log lines of the CI fanind stops on a head its review sent back (SCENARIOS GH-118, GH-120).
+// The log lines of the CI fanind stops on a head its review sent back (SCENARIOS GH-121, GH-123).
 const (
 	CIStopped       = "sched: review sent the head back, its CI runs are cancelled"
 	CIStopSkipped   = "sched: CI runs of the sent back head not cancelled"
@@ -21,7 +21,7 @@ const (
 	CIRerunNotEnded = "sched: a CI run fanind cancelled has not ended, the next gate read tries again"
 )
 
-// CIRuns stops the workflow runs of a PR head and starts them again (SCENARIOS GH-118 to GH-120).
+// CIRuns stops the workflow runs of a PR head and starts them again (SCENARIOS GH-121 to GH-123).
 type CIRuns interface {
 	// ActiveRuns returns the pull_request runs of head that have not ended; none when head is no longer the head of
 	// PR pr or p's forge cannot cancel runs.
@@ -39,7 +39,7 @@ func (s *Scheduler) stopsCI(p config.Project, run model.Run, pr int, res gate.Re
 }
 
 // stopRejectedCI cancels the runs still going on the head the review sent back. It never fails the gate: what it
-// cannot read or cancel is logged and runs on (SCENARIOS GH-118, GH-119).
+// cannot read or cancel is logged and runs on (SCENARIOS GH-121, GH-122).
 func (s *Scheduler) stopRejectedCI(ctx context.Context, p config.Project, run model.Run, pr int, gated string) {
 	if s.d.CIRuns == nil || !p.Gate.GitHub.CancelRejectedCI || s.arbiterRules(run.TaskID) {
 		return
@@ -156,7 +156,7 @@ func StoppedCI(ctx context.Context, s *store.Store, id model.TaskID) (gate.Stopp
 }
 
 // rerunStopped starts the runs fanind cancelled on the gated head again, once all of them have ended, and records it
-// once. A failure leaves the gate pending, whose next read tries again (SCENARIOS GH-120).
+// once. A failure leaves the gate pending, whose next read tries again (SCENARIOS GH-123).
 func (s *Scheduler) rerunStopped(ctx context.Context, p config.Project, run model.Run) error {
 	if s.d.CIRuns == nil || s.ciRerunning[run.TaskID] {
 		return nil
