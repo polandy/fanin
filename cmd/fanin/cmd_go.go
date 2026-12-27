@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/polandy/fanin/internal/api/client"
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 )
 
@@ -38,7 +39,7 @@ func runGo(ctx context.Context, g Globals, out cli.Output, args []string) error 
 	if err != nil {
 		return err
 	}
-	conf, err := c.RequestGo(ctx, task)
+	conf, err := c.RequestGoAs(ctx, task, wire.GoRequest{Origin: client.OriginCLI, ApprovesNow: approver != nil})
 	if err != nil {
 		return fmt.Errorf("go %s: %w", task, err)
 	}

@@ -167,8 +167,9 @@ func (s *Scheduler) botsFailed(ctx context.Context, p config.Project, err error)
 		return
 	}
 	mark(&s.bots.noted, p.Name)
-	note := notify.Note{Project: p.Name, Text: fmt.Sprintf("the auto-merge of bot PRs of %s does not follow its "+
-		"holds: %v; fanind tries again every %s, or set it by hand on the PR", p.Name, err, BotHoldRecheck)}
+	note := notify.Note{Project: p.Name, Text: fmt.Sprintf("the automatic merge of bot pull requests of %s "+
+		"does not follow its merge stops: %v; fanind tries again every %s, or set it by hand on the pull request",
+		p.Name, err, BotHoldRecheck)}
 	s.goCounted(ctx, log, func(ctx context.Context) { s.note(ctx, log, model.Run{}, note) })
 }
 

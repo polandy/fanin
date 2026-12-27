@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/api/client"
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 )
 
@@ -42,7 +43,8 @@ func runTaskCancel(ctx context.Context, g Globals, out cli.Output, args []string
 	if err != nil {
 		return err
 	}
-	conf, err := c.RequestCancel(ctx, id, *repl, *reason, *cascade)
+	conf, err := c.RequestCancelAs(ctx, id, wire.CancelRequest{Reason: *reason, Replacement: *repl, Cascade: *cascade,
+		Origin: client.OriginCLI, ApprovesNow: approver != nil})
 	if err != nil {
 		return fmt.Errorf("task cancel %s: %w", id, err)
 	}

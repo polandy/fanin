@@ -289,6 +289,8 @@ fanin milestone show alpha-m1                                       # the report
 fanin milestone close alpha-m1 --reason "goal dropped"             # close it and write the retrospective
 ```
 
+The approval shows who asked: you on the command line, an assistant, or "the API", which includes requests from the web UI.
+
 **New task** in the web UI header (behind "⋯" on a phone) queues a task without the CLI: project, model (the
 project's worker models, or the project default), priority, shape (PR, Analyze, Plan), the text, allowed paths, lane
 (lanes projects only) and the tasks it waits for. Allowed paths suggests the folders and files of the project's
