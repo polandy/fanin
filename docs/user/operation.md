@@ -1409,8 +1409,8 @@ drove, its screenshots and terminal captures and its side effects, newest head f
 ("run 2, attempt 3"). Each attempt keeps its evidence on the control host in `<store dir>/runs/<run>/evidence/<n>/`
 (n = 1, 2, ...); fanind never reuses or deletes an earlier attempt's directory, so every attempt stays listed and
 served. Evidence from before attempts sits directly in `runs/<run>/evidence/` and is shown without an attempt. "This
-verify is older than the head" means the PR moved on after that run. The stage bar shows `verify` between running and
-gating. The same data is `GET /api/v1/tasks/<id>/evidence`; the files are served only when the attempt's manifest
+verify is older than the head" means the PR moved on after that run. The stage bar shows `verify` between Working and
+Checks. The same data is `GET /api/v1/tasks/<id>/evidence`; the files are served only when the attempt's manifest
 lists them. The forge sees only the status `fanin/verify` with a short line; screenshots and captures stay in fanin.
 
 ### Verify views
@@ -1419,8 +1419,8 @@ A project with a `verify_run` block shows a "verify" chip on its board lane (the
 
 ### Approving go and cancel in the web UI
 
-Go and Cancel task in the web UI ask like `fanin go` and `fanin task cancel`: the task then shows the pill "asks you",
-sits in the Needs you column and counts in "Needs you". The Needs you review lists the confirmation as "Approval" with
+Go and Cancel task in the web UI ask like `fanin go` and `fanin task cancel`: the task then shows the pill "waits for you",
+sits in the "Waits for you" band and counts in "Needs you". The Needs you review lists the confirmation as "Approval" with
 the buttons Approve (key 1) and Deny (key 2); the task page and the drawer show the same card at the top. The card asks
 about the action ("Cancel t1?") and has these rows:
 

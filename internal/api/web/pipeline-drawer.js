@@ -16,6 +16,8 @@ import { el, main, openQuestions, questionNote, route, snap, snapIndex } from '.
 
 const DRAWER_PAD = 16;
 const DRAWER_STAGES = ['queued', 'running', 'verify', 'gating', 'merging', 'done'];
+// STAGE_WORDS are the step bar's labels; verify keeps its word.
+const STAGE_WORDS = { queued: 'Queued', running: 'Working', verify: 'verify', gating: 'Checks', merging: 'Merge', done: 'Done' };
 
 // CANCELLABLE are the states whose task the menu offers to cancel (the daemon refuses the others).
 const CANCELLABLE = ['backlog', 'queued', 'running', 'gating', 'needs_owner', 'paused', 'failed'];
@@ -115,7 +117,7 @@ function pipeVerdict(t) {
   const g = t.gate_verdict;
   if (!g) return [];
   const pr = g.pr ? (t.pr_url ? el('a', { href: t.pr_url, target: '_blank', rel: 'noopener' }, '#' + g.pr) : '#' + g.pr) : '';
-  const rows = [['Gate', g.gate], ['State', g.state], ['PR', pr], ['Head', (g.head || '').slice(0, HEAD_CHARS)], ['Reviewer', g.reviewer]].filter((r) => r[1]);
+  const rows = [['Checks', g.gate], ['State', g.state], ['Pull request', pr], ['Head', (g.head || '').slice(0, HEAD_CHARS)], ['Reviewer', g.reviewer]].filter((r) => r[1]);
   return [el('p', {}, g.summary), el('dl', { class: 'facts' }, rows.flatMap((r) => [el('dt', {}, r[0]), el('dd', {}, r[1])]))];
 }
 
@@ -124,7 +126,7 @@ function undrivenFacts(t) {
   const u = t.undriven;
   const holds = Pipeline.openDownstream(t.id, pipeTasks).length;
   const rows = [u ? ['Quiet for', el('time', { datetime: u.since, title: new Date(u.since).toLocaleString() }, spanText(Date.now() - Date.parse(u.since)))] : null,
-    holds ? ['Holds up', holds + (holds === 1 ? ' task' : ' tasks')] : null, u && u.detail ? ['Seen last', u.detail] : null].filter(Boolean);
+    holds ? ['Blocks', holds + (holds === 1 ? ' task' : ' tasks')] : null, u && u.detail ? ['Seen last', u.detail] : null].filter(Boolean);
   return rows.length ? [el('dl', { class: 'facts' }, rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))] : [];
 }
 
@@ -148,7 +150,7 @@ export function pipeNow(t, ps, { review = false } = {}) {
     parts.push(el('p', {}, t.gate ? el('b', {}, t.gate.sentence) : [el('b', {}, 'Nothing drives this task.'), ' ' + t.attention.reason]), ...undrivenFacts(t));
     acts.push(actionRepair(t));
   } else if (ps === 'ready') {
-    parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...gateNowParts(t).slice(1), ...pipeVerdict(t));
+    parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The checks are done; the pull request waits for you.'), ...gateNowParts(t).slice(1), ...pipeVerdict(t));
     acts.push(actionGo(t));
   } else if (Pipeline.isGateRed(ps)) {
     parts.push(el('p', {}, el('b', {}, t.attention.reason), ' Nothing for you to do yet.'), ...gateNowParts(t).slice(1), ...pipeVerdict(t));
@@ -162,7 +164,7 @@ export function pipeNow(t, ps, { review = false } = {}) {
     parts.push(reason.node);
     acts.push(actionResumeTask(t, reason.value));
   } else if (t.state === 'needs_owner') {
-    parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
+    parts.push(el('p', {}, el('b', {}, 'Waits for you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
   } else if (t.state === 'queued' && t.waiting) {
     parts.push(el('p', { class: 'waiting', 'data-kind': t.waiting.kind }, el('b', {}, ps === 'blocked' ? 'Blocked. ' : 'Queued. '), t.waiting.text + '.'));
   } else if (t.attention && t.attention.kind === 'dead_wait' && t.attention.dead && t.attention.dead.length) {
@@ -175,12 +177,12 @@ export function pipeNow(t, ps, { review = false } = {}) {
     const waits = t.after.filter((a) => byId.has(a)).map((a) => a + ' (' + byId.get(a).state + ')');
     parts.push(el('p', {}, el('b', {}, 'Blocked.'), ' Waits for ' + waits.join(', ') + '.'));
   } else if (t.state === 'running') {
-    parts.push(el('p', {}, el('b', {}, 'Running.'), run ? ' Run ' + run.number + (run.agent ? ' on ' + run.agent : '') + '.' : ' Starting.'));
+    parts.push(el('p', {}, el('b', {}, 'Working.'), run ? ' Run ' + run.number + (run.agent ? ' on ' + run.agent : '') + '.' : ' Starting.'));
   } else if (t.state === 'post_merge') {
     const lock = snap.locks.find((l) => l.project === t.project);
     parts.push(el('p', {}, el('b', {}, 'Merging.'), lock ? ' Merge lock held by ' + lock.holder + (lock.stale ? ' (stale)' : '') + '.' : ''));
   } else if (t.state === 'queued') {
-    parts.push(el('p', {}, el('b', {}, 'Queued.'), ' Starts when a worker slot is free.'));
+    parts.push(el('p', {}, el('b', {}, 'Queued.'), ' Starts when a worker is free.'));
   } else {
     parts.push(el('p', {}, el('b', {}, 'Done.')));
   }
@@ -218,10 +220,10 @@ export function pipeStages(t, verify = '') {
   const at = DRAWER_STAGES.indexOf(drawerStage(t));
   const stuck = Pipeline.stageOf(t) === 'owner';
   const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => {
-    if (s === 'verify' && verify) return el('div', { class: verify === 'pass' ? 'past' : 'fail', 'data-verify': verify }, s);
-    if (s === 'verify' && i < at) return el('div', { class: 'skip', title: 'no verify run' }, s);
-    if (i !== at) return el('div', { class: i < at ? 'past' : '' }, s);
-    return el('div', { class: stuck ? 'on stuck' : 'on', 'aria-current': 'step', 'data-failed': t.state === 'failed' ? '' : null }, s);
+    if (s === 'verify' && verify) return el('div', { class: verify === 'pass' ? 'past' : 'fail', 'data-verify': verify }, STAGE_WORDS[s]);
+    if (s === 'verify' && i < at) return el('div', { class: 'skip', title: 'no verify run' }, STAGE_WORDS[s]);
+    if (i !== at) return el('div', { class: i < at ? 'past' : '' }, STAGE_WORDS[s]);
+    return el('div', { class: stuck ? 'on stuck' : 'on', 'aria-current': 'step', 'data-failed': t.state === 'failed' ? '' : null }, STAGE_WORDS[s]);
   }));
   if (!stuck) return bar;
   const why = t.attention ? t.attention.reason : t.state;
@@ -294,12 +296,12 @@ function inspectorEmpty() {
   return [
     el('div', { class: 'dh' }, el('h2', { id: 'drawer-title', tabindex: '-1' }, 'Overview'), el('p', { class: 'muted insp-hint' }, 'Pick a card to see its task here.')),
     el('div', { class: 'body' },
-      inspSection('needs', 'Needs you', needsItems(snap).map((i) => inspRow({ id: i.task && i.task.id, project: i.project, title: i.task ? i.task.title || i.task.id : i.reason,
-        word: i.kind, tone: 'owner', onclick: () => (i.task ? pipeSelect(i.task.id) : reviewOpenAt(i.key)) })), 'Nothing needs you.'),
+      inspSection('needs', 'Waits for you', needsItems(snap).map((i) => inspRow({ id: i.task && i.task.id, project: i.project, title: i.task ? i.task.title || i.task.id : i.reason,
+        word: i.kind, tone: 'owner', onclick: () => (i.task ? pipeSelect(i.task.id) : reviewOpenAt(i.key)) })), 'Nothing waits for you.'),
       inspSection('moving', 'Moving now', moving.map((t) => {
         const ps = Pipeline.pillState({ ...t, after: t.after || [] }, pipeTasks);
         return inspRow({ id: t.id, project: t.project, title: t.title || t.id, word: Pipeline.pillLabel(t, ps), tone: t.stage === 'running' ? 'running' : stateColor(ps), onclick: () => pipeSelect(t.id) });
-      }), 'Nothing is running or at the gate.'),
+      }), 'Nothing is being worked on or in checks.'),
       inspSection('merged', 'Merged today', merged.map((m) => inspRow({ id: m.id, project: m.project, title: m.title || m.id, word: 'merged', tone: 'done', href: '#task/' + encodeURIComponent(m.id) })),
         'Nothing merged today.')),
   ];
