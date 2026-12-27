@@ -337,11 +337,8 @@ func (t tree) build() (Config, error) {
 	}
 	hosts.addTo(cfg.Hosts)
 	maps.Copy(cfg.Forges, forges.Forges)
-	for name, k := range kinds.Kinds {
-		if u := k.Usage; u != nil {
-			u.WarnPct, u.Recheck = cmp.Or(u.WarnPct, DefaultUsageWarnPct), cmp.Or(u.Recheck, Duration(DefaultUsageRecheck))
-		}
-		cfg.WorkerKinds[name] = k
+	if err := addWorkerKinds(cfg.WorkerKinds, t.path(fileWorkerKinds), kinds.Kinds); err != nil {
+		return Config{}, err
 	}
 	cfg.Picker = kinds.Picker
 	base, err := settingsDefaults()
