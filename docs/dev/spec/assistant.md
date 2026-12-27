@@ -565,7 +565,7 @@ routes below answer 404 for a proposal of the source `operator_run`.
 
 The owner's decision 2: `max_parallel` and `max_active_prs` of a project are owner settings, with undo. They live in
 fanin's store only; the two file keys are taken over once at the first start and are moved keys from then on
-([config](config.md), "One home per setting").
+([autopilot](autopilot.md#owner-settings)).
 
 - `owner.SetProjectLimit(project, key, value)` writes an `owner_settings` row (the autopilot's table) and appends
   `project_limit_set` on the project with the typed attrs `AttrLimitKey`, `AttrLimitBefore` and `AttrLimitAfter`. Keys:
@@ -578,7 +578,7 @@ fanin's store only; the two file keys are taken over once at the first start and
   the range or an unknown key is 400, an unknown project 404. A project
   with `loop: bash` is refused, naming `loop`: the bash orchestrator does not read the published config. The two file
   keys are taken over once at the first start (a project that sets no `max_active_prs` takes the value admission uses
-  for it today) and are moved keys from then on ([config](config.md), "One home per setting").
+  for it today).
 - **The read** (AS-71). `GET /api/v1/limits` (an owner read; optional query `project`) answers one row per project and
   key: the value and the value before the last set (the setting's row keeps it, so Settings can offer Undo after the page
   was loaded again), and the error of AS-75
@@ -608,7 +608,7 @@ fanin's store only; the two file keys are taken over once at the first start and
   from its own config: the project starts no new run, and its fill is an error in every step, naming the key and
   `fanin limit set`; the file's value is not used as a silent default. When the settings cannot be read at all,
   nothing is published: a start fails, a reload is refused and leaves the running config, and a set is
-  refused, each naming the cause. A setting for a project that left the config is kept, not applied and listed by the
+  refused, each naming the cause; a set that would mark its key is refused too. A setting for a project that left the config is kept, not applied and listed by the
   read. A set whose result would mark another key is not refused, so one
   stored key cannot block the repair of another.
 
@@ -1189,7 +1189,7 @@ the handler's file:
 | `PUT .../threads/{id}/engine` | `engine`; empty clears the choice | 10 |
 | `POST .../threads/{id}/close`, `.../turns/{id}/stop`, `DELETE .../threads/{id}` | none | 10 |
 | `PUT`, `DELETE /api/v1/settings/assistant` | `key` and `value`; `key` | 11 |
-| `PUT`, `DELETE /api/v1/projects/{p}/limits/{key}` | `value`, optional `if_value`; the query `if_value` | 12 |
+| `PUT /api/v1/projects/{p}/limits/{key}` | `value`, optional `if_value` | 12 |
 | `GET /api/v1/limits` | the optional query `project` | 12 |
 | `POST /api/v1/runs/{id}/result/decisions`, `.../changeset`, `.../cards` | the part, by the tool's schema | 18 |
 | `POST /api/v1/tasks/{id}/decisions/{n}` | `answer` | 18 |
@@ -1269,7 +1269,7 @@ written.
   `AnalysesOfThread(thread)`; `QuestionAnalysisResult`; `LaneAnalysis`, `AnalysisLaneSlots`; the wait kind
   `analysis_lane` (class as `fix_lane`) with its `WhyCode` and its place in the openapi enum; `AttrVia`,
   `AttrProposedBy`; `EventProjectLimitSet` with its attrs `AttrLimitKey`, `AttrLimitBefore`, `AttrLimitAfter`,
-  `AttrSourceBefore` and `AttrSourceAfter` in every registry of the set **events**; `ErrInvalidSetting`;
+  and `AttrLimitAfter` in every registry of the set **events**; `ErrInvalidSetting`;
   `MaxParallelSetting`, `MaxActivePRsSetting`, `AssistantRetention`. No later slice adds a column to these tables: one
   that needs a column no line here names stops and reports it.
 - Failure paths: an assistant event appended without a project is stored, another type without one is refused; an end
@@ -1516,7 +1516,7 @@ written.
   `internal/api/board.go`, `internal/store/migrations/` (the next free number: the previous value on the row),
   `cmd/fanin/cmd_limit.go`, `cmd/fanin/cmd_config.go`, `docs/dev/spec/config.md`,
   `docs/dev/spec/sched-admission.md`, `docs/dev/spec/owner.md`, `docs/user/configuration.md`.
-- Builds: "Project limits as owner settings" above: the two commands as changes of `Service.SetOwner`,
+- Builds: "Project limits as owner settings" above: the set as a change of `Service.SetOwner`,
   `config.ApplyLimits` as the second overlay, `Project.LimitError` with the scheduler's refusal to
   fill a marked project, the routes with `if_value`, the read `GET /api/v1/limits`, `fanin limit` with its deny rule;
   `project_info` carries each limit's value; the check and the service behind a setting card. Also: the statuses
@@ -1524,7 +1524,7 @@ written.
   value on the row.
 - Failure paths: AS-72 and AS-75; a raised limit that starts a queued task with no reload; a set the scheduler does
   not take (409, nothing stored); a reload with a setting present; a reload whose file turns the project to lanes
-  while a setting exists (no new run, the error names the reset); `if_value` that does not match; a setting for a
+  while a setting exists (no new run, the error names `fanin limit set`); `if_value` that does not match; a setting for a
   project removed from the config (kept, not applied, listed by `fanin limit show`).
 - Acceptance: AS-71 to AS-75.
 
@@ -1763,7 +1763,8 @@ written.
 - Allowed: ui; `internal/api/web/settings*.js`, `internal/api/web/settings*.css`.
 - Builds: the card "Assistant" of the UI section; the on or off switch, the three choices for external engines with
   the sentence of what leaves, the editor of a budget and of an engine's cost limit; the two limits in the project
-  rows with Change and Undo; the two limits live in the store ([config](config.md), "One home per setting"), so a row shows no source and no file value.
+  rows with Change and Undo; the two limits live in the store ([autopilot](autopilot.md#owner-settings)),
+  so a row shows no source and no file value.
 - Failure paths: a read error shows no value; a refused change keeps the old value on screen; a probe that
   fails shows the failed cases.
 - Acceptance: the settings part of AS-52.

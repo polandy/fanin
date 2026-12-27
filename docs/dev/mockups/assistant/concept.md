@@ -105,7 +105,7 @@ Checked against the code on main (commit e68d8fbc). "Specified" means a spec exi
   on phone and tablet, "Ask" (owner decision 1, replaced by D42 of the [design concept](../../design-concept.md)).
 - **A panel** on desktop from 1100 px: a button "Ask" in the page header, or the key `a` outside a field, docks the
   current thread at the right (24 rem) beside the page the owner is on. Below 1100 px the same button opens the view.
-- **Entries from an object**: "Ask about this" on a task page, a Needs-you item, a digest row, an operator run and a
+- **Entries from an object**: "Ask about this" on a task page, an Inbox item, a row of "What happened without you", an operator run and a
   Stats measure. It opens a new thread with a **context chip** (`task shop-431`). The chip is a typed reference the
   server checks, not text; the owner can remove it before sending.
 - **The empty state answers before the model does.** A new thread starts with the status strip, built by code from
@@ -129,9 +129,9 @@ Rules that keep it one inbox:
   one uncounted item per thread with open cards, which opens the thread ([rule](../../spec/ui.md#proposals-of-the-assistant-in-the-inbox)). It expires
   with its thread.
 - An analysis result is an owner question on its task. It appears in the Inbox with the reason chip
-  "assistant: result", pushes like any owner item and is in the digest. The thread shows a line that links to it.
+  "assistant: result", pushes like any owner item and is in "What happened without you". The thread shows a line that links to it.
 - The assistant view has no unread mark. The nav entry never carries a number.
-- When the owner asks "what waits for me?", the answer is the Needs-you list itself, embedded, not a retelling.
+- When the owner asks "what waits for me?", the answer is the Inbox list itself, embedded, not a retelling.
 
 ### How it relates to the operator run
 
@@ -351,7 +351,7 @@ parallel?" and "why is CI slow?" are of that kind.
   **change set** whose groups can hang on a decision, and up to five **follow-up cards** for what a set may not hold: a
   cancel or a limit of the project. All are checked when reported, with the same check a card
   gets; an invalid part ends the analysis with a contract violation, as a missing result file does today.
-- **Result.** The task moves to "needs you" with one owner question ("Analysis ready"), which frees the lane. It is in
+- **Result.** The task moves to the Inbox with one owner question ("Analysis ready"), which frees the lane. It is in
   the Inbox and pushes. A result with none of the three parts is a report only: the task is done and the owner gets
   the link, nothing waits. The result page (`#task/<id>?section=result`) shows, in this order: the summary and the
   report (the sandboxed result page), the decisions with Yes and No and the recommendation marked, then the change set
@@ -441,7 +441,7 @@ model, and the fallback is part of the design.
   it and says so.
 - **Latency on a phone.** Targets, measured per turn and per engine: the first sign within 1 s (a line written by
   code: "reading status", one per tool call); the first text within 6 s at p50 and 15 s at p90; a status answer
-  complete within 20 s. The status strip and the embedded Needs-you list need no model and appear at once.
+  complete within 20 s. The status strip and the embedded Inbox list need no model and appear at once.
 - **The measuring rule decides the default.** After 14 days with at least 50 turns: if the default's first text
   is above 8 s at p50 and another probed engine with at least 20 turns is at or below 8 s, Settings shows the two
   numbers and offers to make that engine the default. The owner decides; fanin never changes the default.
@@ -538,7 +538,7 @@ a short list of tasks.
 1. **Status from the phone.** The owner opens the tab Ask. The strip shows "3 running · 2 need you · next
    shop-440". A tap on "2 need you" opens the Inbox; often that is the whole visit. If they type "what is next and
    why not now?", the turn reads status and `why` and answers in four lines with links. Mockup: Empty, Status.
-2. **A mockup to approve.** From the Needs-you item, "Ask about this". The answer starts with the recommendation
+2. **A mockup to approve.** From the Inbox item, "Ask about this". The answer starts with the recommendation
    ("Approve: it matches the task; one gap: the card has no title"), shows the attached page as the link that
    exists, then cards. For "approve, but also show the title" there are two honest paths and the assistant names
    one: **Approve** (card: answer the question with Approve) plus a **new task** "show the title on the card",
@@ -587,7 +587,7 @@ All follow the UI rules: tokens and type scale of `style.css`, 44 px targets on 
 - **Settings card** "Assistant": on or off; the engines with location, probe state and "Run probe", key state,
   cost meter and limit, and the default; the three choices for external engines; the recommendation of the
   measuring rule; the budgets with their ceilings and the usage of the last 24 hours; "What the assistant can never
-  do", read-only. The project rows of Settings gain the two limits with their source, Reset and Undo.
+  do", read-only. The project rows of Settings gain the two limits with Change and Undo.
 
 ### Keyboard and screen reader
 
@@ -612,7 +612,7 @@ a page, the Queue with the analysis lane, Settings with the engines, Settings af
 the right edge, no control under 44 px on the phone widths, no page error and no request other than the file.
 Driven once at 1280 and at 390 px: take and undo a limit; answer a decision, untick a group (its dependent
 follows), apply 77 of 82 and undo; ask for a go and approve it; look again at a stale card; answer with the hosted
-engine from the quota state; run a probe, change the setting for external engines and reset a limit to the file.
+engine from the quota state; run a probe, change the setting for external engines and undo a limit.
 The 38 shots in [`shots/`](shots/) are taken at the page's full height, so the composer and the phone tab bar sit
 at the end of the page. Looked at and fixed after the renders: the Needs-you rows on the phone, the stale list, the
 width of the cards on the result page, the counts after a re-check, the nav state on a task page, and the height of
