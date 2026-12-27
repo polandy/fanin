@@ -50,7 +50,8 @@ var (
 	start    = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 )
 
-// prDoc is the gh pr view answer for PR 42 without a commit status, see reviewedDoc for one with it; tests change single fields to break it.
+// prDoc is the gh pr view answer for PR 42 without a commit status, see reviewedDoc for one with it; tests
+// change single fields to break it.
 func prDoc() map[string]any {
 	return map[string]any{
 		"number": number, "title": title, "body": prBody, "url": "https://github.com/acme/widget/pull/42",

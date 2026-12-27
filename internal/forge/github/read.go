@@ -82,7 +82,8 @@ type checkJSON struct {
 	Description string `json:"description"`
 }
 
-// PR reads one pull request with the checks of its head, each status with its description; any missing or unknown field is forge.ErrUnreadable (see SCENARIOS GH-5).
+// PR reads one pull request with the checks of its head, each status with its description; any missing or unknown
+// field is forge.ErrUnreadable (see SCENARIOS GH-5).
 func (c *Client) PR(ctx context.Context, repo string, number int) (forge.PR, error) {
 	if pr, ok := c.cache.view(prKey{repo, number}, c.clock.Now()); ok {
 		return pr, nil

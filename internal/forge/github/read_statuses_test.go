@@ -15,24 +15,35 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-const reviewedAt = "2026-11-25T09:06:00Z"
+const (
+	reviewedAt  = "2026-11-25T09:06:00Z"
+	verbGraphQL = "graphql"
+	keyContext  = "context"
+	keyContexts = "contexts"
+	keyData     = "data"
+	brokenJSON  = `{"data":`
+)
 
 // statusesArgv reads the statuses of the head of PR 42.
-var statusesArgv = []string{"gh", api, "graphql", "-f", "query=" + github.StatusesQuery, "-f", "owner=acme", "-f", "name=widget",
-	"-f", "oid=" + headSHA}
+var statusesArgv = []string{"gh", api, verbGraphQL, "-f", "query=" + github.StatusesQuery, "-f", "owner=acme",
+	"-f", "name=widget", "-f", "oid=" + headSHA}
 
 // reviewedDoc is prDoc with a ready review, in the shape gh pr view gives a commit status: without a description.
 func reviewedDoc() map[string]any {
 	d := prDoc()
 	d[keyRollup] = []any{checkRun("ci", completed, success, "2026-11-25T09:00:00Z", doneAt), map[string]any{
-		keyType: "StatusContext", "context": reviewContext, keyState: success, keyStarted: reviewedAt, "targetUrl": ""}}
+		keyType: "StatusContext", keyContext: reviewContext, keyState: success, keyStarted: reviewedAt, "targetUrl": ""}}
 	return d
 }
 
 // statusesDoc is the GraphQL answer with the posted statuses of a commit.
 func statusesDoc(statuses ...any) map[string]any {
-	return map[string]any{"data": map[string]any{"repository": map[string]any{"object": map[string]any{
-		"status": map[string]any{"contexts": statuses}}}}}
+	return objectDoc(map[string]any{"status": map[string]any{keyContexts: statuses}})
+}
+
+// objectDoc is the GraphQL answer with object as the commit.
+func objectDoc(object any) map[string]any {
+	return map[string]any{keyData: map[string]any{"repository": map[string]any{"object": object}}}
 }
 
 // described is a commit status as the GraphQL API gives it.
@@ -91,22 +102,22 @@ func TestPRStatusDescriptionOC84(t *testing.T) {
 			}
 		}
 	})
-	noStatus := map[string]any{"data": map[string]any{"repository": map[string]any{"object": map[string]any{"status": nil}}}}
-	noCommit := map[string]any{"data": map[string]any{"repository": map[string]any{"object": nil}}}
+	noStatus := objectDoc(map[string]any{"status": nil})
+	noCommit := objectDoc(nil)
 	for name, tc := range map[string]struct {
 		reply testutil.Reply
 		want  error
 	}{
 		"a_failed_read":              {testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
 		"an_empty_answer":            {testutil.Reply{}, forge.ErrUnreadable},
-		"broken_JSON":                {testutil.Reply{Stdout: `{"data":`}, forge.ErrUnreadable},
+		"broken_JSON":                {testutil.Reply{Stdout: brokenJSON}, forge.ErrUnreadable},
 		"no_repository":              {testutil.Reply{Stdout: `{"data":{"repository":null}}`}, forge.ErrUnreadable},
 		"no_commit":                  {testutil.Reply{Stdout: marshal(t, noCommit)}, forge.ErrUnreadable},
 		"no_status_on_the_commit":    {testutil.Reply{Stdout: marshal(t, noStatus)}, forge.ErrUnreadable},
 		"the_review_missing_in_it":   {testutil.Reply{Stdout: marshal(t, statusesDoc(commitStatus("deploy", success, keyCreated, doneAt)))}, forge.ErrUnreadable},
 		"a_status_without_a_time":    {testutil.Reply{Stdout: marshal(t, statusesDoc(commitStatus(reviewContext, success, "", "")))}, forge.ErrUnreadable},
 		"a_status_of_unknown_state":  {testutil.Reply{Stdout: marshal(t, statusesDoc(described("GREEN", reviewedAt, reviewText)))}, forge.ErrUnreadable},
-		"a_status_with_no_type_name": {testutil.Reply{Stdout: marshal(t, statusesDoc(map[string]any{"context": reviewContext}))}, forge.ErrUnreadable},
+		"a_status_with_no_type_name": {testutil.Reply{Stdout: marshal(t, statusesDoc(map[string]any{keyContext: reviewContext}))}, forge.ErrUnreadable},
 	} {
 		t.Run("OC-84_"+name+"_of_the_descriptions_is_an_error", func(t *testing.T) {
 			pr, err := read(t, tc.reply)
