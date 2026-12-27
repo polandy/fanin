@@ -186,6 +186,30 @@ the PRs in line only its branch is updated with the base; the others keep their 
 - An unreadable merge line starts no merge; the step fails and is retried. A merge that took the turn but failed to
   begin (an unreadable store, a lease not written) keeps the turn and stays held; the next loop step starts it again.
 
+### fanind's own refs and the predicted tree (MG-57, MG-58)
+
+Two parts of [ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md) that the merge turn will use; nothing calls them yet, and without `gate.full_checks` nothing will.
+Both run in the bare repo of fanind's own (`OwnRepos`, see [MG-43](#a-go-survives-faninds-own-catch-up-mg-43-carry_gogo)).
+
+- **Push** (`GitBranchWork.PushRef`). It pushes a commit to `fanin/full` or `fanin/train` and refuses every other ref and the
+  project's base before any call.
+  - The request names the PRs the commit is made of: one PR at that very commit for `fanin/full`, every member for
+    `fanin/train`. The push reads each from the forge itself. A fork's head, a head of unknown origin, a PR that is not
+    open or is at another head, and a PR whose own branch has the ref's name push nothing.
+  - The commit of `fanin/full` is fetched by its id first; the tip of a train is already in the own repo.
+  - `--force-with-lease=<ref>:<expected commit>` binds the push to the commit fanind expects there, none for a new ref. Another
+    commit is `ErrPushRejected`. A ref that already holds the commit is success, and starts no new run.
+  - It pushes to the URL of `origin`, which must be exactly the project's repository on github.com, over https or ssh
+    (`forge.IsGitHubRemote`). Another host, a local path, another scheme and an ssh host alias push nothing, also when the path
+    ends in the same owner/name. The URL is matched as text against the plain https, ssh and scp-like spellings, never
+    parsed: git can read another host than a URL parser out of an escape (`%2F`) or a bracket, so a URL with either, or with
+    a port that is not GitHub's, pushes nothing. A project whose `origin` named another repo since
+    fanind started pushes nothing until a restart, as for a go (MG-43).
+- **Predicted tree** (`GitBranchWork.PredictTree`). `git merge-tree --write-tree <base head> <head>` gives the tree the squash
+  merge will land. A conflict is `ErrMergeConflicts`, a failed or unreadable git another error; neither gives a tree.
+
+The checks and the tree of a commit come from the forge: [forge](forge.md#ci-on-a-ref-fanind-pushes-scenarios-mg-57-mg-59).
+
 ### Pre-go check (GT-8)
 
 With `pre_go_check` set, a PR that waits for the owner's go runs `Deps.PreGo` (`internal/hook`, `hook.PreGo`)
@@ -573,7 +597,7 @@ clean. A follow-up that adopts the branch meanwhile fails with `ErrDirty` (SP-19
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
   remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)), and without one it stays gating.
 - One CI round per merge is the limit of the merge line. [ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md)
-  (accepted, not built yet) decides what comes next:
+  (accepted, its forge and git parts built, not used yet) decides what comes next:
   - The costly CI runs only at the merge turn, started by a push to a ref of fanind's own. No code of a fork is pushed there.
   - A train of at most four PRs is tested by one run and lands by one squash merge per member; a red train drops its newest member.
   - The owner's go stays for one PR and one head, never for a train.
