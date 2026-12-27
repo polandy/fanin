@@ -56,6 +56,8 @@ type OpencodeConfig struct {
 	Model   string
 	Policy  string
 	Timeout time.Duration
+	// Texts keeps the review's text for the worker's nudge.
+	Texts Texts
 }
 
 // DefaultOpencodeConfig returns the sandbox defaults without a model or policy.
@@ -120,6 +122,9 @@ func (o *Opencode) Review(ctx context.Context, req OpencodeRequest) (Result, err
 	}
 	res, err := o.runPlaced(ctx, req, pr, in, model, OCPrompt(pr, diff)+req.Scope.section()+in.note())
 	if err != nil {
+		return Result{}, err
+	}
+	if err := o.cfg.Texts.keep(req.Project, req.Number, kept{Head: pr.HeadSHA, Body: res.Text}); err != nil {
 		return Result{}, err
 	}
 	url, err := o.forge.PostComment(ctx, req.Repo, req.Number, res.Text+OCFooter(model))

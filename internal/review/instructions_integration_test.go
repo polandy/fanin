@@ -27,6 +27,7 @@ const linkMark = "-> "
 // clone; edit is a file the reviewer changes, and with cut every call from the reviewer on fails, as after a kill.
 type lookingRunner struct {
 	exec.Runner
+	forge  *fakeForge
 	t      *testing.T
 	clone  string
 	edit   string
@@ -38,8 +39,12 @@ type lookingRunner struct {
 }
 
 func (r *lookingRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	if slices.Equal(cmd.Argv, loginArgv) {
+		return runtime.Result{Stdout: []byte(reviewLogin)}, nil
+	}
 	claude, sandboxed := cmd.Argv[0] == claudeBin, slices.Contains(cmd.Argv, "--run")
 	if claude || sandboxed {
+		r.forge.ran(cmd.Stdin)
 		dir, out := cmd.Dir, okJSON
 		if sandboxed {
 			dir, out = r.clone, textEvents(readyBody)
@@ -140,6 +145,7 @@ func instructionRepo(t *testing.T, remove []string, add map[string]string) (dir 
 
 func reviewReal(t *testing.T, run *lookingRunner, dir string, f *fakeForge, opencode bool) error {
 	t.Helper()
+	run.forge = f
 	if opencode {
 		req, cfg := ocRequest(), review.DefaultOpencodeConfig()
 		req.Dir, cfg.Model = dir, ocModel

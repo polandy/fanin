@@ -19,7 +19,8 @@ The pr-review comment ends with one fenced `fanin-findings` block before the ver
 `{rule, layer, path, severity}` with an optional one-line `lesson` (QL-31). `layer` is a ladder rung (`compiler`, `check`, `verify`, `review`, `human`),
 `severity` is `blocker` (exactly for a finding that blocks by the [blocking rule](review.md#the-blocking-rule-scenarios-oc-73)), `major` or `minor`, `rule` a catalogue id or a new key, kept normalised ([rule keys](learn.md#rule-keys), LR-23).
 `review.ParseFindings` reads it; a
-missing, repeated, unclosed or malformed block is `ErrUnreadable`, so the run retries once and then fails: a review
+missing, repeated, unclosed or malformed block is `ErrUnreadable`, so the run retries once and then fails (or posts
+not ready while a not ready answer stands, OC-85): a review
 never turns into a verdict without findings. fanind stores each finding as a `review_finding` event (detail: the
 finding as JSON) in the transaction of `review_posted` and `/metrics` counts them as
 `fanin_review_findings_total{project,rule,layer}` (QL-12 to QL-15).

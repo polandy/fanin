@@ -81,6 +81,8 @@ const (
 // Check is one check run or commit status on the PR head.
 type Check struct {
 	Name string
+	// CheckRun marks a check run, which any workflow or app can name freely; false is a commit status.
+	CheckRun bool
 	// Workflow is the workflow of a check run; empty for a commit status.
 	Workflow string
 	State    CheckState
@@ -145,13 +147,6 @@ type Status struct {
 	State       StatusState
 	Description string
 	TargetURL   string
-}
-
-// Comment is one comment on a pull request's conversation, such as the review's verdict comment.
-type Comment struct {
-	ID   int64
-	Body string
-	URL  string
 }
 
 // OpenRequest opens a pull request from Head into Base.
