@@ -19,11 +19,17 @@ const (
 	ciFullSetJob   = "full-set"
 	ciFullSetName  = "full set"
 	ciTestPartsJob = "test-parts"
-	ciQuickIf      = "needs.plan.outputs.quick != 'false'"
 	ciCostlyIf     = "needs.plan.outputs.costly != 'false'"
 )
 
 var (
+	ciPlanEnv = map[string]string{
+		"EVENT":        "${{ github.event_name }}",
+		"REF":          "${{ github.ref }}",
+		"FULL_AT_TURN": "${{ vars.FULL_AT_TURN }}",
+		"HEAD_REF":     "${{ github.head_ref }}",
+		"PR_AUTHOR":    "${{ github.event.pull_request.user.login }}",
+	}
 	ciCostlyList = regexp.MustCompile(`(?m)^costly_jobs=\(([^)]*)\)$`)
 	ciQuickList  = regexp.MustCompile(`(?m)^quick_jobs=\(([^)]*)\)$`)
 	ciRequired   = regexp.MustCompile(`(?m)^required='([^']*)'$`)
@@ -92,26 +98,35 @@ func ciJobList(t *testing.T, re *regexp.Regexp) []string {
 func TestQL65QuickAndCostlyJobsFollowThePlan(t *testing.T) {
 	w := loadCIWorkflow(t)
 	plan, ok := w.Jobs[ciPlanJob]
-	if !ok || plan.If != "" || plan.Outputs["quick"] == "" || plan.Outputs["costly"] == "" {
-		t.Fatalf("job %q must run on every event and output quick and costly, got %+v", ciPlanJob, plan)
+	if !ok || plan.If != "" || plan.Outputs["costly"] == "" || len(plan.Outputs) != 1 {
+		t.Fatalf("job %q must run on every event and output only costly, got %+v", ciPlanJob, plan)
+	}
+	planEnv := map[string]string{}
+	for _, s := range plan.Steps {
+		if strings.Contains(s.Run, ciFullScript+" plan") {
+			planEnv = s.Env
+		}
+	}
+	for key, want := range ciPlanEnv {
+		if planEnv[key] != want {
+			t.Errorf("the %s plan step must set %s to %q, got %q", ciFullScript, key, want, planEnv[key])
+		}
 	}
 	quick := ciJobList(t, ciQuickList)
 	costly := append(ciJobList(t, ciCostlyList), ciTestPartsJob)
 	for id, job := range w.Jobs {
-		var want string
 		switch {
 		case id == ciPlanJob || id == ciReuseJob || id == ciFullSetJob:
-			continue
 		case slices.Contains(quick, id):
-			want = ciQuickIf
+			if strings.Contains(job.If, "needs.plan") {
+				t.Errorf("quick job %q must run on every event, got if %q", id, job.If)
+			}
 		case slices.Contains(costly, id):
-			want = ciCostlyIf
+			if !slices.Contains(job.Needs, ciPlanJob) || !strings.Contains(job.If, ciCostlyIf) {
+				t.Errorf("job %q must need %q and run if %q, got needs %v, if %q", id, ciPlanJob, ciCostlyIf, job.Needs, job.If)
+			}
 		default:
 			t.Errorf("job %q is neither in quick_jobs nor in costly_jobs of %s; add it to one", id, ciFullScript)
-			continue
-		}
-		if !slices.Contains(job.Needs, ciPlanJob) || !strings.Contains(job.If, want) {
-			t.Errorf("job %q must need %q and run if %q, got needs %v, if %q", id, ciPlanJob, want, job.Needs, job.If)
 		}
 	}
 	for _, b := range []string{"main", "fanin/full", "fanin/train"} {
@@ -136,7 +151,7 @@ func TestQL66FullSetNeedsEveryCostlyJob(t *testing.T) {
 	if !ok || job.Name != ciFullSetName || job.If != "always()" {
 		t.Fatalf("job %q must be named %q and run if always(), got %+v", ciFullSetJob, ciFullSetName, job)
 	}
-	for _, id := range append(ciJobList(t, ciCostlyList), ciReuseJob) {
+	for _, id := range append(append(ciJobList(t, ciQuickList), ciJobList(t, ciCostlyList)...), ciReuseJob) {
 		if !slices.Contains(job.Needs, id) {
 			t.Errorf("job %q must need %q, got %v", ciFullSetJob, id, job.Needs)
 		}

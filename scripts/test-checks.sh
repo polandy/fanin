@@ -882,36 +882,57 @@ cp "$cr/green/pulls.json" "$cr/red-check/check-runs.json" "$tmp/train-red-pr/"
 reuse_case pass "$tmp/train-red-pr" "reuse: fanin/train" "QL-67 ci-reuse a green fanin/train beats a red pull request head"
 
 # ci-full plan: which jobs a run starts; verdict: whether the full set passed
-plan_case() { # plan_case <quick> <costly> <event> <ref> <switch|-unset> <name>
-  local want="quick=$1 costly=$2" out
-  if [ "$5" = -unset ]; then out=$(env -u FULL_AT_TURN EVENT="$3" REF="$4" bash scripts/ci-full.sh plan 2>/dev/null)
-  else out=$(EVENT="$3" REF="$4" FULL_AT_TURN="$5" bash scripts/ci-full.sh plan 2>/dev/null); fi
-  if [ "$(tr '\n' ' ' <<<"$out")" = "$want " ]; then echo "ok   $6"
-  else echo "FAIL $6: wanted '$want', got '$out'" >&2; failures=$((failures + 1)); fi
+rel_branch=release-please--branches--main
+rel_author='release-please[bot]'
+plan_case() { # plan_case <costly> <event> <ref> <switch|-unset> <head branch> <author> <name>
+  local want="costly=$1" out
+  if [ "$4" = -unset ]; then
+    out=$(env -u FULL_AT_TURN EVENT="$2" REF="$3" HEAD_REF="$5" PR_AUTHOR="$6" bash scripts/ci-full.sh plan 2>/dev/null)
+  else out=$(EVENT="$2" REF="$3" FULL_AT_TURN="$4" HEAD_REF="$5" PR_AUTHOR="$6" bash scripts/ci-full.sh plan 2>/dev/null); fi
+  if [ "$out" = "$want" ]; then echo "ok   $7"
+  else echo "FAIL $7: wanted '$want', got '$out'" >&2; failures=$((failures + 1)); fi
 }
-plan_case true true pull_request refs/pull/7/merge -unset "QL-65 ci-full a pull request runs everything without the switch"
-plan_case true true pull_request refs/pull/7/merge "" "QL-65 ci-full a pull request runs everything with an empty switch"
-plan_case true true pull_request refs/pull/7/merge TRUE "QL-65 ci-full a pull request runs everything unless the switch is true"
-plan_case true true pull_request refs/pull/7/merge yes "QL-65 ci-full a pull request runs everything with the switch yes"
-plan_case true false pull_request refs/pull/7/merge true "QL-65 ci-full a pull request runs the quick jobs with the switch on"
-plan_case true true push refs/heads/fanin/train true "QL-65 ci-full fanin/train runs quick and costly jobs"
-plan_case true true push refs/heads/fanin/train -unset "QL-65 ci-full fanin/train runs quick and costly jobs without the switch"
-plan_case false true push refs/heads/fanin/full true "QL-65 ci-full fanin/full runs the costly jobs only"
-plan_case false true push refs/heads/fanin/full -unset "QL-65 ci-full fanin/full runs the costly jobs only without the switch"
-plan_case true true push refs/heads/main true "QL-65 ci-full main runs everything"
-plan_case true true merge_group refs/heads/gh-readonly-queue/main/x true "QL-65 ci-full a merge group runs everything"
-plan_case true true workflow_dispatch refs/heads/main true "QL-65 ci-full any other event runs everything"
-plan_case true true push refs/heads/other true "QL-65 ci-full a push to another branch runs everything"
+pr=(pull_request refs/pull/7/merge)
+plan_case true "${pr[@]}" -unset feat/x polandy "QL-65 ci-full a pull request runs everything without the switch"
+plan_case true "${pr[@]}" -unset "$rel_branch" "$rel_author" "QL-65 ci-full a release PR runs everything without the switch"
+plan_case true "${pr[@]}" "" "$rel_branch" "$rel_author" "QL-65 ci-full a release PR runs everything with an empty switch"
+plan_case true "${pr[@]}" TRUE "$rel_branch" "$rel_author" "QL-65 ci-full an unknown switch value TRUE runs everything"
+plan_case true "${pr[@]}" yes feat/x polandy "QL-65 ci-full an unknown switch value yes runs everything"
+plan_case true "${pr[@]}" release feat/x polandy "QL-65 ci-full release: an ordinary pull request runs everything"
+plan_case false "${pr[@]}" release "$rel_branch" "$rel_author" "QL-65 ci-full release: the release PR runs light"
+plan_case true "${pr[@]}" release "$rel_branch" polandy "QL-65 ci-full release: the release branch by another author runs everything"
+plan_case true "${pr[@]}" release "$rel_branch--components--x" "$rel_author" \
+  "QL-65 ci-full release: a branch with the release prefix runs everything"
+plan_case true "${pr[@]}" release feat/x "$rel_author" "QL-65 ci-full release: another branch of the release bot runs everything"
+plan_case true "${pr[@]}" release dependabot/go_modules/x 'dependabot[bot]' "QL-65 ci-full release: a Dependabot PR runs everything"
+plan_case false "${pr[@]}" true feat/x polandy "QL-65 ci-full true: a pull request runs light"
+plan_case false "${pr[@]}" true "$rel_branch" "$rel_author" "QL-65 ci-full true: the release PR runs light"
+plan_case true push refs/heads/fanin/train true "" "" "QL-65 ci-full fanin/train runs everything"
+plan_case true push refs/heads/fanin/train -unset "" "" "QL-65 ci-full fanin/train runs everything without the switch"
+plan_case true push refs/heads/fanin/full true "" "" "QL-65 ci-full fanin/full runs everything"
+plan_case true push refs/heads/main true "" "" "QL-65 ci-full main runs everything"
+plan_case true merge_group refs/heads/gh-readonly-queue/main/x true "" "" "QL-65 ci-full a merge group runs everything"
+plan_case true merge_group refs/heads/gh-readonly-queue/main/x release "$rel_branch" "$rel_author" \
+  "QL-65 ci-full a merge group of the release PR runs everything"
+plan_case true workflow_dispatch refs/heads/main true "" "" "QL-65 ci-full any other event runs everything"
 
 verdict() { NEEDS=$1 bash scripts/ci-full.sh verdict; }
 needs_all() { # needs_all <costly result> [reuse result] [reuse output]: a needs object as toJSON(needs) prints it
   jq -cn --arg r "$1" --arg rr "${2:-skipped}" --arg ro "${3:-}" '
-    {plan: {result: "success", outputs: {quick: "true", costly: "true"}},
-     reuse: {result: $rr, outputs: (if $ro == "" then {} else {reuse: $ro} end)}}
+    {plan: {result: "success", outputs: {costly: "true"}},
+     reuse: {result: $rr, outputs: (if $ro == "" then {} else {reuse: $ro} end)},
+     lint: {result: (if $rr == "success" and $ro == "true" then "skipped" else "success" end), outputs: {}},
+     checks: {result: (if $rr == "success" and $ro == "true" then "skipped" else "success" end), outputs: {}}}
     + ([ "test", "coverage", "integration", "flake", "render" ] | map({key: ., value: {result: $r, outputs: {}}})
        | from_entries)'
 }
-expect pass "QL-66 ci-full the full set is green when every costly job succeeded" verdict "$(needs_all success)"
+expect fail "QL-66 ci-full a skipped quick job turns the full set red (it would hide the PR run's)" \
+  verdict "$(needs_all success | jq -c '.lint.result = "skipped"')"
+expect fail "QL-66 ci-full a failed quick job turns the full set red" \
+  verdict "$(needs_all success | jq -c '.checks.result = "failure"')"
+expect fail "QL-66 ci-full a quick job missing from needs turns the full set red" \
+  verdict "$(needs_all success | jq -c 'del(.checks)')"
+expect pass "QL-66 ci-full the full set is green when every quick and costly job succeeded" verdict "$(needs_all success)"
 expect fail "QL-66 ci-full a skipped full set is not green (a pull request with the switch on)" verdict "$(needs_all skipped)"
 expect fail "QL-66 ci-full one failed costly job turns the full set red" \
   verdict "$(needs_all success | jq -c '.render.result = "failure"')"
