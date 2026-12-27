@@ -55,8 +55,12 @@ type TaskCheck struct {
 	Warnings []IntakeWarning `json:"warnings"`
 	// Lane is the lane the task would take in a serial_parallel lanes project; empty elsewhere.
 	Lane string `json:"lane,omitempty"`
-	// Strict is true when the project's intake.strict refuses a task with any finding.
+	// Strict is true when accept_warnings does not queue the findings: intake.strict or a weak worker kind.
 	Strict bool `json:"strict,omitempty"`
+	// WeakKind names the weak worker kind the task is not ready for; accept_warnings does not queue it.
+	WeakKind string `json:"weak_kind,omitempty"`
+	// Queues is true when the add queues the task without accept_warnings.
+	Queues bool `json:"queues,omitempty"`
 }
 
 // PathList is one directory of a project's repo tree, the answer of GET /api/v1/projects/{p}/paths (SCENARIOS IN-25).

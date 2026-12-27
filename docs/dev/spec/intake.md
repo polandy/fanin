@@ -111,6 +111,45 @@ reload changes the default for later tasks only (IN-22, IN-23).
   `warnings`; `fanin overview` shows `intake warnings (n)` for the project's queued and backlog tasks that carry
   them (IN-18; a `default_allowed_paths` notice counts there as none and the web task page shows it as a note apart from the warnings, IN-22). An edit keeps the stored warnings; its own thin-text check (IN-10) is separate.
 
+### Weak worker kinds (scenarios IN-31, IN-32)
+
+A worker kind is weak when its `weak` key says so; unset, a kind with an `endpoint` is weak and any other is not
+([config](config.md), MC-19). There is no list of weak models. The check runs where the thin-task check runs, on the
+kind of the task: the one the submitter named, else the project's `worker_kind`. For a weak kind every thin-task
+finding (`no_allowed_paths`, `short_text`, `no_tests`, `no_docs`, `no_recommended_model`) is an error that
+`accept_warnings` does not override, and two findings are added:
+
+| Code | Finding |
+|---|---|
+| `too_wide` | more than `intake.weak_max_paths` (default 3) production paths, or a production path that covers a whole package |
+| `no_test_target` | the text names no test file (`x_test.go`, `x.test.js`, `x.spec.ts`, `test_x.py`, a file under `test/` or `tests/`) and no scenario id (two capitals, a dash, a number) |
+
+A path is a production path unless it is under `docs/`, ends in `.md`, is a test file or lies in a `test`, `tests` or
+`testdata` directory. A path covers a whole package when it is a directory (ends in `/`), takes every file or every file
+of one type of a directory (`internal/x/*`, `internal/x/*.go`), or has a `**` segment followed by wildcards only
+(`internal/x/**`, `**/*.go`; not `internal/**/config.go`). A strong kind draws neither finding.
+`after_done` and `path_missing` keep their rule.
+
+- **The submitter named the kind** (`worker`), or a model, which is an alias of the project's kind: the task is refused.
+  The message names each finding and suggests a split, and `claude` as a stronger kind when `claude` is configured and
+  not weak.
+- **The project's configuration chose the kind:** the task goes to the default kind `claude` (the schema default of
+  `worker_kind`) instead, and stores the findings and the notice `weak_rerouted`. Only `too_wide` and `no_test_target`
+  are skipped there. The task is checked like a task of a project on `claude`: a thin-task finding needs
+  `accept_warnings`, and `intake.strict` refuses it. When `claude` is not configured or is weak itself, the task is
+  refused as above.
+- A task on `claude` in a weak-kind project, rerouted or named, keeps the project's model settings (MC-20). A model
+  `claude` lacks is a model error, never its default. A reroute that would end there (by a path, label or shape rule,
+  `worker_model`, `model` or the `upgrade` flag) is refused with the finding `reroute_model`, which names the model and
+  the rule. A picked model is known only at spawn.
+  The diagnosis and arbiter upgrade run ([sched-gate](sched-gate.md)) apply too: only when `claude` has the
+  `model_rules.upgrade` alias and the task does not run it already (AW-39).
+- Sources without the thin-task check (webhooks, cron, release deploys, plans, follow-ups, replacements) and analyses
+  are not checked or rerouted. An edit of a queued task is not checked again.
+
+The dry run answers `strict: true` and `weak_kind` for a refusal that accepting cannot lift, and `queues: true` when the
+add queues the task without `accept_warnings`, as it does a rerouted one with only `too_wide` or `no_test_target`.
+
 ## Dry run and repo tree (SCENARIOS IN-24, IN-25)
 
 The web form's live check and path picker ([ui](ui.md#new-task-scenarios-ui-r23-ui-r59)) read intake itself, so the

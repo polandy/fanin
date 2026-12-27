@@ -782,6 +782,13 @@ host waits there too.
 A `quota_fallback` to such a kind is skipped while its host does not take the task; the task then waits for its quota. A
 handover off the pinned host (the kind was changed while a run lived) starts no run; the task stops with the reason.
 
+### Weak kinds
+
+`weak: true` on a kind makes intake check its tasks strictly. An endpoint kind is weak unless you set `weak: false`; any
+other kind is weak only with `weak: true`. A task of a weak kind must pass every thin task check, name at most
+`intake.weak_max_paths` production paths (no whole package), and name a test file or scenario id. See
+[operation](operation.md#weak-worker-kinds).
+
 ### Quota-aware dispatch
 
 A kind with a `usage` block has its account's usage windows read before each run starts, so a run that would hit the
@@ -927,6 +934,7 @@ Settings, in a project file or under `defaults`:
 | `shared_red_min_prs` | integer ≥ 0 | `2` | this many open PRs red on the same red cause (the failing checks, kind and tests of their CI log, never the check name alone) while the base is green open one ci hold with scope `branches` and one fix task (fix lane, priority high, its prompt names the PRs and carries the log digest); the PRs park on the hold without spending a fix round and run again once the fix merges. A further cause that reaches the count folds into the standing hold and its fix task. A PR whose failed log fanind cannot read counts toward none (event `shared_red_unreadable`). `0` turns it off |
 | `intake.min_text_chars` | integer ≥ 0 | `600` | a task text shorter than this is a finding at intake: the task is refused unless the warnings are accepted, and under `intake.strict` even then; `0` turns the length check off. Tasks with a long text and explicit `allowed_paths` need far fewer fix rounds |
 | `default_allowed_paths` | list of scope paths | none | the `allowed_paths` of an owner task added without `--allow` (`fanin task add`, `import`, the web form). The CLI says so with a `note:` line on stderr and the no-scope warning does not appear. An explicit `--allow` replaces the list, never merges with it. Without it the task has no scope and the `no_allowed_paths` finding: it is refused unless the warnings are accepted (`--accept-warnings`), and under `intake.strict` even then. Live: a reload changes the default for later tasks only; queued tasks keep their scope (use `fanin task scope`). Same rules as `--allow`. Example: `default_allowed_paths: [internal/, docs/]` |
+| `intake.weak_max_paths` | integer ≥ 1 | `3` | the most production paths a task of a [weak worker kind](#weak-kinds) may name; docs and test files do not count |
 | `intake.strict` | boolean | `false` | The owner's add and import already refuse a task with a finding (no `allowed_paths`, a short text, no line naming tests or docs, no `Recommended model` line, an ended `--after` task, a missing path). `false` lets `--accept-warnings` (the web form's confirm) queue it anyway; `true` refuses it even then |
 | `fix_lane_slots` | integer ≥ 1 | `2` | fix-lane tasks (ci-hold fix, suspect fix, `--fix-for`, expedited) a project runs at once, past `max_parallel`; a parked one frees its slot, and a further one waits in lane order |
 | `return_slots` | integer ≥ 0 | `0` | slots past `max_parallel` that only a gate return uses: a gating PR that needs a fix, review, conflict or regate run starts it at once instead of waiting for a slot; new tasks never take them. Size it from the Stats measure `return_slot_wait_p50`/`p85`: a project whose red PRs wait long for a slot gains from one or two |
