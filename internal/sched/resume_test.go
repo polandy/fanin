@@ -249,7 +249,7 @@ func TestFilesPrepare(t *testing.T) {
 			group(BashMatcher, faninmcp.HookGuard)}, "PostToolUse": hook(faninmcp.HookTool),
 			"Stop": hook(faninmcp.HookStop), "SessionEnd": hook(faninmcp.HookEnd), "SessionStart": hook(faninmcp.HookStart),
 			"PermissionRequest": hook(faninmcp.HookPermission)},
-		Permissions: permissions{Deny: deniedClaude}, Env: map[string]string{EnvMCPIdle: "0"}}
+		Permissions: permissions{Allow: []string{}, Deny: deniedClaude}, Env: map[string]string{EnvMCPIdle: "0"}}
 	if diff := cmp.Diff(wantSettings, readSettings(t, paths.Settings)); diff != "" {
 		t.Errorf("AW-14: settings (-want +got):\n%s", diff)
 	}

@@ -28,7 +28,7 @@ const (
 // endpointKind is a worker kind that talks to a local endpoint.
 func endpointKind() config.WorkerKind {
 	return config.WorkerKind{Runtime: config.RuntimeHerdr, Models: []string{modelEndpoint},
-		DefaultModel: modelEndpoint, Endpoint: &config.Endpoint{BaseURL: "http://127.0.0.1:8080",
+		DefaultModel: modelEndpoint, Endpoint: &config.Endpoint{BaseURL: localURL,
 			Models: map[string]string{modelEndpoint: "vendor/coder-1"}, ConfigDir: "/srv/fanin/claude-local"}}
 }
 
