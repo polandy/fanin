@@ -208,3 +208,34 @@ func TestHoldIsLogged(t *testing.T) {
 		t.Errorf("log after the last verify = %q, want one %q", got, drain.HoldEndedLog)
 	}
 }
+
+// TestRP53HeldClosesAtTheHold covers SCENARIOS RP-53, RP-57: Held closes when the hold begins, stays closed into the
+// full drain, and a cancel gives the next verify an open one; a nil State's Held is nil.
+func TestRP53HeldClosesAtTheHold(t *testing.T) {
+	s := drain.New()
+	end := begin(t, s, "r1")
+	held := s.Held()
+	if closed(held) {
+		t.Fatal("Held is closed before a drain")
+	}
+	s.Start()
+	if !closed(held) || !closed(s.Held()) {
+		t.Fatal("Held is open in the hold")
+	}
+	end()
+	<-s.Started()
+	if !closed(s.Held()) {
+		t.Error("Held is open in the full drain that followed the hold")
+	}
+	if _, err := s.Cancel(); err != nil {
+		t.Fatal(err)
+	}
+	begin(t, s, "r2")
+	if closed(s.Held()) {
+		t.Error("Held of a verify after the cancel is closed")
+	}
+	var nilState *drain.State
+	if nilState.Held() != nil {
+		t.Error("a nil State has a Held channel")
+	}
+}
