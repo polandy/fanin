@@ -107,11 +107,12 @@ test('UI-R13 a queued task with an open question is in the Needs you band', asyn
       const node = d.page.locator('.node[data-id="ask"]');
       await node.waitFor();
       assert.ok(await node.isVisible());
-      assert.strictEqual(await node.locator('.pill').innerText(), 'asks you');
+      assert.strictEqual(await node.locator('.pill').innerText(), 'waits for you');
       assert.strictEqual(await node.locator('.sub').innerText(), 'Which table?');
       const header = Number(await d.page.locator('#needs-btn .count').innerText());
       const items = await d.page.evaluate(async () => { const a = await import('./app.js'); return (await import('./pipeline-review.js')).needsItems(a.snap).map((i) => i.kind); });
       assert.ok(await d.page.locator('.band-row .node[data-id="ask"]').isVisible(), 'the card sits in the band');
+      assert.match(await d.page.locator('.lane[data-project="p"] .band-h').innerText(), /^waits for you/i, 'UI-T12 the band header');
       const band = Number((await d.page.locator('.lane[data-project="p"] .band-h .c').innerText()).trim());
       assert.strictEqual(header, items.length);
       assert.strictEqual(band, items.filter((k) => ['question', 'failed', 'paused', 'needs_owner'].includes(k)).length);
@@ -124,7 +125,7 @@ test('UI-R13 a queued task with an open question is in the Needs you band', asyn
       const row = p.page.locator('.mproj [data-id="ask"]').first();
       await row.waitFor();
       assert.ok(await row.isVisible());
-      assert.match(await row.innerText(), /asks you/);
+      assert.match(await row.innerText(), /waits for you/);
     } finally { await p.context.close(); }
   });
 });

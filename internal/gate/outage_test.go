@@ -35,6 +35,15 @@ func TestStartupFailureIsAForgeOutage(t *testing.T) {
 			t.Errorf("armed %v, want the outage at the first read", armed)
 		}
 	})
+	t.Run("GH-118_an_outage_keeps_the_missing_full_checks", func(t *testing.T) {
+		f := answer(openPR(ready))
+		f.runs = &forge.RunState{StartupFailed: []int64{7}}
+		got := mustRead(t, f, fullTarget())
+		wantFull(t, got, gate.Red, false, false, chkE2E, chkRender)
+		if got.Cause != gate.CauseOutage {
+			t.Errorf("cause %q, want %q", got.Cause, gate.CauseOutage)
+		}
+	})
 	t.Run("GH-56_a_head_without_any_check_after_startup_failure_is_an_outage", func(t *testing.T) {
 		f := answer(openPR(ready))
 		f.runs = &forge.RunState{StartupFailed: []int64{7, 8}}

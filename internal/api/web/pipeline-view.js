@@ -86,7 +86,7 @@ export function pipeSub(t, ps, byId, blocks) {
   if (ps === 'ready') return 'your go';
   if (t.state === 'gating') return gateBrief(t.gate);
   if (t.state === 'post_merge') return 'merge in flight';
-  if (t.state === 'needs_owner') return 'asks you';
+  if (t.state === 'needs_owner') return 'waits for you';
   if (t.state === 'failed') return 'run ' + (run ? run.state.replace('_', ' ') : 'failed') + (blocks ? ' · blocks ' + blocks : '');
   if (t.state === 'paused') return 'paused';
   if (t.state === 'backlog') return 'an idea, not picked';
@@ -191,7 +191,7 @@ function pipeCompactLane(lane) {
 // four columns. A centre column without a task says so in one muted line.
 function pipeLane(lane, byId) {
   const band = lane.band.length ? el('div', { class: 'band-row', [KEY]: 'band', [KEYED]: true },
-    el('div', { class: 'band-h', [KEY]: 'bh' }, 'Needs you', el('span', { class: 'c' }, String(lane.band.length))),
+    el('div', { class: 'band-h', [KEY]: 'bh' }, 'Waits for you', el('span', { class: 'c' }, String(lane.band.length))),
     el('div', { class: 'band-cards', [KEY]: 'bc', [KEYED]: true }, lane.band.map((t) => pipeNode(t, byId)))) : null;
   const cells = Pipeline.COLUMNS.map((c) => {
     let kids;

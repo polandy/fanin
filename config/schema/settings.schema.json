@@ -270,6 +270,7 @@
               }
             },
             "required_checks": {"description": "check names every PR head must post; one that never starts ends the gate RED", "type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "full_checks": {"description": "GitHub: names of the costly checks; a head without them is quick green at most, and a merge needs the state success of each on that head; unset: every check counts alike (GH-118)", "type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
             "network_outage": {"description": "longest forge network outage (refused, DNS, timeout, 5xx) the gate waits out with capped backoff before it asks the owner (GH-57)", "$ref": "#/$defs/duration", "default": "2h"},
             "rate_limit_resets": {"description": "consecutive forge rate-limit resets the gate waits out before it asks the owner; the task stays gating and reads again after each reset (GH-94)", "type": "integer", "minimum": 1, "default": 3},
             "review_parallel": {"description": "GitHub: start the review of a head with its gate turn, in parallel with CI; false reviews only after green CI (GH-44, GH-48)", "type": "boolean", "default": true},

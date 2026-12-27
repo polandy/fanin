@@ -37,7 +37,7 @@ test('UI-R15 a waiting task shows its reason', async (t) => {
     assert.strictEqual(await page.locator('.lanehead .why-nothing').innerText(), WHY);
 
     await rail.locator('.rail-next').click();
-    await page.locator('.now.why', { hasText: 'Starts when a worker slot is free' }).waitFor();
+    await page.locator('.now.why', { hasText: 'Starts when a worker is free' }).waitFor();
 
     await page.evaluate(() => { location.hash = '#task/p-2'; });
     const why = page.locator('.now.why p.waiting');
