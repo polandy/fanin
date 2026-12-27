@@ -583,7 +583,7 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   `localStorage`; `theme-init.js` is the one classic script and applies it before the first paint. `style.css` holds each
   dark token set twice (`prefers-color-scheme: dark` unless `data-theme="light"`, and `data-theme="dark"`). `--overlay`
   is the surface of the drawer, the sheet and the ⋯ menu: the card colour in light, a lighter step than the card in dark.
-- **Install.** `manifest.webmanifest` (served as `application/manifest+json`), `icon-192.png`, `icon-512.png`,
+- **Install.** The manifest link carries `crossorigin="use-credentials"`: a browser fetches a manifest without cookies by default, so behind a reverse proxy that asks for a login the request would land on the login page and the page would have no manifest; with the attribute the fetch sends the session cookie. There is still no unauthenticated route. Plain http on a private address is not installable (the browser's rule). `manifest.webmanifest` (served as `application/manifest+json`), `icon-192.png`, `icon-512.png`,
   `apple-touch-icon.png`, `favicon.svg` and `favicon.ico` (`rel=icon`) are copies of `docs/brand/icon`, the one source
   (`make sync-icons`; a Go test fails on drift; the manifest has no maskable icon, the brand set has none with safe
   padding); `/favicon.ico` redirects to `/ui/favicon.ico`. `viewport-fit=cover` and `env(safe-area-inset-*)` paddings on the header, main and tab bar.
