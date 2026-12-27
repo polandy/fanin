@@ -31,6 +31,15 @@ each added with the PR that builds it.
   or skips a check: the task changes only when the confirm token approves.
 - Source: —. Test: `internal/api/confirm_routes_test.go`, `internal/owner/confirm_test.go`. Mark: CHANGES (new).
 
+**UT-4**
+- Given: the snapshot, with go or cancel confirmations that are pending or expired.
+- Then: `confirmations` lists the shown set of UT-2, each with `requested_at`, `requested_by` and `status` (`pending`
+  or `expired`). Only a `pending` row gives its task the attention `confirm` (the newest one when there are several)
+  and counts as waiting; the web UI draws no card for an `expired` one. `GET /api/v1/confirmations` lists the pending
+  rows only, with the same three fields. An expiry shows with the next snapshot build, at most 10 s late. An
+  unreadable confirmations read fails the snapshot with 500, never an empty list.
+- Source: —. Test: `internal/api/confirm_routes_test.go`, `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
+
 **UT-6**
 - Given: `fanin go`, `fanin task cancel` and the owner MCP tools `fanin_go` and `fanin_cancel` ask for a confirmation.
 - Then: the command line sends `origin: "cli"`, with `approves_now: true` only for `--confirm` and `false` otherwise;
@@ -38,6 +47,7 @@ each added with the PR that builds it.
   reason, replacement and cascade. A 400 for the origin is printed with the daemon's message and exit code 1, and
   nothing is approved. Flags, output and exit codes do not change.
 - Source: —. Test: `cmd/fanin/cmd_confirm_test.go`, `internal/ownermcp/confirm_test.go`. Mark: CHANGES (new).
+
 
 **UT-9**
 - Given: a task with a pull request, a result file or attachments, and the owner questions about it.
@@ -49,3 +59,20 @@ each added with the PR that builds it.
   there is no `links` key. An attachment list, task or gate event that cannot be read is a 500, never a question
   without its link.
 - Source: —. Test: `internal/api/links_test.go`. Mark: CHANGES (new).
+
+**UT-16**
+- Given: a go or cancel confirmation, served by the 202 answer, `GET /api/v1/confirmations` or the snapshot.
+- Then: it carries `project`, `task_title`, `pr` (left out without one), `title`, `effects`, `dependents` (`id`,
+  `title`, `project` of every open task that waits for it, directly or through others), `verb` and `danger`. The
+  sentences say what the command does ([owner](../spec/owner.md#confirmation-of-go-and-cancel)), a line only for an
+  effect it has. A go counts as able to start only the tasks the merge leaves without an unmet after wait; only a task
+  of the same project keeps a PR open. A read they need that fails is a 500, never a confirmation without its effects;
+  a wait on a broken superseded chain or on a missing task is logged and counts for no task.
+- Source: —. Test: `internal/api/confirm_effects_test.go`, `cmd/fanind/closesprs_test.go`. Mark: CHANGES (new).
+
+**UT-17**
+- Given: `GET /api/v1/confirmations/session` with the owner's access.
+- Then: 200 `{"unlocked": true, "until": <the cookie's expiry>}` with a valid confirm cookie, `{"unlocked": false}`
+  without one or with a tampered or expired one; the read sets no cookie. The queue token is 401. Without a confirm
+  token it is the 500 of go and cancel, never `unlocked`.
+- Source: —. Test: `internal/api/confirm_session_test.go`. Mark: CHANGES (new).

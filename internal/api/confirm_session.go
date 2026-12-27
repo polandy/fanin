@@ -49,15 +49,22 @@ func (s *Server) confirmTokenMatches(token string) bool {
 
 // confirmCookieValid reports whether r carries an unexpired confirm cookie signed with the confirm token's key.
 func (s *Server) confirmCookieValid(r *http.Request) bool {
+	_, ok := s.confirmExpiry(r)
+	return ok
+}
+
+// confirmExpiry is when the confirm cookie of r expires; false without a valid, unexpired one.
+func (s *Server) confirmExpiry(r *http.Request) (time.Time, bool) {
 	c, err := r.Cookie(ConfirmCookie)
 	if err != nil || !s.confirmSet {
-		return false
+		return time.Time{}, false
 	}
 	var cs confirmSession
 	if !unsealWith(s.confirmKey, sealConfirm, c.Value, &cs) {
-		return false
+		return time.Time{}, false
 	}
-	return s.cfg.Clock.Now().Before(time.Unix(cs.Expires, 0))
+	until := time.Unix(cs.Expires, 0).UTC()
+	return until, s.cfg.Clock.Now().Before(until)
 }
 
 func (s *Server) setConfirmCookie(w http.ResponseWriter, value string, ttl time.Duration) {
@@ -68,6 +75,21 @@ func (s *Server) setConfirmCookie(w http.ResponseWriter, value string, ttl time.
 // endConfirmSession tells the browser to drop the confirm cookie.
 func (s *Server) endConfirmSession(w http.ResponseWriter) {
 	s.setConfirmCookie(w, "", -time.Second)
+}
+
+// confirmSessionReadHandler says whether this browser may approve; it sets no cookie (SCENARIOS UT-17).
+func confirmSessionReadHandler(s *Server) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.confirmSet {
+			WriteError(w, http.StatusInternalServerError, wire.CodeInternal, noConfirmToken)
+			return
+		}
+		var out wire.ConfirmSession
+		if until, ok := s.confirmExpiry(r); ok {
+			out = wire.ConfirmSession{Unlocked: true, Until: &until}
+		}
+		WriteJSON(w, http.StatusOK, out)
+	})
 }
 
 // confirmSessionHandler checks the confirm token in the body and sets the confirm cookie; the token is never echoed.

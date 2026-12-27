@@ -254,7 +254,7 @@ var wall = []string{
 	"internal/forge/github/files.go", "internal/forge/github/read.go", "internal/forge/github/mergebase.go",
 	"internal/forge/github/basesync.go", "internal/forge/github/required.go", "internal/forge/github/workflows.go",
 	"internal/forge/gitea/read.go", "internal/forge/gitea/mergebase.go", "internal/forge/gitea/basesync.go",
-	"internal/forge/gitea/required.go",
+	"internal/forge/gitea/required.go", "internal/forge/github/github.go", "internal/forge/gitea/gitea.go",
 	"internal/sched/auto_answer.go", "internal/sched/carry_go.go", "internal/sched/parked.go",
 	"internal/sched/files.go", "internal/sched/blocker_accept.go", "internal/sched/pure_merge.go",
 	"internal/sched/own_repo.go", "internal/sched/loop_state.go", "internal/sched/sticky_red.go",

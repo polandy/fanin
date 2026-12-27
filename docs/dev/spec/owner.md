@@ -102,7 +102,7 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | `Go(task)` | the task must be in `gating`, else `ErrNotReady`; logs `owner_go` (SCENARIOS OA-6). The `Go` answer to a `gated` question does the same bound to the question's head, refused with `ErrHeadMoved` once that head moved (MG-34). The API no longer calls it on the owner token: it runs when an `Approve` applies a go ([Confirmation](#confirmation-of-go-and-cancel)) |
 | `RequestGo(task, ask)`, `RequestCancel(task, replacement, reason, cascade, ask)` | check the go or cancel as `Go` or `CancelWith` would (the same `ErrNotReady`, `ErrNotCancellable`, `ErrBadReplacement`, `store.ErrNotFound`) and store a pending confirmation; the task does not change (OA-68) |
 | `Approve(id)`, `Deny(id)`, `Confirmations(status)` | see [Confirmation](#confirmation-of-go-and-cancel) |
-| `Cancel(task, reason)` | ends an open task `canceled`: its open run is `canceled`, its open questions are answered with the cancel, and `task_cancelled` with the reason (default `DefaultCancelReason`) is logged last. A `done`, `post_merge` or `canceled` task is `ErrNotCancellable`. The scheduler then closes the worker's pane, frees a merge lock the task left and drops a go still waiting for the lock (SCENARIOS OA-8). A replacement also becomes the task's `superseded_by` through `SupersedeTx`; a title never names one, so without it each dependent drops its wait on the canceled task, with a decision record and `task_released` (actor `fanind`: `fanin dropped the wait for <id>: it was cancelled without a replacement`), and is asked nothing (OA-22, OA-47, OA-49). The dependents are the queued tasks of any project whose wait ends in the task (`Tx.OpenWaits`, XP-40 to XP-43); one that cannot be read fails the cancel (XP-48). A replacement is of the task's own project and closes no circle over all projects; a moved wait keeps its level (XP-42, XP-45, XP-46). `CancelCascade` / `CancelWith(..., cascade)` also cancels the queued dependents recursively with the same reason; a cascade with a replacement is `ErrBadReplacement`. `CancelEffects(task, replacement, cascade)` gives the effect line for the owner's approval and changes nothing: `3 tasks no longer wait for it and can start: quill-4 (quill), harbor-7 (harbor), fanin-13`, `Cancelled together with the 3 tasks that wait for it: ...` (the whole cascade) or `3 tasks wait for <replacement> instead: ...`; a task of another project carries its project, and no waiter gives no line. No confirmation carries the line yet (UT-16) |
+| `Cancel(task, reason)` | ends an open task `canceled`: its open run is `canceled`, its open questions are answered with the cancel, and `task_cancelled` with the reason (default `DefaultCancelReason`) is logged last. A `done`, `post_merge` or `canceled` task is `ErrNotCancellable`. The scheduler then closes the worker's pane, frees a merge lock the task left and drops a go still waiting for the lock (SCENARIOS OA-8). A replacement also becomes the task's `superseded_by` through `SupersedeTx`; a title never names one, so without it each dependent drops its wait on the canceled task, with a decision record and `task_released` (actor `fanind`: `fanin dropped the wait for <id>: it was cancelled without a replacement`), and is asked nothing (OA-22, OA-47, OA-49). The dependents are the queued tasks of any project whose wait ends in the task (`Tx.OpenWaits`, XP-40 to XP-43); one that cannot be read fails the cancel (XP-48). A replacement is of the task's own project and closes no circle over all projects; a moved wait keeps its level (XP-42, XP-45, XP-46). `CancelCascade` / `CancelWith(..., cascade)` also cancels the queued dependents recursively with the same reason; a cascade with a replacement is `ErrBadReplacement`. `CancelEffects(task, replacement, cascade)` gives the effect line for the owner's approval and changes nothing: `3 tasks no longer wait for it and can start: quill-4 (quill), harbor-7 (harbor), fanin-13`, `Cancelled together with the 3 tasks that wait for it: ...` (the whole cascade) or `3 tasks wait for <replacement> instead: ...`; a task of another project carries its project, and no waiter gives no line. Confirmations carry their own sentences ([Confirmation](#confirmation-of-go-and-cancel), UT-16) |
 | `Supersede(old, by, reason)` | sets `old.superseded_by` to `by` and logs `task_superseded` (`<old> superseded by <by>[: <reason>]`, with the actor), then logs `task_edited` on each queued task of any project whose wait moved (actor `fanind`: `fanin moved the wait from <old> to <by>: <old> was replaced`; a cancel with a replacement logs it too) and closes the open stuck questions of the queued tasks that are no longer stranded, in `old`'s project and in every project of such a waiter (XP-44, XP-47). `old` must be failed or canceled, `by` another, not canceled task of its project, and neither the chain nor the waits of all projects, backlog included, may cycle (XP-46, XP-46a; a circle that only lies behind `by` was there before and refuses nothing, XP-46c); else `ErrBadReplacement` naming the rule, and nothing changes. `SupersedeTx` is the same inside a transaction, shared by cancel and intake (`--replaces`). While `by` is open it also inherits through `Tx.InheritFix` what made `old` a fix: the fix lane at `old`'s place (the earlier `fix_lane_seq`) with its fix cause, the `fix_task` of the suspect tests and active ci holds, the lane duplicates, and `old`'s priority when it ranks higher (OA-63). When `old` has a `task_expedited` event and `by` got the fix lane, `by` gets one too (`<original detail> from <old>`, attr `inherited_from`; `start_now` and its suffix are not carried, and an inherited detail names only the direct predecessor; no owner touch or steering), and the `task_superseded` detail gains `; <by> inherited the expedite of <old>` before the rank note (OA-103). A queued or paused `by` also takes `old`'s rank (`Tx.SetTaskRank`), so tasks ranked behind `old` stay behind `by`; the `task_superseded` detail ends with `; inherited rank <n>`, or with a note that `old` has no rank (rank 0) and `by` keeps its append place (OA-67). Stuck checks and release resolve each wait through the chain (OA-48, CH-17) |
 | `ResumeTask(task, reason)` | queues a `paused`, `needs_owner` or `failed` task again: its open run ends `canceled` and its open questions are answered with the resume, and `task_resumed` with `resumed by the owner: <reason>` (`RunID`: the run it ended, if any) is logged last. Any other state is `ErrNotResumable` (SCENARIOS OA-11) |
 | `ReleaseTask(task, drop, reason)` | drops (all, or only `drop` when set) a queued task's `after` waits on `failed` or `canceled` tasks and logs `task_released` with `released by the owner: dropped <ids>: <reason>`. A task that is not queued or has no such wait is `ErrNotStranded` (SCENARIOS OA-12) |
@@ -166,6 +166,19 @@ specified, not built: [autopilot](autopilot.md).
 (`owner_confirm_token_env`, a variable that differs from the owner token's) approves. `resume`, `answer`, `release` and the
 other commands stay immediate.
 
+- **Words** (UT-16): every served confirmation says what approving does. `title` asks ("Merge quill #41?", "Cancel
+  quill-1 and the 5 tasks that wait for it?"), `verb` labels the button ("Merge #41", "Cancel 6 tasks", "Cancel
+  task"), `danger` is true for a cancel. `effects` of a go: the PR that merges into its base branch as the gate last
+  read it ("its base branch" before that), how many tasks the merge frees, and that nothing is cancelled or replaced.
+  A freed task is a queued one that waits for it directly at the merged level and whose other after waits are met (the
+  task done, at the verified level with a passed post-merge hook); a `@verified` or `@started` wait on the merged task
+  is not freed by the merge. Holds, slots and other reasons not to start are not counted. `effects` of a cancel, a line only for what happens: the task is cancelled; its
+  worker is stopped (live run); its PR is closed and the branch kept (only a `loop: fanin` project, and not while
+  another open task of the same project holds the PR or its branch); its open questions are closed; then the cascaded tasks, the
+  replacement that takes its place, the queued waiters that stay queued and drop the wait, or "Nothing waits for
+  it.". `pr` is that of the newest gate verdict, else the one the task was queued with. `dependents` lists every open
+  task that waits, of any project; a wait on a broken superseded chain is logged, one on a
+  missing task is logged too, and neither counts for any task.
 - **Request** (OA-68): `RequestGo` and `RequestCancel` run the checks of the command and store a `confirmations` row
   `pending` with `expires_at = now + model.ConfirmationTTL` (15 minutes, on the store's injected clock) and append
   `confirmation_requested` on the task. The same request while one is pending returns that row. A request the command
@@ -185,6 +198,10 @@ other commands stay immediate.
   approves ([owner-mcp](owner-mcp.md)); there is no approve tool. The web UI approves with its confirm cookie
   ([ui](ui.md#pending-confirmations-scenarios-ui-r42), [ADR-0024](../adr/0024-web-ui-confirm-session-cookie.md)). In the snapshot a task with a
   pending confirmation has the attention `confirm` (owner) and the stage `owner` (UI-37).
+  The snapshot's `confirmations` is the shown set of `Store.ShownConfirmations`, so an expired row stays readable for
+  24 hours with `requested_at`, `requested_by` and `status` and gives no attention (UT-4); of several pending rows of a
+  task the attention names the newest. The list has no count cap, so no shown row is cut: pending rows last 15 minutes
+  and an action and task keep one expired row at most. `GET /api/v1/confirmations` stays pending only.
 - **Fail closed** (OA-73): without a confirm token, or with a store that cannot be written, `go` and `cancel` answer 500
   and store nothing; there is no direct path.
 - **Origin, reminder and dismissal** (UT-1, UT-2): a row also holds `requested_by` (`web`, `cli`, `mcp`, `api`;
@@ -196,7 +213,7 @@ other commands stay immediate.
   `model.ErrConfirmationNotExpired`); a second dismiss keeps the first time. `Store.DueConfirmationReminders` lists
   the pending rows within `model.ConfirmReminderLead` (5 minutes) of expiry without a `reminded_at`, leaving out a
   request with that long or less to run; `Tx.MarkConfirmationReminded` records the reminder (unknown id:
-  `ErrNotFound`). No caller reads these lists or sends a reminder yet.
+  `ErrNotFound`). The snapshot reads the shown list; nothing reads the reminder list or sends a reminder yet.
 - **Asker** (UT-3): `RequestGo` and `RequestCancel` take a `model.ConfirmAsk` (`Origin`, `ApprovesNow`) and put it
   into the row; `confirmation_requested` carries it as the attrs `origin` and `approves_now` (`true`/`false`). The API
   reads both from the optional body and passes `api` when no origin is given. `fanin go` and `fanin task cancel` send `cli` (`--confirm` adds
@@ -204,10 +221,10 @@ other commands stay immediate.
   `Client.RequestGo` and `RequestCancel` send `api` (UT-6). The answer's `created` says whether this request stored
   the row. Both values are information only: they grant nothing and skip no check, and the confirm token alone approves.
 - *Target (approved 2026-12-22, not built; [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built),
-  UT-1 to UT-8, UT-16, UT-17):* the web sheet and `--confirm` send their origin and `approves_now` when the asker
+  UT-5 to UT-8):* the web sheet and `--confirm` send their origin and `approves_now` when the asker
   approves in the same step. A request without `approves_now` sends a push at once; every pending request sends one
   reminder five minutes before it expires (`model.ConfirmReminderLead`), both also while the owner is away, because of
-  the 15 minutes, which stay. An expired row stays readable for 24 hours (`model.ConfirmationShown`) until the owner
-  dismisses it or asks again; asking again is a new request with the same reason, replacement and cascade. Each row
-  carries its `title`, `effects`, `dependents` and `verb`, built by the daemon from what the command will do, and `GET
-  /api/v1/confirmations/session` says whether this browser holds the approval cookie.
+  the 15 minutes, which stay. The owner can dismiss an expired row or ask again; asking again is a new request with
+  the same reason, replacement and cascade.
+- Built (UT-17): `GET /api/v1/confirmations/session` says whether this browser holds the approval cookie and until
+  when; it never extends it.

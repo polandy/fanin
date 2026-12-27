@@ -290,9 +290,9 @@ func (r *mergeRig) nudgedOnce(id model.TaskID) {
 }
 
 // suspect records a report of test by task whose fix task is fix.
-func (r *mergeRig) suspect(task model.TaskID, test string, fix model.TaskID) {
-	r.t.Helper()
-	r.tx(func(ctx context.Context, tx *store.Tx) error {
+func (h *harness) suspect(task model.TaskID, test string, fix model.TaskID) {
+	h.t.Helper()
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		return tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: test, TaskID: task, FixTask: fix})
 	})
 }

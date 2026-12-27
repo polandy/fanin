@@ -317,7 +317,9 @@
   the header, behind a ⋯ menu at 860 px and below, remembered in `localStorage`; in the dark scheme an overlay (drawer,
   sheet, menu) is a lighter step than the cards. The viewport has `viewport-fit=cover` and every edge pads by its
   `env(safe-area-inset-*)`; a web manifest (standalone, icons 192 and 512), `apple-touch-icon` and light and dark
-  `theme-color` make the UI installable. No service worker, no offline mode.
+  `theme-color` make the UI installable. The manifest link has `crossorigin="use-credentials"`, so behind a login proxy the
+  browser fetches it with the session cookie and reads the real manifest (render test through a node proxy; the
+  installability check lists no error). Without the cookie the proxy answers a login redirect. No service worker, no offline mode.
 - Source: the owner's review of 2026-12-02 (U13, M22, D10, M25, decision E-M6) and the split of UI-R14 of 2026-12-05.
   Test: `scripts/render/install.test.js`, `attention_test.go` `TestUIR13RedGateKind`, `web_routes_test.go`. Mark: CHANGES (new).
 
@@ -909,7 +911,8 @@
 - Given: a snapshot with a pending go or cancel confirmation of a task.
 - Then: the snapshot lists it in `confirmations` (with a cancel's reason, replacement and cascade) and the task's
   attention is `confirm` with `owner` set ("<action> waits for your confirmation <id>"), before a question or a ready
-  go, and its stage is `owner`; an answered or expired confirmation is gone from the next snapshot.
+  go, and its stage is `owner`; an answered confirmation is gone from the next snapshot, and an expired one gives no
+  attention and stays listed with `status: expired` (UT-4).
 - Source: owner task fanin-656. Test: `internal/api/attention_test.go`, `internal/api/confirm_session_test.go`. Mark: CHANGES (new).
 
 **UI-R46**
@@ -1056,7 +1059,7 @@
   `GET /api/v1/deploy/main` green, red or failing.
 - Then: `#deploy` shows the running and deployed commit, the main head with *up to date* or *n merges behind*, the CI chip
   (red names the failing checks, a forge error shows `unknown` with its message), the last deploy time, the drain state
-  (not draining, draining with n in flight, ready) and the merged-not-deployed list with task links; it has no button;
+  (not draining, draining with n in flight, ready) and the merged-not-deployed list with task links and titles (none for an empty title; a long one wraps); it has no button;
   without self-deploy it says so; nothing scrolls sideways at 360x800, 390x844 and 1194x834.
 - Source: owner task fanin-1140. Test: `scripts/render/deploy.test.js`, `scripts/render/overflow.test.js`. Mark: CHANGES (new).
 
@@ -1088,8 +1091,9 @@
 - When: the build read (UI-R64) reports another build than at load.
 - Then: the banner "A new version is available" (lead word "Update") shows with **Reload**, which loads the page again; the page never
   reloads by itself, the dialog stays open with its text and caret, the footer keeps the page's build, and nothing
-  scrolls sideways; the same build shows no banner.
-- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+  scrolls sideways; the same build shows no banner. The banner has the info tone, and each notice bar the tone of its kind
+  (band warn, drain and load info, action bad, done ok): tinted ground, normal text, lead word in the tone colour, in light and dark.
+- Source: owner task fanin-1087, fanin-1192. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
 
 **UI-R62**
 - Given: the update banner.
@@ -1175,3 +1179,9 @@
   action and the task, and lists Action, Task, Effect and, when the confirmation names who asked, Asked by. At 0:00
   Approve and Deny are off and nothing is sent. Nothing scrolls sideways from 320 to 1440 px, light and dark.
 - Source: owner task fanin-1239. Test: `scripts/render/confirmflow.test.js`. Mark: CHANGES (new).
+
+**UI-T3**
+- Given: a question of kind `mockup` with `links`, and a task with `links` (pull request, result, file)
+- When: the owner opens the question and the task page
+- Then: every link with a URL is a button `<a class="btn">` "<label> ↗" that opens a new tab (`rel="noopener"`) and is named "<label> (opens in a new tab)", in the order served. On the mockup question the first `mockup` link is primary with "Look at it first." beside it until it was pressed once in the page session, then it is a normal button with "opened" beside it; the options are never blocked by it. The task page shows them as the row "Links" under the header and no longer draws a second result or attachment link for the same URL. A question or task without links, and a link with an empty URL, draw no row and no empty box. Nothing scrolls sideways at 320, 390 and 1440 px, and axe finds no violation.
+- Source: owner task fanin-1248. Test: `scripts/render/links.test.js`. Mark: CHANGES (new).

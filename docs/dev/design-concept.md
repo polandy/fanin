@@ -15,7 +15,7 @@ and interaction rules this concept is the first source and they are secondary.
 |---|---|
 | [spec/ui.md](spec/ui.md), [spec/web-splash.md](spec/web-splash.md), [spec/agent-ui.md](spec/agent-ui.md) | views, routes, data, per-view behaviour, tests |
 | [scenarios/UI-web-ui-render.md](scenarios/UI-web-ui-render.md) | acceptance scenarios (UI-*, UI-R*) |
-| [mockups/](mockups/) (v3, pipeline, queue, verify, splash); [ui-target](mockups/ui-target/concept.md) | approved designs of single views; the target of the whole UI (D38 to D47) |
+| [mockups/](mockups/) (v3, pipeline, queue, verify, splash); [ui-target](mockups/ui-target/concept.md); [ui-target-additions](mockups/ui-target-additions/concept.md) | approved designs of single views; the target of the whole UI (D38 to D47); its additions (D48 to D51), which win where the two differ |
 | [reviews/ui-review-2026-11-28.md](reviews/ui-review-2026-11-28.md) | the review the current UI grew from, with owner decisions |
 | [adr/0009](adr/0009-web-ui-without-a-build-step-es-modules.md), [adr/0008](adr/0008-web-ui-exposure-and-authentication.md) | no build step, ES modules; exposure and sign-in |
 | [spec/tui.md](spec/tui.md) | the terminal client: its own colours and layout; it shares section 7 (words) with this concept |
@@ -41,7 +41,7 @@ One person, the owner, who supervises workers across several projects. Three job
 | P2 | **The daemon decides, the page draws.** | Take stage, attention, reason and counts from the API and print them. | Derive a state, a stage or a "stuck" rule in the browser, or reword an API reason. |
 | P3 | **A state is a word and a colour; a colour has one meaning.** | Amber + "asks you"; red + "failed"; the same token for the same state in every view. | Signal by colour alone, or reuse amber for something that does not wait for the owner. |
 | P4 | **Nothing moves unless the owner moved it.** | Keep focus, scroll, drafts and folds across a live update; give a detail its own column or lay it over the page. | Reflow the board for a detail, change a column's width when it gets its first task, shift a row when a number changes, steal focus on a refresh. |
-| P5 | **Lists show, details act, and every action answers.** | One button per row that navigates; the action in the Now box; a result line after each command. | A Go or Lift in a list row; a second primary button; a press with no visible effect. One exception, for one view: a ranked Bottlenecks row acts through its suggestion block (D37). |
+| P5 | **Lists show, details act, and every action answers.** | One button per row that navigates; the action in the Now box; a result line after each command. | A Go or Lift in a list row; a second primary button; a press with no visible effect. One exception, for one view: a ranked Bottlenecks row acts through its suggestion block (D37). *Target (2026-12-27): the opened Actions bar of a parked row holds Release and "Drop…", as the bar of a Queue row holds its commands.* |
 | P6 | **An unreadable answer is an error, never an empty view.** | Say what failed, keep the last data marked stale, offer Retry. | Draw "none" for a failed read, or keep actions armed on stale data. |
 
 ## 2. Layout grid and breakpoints
@@ -110,8 +110,23 @@ A rule names a token, never a literal colour, size, radius, shadow or layer. Tok
 expensive first; `--kind-input`, `--kind-cache-write`, `--kind-cache-read` and `--kind-output` the four token kinds.
 `--hatch` is the stripe laid over a bar or tile that shows a hypothetical figure (the API list-price equivalent): a
 hypothetical number is hatched and dashed and carries the word "hypothetical", a real one is solid with "real spend",
-so colour never carries the meaning alone (P3). Light `#2557d6 #6b8fe6 #a9bdf0`, dark `#7aa2ff #4f73c4 #2f4778`; kinds
+so colour never carries the meaning alone (P3). *Replaced by the additions of 2026-12-27:
+the stripe also marks "held up" in the stand bar and "no reading" in a trend, always with that word beside it.* Light `#2557d6 #6b8fe6 #a9bdf0`, dark `#7aa2ff #4f73c4 #2f4778`; kinds
 light `#6d3fd6 #0b7285 #9aa7b8 #b4232a`, dark `#c2a6ff #6fd6e6 #5d6675 #ff8a8f`.
+
+**Load scale** (approved 2026-12-27, not built). How much of a host's measure is in use:
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--load-1` | `#5f8ae0` | `#5a7cc4` | in use, below 80 % of the limit |
+| `--load-2` | `#2f55b5` | `#8fb0ff` | from 80 % of the limit |
+| `--load-3` | `#1b2238` | `#f0f3fb` | at or past the limit |
+| `--load-track` | `#e4e7ee` | `#333a47` | the part not in use |
+| `--load-line` | `#1a1a1a` | `#ffffff` | the limit mark; inside a `--load-3` bar it is a gap in `--card` |
+
+One hue, stronger = more. Never amber, red or violet: a full host is no question to the owner, no failure and no
+check. The value always stands next to the bar as text. Contrast to the track: 2.7 / 5.5 / 12.7 light,
+2.8 / 5.3 / 10.3 dark.
 
 **Task state.** Each state has a text colour `--s-<state>` and a tinted ground `--s-<state>-bg`; a pill uses both, a
 state word on a card uses the text colour. All pairs reach 4.5:1.
@@ -189,7 +204,7 @@ active and disabled; the table names what is specific.
 | **Confirm block** | the second step of a destructive choice | Takes the place of the send button inside the card: the consequence in words ("The branch and the open pull request are closed; 3 tasks that wait for it stay queued without it."), the safe button first ("Keep the task"), the acting one last in `danger` ("Yes, cancel it"). Only that one sends; the safe button and Escape close the block and return focus to the option. Never a dialog, never armed by time. |
 | **Answer options** | the answers to a question | Default, recommended (accent border and the word, preselected), picked (2 px ring), destructive picked (red outline), sending (all disabled), refused (message in place). Select, then send, on every device: the options are radios, a click, tap or digit only selects, and one send button under the options names the choice ("Send: <choice>", "Resume: start run 3 of 3"); Enter sends. A picked destructive option (`options[].destructive`) turns the button into "<action>…", unfilled, which opens the confirm block (D23). |
 | **Pill** | a task state | Lower-case word on its tinted ground. Only for a state of the daemon's state table; never a button. |
-| **Chip** | a neutral fact (host, kind, PR, slots) | Outlined. `warn`: a limit is reached. `bad`: hold, stale. `lock`: merge lock. A PR chip is a link and stays out of the row's click: "#n" opens the task of the PR in fanin, a separate "↗" chip the PR on the forge (D25). |
+| **Chip** | a neutral fact (host, kind, PR, slots) | Outlined. `warn`: a limit is reached. `bad`: hold, stale. `lock`: merge lock. A PR chip is a link and stays out of the row's click: "#n" opens the task of the PR in fanin, a separate "↗" chip the PR on the forge (D25). *Replaced by D49: "#n ↗" opens the pull request, the task link stands beside it.* |
 | **Badge** | a count | Accent; `owner` for the Needs you counter. Absent at zero. Its text is in the accessible name of its link. |
 | **State chart** | a TLA+ state graph (Formal run view) | Inline SVG in a bordered scroll box: a state is a `--card` box with `--line` stroke and its label, a step an arrow in `--muted` with its label; at most 40 states, a cut graph says "Truncated: showing the first 40 of N states" below. The staleness of a property is a chip (`stale` on the failed tint, else `current`), not a new badge; the `formal` chip on a lane head is a plain chip link. |
 | **Card** | one thing with a border | Default, `warn`, `bad`, `sel`. No nested cards: a box inside a card is a Now box or a table. |
@@ -200,7 +215,8 @@ active and disabled; the table names what is specific.
 | **Header nav, tab bar** | where can I go | Current: `aria-current="page"` plus underline (nav) or accent and bar (tab). A tab is an icon (inline SVG) and a one-line label. Tabs today: Now, Projects, Queue, Hosts. *Target (D38): Inbox, Work, Report and, with the assistant, Ask, as tabs and as the desktop nav; the gear opens System; no "⋯" menu.* |
 | **Page header** | where am I, what is this | One per view, the same everywhere: the title (`h1`, `--fs-title`; *target D44: `--fs-display`*), its state pill when it has one, the actions at the right, one meta line under it. From 1100 px breadcrumbs sit above the title, by structure and not by history (`Projects / quill / quill-cdn-1`): a `nav` with an `ol`, "/" separators in `--muted`, the last item `aria-current="page"`; a top-level view has none. At 1099 px and below the up bar replaces them. There is no "← Back" link (D24). *Target (D45): no breadcrumbs; one up link above the title on every viewport.* |
 | **Up bar** | the parent on phone and tablet | Sticky under the app header, 44 px: "‹ <parent>" as a link to the structural parent, the current title cut to one line, the state pill. Until it is built, the context bar of the anchored accordion is the bar the task page's sections scroll under. A top-level view (a tab) has none. *Target (D45): not built; the up link takes its place.* |
-| **Link** | a way to another page | Inside fanin a project name opens the project page, a task id the task page and "#n" of a PR the task that owns it, everywhere the name or id is drawn. A link that leaves fanin (repository, PR, branch, commit on the forge) carries "↗", opens a new tab (`rel="noopener"`) and its accessible name ends with "(GitHub, new tab)". One target per click (D25). |
+| **Link** | a way to another page | Inside fanin a project name opens the project page, a task id the task page and "#n" of a PR the task that owns it, everywhere the name or id is drawn. A link that leaves fanin (repository, PR, branch, commit on the forge) carries "↗", opens a new tab (`rel="noopener"`) and its accessible name ends with "(GitHub, new tab)". One target per click (D25). *Replaced by D49: "#n ↗" opens the pull request, the task link stands beside it.* |
+| **Link button** | open a typed link the daemon serves (mockup, result, pull request, file) | `<a class="btn">` "<label> ↗" that opens a new tab (`rel="noopener"`); its accessible name is "<label> (opens in a new tab)". The row wraps; 44 px high at 1099 px and below. On a question of kind mockup the first mockup is primary with "Look at it first." beside it until pressed once, then a normal button with "opened"; the options are never blocked. A list without links draws nothing (D46). |
 | **Live indicator** | the state of the event stream | Dot and words: "live · updated 4 s ago", "reconnecting…", "offline · last data 10:42". |
 | **Notice** | one line under the header | Tones info, ok, warn, bad on the tinted state grounds. Starts with a word (Loading, Sent, Stale, Not sent), then cause and next step, then at most one button. Success leaves after 4 s; warn and bad stay. |
 | **Update notice** | the Notice of a page older than the daemon (ui.md "Update banner") | "**Update** A new version is available", then two buttons, the one exception to the Notice's one: **Reload**, then **Dismiss** (44 px, 8 px apart), since a page that never reloads by itself needs a way to put the notice aside. Never leaves by itself; Dismiss holds until the build changes again. Focus on a button of a notice that hides moves to `main`. The text wraps beside the buttons when narrow. |
@@ -212,7 +228,7 @@ active and disabled; the table names what is specific.
 | **Segmented control** | a small set of exclusive filters | `aria-pressed`; the pressed one changes border and colour, not weight. Never scrolls sideways: it wraps to a further row so every option stays visible (D29), or, where wrapping would take more than two rows on a phone, it turns into a select or a fixed row of the most used options plus "More", which opens a sheet with all of them (the Stats range, D33). |
 | **Multiselect button** | a set chosen from a list that can grow (the Stats projects) | One button on every device that names the choice ("All projects", the one name, "2 projects" with colour dots and a count badge), `aria-haspopup="dialog"` and `aria-expanded`; it opens a checklist (a popover from 700 px, a sheet below) of 44 px rows: All first, then each item with a checkbox and its figure. A tick applies at once and keeps the focus; the last ticked item cannot be cleared; All resets. Done and Escape close it and return focus to the button. It never grows with the number of items (D34). |
 | **Date range picker** | a free range of whole days | The presets beside a two-month calendar (one month in the sheet below 700 px) and typed From and To fields; weeks start on Monday, days without data and after today are disabled, the chosen days are filled in the accent, the days between tinted; the primary button names the range ("Show 3 Nov – 20 Nov 2026"). Calendar ranges are days of the browser's zone, the end day inclusive. |
-| **Meter, slots, progress** | a share of a whole | Always with its number or words beside it. Empty, partial, full, over (warn plus the word). |
+| **Meter, slots, progress** | a share of a whole | Always with its number or words beside it. Empty, partial, full, over (warn plus the word). *Target: the workers of a project or host are worker boxes, the load of a host is a load bar (below).* |
 | **Stage bar** | where a task is in its life | Past (ticked), current, current waiting for you, failed, skipped, ahead. Six in a row; three per row where it is narrow. |
 | **Gate conditions** | the four things a PR needs to merge (gate phase, [mockup](mockups/gate-phase.html)) | A four-step bar (a stage bar: past, current, failed, ahead) over a facts list whose value starts with its state as a word (`ok`, `run`, `bad`, `wait`); check names wrap (`overflow-wrap: anywhere`). The words come from the daemon; the page maps a phase to a colour only. Amber stays for undriven and the owner's go. |
 | **Time split** | where a gating task's time went | One 14 px bar of buckets (worker fixes, CI and catching up, review, other waits) with the minutes in a legend beside it; inside a disclosure on the task page. |
@@ -244,7 +260,24 @@ the actions); the **glance numbers** (four equal cells in one row down to 320 px
 ("<label> ↗", new tab); the **up link** ("‹ <parent>", 44 px, above the title); the **board row** of Work (a project
 head and four cells; stacked below 1100 px); the **pill of the actor** ("waits for you" amber, "fanin handles it"
 neutral, "worker is on it" in the running colour). The Pipeline node, Rail card, Lane band, Inspector, Confirm
-button, Confirm block and Up bar are not part of the target.
+button, Confirm block and Up bar are not part of the target. *The board row is replaced by the project card of the
+[additions](spec/ui.md#additions-to-the-target-approved-2026-12-27-not-built).*
+
+**Components of the additions** (D48 to D51, approved 2026-12-27, not built; drawn in their
+[mockup](mockups/ui-target-additions/index.html)):
+
+- **Host state mark.** Shape and word, colour third: green ring "Has room", filled ink square "Full: memory" (always
+  with the measure), red cross "No answer", dotted ring "Only watched".
+- **Load bar.** Processor, memory, disk. Full width = 100 % of the measure; the mark = the limit past which no new
+  work starts.
+- **Worker boxes.** Workers are countable boxes, one per place, never a bar. A bar reads as "how busy the machine is".
+- **Stand bar.** Where the open tasks of a project stand: working, checking, waits for you, held up (hatched), each
+  with its count, also at 0.
+- **Day bars.** Merges per day; today is outlined because the day is not over.
+- **Trend.** Processor, memory, workers over 12 hours, one time axis, limit line, gaps hatched and named "no
+  reading", readable by touch, pointer and arrow keys, and as a table. Reading it moves nothing on the page.
+- **Order that holds (D48).** A list sorted by state keeps its order while it is open. A row that changes says so in
+  place and "Sort again" appears. Default order and filter are written above the list.
 
 ## 5. Interaction
 
@@ -252,7 +285,8 @@ button, Confirm block and Up bar are not part of the target.
   targets. With a mouse a control is at least 32 px high and never under 24 px.
 - **Keyboard.** Everything works without a mouse. Tab order is reading order (header, notice, content by lane and
   column, tab bar). "Skip to content" is the first stop. Single-key shortcuts exist only in the review pass (`j` `k`
-  `1`-`9` `g` `l` `o` `Esc`) and are shown as `kbd` hints, hidden on touch. Escape closes the top overlay.
+  `1`-`9` `g` `l` `o` `Esc`) and are shown as `kbd` hints, hidden on touch. *Replaced by D51: "/" and Ctrl/⌘ K
+  open the search on every page, "j" and "k" are next and previous.* Escape closes the top overlay.
 - **Focus.** One ring for everything: `2px solid var(--accent)`, offset 2 px, on `:focus-visible` only. Opening an
   overlay or a routed page moves focus to its title; closing returns it to the control that opened it, or to `main`
   when that is gone. Focus never lands on something hidden.
@@ -260,7 +294,7 @@ button, Confirm block and Up bar are not part of the target.
   more than five rows or a screen: Projects cards and the task page sections now; Now sections, Queue chains, Hosts
   cards and Stats groups follow. Nothing is open by default on Projects; the task page's owner card or Now card is
   never folded and its sections start closed; a link that names an item (a chip, a deep link
-  `#projects?open=<p>&section=<s>` or `#task/<id>?section=<s>`) opens that one, and one that names an unknown item
+  `#projects?open=<p>&section=<s>` or `#task/<id>?section=<s>`) (*target, D50: `#task/<id>/checks` and its siblings*) opens that one, and one that names an unknown item
   opens nothing. One open per level: opening another closes the first; a card opens on its first list with entries
   (Running, else In gate, else Waiting). After open the head scrolls to the top under the context bar when it lies
   outside the top 40 % of the view, and focus stays on it. Back, Collapse and Escape (which closes the innermost
@@ -290,7 +324,8 @@ button, Confirm block and Up bar are not part of the target.
 | One task, a deliberate queue change from the Queue… bar | inline confirm bar naming what changes, no Undo (the owner asked for a confirmation; a select is easy to set wrong) | priority, move or lane of one task |
 | A suggestion in a ranked Bottlenecks row (D37) | the preview with change, effect and risk, then one confirm named after the effect; Undo as well where the API can undo | a project limit has preview, confirm and Undo; so have a priority and a lane move |
 
-  A dangerous action is never the primary button, sits last or in its own block under a rule, and never in a list row. The one exception is Approve on the confirmation card (section 4).
+  A dangerous action is never the primary button, sits last or in its own block under a rule, and never in a list row. The one exception is Approve on the confirmation card (section 4). *Target
+  (2026-12-27): "Drop…" stands in the opened Actions bar of a parked row and only opens its sheet.*
   The Bottlenecks rows offer no cancel and nothing that loosens a check; a go there still needs Approve (D37).
   *Target (D41): the Confirm button and the Confirm block go. One item that cannot be taken back gets one sheet that
   lists the consequences (merge, cancel, lift a hold, repair, pause a project); an act that one more press reverses
@@ -306,6 +341,45 @@ button, Confirm block and Up bar are not part of the target.
   allowed is shown before the drop (red ghost and reason), never discovered after it. Under reduced motion the rows
   jump and the ghost does not slide back. Every drag has a button or key equivalent.
 - **Drafts survive.** Typed text is never lost to a live update, a dropped connection or a sign-in round trip.
+
+### Navigation (binding)
+
+Approved 2026-12-27, not built; until a build task ships a rule, the text it replaces describes the running code. What
+each page shows is in [ui.md](spec/ui.md#additions-to-the-target-approved-2026-12-27-not-built).
+
+1. **Every name is a link (D49, replaces D25).** The link goes to the thing it names. Inside fanin: accent,
+   underlined, same tab. Outside: the same plus "↗", new tab, accessible name ending in "(GitHub, new tab)".
+2. **Task and pull request are two links side by side.** The task name opens the task, "#n ↗" opens the pull request.
+   *Change to D25, where "#n" opened the task.* Reason: a name leads to what it names, and the task link stands next
+   to it.
+3. **Exceptions.** No links in confirm sheets, inside buttons, or in the head of a card that folds. The opened card
+   has them under "Connected".
+4. **Rows.** The whole row opens its main object; links inside lie above it. Targets are 44 px on touch. Links inside
+   a running sentence may be lower; use at most two there.
+5. **Addresses (D50).** Every object, filter, order and search text is in the address, so reload, a shared link and a
+   push open the same view.
+6. **Back** restores scroll position, open card, filter and focus.
+7. **Up link stays (D45), no path line.** Only when a page was opened from a list, "‹ list name, 2 of 13 ›" stands
+   beside it: previous, next, back to the list. Previous and next do not fill the browser history.
+8. **Jump to anything (D51).** Search button on every page, "/" or Ctrl/⌘ K. Finds tasks (also merged and parked),
+   projects, hosts, milestones, pages and PR numbers. No match offers "Ask" and "Add a task". "j" and "k" are next
+   and previous.
+9. **Push** opens the item itself, unfolded and at the top. An item already decided says so and links to the log.
+10. **Main navigation unchanged:** Inbox, Work, Report, Ask, System behind the gear. Work, Now has one line "Hosts"
+    that opens System, Hosts.
+
+| Object | Target | Address |
+|---|---|---|
+| Inbox item, question, approval | the item, unfolded | `#inbox/<item>` |
+| Task | task page | `#task/<id>`, sections `/checks` `/activity` `/text` `/details` |
+| Run, worker | run page (new) | `#task/<id>/run/<n>` |
+| Project | project page | `#project/<name>` |
+| Hold ("main is red") | hold page (new) | `#project/<name>/hold` |
+| Milestone | milestone page (new) | `#project/<name>/milestone/<id>` |
+| Concept | its parked tasks | `#work/parked/<concept>` |
+| Host | Hosts with this host open | `#system/hosts/<host>` |
+| List with filter | the filtered list | `#work/next?project=&q=`, `#work/parked?project=&kind=&q=`, `#report?range=`, `#report/log?by=`, `#system/hosts?state=&project=&sort=` |
+| Pull request, commit, branch, CI run, review, spec file | GitHub ↗ | forge link |
 
 ## 6. Accessibility
 
@@ -363,7 +437,8 @@ Plain, short, specific; written from the owner's side. The same rules hold for t
 above as each view is built or reworded: **waits for you** for "Needs you" and "asks you", **fanin is handling it**
 for "being fixed", **approval** for a confirmation, **Ready to merge** for "ready for go", **workers** for slots,
 **checks** for the gate, **rescue** for an operator run. The places are **Inbox**, **Work**, **Report**, **Ask** and
-**System**; "inbox" is no longer a banned word.
+**System**; "inbox" is no longer a banned word. **parked** (2026-12-27) means a task that waits to be released; a pull
+request that waits is never called parked.
 
 ## 8. Checking a UI change
 
@@ -420,7 +495,7 @@ Today's UI answers these in more than one way; from here on there is one answer.
 | D21 | How does a gating task show what it waits for (gate phase)? | The pill is the daemon's phase word in its colour; amber only for "nothing drives this" and the go; a missing gate object is "gate state unknown" in the gating colour with the warn border. | One phase at a time, from the daemon; a missing answer must not look green (P3). |
 | D23 | Task view: answer and cancel as in section 4 and 5 here, or as in ui.md TV-7, TV-10 and TV-11? | ui.md: five steps (Verify is a gate condition, not a step), select then send on every device, the confirm block for Cancel and destructive answers; Go, Lift and Resume keep the armed button (owner 2026-12-20). *The armed button goes for Go, Lift and Resume too (D41).* | One pattern for mouse, keyboard and touch; a click that sends at once is a double-tap risk on a phone; a consequence needs reading time that 4 s do not give; Verify says whether a check is green, not where the task is. |
 | D24 | How does the owner know where they are and get back? Today a "← Now" link whose target depends on the entry. | One page header on every view; breadcrumbs by structure from 1100 px, the up bar below; a URL for every view and object; browser back (owner 2026-12-20). *The breadcrumbs and the up bar are replaced by the one up link (D45).* | A hierarchy by structure is the same at every entry, also after a deep link from a notification; a loose back link looked like an afterthought. |
-| D25 | Where do project names, task ids and PR numbers lead? | Inside fanin: project page, task page, the PR's task. Out: "↗" to the repository, the PR and the branch on the forge, in a new tab (owner 2026-12-20). | One target per click, and it is visible beforehand whether a click leaves fanin. |
+| D25 | Where do project names, task ids and PR numbers lead? | Inside fanin: project page, task page, the PR's task. Out: "↗" to the repository, the PR and the branch on the forge, in a new tab (owner 2026-12-20). *Replaced by D49: "#n ↗" opens the pull request, the task link stands beside it.* | One target per click, and it is visible beforehand whether a click leaves fanin. |
 | D26 | Does a project open inline in the Projects list or as its own page? | Its own page (`#project/<name>`); the list keeps compact collapsed cards (owner 2026-12-20). *The Projects list is not built: Work, Now takes its place (D38, D45).* | Project links need a target; a page has a URL and a parent, and no open-card state has to survive live updates. |
 | D27 | Which tabs on phone and tablet? | Now, Projects, Queue, Stats; Decisions, Hosts, Learning and Settings in the header "⋯" menu (owner 2026-12-20). The [assistant](mockups/assistant/concept.md) first got a fifth tab "Ask" (owner 2026-12-22). *Replaced by D38 (owner 2026-12-22): Inbox, Work, Report, Ask; the assistant is the fourth tab (D42).* | Decisions is read only and has no counter any more, Hosts is rarely needed; Stats was reachable on a phone only through a link on Now. |
 | D28 | Where does a PR that waits for the go sit on the board? | In the lane's Needs-you band, with every other owner task (owner 2026-12-20). *Replaced by D39 (owner 2026-12-22).* | P1: everything that waits for the owner is in one place per lane; one amber card among the gate cards is missed. |
@@ -443,17 +518,25 @@ Today's UI answers these in more than one way; from here on there is one answer.
 | D45 | Breadcrumbs from 1100 px and an up bar below, drawn differently in five mockups. | One up link "‹ <parent>" above the title on every viewport, slash routes for every view and object, old hashes redirect; no breadcrumbs, no "⋯" menu (owner 2026-12-22). Replaces the breadcrumbs and the up bar of D24 and the Projects list of D26. | With four places the hierarchy is two levels deep; one pattern on every device is found without learning it. |
 | D46 | The link to a mockup that needs approval is plain text inside a question. | Links are data: a mockup, a result and a pull request are typed links from the daemon, drawn as buttons on the item and on the task page (owner 2026-12-22). | The owner could not open what they were asked to approve. |
 | D47 | Empty, error, stale and loading states differ per view or are missing. | The same four everywhere: skeletons on a first read, the offline banner with every action control off, the read-error card that shows nothing old, an empty state with cause and next step (owner 2026-12-22). | P6, made visible in the same way in every place. |
+| D48 | A list sorted by state reorders itself while the owner reads it. | The order holds: a list sorted by state keeps its order while it is open; a row that changes says so in place and "Sort again" appears; default order and filter are written above the list (owner 2026-12-27, [additions](mockups/ui-target-additions/concept.md)). | P4: nothing moves unless the owner moved it, and the next tap hits the row that was aimed at. |
+| D49 | "#n" of a pull request opens the task: a name that leads to something else than it names. | Every name is a link to the thing it names: the task name opens the task, "#n ↗" the pull request on the forge, side by side ([rules 1 to 4](#navigation-binding), owner 2026-12-27). Replaces D25. | A name leads to what it names, and the task link stands next to it. |
+| D50 | Filters, orders and new objects (a run, a hold, a milestone, a host) have no address. | Every object, filter, order and search text is in the address ([table](#navigation-binding), owner 2026-12-27). | Reload, a shared link and a push open the same view. |
+| D51 | A task, a host or a pull request number is found only by looking through lists. | "Jump to anything": a search button on every page, "/" or Ctrl/⌘ K; "j" and "k" are next and previous ([rule 8](#navigation-binding), owner 2026-12-27). | One way to every object, from every page, without knowing its list. |
 
 Kept as it is, on purpose: the system font stack, the colour values of every existing token, the four-step type
 scale and its rem switch, the 44/52 px targets, the two-press confirmation (for Go, Lift and Resume), the Now box, the tab bar, a detail
 that never reflows the board (now as the permanent inspector column), theme by `data-theme`, and no service worker.
 Changed by the target of 2026-12-22 (D38 to D47): the two-press confirmation, the tab bar's entries, the inspector
 column, the colour of "being fixed" and `--muted`.
+Changed by the additions of 2026-12-27 (D48 to D51): where "#n" leads, the keys outside the review pass and the
+meaning of the hatch.
 
 ## 10. Follow-up items
 
 Found in today's UI while writing this concept; not fixed in the PR that adds it. One line each, by file or screen.
 
+- Reference page: does not draw the additions of 2026-12-27 (D48 to D51): the load scale, the seven components, the
+  list strip and the search. Each build task that adds one draws it there.
 - Reference page: does not draw the target of 2026-12-22 (D38 to D47): the four places, the Inbox item card, the one
   sheet, the glance numbers, the link button, the up link and the neutral "fanin is handling it". Each build task of
   the [target](mockups/ui-target/concept.md#11-build-order) that adds a component draws it there.
@@ -477,7 +560,7 @@ Found in today's UI while writing this concept; not fixed in the PR that adds it
 - `.vf-pill`, `.live-pill`, `.stats-pill`, `.ev-badge`: fold into pill, chip, badge (D8).
 - Pipeline: a node that asks the owner has the red ring of a failed one (`.node.stuck`); dark theme: white count on `--s-failed` is 2.3:1 (`.node .ring`) (D9).
 - Header nav, tab bar: the Needs you badge is accent blue; insight strip and tiles are amber (D10).
-- `index.html`, `style.css`: four filled notice bars with page-colour text (D11).
+- `app.js`: the band, drain, action, load and done notices have no leading word (D11).
 - `button.send`, `.tp-live`, `.live-jump`, `.now button.go`, `button.recommended`: four looks of a primary action (D12).
 - `style.css:59`: base `button` is left-aligned; about a dozen rules re-centre it (D13).
 - Header "⋯" (`.more-menu`), "More actions" and project "⋯" (`details.more`, on `--bg`, no shadow): three menus (D14).

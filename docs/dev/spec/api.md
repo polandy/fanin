@@ -96,7 +96,7 @@ none of the existing ones.
 | Route | Answer |
 |---|---|
 | `GET /api/v1/health` | `wire.Health`: `{"status": "ok" or "degraded", "version", "problems" (why degraded: a database over its budget, OB-28), "forge_tokens": [{"forge", "env", "set"}]}`; `set` says whether the forge's `token_env` is non-empty in fanind's environment, never the value (HL-1) |
-| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, the pending go and cancel `confirmations` (as `GET /api/v1/confirmations`; UI-37), active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)) and `project_info` per project (see below), the token totals `tokens` and the per-task `task_tokens` ([observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9)), the build `version` and `commit`, `deploy` (running, merged and deployed commit, `deployed_at`, `behind`; DP-2; `pending`: the merged tasks no deploy has built, each with its commit and its `live_runs`; DP-16), `leases` (the activity leases in flight: project, task, kind, subject, taken and expiry time) and `drain` (`draining`, in either stage; `stage`: `verify_hold` or `draining`, absent when fanind does not drain, RP-53; the `verifying` runs; DP-6; `deploy` with `since` and `until` while a deploy drain holds, DP-19), `milestones` (the planned and open ones, always a list; MS-14), and `last_seq`. The snapshot is bounded (AC-6..AC-9, UI-R26): done tasks only within `?done_since=` (a Go duration, default 7 days) and at most 200, the rest counted in `done_omitted`; task `prompt` is empty (read `GET /api/v1/tasks/{id}`); the snapshot's deprecated `worker_decisions` is always empty (decisions are read with `GET /api/v1/decisions` and the task read, AC-9); a decision is no owner item (OA-99); its queries do not grow with the open tasks |
+| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, the go and cancel `confirmations` (the pending ones and, for 24 hours, the expired ones not dismissed or asked again, each as in `GET /api/v1/confirmations` with its `status`; UI-37, UT-4), active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)) and `project_info` per project (see below), the token totals `tokens` and the per-task `task_tokens` ([observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9)), the build `version` and `commit`, `deploy` (running, merged and deployed commit, `deployed_at`, `behind`; DP-2; `pending`: the merged tasks no deploy has built, each with its commit and its `live_runs`; DP-16), `leases` (the activity leases in flight: project, task, kind, subject, taken and expiry time) and `drain` (`draining`, in either stage; `stage`: `verify_hold` or `draining`, absent when fanind does not drain, RP-53; the `verifying` runs; DP-6; `deploy` with `since` and `until` while a deploy drain holds, DP-19), `milestones` (the planned and open ones, always a list; MS-14), and `last_seq`. The snapshot is bounded (AC-6..AC-9, UI-R26): done tasks only within `?done_since=` (a Go duration, default 7 days) and at most 200, the rest counted in `done_omitted`; task `prompt` is empty (read `GET /api/v1/tasks/{id}`); the snapshot's deprecated `worker_decisions` is always empty (decisions are read with `GET /api/v1/decisions` and the task read, AC-9); a decision is no owner item (OA-99); its queries do not grow with the open tasks |
 | `GET /metrics` | Prometheus text format, needs the owner (a bearer token), see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
 | `GET /ui/` | the embedded web UI, see [ui](ui.md); `GET /` redirects there |
 | `GET /api/v1/events` | server-sent events, see below |
@@ -121,9 +121,10 @@ none of the existing ones.
 | `POST /api/v1/tasks/check` | queue tier; body `wire.TaskRequest`; 200 `wire.TaskCheck` (`warnings`, always a list; `lane`; `strict`): intake's dry run, nothing queued. Refusals as `POST /api/v1/tasks` (400, 404, 409), see [intake](intake.md#dry-run-and-repo-tree-scenarios-in-24-in-25) (SCENARIOS IN-24) |
 | `PATCH /api/v1/tasks/{id}` | queue tier; body `wire.EditTaskRequest` (`task`, `title`, `model`, `priority`, `after`; an absent field keeps its value); `wire.EditedTask` (`task`, `fields`, `warnings`). 400 for a value that breaks an intake rule or a wait cycle, 403 `forbidden` for the queue token on a task it did not queue, 404 unknown, 409 `conflict` when the task is not queued or backlog or has a run, see [intake](intake.md#edit-a-queued-task-scenarios-in-7in-13) (SCENARIOS IN-7..IN-11) |
 | `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id`, `revision` and `note` for the next run, OA-100..OA-102: 400 for a blank note, 409 `no next run`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed question or a past revision (SCENARIOS OA-9), 409 `conflict` for an answer without `question_id` when the task has several open questions (OA-53), 502 `delivery_failed` |
-| `POST /api/v1/tasks/{id}/go` | owner tier; optional body `wire.GoRequest` (`origin`: `web`, `cli`, `mcp` or `api`, missing means `api`; `approves_now`), stored with the request and information only; unknown keys are ignored (UT-3). 400 `origin: "<value>" is not one of web, cli, mcp, api` or for a body that is no JSON, nothing stored. 202 `wire.Confirmation` (`id`, `action`, `task`, `expires_at`, `created`: false when an identical pending request was returned) and the event `confirmation_requested`: the task changes only when the confirm token approves it ([Confirmation](owner.md#confirmation-of-go-and-cancel), SCENARIOS OA-68). 409 `conflict` when the task is not in `gating`, 404 when unknown, 500 `internal` naming `owner_confirm_token_env` while no confirm token is configured, and nothing is stored (OA-73) |
+| `POST /api/v1/tasks/{id}/go` | owner tier; optional body `wire.GoRequest` (`origin`: `web`, `cli`, `mcp` or `api`, missing means `api`; `approves_now`), stored with the request and information only; unknown keys are ignored (UT-3). 400 `origin: "<value>" is not one of web, cli, mcp, api` or for a body that is no JSON, nothing stored. 202 `wire.Confirmation` (`id`, `action`, `task`, `expires_at`, `requested_at`, `requested_by`, `status`, `created`: false when an identical pending request was returned) and the event `confirmation_requested`: the task changes only when the confirm token approves it ([Confirmation](owner.md#confirmation-of-go-and-cancel), SCENARIOS OA-68). 409 `conflict` when the task is not in `gating`, 404 when unknown, 500 `internal` naming `owner_confirm_token_env` while no confirm token is configured, and nothing is stored (OA-73) |
 | `POST /api/v1/tasks/{id}/cancel` | owner tier; optional body `wire.CancelRequest` (`reason`, `replacement`, `cascade`, and `origin`, `approves_now` as for go); 202 `wire.Confirmation` as for go, 400 for an unknown origin (UT-3). 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8), 500 without a confirm token (OA-73) |
-| `GET /api/v1/confirmations` | `wire.Confirmations`: the pending, unexpired confirmations, newest first (OA-68); a cancel's entry carries its `reason`, `replacement` and `cascade` |
+| `GET /api/v1/confirmations` | `wire.Confirmations`: the pending, unexpired confirmations, newest first (OA-68), each with `requested_at`, `requested_by` and `status` (UT-4); a cancel's entry carries its `reason`, `replacement` and `cascade`. Every served confirmation, here, in the snapshot and in the 202 answers, also carries `project`, `task_title`, `pr`, `title`, `effects`, `dependents` (`id`, `title`, `project`), `verb` and `danger` ([Confirmation](owner.md#confirmation-of-go-and-cancel), UT-16); 500 when a read they need fails |
+| `GET /api/v1/confirmations/session` | owner tier (read guard); 200 `wire.ConfirmSession`: `unlocked`, and `until` (the cookie's expiry) only when unlocked. No cookie, a tampered or an expired one is `unlocked: false`. Sets and extends nothing; 500 without a configured confirm token (UT-17) |
 | `POST /api/v1/confirmations/session` | owner tier (the web UI's session); body `wire.ConfirmSessionRequest` (`token`). The right confirm token sets the cookie `fanin_confirm` (HttpOnly, SameSite=Strict, `Secure` over HTTPS, path `/api/v1/confirmations`, `ConfirmSessionTTL` 8 h, payload issued and expiry signed with an HMAC key derived from the confirm token, never from the owner token) and answers `wire.Ack` with the expiry; the token is never echoed. 401 for a wrong or empty token and no cookie, 400 for a body that is no JSON, 500 without a configured confirm token. `POST /auth/logout` drops the cookie too (SCENARIOS OA-79) |
 | `POST /api/v1/confirmations/{id}/approve` | confirm tier; `wire.Ack`. Checks the task again and runs the go or cancel in one transaction. 409 `conflict` for a confirmation that is closed (a second approve, OA-72), expired (OA-70, closed as `expired`) or whose task changed meanwhile (OA-71, closed as `denied`), 404 unknown id, 401 for any other token (OA-69); nothing is applied on a 409 |
 | `POST /api/v1/confirmations/{id}/deny` | confirm tier; `wire.Ack`; closes the confirmation as `denied` and applies nothing. 409 for a closed or expired one, 404, 401 as approve |
@@ -324,6 +325,46 @@ not hold (done before `done_since`, canceled, failed or archived) is read with `
 replaced verified wait is read too. An unreadable read fails the request (XP-19b); a wait whose chain has no end (a
 missing task, a loop, more than 16 replacements) is not one on another project and keeps the answer. Where such a chain
 is behind the other project's task, that task reads as in the queue (XP-19c).
+
+## Owner lists of the board (SCENARIOS BR-21)
+
+`board.waiting` and `board.ready` are what the owner acts on. For a gating task `model.AwaitsOwner`
+([admission](sched-admission.md#whoever-waits-for-the-owner-holds-only-its-own-files-ch-110-to-ch-114-ch-116)) is the
+one rule for "the next step is the owner's". `buildBoard` asks it for every gating task of every project, from the
+task's own events (the newest `gate_verdict`, `owner_go`, `go_carried`, `go_ended` and `task_resumed`) and its open
+`gated` question with the head it was asked for. A task the rule names is on exactly one of the two lists:
+
+- `ready` when its verdict is ready for the go and is the gate's current one. `gate_verdict.ready` of the entry is
+  true and `gate_verdict.head` is the head the go is for; `fanin overview` adds `give the go for head <head>` to its
+  line. A PR whose go ended (`go_ended`) or was dropped by a resume after it is listed again.
+- `waiting` otherwise, with a `reason` that says what the owner does: `give the go for head <head>: the PR changes a
+  guarded path` for a red `guarded_path` verdict, and `answer question <id>` with `question_id` for a green verdict
+  that is not ready and has an open go question for its head. A verdict the gate has since left behind (UI-31) lists
+  its task here too, with `give the go for head <head>` naming the verdict's head, for as long as admission counts the
+  holder as waiting for the owner.
+
+A gating task the rule does not name is on neither list and stays under `gating` only: pending CI, a running review or
+fix, a green verdict that merges by itself (also while a hold stops the merge), a go question for an older head, and a
+given or carried go that stands.
+
+- A PR that is ready for the go stays under `ready` while a hold stops merges: the go is still the owner's. Admission
+  keeps the place of such a holder (CH-110), so a task behind it waits as planned.
+- A ready verdict newer than its newest go, given (`owner_go`) or carried (`go_carried`), is `ready` again when that
+  go names no head (UI-7): such a go cannot be shown to be for the verdict's head. A go that names the verdict's
+  head stands, whichever of the two is newer; so a carried go for the head stands after a given go without one.
+- `needs_owner`, `paused` and `failed` tasks are under `waiting` as before, with their open question or, without
+  one, the detail of their stop as `reason`; the owner answers or resumes.
+- Failure paths: the events and the go question of a gating task are read per task, and a read that fails is a 500
+  whose error names the task, never a task missing from the lists. A verdict detail that does not parse lists the
+  task under `waiting` as `unparsed` ([below](#gate-verdict-and-pr-link)); it does not fail the answer. The batch
+  read of the go events that marks the holders for the waiting reasons (`markOwnerWaits`) stays logged when it fails
+  and keeps every holder's place (CH-110); the board's own read of the same events then decides the lists.
+
+In a `serial_parallel` project, a queued task behind the reservation of a holder that waits for the owner (CH-112),
+or behind any holder the rule names, has `wait_kind` `stuck` on the board and in `waiting`, and `wait_on` names the
+holder's PR. Behind a holder whose go stands it stays `planned`. In a project without `serial_parallel` the holders
+are not marked (`markOwnerWaits`), so a task behind a PR that waits for the go stays `planned` there, while the board
+still lists that PR under `ready` or `waiting`.
 
 ## Gate verdict and PR link
 
@@ -577,10 +618,9 @@ The [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) a
 | Route | Tier | Does |
 |---|---|---|
 | `POST /api/v1/confirmations/{id}/dismiss` | owner | hides an expired confirmation (UT-5) |
-| `GET /api/v1/confirmations/session` | owner | `{unlocked, until}` from the approval cookie (UT-17) |
 | `GET /api/v1/owner/acts` | owner | what the owner decided, newest first (UT-14) |
 | `POST /api/v1/tasks/{id}/stop` | owner | ends the run of a running task; with `restart` a fresh run takes over (UT-24) |
 | `POST /api/v1/tasks/{id}/note` | owner | hands one sentence to the running worker (UT-25) |
 
 The snapshot gains `inbox` (UT-10 to UT-13), `tasks[].long` (UT-22), `project_info[].bottleneck` (UT-20), more
-fields on `confirmations[]` (UT-4, UT-16) and `questions[].links`; the task read gains `task.links` (UT-9).
+fields on `confirmations[]` (UT-4) and `questions[].links`; the task read gains `task.links` (UT-9).

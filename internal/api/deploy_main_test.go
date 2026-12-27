@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,8 +95,12 @@ func TestDeployMainRouteFailurePaths(t *testing.T) {
 	})
 	t.Run("DP-20_without_self_deploy_the_route_is_not_found", func(t *testing.T) {
 		e := newEnvConfig(t, func(cfg *Config) { cfg.StateDir = t.TempDir() })
-		if r := e.get(t, "/api/v1/deploy/main", nil, nil); r.StatusCode != http.StatusNotFound {
+		r := e.get(t, "/api/v1/deploy/main", nil, nil)
+		if r.StatusCode != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404: %s", r.StatusCode, r.Body)
+		}
+		if got := decodeError(t, r); !strings.Contains(got.Message, "set self_deploy in fanin.yaml and restart fanind") {
+			t.Errorf("message = %q, want it to say to restart fanind", got.Message)
 		}
 	})
 	t.Run("DP-20_a_caller_without_the_owner_token_is_refused", func(t *testing.T) {
