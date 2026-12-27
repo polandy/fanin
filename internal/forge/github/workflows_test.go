@@ -348,8 +348,9 @@ func TestRunCutShort(t *testing.T) {
 			strings.Join(js, ","))}
 	}
 	ended := time.Date(2026, 7, 1, 10, 8, 0, 0, time.UTC)
+	stop := time.Date(2026, 7, 1, 10, 4, 0, 0, time.UTC)
 	byNeeds := []string{job("success", "00", "01"), job("cancelled", "00", "05"), job("cancelled", "00", "06"),
-		job("failure", "05", "07")}
+		job("failure", "06", "07")}
 	byItself := []string{job("failure", "00", "04"), job("cancelled", "00", "05"), job("failure", "05", "06")}
 	for _, tc := range []struct {
 		name  string
@@ -371,6 +372,15 @@ func TestRunCutShort(t *testing.T) {
 			job("cancelled", "00", "05")), false, ended, nil},
 		{"GH-123_a_job_that_did_not_start_beside_a_cancelled_one", ran("failure", job("startup_failure", "00", "05"),
 			job("cancelled", "00", "05")), false, ended, nil},
+		{"GH-124_a_job_cancelled_before_the_stop", ran("cancelled", job("cancelled", "00", "03"), job("cancelled", "00", "05")),
+			false, ended, nil},
+		{"GH-124_a_job_cancelled_at_the_time_of_the_stop", ran("cancelled", job("cancelled", "00", "04")), false, ended, nil},
+		{"GH-124_a_cancelled_run_whose_cancelled_job_has_no_end", ran("cancelled", `{"name":"j","conclusion":"cancelled"}`),
+			false, ended, nil},
+		{"GH-124_a_job_that_failed_after_another_one_timed_out_before_the_stop", ran("cancelled", job("cancelled", "00", "02"),
+			job("failure", "03", "05"), job("cancelled", "00", "05")), false, ended, nil},
+		{"GH-124_a_job_that_started_as_the_cancelled_one_ended", ran("failure", job("cancelled", "00", "05"),
+			job("failure", "05", "06")), false, ended, nil},
 		{"GH-123_a_failure_without_a_cancelled_job", ran("failure", job("failure", "00", "04")), false, ended, nil},
 		{"GH-123_a_failed_run_without_a_failed_or_cancelled_job", ran("failure"), false, ended, nil},
 		{"GH-123_a_cancelled_job_without_an_end", ran("failure", `{"name":"j","conclusion":"cancelled"}`,
@@ -386,7 +396,7 @@ func TestRunCutShort(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c, r := newClient(t)
 			r.Expect([]string{"gh", verbRun, verbView, "4711", flagRepo, repo, flagJSON, "conclusion,updatedAt,jobs"}, tc.reply)
-			got, end, err := c.RunCutShort(context.Background(), repo, runID)
+			got, end, err := c.RunCutShort(context.Background(), repo, runID, stop)
 			if got != tc.want || !end.Equal(tc.end) || !errors.Is(err, tc.err) {
 				t.Errorf("RunCutShort = %v, %v, %v; want %v, %v, %v", got, end, err, tc.want, tc.end, tc.err)
 			}

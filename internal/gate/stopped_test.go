@@ -73,6 +73,13 @@ func TestGateStoppedCI(t *testing.T) {
 			openPR(job(forge.CheckCancelled, 11), notReady), redAt(gate.CauseReview, "review: not ready: no docs")},
 		{"GH-123_a_check_that_failed_before_the_cancel_stays_red", stoppedTarget(),
 			openPR(job(forge.CheckCancelled, 11), lint, ready), redFor(gate.CauseCI, "failed: lint failure")},
+		{"GH-124_a_check_that_ended_cancelled_before_the_stop_is_red", stoppedTarget(),
+			openPR(job(forge.CheckCancelled, stopMinute-1), ready), redFor(gate.CauseCI, "failed: ci cancelled")},
+		{"GH-124_a_check_that_ended_cancelled_at_the_time_of_the_stop_is_red", stoppedTarget(),
+			openPR(job(forge.CheckCancelled, stopMinute), ready), redFor(gate.CauseCI, "failed: ci cancelled")},
+		{"GH-124_a_cancelled_check_without_an_end_is_red", stoppedTarget(),
+			openPR(ofRun(stoppedRun, forge.Check{Name: "ci", State: forge.CheckCancelled}), ready),
+			redFor(gate.CauseCI, "failed: ci cancelled")},
 		{"GH-123_the_old_attempt_shown_after_the_rerun_is_pending", answeredTarget(),
 			openPR(job(forge.CheckCancelled, 11), ready), func() gate.Result {
 				res := pendingFor(gate.WaitChecks)
@@ -229,6 +236,25 @@ func TestGateStoppedCINeverHoldsAnImpostor(t *testing.T) {
 			got := mustRead(t, answer(openPR(c, check("ci", forge.CheckSuccess, 5), review(forge.CheckSuccess, 5, ""))), tg)
 			if got.Verdict != gate.Red || got.Cause != gate.CauseCI || !strings.Contains(strings.Join(got.Reasons, " "), fake+gate.ImpostorNote) {
 				t.Errorf("Read = %+v, want a CI red that names %s", got, fake)
+			}
+		})
+	}
+}
+
+// see SCENARIOS GH-91, GH-124
+func TestGateTimeoutBeforeTheStopIsNoLeftover(t *testing.T) {
+	const e2e, lint = "e2e", "lint"
+	tg := stoppedTarget()
+	tg.EarlierReds = []gate.EarlierRed{{Head: headSHA, At: start.Add(5 * time.Minute)}}
+	timedOut := ofRun(stoppedRun, run(e2e, forge.CheckCancelled, 1, stopMinute-2))
+	for name, last := range map[string]forge.Check{
+		"beside_a_stale_red_of_another_run": ofRun(otherRun, run(lint, forge.CheckFailure, 1, 3)),
+		"after_that_red_was_replaced":       ofRun(otherRun, run(lint, forge.CheckSuccess, 12, 13)),
+	} {
+		t.Run("GH-124_a_job_that_timed_out_before_the_stop_is_red_and_awaits_no_rerun/"+name, func(t *testing.T) {
+			got := mustRead(t, answer(openPR(timedOut, last, review(forge.CheckSuccess, 5, ""))), tg)
+			if got.Verdict != gate.Red || got.Cause != gate.CauseCI || !strings.Contains(strings.Join(got.Reasons, " "), e2e+" cancelled") {
+				t.Errorf("Read = %+v, want the CI red of %s", got, e2e)
 			}
 		})
 	}

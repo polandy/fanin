@@ -163,7 +163,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		r.Expect(jobsArgv(7), cancelled)
 		r.Expect(jobsArgv(8), jobs("09", "failure", failedAlone))
 		r.Expect(runArgv("rerun", 7), testutil.Reply{})
-		got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids)
+		got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4))
 		if diff := cmp.Diff(sched.CIRerun{Runs: []int64{7}, Ended: endAt(6)}, got); err != nil || !done || diff != "" {
 			t.Errorf("RerunCancelled done %v err %v (-want +got):\n%s", done, err, diff)
 		}
@@ -177,7 +177,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 			`{"name":"test","conclusion":"failure","startedAt":"2026-07-01T10:05:01Z","completedAt":"2026-07-01T10:05:03Z"}`))
 		r.Expect(runArgv("rerun", 7), testutil.Reply{})
 		r.Expect(runArgv("rerun", 8), testutil.Reply{})
-		got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids)
+		got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4))
 		if diff := cmp.Diff(sched.CIRerun{Runs: ids, Ended: endAt(7)}, got); err != nil || !done || diff != "" {
 			t.Errorf("RerunCancelled done %v err %v (-want +got):\n%s", done, err, diff)
 		}
@@ -189,7 +189,18 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		r.Expect(jobsArgv(7), jobs("06", "cancelled", failedAlone+
 			`,{"name":"e2e","conclusion":"cancelled","startedAt":"2026-07-01T10:00:00Z","completedAt":"2026-07-01T10:05:00Z"}`))
 		r.Expect(jobsArgv(8), jobs("09", "failure", failedAlone))
-		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); err != nil || !done || len(got.Runs) != 0 {
+		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4)); err != nil || !done || len(got.Runs) != 0 {
+			t.Errorf("RerunCancelled = %+v, %v, %v; want no rerun", got, done, err)
+		}
+	})
+	t.Run("GH-124_a_run_with_a_job_cancelled_before_the_stop_does_not_run_again", func(t *testing.T) {
+		f, p, r := ciSeam(t)
+		r.Expect(originArgv, origin)
+		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
+		r.Expect(jobsArgv(7), jobs("06", "cancelled",
+			`{"name":"e2e","conclusion":"cancelled","startedAt":"2026-07-01T10:00:00Z","completedAt":"2026-07-01T10:03:00Z"}`))
+		r.Expect(jobsArgv(8), jobs("09", "failure", failedAlone))
+		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4)); err != nil || !done || len(got.Runs) != 0 {
 			t.Errorf("RerunCancelled = %+v, %v, %v; want no rerun", got, done, err)
 		}
 	})
@@ -199,7 +210,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: ended})
 		r.Expect(jobsArgv(7), cancelled)
 		r.Expect(jobsArgv(8), testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
-		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrNetwork) || done {
+		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4)); !errors.Is(err, forge.ErrNetwork) || done {
 			t.Errorf("RerunCancelled = %v, %v, %v; want ErrNetwork", got, done, err)
 		}
 	})
@@ -208,7 +219,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: strings.Replace(ended, `"completed","conclusion":"failure"`,
 			`"in_progress","conclusion":""`, 1)})
-		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); err != nil || done || len(got.Runs) != 0 {
+		if got, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4)); err != nil || done || len(got.Runs) != 0 {
 			t.Errorf("RerunCancelled = %v, %v, %v; want none and not done", got, done, err)
 		}
 	})
@@ -216,7 +227,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, testutil.Reply{Stdout: "[]"})
-		if _, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrNotFound) || done {
+		if _, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4)); !errors.Is(err, forge.ErrNotFound) || done {
 			t.Errorf("RerunCancelled done %v err %v; want ErrNotFound", done, err)
 		}
 	})
@@ -225,7 +236,7 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		f, p, r := ciSeam(t)
 		r.Expect(originArgv, origin)
 		r.Expect(headRunsArgv, bad)
-		if _, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrNetwork) || done {
+		if _, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4)); !errors.Is(err, forge.ErrNetwork) || done {
 			t.Errorf("RerunCancelled on a failed read: done %v err %v; want ErrNetwork", done, err)
 		}
 		r.Expect(originArgv, origin)
@@ -233,13 +244,13 @@ func TestDaemonRerunCancelled(t *testing.T) {
 		r.Expect(jobsArgv(7), cancelled)
 		r.Expect(jobsArgv(8), jobs("09", "failure", failedAlone))
 		r.Expect(runArgv("rerun", 7), bad)
-		if _, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrNetwork) || done {
+		if _, done, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4)); !errors.Is(err, forge.ErrNetwork) || done {
 			t.Errorf("RerunCancelled on a failed rerun: done %v err %v; want ErrNetwork", done, err)
 		}
 	})
 	t.Run("GH-123_a_forge_that_cannot_rerun_is_an_error", func(t *testing.T) {
 		f, p := giteaSeam(t)
-		if _, _, err := f.RerunCancelled(t.Context(), p, outageHead, ids); !errors.Is(err, forge.ErrInvalidRequest) {
+		if _, _, err := f.RerunCancelled(t.Context(), p, outageHead, ids, endAt(4)); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("RerunCancelled = %v, want ErrInvalidRequest", err)
 		}
 	})
