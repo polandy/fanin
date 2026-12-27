@@ -495,8 +495,10 @@ and answer 410.
   `perf:` task that could start at once, one per free slot. Such a task's `task_state` event reads `pulled from the
   backlog by fanin: a slot was free`, where a promote reads `promoted from the backlog by the owner`; from then on it
   is an ordinary queued task. `fanin why <task>` names the pull too: for a parked fix it reads "is in the backlog
-  until the owner promotes it or fanin pulls it for a free slot once it could start (backlog_pull: fixes)", and for
-  a pulled task that is still queued it adds "fanin pulled it from the backlog: a slot was free." after the reason.
+  until the owner promotes it or fanin pulls it for a free slot once it could start and no milestone is open
+  (backlog_pull: fixes)", and for a pulled task that is still queued it adds "fanin pulled it from the backlog: a
+  slot was free." after the reason. A pulled task whose start was refused or failed holds further pulls of the
+  project until it runs or you cancel or retry it, so a broken start never empties the backlog.
   `task promote` (owner token, `--reason` optional) queues it; `task drop` cancels it;
   both refuse a task that is not in the backlog (409). `fanin status` lists it as `backlog N` among the open items,
   `fanin overview` in its own `backlog (n):` section, and the pipeline and phone views fold it into one row per

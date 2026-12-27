@@ -23,7 +23,7 @@ const (
 	milestoneQuery = "FROM milestones WHERE project = ? AND state IN"
 	needQuery      = "FROM token_usage u JOIN runs r"
 	pauseQuery     = "WHERE project = ? AND consumed_at IS NULL"
-	pulledQuery    = "AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id)"
+	pulledQuery    = "FROM tasks t WHERE t.project = ? AND t.state IN (?, ?)"
 	// pullMilestone, pullHold and pullLane name the fixtures of the refusing reasons.
 	pullMilestone = "search"
 	pullHold      = "post-merge hook failed"
@@ -622,7 +622,7 @@ func TestBacklogPullFaults(t *testing.T) {
 	t.Run("CH-121_a_restart_between_the_move_and_the_start_leaves_an_ordinary_queued_task", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		h.addTogether(parkedFix("f1"), parkedFix("f2"))
-		if moved, err := h.st.PullBacklog(t.Context(), "f1"); err != nil || !moved {
+		if moved, err := h.st.PullBacklog(t.Context(), "f1", PullsTask); err != nil || !moved {
 			t.Fatalf("PullBacklog = %t, %v, want moved", moved, err)
 		}
 		h.start()

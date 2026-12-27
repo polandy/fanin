@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -523,7 +524,7 @@ func TestWhyRouteBacklogPull(t *testing.T) {
 		e := newEnvConfig(t, fixes)
 		park(t, e, "f1", "fix: a")
 		park(t, e, "f2", "fix: b")
-		if moved, err := e.st.PullBacklog(context.Background(), "f1"); err != nil || !moved {
+		if moved, err := e.st.PullBacklog(context.Background(), "f1", sched.PullsTask); err != nil || !moved {
 			t.Fatalf("PullBacklog = %t, %v, want moved", moved, err)
 		}
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -23,6 +24,9 @@ func parkTasks(t *testing.T, s *Store, ids ...string) {
 		return nil
 	})
 }
+
+// anyTask is a pull rule that accepts every task.
+func anyTask(model.Task) bool { return true }
 
 func taskState(t *testing.T, s *Store, id string) model.TaskState {
 	t.Helper()
@@ -61,7 +65,7 @@ func TestBacklogPullStore(t *testing.T) {
 	t.Run("CH-121_the_move_queues_a_backlog_task_and_says_that_fanin_pulled_it", func(t *testing.T) {
 		s, _ := newStore(t)
 		parkTasks(t, s, "b1")
-		moved, err := s.PullBacklog(ctx, "b1")
+		moved, err := s.PullBacklog(ctx, "b1", anyTask)
 		if err != nil || !moved {
 			t.Fatalf("PullBacklog = %t, %v, want moved", moved, err)
 		}
@@ -82,7 +86,7 @@ func TestBacklogPullStore(t *testing.T) {
 			return tx.SetTaskState(ctx, "b1", model.TaskCanceled, "dropped")
 		})
 		for id, want := range map[string]model.TaskState{"b1": model.TaskCanceled, "q1": model.TaskQueued} {
-			moved, err := s.PullBacklog(ctx, model.TaskID(id))
+			moved, err := s.PullBacklog(ctx, model.TaskID(id), anyTask)
 			if err != nil || moved {
 				t.Errorf("PullBacklog(%s) = %t, %v, want not moved and no error", id, moved, err)
 			}
@@ -97,7 +101,7 @@ func TestBacklogPullStore(t *testing.T) {
 
 	t.Run("CH-121_a_move_of_an_unknown_task_is_an_error", func(t *testing.T) {
 		s, _ := newStore(t)
-		if moved, err := s.PullBacklog(ctx, "nope"); err == nil || moved {
+		if moved, err := s.PullBacklog(ctx, "nope", anyTask); err == nil || moved {
 			t.Errorf("PullBacklog = %t, %v, want an error", moved, err)
 		}
 	})
@@ -123,7 +127,7 @@ func TestBacklogPullStore(t *testing.T) {
 		if waits() {
 			t.Error("PulledWaiting = true for a task the owner promoted, want false")
 		}
-		if _, err := s.PullBacklog(ctx, "b1"); err != nil {
+		if _, err := s.PullBacklog(ctx, "b1", anyTask); err != nil {
 			t.Fatal(err)
 		}
 		if !waits() {
@@ -132,11 +136,77 @@ func TestBacklogPullStore(t *testing.T) {
 		if got, err := s.PulledWaiting(ctx, projectB); err != nil || got {
 			t.Errorf("PulledWaiting(%s) = %t, %v, want false", projectB, got, err)
 		}
+		run := func(n int, to model.RunState) {
+			t.Helper()
+			id := model.RunID(fmt.Sprintf("b1-run-%d", n))
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				if err := tx.SetTaskState(ctx, "b1", model.TaskRunning, "started"); err != nil {
+					return err
+				}
+				if err := tx.CreateRun(ctx, model.Run{ID: id, TaskID: "b1", Number: n, Slot: 1, Token: "t",
+					State: model.RunStarting}); err != nil {
+					return err
+				}
+				return tx.SetRunState(ctx, id, to, "")
+			})
+		}
+		run(1, model.RunFailed)
+		if waits() {
+			t.Error("PulledWaiting = true while b1 is running, want false")
+		}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			return tx.CreateRun(ctx, model.Run{ID: "b1-run-1", TaskID: "b1", Number: 1, Slot: 1, Token: "t"})
+			return tx.SetTaskState(ctx, "b1", model.TaskQueued, "spawn met a network outage")
+		})
+		if !waits() {
+			t.Error("PulledWaiting = false for b1 queued again after a failed start, want true")
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.SetTaskState(ctx, "b1", model.TaskRunning, "started"); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "b1", model.TaskFailed, "refused")
+		})
+		if !waits() {
+			t.Error("PulledWaiting = false for b1 failed before any run worked, want true")
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskState(ctx, "b1", model.TaskQueued, "retried by the owner")
+		})
+		run(2, model.RunWorking)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskState(ctx, "b1", model.TaskFailed, "the worker gave up")
 		})
 		if waits() {
-			t.Error("PulledWaiting = true after the first run of b1, want false")
+			t.Error("PulledWaiting = true for b1 failed after a run that worked, want false")
+		}
+	})
+
+	t.Run("CH-121_the_move_applies_the_rule_and_the_open_milestone_to_the_row_it_reads", func(t *testing.T) {
+		s, _ := newStore(t)
+		parkTasks(t, s, "b1")
+		m := createMilestone(t, s, project, "search")
+		stays := func(why string, pulls func(model.Task) bool) {
+			t.Helper()
+			if moved, err := s.PullBacklog(ctx, "b1", pulls); err != nil || moved {
+				t.Errorf("PullBacklog %s = %t, %v, want not moved and no error", why, moved, err)
+			}
+			if got := taskState(t, s, "b1"); got != model.TaskBacklog {
+				t.Errorf("state %s = %s, want %s", why, got, model.TaskBacklog)
+			}
+		}
+		stays("of a row the rule refuses", func(got model.Task) bool { return got.Title != "title b1" })
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetMilestoneState(ctx, m.ID, model.MilestoneActive, "go")
+		})
+		stays("behind an open milestone", anyTask)
+		if evs, err := s.TaskEventsOfType(ctx, "b1", model.EventTaskState); err != nil || len(evs) != 0 {
+			t.Errorf("task_state events of b1 = %d, %v, want none", len(evs), err)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetMilestoneState(ctx, m.ID, model.MilestoneClosed, "closed")
+		})
+		if moved, err := s.PullBacklog(ctx, "b1", anyTask); err != nil || !moved {
+			t.Errorf("PullBacklog after the milestone closed = %t, %v, want moved", moved, err)
 		}
 	})
 
@@ -186,7 +256,7 @@ func TestBacklogPullStore(t *testing.T) {
 		if _, err := s.MilestoneOpen(ctx, project); err == nil {
 			t.Error("MilestoneOpen on a closed store = nil, want an error")
 		}
-		if _, err := s.PullBacklog(ctx, "b1"); err == nil {
+		if _, err := s.PullBacklog(ctx, "b1", anyTask); err == nil {
 			t.Error("PullBacklog on a closed store = nil, want an error")
 		}
 	})

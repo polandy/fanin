@@ -302,10 +302,13 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
   hosts hold every queued task. Only then the backlog is read (`Store.Backlog`), so a project with queued work that
   starts or with full slots pays no query.
 - **One per slot.** A pull moves exactly one task to `queued` and the normal pick runs once more: it starts the task
-  and takes the slot. A further free slot pulls the next one in the same way. While a pulled task is still queued
-  and has no run (`Store.PulledWaiting`: its latest `task_state` is the pull's), nothing more is pulled, in this step
-  and after a restart; so a pulled task that does not start after all (a hold or a full host that arrived in
-  between) costs one queued task, never the backlog.
+  and takes the slot. A further free slot pulls the next one in the same way. While a pulled task still waits for its first start, nothing
+  more is pulled, in this step and after a restart (`Store.PulledWaiting`: a task with the pull's `task_state` event
+  that is `queued` or `failed` and has no `run_state` event to `working`). So a pulled task that does not start
+  after all costs one task per slot, never the backlog: a hold or a full host that arrived in between leaves it
+  queued, a refused start (a missing `instructions_file`, a worker kind that is not configured) leaves it failed, a
+  start that met a network outage leaves it queued behind `spawn_retry` with a failed run. The hold ends once a run
+  of the task works or the owner dealt with it (a cancel, or a retry that starts).
 - **Which tasks (CH-119).** `PullsTask`: state `backlog`, shape `pr`, no milestone, no `learn` label, and a title
   that starts with `fix: `, `perf: `, `fix(<scope>): ` or `perf(<scope>): ` after one optional leading `# `. The match
   is case-sensitive and takes no `!`: a breaking fix, a title in capitals, any other type, an untyped title, a plan,
@@ -330,15 +333,17 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
   past `usage.warn_pct` is recorded as for the gate (QD-8), on the project, not on the parked task. Apart from that
   read the pull makes no call of its own: no forge, host or model call.
 - **Move (CH-121).** `Store.PullBacklog` is one transaction: it reads the task again and moves it to `queued` only
-  while it is still in the backlog; a task dropped, promoted or canceled in between stays as it is and nothing is
+  while it is still in the backlog, `PullsTask` accepts the row read there and the project has no open milestone,
+  read in the same transaction. A task dropped, promoted, canceled, retitled to another type or moved into a
+  milestone since the probe, and any task once a milestone was activated since, stays as it is and nothing is
   queued for it in this step. The `task_state` event's detail is `store.BacklogPullDetail` (`pulled from the backlog
   by fanin: a slot was free`), actor fanin; an owner's promote reads `promoted from the backlog by the owner`. After
   the move the task is an ordinary queued task, also across a restart.
 - **`fanin why` (CH-123).** For a backlog task that `PullsTask` accepts in a project with `backlog_pull: fixes`
   (`api.Config.BacklogPulls`, wired in `cmd/fanind/backlog_pull.go`), the sentence names the pull beside the promote:
   "is in the backlog until the owner promotes it or fanin pulls it for a free slot once it could start
-  (backlog_pull: fixes)". It does not run the admission probe, so it does not say whether the task could start
-  now. For a queued task whose newest `task_state` event is the pull's, the reason that holds it is followed by
+  and no milestone is open (backlog_pull: fixes)". It does not run the admission probe or read the milestones, so
+  it does not say whether the task could start now. For a queued task whose newest `task_state` event is the pull's, the reason that holds it is followed by
   "fanin pulled it from the backlog: a slot was free."; a promoted task and a task that left `queued` get no such
   note. An unreadable `task_state` read is the route's 500, never a sentence without the note.
 - **Failures.** An unreadable backlog, milestone, pause or pulled-task read pulls nothing and is logged as

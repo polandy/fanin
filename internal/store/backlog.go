@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -23,41 +24,68 @@ func (s *Store) Backlog(ctx context.Context, project string) ([]model.Task, erro
 
 // MilestoneOpen reports whether project has an open milestone: one that was activated and is not closed.
 func (s *Store) MilestoneOpen(ctx context.Context, project string) (bool, error) {
+	return milestoneOpen(ctx, s.db, project)
+}
+
+// milestoneOpen is MilestoneOpen over q.
+func milestoneOpen(ctx context.Context, q querier, project string) (bool, error) {
 	args := []any{project}
 	for _, st := range model.OpenMilestoneStates {
 		args = append(args, string(st))
 	}
 	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM milestones WHERE project = ? AND state IN (`+
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM milestones WHERE project = ? AND state IN (`+
 		strings.TrimSuffix(strings.Repeat("?, ", len(model.OpenMilestoneStates)), ", ")+`)`, args...).Scan(&n); err != nil {
 		return false, fmt.Errorf("store: read the open milestone of project %q: %w", project, err)
 	}
 	return n > 0, nil
 }
 
-// PulledWaiting reports whether a task of project that PullBacklog queued is still queued without a run.
+// PulledWaiting reports whether a task of project that PullBacklog queued still waits for its first start: it is
+// queued or failed and no run of it ever worked (SCENARIOS CH-121).
 func (s *Store) PulledWaiting(ctx context.Context, project string) (bool, error) {
-	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks t WHERE t.project = ? AND t.state = ?
-		AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id)
-		AND (SELECT e.detail FROM events e WHERE e.task_id = t.id AND e.type_id = `+typeID+`
-			ORDER BY e.seq DESC LIMIT 1) = ?`, project, string(model.TaskQueued), string(model.EventTaskState),
-		BacklogPullDetail).Scan(&n); err != nil {
-		return false, fmt.Errorf("store: read the pulled tasks of project %q that wait for a run: %w", project, err)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id FROM tasks t WHERE t.project = ? AND t.state IN (?, ?)
+		AND EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type_id = `+typeID+` AND e.detail = ?)
+		ORDER BY t.id`, project, string(model.TaskQueued), string(model.TaskFailed), string(model.EventTaskState),
+		BacklogPullDetail)
+	if err != nil {
+		return false, fmt.Errorf("store: read the pulled tasks of project %q that wait for a start: %w", project, err)
 	}
-	return n > 0, nil
+	ids, err := scanAll(rows, func(r scanner) (model.TaskID, error) {
+		var id model.TaskID
+		err := r.Scan(&id)
+		return id, err
+	})
+	if err != nil {
+		return false, fmt.Errorf("store: read the pulled tasks of project %q that wait for a start: %w", project, err)
+	}
+	for _, id := range ids {
+		states, err := s.TaskEventsOfType(ctx, id, model.EventRunState)
+		if err != nil {
+			return false, err
+		}
+		worked := func(e model.Event) bool { return e.Attrs[model.AttrRunState] == string(model.RunWorking) }
+		if !slices.ContainsFunc(states, worked) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
-// PullBacklog queues task id in one transaction if it is still in the backlog and says so in its task_state event;
-// moved is false for a task that left the backlog, which stays as it is.
-func (s *Store) PullBacklog(ctx context.Context, id model.TaskID) (moved bool, err error) {
+// PullBacklog queues task id in one transaction and says so in its task_state event, if the task is still in the
+// backlog, pulls accepts the row read there and its project has no open milestone; moved is false otherwise and
+// the task stays as it is (SCENARIOS CH-121).
+func (s *Store) PullBacklog(ctx context.Context, id model.TaskID, pulls func(model.Task) bool) (moved bool, err error) {
 	err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
 		task, err := tx.Task(ctx, id)
 		if err != nil {
 			return err
 		}
-		if task.State != model.TaskBacklog {
+		if task.State != model.TaskBacklog || !pulls(task) {
 			return nil
+		}
+		if open, err := milestoneOpen(ctx, tx.tx, task.Project); err != nil || open {
+			return err
 		}
 		moved = true
 		return tx.SetTaskState(ctx, id, model.TaskQueued, BacklogPullDetail)

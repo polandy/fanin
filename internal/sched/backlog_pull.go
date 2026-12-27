@@ -64,7 +64,7 @@ func (s *Admission) pullBacklog(ctx context.Context, p config.Project, l load) b
 	if id == "" {
 		return false
 	}
-	moved, err := s.d.Store.PullBacklog(ctx, id)
+	moved, err := s.d.Store.PullBacklog(ctx, id, PullsTask)
 	if err != nil {
 		log.WarnContext(ctx, BacklogPullFailed, "task_id", id, "err", err)
 		return false

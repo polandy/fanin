@@ -127,7 +127,7 @@ type Why struct {
 
 // Sentence parts of the backlog pull (SCENARIOS CH-123).
 const (
-	whyPullable = " or fanin pulls it for a free slot once it could start (backlog_pull: fixes)"
+	whyPullable = " or fanin pulls it for a free slot once it could start and no milestone is open (backlog_pull: fixes)"
 	whyPulled   = " fanin pulled it from the backlog: a slot was free."
 )
 
