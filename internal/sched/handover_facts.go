@@ -102,6 +102,7 @@ func (s *Scheduler) launchHandedOver(ctx context.Context, p config.Project, task
 		s.spawnFailed(ctx, p, next, err)
 		return
 	}
+	spec.PermissionMode = next.PermissionMode // the mode its run_started recorded (PM-18)
 	s.launch(ctx, p, task, next, spec)
 }
 

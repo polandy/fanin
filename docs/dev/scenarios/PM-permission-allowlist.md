@@ -78,8 +78,8 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 
 **PM-15**
 - Given: a permission prompt of a run started in permission mode `dontAsk` (an endpoint kind's, PM-16).
-- Then: a call the allowlist or a fixed form covers is approved and recorded as before. Any other call is denied at once: no owner question, no `permission_asked` event, no wait; the run's `permission_denials` counter rises by one and the reason names the mode and the form to use (as in PM-10). `AskUserQuestion` still gets no verdict (PM-9). A counter that cannot be written is an error, never a verdict. An `auto` run asks the owner as before.
-- Source: —. Test: `internal/permission/dontask_test.go`. Mark: CHANGES (new).
+- Then: a call the allowlist or a fixed form covers is approved and recorded as before. Any other call is denied at once: no owner question, no `permission_asked` event, no wait; one `permission_denied` event (tool and call in the detail) is appended, the run's denial count is the number of these events, and the reason names the mode and the form to use (as in PM-10). A burst past the observation write budget still counts every denial. `AskUserQuestion` still gets no verdict (PM-9). A denial that cannot be written is an error, never a verdict. An `auto` run asks the owner as before.
+- Source: —. Test: `internal/permission/dontask_test.go`, `internal/store/runpermission_test.go`. Mark: CHANGES (new).
 
 **PM-16**
 - Given: a worker kind with or without `permission_mode`, one of `model.PermissionModes` (`auto`, `dontAsk`).
@@ -92,9 +92,9 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Source: —. Test: `internal/runtime/herdr/start_test.go`, `internal/runtime/hc/start_test.go`. Mark: CHANGES (new).
 
 **PM-18**
-- Given: a run of a Claude kind, an endpoint kind or opencode.
-- Then: the run's spec and stored run carry its kind's permission mode (after a quota fallback, the fallback kind's); a follow-up run takes it from its own spec. A kind without an endpoint runs `auto`, as before; an opencode run takes none.
-- Source: —. Test: `internal/sched/dispatch_spawn_permission_test.go`. Mark: CHANGES (new).
+- Given: a run of a Claude kind, an endpoint kind or opencode, started by dispatch, as a stacked run, by a handover or after a quota fallback.
+- Then: the run's spec carries its kind's permission mode (after a quota fallback, the fallback kind's), and its `run_started` event records it in the attr `permission_mode`, written in the transaction that writes the run; a handover's follow-up run records the mode of its own spec and starts with it. A kind without an endpoint runs `auto`, as before; an opencode run takes none. The permission hook reads the mode from that event: one without the attr is a run from before and decides as `auto`; a missing event or an unknown mode denies an uncovered call at once with a message that the mode cannot be read; an unknown mode is never written.
+- Source: —. Test: `internal/sched/dispatch_spawn_permission_test.go`, `internal/store/runpermission_test.go`, `internal/permission/dontask_test.go`. Mark: CHANGES (new).
 
 **PM-19**
 - Given: a run whose settings file cannot be written, and the settings of a `dontAsk` run.

@@ -21,7 +21,7 @@ const runColumns = `id, task_id, number, slot, branch, token, fix_rounds, review
 	output_tokens, total_tokens, state, result, started_at, ended_at, host, agent, workspace, tab, pane, context_pct,
 	footer_waits, continue_nudges, secure_nudges,
 	CASE WHEN hint_is_prompt = 1 THEN (SELECT prompt FROM tasks WHERE tasks.id = runs.task_id) ELSE hint END, seen_input, seen_output, runtime,
-	billable_tokens, compactions, compacting, effort, permission_mode, permission_denials`
+	billable_tokens, compactions, compacting, effort`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -96,21 +96,20 @@ func scanTask(sc scanner) (model.Task, error) {
 
 func scanRun(sc scanner) (model.Run, error) {
 	var (
-		r                                 model.Run
-		id, task, token, state, res, mode string
-		started, ended                    int64
-		hint                              sql.NullString
+		r                           model.Run
+		id, task, token, state, res string
+		started, ended              int64
+		hint                        sql.NullString
 	)
 	b := &r.Budget
 	if err := sc.Scan(&id, &task, &r.Number, &r.Slot, &r.Branch, &token, &b.FixRounds, &b.ReviewNudges, &b.Stalls,
 		&b.InputTokens, &b.OutputTokens, &b.TotalTokens, &state, &res, &started, &ended, &r.Worker.Host, &r.Worker.Agent,
 		&r.Worker.Workspace, &r.Worker.Tab, &r.Worker.Pane, &b.ContextPct, &b.FooterWaits, &b.ContinueNudges,
 		&b.SecureNudges, &hint, &b.SeenInput, &b.SeenOutput, &r.Worker.Runtime,
-		&b.BillableTokens, &b.Compactions, &b.Compacting, &b.Effort, &mode, &r.PermissionDenials); err != nil {
+		&b.BillableTokens, &b.Compactions, &b.Compacting, &b.Effort); err != nil {
 		return model.Run{}, err
 	}
 	r.ID, r.TaskID, r.Token = model.RunID(id), model.TaskID(task), model.Token(token)
-	r.PermissionMode = model.PermissionMode(mode)
 	if !hint.Valid {
 		return model.Run{}, corrupt("run", id, fmt.Errorf("task %q is missing, so the run has no hint; restore the task row", task))
 	}

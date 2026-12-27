@@ -52,16 +52,22 @@ An unreadable store or token is an error, never a verdict (fail closed): the hoo
 
 A run started in `dontAsk` (an endpoint kind's default, the only mode such a kind takes; PM-16) has nobody to ask:
 Claude denies what no allow rule covers itself. The settings, the deny list and the hook stay as for an `auto` run.
-If the harness still calls the hook, `Decide` reads the run's stored mode (`model.Run.PermissionMode`, PM-18) and
-(PM-15):
+If the harness still calls the hook, `Decide` answers `AskUserQuestion` and every covered call (allowlist, scratch and
+move forms) exactly as above. For any other call it reads the mode the run started in from the `permission_mode` attr
+of its `run_started` event (`Store.RunPermissionMode`, PM-18), never from the current config, and (PM-15):
 
-- answers `AskUserQuestion` and every covered call (allowlist, scratch and move forms) exactly as above;
-- denies any other call at once: no owner question, no `permission_asked` event, no deadline wait. One transaction adds
-  one to the run's `permission_denials` (`Tx.CountPermissionDenial`); the reason names the mode and the form to use,
-  as after the deadline (Decision 4). A counter that cannot be written is an error, never a verdict.
+- in `dontAsk` denies the call at once: no owner question, no `permission_asked` event, no deadline wait. One
+  transaction appends one `permission_denied` event (detail `Tool: input`, as `permission_asked`); the run's denial
+  count is the number of these events (`Store.RunPermissionDenials`). The type is of the `state` class, so the write
+  budget never drops one, however many come in a row. The reason names the mode and the form to use, as after the
+  deadline (Decision 4). An event that cannot be written is an error, never a verdict.
+- when the `run_started` event is missing or unreadable, or names a mode outside `model.PermissionModes` (it fails the
+  attrs schema), denies the call at once with a reason that says the run's mode cannot be read; nothing is counted
+  and nobody is asked (fail closed).
+- in `auto`, and for a `run_started` event without the attr (a run from before modes were recorded), asks as above.
 
-The mode only takes permissions away: a call that an `auto` run would get approved by fanind is approved the same way,
-and an `auto` run, or an older run with no stored mode, is decided as above.
+The mode is read only for an uncovered call, so a covered call is approved without that read, as before. The mode only
+takes permissions away: a call that an `auto` run would get approved by fanind is approved the same way.
 
 ## Scratch work
 

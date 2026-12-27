@@ -378,7 +378,6 @@ func oldEventStore(t *testing.T) (string, []oldEvent, int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	addPermissionColumns(t, old)
 	leanEventsOn(t, old)
 	createTasks(t, old, "t1", "t2")
 	mustTx(t, old, func(ctx context.Context, tx *Tx) error {
@@ -388,7 +387,6 @@ func oldEventStore(t *testing.T) (string, []oldEvent, int64) {
 		return tx.CreateRun(ctx, model.Run{ID: otherRun, TaskID: "t2", Number: 9, Slot: 2})
 	})
 	leanEventsOff(t, old)
-	dropPermissionColumns(t, old)
 	if _, err := old.db.ExecContext(ctx, `
 		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
 		INSERT INTO events (type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs)

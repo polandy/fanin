@@ -28,12 +28,6 @@ func (t *Tx) SetRunCounts(ctx context.Context, id model.RunID, b model.Budget) e
 		b.Compacting, b.Effort, string(id))
 }
 
-// CountPermissionDenial adds one to the run's count of calls denied at once by its permission mode (SCENARIOS PM-15).
-func (t *Tx) CountPermissionDenial(ctx context.Context, id model.RunID) error {
-	return t.setRun(ctx, id, "permission denials",
-		`UPDATE runs SET permission_denials = permission_denials + 1 WHERE id = ?`, string(id))
-}
-
 func (t *Tx) writeBudget(ctx context.Context, id model.RunID, b model.Budget) error {
 	return t.setRun(ctx, id, "budget", `UPDATE runs SET fix_rounds = ?, review_nudges = ?, stalls = ?,
 		input_tokens = ?, output_tokens = ?, total_tokens = ?, context_pct = ?, footer_waits = ?, continue_nudges = ?,

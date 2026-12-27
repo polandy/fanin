@@ -108,7 +108,6 @@ func TestQueueWaitCoalesceMigration(t *testing.T) {
 
 	t.Run("SQ-53_facts_equal", func(t *testing.T) {
 		s, _ := waitStore(t, repeats)
-		addPermissionColumns(t, s)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetTaskState(ctx, "t1", model.TaskRunning, "") })
 		facts := func() model.TaskFacts {
 			if _, err := s.RebuildStats(t.Context()); err != nil {
@@ -121,7 +120,6 @@ func TestQueueWaitCoalesceMigration(t *testing.T) {
 			return f
 		}
 		before, rows := facts(), len(stringColumn(t, s.db, eventRowsSQL))
-		dropPermissionColumns(t, s)
 		var err error
 		if s, err = reopen(t, s, migrationFS); err != nil {
 			t.Fatal(err)

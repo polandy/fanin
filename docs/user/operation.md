@@ -1014,8 +1014,9 @@ an entry to the project's `permissions.allow`; see [configuration](configuration
 A worker of a kind in permission mode `dontAsk` (every endpoint kind, see
 [configuration](configuration.md#endpoint-kinds)) is never asked about: a prompt no entry covers is denied at once,
 with the same hint which form to use, and no question reaches you. Covered prompts are approved as above, and the deny
-list is the same. fanin counts these denials on the run (`runs.permission_denials`); many of them mean the
-project's `permissions.allow` misses a routine command.
+list is the same. Each such denial records a `permission_denied` event with the exact call, so the denials per run
+are countable; many of them mean the project's `permissions.allow` misses a routine command. fanin keeps the mode a
+run started in, so a config change never changes how a running worker is decided.
 
 ## Stuck and spent workers
 

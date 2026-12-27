@@ -169,7 +169,8 @@ so an endpoint kind never takes it: without the key an endpoint kind runs `dontA
 rule covers without waiting ([permission](permission.md#permission-mode-dontask), PM-15), and `auto` beside `endpoint`
 refuses the config. A Claude kind may set `dontAsk` too; its runs are then decided the same way. The `opencode` kind
 takes no mode, since its sandbox has its own permissions. An unknown mode, also in another letter case, refuses the
-config without repeating the value (PM-16).
+config without repeating the value (PM-16). A run keeps the mode it started in, recorded on its `run_started` event
+(PM-18): a reload that changes `permission_mode` applies to runs started after it.
 
 The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
 allowlist as their only allow rules, and they start only while the endpoint answers; reporting, hooks, gate, review

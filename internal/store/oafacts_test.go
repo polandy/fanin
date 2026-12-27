@@ -45,12 +45,10 @@ func TestEventReadFacts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open before the migration: %v", err)
 		}
-		addPermissionColumns(t, old)
 		leanEventsOn(t, old)
 		createTasks(t, old, holderA, holderB)
 		createFactRuns(t, old, holderA)
 		leanEventsOff(t, old)
-		dropPermissionColumns(t, old)
 		for _, ev := range restartFactEvents(holderA) {
 			attrs, err := ev.Attrs.Encode(ev.Type)
 			if err != nil {

@@ -40,7 +40,7 @@ var EventClasses = map[EventType]EventClass{
 	EventReconcileLoop: EventClassState, EventSuspectTest: EventClassState, EventSuspectWait: EventClassState,
 	EventWorkerStopped: EventClassState, EventQuarantined: EventClassState, EventLateResult: EventClassState,
 	EventPickFallback: EventClassState, EventAutoAnswered: EventClassState, EventAutoRefused: EventClassState,
-	EventPermissionApproved: EventClassObservation, EventPermissionAsked: EventClassState, EventReviewFinding: EventClassState,
+	EventPermissionApproved: EventClassObservation, EventPermissionAsked: EventClassState, EventPermissionDenied: EventClassState, EventReviewFinding: EventClassState,
 	EventConfigReloaded: EventClassState, EventReviewResult: EventClassState, EventReviewRequested: EventClassState, EventWorkerDecided: EventClassState,
 	EventDecisionReviewed: EventClassState, EventArbiterRuled: EventClassState, EventScopeWidened: EventClassState,
 	EventCapacityChanged: EventClassState, EventResourceKept: EventClassState, EventWipBranchDeleted: EventClassState, EventDrainStarted: EventClassState,

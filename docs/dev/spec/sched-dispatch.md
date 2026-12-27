@@ -6,9 +6,11 @@ The spawn of a picked task, model quota and quota-aware dispatch, and clashes be
 
 A Claude worker starts in its kind's permission mode (`config.WorkerKind.Permission`: `auto`, or `dontAsk` for an
 endpoint kind) and the run's deny list and hooks ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)). After
-a quota fallback the mode is the fallback kind's; an opencode run takes none. The spec carries the mode and the run row
-stores it (`runs.permission_mode`), so the permission hook knows it (PM-18, PM-15); a follow-up run takes the mode of
-its own spec. A run whose settings file cannot be written fails before it starts (SP-8, PM-19).
+a quota fallback the mode is the fallback kind's; an opencode run takes none. The spec carries the mode, and the
+transaction that writes the run puts it on the run's `run_started` event (attr `permission_mode`), so the permission
+hook knows it (PM-18, PM-15). Every start writes it: dispatch, a stacked start and a handover, whose follow-up run
+takes the mode of its own spec at the handover and starts with that recorded mode. A run whose settings file cannot be
+written fails before it starts (SP-8, PM-19).
 
 One transaction writes the run row in state `starting`:
 
