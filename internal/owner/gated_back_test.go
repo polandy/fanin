@@ -318,6 +318,25 @@ func TestSentBackHeadGetsNoGo(t *testing.T) {
 			t.Errorf("owner_sent_back = %d events, want none", len(got))
 		}
 	})
+	t.Run("MG-52_send_it_back_is_taken_again_once_the_merge_call_of_that_head_failed", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatedBackAt(t, askedHead)
+		for _, typ := range []model.EventType{model.EventMergeCalled, model.EventMergeCallFailed} {
+			if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: proj, TaskID: taskID,
+					Attrs: model.Attrs{model.AttrHead: askedHead}})
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := e.svc.AnswerText(ctx, taskID, "3", "fix it", Ref{}); err != nil {
+			t.Fatalf("answer after the failed merge call = %v, want it taken", err)
+		}
+		if got := e.sentBack(t); len(got) != 1 {
+			t.Errorf("owner_sent_back = %d events, want one", len(got))
+		}
+	})
 	t.Run("MG-52_a_go_for_a_new_head_after_the_send_back_is_taken", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatedBackAt(t, askedHead)
