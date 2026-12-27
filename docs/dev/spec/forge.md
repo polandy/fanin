@@ -59,7 +59,7 @@ nothing calls it yet, so no project changes its behaviour. The push itself runs 
 - **Full ids.** `RefChecks` and `CommitTree` take a full commit id; a short one or a name is `ErrInvalidRequest` before `gh`.
 - **Capability.** Only the GitHub client implements `forge.PushedRefs`. For any other forge, such as Gitea, the push, the
   checks and the tree all answer `ErrNoPushedRefs` before any forge call. So a project there gets no proof and cannot use
-  `gate.full_checks`; the config key itself, which is not built yet, must refuse such a project too.
+  `gate.full_checks`; the config refuses the key there at load (rule `full-checks`, GH-118).
 
 Checks are read by commit, never through the PRs a run names: the run of a pushed ref shows on the PR with the same head, but its
 own `pull_requests` list is empty ([proof on a real PR](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md#what-the-spike-found)).
