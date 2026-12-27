@@ -128,7 +128,8 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		task = diagnosisTask(task)
 	}
 	ho.Open = append(ho.Open, o.notes...)
-	if _, _, err := s.spec(ctx, p, task, run.Hint, "", ho.Markdown()); err != nil {
+	spec, _, err := s.spec(ctx, p, task, run.Hint, "", ho.Markdown())
+	if err != nil {
 		return err
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
@@ -136,7 +137,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		return err
 	}
 	next := model.Run{TaskID: task.ID, Slot: run.Slot, Branch: run.Branch, Hint: run.Hint,
-		Token: model.Token(rand.Text()), Budget: o.counts}
+		Token: model.Token(rand.Text()), Budget: o.counts, PermissionMode: spec.PermissionMode}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunStateAttrs(ctx, run.ID, model.RunRolledOver, RolledOverDetail+reason,
 			model.Attrs{model.AttrReason: string(why)}); err != nil {

@@ -1,7 +1,7 @@
 # Permission allowlist
 
 A worker's permission prompts are answered by a per-project allowlist; every other prompt is an owner question,
-except one for claude's question tool `AskUserQuestion` (SCENARIOS PM-1 to PM-14). Approval stays the owner's: nothing outside the list and the fixed forms below is approved on its own, and an owner question nobody answers in time ends as a deny.
+except one for claude's question tool `AskUserQuestion` and one of a run in permission mode `dontAsk` (SCENARIOS PM-1 to PM-19). Approval stays the owner's: nothing outside the list and the fixed forms below is approved on its own, and an owner question nobody answers in time ends as a deny.
 
 ## Config
 
@@ -47,6 +47,21 @@ relayed as the worker's own question (PM-9). Every other prompt:
    question and no new wait.
 
 An unreadable store or token is an error, never a verdict (fail closed): the hook exits 1 and Claude shows its dialog.
+
+## Permission mode dontAsk
+
+A run started in `dontAsk` (an endpoint kind's default, the only mode such a kind takes; PM-16) has nobody to ask:
+Claude denies what no allow rule covers itself. The settings, the deny list and the hook stay as for an `auto` run.
+If the harness still calls the hook, `Decide` reads the run's stored mode (`model.Run.PermissionMode`, PM-18) and
+(PM-15):
+
+- answers `AskUserQuestion` and every covered call (allowlist, scratch and move forms) exactly as above;
+- denies any other call at once: no owner question, no `permission_asked` event, no deadline wait. One transaction adds
+  one to the run's `permission_denials` (`Tx.CountPermissionDenial`); the reason names the mode and the form to use,
+  as after the deadline (Decision 4). A counter that cannot be written is an error, never a verdict.
+
+The mode only takes permissions away: a call that an `auto` run would get approved by fanind is approved the same way,
+and an `auto` run, or an older run with no stored mode, is decided as above.
 
 ## Scratch work
 

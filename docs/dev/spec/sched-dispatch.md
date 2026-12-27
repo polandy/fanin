@@ -4,7 +4,11 @@ The spawn of a picked task, model quota and quota-aware dispatch, and clashes be
 
 ## Spawn
 
-A Claude worker starts with `--permission-mode auto` and the run's deny list and hooks ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
+A Claude worker starts in its kind's permission mode (`config.WorkerKind.Permission`: `auto`, or `dontAsk` for an
+endpoint kind) and the run's deny list and hooks ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)). After
+a quota fallback the mode is the fallback kind's; an opencode run takes none. The spec carries the mode and the run row
+stores it (`runs.permission_mode`), so the permission hook knows it (PM-18, PM-15); a follow-up run takes the mode of
+its own spec. A run whose settings file cannot be written fails before it starts (SP-8, PM-19).
 
 One transaction writes the run row in state `starting`:
 
@@ -308,6 +312,6 @@ A row that is missing while the start resumes a task stops only that task ([rest
 ## Open
 
 - The permission mode is not set where the spawn writes the run's settings (`internal/sched/files.go` only writes the
-  deny list, the allowlist and the hooks): the herdr and hc adapters pass `--permission-mode auto` on the command
-  line ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
+  deny list, the allowlist and the hooks, the same in every mode): the herdr and hc adapters pass the run's
+  `--permission-mode` on the command line ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
 - The MCP config path of a remote worker and a forge seam for the picker request.

@@ -150,6 +150,9 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		log.InfoContext(ctx, "permission: approved", "tool", h.Tool, "by", by)
 		return faninmcp.HookAnswer{Allow: true}, nil
 	}
+	if run.PermissionMode == model.PermissionDontAsk {
+		return s.denyUnasked(ctx, run, h, log)
+	}
 	denied, err := s.deniedByRule(ctx, id, task.ID, question(task, h))
 	if err != nil {
 		return faninmcp.HookAnswer{}, err

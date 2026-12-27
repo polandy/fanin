@@ -45,6 +45,29 @@ type tailRig struct {
 	path, runsDir string
 }
 
+// permissionColumns are the run columns of the permission migration, which CreateRun and the run reads name.
+var permissionColumns = map[string]string{"permission_mode": "TEXT NOT NULL DEFAULT ''",
+	"permission_denials": "INTEGER NOT NULL DEFAULT 0"}
+
+// addPermissionColumns gives a store at an older schema the permission columns; dropPermissionColumns takes them away.
+func addPermissionColumns(t *testing.T, s *Store) {
+	t.Helper()
+	for col, def := range permissionColumns {
+		if _, err := s.db.ExecContext(t.Context(), `ALTER TABLE runs ADD COLUMN `+col+` `+def); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func dropPermissionColumns(t *testing.T, s *Store) {
+	t.Helper()
+	for col := range permissionColumns {
+		if _, err := s.db.ExecContext(t.Context(), `ALTER TABLE runs DROP COLUMN `+col); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // newTailRig creates runs in the given states with tail "<id> screen" and a run directory for each one in dirs.
 func newTailRig(t *testing.T, states map[model.RunID]model.RunState, dirs ...model.RunID) tailRig {
 	t.Helper()
@@ -54,6 +77,7 @@ func newTailRig(t *testing.T, states map[model.RunID]model.RunState, dirs ...mod
 	if err != nil {
 		t.Fatal(err)
 	}
+	addPermissionColumns(t, old)
 	leanEventsOn(t, old)
 	mustTx(t, old, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
 	n := 0
@@ -68,6 +92,7 @@ func newTailRig(t *testing.T, states map[model.RunID]model.RunState, dirs ...mod
 		}
 	}
 	leanEventsOff(t, old)
+	dropPermissionColumns(t, old)
 	if err := old.Close(); err != nil {
 		t.Fatal(err)
 	}

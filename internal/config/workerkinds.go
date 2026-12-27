@@ -22,6 +22,19 @@ type WorkerKind struct {
 	Usage *Usage `yaml:"usage,omitempty"`
 	// Endpoint, when set, is the server the kind's runs talk to; nothing launches with it yet (SCENARIOS MC-9).
 	Endpoint *Endpoint `yaml:"endpoint,omitempty"`
+	// PermissionMode is the --permission-mode of the kind's runs; empty is Permission's default (SCENARIOS PM-16).
+	PermissionMode model.PermissionMode `yaml:"permission_mode,omitempty"`
+}
+
+// Permission is the kind's permission mode: the one set, else dontAsk for an endpoint kind and auto for any other.
+func (k WorkerKind) Permission() model.PermissionMode {
+	switch {
+	case k.PermissionMode != "":
+		return k.PermissionMode
+	case k.Endpoint != nil:
+		return model.PermissionDontAsk
+	}
+	return model.PermissionAuto
 }
 
 // The defaults of a usage block (SCENARIOS QD-1).
@@ -59,6 +72,9 @@ func addWorkerKinds(into map[string]WorkerKind, path string, kinds map[string]Wo
 			u.WarnPct, u.Recheck = cmp.Or(u.WarnPct, DefaultUsageWarnPct), cmp.Or(u.Recheck, Duration(DefaultUsageRecheck))
 		}
 		if err := checkEndpoint(path, name, k); err != nil {
+			return err
+		}
+		if err := checkPermissionMode(path, name, k); err != nil {
 			return err
 		}
 		if k.Endpoint != nil {

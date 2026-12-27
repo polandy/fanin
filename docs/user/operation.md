@@ -996,6 +996,12 @@ Commands with `;`, `&`, `|`, redirects, substitution or a newline
 and paths with `..` never match a pattern, so they are always asked. To stop asking about a routine command, add
 an entry to the project's `permissions.allow`; see [configuration](configuration.md#projectsnameyaml).
 
+A worker of a kind in permission mode `dontAsk` (every endpoint kind, see
+[configuration](configuration.md#endpoint-kinds)) is never asked about: a prompt no entry covers is denied at once,
+with the same hint which form to use, and no question reaches you. Covered prompts are approved as above, and the deny
+list is the same. fanin counts these denials on the run (`runs.permission_denials`); many of them mean the
+project's `permissions.allow` misses a routine command.
+
 ## Stuck and spent workers
 
 A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. A worker idle

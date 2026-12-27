@@ -20,7 +20,7 @@ touching release files.
 
 Option C. The herdr and hc adapters start a Claude worker with `--permission-mode auto --strict-mcp-config
 --mcp-config <file>` (`internal/runtime/herdr/herdr.go` `startArgv`, `internal/runtime/hc/start.go`,
-`permissionArg`). `sched.Files.Prepare` (`internal/sched/files.go`) writes the run's settings with:
+`RunSpec.PermissionArg`). `sched.Files.Prepare` (`internal/sched/files.go`) writes the run's settings with:
 
 - `deniedClaude`: no `fanin answer`, `fanin task`, `gh pr merge`, status writes, the owner answer tool, force pushes,
   pushes to `main` or `master`, and edits of changelogs and lock files; the same commands as `deniedOpencode`;
@@ -31,6 +31,12 @@ Option C. The herdr and hc adapters start a Claude worker with `--permission-mod
 The run's token is read from the MCP config file, so no command line carries it. Opencode workers get the same
 denials in their own config.
 
+An endpoint kind (a non-Claude model behind an Anthropic-compatible server) cannot run `auto`: the mode needs a Claude
+model and server-side verdicts, and without them it fails or falls back to dialogs nobody answers. Such a kind runs
+`--permission-mode dontAsk` (`kinds.<name>.permission_mode`, PM-16), with the same deny list, allowlist and hooks;
+what no allow rule covers is denied at once, also by the hook (PM-15). The mode is passed per run
+(`runtime.RunSpec.PermissionMode`), `auto` when the spec names none.
+
 ## Consequences
 
 - A worker runs without per-command dialogs, and the things it must never do are denied by rule, not by prompt.
@@ -39,4 +45,4 @@ denials in their own config.
 - `--strict-mcp-config` limits the worker to fanin's MCP server.
 - Headless verify runs use `acceptEdits` instead (`internal/verify/agent.go`); they have no owner to ask.
 
-Tested by the scenario prefixes GD (GD-3, GD-6), PM (PM-1 to PM-8), AW (AW-21 to AW-23) and HC.
+Tested by the scenario prefixes GD (GD-3, GD-6), PM (PM-1 to PM-8, PM-15 to PM-19), AW (AW-21 to AW-23) and HC.

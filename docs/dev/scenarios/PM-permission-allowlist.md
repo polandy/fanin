@@ -75,3 +75,28 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Given: such a command whose path's parent directory resolves, on the worker's host, outside the two directories, cannot be resolved, or whose host does not answer; or where a symlink to a directory, or one that does not resolve, is the source or destination, any parent component or the hook's `cwd` below a root, or anywhere in a tree that `rm -r` or `mv` names; or an `mv` whose destination names an existing directory, whose source is a symlink of any kind, or whose source is a directory whose tree holds a symlink of any kind (owner's decision on PR #985); the local and the remote resolver alike.
 - Then: the form does not allow it, so a person is asked. A plain file or a directory without symlinks moved to a path that is no existing directory stays allowed; a symlink to a file may be removed, also inside an `rm -r` tree; links above the roots themselves do not count.
 - Source: owner. Test: `internal/allowrule/move_test.go`, `internal/allowrule/move_integration_test.go`, `internal/permission/deadline_test.go`. Mark: CHANGES (new).
+
+**PM-15**
+- Given: a permission prompt of a run started in permission mode `dontAsk` (an endpoint kind's, PM-16).
+- Then: a call the allowlist or a fixed form covers is approved and recorded as before. Any other call is denied at once: no owner question, no `permission_asked` event, no wait; the run's `permission_denials` counter rises by one and the reason names the mode and the form to use (as in PM-10). `AskUserQuestion` still gets no verdict (PM-9). A counter that cannot be written is an error, never a verdict. An `auto` run asks the owner as before.
+- Source: —. Test: `internal/permission/dontask_test.go`. Mark: CHANGES (new).
+
+**PM-16**
+- Given: a worker kind with or without `permission_mode`, one of `model.PermissionModes` (`auto`, `dontAsk`).
+- Then: without it a Claude kind runs `auto` and an endpoint kind `dontAsk`. `auto` beside `endpoint`, an unknown mode (also in another letter case) and a mode on the `opencode` kind refuse the whole config; the schema and the Go check agree, and the error does not repeat the value.
+- Source: —. Test: `internal/config/workerkinds_permission_test.go`. Mark: CHANGES (new key).
+
+**PM-17**
+- Given: a run spec with or without a permission mode.
+- Then: the herdr and hc adapters start claude with that `--permission-mode`; a spec without one starts `auto`, as before.
+- Source: —. Test: `internal/runtime/herdr/start_test.go`, `internal/runtime/hc/start_test.go`. Mark: CHANGES (new).
+
+**PM-18**
+- Given: a run of a Claude kind, an endpoint kind or opencode.
+- Then: the run's spec and stored run carry its kind's permission mode (after a quota fallback, the fallback kind's); a follow-up run takes it from its own spec. A kind without an endpoint runs `auto`, as before; an opencode run takes none.
+- Source: —. Test: `internal/sched/dispatch_spawn_permission_test.go`. Mark: CHANGES (new).
+
+**PM-19**
+- Given: a run whose settings file cannot be written, and the settings of a `dontAsk` run.
+- Then: the run fails and does not start. The settings of a `dontAsk` run carry the same allow and deny lists as a Claude run's; the mode adds no rule.
+- Source: —. Test: `internal/sched/dispatch_spawn_permission_test.go`. Mark: CHANGES (new).
