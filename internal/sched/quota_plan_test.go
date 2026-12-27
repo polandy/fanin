@@ -31,6 +31,8 @@ type fakeUsage struct {
 	readings map[string]quota.Reading
 	errs     map[string]error
 	reads    int
+	// started gets a signal at each read and hold keeps the read open until it is closed, when set.
+	started, hold chan struct{}
 }
 
 func newFakeUsage() *fakeUsage {
@@ -39,6 +41,10 @@ func newFakeUsage() *fakeUsage {
 
 func (f *fakeUsage) Read(_ context.Context, kind string, _ config.Usage) (quota.Reading, error) {
 	offLoop("Usage.Read")
+	if f.hold != nil {
+		f.started <- struct{}{}
+		<-f.hold
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
@@ -138,6 +144,33 @@ func TestQuotaPlanUnknown(t *testing.T) {
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		if got := h.events("a1", model.EventModelQuotaPlanned); len(got) != 1 {
 			t.Errorf("model_quota_planned = %q, want only the first", got)
+		}
+	})
+}
+
+func TestQuotaPlanReading(t *testing.T) {
+	parallel(t)
+	t.Run("QD-4_a_step_during_the_usage_read_passes_the_task_over_until_the_answer", func(t *testing.T) {
+		h, u := usageHarness(t, usageConfig())
+		now := h.clk.Now()
+		u.set(kindCC, reading(10, now.Add(planReset), 10, now.Add(7*24*time.Hour)), nil)
+		u.started, u.hold = make(chan struct{}, 1), make(chan struct{})
+		release := sync.OnceFunc(func() { close(u.hold) })
+		h.start()
+		t.Cleanup(release)
+		h.addTask(ownerTask("a1"))
+		<-u.started
+		h.quiet()
+		var skips bool
+		h.onLoop(func(context.Context) { skips = h.s.quotaSkips("a1") })
+		if !skips {
+			t.Error("quotaSkips(a1) = false, want true while its usage is being read")
+		}
+		h.assertHeld("a1")
+		release()
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		if got := u.count(); got != 1 {
+			t.Errorf("usage reads = %d, want 1", got)
 		}
 	})
 }
