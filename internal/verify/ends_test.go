@@ -395,7 +395,10 @@ func testKillFails(t *testing.T) {
 	close(e.h.releaseCh(heavyA.Run))
 	wantEnded(t, <-first)
 	select {
-	case <-e.h.cleans:
+	case err := <-e.h.cleans:
+		if err != nil {
+			t.Errorf("clean = %v, want nil", err)
+		}
 	default:
 		t.Error("the cancel marker of the step that could not be ended was not removed")
 	}
