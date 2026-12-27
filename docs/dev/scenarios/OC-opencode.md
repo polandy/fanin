@@ -774,7 +774,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
   its own and merges of the base.
 - Then: the run reads only the new part: the task's own commits and, for each merge of the base, what it resolved by
   hand (`git log -p --first-parent --remerge-diff --reverse R..H`); a clean merge adds nothing to it. The prompt carries
-  R's review text as fanind kept it (OC-83) and the new part, and asks for a verdict on the PR at H under the same
+  R's review text as fanind kept it (OC-83; when R is a carried base merge, the text of the ready review it carried)
+  and the new part, and asks for a verdict on the PR at H under the same
   blocking rule and ledger, checking that the new part does not break what the earlier review relied on. H still gets
   its own `fanin/review`.
 - Source: owner task fanin-1885 (about 400 whole reviews after ready ones in three days, 22 % of those after own
@@ -783,7 +784,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-87**
 - Given: as OC-86.
-- Then: the whole PR is reviewed instead, and the result names why, when: no finished ready review text of R is kept;
+- Then: the whole PR is reviewed instead, and the result names why, when: no finished ready review text is kept of R or, when R was carried, of the review that ran before it;
   the review of R has no record with its decisions key, or the PR's `## Decisions (self)` items changed since the newest
   review up to R that ran (a carry or skip never moves that baseline); the last two reviews that ran were new-part
   reviews (every third one is whole; a carry or skip does not count); R is no ancestor of H (rewritten); the

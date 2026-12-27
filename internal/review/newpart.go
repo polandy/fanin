@@ -93,7 +93,12 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR) (*n
 	if ok, err := r.ready(ctx, req.Repo, since); err != nil || !ok {
 		return nil, "", err
 	}
-	body, ok := r.texts.ready(ctx, req, since)
+	// A carry keeps no text: the text is the one of the newest review up to since that ran.
+	textHead := since
+	if i := ranReview(req.History, since); i >= 0 {
+		textHead = req.History[i].Head
+	}
+	body, ok := r.texts.ready(ctx, req, textHead)
 	if !ok {
 		return nil, FallbackNoComment, nil
 	}
@@ -116,13 +121,7 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR) (*n
 // other decisions now than the newest review up to since that read the PR saw, or NewPartRun new-part reviews in a
 // row. Carried and skipped reviews read no PR, so they neither set the decisions baseline nor count in the run.
 func historyWhy(h []PastReview, since, decisions string) string {
-	i := len(h) - 1
-	for i >= 0 && h[i].Head != since {
-		i--
-	}
-	for i >= 0 && notRun(h[i].Kind) {
-		i--
-	}
+	i := ranReview(h, since)
 	switch {
 	case i < 0 || h[i].Decisions == "":
 		return FallbackNoRecord
@@ -143,6 +142,19 @@ func historyWhy(h []PastReview, since, decisions string) string {
 		return FallbackThird
 	}
 	return ""
+}
+
+// ranReview is the index in h of the newest review up to the last one of since that ran, skipping carried and
+// skipped ones; -1 when since has no entry or none ran up to it.
+func ranReview(h []PastReview, since string) int {
+	i := len(h) - 1
+	for i >= 0 && h[i].Head != since {
+		i--
+	}
+	for i >= 0 && notRun(h[i].Kind) {
+		i--
+	}
+	return i
 }
 
 // notRun reports a review kind that read no PR: a carried base merge or a skipped head.

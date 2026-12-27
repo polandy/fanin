@@ -288,8 +288,9 @@ fence it cannot close.
   earlier review relied on, and give a verdict that covers the PR at this head. The gate is unchanged: every head still
   needs its own `fanin/review`.
 - **The whole PR is read instead** (`Result.Fallback`, one of the `review.Fallback*` constants) when:
-  1. no finished ready review of `Since` is kept (OC-83): the kept text is not ready (an owner's acceptance, OC-50),
-     of another head, held (OC-85), unreadable or missing;
+  1. no finished ready review is kept (OC-83) of the head of the newest review up to `Since` that ran: `Since` itself,
+     or after a carried base merge the ready head it carried, as a carry keeps no text. The kept text is not ready (an
+     owner's acceptance, OC-50), of another head, held (OC-85), unreadable or missing;
   2. the task's history has no record of the review of `Since` with its decisions key, or the `## Decisions (self)`
      items of the PR body changed since the newest review up to `Since` that ran (`review.DecisionsKey`: the
      normalized items, sorted, hashed). A carried or skipped review read no body, so the key it records never moves
