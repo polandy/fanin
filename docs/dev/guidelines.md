@@ -423,6 +423,9 @@ Notes on the targets:
   time warning, with no gain in total. Packages still run one after the other; flags, regex and timeout per shard are
   unchanged. One `go test -run '^$'` compiles the package before the fan-out, and a compile error ends the target
   there.
+  - `test-shuffle-sched` sets its own `SHARD_JOBS` to 1 (a command line `SHARD_JOBS` still wins): a `sched` shard
+    costs about 140 CPU seconds under `-race` and its tests overlap, so three side by side on four cores took each
+    close to the 120s, and a CI run was red with every running test at most 1s old (task fanin-1841).
   - Output: each shard's output is buffered and printed whole, in shard order, under its `shard i/N of pkg` line. A
     red shard does not stop the others; the target fails at the end and names the failed shards.
   - Interrupt: INT, TERM or HUP ends every running shard with its children (TERM, then KILL after 2s). The helper
