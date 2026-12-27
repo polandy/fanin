@@ -67,8 +67,8 @@ func (f *forges) CancelRun(ctx context.Context, p config.Project, id int64) (boo
 	return rc.CancelRun(ctx, repo, id)
 }
 
-// RerunCancelled reruns those of stopped that only the cancel sent at stop ended on head and returns them; done is false,
-// and nothing is rerun, while one of them has not ended (SCENARIOS GH-123).
+// RerunCancelled reruns those of stopped that only the cancel sent at stop ended on head and returns them; done is
+// false, and nothing is rerun, while one of them has not ended (SCENARIOS GH-123).
 func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head string, stopped []forge.RunAttempt,
 	stop time.Time) (rerun sched.CIRerun, done bool, err error) {
 	client, _, err := f.res.For(p.Name)
@@ -100,8 +100,8 @@ func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head stri
 	return rerun, true, nil
 }
 
-// endedByCancel returns those of stopped among the runs on head that only the cancel sent at stop ended, and when the last
-// of them ended; done is false while one of them has not ended. A run with a job that ended by itself, failed or
+// endedByCancel returns those of stopped among the runs on head that only the cancel sent at stop ended, and when the
+// last of them ended; done is false while one of them has not ended. A run with a job that ended by itself, failed or
 // cancelled, or with a later attempt is none (SCENARIOS GH-123, GH-124).
 func endedByCancel(ctx context.Context, rl forge.RunLister, repo, head string, runs []forge.WorkflowRun,
 	stopped []forge.RunAttempt, stop time.Time) (cut sched.CIRerun, done bool, err error) {

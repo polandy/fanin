@@ -22,6 +22,9 @@ import (
 // ciRunID is the workflow run of the rig's CI check.
 const ciRunID = 7
 
+// runOfH1 is ciRunID on h1 as ciEvents shows it.
+const runOfH1 = "h1 7"
+
 // arbiterMode lets the arbiter rule on a disputed blocker.
 const arbiterMode = "recommend"
 
@@ -343,7 +346,7 @@ func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 			}
 		})
 		r.quiet()
-		if diff := cmp.Diff([]string{"h1 7"}, r.ciStops()); diff != "" {
+		if diff := cmp.Diff([]string{runOfH1}, r.ciStops()); diff != "" {
 			t.Errorf("ci_cancelled events (-want +got):\n%s", diff)
 		}
 	})
@@ -444,7 +447,7 @@ func TestStoppedCIRunsAgain(t *testing.T) {
 		if at := r.eventsOf("a1", model.EventCICancelled)[0].At; len(ci.stops) != 1 || !ci.stops[0].Equal(at) {
 			t.Errorf("stop times = %v, want the one of ci_cancelled, %v", ci.stops, at)
 		}
-		if diff := cmp.Diff([]string{"h1 7"}, r.ciEvents(model.EventCIRerun)); diff != "" {
+		if diff := cmp.Diff([]string{runOfH1}, r.ciEvents(model.EventCIRerun)); diff != "" {
 			t.Errorf("ci_rerun events (-want +got):\n%s", diff)
 		}
 		if got := len(r.rt.sent(run.Worker.Agent)); got != 1 {
@@ -687,9 +690,9 @@ func TestOnlyAnAcceptedCancelIsHeld(t *testing.T) {
 			ciRunID, nil},
 		{"GH-124_of_two_runs_the_one_whose_cancel_failed_is_red", func(ci *fakeCIRuns) {
 			ci.active, ci.refused = []int64{ciRunID, 8}, []int64{8}
-		}, 8, []string{"h1 7"}},
+		}, 8, []string{runOfH1}},
 		{"GH-124_a_later_attempt_of_the_stopped_run_that_times_out_is_red", func(ci *fakeCIRuns) { ci.attempt = 2 },
-			ciRunID, []string{"h1 7"}},
+			ciRunID, []string{runOfH1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, rv, ci, live := stopRig(t, stopConfig(), mustFix())

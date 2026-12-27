@@ -259,8 +259,8 @@ type runEndJSON struct {
 }
 
 // RunCutShort reports whether only a cancel sent at stop ended run, and when it ended (SCENARIOS GH-123, GH-124).
-func (c *Client) RunCutShort(ctx context.Context, repo string, run forge.RunAttempt, stop time.Time) (cut bool, ended time.Time,
-	err error) {
+func (c *Client) RunCutShort(ctx context.Context, repo string, run forge.RunAttempt, stop time.Time) (cut bool,
+	ended time.Time, err error) {
 	out, err := c.gh(ctx, nil, "run", "view", strconv.FormatInt(run.ID, 10), "--repo", repo, "--json",
 		"attempt,conclusion,updatedAt,jobs")
 	if err != nil {

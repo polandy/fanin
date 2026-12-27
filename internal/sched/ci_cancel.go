@@ -31,8 +31,8 @@ type CIRuns interface {
 	ActiveRuns(ctx context.Context, p config.Project, pr int, head string) ([]forge.RunAttempt, error)
 	// CancelRun cancels one run and reports whether the forge accepted it; a run that has ended is no error.
 	CancelRun(ctx context.Context, p config.Project, id int64) (accepted bool, err error)
-	// RerunCancelled reruns those of stopped that only the cancel sent at stop ended on head and returns them; done is false,
-	// and nothing is rerun, while one of them has not ended.
+	// RerunCancelled reruns those of stopped that only the cancel sent at stop ended on head and returns them; done is
+	// false, and nothing is rerun, while one of them has not ended.
 	RerunCancelled(ctx context.Context, p config.Project, head string, stopped []forge.RunAttempt,
 		stop time.Time) (rerun CIRerun, done bool, err error)
 }

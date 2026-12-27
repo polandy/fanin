@@ -91,7 +91,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 	})
 
 	t.Run("GH-124_an_accepted_cancel_without_a_readable_attempt_is_an_error", func(t *testing.T) {
-		for _, attempts := range []string{"one", "1,2"} {
+		for _, attempts := range []string{"first", "1,2"} {
 			h := newHarness(t, stopConfig())
 			h.addTask(ownerTask("a1"))
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
