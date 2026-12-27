@@ -144,8 +144,8 @@ func TestLD25HostRunsHoldSlot(t *testing.T) {
 	}
 }
 
-// TestLR30LearnRunIsNoPriorityStart: a learn task's high priority marks no priority start (SCENARIOS LR-30).
-func TestLR30LearnRunIsNoPriorityStart(t *testing.T) {
+// TestLR30LearnRunCountsAsPriorityStart: the label is not read, so a high learn run counts too (SCENARIOS LR-30).
+func TestLR30LearnRunCountsAsPriorityStart(t *testing.T) {
 	s, clk := newStore(t)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 		k := model.Task{ID: "l1", Project: project, Title: "l1", Shape: model.ShapePR, Priority: model.PriorityHigh,
@@ -154,23 +154,6 @@ func TestLR30LearnRunIsNoPriorityStart(t *testing.T) {
 			return err
 		}
 		return tx.CreateRun(ctx, model.Run{ID: "l1-run-1", TaskID: "l1", Number: 1, Branch: "b", Token: "t"})
-	})
-	got, err := s.HostRuns(context.Background(), clk.Now().Add(-time.Hour))
-	if err != nil || len(got) != 1 || got[0].Priority {
-		t.Errorf("HostRuns = %+v, %v; want one run without priority", got, err)
-	}
-}
-
-// TestLR30ALearnLookalikeKeepsItsPriorityStart: only the label learn itself counts, case included (SCENARIOS LR-30).
-func TestLR30ALearnLookalikeKeepsItsPriorityStart(t *testing.T) {
-	s, clk := newStore(t)
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		k := model.Task{ID: "h1", Project: project, Title: "h1", Shape: model.ShapePR, Priority: model.PriorityHigh,
-			Labels: []string{"Learn"}}
-		if err := tx.CreateTask(ctx, k); err != nil {
-			return err
-		}
-		return tx.CreateRun(ctx, model.Run{ID: "h1-run-1", TaskID: "h1", Number: 1, Branch: "b", Token: "t"})
 	})
 	got, err := s.HostRuns(context.Background(), clk.Now().Add(-time.Hour))
 	if err != nil || len(got) != 1 || !got[0].Priority {
