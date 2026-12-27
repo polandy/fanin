@@ -521,7 +521,8 @@ A project with a remote worker host in `host` or `hosts` follows these rules for
 project, the host and the fix:
 
 - `worker_runtime: herdr` (or unset, since herdr is the default): rule `remote-runtime-hc`; set `worker_runtime: hc`.
-- An opencode `worker_kind` or `fallback`: rule `remote-no-opencode`; the sandbox wrapper is local only.
+- An opencode `worker_kind` or `fallback`: rule `remote-no-opencode`; the sandbox wrapper is local only. A Claude kind
+  with an [`endpoint`](config.md#worker-kindsyaml) is accepted.
 - `verify_run` on a project whose first host is a worker host: rule `verify-run-home-local`; put `local` first in
   `hosts`. The verify run stays on the control host and uses the project's clone there, while the tasks run on any
   listed host ([verify](verify.md#the-run-and-worker-hosts), RH-34, VF-61).
