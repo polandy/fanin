@@ -1,6 +1,7 @@
 package intake
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"regexp"
@@ -29,6 +30,33 @@ const (
 	wildcard  = "*"
 	goTestEnd = "_test.go"
 )
+
+// checkThin runs the thin-task check of an owner task and stores its findings on task; ended are the findings on its
+// waits. A weak worker kind takes it strictly, or the task leaves for the default kind (IN-14, IN-31, IN-32).
+func (r TaskRequest) checkThin(cfg config.Config, p config.Project, task *model.Task,
+	ended []model.IntakeWarning) error {
+	thin := r.findings(p.Intake)
+	found := append(slices.Clone(thin), ended...)
+	// readTree left no tree for a default scope: that is the project's config, not this task's mistake.
+	found = append(found, r.tree.pathFindings(r.AllowedPaths)...)
+	if kind := cmp.Or(r.Worker, p.WorkerKind); cfg.WorkerKinds[kind].IsWeak() {
+		weak := r.weakFindings(p.Intake)
+		if len(thin)+len(weak) > 0 {
+			found = append(found, weak...)
+			if !r.rerouteTo(cfg, p) {
+				return &ThinError{Warnings: findingsOf(found), Lane: task.Lane, Strict: true, Weak: kind}
+			}
+			task.WorkerKind = config.DefaultWorkerKind
+			found = append(found, model.IntakeWarning{Code: WarnRerouted, Message: fmt.Sprintf(
+				"the task is not ready for the weak worker kind %s; queued on %s", kind, config.DefaultWorkerKind)})
+		}
+	}
+	if err := refuseThin(found, task.Lane, p.Intake.Strict, r.AcceptWarnings); err != nil {
+		return err
+	}
+	task.Warnings = append(task.Warnings, found...)
+	return nil
+}
 
 // weakFindings lists what a weak worker kind refuses beyond the thin-task findings (SCENARIOS IN-31).
 func (r TaskRequest) weakFindings(ic config.Intake) []model.IntakeWarning {
