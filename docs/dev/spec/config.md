@@ -159,8 +159,9 @@ An endpoint kind lists its models only in `endpoint.models`: the aliases are the
 `opt_in_models`, `model_rules` and every other model key, and `models` beside `endpoint` is refused. `config_dir` is
 required so that its runs never use the owner's Claude login or allow rules. The `opencode` kind takes no endpoint,
 since the design runs unmodified Claude Code. A bad block refuses the whole config, so a reload keeps the old one
-(MC-11). Since a `base_url` may hold a password and can sit anywhere in a broken file, an error about
-`worker-kinds.yaml` names the key and the rule and never repeats the value (MC-10).
+(MC-11). Since a key or a password may sit in the wrong place, neither a schema error of `worker-kinds.yaml`
+nor an error of an endpoint block repeats a value (MC-10); a reference error still names the model or kind it could not
+resolve.
 
 The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
 allowlist as their only allow rules, and they start only while the endpoint answers; reporting, hooks, gate, review

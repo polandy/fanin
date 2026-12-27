@@ -2,12 +2,10 @@ package config
 
 import (
 	"fmt"
-	"maps"
 	"net/netip"
 	"net/url"
 	"path/filepath"
 	"regexp"
-	"slices"
 )
 
 // Endpoint is an Anthropic-compatible /v1/messages server a worker kind runs against (SCENARIOS MC-9).
@@ -23,13 +21,12 @@ type Endpoint struct {
 }
 
 const (
-	ruleEndpoint  = "endpoint"
-	schemeHTTP    = "http"
-	schemeHTTPS   = "https"
-	loopbackName  = "localhost"
-	loopbackV6    = "::1"
-	fixBaseURL    = "use https, or http to localhost, 127.x.x.x or [::1], without user info, query or fragment"
-	msgBadBaseURL = "no usable endpoint URL"
+	ruleEndpoint = "endpoint"
+	schemeHTTP   = "http"
+	schemeHTTPS  = "https"
+	loopbackName = "localhost"
+	loopbackV6   = "::1"
+	fixBaseURL   = "use https, or http to localhost, 127.x.x.x or [::1], without user info, query or fragment"
 )
 
 // baseURLShape is the pattern of base_url in the schema, without its loopback rule.
@@ -45,34 +42,33 @@ func checkEndpoint(path, name string, k WorkerKind) error {
 	if e == nil {
 		return nil
 	}
-	at := pointer("/kinds", name, "endpoint")
+	// No value is repeated: a key or a password may sit in any of them.
+	bad := func(key, what, fix string) error {
+		return fmt.Errorf("%w: %s: at %s: %s (rule %s); %s", ErrInvalid, path, pointer("/kinds", name)+key, what,
+			ruleEndpoint, fix)
+	}
 	if name == WorkerKindOpencode {
-		return refErr(path, at, name, ruleEndpoint, "not a Claude Code kind", "name the endpoint on another kind")
+		return bad("/endpoint", "not a Claude Code kind", "name the endpoint on another kind")
 	}
 	if len(k.Models) > 0 {
-		return refErr(path, pointer("/kinds", name, "models"), name, ruleEndpoint,
-			"a kind with models and an endpoint", "list the models under endpoint.models only")
+		return bad("/models", "a kind with models and an endpoint", "list the models under endpoint.models only")
 	}
 	if !validBaseURL(e.BaseURL) {
-		// The value is not repeated: a URL may carry a password.
-		return fmt.Errorf("%w: %s: at %s/base_url: %s (rule %s); %s", ErrInvalid, path, at, msgBadBaseURL,
-			ruleEndpoint, fixBaseURL)
+		return bad("/endpoint/base_url", "no usable endpoint URL", fixBaseURL)
 	}
 	if len(e.Models) == 0 {
-		return refErr(path, at+"/models", name, ruleEndpoint, "a kind with no endpoint models",
-			"map each model alias to the endpoint's model id")
+		return bad("/endpoint/models", "no endpoint models", "map each model alias to the endpoint's model id")
 	}
-	for _, alias := range slices.Sorted(maps.Keys(e.Models)) {
-		if alias == "" || e.Models[alias] == "" {
-			return refErr(path, pointer(at+"/models", alias), e.Models[alias], ruleEndpoint,
-				"an empty model alias or id", "name both")
+	for alias, id := range e.Models {
+		if alias == "" || id == "" {
+			return bad("/endpoint/models", "an empty model alias or id", "name both")
 		}
 	}
 	if !filepath.IsAbs(e.ConfigDir) {
-		return refErr(path, at+"/config_dir", e.ConfigDir, ruleEndpoint, "not an absolute path", "give an absolute path")
+		return bad("/endpoint/config_dir", "not an absolute path", "give an absolute path")
 	}
 	if e.KeyFile != "" && !filepath.IsAbs(e.KeyFile) {
-		return refErr(path, at+"/key_file", e.KeyFile, ruleEndpoint, "not an absolute path", "give an absolute path")
+		return bad("/endpoint/key_file", "not an absolute path", "give the path of the file that holds the key")
 	}
 	return nil
 }
