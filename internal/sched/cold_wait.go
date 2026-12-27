@@ -63,7 +63,7 @@ func (s *Scheduler) coldWake(ctx context.Context, p config.Project, run model.Ru
 // coldHandover counts the gate red's nudge on run and continues the task in a fresh run whose first instruction is
 // the nudge; the fresh run starts with run's fix rounds and review nudges, so the gate's budgets stay as they are.
 func (s *Scheduler) coldHandover(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
-	failures bool, count func(*model.Budget)) error {
+	failures bool, count func(*model.Budget), also func(ctx context.Context, tx *store.Tx) error) error {
 	wait, ttl, _, err := s.coldWait(ctx, p, run)
 	if err != nil {
 		return err
@@ -93,5 +93,5 @@ func (s *Scheduler) coldHandover(ctx context.Context, p config.Project, run mode
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: cold gate wake, continuing in a fresh run",
 		"agent", run.Worker.Agent, "nudge", string(name), "context", run.Budget.SeenInput)
 	return s.handOverWith(ctx, p, run, reason, model.RolloverCacheCold, model.TaskNeedsOwner,
-		handOpts{failures: failures, notes: []string{ColdFirstInstruction + text}, counts: counts})
+		handOpts{failures: failures, notes: []string{ColdFirstInstruction + text}, counts: counts, also: also})
 }

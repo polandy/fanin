@@ -213,12 +213,20 @@ A host is left out for a new task, each with its reason in the answer (`internal
 | Reason | When |
 |---|---|
 | `worker_kind` | a worker host and a task whose next run is of the kind `opencode` (its own kind, the project's or its quota fallback), which runs on the control host only |
+| `endpoint_host` | the kind of the task's next run (its own, the project's or its quota fallback) has an [`endpoint.host`](config.md#worker-kindsyaml) and this is another host, `local` included (LD-33) |
 | `verify_maintain` | a worker host and a `verify-maintain` task of a project with `verify_run`: fanind makes the run's evidence directory on the control host, where the verify run runs (VF-62) |
 | `label_missing` | the host lacks a [needed](#needs) label: nobody states it, or another `os` or `arch` was measured; also an `os:` or `arch:` need on a host without a reading yet, which is asked after the health |
 | `not_up` | its health is not `up`; a host not probed yet is not up, `local` always is |
 | `no_mirror` | a worker host without the project's mirror on the control host, or one that cannot be read; the text names the `git clone --bare` to run. Without the mirror of the home, when that is a worker host, every host is left out, `local` included: `fanind` reads the project through it (forge, review, picker) wherever the task runs |
 | `host_check_failed`, `host_check_unknown` | the project has a `host_check` that did not [pass](#the-host-check) there |
 
+- `endpoint.host` holds for every start, the one host of a project and a kept host included: a task kept elsewhere
+  waits there. There is no fallback to another host or kind. A pinned host the project does not list is in no
+  candidate list, so the task waits with every host's reason. A host that takes no new work (not `up`, or held by the
+  load) is waited for. A quota fallback to such a kind is taken only while a host takes it; otherwise the next
+  candidate is tried, and without one the task waits for its quota and is judged again within a minute. A fallback
+  whose start no host takes is forgotten. A handover off the pinned host starts no run: the task goes to the state a
+  spent run budget would give it, with the reason.
 - Labels and `host_check` also hold for the one host of a project and for a [kept host](kept-host.md); without `needs`
   and `host_check` such a start is as before. A kept host the project no longer lists still needs the labels; only the
   `host_check` is not run and not asked for there.

@@ -28,14 +28,43 @@ type HostCheck struct {
 	Detail string
 }
 
-// Unfit is why task of p may not run on host whatever waits: a kept host elsewhere, a worker kind the host runs not, a
-// label it lacks or a host_check that has not passed there; the zero reason when it may (SCENARIOS LD-26).
+// PlaceEndpoint is a host that does not serve the endpoint of the next run's kind (LD-33).
+const PlaceEndpoint PlaceReasonKind = "endpoint_host"
+
+// endpointHost is the one host a run of kind may start on; empty when the kind pins none.
+func (d *Deps) endpointHost(kind string) string {
+	if e := d.Config.WorkerKinds[kind].Endpoint; e != nil {
+		return e.Host
+	}
+	return ""
+}
+
+// offEndpoint is why host takes no run of kind: its endpoint is on another one.
+func (d *Deps) offEndpoint(p config.Project, kind, host string) PlaceReason {
+	pinned := d.endpointHost(kind)
+	if pinned == "" || pinned == host {
+		return PlaceReason{}
+	}
+	text := fmt.Sprintf("host %s does not serve the endpoint of kind %s, host %s does", host, kind, pinned)
+	if !slices.Contains(hostNames(p), pinned) {
+		text += ", which project " + p.Name + " does not list"
+	}
+	return PlaceReason{Kind: PlaceEndpoint, Text: text}
+}
+
+// Unfit is why task of p may not run on host whatever waits: a kept host elsewhere, a worker kind the host runs not
+// or whose endpoint is elsewhere, a label it lacks or a host_check that has not passed there; the zero reason when it
+// may (SCENARIOS LD-26).
 func (d *Deps) Unfit(p config.Project, task model.Task, host string) PlaceReason {
 	if task.Host != "" && task.Host != host {
 		return PlaceReason{Kind: PlaceKept, Text: task.Host}
 	}
-	if kind := cmp.Or(task.WorkerKind, p.WorkerKind); host != config.HostLocal && kind == intake.KindOpencode {
+	kind := cmp.Or(task.WorkerKind, p.WorkerKind)
+	if host != config.HostLocal && kind == intake.KindOpencode {
 		return PlaceReason{Kind: PlaceWorkerKind, Text: fmt.Sprintf("host %s runs no %s worker", host, kind)}
+	}
+	if why := d.offEndpoint(p, kind, host); why.Kind != "" {
+		return why
 	}
 	return d.unfit(p, task, host)
 }

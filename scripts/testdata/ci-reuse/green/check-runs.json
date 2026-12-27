@@ -1,6 +1,16 @@
 {
- "total_count": 12,
+ "total_count": 13,
  "check_runs": [
+  {
+   "id": 158406169912,
+   "name": "full set",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:53:02Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
   {
    "id": 158406163926,
    "name": "test",
