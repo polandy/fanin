@@ -33,8 +33,10 @@ denials in their own config.
 
 An endpoint kind (a non-Claude model behind an Anthropic-compatible server) cannot run `auto`: the mode needs a Claude
 model and server-side verdicts, and without them it fails or falls back to dialogs nobody answers. Such a kind runs
-`--permission-mode dontAsk` (`kinds.<name>.permission_mode`, PM-16), with the same deny list, allowlist and hooks;
-what no allow rule covers is denied at once, also by the hook (PM-15). The mode is passed per run
+`--permission-mode dontAsk` (`kinds.<name>.permission_mode`, PM-16), with the same deny list and allowlist. Claude
+calls no `PermissionRequest` hook in that mode (measured with Claude Code 2.1.352), so such a run's settings add a
+`PreToolUse` hook, `fanin worker-hook unasked`: fanind denies there at once, and counts, what no allow rule covers,
+and approves the fixed forms; a deny rule still wins (PM-15, PM-20). The mode is passed per run
 (`runtime.RunSpec.PermissionMode`), `auto` when the spec names none.
 
 ## Consequences
@@ -45,4 +47,4 @@ what no allow rule covers is denied at once, also by the hook (PM-15). The mode 
 - `--strict-mcp-config` limits the worker to fanin's MCP server.
 - Headless verify runs use `acceptEdits` instead (`internal/verify/agent.go`); they have no owner to ask.
 
-Tested by the scenario prefixes GD (GD-3, GD-6), PM (PM-1 to PM-8, PM-15 to PM-19), AW (AW-21 to AW-23) and HC.
+Tested by the scenario prefixes GD (GD-3, GD-6), PM (PM-1 to PM-8, PM-15 to PM-20), AW (AW-21 to AW-23) and HC.

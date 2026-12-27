@@ -1012,11 +1012,16 @@ and paths with `..` never match a pattern, so they are always asked. To stop ask
 an entry to the project's `permissions.allow`; see [configuration](configuration.md#projectsnameyaml).
 
 A worker of a kind in permission mode `dontAsk` (every endpoint kind, see
-[configuration](configuration.md#endpoint-kinds)) is never asked about: a prompt no entry covers is denied at once,
-with the same hint which form to use, and no question reaches you. Covered prompts are approved as above, and the deny
-list is the same. Each such denial records a `permission_denied` event with the exact call, so the denials per run
-are countable; many of them mean the project's `permissions.allow` misses a routine command. fanin keeps the mode a
-run started in, so a config change never changes how a running worker is decided.
+[configuration](configuration.md#endpoint-kinds)) is never asked about. Claude Code calls no permission hook in that
+mode, so fanin checks each such worker's tool calls before they run instead: a `Bash`, `Edit`, `Write`, `WebFetch`,
+`WebSearch` or MCP call that no `permissions.allow` entry covers is denied at once, with the same hint which form to
+use, and no question reaches you; a single `rm` or `mv` inside the worktree or scratch directory is approved as above.
+Read-only tools such as `Read` and `Grep` are left to Claude, and the deny list is the same. Each such denial records a
+`permission_denied` event with the exact call, so the denials per run are countable; many of them mean the project's
+`permissions.allow` misses a routine command. A call Claude denies on its own (for example a `Read` outside the
+working directory, or any call while fanind is unreachable) is denied too, but not counted. fanin keeps the mode a run
+started in, so a config change never changes how a running worker is decided; a handed-over run whose kind no longer
+runs `auto` fails instead of starting, and a retry starts it in the new mode.
 
 ## Stuck and spent workers
 

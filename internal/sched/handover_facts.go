@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -82,6 +83,9 @@ func (s *Scheduler) branchFacts(ctx context.Context, p config.Project, hasTree b
 	ho.Review = text
 }
 
+// errModeChanged is a handed-over run recorded in auto whose kind runs another mode by its launch (SCENARIOS PM-18).
+var errModeChanged = errors.New("sched: the kind's permission mode changed since the handover")
+
 // launchHandedOver starts the fresh run with the full handover, unless the task moved on while the facts were read.
 func (s *Scheduler) launchHandedOver(ctx context.Context, p config.Project, task model.Task, next model.Run,
 	ho prompt.Handover) {
@@ -100,6 +104,11 @@ func (s *Scheduler) launchHandedOver(ctx context.Context, p config.Project, task
 	spec, _, err := s.spec(ctx, p, task, next.Hint, "", ho.Markdown())
 	if err != nil {
 		s.spawnFailed(ctx, p, next, err)
+		return
+	}
+	if next.PermissionMode == model.PermissionAuto && spec.PermissionMode != model.PermissionAuto {
+		s.spawnFailed(ctx, p, next, fmt.Errorf("%w: run %s recorded %s at its handover, its kind now runs %s; a retry "+
+			"of the task starts a fresh run in that mode", errModeChanged, next.ID, next.PermissionMode, spec.PermissionMode))
 		return
 	}
 	spec.PermissionMode = next.PermissionMode // the mode its run_started recorded (PM-18)

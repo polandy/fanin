@@ -775,6 +775,11 @@ An endpoint kind's runs start with `--permission-mode dontAsk`: Claude's `auto` 
 [operation](operation.md)). The deny list is the same as for any worker. `permission_mode` takes `auto` or `dontAsk`;
 any other value, or the key on the `opencode` kind, refuses the config.
 
+**Give a `dontAsk` project what its workers need.** The default `permissions.allow` covers reading, `git status`,
+`git diff`, `git log`, `git show`, `ls` and `mcp__fanin`, and nothing that writes: a `dontAsk` worker with it cannot
+use Edit or Write, run `git commit` or your build. Add the routine commands, such as `Bash(make check*)`, and `Edit` and
+`Write` rules for the paths a worker may change, and keep `mcp__fanin` in the list when you replace it: without it the worker cannot report.
+
 ### Quota-aware dispatch
 
 A kind with a `usage` block has its account's usage windows read before each run starts, so a run that would hit the

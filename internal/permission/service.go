@@ -132,6 +132,9 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		log.InfoContext(ctx, "permission: no verdict, the question dialog is relayed on its own", "tool", h.Tool)
 		return faninmcp.HookAnswer{}, nil
 	}
+	if s.leftToClaude(task.Project, h, log) {
+		return faninmcp.HookAnswer{}, nil
+	}
 	call := describe(h.Tool, h.Input)
 	listed := s.allowed(task.Project, h, log)
 	if listed || s.moves(ctx, run, task, h, log) {
@@ -156,6 +159,9 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 	}
 	if mode == model.PermissionDontAsk {
 		return s.denyUnasked(ctx, run, task, h, log)
+	}
+	if h.Event == faninmcp.HookUnasked {
+		return faninmcp.HookAnswer{}, nil
 	}
 	denied, err := s.deniedByRule(ctx, id, task.ID, question(task, h))
 	if err != nil {

@@ -30,12 +30,6 @@ func (s *Store) RunPermissionMode(ctx context.Context, id model.RunID) (model.Pe
 	return model.PermissionAuto, nil
 }
 
-// RunPermissionDenials counts the permission_denied events of run id (SCENARIOS PM-15).
-func (s *Store) RunPermissionDenials(ctx context.Context, id model.RunID) (int, error) {
-	evs, err := s.runEvents(ctx, id, model.EventPermissionDenied)
-	return len(evs), err
-}
-
 func (s *Store) runEvents(ctx context.Context, id model.RunID, typ model.EventType) ([]model.Event, error) {
 	rows, err := s.db.QueryContext(ctx, runEventsSQL, string(id), string(typ))
 	if err != nil {

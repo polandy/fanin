@@ -1,7 +1,7 @@
 # Permission allowlist
 
 A worker's permission prompts are answered by a per-project allowlist; every other prompt is an owner question,
-except one for claude's question tool `AskUserQuestion` and one of a run in permission mode `dontAsk` (SCENARIOS PM-1 to PM-19). Approval stays the owner's: nothing outside the list and the fixed forms below is approved on its own, and an owner question nobody answers in time ends as a deny.
+except one for claude's question tool `AskUserQuestion` and one of a run in permission mode `dontAsk` (SCENARIOS PM-1 to PM-20). Approval stays the owner's: nothing outside the list and the fixed forms below is approved on its own, and an owner question nobody answers in time ends as a deny.
 
 ## Config
 
@@ -14,7 +14,8 @@ malformed entry, a duplicate, and a blanket rule for Bash, Edit, Write, MultiEdi
 
 `sched.Files.Prepare` writes the list as `permissions.allow` and installs a `PermissionRequest` hook
 (`fanin worker-hook permission`, timeout one day). Claude Code approves a covered call itself; the hook sees the
-calls it does not, and those that the allowlist missed.
+calls it does not, and those that the allowlist missed. A run in permission mode `dontAsk` gets a `PreToolUse` hook
+for that instead ([below](#permission-mode-dontask)).
 
 ## Decision
 
@@ -51,23 +52,48 @@ An unreadable store or token is an error, never a verdict (fail closed): the hoo
 ## Permission mode dontAsk
 
 A run started in `dontAsk` (an endpoint kind's default, the only mode such a kind takes; PM-16) has nobody to ask:
-Claude denies what no allow rule covers itself. The settings, the deny list and the hook stay as for an `auto` run.
-If the harness still calls the hook, `Decide` answers `AskUserQuestion` and every covered call (allowlist, scratch and
-move forms) exactly as above. For any other call it reads the mode the run started in from the `permission_mode` attr
-of its `run_started` event (`Store.RunPermissionMode`, PM-18), never from the current config, and (PM-15):
+Claude denies what no allow rule covers itself, and it calls no `PermissionRequest` hook. Measured with Claude Code
+2.1.352 (`claude -p --permission-mode dontAsk` with logging hooks): `PermissionRequest`, `PermissionDenied` and
+`PostToolUseFailure` never fire for such a denial; `PreToolUse` fires for every call, its `allow` lets a call no allow
+rule covers run, and a deny rule still wins over that `allow`.
 
-- in `dontAsk` denies the call at once: no owner question, no `permission_asked` event, no deadline wait. One
+So `sched.Files.Prepare` adds, only for a run whose `PermissionMode` is `dontAsk`, one more `PreToolUse` hook without
+a matcher: `fanin worker-hook unasked` (`faninmcp.HookUnasked`, timeout 10 s; PM-20). An `auto` run's settings stay as
+they were, and the deny list, the allowlist and the other hooks are the same in both modes. `report.Service.Hook`
+routes `unasked` to `Decide` like `permission`; for it, `Decide`:
+
+- gives no verdict, and records nothing, for `AskUserQuestion`, for a tool that needs no rule (anything outside
+  `Bash`, `Edit`, `MultiEdit`, `Write`, `NotebookEdit`, `WebFetch`, `WebSearch` and the `mcp__` tools, such as `Read`
+  or `Grep`), and for a call an allowlist entry covers (by `allowrule`, or an `mcp__<server>` or `mcp__<server>__*`
+  entry for every tool of that server, as Claude reads it): Claude decides those itself.
+- approves a scratch or move form, which no allow rule of Claude's covers, and records `permission_approved`, as above.
+- reads, for any other call, the mode the run started in from the `permission_mode` attr of its `run_started` event
+  (`Store.RunPermissionMode`, PM-18), never from the current config, and denies the call at once in `dontAsk`, as
+  below; in `auto` it gives no verdict.
+
+Matching is fanin's (`allowrule`), so a call Claude might split and allow, such as a Bash command with `&&`, is denied
+when no pattern matches it whole; the reason names the form to use. A hook that fails (fanind unreachable, exit 1)
+gives no verdict, and Claude denies the uncovered call itself, uncounted; so does the `fanin` of a worker host below
+`faninmcp.Protocol` 9, which refuses the `unasked` signal, so `MinProtocol` stays.
+
+The `PermissionRequest` hook stays installed in every mode. Should a harness call it in `dontAsk`, `Decide` answers
+`AskUserQuestion` and every covered call exactly as above, and reads the mode for any other call. Both signals then
+treat an uncovered call the same way (PM-15):
+
+- in `dontAsk` the call is denied at once: no owner question, no `permission_asked` event, no deadline wait. One
   transaction appends one `permission_denied` event (detail `Tool: input`, as `permission_asked`); the run's denial
-  count is the number of these events (`Store.RunPermissionDenials`). The type is of the `state` class, so the write
-  budget never drops one, however many come in a row. The reason names the mode and the form to use, as after the
-  deadline (Decision 4). An event that cannot be written is an error, never a verdict.
+  count is the number of these events. The type is of the `state` class, so the write budget never drops one, however
+  many come in a row. The reason names the mode and the form to use, as after the deadline (Decision 4). An event that
+  cannot be written is an error, never a verdict.
 - when the `run_started` event is missing or unreadable, or names a mode outside `model.PermissionModes` (it fails the
-  attrs schema), denies the call at once with a reason that says the run's mode cannot be read; nothing is counted
+  attrs schema), the call is denied at once with a reason that says the run's mode cannot be read; nothing is counted
   and nobody is asked (fail closed).
-- in `auto`, and for a `run_started` event without the attr (a run from before modes were recorded), asks as above.
+- in `auto`, and for a `run_started` event without the attr (a run from before modes were recorded), the `permission`
+  signal asks as above.
 
-The mode is read only for an uncovered call, so a covered call is approved without that read, as before. The mode only
-takes permissions away: a call that an `auto` run would get approved by fanind is approved the same way.
+The mode is read only for an uncovered call, so a covered call is decided without that read, as before. The mode only
+takes permissions away: a call that an `auto` run would get approved by fanind is approved the same way, and an `auto`
+run gets no hook more.
 
 ## Scratch work
 

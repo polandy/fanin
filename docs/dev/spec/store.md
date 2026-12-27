@@ -209,7 +209,8 @@ driver connection that cannot report them fails `Open` with `ErrNoPageCount` (SQ
 `AppendEvent` charges each event to a budget per (type, project, task) before it inserts it. `model.EventClasses`,
 next to `model.AllEventTypes`, puts every type in one class: `state` types (`task_state`, `run_state`, `merged`,
 `question_*`, `hold_*`, every daemon type, `event_suppressed` itself, `permission_denied` (a run's denial count is
-its number of them, `Store.RunPermissionDenials`, PM-15) and every type a decision reads) are never dropped; `observation` types (`progress`, `queue_waiting`, `gate_started`, `reconciled`, `worker_nudged`, `notified`,
+its number of them, PM-15) and every type a decision reads) are never dropped; `observation` types (`progress`,
+`queue_waiting`, `gate_started`, `reconciled`, `worker_nudged`, `notified`,
 `notify_failed`, `permission_approved`, `forge_rate_limited`, `forge_hold_started`, `forge_hold_lifted`, `model_quota_limited`, and any type missing from the table) get
 `model.ObservationEventLimit` (120) appends per sliding `model.EventBudgetWindow` (1m) on the injected clock. A test
 fails when a type of `AllEventTypes` is in neither class or a daemon type is an observation.

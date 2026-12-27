@@ -9,7 +9,9 @@ endpoint kind) and the run's deny list and hooks ([ADR-0019](../adr/0019-workers
 a quota fallback the mode is the fallback kind's; an opencode run takes none. The spec carries the mode, and the
 transaction that writes the run puts it on the run's `run_started` event (attr `permission_mode`), so the permission
 hook knows it (PM-18, PM-15). Every start writes it: dispatch, a stacked start and a handover, whose follow-up run
-takes the mode of its own spec at the handover and starts with that recorded mode. A run whose settings file cannot be
+takes the mode of its own spec at the handover and starts with that recorded mode, even after a config reload; one
+that recorded `auto` whose kind no longer runs `auto` by its launch fails instead of starting (`errModeChanged`).
+`launch` hands the spec's mode to `Files.Prepare`, so a `dontAsk` run's settings get the `unasked` hook (PM-20). A run whose settings file cannot be
 written fails before it starts (SP-8, PM-19).
 
 One transaction writes the run row in state `starting`:

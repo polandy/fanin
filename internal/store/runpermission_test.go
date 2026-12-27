@@ -74,8 +74,9 @@ func TestRunPermissionMode(t *testing.T) {
 				return err
 			})
 		}
-		if n, err := s.RunPermissionDenials(ctx, permRun); err != nil || n != model.ObservationEventLimit+1 {
-			t.Errorf("RunPermissionDenials = %d, %v; want %d", n, err, model.ObservationEventLimit+1)
+		if evs, err := s.runEvents(ctx, permRun, model.EventPermissionDenied); err != nil ||
+			len(evs) != model.ObservationEventLimit+1 {
+			t.Errorf("permission_denied events = %d, %v; want %d", len(evs), err, model.ObservationEventLimit+1)
 		}
 	})
 }

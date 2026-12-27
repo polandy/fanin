@@ -49,11 +49,7 @@ func newModeEnv(t *testing.T, mode model.PermissionMode, fail *atomic.Bool, allo
 // denials is the run's denial count: its permission_denied events.
 func (e *env) denials(t *testing.T) int {
 	t.Helper()
-	n, err := e.st.RunPermissionDenials(context.Background(), runID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return n
+	return len(e.events(t, model.EventPermissionDenied))
 }
 
 func (e *env) questions(t *testing.T) []model.OwnerQuestion {
@@ -288,4 +284,22 @@ func TestDecideUnaskedPM20(t *testing.T) {
 			t.Fatalf("Decide = %+v, %v; want a deny naming the unreadable mode", a, err)
 		}
 	})
+}
+
+func TestServerRulePM20(t *testing.T) {
+	for _, tc := range []struct {
+		entry, tool string
+		want        bool
+	}{
+		{"mcp__fanin", "mcp__fanin__fanin_report", true},
+		{"mcp__fanin__*", "mcp__fanin__fanin_report", true},
+		{"mcp__fanin", "mcp__fanin_x__tool", false},
+		{"mcp__fanin__fanin_report", "mcp__fanin__fanin_report", false},
+		{"mcp__", "mcp__fanin__fanin_report", false},
+		{"Bash(git status*)", "mcp__fanin__fanin_report", false},
+	} {
+		if got := serverRule(tc.entry, tc.tool); got != tc.want {
+			t.Errorf("PM-20: serverRule(%q, %q) = %v; want %v", tc.entry, tc.tool, got, tc.want)
+		}
+	}
 }

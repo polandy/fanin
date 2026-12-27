@@ -77,8 +77,8 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Source: owner. Test: `internal/allowrule/move_test.go`, `internal/allowrule/move_integration_test.go`, `internal/permission/deadline_test.go`. Mark: CHANGES (new).
 
 **PM-15**
-- Given: a permission prompt of a run started in permission mode `dontAsk` (an endpoint kind's, PM-16).
-- Then: a call the allowlist or a fixed form covers is approved and recorded as before. Any other call is denied at once: no owner question, no `permission_asked` event, no wait; one `permission_denied` event (tool and call in the detail) is appended, the run's denial count is the number of these events, and the reason names the mode and the form to use (as in PM-10). A burst past the observation write budget still counts every denial. `AskUserQuestion` still gets no verdict (PM-9). A denial that cannot be written is an error, never a verdict. An `auto` run asks the owner as before.
+- Given: a call of a run started in permission mode `dontAsk` (an endpoint kind's, PM-16) that reaches fanind as a `permission` signal or, the way Claude Code 2.1.352 reports it, as an `unasked` signal (PM-20).
+- Then: a call the allowlist or a fixed form covers is decided as before (PM-20 for `unasked`). Any other call is denied at once: no owner question, no `permission_asked` event, no wait; one `permission_denied` event (tool and call in the detail) is appended, the run's denial count is the number of these events, and the reason names the mode and the form to use (as in PM-10). A burst past the observation write budget still counts every denial. `AskUserQuestion` still gets no verdict (PM-9). A denial that cannot be written is an error, never a verdict. An `auto` run asks the owner as before.
 - Source: —. Test: `internal/permission/dontask_test.go`, `internal/store/runpermission_test.go`. Mark: CHANGES (new).
 
 **PM-16**
@@ -93,10 +93,15 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 
 **PM-18**
 - Given: a run of a Claude kind, an endpoint kind or opencode, started by dispatch, as a stacked run, by a handover or after a quota fallback.
-- Then: the run's spec carries its kind's permission mode (after a quota fallback, the fallback kind's), and its `run_started` event records it in the attr `permission_mode`, written in the transaction that writes the run; a handover's follow-up run records the mode of its own spec and starts with it. A kind without an endpoint runs `auto`, as before; an opencode run takes none. The permission hook reads the mode from that event: one without the attr is a run from before and decides as `auto`; a missing event or an unknown mode denies an uncovered call at once with a message that the mode cannot be read; an unknown mode is never written.
+- Then: the run's spec carries its kind's permission mode (after a quota fallback, the fallback kind's), and its `run_started` event records it in the attr `permission_mode`, written in the transaction that writes the run; a handover's follow-up run records the mode of its own spec at the handover and starts with that mode even when a config reload changed the kind's mode before its launch; when it recorded `auto` and its kind no longer runs `auto` by then, it fails without starting (`errModeChanged`). A kind without an endpoint runs `auto`, as before; an opencode run takes none. The permission hook reads the mode from that event: one without the attr is a run from before and decides as `auto`; a missing event or an unknown mode denies an uncovered call at once with a message that the mode cannot be read; an unknown mode is never written.
 - Source: —. Test: `internal/sched/dispatch_spawn_permission_test.go`, `internal/store/runpermission_test.go`, `internal/permission/dontask_test.go`. Mark: CHANGES (new).
 
 **PM-19**
 - Given: a run whose settings file cannot be written, and the settings of a `dontAsk` run.
 - Then: the run fails and does not start. The settings of a `dontAsk` run carry the same allow and deny lists as a Claude run's; the mode adds no rule.
 - Source: —. Test: `internal/sched/dispatch_spawn_permission_test.go`. Mark: CHANGES (new).
+
+**PM-20**
+- Given: a run in permission mode `dontAsk`, where Claude Code (measured with 2.1.352) calls no `PermissionRequest` hook but `PreToolUse` for every call, and a deny rule wins over a `PreToolUse` allow.
+- Then: only its settings add a `PreToolUse` hook without a matcher, `fanin worker-hook unasked` (timeout 10 s); an `auto` run's settings get no hook more, also after a handover or a quota fallback. The hook carries the tool, its command or path and the `cwd`, and prints a `PreToolUse` allow or deny with the reason (`faninmcp.Protocol` 9). fanind gives no verdict and records nothing for `AskUserQuestion`, for a tool that needs no rule (outside `Bash`, `Edit`, `MultiEdit`, `Write`, `NotebookEdit`, `WebFetch`, `WebSearch` and `mcp__` tools) and for a call an allowlist entry covers, an `mcp__<server>` or `mcp__<server>__*` entry covering every tool of that server; it approves a scratch or move form and records `permission_approved`; any other call is denied at once and counted as in PM-15. In an `auto` run it gives no verdict; an unreadable mode denies.
+- Source: review of PR #1090. Test: `pkg/faninmcp/hook_test.go`, `internal/report/hook_test.go`, `internal/permission/dontask_test.go`, `internal/sched/dispatch_spawn_permission_test.go`. Mark: CHANGES (new).

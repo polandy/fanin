@@ -270,6 +270,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		s.spawnFailed(ctx, p, run, err)
 		return
 	}
+	run.PermissionMode = spec.PermissionMode // the settings' hooks follow the mode claude starts in (PM-20)
 	paths, err := s.d.Files.Prepare(ctx, p, run, env)
 	if err != nil {
 		s.spawnFailed(ctx, p, run, err)
