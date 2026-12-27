@@ -1754,6 +1754,26 @@ under [Owner commands](#owner-commands)). An accepted task keeps the list: the C
 `intake.strict: true` refuses the task even then. A `--fix-for` task follows the same rules; analyses, plans,
 webhooks, cron and release tasks are not checked. See [configuration](configuration.md).
 
+### Weak worker kinds
+
+For a [weak kind](configuration.md#weak-kinds) each warning above is an error that `--accept-warnings` does not lift
+(`after_done` and `path_missing` stay warnings), and two more apply:
+
+- `too_wide`: more than `intake.weak_max_paths` (default 3) production paths, or one that covers a whole package (a
+  directory such as `internal/x/`, or `internal/x/*`, `internal/x/*.go`, `internal/x/**`).
+- `no_test_target`: the text names no test file and no scenario id.
+
+If you named the kind (`--worker`) or a model (`--model`), the task is refused: fix the findings, split the task or, when
+`claude` is configured and not weak, name it (`--worker claude`). If only the project's `worker_kind` is weak, the task is queued on `claude`
+instead, with the findings and a `weak_rerouted` note. It is then checked like any `claude` task: thin task warnings
+need `--accept-warnings` and `intake.strict` refuses them; only `too_wide` and `no_test_target` are skipped. It is
+refused when `claude` is not configured or is weak too.
+
+On `claude` the project's model settings still apply: `model_rules` (and `--upgrade`), `worker_model` and `model`. A
+setting that names a model `claude` lacks never falls back to the default. A task that would be moved to `claude` is
+refused instead, with a `reroute_model` finding that names the model and the rule; change that setting or give the kind
+that model. With `--worker claude`, or for a model the picker chose, the task does not start and shows the model error.
+
 ## Metrics, overview and doctor
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text once `metrics.prometheus.enabled` is true

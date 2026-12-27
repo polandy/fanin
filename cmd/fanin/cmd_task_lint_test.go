@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
 )
 
@@ -49,6 +50,14 @@ func TestTaskAddCheckIN27(t *testing.T) {
 	}
 	if ts := queued(t, st); len(ts) != 0 {
 		t.Errorf("tasks = %+v; --check writes nothing", ts)
+	}
+}
+
+func TestTaskAddCheckWeakKindIN31(t *testing.T) {
+	_, url := startIntakeDaemonWith(t, config.WorkerKind{Models: []string{modelOpus}, Weak: new(true)})
+	code, _, errOut := taskRun(t, url, "task", "add", flagCheck, flagAccept, "--project", projAlpha, flagTask, "fix it")
+	if code != cli.ExitUsage || !strings.Contains(errOut, "weak worker kind claude") {
+		t.Errorf("IN-31: exit %d, stderr %q; want the weak refusal despite --accept-warnings", code, errOut)
 	}
 }
 

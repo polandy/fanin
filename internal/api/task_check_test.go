@@ -43,6 +43,24 @@ func TestPostTasksCheckIN24(t *testing.T) {
 			t.Errorf("Enqueue ran %d times; a check queues nothing", len(in.got))
 		}
 	})
+	t.Run("IN-31_the_weak_kind_and_whether_the_add_queues", func(t *testing.T) {
+		notice := []model.IntakeWarning{{Code: intake.WarnRerouted, Message: "queued on claude"},
+			{Code: intake.WarnTooWide, Message: "wide"}}
+		for _, tc := range []struct {
+			checked intake.Checked
+			weak    string
+			queues  bool
+		}{
+			{intake.Checked{Strict: true, Weak: hostLocal, Warnings: notice[1:]}, hostLocal, false},
+			{intake.Checked{Strict: true, Warnings: notice}, "", true},
+		} {
+			_, c := startTaskAPI(t, &fakeIntake{checked: tc.checked})
+			got, err := c.CheckTask(ctx, wire.TaskRequest{Project: projAlpha, Task: "x"})
+			if err != nil || got.WeakKind != tc.weak || got.Queues != tc.queues {
+				t.Errorf("CheckTask = %+v, %v; want weak_kind %q, queues %v", got, err, tc.weak, tc.queues)
+			}
+		}
+	})
 	t.Run("IN-24_no_finding_is_an_empty_list", func(t *testing.T) {
 		_, c := startTaskAPI(t, &fakeIntake{})
 		got, err := c.CheckTask(ctx, wire.TaskRequest{Project: projAlpha, Task: "x"})
