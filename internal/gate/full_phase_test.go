@@ -1,10 +1,13 @@
 package gate_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -51,6 +54,35 @@ func TestGH120Reading(t *testing.T) {
 			}
 			if p := gate.ReadingPhase(got); p != tc.phase {
 				t.Errorf("phase %s, want %s", p, tc.phase)
+			}
+		})
+	}
+}
+
+// see SCENARIOS GH-120
+// TestGH120WaitingStepNamesTheMissingCheck reads through the watcher, whose waiting step is all the daemon gets.
+func TestGH120WaitingStepNamesTheMissingCheck(t *testing.T) {
+	render := check(chkRender, forge.CheckSuccess, 2)
+	for name, pr := range map[string]forge.PR{
+		"skipped": quickPR(check(chkE2E, forge.CheckSkipped, 2), render),
+		"absent":  quickPR(render),
+		"pending": quickPR(check(chkE2E, forge.CheckPending, 2), render),
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := gate.NewWatcher(answer(pr), clock.NewManual(start.Add(30*time.Minute)), limits(), "p", "t-1", fullTarget())
+			step, err := w.Turn(context.Background(), &fakeTimers{}, gate.State{})
+			if err != nil || step.Final {
+				t.Fatalf("step %+v, %v, want a waiting step", step, err)
+			}
+			got := gate.NewReading(pr, step.Result, base, false, false)
+			if diff := cmp.Diff([]string{chkE2E}, got.FullMissing); diff != "" {
+				t.Errorf("FullMissing (-want +got):\n%s", diff)
+			}
+			if p := gate.ReadingPhase(got); p != model.GatePhaseCI || len(got.Open) != 0 {
+				t.Errorf("phase %s with open %v, want %s and none open", p, got.Open, model.GatePhaseCI)
+			}
+			if step.Result.Verdict != "" {
+				t.Errorf("waiting step has the verdict %s, want none", step.Result.Verdict)
 			}
 		})
 	}
