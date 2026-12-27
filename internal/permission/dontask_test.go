@@ -217,3 +217,75 @@ func TestDecideDontAsk(t *testing.T) {
 		}
 	})
 }
+
+// unasked is the PreToolUse signal of a dontAsk run for tool with input.
+func unasked(tool, input string) faninmcp.Hook {
+	return faninmcp.Hook{Event: faninmcp.HookUnasked, Tool: tool, Input: input}
+}
+
+// TestDecideUnaskedPM20 covers SCENARIOS PM-20: the PreToolUse signal of a dontAsk run denies at once and counts a
+// call of a tool that needs a rule when no rule covers it, approves a fixed form, and leaves everything else to claude.
+func TestDecideUnaskedPM20(t *testing.T) {
+	ctx := context.Background()
+	t.Run("PM-20_uncovered_call_is_denied_counted_and_nobody_is_asked", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionDontAsk, nil, "Bash(git status*)")
+		for n, h := range []faninmcp.Hook{unasked(toolBash, "make deploy"), unasked("Edit", "/srv/wt/a.go"),
+			unasked("Write", "/srv/wt/b.go"), unasked("mcp__other__tool", "")} {
+			a, err := e.svc.Decide(ctx, runID, testToken, h)
+			if err != nil || !a.Deny || a.Allow || !strings.Contains(a.Reason, string(model.PermissionDontAsk)) {
+				t.Fatalf("Decide(%+v) = %+v, %v; want a deny naming the mode", h, a, err)
+			}
+			if got := e.denials(t); got != n+1 {
+				t.Errorf("denial counter = %d; want %d", got, n+1)
+			}
+		}
+		if qs := e.questions(t); len(qs) != 0 {
+			t.Errorf("questions = %+v; want none", qs)
+		}
+	})
+	t.Run("PM-20_covered_call_and_a_tool_without_rules_get_no_verdict_and_no_event", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionDontAsk, nil, "Bash(git status*)", "mcp__fanin")
+		for _, h := range []faninmcp.Hook{unasked(toolBash, "git status -s"), unasked("mcp__fanin__fanin_report", ""),
+			unasked("Read", "/srv/wt/a.go"), unasked("Grep", "/srv/wt"), unasked("TodoWrite", ""),
+			unasked(toolAskUserQuestion, "")} {
+			if a, err := e.svc.Decide(ctx, runID, testToken, h); err != nil || a != (faninmcp.HookAnswer{}) {
+				t.Errorf("Decide(%+v) = %+v, %v; want no verdict", h, a, err)
+			}
+		}
+		for _, typ := range []model.EventType{model.EventPermissionApproved, model.EventPermissionDenied,
+			model.EventPermissionAsked} {
+			if evs := e.events(t, typ); len(evs) != 0 {
+				t.Errorf("%s events = %+v; want none", typ, evs)
+			}
+		}
+	})
+	t.Run("PM-20_a_fixed_form_is_approved_and_recorded", func(t *testing.T) {
+		e, wt := placesEnv(t)
+		h := inTree("rm a.txt", wt)
+		h.Event = faninmcp.HookUnasked
+		if a, err := e.svc.Decide(ctx, runID, testToken, h); err != nil || !a.Allow {
+			t.Fatalf("Decide = %+v, %v; want Allow", a, err)
+		}
+		if evs := e.events(t, model.EventPermissionApproved); len(evs) != 1 {
+			t.Errorf("permission_approved events = %d; want 1", len(evs))
+		}
+	})
+	t.Run("PM-20_an_auto_run_gets_no_verdict", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionAuto, nil)
+		if a, err := e.svc.Decide(ctx, runID, testToken, unasked(toolBash, "make deploy")); err != nil ||
+			a != (faninmcp.HookAnswer{}) {
+			t.Errorf("Decide = %+v, %v; want no verdict", a, err)
+		}
+		if got := e.denials(t); got != 0 {
+			t.Errorf("denial counter = %d; want 0", got)
+		}
+	})
+	t.Run("PM-20_an_unreadable_mode_denies", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionDontAsk, nil)
+		e.rawExec(t, `DELETE FROM events WHERE `+runStartedRows)
+		a, err := e.svc.Decide(ctx, runID, testToken, unasked(toolBash, "make deploy"))
+		if err != nil || !a.Deny || !strings.Contains(a.Reason, "cannot read the permission mode") {
+			t.Fatalf("Decide = %+v, %v; want a deny naming the unreadable mode", a, err)
+		}
+	})
+}

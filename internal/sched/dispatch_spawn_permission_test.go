@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime/quota"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 const (
@@ -60,6 +63,7 @@ func (h *harness) assertStartedIn(id model.RunID, want model.PermissionMode) {
 	if got := h.runMode(id); got != want {
 		h.t.Errorf("run_started permission mode of %s = %q; want %q", id, got, want)
 	}
+	assertUnaskedHook(h.t, starts[len(starts)-1].Settings, want == model.PermissionDontAsk)
 }
 
 // TestRunPermissionModePM18 covers SCENARIOS PM-18: a run starts in its kind's permission mode and its run_started
@@ -192,4 +196,105 @@ func TestEndpointSettingsSamePermissionsPM19(t *testing.T) {
 	if diff := cmp.Diff(claude, endpoint); diff != "" {
 		t.Errorf("permissions (-claude +endpoint):\n%s", diff)
 	}
+}
+
+// assertUnaskedHook checks that the settings at path carry fanin's PreToolUse hook for unasked calls iff want.
+func assertUnaskedHook(t *testing.T, path string, want bool) {
+	t.Helper()
+	var got bool
+	for _, g := range readSettings(t, path).Hooks["PreToolUse"] {
+		for _, hk := range g.Hooks {
+			if strings.Contains(hk.Command, " worker-hook "+string(faninmcp.HookUnasked)+" ") {
+				got = got || (g.Matcher == "" && hk.Timeout == HookTimeoutSec)
+			}
+		}
+	}
+	if got != want {
+		t.Errorf("settings %s carry the unasked PreToolUse hook = %v; want %v", path, got, want)
+	}
+}
+
+// TestUnaskedHookInstalledPM20 covers SCENARIOS PM-20: only a dontAsk run's settings add fanin's PreToolUse hook for
+// unasked calls; an auto run's settings stay as before.
+func TestUnaskedHookInstalledPM20(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode model.PermissionMode
+		want bool
+	}{
+		{"PM-20_dontAsk_run_gets_the_unasked_hook", model.PermissionDontAsk, true},
+		{"PM-20_auto_run_gets_no_hook_more", model.PermissionAuto, false},
+		{"PM-20_run_without_a_mode_gets_no_hook_more", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := model.Run{ID: "u1-run-1", Token: testToken, PermissionMode: tc.mode}
+			paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), config.Project{}, run, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertUnaskedHook(t, paths.Settings, tc.want)
+			if n := len(readSettings(t, paths.Settings).Hooks["PreToolUse"]); tc.want != (n == 3) {
+				t.Errorf("PreToolUse groups = %d; want 3 with the hook, 2 without", n)
+			}
+		})
+	}
+}
+
+// withKind is cfg with kind replaced, in a fresh map so the running scheduler's config stays untouched.
+func withKind(cfg config.Config, kind string, k config.WorkerKind) config.Config {
+	cfg.WorkerKinds = maps.Clone(cfg.WorkerKinds)
+	cfg.WorkerKinds[kind] = k
+	return cfg
+}
+
+// TestHandoverKeepsRecordedModePM18 covers SCENARIOS PM-18: a handed-over run starts in the mode its run_started
+// recorded at the handover, not in one a config reload set before its launch; a recorded auto whose kind now runs
+// dontAsk does not start at all.
+func TestHandoverKeepsRecordedModePM18(t *testing.T) {
+	parallel(t)
+	handOverHeld := func(r *stackRig, cfg func(config.Config) config.Config) model.RunID {
+		r.t.Helper()
+		run := r.stacked()
+		hold := make(chan struct{})
+		r.rt.mu.Lock()
+		r.rt.stopHold = hold
+		r.rt.mu.Unlock()
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.handOver(ctx, r.alpha(), run, "spent", model.RolloverStall, model.TaskPaused); err != nil {
+				r.t.Errorf("handOver: %v", err)
+			}
+		})
+		if err := r.reconfigure(cfg(r.cfg)); err != nil {
+			r.t.Fatalf("reconfigure: %v", err)
+		}
+		close(hold)
+		return RunID("a2", 2)
+	}
+	t.Run("PM-18_handover_starts_in_the_recorded_mode_after_a_reload", func(t *testing.T) {
+		r := newStackRig(t)
+		k := r.cfg.WorkerKinds[kindCC]
+		k.PermissionMode = model.PermissionDontAsk
+		r.cfg.WorkerKinds[kindCC] = k
+		next := handOverHeld(r, func(cfg config.Config) config.Config {
+			k.PermissionMode = model.PermissionAuto
+			return withKind(cfg, kindCC, k)
+		})
+		r.until(r.runIn(next, model.RunWorking))
+		r.assertStartedIn(next, model.PermissionDontAsk)
+	})
+	t.Run("PM-18_recorded_auto_never_starts_on_a_kind_that_now_runs_dontAsk", func(t *testing.T) {
+		r := newStackRig(t)
+		next := handOverHeld(r, func(cfg config.Config) config.Config {
+			k := cfg.WorkerKinds[kindCC]
+			k.Endpoint = endpointKind().Endpoint
+			return withKind(cfg, kindCC, k)
+		})
+		r.until(r.runIn(next, model.RunFailed))
+		if n := len(r.rt.starts()); n != 1 {
+			t.Errorf("starts = %d; want only the first run's", n)
+		}
+		if !strings.Contains(r.logs.String(), errModeChanged.Error()) {
+			t.Errorf("logs do not name the changed mode:\n%s", r.logs.String())
+		}
+	})
 }
