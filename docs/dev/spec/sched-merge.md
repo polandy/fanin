@@ -400,9 +400,10 @@ that very file, or a file outside the workflow directories, not named like the r
 word of the check's name, at least `minFixName` characters long and not in `genericNames`. The changed files are `Files` of
 the forge client ([compare list](forge.md#changed-files-of-a-github-pull-request-scenarios-sc-55)), which name a renamed
 file by its new path only, so a PR that renames the red workflow gets no adoption and the hold queues its own fix task.
-From `maxFixFiles` (300) files on, `Files` may answer from the pull request's own list, so such a PR is no fix either.
+A list of `maxFixFiles` (300) or more entries may be the pull request's own, so a PR with such a list is no fix either.
 
-`setCIHold` marks a task it did not queue with a `suspect_test` event that carries the `hold_id`. While that event is
+`setCIHold` marks a task it did not queue with a `suspect_test` event that carries the `hold_id`, written after the hold is
+committed: when that write fails (`CIAdoptionUnrecordedLog`), the hold stands and the task does not count as adopted. While that event is
 newer than the hold's last `hold_set` on the task, the task counts as adopted (`adoptedFix`); `hold fix` ends that.
 `renewCIFix` (`ci_renew.go`) replaces an adopted task that ended, or whose PR `CIFixes.Broken` calls red or closed
 unmerged, once the base reads red on more than `merge.head_only_checks`. It runs on the hold's timer, on a cancel and on

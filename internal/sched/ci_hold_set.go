@@ -13,15 +13,20 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// CIAdoptionUnrecordedLog is logged when the adoption of a fix task cannot be written; the hold stands and never
+// replaces that task by itself.
+const CIAdoptionUnrecordedLog = "sched: ci hold set, but the adoption of its fix task is not recorded"
+
 // setCIHold opens the ci hold of the red base head on fix, or on a new fix task with the digest d of the head's failed
-// log when fix is empty, in one transaction; a task it did not create gets an event that names it as adopted. It
-// returns the fix task the hold points at.
+// log when fix is empty, in one transaction; it returns the fix task the hold points at. A task it did not create gets
+// an event that names it as adopted; that write comes after the hold and its failure is only logged.
 func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []string, head forge.BranchHead,
 	fix model.TaskID, d digest.Digest) (model.TaskID, error) {
 	title := CIFixTitle + p.Base + ": " + strings.Join(red, ", ")
-	held := fix
+	held, hold, created := fix, "", false
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		id, created := fix, false
+		id := fix
+		created = false
 		if id == "" {
 			_, _, cause := ciFixTask(title, d)
 			m, dup, err := tx.LaneMatch(ctx, p.Name, "", cause)
@@ -39,16 +44,22 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 			}
 			created = true
 		}
-		hold, err := tx.SetHold(ctx, model.Hold{Project: p.Name, Kind: model.HoldCI, Reason: title, FixTask: id,
+		var err error
+		hold, err = tx.SetHold(ctx, model.Hold{Project: p.Name, Kind: model.HoldCI, Reason: title, FixTask: id,
 			BaseSHA: head.SHA})
 		held = id
-		if err != nil || created {
-			return err
-		}
-		return appendFixReused(ctx, tx, p.Name, id, "", id, strings.Join(red, ", "), model.Attrs{model.AttrHoldID: hold})
+		return err
 	})
 	if err != nil {
 		return "", fmt.Errorf("set the ci hold of %s: %w", p.Name, err)
+	}
+	if created {
+		return held, nil
+	}
+	if err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return appendFixReused(ctx, tx, p.Name, held, "", held, strings.Join(red, ", "), model.Attrs{model.AttrHoldID: hold})
+	}); err != nil {
+		s.logFor(p.Name, held, "").WarnContext(ctx, CIAdoptionUnrecordedLog, "hold", hold, "err", err)
 	}
 	return held, nil
 }

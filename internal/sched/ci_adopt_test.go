@@ -156,9 +156,10 @@ func TestCIHoldAdoptsAFix(t *testing.T) {
 		if merges := r.log.all(); len(merges) != 0 || len(r.holds()) != 1 {
 			t.Fatalf("merges = %v, holds = %+v, want none past the one ci hold", merges, r.holds())
 		}
+		if !r.logged(CIAdoptionUnrecordedLog)() {
+			t.Errorf("log lacks %q", CIAdoptionUnrecordedLog)
+		}
 		r.fixIs("a1")
-		r.holdArmed("a1")
-		r.recheckHold(1)
 		r.noMerge()
 		if got, err := r.s.adoptedFix(t.Context(), r.holds()[0]); got || err != nil {
 			t.Errorf("adoptedFix = %v, %v, want false without the event, so the owner is asked", got, err)

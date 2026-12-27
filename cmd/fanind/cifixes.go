@@ -30,8 +30,8 @@ var _ runWorkflows = (*github.Client)(nil)
 // minFixName is the shortest file name, without its extension, that can name a failing check.
 const minFixName = 4
 
-// maxFixFiles is the file count from which Files may answer from the pull request's own list, which can be of an old
-// base (SCENARIOS SC-55); such a PR is no fix.
+// maxFixFiles is the length from which a list of Files may be the pull request's own, which can be of an old base
+// (SCENARIOS SC-55); a PR with such a list is no fix.
 const maxFixFiles = 300
 
 // genericNames are file names too common to tie a file to a check whose name holds the same word.
