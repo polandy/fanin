@@ -41,6 +41,10 @@ func (f *fakeAdmissionHost) logFor(string, model.TaskID, model.RunID) *slog.Logg
 	return slog.New(slog.DiscardHandler)
 }
 
+func (*fakeAdmissionHost) fallbackOf(_ model.TaskID, kind string) (string, *config.QuotaCandidate) {
+	return kind, nil
+}
+
 func (f *fakeAdmissionHost) view(context.Context, config.Project) (projectView, error) {
 	return f.v, f.viewErr
 }

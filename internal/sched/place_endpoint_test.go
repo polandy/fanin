@@ -23,7 +23,7 @@ const (
 func endpointPinned(host string) func(*config.Config) {
 	return func(cfg *config.Config) {
 		cfg.WorkerKinds[kindEndpoint] = config.WorkerKind{Runtime: config.RuntimeHerdr, Models: []string{modelSonnet},
-			DefaultModel: modelSonnet, Endpoint: &config.Endpoint{Host: host}}
+			DefaultModel: modelSonnet, Endpoint: &config.Endpoint{Host: host, MaxSessions: 4}}
 		cfg.Projects[0].WorkerKind = kindEndpoint
 	}
 }
