@@ -33,26 +33,31 @@ func (s *GateControl) decisionsHold(ctx context.Context, p config.Project, run m
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		read, err := s.d.Decisions.Missing(ctx, run, pr)
 		s.host.post(ctx, func(ctx context.Context) {
-			if s.deciding[run.TaskID] != head {
-				return // a newer head took the read over
-			}
-			delete(s.deciding, run.TaskID)
-			if ctx.Err() != nil || s.host.gone(ctx, run.TaskID) {
-				return
-			}
-			if now, err := s.decisionState(ctx, run); err != nil || now != start {
-				delete(s.fresh.hold, run.TaskID)
-				if err != nil {
-					s.host.fail(ctx, err)
-				}
-				return // the task moved on during the read: the gate decides again
-			}
-			if err := s.decisionsRead(ctx, p, run, pr, head, read, err); err != nil {
+			if err := s.decisionsAnswered(ctx, p, run, pr, head, start, read, err); err != nil {
 				s.host.fail(ctx, err)
 			}
 		})
 	})
 	return true, nil
+}
+
+// decisionsAnswered applies the read of head to the task it started for; an answer of a head a newer read took over,
+// of an ended task or of a task that left the states it started in is dropped, and the gate decides again.
+func (s *GateControl) decisionsAnswered(ctx context.Context, p config.Project, run model.Run, pr int, head string,
+	start decidedState, read model.DescriptionRead, readErr error) error {
+	if s.deciding[run.TaskID] != head {
+		return nil
+	}
+	delete(s.deciding, run.TaskID)
+	if s.decisionEnded(ctx, run.TaskID) {
+		return nil
+	}
+	now, err := s.decisionState(ctx, run)
+	if err != nil || now != start {
+		delete(s.fresh.hold, run.TaskID)
+		return err
+	}
+	return s.decisionsRead(ctx, p, run, pr, head, read, readErr)
 }
 
 // decisionsRead sends the worker back once for the missing decisions of head, else starts the review.
@@ -111,4 +116,9 @@ func (s *GateControl) decisionState(ctx context.Context, run model.Run) (decided
 		return decidedState{}, err
 	}
 	return decidedState{task: task.State, run: cur.State}, nil
+}
+
+// decisionEnded reports whether the loop stops or the task has ended, so a read has nothing to apply to.
+func (s *GateControl) decisionEnded(ctx context.Context, id model.TaskID) bool {
+	return ctx.Err() != nil || s.host.gone(ctx, id)
 }
