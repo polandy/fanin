@@ -18,8 +18,14 @@ const SecretsDir = "secrets/"
 type Learn struct {
 	// Enabled switches learning; nil means on exactly when AllowedPaths is set.
 	Enabled *bool `yaml:"enabled,omitempty"`
-	// Threshold is how many red verdicts of one cause inside the lessons window queue a learn task.
+	// Threshold is how many tasks with one cause inside the lessons window queue a learn task.
 	Threshold int `yaml:"threshold"`
+	// MaxOpen is the most learn tasks of the project that may be open.
+	MaxOpen int `yaml:"max_open"`
+	// MaxPerWeek is the most learn tasks created in the last 7 days.
+	MaxPerWeek int `yaml:"max_per_week"`
+	// MaxTokensPerWeek is the billable tokens of learn tasks in the last 7 days at which nothing more is queued.
+	MaxTokensPerWeek int64 `yaml:"max_tokens_per_week"`
 	// Evidence is how many of the newest red verdict texts the task carries.
 	Evidence int `yaml:"evidence"`
 	// MinTasks is how many tasks must run in the project after a learn merge before its fix is judged.

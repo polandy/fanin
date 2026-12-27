@@ -160,7 +160,7 @@ does not change.
 | Class | Starts | Hard limit | Soft limit or unknown |
 |---|---|---|---|
 | `ordinary` | all others | holds | holds |
-| `priority` | the fix lane, `high`, a handover's fresh run | holds | passes, one per host in 3 min |
+| `priority` | the fix lane, `high` (not on a `learn` task, LR-30), a handover's fresh run | holds | passes, one per host in 3 min |
 | `start_now` | the owner's start now | passes `max_workers` (CH-63), held by the others | passes, shares the one pass |
 
 Only a start that went past a soft limit or an unknown uses up the pass; a priority start on a host with room does not.

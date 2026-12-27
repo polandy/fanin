@@ -228,3 +228,14 @@ func TestLearnOwnerFaults(t *testing.T) {
 		})
 	}
 }
+
+// TestBR7UnreadableTaskLog: it is an error, not a resume. Only the fault sweep reached this read, so coverage moved.
+func TestBR7UnreadableTaskLog(t *testing.T) {
+	r := newLearnRig(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	resumed, err := r.s.restartResume(ctx, config.Project{}, model.Task{ID: "a1"}, model.Run{}, model.Result{})
+	if !errors.Is(err, context.Canceled) || resumed {
+		t.Fatalf("restartResume = %t, %v, want false and context.Canceled", resumed, err)
+	}
+}

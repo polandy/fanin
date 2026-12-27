@@ -313,7 +313,7 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	switch {
 	case active >= limits.Active:
 		return Admission{Wait: first}
-	case len(parked) >= limits.Parked && t.Priority != PriorityHigh:
+	case len(parked) >= limits.Parked && !t.HighPassesLimits():
 		return Admission{Ceiling: true, Parked: parked, Waiting: waiting}
 	}
 	return Admission{Admit: true}
