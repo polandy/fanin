@@ -601,7 +601,8 @@ An open tab or installed app keeps the old script after a deploy; with no servic
 - **When.** At load, then at most once a minute while the tab is visible, asked on each reconnect of the event stream
   and on the page's one-second tick (no own timer). A hidden tab reads nothing.
 - **Banner.** A build that differs from the page's shows "**Update** A new version is available" in the notice
-  line, with **Reload** (`location.reload()`) and **Dismiss** (44 px; design concept, Update notice). Dismiss holds for
+  line in the info tone (queued tint ground, normal text, lead word in the queued colour), with
+  **Reload** (`location.reload()`) and **Dismiss** (44 px; design concept, Update notice). Dismiss holds for
   that build in this page; another build shows the banner again. Focus on a button of the hidden banner moves to `main`. The page never reloads by itself, so an open dialog or a half-written answer stays.
 - **Failures.** A failed or unreadable read shows nothing; the next one tries again. The footer keeps the page's build.
 

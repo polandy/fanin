@@ -478,7 +478,7 @@ Found in today's UI while writing this concept; not fixed in the PR that adds it
 - `.vf-pill`, `.live-pill`, `.stats-pill`, `.ev-badge`: fold into pill, chip, badge (D8).
 - Pipeline: a node that asks the owner has the red ring of a failed one (`.node.stuck`); dark theme: white count on `--s-failed` is 2.3:1 (`.node .ring`) (D9).
 - Header nav, tab bar: the Needs you badge is accent blue; insight strip and tiles are amber (D10).
-- `index.html`, `style.css`: four filled notice bars with page-colour text (D11).
+- `app.js`: the band, drain, action, load and done notices have no leading word (D11).
 - `button.send`, `.tp-live`, `.live-jump`, `.now button.go`, `button.recommended`: four looks of a primary action (D12).
 - `style.css:59`: base `button` is left-aligned; about a dozen rules re-centre it (D13).
 - Header "⋯" (`.more-menu`), "More actions" and project "⋯" (`details.more`, on `--bg`, no shadow): three menus (D14).
