@@ -227,8 +227,8 @@ stale read, and keeps the hold with `CIOlderGreenLog`. fanind cannot order commi
 check times stand in for the order; a check without a time proves nothing and counts as newer, and a green re-run on
 the red head itself lifts the hold.
 
-The owner cancelling the fix task reads the base at once: green lifts the hold as above; red, unsettled or
-unreadable keeps it and asks a `stuck` question about the cancelled fix task (`keep ci hold` leaves it to the timer, `lift ci
+The owner cancelling the fix task reads the base at once: green lifts the hold as above; an adopted task is replaced
+(`renewCIFix`, below); else red, unsettled or unreadable keeps it and asks a `stuck` question about the cancelled fix task (`keep ci hold` leaves it to the timer, `lift ci
 hold` lifts it now, see [owner](owner.md)).
 
 A fix task that reports `nothing` while its hold stands first reads the base off the loop (MG-35): a green newer head
@@ -432,13 +432,30 @@ Boundaries of the base watch:
 
 A new hold adopts an existing fix: `adoptableFix` takes an unfinished task titled `fix red CI on …`, else the first
 unfinished task whose PR (`Task.PR`, or the PR of its last `done_pr`) `Deps.CIFixes.FixesRed` calls green with a
-diff that touches a failing job; without `Deps.CIFixes` only the title rule applies, and an unreadable PR goes to the
+diff that touches every failing job; without `Deps.CIFixes` only the title rule applies, and an unreadable PR goes to the
 owner like an unreadable base, with no hold. The hold stores the base head SHA it opened for (`Hold.BaseSHA`);
 `openCIHold` opens none while the newest ci hold of the project, lifted or not, has the head's SHA. The timer also
 asks `CIFixes.Merged` for the fix task's PR: a merged PR lifts the hold (`fix PR merged #<n>`) through the same
 `liftBecause`, which cancels every unstarted `fix red CI on …` task of the project and nudges the live workers.
 
-A fix task that reports `nothing` while its hold stands goes to `needs_owner` with `ci fix found no code defect, hold
+`CIFixes.RedJobs` reads the workflow file of each failing check from its run (`RunWorkflow` of the forge client, each run once); a
+check without a readable run has none, which is logged (`CIWorkflowUnreadLog`) and is no error. `touchesJob` then wants
+that very file, or a file outside the workflow directories, not named like the red workflow file, whose name is a whole
+word of the check's name, at least `minFixName` characters long and not in `genericNames`. The changed files are `Files` of
+the forge client ([compare list](forge.md#changed-files-of-a-github-pull-request-scenarios-sc-55)), which name a renamed
+file by its new path only, so a PR that renames the red workflow gets no adoption and the hold queues its own fix task.
+A list of `maxFixFiles` (300) or more entries may be the pull request's own, so a PR with such a list is no fix either.
+
+`setCIHold` marks a task it did not queue with a `suspect_test` event that carries the `hold_id`, written after the hold is
+committed: when that write fails (`CIAdoptionUnrecordedLog`), the hold stands and the task does not count as adopted. While that event is
+newer than the hold's last `hold_set` on the task, the task counts as adopted (`adoptedFix`); `hold fix` ends that.
+`renewCIFix` (`ci_renew.go`) replaces an adopted task that ended, or whose PR `CIFixes.Broken` calls red or closed
+unmerged, once the base reads red on more than `merge.head_only_checks`. It runs on the hold's timer, on a cancel and on
+a reported `nothing`, which then ends the adopted task `done`. In one transaction it takes the open task whose
+`fix_origin` names the red head, else queues one, and points the hold at it (`Tx.SetHoldFix`). A head whose own fix task
+ended gets no second one, so the owner is asked as before.
+
+A fix task the hold did not adopt that reports `nothing` while its hold stands goes to `needs_owner` with `ci fix found no code defect, hold
 stays: <text>`; the hold stays, so the red head is not held again. A base red only on checks named in
 `merge.head_only_checks` (they judge the head commit, so only the next merge turns them green) opens no hold, and a
 merge goes through a standing ci hold then (`Store.MergeHoldThrough`); a `merge` or `stop` hold still holds it.

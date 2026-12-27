@@ -75,14 +75,26 @@ func (s *Scheduler) liftIfGreen(ctx context.Context, p config.Project, h model.H
 }
 
 // fixNothingRead reads the base off the loop for the fix task of h that reported nothing: a green base lifts h and
-// ends the task done; a red, unsettled or unreadable one asks the owner as before (SCENARIOS MG-35).
+// ends the task done, an adopted task ends done and the hold gets its own fix task, else the owner is asked as before
+// (SCENARIOS MG-8, MG-35).
 func (s *Scheduler) fixNothingRead(ctx context.Context, p config.Project, run model.Run, h model.Hold,
 	text string) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		_, readErr, err := s.liftIfGreen(ctx, p, h)
+		lifted, readErr, err := s.liftIfGreen(ctx, p, h)
+		replaced := renewNone
+		if err == nil && !lifted {
+			var unread error
+			if replaced, unread, err = s.renewCIFix(ctx, p, h, true); unread != nil {
+				log.WarnContext(ctx, CIUnreadLog, "hold", h.ID, "err", unread)
+			}
+		}
 		s.post(ctx, func(ctx context.Context) {
-			if err == nil {
+			switch {
+			case err != nil:
+			case replaced != renewNone:
+				err = s.adoptedNothingEnd(ctx, p, run, text)
+			default:
 				err = s.fixNothingEnd(ctx, p, run, text, readErr)
 			}
 			if err != nil {
@@ -91,6 +103,19 @@ func (s *Scheduler) fixNothingRead(ctx context.Context, p config.Project, run mo
 		})
 	})
 	return nil
+}
+
+// adoptedNothingEnd ends done the reported run of an adopted fix task the hold no longer waits for; a run something
+// else moved on is left alone.
+func (s *Scheduler) adoptedNothingEnd(ctx context.Context, p config.Project, run model.Run, text string) error {
+	cur, err := s.d.Store.Run(ctx, run.ID)
+	if err != nil {
+		return fmt.Errorf("read run %s: %w", run.ID, err)
+	}
+	if cur.State != model.RunReported {
+		return nil
+	}
+	return s.closeAnalysis(ctx, p, cur, IdleDetail+text)
 }
 
 // fixNothingEnd ends the reported run of a fix task once the base was read: done when its hold is gone, else to the

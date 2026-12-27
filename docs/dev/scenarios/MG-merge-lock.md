@@ -78,8 +78,8 @@ These scenarios cover how merges are serialised and what happens after one.
     `fix_lane_slots` still apply, and a stop hold still keeps it. A fix-lane task that was not expedited and any
     other task wait as before.
   - A new hold takes an open task as its fix task instead of queuing a second one when an earlier hold's fix task
-    stands, or when the task's open PR has no failed or cancelled check (pending checks still gate) and its diff touches a
-    failing job. Nothing is queued; a `suspect_test` event on the reused task names it ("no fix task queued: open
+    stands, or when the task's open PR has no failed or cancelled check (pending checks still gate) and its diff touches
+    every failing job. Nothing is queued; a `suspect_test` event on the reused task names it ("no fix task queued: open
     task <id> already names <red checks>", the text of the verify-red suspect match, BR-6).
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
   - A ci hold marks its fix task as fix lane for good (`tasks.fix_lane`, also for `hold add ci --fix` and `hold
@@ -94,7 +94,8 @@ These scenarios cover how merges are serialised and what happens after one.
     superseded run does not.
   - Before each held merge and on a timer the hold is read again: a green base head lifts it with an event that
     names the green SHA, cancels a fix task that never started and nudges the live workers with `NUDGE_CI_FIXED`.
-  - Cancelling the fix task reads the base: green lifts the hold; still red asks a `stuck` question (`keep ci
+  - Cancelling the fix task reads the base: green lifts the hold; still red asks, unless the hold adopted the task (it
+    is replaced, see below), a `stuck` question (`keep ci
     hold` (recommended: `requeue fix` cannot resume a canceled task), `lift ci hold`).
   - An unreadable base CI is never a verdict: before a merge it goes to the owner, on the timer it is a note.
   - A base that went red on its own (a CI job timeout, no fanind merge) gets its hold from the base watch
@@ -105,8 +106,22 @@ These scenarios cover how merges are serialised and what happens after one.
     the fix task, the slot, the lift on green and the recheck timer.
   - A new hold adopts an existing fix instead of queueing a duplicate: an unfinished task of the project titled
     `fix red CI on …` (a fix task of an earlier hold), else the first unfinished task whose open PR has no failed
-    or cancelled check (pending checks still gate) and whose diff touches a failing job (a workflow file, or a file whose name is part of a failing
-    check's name). An unreadable PR is no verdict: the merge goes to the owner and no hold opens.
+    or cancelled check (pending checks still gate) and whose diff touches every failing job. An unreadable PR is no verdict: the
+    merge goes to the owner and no hold opens.
+  - A diff touches a failing job when it changes or deletes the workflow file of the job's failed run, or a file outside
+    the workflow directories whose name is a whole word of the check's name. The diff is the compare list of SC-55, by
+    its new paths only; a PR for which the forge client lists 300 or more files is no fix, as that list may be of an old base. A PR that renames the red workflow, or moves it out of
+    its directory, is therefore no fix: the hold stays and queues its own fix task. A name of fewer than 4
+    characters or a generic one (`test`, `build`, `main`, `index`, `lint`, `release`, …) never matches. When the
+    workflow is unknown (an unreadable run, a commit status, Gitea), a workflow change does not count. A PR that
+    changes one of two red workflows is no fix. In doubt the hold queues its own fix task.
+  - A hold whose adopted task ended without a merge (cancelled, failed, reported `nothing`) or whose PR has a failed
+    check or was closed gets a new fix task by itself while the base is still red, also when it is red on another
+    check by then: at once on a cancel or a `nothing`, else on the timer. No question is asked and the adopted task is
+    otherwise left alone. An unsettled or unreadable base leaves it to the next read. Each red base head gets at most
+    one own fix task: an open one is taken again, and when it ended the owner is asked as for any fix task. A task the
+    owner named (`hold fix`, `hold add ci --fix`) is never replaced. A merge of the adopted task lifts the hold; a base
+    still red on the new head opens a new hold.
   - `fanin hold fix <hold> <task>` points an active ci hold at an existing unfinished task of its project that no
     other ci hold names; the task's merge then lifts it.
   - A ci hold remembers the base head SHA it opened for. A lifted hold does not re-open for that head; it waits
@@ -124,7 +139,7 @@ These scenarios cover how merges are serialised and what happens after one.
 - Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
   Test: `internal/sched/merge_queue_test.go`, `internal/sched/dispatch_test.go`,
   `internal/sched/hold_expedite_test.go`,
-  `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `internal/sched/ci_stop_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
+  `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `internal/sched/ci_renew_test.go`, `internal/forge/github/run_workflow_test.go`, `internal/sched/ci_stop_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES (C-STORE).
   The CI hold becomes a `holds` row of kind `ci` with `fix_task`.
