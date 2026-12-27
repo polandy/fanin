@@ -32,13 +32,16 @@ const NoEndpointKey = "fanin-no-key"
 
 // The permission modes of a Claude worker (docs/dev/adr/0019-workers-in-permission-mode-auto.md).
 const (
-	permissionAuto    = "auto"
-	permissionDefault = "default"
+	permissionAuto = "auto"
+	// PermissionDefault is the mode of every run against an endpoint, headless ones included.
+	PermissionDefault = "default"
 )
 
 // endpointScript reads the key file, exports the token and execs its arguments; the owner's credentials go first.
-const endpointScript = `unset ANTHROPIC_API_KEY ANTHROPIC_CUSTOM_HEADERS CLAUDE_CODE_OAUTH_TOKEN
-unset CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY
+const endpointScript = `unset ANTHROPIC_API_KEY ANTHROPIC_CUSTOM_HEADERS ANTHROPIC_UNIX_SOCKET CLAUDE_CODE_OAUTH_TOKEN
+unset CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY CLAUDE_CODE_USE_MANTLE
+unset CLAUDE_CODE_USE_ANTHROPIC_AWS CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD
+unset CLAUDE_CODE_USE_GATEWAY CLAUDE_CODE_USE_GATEWAY_AUTH
 f=$` + EnvEndpointKeyFile + ` k=` + NoEndpointKey + `
 fail() { echo "fanin: endpoint key file $f is $1; fix endpoint.key_file" >&2; exit 1; }
 if [ -n "$f" ]; then
@@ -157,7 +160,7 @@ func (s RunSpec) ModelArg() string {
 // PermissionMode is the --permission-mode of the run; a run against an endpoint never gets auto (SCENARIOS MC-18).
 func (s RunSpec) PermissionMode() string {
 	if s.Endpoint != nil {
-		return permissionDefault
+		return PermissionDefault
 	}
 	return permissionAuto
 }

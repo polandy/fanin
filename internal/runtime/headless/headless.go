@@ -37,7 +37,7 @@ type Spec struct {
 	DisallowedTools []string
 	// AddDirs are working directories besides Dir the tools may read and write.
 	AddDirs []string
-	// PermissionMode is claude's --permission-mode; empty keeps claude's default.
+	// PermissionMode is claude's --permission-mode; empty keeps claude's default. An Endpoint run is always default.
 	PermissionMode string
 	// MaxTurns caps the agentic turns of the run (--max-turns); 0 leaves claude's default.
 	MaxTurns int
@@ -142,16 +142,16 @@ func (s Spec) validate() error {
 }
 
 func (s Spec) argv() []string {
-	model := s.Model
+	model, mode := s.Model, s.PermissionMode
 	if s.Endpoint != nil {
-		model = s.Endpoint.Model
+		model, mode = s.Endpoint.Model, runtime.PermissionDefault
 	}
 	argv := []string{Command, "-p", "--output-format", "json", "--model", model}
 	if s.MaxTurns > 0 {
 		argv = append(argv, "--max-turns", strconv.Itoa(s.MaxTurns))
 	}
-	if s.PermissionMode != "" {
-		argv = append(argv, "--permission-mode", s.PermissionMode)
+	if mode != "" {
+		argv = append(argv, "--permission-mode", mode)
 	}
 	for _, d := range s.AddDirs {
 		argv = append(argv, "--add-dir", d)
