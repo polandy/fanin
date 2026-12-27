@@ -476,3 +476,71 @@ func TestWhyRouteBacklogMilestone(t *testing.T) {
 		}
 	})
 }
+
+// failingTaskStates is a store whose latest events cannot be read.
+type failingTaskStates struct{ *store.Store }
+
+func (failingTaskStates) LatestEventsOf(context.Context, model.EventType, []model.TaskID) (map[model.TaskID]model.Event,
+	error) {
+	return nil, errors.New("disk gone")
+}
+
+// TestWhyRouteBacklogPull: the route names the backlog pull from the config and the task's events (SCENARIOS CH-123).
+func TestWhyRouteBacklogPull(t *testing.T) {
+	fixes := func(c *Config) { c.BacklogPulls = func(t model.Task) bool { return strings.HasPrefix(t.Title, "fix") } }
+	park := func(t *testing.T, e *env, id model.TaskID, title string) {
+		t.Helper()
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: title, Shape: model.ShapePR,
+				State: model.TaskBacklog})
+		})
+	}
+	why := func(t *testing.T, e *env, id string) string {
+		t.Helper()
+		got, err := client.New(e.srv.URL, ownerToken, nil).Why(context.Background(), id)
+		if err != nil {
+			t.Fatalf("Why: %v", err)
+		}
+		return got.Sentence
+	}
+	t.Run("CH-123_a_parked_fix_names_the_pull_only_where_the_project_pulls", func(t *testing.T) {
+		e := newEnvConfig(t, fixes)
+		park(t, e, "f1", "fix: a")
+		park(t, e, "d1", "docs: b")
+		if got := why(t, e, "f1"); !strings.Contains(got, whyPullable) || !strings.Contains(got, "promotes it") {
+			t.Errorf("why f1 = %q, want the promote and the pull", got)
+		}
+		if got := why(t, e, "d1"); strings.Contains(got, whyPullable) || !strings.Contains(got, "promotes it") {
+			t.Errorf("why d1 = %q, want only the promote", got)
+		}
+		off := newEnv(t)
+		park(t, off, "f1", "fix: a")
+		if got := why(t, off, "f1"); strings.Contains(got, whyPullable) || !strings.Contains(got, "promotes it") {
+			t.Errorf("why f1 without the pull = %q, want only the promote", got)
+		}
+	})
+	t.Run("CH-123_a_pulled_task_says_so_and_a_promoted_one_does_not", func(t *testing.T) {
+		e := newEnvConfig(t, fixes)
+		park(t, e, "f1", "fix: a")
+		park(t, e, "f2", "fix: b")
+		if moved, err := e.st.PullBacklog(context.Background(), "f1"); err != nil || !moved {
+			t.Fatalf("PullBacklog = %t, %v, want moved", moved, err)
+		}
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "f2", model.TaskQueued, "promoted from the backlog by the owner")
+		})
+		if got := why(t, e, "f1"); !strings.Contains(got, whyPulled) {
+			t.Errorf("why f1 = %q, want %q", got, whyPulled)
+		}
+		if got := why(t, e, "f2"); strings.Contains(got, whyPulled) || got == "" {
+			t.Errorf("why f2 = %q, want no pull", got)
+		}
+	})
+	t.Run("CH-123_an_unreadable_task_state_is_an_error", func(t *testing.T) {
+		e := newEnvConfig(t, func(c *Config) { c.Source = failingTaskStates{c.Source.(*store.Store)} })
+		whyTask(t, e, "w1", model.TaskQueued)
+		if resp := e.do(t, http.MethodGet, "/api/v1/tasks/w1/why", ownerToken, nil); resp.StatusCode != http.StatusInternalServerError {
+			t.Errorf("status = %d, want 500", resp.StatusCode)
+		}
+	})
+}

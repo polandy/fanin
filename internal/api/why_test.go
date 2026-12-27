@@ -175,3 +175,41 @@ func TestWhyOfMapsEveryWaitKind(t *testing.T) {
 		})
 	}
 }
+
+// TestWhyOfBacklogPull: fanin why names the backlog pull on a parked fix and on a pulled task (SCENARIOS CH-123).
+func TestWhyOfBacklogPull(t *testing.T) {
+	cases := []struct {
+		name          string
+		in            WhyInput
+		code          WhyCode
+		pulls, pulled bool
+	}{
+		{"CH-123_a_parked_fix_the_pull_may_take_names_the_pull", WhyInput{Task: whyOfTask(model.TaskBacklog),
+			Pullable: true}, WhyOwnerAction, true, false},
+		{"CH-123_a_parked_task_the_pull_leaves_names_only_the_promote", WhyInput{Task: whyOfTask(model.TaskBacklog)},
+			WhyOwnerAction, false, false},
+		{"CH-123_a_pulled_task_that_is_ready_says_it_was_pulled", WhyInput{Task: whyOfTask(model.TaskQueued),
+			Pulled: true}, WhyReady, false, true},
+		{"CH-123_a_pulled_task_that_waits_says_it_was_pulled", WhyInput{Task: whyOfTask(model.TaskQueued), Pulled: true,
+			Paused: true}, WhyProjectPaused, false, true},
+		{"CH-123_a_promoted_task_names_no_pull", WhyInput{Task: whyOfTask(model.TaskQueued)}, WhyReady, false, false},
+		{"CH-123_a_pulled_task_that_runs_names_no_pull", WhyInput{Task: whyOfTask(model.TaskRunning), Pulled: true,
+			Runs: []model.Run{{ID: "r1", TaskID: "t1", State: model.RunWorking, StartedAt: whyT0}}}, WhyWorkerRunning,
+			false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := WhyOf(c.in)
+			if got.Code != c.code || !strings.Contains(got.Sentence, "t1") {
+				t.Errorf("why = %+v, want code %q naming t1", got, c.code)
+			}
+			if strings.Contains(got.Sentence, whyPullable) != c.pulls || strings.Contains(got.Sentence, whyPulled) != c.pulled {
+				t.Errorf("sentence = %q; names the coming pull: want %t, names the done pull: want %t", got.Sentence,
+					c.pulls, c.pulled)
+			}
+			if c.pulls && !strings.Contains(got.Sentence, "promotes it") {
+				t.Errorf("sentence = %q, want the owner's promote beside the pull", got.Sentence)
+			}
+		})
+	}
+}
