@@ -311,7 +311,8 @@ read or a gate read in flight is read by the next pass.
   the task stays `gating` and is gated again on the new head, so it keeps its place in the
   [merge line](sched-merge.md#merge-line-mg-44-to-mg-50). Every base merge fanind makes appends a `base_merged` event with
   the head before (`from`) and the merge commit (`head`, absent when the forge names none), so the answer is the same after
-  the catch-up has ended and after a restart. fanind walks from the new head back to the gated one: each commit must be a pure
+  the catch-up has ended and after a restart. A merge that was pushed before a later step of the same repair failed is
+  recorded too; an update that found the base already in the branch made no merge and counts as a moved head. fanind walks from the new head back to the gated one: each commit must be a pure
   merge of the base (MG-43) that it recorded, or, when the forge named no commit, a pure merge onto a recorded head. Then
   `fanin/scope` is posted on the new head. Anything else leaves the gate as above: another commit, a merge somebody else
   made, a merge that cannot be read, a scope that is not green or cannot be posted. The `gate_started` event of such a

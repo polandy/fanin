@@ -72,7 +72,8 @@ type mergeCommitJSON struct {
 }
 
 // UpdateBranch merges the base into the branch of PR number and returns the merge commit; a PR that is not at head, or
-// a merge that landed on another commit, is ErrHeadMoved. A fork's branch is updated without naming the commit.
+// a merge that landed on another commit or found the base already there, is ErrHeadMoved. A fork's branch is updated
+// without naming the commit.
 func (c *Client) UpdateBranch(ctx context.Context, repo string, number int, head string) (string, error) {
 	if repo == "" || number <= 0 || head == "" {
 		return "", fmt.Errorf("%w: update branch of repo %q PR %d head %q; set all three", forge.ErrInvalidRequest, repo,
@@ -103,7 +104,7 @@ func (c *Client) UpdateBranch(ctx context.Context, repo string, number int, head
 		return "", err
 	}
 	if len(bytes.TrimSpace(out)) == 0 {
-		return "", nil // the branch already holds the base
+		return "", fmt.Errorf("%w: %s#%d got the base while it was updated at %s", forge.ErrHeadMoved, repo, number, head)
 	}
 	var merge mergeCommitJSON
 	if err := json.Unmarshal(out, &merge); err != nil {

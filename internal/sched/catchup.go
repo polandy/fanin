@@ -56,7 +56,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 		if err == nil {
 			rep, err = s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, cur)
 		}
-		s.noteTidied(ctx, p, run, cur.HeadSHA, rep, err)
+		s.noteTidied(ctx, p, run, cur.HeadSHA, rep)
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.catchingUp, run.TaskID)
 			delete(s.treeWaits, run.TaskID)

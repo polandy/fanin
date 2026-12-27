@@ -230,10 +230,10 @@ func (s *Scheduler) noteOwnMerge(ctx context.Context, p config.Project, run mode
 	}
 }
 
-// noteTidied stores the base merge a repair of head made; one without a commit is a merge the worker had made.
-func (s *Scheduler) noteTidied(ctx context.Context, p config.Project, run model.Run, head string, rep hygiene.Report,
-	err error) {
-	if err == nil && rep.Commit != "" {
+// noteTidied stores the base merge a repair of head pushed, also when a later step of the repair failed; one without a
+// commit is a merge the worker had made.
+func (s *Scheduler) noteTidied(ctx context.Context, p config.Project, run model.Run, head string, rep hygiene.Report) {
+	if rep.Commit != "" {
 		s.noteOwnMerge(ctx, p, run, head, rep.Commit)
 	}
 }

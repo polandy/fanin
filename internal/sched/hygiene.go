@@ -45,7 +45,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.headStep(ctx, log, p, run.TaskID, func(ctx context.Context) {
 		rep, err := s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, head)
-		s.noteTidied(ctx, p, run, head.HeadSHA, rep, err)
+		s.noteTidied(ctx, p, run, head.HeadSHA, rep)
 		outside := err != nil && s.mergedAfterFail(ctx, r, target)
 		next := head
 		if err == nil && rep.Changed() {
