@@ -154,6 +154,9 @@ func (c Config) checkProject(path string, p Project) error {
 	if _, ok := c.Forges[p.Forge]; !ok {
 		return refErr(path, "/forge", p.Forge, ruleForgeKnown, "not a forge of "+fileForges, "add it to "+fileForges)
 	}
+	if err := c.checkFullChecks(path, p); err != nil {
+		return err
+	}
 	kind, ok := c.WorkerKinds[p.WorkerKind]
 	if !ok {
 		return refErr(path, "/worker_kind", p.WorkerKind, ruleKindKnown, "not a kind of "+fileWorkerKinds,
