@@ -35,13 +35,13 @@ func (s *Admission) handoverDoc(ctx context.Context, p config.Project, task mode
 // writeRun creates task's next run in slot on host, which the task keeps from its first run on (LD-14), sets the task
 // running and closes its stuck questions.
 func writeRun(ctx context.Context, tx *store.Tx, task model.Task, host string, slot int, hint, branch string,
-	choice config.ModelChoice) (model.Run, error) {
+	choice config.ModelChoice, mode model.PermissionMode) (model.Run, error) {
 	n, err := nextRunNumber(ctx, tx, task.ID)
 	if err != nil {
 		return model.Run{}, err
 	}
 	run := model.Run{ID: RunID(task.ID, n), TaskID: task.ID, Number: n, Slot: slot, Hint: hint, Branch: branch,
-		Token: model.Token(rand.Text()), Worker: newWorker(host, AgentName(task.ID, n))}
+		Token: model.Token(rand.Text()), Worker: newWorker(host, AgentName(task.ID, n)), PermissionMode: mode}
 	if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, fmt.Sprintf("slot %d", slot)); err != nil {
 		return model.Run{}, err
 	}
@@ -62,6 +62,14 @@ func writeRun(ctx context.Context, tx *store.Tx, task model.Task, host string, s
 	return run, tx.CreateRun(ctx, run)
 }
 
+// runPermission is the permission mode of a run of kind k; an opencode run takes none (SCENARIOS PM-18).
+func runPermission(k config.WorkerKind, opencode bool) model.PermissionMode {
+	if opencode {
+		return ""
+	}
+	return k.Permission()
+}
+
 // newWorker is the worker of a run created on host: a run whose start fails still names the host its files are on
 // (SCENARIOS RH-26).
 func newWorker(host, agent string) model.Worker {
@@ -73,7 +81,8 @@ func newWorker(host, agent string) model.Worker {
 func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task, hint, picked, handover string) (runtime.RunSpec,
 	config.ModelChoice, error) {
 	kind, fb := s.host.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind))
-	if wk, ok := s.d.Config.WorkerKinds[kind]; !ok || wk.Runtime != config.RuntimeHerdr {
+	wk, ok := s.d.Config.WorkerKinds[kind]
+	if !ok || wk.Runtime != config.RuntimeHerdr {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: worker kind %q has runtime %q; workers run on %s",
 			ErrWorkerKind, task.ID, kind, wk.Runtime, config.RuntimeHerdr)
 	}
@@ -97,7 +106,8 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 	}
 	spec := runtime.RunSpec{TaskID: task.ID, Project: p.Name, Worktree: p.Path, Title: task.Title, Model: choice.Model,
 		Base: p.Base, Runtime: p.WorkerRuntime, Host: remoteHost(p),
-		Endpoint: endpointOf(s.d.Config, kind, choice.Model)}
+		Endpoint:       endpointOf(s.d.Config, kind, choice.Model),
+		PermissionMode: runPermission(wk, kind == intake.KindOpencode)}
 	if kind == intake.KindOpencode {
 		spec.Kind = runtime.KindOpencode
 	}

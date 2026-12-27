@@ -248,6 +248,11 @@ func (f Files) Prepare(ctx context.Context, p config.Project, run model.Run, env
 		settings.Hooks[h.event] = append(settings.Hooks[h.event], hookGroup{Matcher: h.matcher,
 			Hooks: []hookCommand{{Type: HookType, Command: hook, Timeout: timeout}}})
 	}
+	if run.PermissionMode == model.PermissionDontAsk {
+		hook := fmt.Sprintf("%s %s %s %s", shellQuote(cmd), WorkerHookArg, faninmcp.HookUnasked, shellQuote(paths.MCPConfig))
+		settings.Hooks[faninmcp.HookNamePreTool] = append(settings.Hooks[faninmcp.HookNamePreTool],
+			hookGroup{Hooks: []hookCommand{{Type: HookType, Command: hook, Timeout: HookTimeoutSec}}})
+	}
 	if err := put(SettingsName, "settings", settings); err != nil {
 		return RunPaths{}, err
 	}

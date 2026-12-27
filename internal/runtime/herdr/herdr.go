@@ -304,7 +304,7 @@ func (r *Runtime) startArgv(spec runtime.RunSpec, pane string) []string {
 	if kind(spec) == runtime.KindOpencode {
 		return append(argv, spec.Project)
 	}
-	argv = append(argv, "--permission-mode", spec.PermissionMode(), "--strict-mcp-config", "--mcp-config", spec.MCPConfig)
+	argv = append(argv, "--permission-mode", spec.PermissionArg(), "--strict-mcp-config", "--mcp-config", spec.MCPConfig)
 	if spec.Settings != "" {
 		argv = append(argv, "--settings", spec.Settings)
 	}

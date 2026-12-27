@@ -153,6 +153,7 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.endpoint.models` | map | required with `endpoint` | alias to the endpoint's model id, at least one |
 | `kinds.<name>.endpoint.config_dir` | absolute path | required with `endpoint` | Claude config directory of the kind's runs |
 | `kinds.<name>.endpoint.key_file` | absolute path | none (no key) | holds the endpoint's key; never read at config load |
+| `kinds.<name>.permission_mode` | `auto` \| `dontAsk` (`model.PermissionModes`) | `auto`; `dontAsk` with `endpoint` | claude's `--permission-mode` of the kind's runs (PM-16); `auto` beside `endpoint` and any mode on `opencode` are refused |
 | `kinds.<name>.endpoint.host` | host name | none; required with a loopback `base_url` | the only host the kind's runs start on (MC-16, LD-33) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
@@ -165,6 +166,14 @@ since the design runs unmodified Claude Code. A bad block refuses the whole conf
 (MC-11). Since a key or a password may sit in the wrong place, neither a schema error of `worker-kinds.yaml`
 nor an error of an endpoint block repeats a value (MC-10); a reference error still names the model or kind it could not
 resolve.
+
+`permission_mode` is the mode the kind's runs start in. `auto` needs a Claude model and Claude's server-side verdicts,
+so an endpoint kind never takes it: without the key an endpoint kind runs `dontAsk`, which denies whatever no allow
+rule covers without waiting ([permission](permission.md#permission-mode-dontask), PM-15), and `auto` beside `endpoint`
+refuses the config. A Claude kind may set `dontAsk` too; its runs are then decided the same way. The `opencode` kind
+takes no mode, since its sandbox has its own permissions. An unknown mode, also in another letter case, refuses the
+config without repeating the value (PM-16). A run keeps the mode it started in, recorded on its `run_started` event
+(PM-18): a reload that changes `permission_mode` applies to runs started after it.
 
 The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
 allowlist and the rules of `config_dir` as their only allow rules, and they start only while the endpoint answers;
@@ -217,7 +226,7 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
   `.claude/settings.local.json` of the run's directory, and `.claude/settings.local.json` of the main checkout. Nothing else
   of them is carried over. A headless run (plan, pick, triage) gets them as `--settings` with every ask rule as a deny rule. A
   worker gets them added to its run settings by `sched.Files.CarryRules`, once its worktree is there and before the
-  start; an ask rule raises the permission question as in any run.
+  start; in `dontAsk` an ask rule denies there too.
   - A path `/x` is relative to the run's directory in the repository's file only, so it becomes `//<directory>/x`;
     `[`, `]` and `\` in the directory become `?`, which matches them.
   - An exemption (`Read(!.env.example)`) is dropped, since in one list with fanin's rules it would lift those too. So
@@ -245,9 +254,10 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
   runs the headless cases with the real one too. Run it after a claude update.
 - **Where the wrapper sits.** hc and headless put it in front of `claude` in the command line. herdr starts the
   `claude` it finds on the pane's PATH, so the same script is a shim there ([herdr](runtime-herdr.md#endpoint-runs-mc-18-mc-24)).
-- **Permission mode.** `--permission-mode default` in place of `auto`: a call no rule covers goes through the
-  `PermissionRequest` hook to fanin's allowlist, else to the owner. Headless runs pass
-  `--permission-mode default` too, since a `defaultMode` of `auto` in the config directory's `settings.json` would win.
+- **Permission mode.** A worker runs `--permission-mode dontAsk` with the `unasked` hook in its settings
+  ([permission](permission.md#permission-mode-dontask), PM-20): a call no rule covers is denied at once.
+  `RunSpec.PermissionArg` never gives an endpoint run `auto`, whatever the spec says. Headless runs (plan, pick, triage)
+  have no run settings and no hook; they pass `--permission-mode default`, where a call that would ask is denied, since a `defaultMode` of `auto` in the config directory's `settings.json` would win.
 - **Fails closed (MC-24).** A key file that is missing, unreadable, no regular file or without a letter or digit on its first line is
   `runtime.ErrEndpointKey` before anything starts; the task of a worker or plan run fails with that reason, which names the file and never its
   content. For a worker on a remote host the wrapper refuses there, and its line is in the start error with the

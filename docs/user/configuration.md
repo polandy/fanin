@@ -717,6 +717,7 @@ kinds:
     opt_in_models: [fable]          # only an explicit --model fable selects it
     cache_ttl: 1h                   # optional: 5m (default) or 1h; 1h asks Claude for the long prompt cache, for kinds that wait on the owner
     effort_ladder: [medium, high]   # optional: a run's first red gate raises effort to high in the same session
+    permission_mode: auto           # optional: auto (default) or dontAsk; an endpoint kind runs dontAsk and never auto
     default_model: sonnet
   opencode:
     runtime: herdr                  # no models: the sandbox fixes the model
@@ -769,10 +770,9 @@ normal account.
   environment, where the commands of the worker can read it: use a key of its own with a spending limit. A missing,
   unreadable or empty file fails the task of a worker or plan run with the reason; a pick or triage that fails takes its
   usual fallback.
-- **Permissions.** These workers never run in Claude's `auto` mode. A call that neither Claude's default mode nor the
-  project's `permissions.allow` lets through becomes a question to you, file edits and commits included, and is denied without an answer within 2
-  minutes ([operation](operation.md#permission-questions)). Fill that list first; it replaces the default one, so keep
-  `mcp__fanin` and the other default entries you want.
+- **Permissions.** These workers never run in Claude's `auto` mode. They run in `dontAsk`: a call the
+  project's `permissions.allow` does not cover is denied at once, file edits and commits included (see below). Fill that
+  list first.
 - **Config directory.** `config_dir` replaces `~/.claude`, so nothing in `~/.claude` applies: not your login and
   allow rules, and also not your own deny and ask rules, hooks and sandbox. Put those these runs must keep into
   `settings.json` in `config_dir`. Trust the
@@ -789,7 +789,7 @@ normal account.
   a key, header or server address in them cannot reach the run, and their allow rules and hooks do not apply. Put allow
   rules into the project's `permissions.allow`. A hook that guards files or commands does not run here: write a deny rule instead.
 - **Repository deny and ask rules.** fanin passes `permissions.deny` and `permissions.ask` of these files on, so
-  they apply as in any other run. In plan, pick and triage runs an ask rule denies, since nobody can answer. Exemptions
+  they apply here too. An ask rule denies, since these runs never ask you. Exemptions
   such as `Read(!.env.example)` are left out, so the exempted file is denied too. A run does not start while one of the
   files cannot be read or is no valid JSON; the error names the file.
 - **Other limits of the repository.** A run also does not start while one of these files has a `sandbox` block or
@@ -811,6 +811,18 @@ The aliases under `endpoint.models` are the kind's models: name them in `default
 model keys, and leave out `models`. `base_url` takes no user info, query or fragment, `key_file` and `config_dir` are
 absolute paths, and `key_file` is not read when the config loads. The `opencode` kind takes no endpoint. A bad block
 refuses the whole config; a reload then keeps the old one.
+
+An endpoint kind's workers start with `--permission-mode dontAsk`: Claude's `auto` mode needs a Claude model, so
+`permission_mode: auto` beside `endpoint` refuses the config. In `dontAsk` the worker gets only what the project's
+`permissions.allow` and fanin's fixed forms cover; anything else is denied at once instead of asking you (see
+[operation](operation.md)). The deny list is the same as for any worker. `permission_mode` takes `auto` or `dontAsk`;
+any other value, or the key on the `opencode` kind, refuses the config.
+
+**Give a `dontAsk` project what its workers need.** The default `permissions.allow` covers reading, `git status`,
+`git diff`, `git log`, `git show`, `ls` and `mcp__fanin`, and nothing that writes: a `dontAsk` worker with it cannot
+use Edit or Write, run `git commit` or your build. Add the routine commands, such as `Bash(make check*)`, and `Edit` and
+`Write` rules for the paths a worker may change, and keep `mcp__fanin` in the list when you replace it: without it
+the worker cannot report.
 
 `endpoint.host` is `local` or a host of `hosts.yaml`, and a run of the kind starts only there; `key_file` and
 `config_dir` are paths on that host. A loopback `base_url` needs it, since the model server listens only on its own

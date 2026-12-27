@@ -58,7 +58,7 @@ func TestStartEndpoint(t *testing.T) {
 		f.runner.Expect(hd("pane", "run", pane, pathLine(shims)), testutil.Reply{})
 		f.runner.Expect(hd("pane", "run", pane, exportLine(s)), testutil.Reply{})
 		f.runner.Expect(hd("agent", "start", agent, "--pane", pane, "--timeout", "120000", "--kind", "claude", "--",
-			"--permission-mode", "default", "--strict-mcp-config", "--mcp-config", mcpFile,
+			"--permission-mode", "dontAsk", "--strict-mcp-config", "--mcp-config", mcpFile,
 			"--add-dir", s.SkillDir, "--plugin-dir", s.SkillDir+"/.claude", "--model", "qwen", "--name", session),
 			testutil.Reply{})
 		f.runner.Expect(promptArgv, testutil.Reply{})

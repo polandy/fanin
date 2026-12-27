@@ -34,7 +34,7 @@ A run on another host prefixes every command with `herdr --machine <host>`. Ever
 | new tab | `tab create --workspace <ws> --cwd <worktree> --label <agent> --no-focus` | `.result.tab.tab_id`, `.result.root_pane.pane_id` |
 | PATH | `pane run <pane> 'set -gx PATH <dir> $PATH'`, only with a PATH directory | exit code |
 | temp directory | `pane run <pane> "set -gx TMPDIR '<dir>'; set -gx CLAUDE_CODE_TMPDIR '<dir>'"`, only with a temp directory (SP-39) | exit code |
-| start | `agent start <agent> --pane <pane> --timeout <ms> --kind claude -- --permission-mode <auto, or default with an endpoint> --strict-mcp-config --mcp-config <file> [--settings <file>] [--model <m>] --name <session>` | exit code |
+| start | `agent start <agent> --pane <pane> --timeout <ms> --kind claude -- --permission-mode <mode> --strict-mcp-config --mcp-config <file> [--settings <file>] [--model <m>] --name <session>` | exit code |
 | start (opencode) | `agent start <agent> --pane <pane> --timeout <ms> --kind opencode -- <project>` | exit code |
 | status | `agent get <agent>` | `.result.agent.agent_status`, `.result.agent.pane_id` |
 | listed? | `agent list` | `.result.agents[].name` |
@@ -44,6 +44,8 @@ A run on another host prefixes every command with `herdr --machine <host>`. Ever
 | key | `agent send-keys <agent> <key>` (an owner's option number, OA-1) | exit code |
 | typed text | `pane send-text <pane> <text>`, then Enter (a free-text dialog option, OA-21; `agent prompt` refuses a blocked agent) | exit code |
 | close | `pane close <pane>` | exit code |
+
+`<mode>` is the run spec's permission mode, `auto` when it names none (PM-17).
 
 herdr reports `working`, `blocked`, `idle` and `done`. The adapter adds `gone` for an agent that `agent get`
 cannot read and `agent list` does not list. A failing or unreadable `agent list`, or an agent that is listed but
@@ -193,7 +195,7 @@ A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-
 and a config directory with credentials of its own `ErrEndpointConfig`, all before any herdr call. After the temp directory, `Start` writes the wrapper `<ShimDir>/claude` atomically (mode
 0755, the same for every run, without a key), puts `ShimDir`, quoted, first on the pane's PATH and exports `Endpoint.Env` with
 one `pane run`. `agent start` then finds the wrapper, which takes its own directory off PATH and execs the real
-`claude` with `--setting-sources user` first. The other flags are those of any claude run but `--permission-mode default`,
+`claude` with `--setting-sources user` first. The other flags are those of any claude run but `--permission-mode dontAsk`,
 the endpoint's model id and, with a skill directory, `--plugin-dir <dir>/.claude`.
 
 ## Not yet

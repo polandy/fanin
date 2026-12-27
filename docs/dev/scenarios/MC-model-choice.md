@@ -90,7 +90,7 @@
 
 **MC-18**
 - A run of an endpoint kind starts `claude` under hc, herdr and headless with the endpoint's base URL, token, main, small
-  and subagent model, config directory and `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, never in permission mode `auto` and
+  and subagent model, config directory and `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, never in permission mode `auto` (a worker runs `dontAsk`, PM-16) and
   without the owner's own credentials: inherited `ANTHROPIC_*`, `CLAUDE_CODE_USE_*`, `CLAUDE_CODE_EXTRA_*`,
   `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` and `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` are
   dropped, and no settings file brings them back (MC-21). Pick and triage follow `picker.kind`, worker and plan run the worker kind. The key
@@ -134,8 +134,8 @@
 
 **MC-23**
 - The deny and ask rules of the repository's settings files (project, local, and the main checkout's local file) bind
-  every endpoint run: worker, plan, pick and triage. With `Read(./.env)` denied, its text never reaches the endpoint. In
-  a headless run an ask rule denies. A file that exists but cannot be read or parsed starts nothing. Neither does one with a
+  every endpoint run: worker, plan, pick and triage. With `Read(./.env)` denied, its text never reaches the endpoint. An
+  ask rule denies, since nobody is asked. A file that exists but cannot be read or parsed starts nothing. Neither does one with a
   `sandbox` block, another key that can restrict a run or a key fanin does not know: the error names the file and the
   key. Hooks are lost (ADR-0019). A run without an endpoint is unchanged.
 - Source: guard check of PR #1088. Test: `internal/runtime/reporules_test.go`,

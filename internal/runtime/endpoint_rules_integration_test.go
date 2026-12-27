@@ -92,7 +92,7 @@ func TestEndpointKeepsRepositoryDenials(t *testing.T) {
 							}
 						}
 						res, err := r.launch(t.Context(), r.spec.Endpoint.Wrap([]string{"claude", "-p", "--output-format", "json",
-							"--permission-mode", "default", "--settings", r.spec.Settings, "hi"}), r.spec.Endpoint.Env())
+							"--permission-mode", "dontAsk", "--settings", r.spec.Settings, "hi"}), r.spec.Endpoint.Env())
 						if err != nil {
 							t.Fatalf("claude: %v\n%s", err, res.Stdout)
 						}

@@ -97,6 +97,20 @@ type RunSpec struct {
 	Runtime string
 	// Endpoint, when set, is the server a claude run talks to in place of the owner's account (SCENARIOS MC-18).
 	Endpoint *Endpoint
+	// PermissionMode is claude's --permission-mode; empty is model.PermissionAuto (SCENARIOS PM-17).
+	PermissionMode model.PermissionMode
+}
+
+// PermissionArg is the value of claude's --permission-mode for the run; one against an endpoint never gets auto
+// (SCENARIOS MC-18).
+func (s RunSpec) PermissionArg() string {
+	switch {
+	case s.Endpoint != nil && (s.PermissionMode == "" || s.PermissionMode == model.PermissionAuto):
+		return string(model.PermissionDontAsk)
+	case s.PermissionMode == "":
+		return string(model.PermissionAuto)
+	}
+	return string(s.PermissionMode)
 }
 
 // SessionName is "<project> · <short title> · <agent>" (see SCENARIOS SP-1).

@@ -116,7 +116,7 @@ func runArgv(s runtime.RunSpec) []string {
 
 // claudeArgv is claude's command line with the prompt as its last argument.
 func claudeArgv(s runtime.RunSpec) []string {
-	argv := []string{claudeProgram, "--permission-mode", s.PermissionMode(), "--strict-mcp-config",
+	argv := []string{claudeProgram, "--permission-mode", s.PermissionArg(), "--strict-mcp-config",
 		"--mcp-config", s.MCPConfig}
 	if s.Settings != "" {
 		argv = append(argv, "--settings", s.Settings)

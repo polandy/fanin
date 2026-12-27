@@ -35,12 +35,9 @@ const endpointModelVars = "ANTHROPIC_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROP
 // NoEndpointKey is the token sent to a server without a key, so claude asks for no login.
 const NoEndpointKey = "fanin-no-key"
 
-// The permission modes of a Claude worker (docs/dev/adr/0019-workers-in-permission-mode-auto.md).
-const (
-	permissionAuto = "auto"
-	// PermissionDefault is the mode of every run against an endpoint, headless ones included.
-	PermissionDefault = "default"
-)
+// PermissionDefault is the --permission-mode of a headless run against an endpoint: nobody is there to ask, so an
+// uncovered call is denied. A worker takes RunSpec.PermissionArg.
+const PermissionDefault = "default"
 
 // The variables a run against an endpoint takes from nobody: prefixes, and the owner's logins.
 const (
@@ -223,14 +220,6 @@ func (s RunSpec) ModelArg() string {
 		return s.Endpoint.Model
 	}
 	return s.Model
-}
-
-// PermissionMode is the --permission-mode of the run; a run against an endpoint never gets auto (SCENARIOS MC-18).
-func (s RunSpec) PermissionMode() string {
-	if s.Endpoint != nil {
-		return PermissionDefault
-	}
-	return permissionAuto
 }
 
 // SkillArgs hands SkillDir to claude; an endpoint run needs it as a plugin too, since --setting-sources user hides the

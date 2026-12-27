@@ -18,12 +18,13 @@ import (
 const (
 	kindLocal  = "local"
 	aliasCoder = "coder"
+	localURL   = "http://127.0.0.1:8080"
 )
 
 var (
-	localEndpoint = config.Endpoint{BaseURL: "http://127.0.0.1:8080", Models: map[string]string{aliasCoder: "qwen"},
+	localEndpoint = config.Endpoint{BaseURL: localURL, Models: map[string]string{aliasCoder: "qwen"},
 		KeyFile: "/srv/key", ConfigDir: "/srv/claude-local"}
-	wantEndpoint = &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", KeyFile: "/srv/key",
+	wantEndpoint = &runtime.Endpoint{BaseURL: localURL, Model: "qwen", KeyFile: "/srv/key",
 		ConfigDir: "/srv/claude-local"}
 )
 

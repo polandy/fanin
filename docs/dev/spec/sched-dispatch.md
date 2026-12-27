@@ -4,7 +4,15 @@ The spawn of a picked task, model quota and quota-aware dispatch, and clashes be
 
 ## Spawn
 
-A Claude worker starts with `--permission-mode auto` and the run's deny list and hooks ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)); one of an endpoint kind starts with `default` ([launch](config.md#launch-of-an-endpoint-kind-mc-18-mc-21-to-mc-25)).
+A Claude worker starts in its kind's permission mode (`config.WorkerKind.Permission`: `auto`, or `dontAsk` for an
+endpoint kind, [launch](config.md#launch-of-an-endpoint-kind-mc-18-mc-21-to-mc-25)) and the run's deny list and hooks ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)). After
+a quota fallback the mode is the fallback kind's; an opencode run takes none. The spec carries the mode, and the
+transaction that writes the run puts it on the run's `run_started` event (attr `permission_mode`), so the permission
+hook knows it (PM-18, PM-15). Every start writes it: dispatch, a stacked start and a handover, whose follow-up run
+takes the mode of its own spec at the handover and starts with that recorded mode, even after a config reload; one
+that recorded `auto` whose kind no longer runs `auto` by its launch fails instead of starting (`errModeChanged`).
+`launch` hands the spec's mode to `Files.Prepare`, so a `dontAsk` run's settings get the `unasked` hook (PM-20). A run whose settings file cannot be
+written fails before it starts (SP-8, PM-19).
 
 One transaction writes the run row in state `starting`:
 
@@ -373,6 +381,6 @@ A row that is missing while the start resumes a task stops only that task ([rest
 ## Open
 
 - The permission mode is not set where the spawn writes the run's settings (`internal/sched/files.go` only writes the
-  deny list, the allowlist and the hooks): the herdr and hc adapters pass `RunSpec.PermissionMode` on the command
-  line ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
+  deny list, the allowlist and the hooks, the same in every mode): the herdr and hc adapters pass the run's
+  `--permission-mode` on the command line ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
 - The MCP config path of a remote worker and a forge seam for the picker request.

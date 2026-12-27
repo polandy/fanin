@@ -186,9 +186,11 @@ func TestLaunchCarriesTheRepositoryRules(t *testing.T) {
 		return slices.Contains(decodeSettings(t, data).Permissions.Deny, "Read(./.env)")
 	}
 	t.Run("MC-23_an_endpoint_run_gets_them_before_its_start", func(t *testing.T) {
-		if !denied(t, launch(t, repoRulesText, true, model.RunWorking)) {
+		h := launch(t, repoRulesText, true, model.RunWorking)
+		if !denied(t, h) {
 			t.Error("the settings lack the repository's deny rule")
 		}
+		h.assertStartedIn(RunID("a1", 1), model.PermissionDontAsk) // PM-20: the unasked hook survives the rewrite
 	})
 	t.Run("MC-23_a_sandbox_fails_the_run_with_the_reason", func(t *testing.T) {
 		h := launch(t, sandboxText, true, model.RunFailed)

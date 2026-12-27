@@ -59,14 +59,15 @@ a non-zero exit code. The adapter matches on `kind`, never on the message.
 | version | `--version` (doctor only) | `hc <semver>` |
 | machines | `machine ls --json` (doctor only) | machine names |
 
-`<launch>` is the claude command line of the herdr adapter: `claude --permission-mode <auto, or default with an endpoint> --strict-mcp-config
---mcp-config <file> [--settings <file>] [--model <m>] --name <session> <prompt>`. The prompt goes in as claude's
+`<launch>` is the claude command line of the herdr adapter: `claude --permission-mode <mode> --strict-mcp-config
+--mcp-config <file> [--settings <file>] [--model <m>] --name <session> <prompt>`, where `<mode>` is the run spec's
+permission mode, `auto` when it names none (PM-17). The prompt goes in as claude's
 first argument, so no send can be dropped while claude boots. With a temp directory the launch starts with
 `env TMPDIR=<dir> CLAUDE_CODE_TMPDIR=<dir>` (SP-39). With a PATH directory the launch is
 `sh -c 'PATH="$0:$PATH" exec "$@"' <dir> claude ...`; the `exec` leaves claude as the terminal's own program, so its
 status reports reach hc. A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-18-mc-21-to-mc-25))
 adds the endpoint's variables to the `env` prefix and puts `sh -c <wrapper> fanin-endpoint` in front of `claude`, with
-`--permission-mode default`, the endpoint's model id and, with a skill directory, `--plugin-dir <dir>/.claude`; the
+`--permission-mode dontAsk`, the endpoint's model id and, with a skill directory, `--plugin-dir <dir>/.claude`; the
 wrapper checks the config directory and reads the key on the run's host, and starts claude with `--setting-sources user`.
 The argv shows in `hc get` and `hc ls`; a prompt never carries a secret.
 

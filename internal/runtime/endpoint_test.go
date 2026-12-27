@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -60,14 +61,17 @@ func TestEndpointEnv(t *testing.T) {
 			t.Errorf("a nil endpoint wraps to %q with env %q and Ready %v", none.Wrap(argv), none.Env(), none.Ready(true))
 		}
 		s := runtime.RunSpec{Model: "sonnet"}
-		if s.ModelArg() != "sonnet" || s.PermissionMode() != "auto" {
-			t.Errorf("model %q, permission mode %q; want sonnet and auto", s.ModelArg(), s.PermissionMode())
+		if s.ModelArg() != "sonnet" || s.PermissionArg() != "auto" {
+			t.Errorf("model %q, permission mode %q; want sonnet and auto", s.ModelArg(), s.PermissionArg())
 		}
 	})
 	t.Run("MC-18_the_run_uses_the_endpoint_model_and_never_auto_mode", func(t *testing.T) {
-		s := runtime.RunSpec{Model: "coder", Endpoint: endpointWith("")}
-		if s.ModelArg() != endpointModel || s.PermissionMode() != "default" {
-			t.Errorf("model %q, permission mode %q; want %s and default", s.ModelArg(), s.PermissionMode(), endpointModel)
+		for _, mode := range []model.PermissionMode{"", model.PermissionAuto, model.PermissionDontAsk} {
+			s := runtime.RunSpec{Model: "coder", Endpoint: endpointWith(""), PermissionMode: mode}
+			if s.ModelArg() != endpointModel || s.PermissionArg() != "dontAsk" {
+				t.Errorf("mode %q: model %q, permission mode %q; want %s and dontAsk", mode, s.ModelArg(), s.PermissionArg(),
+					endpointModel)
+			}
 		}
 	})
 }

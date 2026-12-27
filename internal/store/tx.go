@@ -278,9 +278,13 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 		b.Compactions, b.Compacting, b.Effort); err != nil {
 		return fmt.Errorf("store: create run %q of task %q: %w", run.ID, run.TaskID, err)
 	}
+	var attrs model.Attrs
+	if run.PermissionMode != "" {
+		attrs = model.Attrs{model.AttrPermissionMode: string(run.PermissionMode)}
+	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventRunStarted, Project: task.Project, TaskID: run.TaskID, RunID: run.ID,
-		Detail: fmt.Sprintf("run %d", run.Number),
+		Detail: fmt.Sprintf("run %d", run.Number), Attrs: attrs,
 	})
 	return err
 }

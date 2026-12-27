@@ -246,8 +246,12 @@ func TestEndpointReachesClaude(t *testing.T) {
 				if err != nil || !strings.Contains(string(args), "--model\n"+endpointModel+"\n") {
 					t.Errorf("claude's argv = %q (%v), want the endpoint's model", args, err)
 				}
-				if !strings.Contains(string(args), "--permission-mode\ndefault\n") {
-					t.Errorf("claude's argv = %q, want permission mode default", args)
+				mode := string(model.PermissionDontAsk)
+				if name == "headless" {
+					mode = runtime.PermissionDefault
+				}
+				if !strings.Contains(string(args), "--permission-mode\n"+mode+"\n") {
+					t.Errorf("claude's argv = %q, want permission mode %s", args, mode)
 				}
 				if !strings.HasPrefix(string(args), "--setting-sources\nuser\n") {
 					t.Errorf("claude's argv = %q, want only the user settings", args)
