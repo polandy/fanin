@@ -22,7 +22,8 @@ func (s *server) cancel(ctx context.Context, _ *mcp.CallToolRequest, in CancelIn
 	if res := confirmed(ToolCancel, "cancel task "+in.Task, in.Confirm); res != nil {
 		return res, nil, nil
 	}
-	c, err := s.c.RequestCancel(ctx, in.Task, in.Replacement, in.Reason, in.Cascade)
+	c, err := s.c.RequestCancelAs(ctx, in.Task, wire.CancelRequest{
+		Reason: in.Reason, Replacement: in.Replacement, Cascade: in.Cascade, Origin: client.OriginMCP})
 	if err != nil {
 		return s.fail(ToolCancel+" "+in.Task, err), nil, nil
 	}
@@ -36,7 +37,7 @@ func (s *server) goTask(ctx context.Context, _ *mcp.CallToolRequest, in Confirme
 	if res := confirmed(ToolGo, "release task "+in.Task+" for merge", in.Confirm); res != nil {
 		return res, nil, nil
 	}
-	c, err := s.c.RequestGo(ctx, in.Task)
+	c, err := s.c.RequestGoAs(ctx, in.Task, wire.GoRequest{Origin: client.OriginMCP})
 	if err != nil {
 		return s.fail(ToolGo+" "+in.Task, err), nil, nil
 	}
