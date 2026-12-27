@@ -123,7 +123,7 @@ func (r *Reviewer) recall(ctx context.Context, req Request, head string, before 
 	if err != nil {
 		return "", firstAnswer{}, err
 	}
-	return login, holdUnmarked(ctx, req, firstAnswer{}, held), nil
+	return login, holdUnmarked(ctx, req, head, firstAnswer{}, held), nil
 }
 
 // readAfter returns the PR's comments after a run on head and keeps those that login changed since last and that hold
@@ -194,16 +194,30 @@ func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firs
 
 // heldIDs gives each blocker of a held not ready on head an ID of its own, so that nothing the owner accepted before
 // covers it. One that stands in ledger keeps its ID; a follow-up there blocks nothing, and the ledger keeps its class.
+// So does one that coveredIDs renamed.
 func heldIDs(blockers, ledger []model.Blocker, head, url string) []model.Blocker {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%+v", head, url, blockers))
 	key := hex.EncodeToString(sum[:])[:heldHashLen]
 	out := slices.Clone(blockers)
 	for i, b := range out {
-		if slices.ContainsFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID && stands(l) }) {
+		at := slices.IndexFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID })
+		if at >= 0 && stands(ledger[at]) || at < 0 && strings.HasPrefix(b.ID, HeldPrefix) {
 			continue
 		}
 		out[i].ID = HeldPrefix + key + "-" + strconv.Itoa(i+1)
 		out[i].Summary = strings.TrimSpace(b.ID + HeldNote + b.Summary)
+	}
+	return out
+}
+
+// coveredIDs gives those blockers of an untrusted comment whose ID the ledger knows an ID of their own, as heldIDs
+// does: the ledger would keep an accepted one accepted and a follow-up a follow-up. One new to the ledger keeps its ID.
+func coveredIDs(blockers, ledger []model.Blocker, head, url string) []model.Blocker {
+	out := heldIDs(blockers, ledger, head, url)
+	for i, b := range blockers {
+		if !slices.ContainsFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID }) {
+			out[i] = b
+		}
 	}
 	return out
 }

@@ -104,7 +104,8 @@ that all carry the marker, as any of them may be a copy. Cost: whoever has the r
 
 **A block that never closes gives no `Ready`** (`Parse`, for every review, opencode's too). What follows its first line
 may be data or prose, so a `Ready` in such a comment does not count, inside the block or before it. A `Not ready`
-does, wherever it stands; without one the comment is unreadable.
+does, wherever it stands; without one the comment is unreadable. A header before the block, also one that follows text on
+its line, goes before a header inside it, so a repeated header hides no verdict above it.
 
 Limit: whoever has the review's login can still edit the reviewer's comment between its post and the end of the run, or
 delete it and post a copy with the marker and another verdict.
@@ -121,6 +122,10 @@ into a ready one, so what stands at the end of a call does not depend on whether
   blockers, and the summary names the reviewer's ID. The ledger never reopens an accepted ID, so a reused one would pass a
   new objection. A blocker that stands in the ledger under its ID keeps it. One that is a
   follow-up there does not: the ledger would keep that class, and the objection would block nothing.
+- A finished review needs the same for what it takes from a comment that may not be the run's own: without the marker,
+  remembered from an earlier call, or one of several with the marker (`coveredIDs`). A standing blocker of it whose ID the
+  ledger knows as accepted, done or a follow-up gets a `fanind-held-` ID, which the retry prompt names. One that is new to
+  the ledger keeps its ID, as nothing covers it.
 - Such a held review did not finish, so nothing builds on it. The kept text carries `held`, and the ledger takes the
   blockers without counting a round, a stall or the cap. The next review covers the whole PR (`Texts.unfinished`): no
   incremental note, no diff to look at, no late-finding rule, and its blockers count as `in_fix_diff`. This is also the

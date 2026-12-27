@@ -55,7 +55,7 @@ func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt strin
 		if err != nil {
 			return res, first, err
 		}
-		first = holdUnmarked(ctx, req, first, unmarkedComments(last, after, login, mark))
+		first = holdUnmarked(ctx, req, pr.HeadSHA, first, unmarkedComments(last, after, login, mark))
 		last = after
 		posted := ownComments(before, after, login, mark)
 		if len(posted) == 0 && try == MaxTries {
@@ -73,7 +73,7 @@ func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt strin
 		if err == nil {
 			return res, first, nil
 		}
-		first = readFirsts(ctx, req, first, posted)
+		first = readFirsts(ctx, req, pr.HeadSHA, first, posted)
 		var ue unreadableError
 		if try == MaxTries || !errors.As(err, &ue) {
 			return res, first, triesError(req, try, err)

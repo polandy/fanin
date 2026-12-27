@@ -39,14 +39,15 @@ func (f firstAnswer) holds() bool { return f.notReady || len(standingOf(f.blocke
 
 // readFirsts adds to first what the retry builds on when comments gave no verdict: the blockers of all of them. Of
 // more than one with the run's marker any may be a copy, so they only hold the PR back.
-func readFirsts(ctx context.Context, req Request, first firstAnswer, comments []forge.Comment) firstAnswer {
+func readFirsts(ctx context.Context, req Request, head string, first firstAnswer,
+	comments []forge.Comment) firstAnswer {
 	for _, c := range comments {
 		one := readFirst(c)
 		if standing := standingOf(one.blockers); len(standing) > 0 {
 			slog.WarnContext(ctx, RetryBlockersHeld, retryAttrs(req, describe(standing))...)
 		}
 		if len(comments) > 1 {
-			one = one.onlyHolds()
+			one = one.untrusted(req, head, c.URL)
 		}
 		first = first.add(one)
 	}
@@ -55,9 +56,10 @@ func readFirsts(ctx context.Context, req Request, first firstAnswer, comments []
 
 // holdUnmarked adds to first what comments of the review login without the run's marker hold against the PR: their
 // standing blockers, or a verdict that is not a readable Ready. Nothing in them lets the PR pass (SCENARIOS OC-82).
-func holdUnmarked(ctx context.Context, req Request, first firstAnswer, comments []forge.Comment) firstAnswer {
+func holdUnmarked(ctx context.Context, req Request, head string, first firstAnswer,
+	comments []forge.Comment) firstAnswer {
 	for _, c := range comments {
-		one := readUnmarked(c).onlyHolds()
+		one := readUnmarked(c).untrusted(req, head, c.URL)
 		if one.unparsed || len(one.blockers) > 0 {
 			slog.WarnContext(ctx, UnmarkedHeld, append(retryAttrs(req, describe(one.blockers)), "comment", c.URL)...)
 		}
@@ -71,6 +73,14 @@ func holdUnmarked(ctx context.Context, req Request, first firstAnswer, comments 
 func (f firstAnswer) onlyHolds() firstAnswer {
 	f.blockers = standingOf(f.blockers)
 	inFixDiff(f.blockers)
+	return f
+}
+
+// untrusted is onlyHolds of the comment at url on head, with blockers that no earlier acceptance covers (SCENARIOS
+// OC-85).
+func (f firstAnswer) untrusted(req Request, head, url string) firstAnswer {
+	f = f.onlyHolds()
+	f.blockers = coveredIDs(f.blockers, req.Ledger, head, url)
 	return f
 }
 

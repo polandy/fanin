@@ -54,14 +54,18 @@ var (
 // Parse returns a comment's verdict and canonical text, or ErrUnreadable when it lacks the header or a verdict. With a
 // block that never closes only a not ready counts, from the block too (SCENARIOS OC-82).
 func Parse(body string) (Verdict, string, error) {
-	lines, tail := withoutFindings(strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n"))
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	raw := strings.Split(body, "\n")
+	lines, tail := withoutFindings(raw)
 	header := -1
 	for i, l := range lines {
 		if strings.HasPrefix(strings.ToLower(bare(l)), strings.ToLower(CommentMark)) && (i < tail || header < 0) {
 			header = i
 		}
 	}
-	if header < 0 {
+	// A header after text on its line goes before one in the open block, which would hide the verdict above it.
+	beforeOpen := strings.Join(raw[:len(raw)-(len(lines)-tail)], "\n")
+	if header < 0 || header >= tail && inlineHeader(beforeOpen) >= 0 {
 		if at := inlineHeader(body); at > 0 {
 			v, text, err := Parse(body[at:])
 			if v == Ready && tail < len(lines) {

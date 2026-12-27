@@ -712,7 +712,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
   not ready: no verdict, an unknown one, or a block that never closes. Without the header, only a line
   `Verdict: Not ready` is. With or without it, a `fanin-blockers` block that cannot be read is not ready too. One of another login or an app, a quoted verdict, or a plain comment holds nothing.
 - Then: a comment with a `fanin-*` block that never closes is never Ready, marked, unmarked or from opencode: a not ready
-  anywhere in it is its verdict, else it is unreadable. No form of a comment reads as Ready that did not before.
+  anywhere in it is its verdict, else it is unreadable. A header in that block never hides a not ready above it, also when
+  the real header follows text on its line. No form of a comment reads as Ready that did not before.
 - Then: a `follow-up` or `done` blocker of such a comment, or of one of several with the marker, is dropped, and a standing
   one is never demoted to a follow-up: neither queues a task (OC-28).
 - Source: owner task fanin-1783 (finding A1). Test: `internal/review/marker_test.go`, `internal/review/marker_held_test.go`, `internal/review/open_block_test.go`,
@@ -742,6 +743,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   included, counts as a must-fix blocker too. The cause is logged (`review.HeldPosted`).
 - Then: each blocker of such a held review has an ID of its own, `fanind-held-<hash>-<n>`, so nothing the owner accepted
   before covers it. Only one that stands in the ledger under its ID keeps it; an open follow-up there does not stand.
+- Then: a finished review gives such an ID to a standing blocker it takes from a comment without the marker, a remembered
+  one, or one of several with the marker, when the ledger knows its ID and it does not stand there. So an acceptance older
+  than that comment covers none of them either.
 - Then: a held review is no round: the round counts of the ledger and of the blockers-only prompt (OC-48) stay, and its
   `review_result` detail says so (`sched.HeldDetail`). The next review covers the whole PR: it is no incremental one (OC-16), its prompt
   has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24). The same holds when the kept
@@ -752,5 +756,5 @@ These scenarios cover sandboxed opencode workers and the PR review.
   named in the prompt, and no ready passes over it: only a not ready follows. An unreadable memory starts no run.
 - Then: each head has its own memory, which a review of another head leaves alone, and which ends with a posted verdict on
   its head. From then on the ledger holds the blockers (OC-24).
-- Source: four guard checks of PR #1053. Test: `internal/sched/review_held_test.go`, `internal/review/hold_test.go`,
+- Source: five guard checks of PR #1053. Test: `internal/sched/review_held_test.go`, `internal/review/hold_test.go`,
   `internal/review/marker_held_test.go`. Mark: CHANGES (new).
