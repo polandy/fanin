@@ -113,7 +113,7 @@ Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6
   checked as before.
 - Two hosts of one project with the same `mirror_dir` are refused (`mirror-dir`).
 - On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
-  (`remote-no-opencode`) are refused, and a `verify_run` needs `local` as the first host (`verify-run-home-local`).
+  (`remote-no-opencode`) are refused (an endpoint kind is accepted), and a `verify_run` needs `local` as the first host (`verify-run-home-local`).
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused
   (`mirror-dir`).
 - These five keys are restart-only; `address` and `observe` stay live.
@@ -147,12 +147,13 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.usage.need_tokens` | int ≥ 1 | required with `usage` | a run's need while the ledger has fewer than `quota.MinNeedRuns` finished runs of its project, shape and model |
 | `kinds.<name>.usage.warn_pct` | 1 to 100 | `80` (`config.DefaultUsageWarnPct`) | window share past which the owner is warned once per window (QD-8) |
 | `kinds.<name>.usage.recheck` | duration | `10m` (`config.DefaultUsageRecheck`) | how long an unknown reading holds dispatch before it is read again (QD-4) |
-| `kinds.<name>.weak` | bool | `true` with `endpoint`, else `false` | intake checks a task of the kind strictly ([intake](intake.md#weak-worker-kinds-scenarios-in-31-in-32), MC-16); a task that leaves a weak project kind runs without the project's `model`, `worker_model` and `model_rules` (MC-17) |
+| `kinds.<name>.weak` | bool | `true` with `endpoint`, else `false` | intake checks a task of the kind strictly ([intake](intake.md#weak-worker-kinds-scenarios-in-31-in-32), MC-19); a task that leaves a weak project kind runs without the project's `model`, `worker_model` and `model_rules` (MC-20) |
 | `kinds.<name>.endpoint` | block | none | the Anthropic-compatible `/v1/messages` server of the kind (MC-9); see below |
 | `kinds.<name>.endpoint.base_url` | URL | required with `endpoint` | `https`, or `http` to `localhost`, `127.0.0.0/8` or `[::1]`; no user info, query or fragment; port at most 65535 |
 | `kinds.<name>.endpoint.models` | map | required with `endpoint` | alias to the endpoint's model id, at least one |
 | `kinds.<name>.endpoint.config_dir` | absolute path | required with `endpoint` | Claude config directory of the kind's runs |
 | `kinds.<name>.endpoint.key_file` | absolute path | none (no key) | holds the endpoint's key; never read at config load |
+| `kinds.<name>.endpoint.host` | host name | none; required with a loopback `base_url` | the only host the kind's runs start on (MC-16, LD-33) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
 
@@ -166,7 +167,13 @@ resolve.
 
 The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
 allowlist as their only allow rules, and they start only while the endpoint answers; reporting, hooks, gate, review
-and merge stay as they are. So far only the config is built: nothing reads `endpoint` at a launch, so such a kind
+and merge stay as they are.
+
+`endpoint.host` is `local` or a host of `hosts.yaml`; `key_file` and `config_dir` are paths on it. A loopback
+`base_url`, `http` or `https`, requires it: such a server is reachable from its own machine only. An unknown name is
+not a config error; the tasks [wait](placement.md#the-allowed-hosts).
+
+So far only the config and the placement are built: nothing else reads `endpoint` at a launch, so such a kind
 starts like any other, with the alias as its model.
 
 `Config.WorkerModel(project, owner, picked)` gives the worker model (PK-5): the owner's, else the project's
@@ -252,7 +259,7 @@ Settings, in a project file or under `defaults`:
 | `intake.min_text_chars` | int ≥ 0 | `600` | a task text shorter than this draws an intake warning; `0` turns the length check off ([intake](intake.md#thin-task-check-scenarios-in-14-to-in-18), IN-14) |
 | `default_allowed_paths` | list of scope paths | none | `allowed_paths` of an owner task queued without `allowed_paths`; validated as `--allow` is (`pathglob.Validate`); live, later tasks only ([intake](intake.md#default-scope-scenarios-in-22-to-in-23), IN-22, IN-23) |
 | `intake.strict` | bool | `false` | a thin-task finding refuses the task even with `accept_warnings` (IN-15, IN-26) |
-| `intake.weak_max_paths` | int ≥ 1 | `3` | the most production paths a task of a weak worker kind may name before `too_wide` ([intake](intake.md#weak-worker-kinds-scenarios-in-31-in-32), IN-31, MC-16) |
+| `intake.weak_max_paths` | int ≥ 1 | `3` | the most production paths a task of a weak worker kind may name before `too_wide` ([intake](intake.md#weak-worker-kinds-scenarios-in-31-in-32), IN-31, MC-19) |
 | `fix_lane_slots` | int ≥ 1 | `2` | most running fix-lane tasks; a parked one holds no slot; a further one, expedites included, waits in lane order (CH-19 to CH-22) |
 | `return_slots` | int ≥ 0 | `0` | slots past `max_parallel` only gate returns use; new work never takes them; sized from `return_slot_wait_p50`/`p85` (CH-54) |
 | `serial` | bool | `false` | one task at a time through its merge: a task with an open PR or a live run (asking, parked, gating, in a fix round) holds the project until it merges, is canceled or ends; only its continuation, a plan task and the fix lane start beside it, a `high` task too waits ([sched](sched-admission.md#serial-projects-ch-58-ch-59), CH-58) |

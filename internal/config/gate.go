@@ -17,7 +17,7 @@ type Intake struct {
 	MinTextChars int `yaml:"min_text_chars"`
 	// Strict refuses a task with findings even when the caller accepts them.
 	Strict bool `yaml:"strict"`
-	// WeakMaxPaths is the most production paths a task of a weak worker kind may name (SCENARIOS MC-16).
+	// WeakMaxPaths is the most production paths a task of a weak worker kind may name (SCENARIOS MC-19).
 	WeakMaxPaths int `yaml:"weak_max_paths"`
 }
 

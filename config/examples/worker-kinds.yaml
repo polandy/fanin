@@ -16,6 +16,7 @@ kinds:
     # weak: false                          # an endpoint kind is weak: intake checks its tasks strictly
     endpoint:                              # nothing launches with it yet
       base_url: http://127.0.0.1:8080      # http only to a loopback address
+      host: local                          # the host that serves it; required for a loopback base_url
       models: {coder: qwen3-coder-30b}     # alias: model id of the endpoint
       config_dir: /srv/fanin/claude-local  # Claude config directory of these runs
       # key_file: /srv/fanin/secrets/local-endpoint-key

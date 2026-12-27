@@ -126,7 +126,7 @@ that is still not ready, which pauses the task once; see [review](review.md#a-fr
 A run that used `DiagnosisAfterFixRounds` (2) fix rounds and goes red again with a CI or conflict cause is not nudged
 a third time: it is handed over once to a diagnosis run on the project's `model_rules.upgrade` model (AW-39), whose
 handover asks for the root cause first. It needs an upgrade model that differs from the task's model, a Claude
-worker and a run left under `max_runs_per_task`; a task that left a weak project kind has no upgrade model (MC-17),
+worker and a run left under `max_runs_per_task`; a task that left a weak project kind has no upgrade model (MC-20),
 here or for the arbiter. The `worker_nudged` event with the detail `diagnosis` marks the
 task's one use; later runs take the task's stored model again.
 

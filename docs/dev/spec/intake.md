@@ -114,7 +114,7 @@ reload changes the default for later tasks only (IN-22, IN-23).
 ### Weak worker kinds (scenarios IN-31, IN-32)
 
 A worker kind is weak when its `weak` key says so; unset, a kind with an `endpoint` is weak and any other is not
-([config](config.md), MC-16). There is no list of weak models. The check runs where the thin-task check runs, on the
+([config](config.md), MC-19). There is no list of weak models. The check runs where the thin-task check runs, on the
 kind of the task: the one the submitter named, else the project's `worker_kind`. For a weak kind every thin-task
 finding (`no_allowed_paths`, `short_text`, `no_tests`, `no_docs`, `no_recommended_model`) is an error that
 `accept_warnings` does not override, and two findings are added:
@@ -138,7 +138,7 @@ of one type of a directory (`internal/x/*`, `internal/x/*.go`), or has a `**` se
   project with `intake.strict` a thin-task finding still refuses it; `too_wide` and `no_test_target` reroute it. When
   `claude` is not configured or is weak itself, the task is refused as above.
 - A rerouted task runs without the project's `model`, `worker_model` and `model_rules`, which name the aliases of the
-  weak kind (MC-17).
+  weak kind (MC-20).
 - Sources without the thin-task check (webhooks, cron, release deploys, plans, follow-ups, replacements) and analyses
   are not checked or rerouted. An edit of a queued task is not checked again.
 

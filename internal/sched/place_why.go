@@ -18,7 +18,8 @@ func (s *Admission) hostWait(ctx context.Context, p config.Project, t model.Task
 	if err != nil {
 		return model.HostWait{}, false, err
 	}
-	if why == "" && (t.Shape == model.ShapePlan || !mayRefuse(p, t) && !s.d.loadHolds()) {
+	kind, _ := s.host.fallbackOf(t.ID, cmp.Or(t.WorkerKind, p.WorkerKind))
+	if why == "" && (t.Shape == model.ShapePlan || !mayRefuse(p, t) && s.d.endpointHost(kind) == "" && !s.d.loadHolds()) {
 		return model.HostWait{}, false, nil
 	}
 	kept, err := s.d.keptHost(ctx, p, t)

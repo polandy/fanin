@@ -84,13 +84,17 @@
 - Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new).
 
 **MC-16**
+- `endpoint.host` names the only host the kind's runs start on (LD-33). A loopback `base_url` (`http` or `https`)
+  without it is a config error. A host name hosts.yaml lacks loads: the tasks wait instead.
+- Source: —. Test: `internal/config/endpointhost_test.go`. Mark: CHANGES (new key).
+
+**MC-19**
 - A worker kind's `weak` is true with an `endpoint` and false without unless set; `intake.weak_max_paths` is at least 1,
   default 3.
 - Source: —. Test: `internal/config/weak_test.go`. Mark: CHANGES (new keys).
 
-**MC-17**
+**MC-20**
 - A task on another kind than its project's weak `worker_kind` ignores the project's `model`, `worker_model`,
   `model_rules` and a picked model that the kind does not have. It draws no diagnosis run and no arbiter upgrade from
   the project's `model_rules.upgrade` (AW-39).
 - Source: —. Test: `internal/config/weak_test.go`. Mark: CHANGES (new).
-

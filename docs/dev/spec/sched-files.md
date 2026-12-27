@@ -91,9 +91,9 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
 | `place.go` | Asks the placement for the host of a start, before its pick and before its run, and lets the load keeper see it | `place_test.go`, `place_watch_test.go` |
-| `place_fit.go` | Says whether a host has the needed labels and passed the project's `host_check` | `place_fit_test.go` |
+| `place_fit.go` | Says whether a host has the needed labels, passed the project's `host_check` and serves the kind's endpoint | `place_fit_test.go`, `place_endpoint_test.go` |
 | `place_spread.go` | Finds the allowed hosts of a new task and chooses one by load, else by live workers | `place_spread_test.go`, `place_fit_test.go` |
-| `place_why.go` | Words why no host takes a ready task | `place_fit_test.go` |
+| `place_why.go` | Words why no host takes a ready task | `place_fit_test.go`, `place_endpoint_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
 | `stack.go` | Starts a chained task on the PR branch of its gating predecessor: the ready pick, the relation, the prompt rules | `stack_test.go` |
@@ -286,7 +286,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `mockup.go` | Asks the owner to approve a run's mockup before the merge | `mockup_test.go` |
 | `moved_rounds.go` | Counts merges refused for a moved head and asks the owner | `moved_rounds_test.go` |
 | `own_sync.go` | Remembers a requested base sync and whether the head followed | `own_sync_test.go` |
-| `own_repo.go` | fanind's own bare repos, in which a merge commit is judged | `branchwork_test.go`, `realgit/pure_merge_integration_test.go` |
+| `own_repo.go` | fanind's own bare repos: judges a merge commit, predicts a squash tree, pushes fanind's own refs | `own_repo_test.go`, `branchwork_test.go`, `realgit/` |
 | `pure_merge.go` | Checks that a merge commit holds only a clean merge of the base | `pure_merge_test.go` |
 | `release_hold.go` | Arms hold timers and lifts release holds whose PR is merged or closed | `release_hold_test.go` |
 

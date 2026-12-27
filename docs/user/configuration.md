@@ -314,7 +314,7 @@ hosts:
 | `control_master` | `false` | `true` shares one ssh connection per host for 10 minutes, through a socket `ssh/<host>.sock` under the state dir |
 
 A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-runtime-hc`), no `opencode`
-kind or fallback (rule `remote-no-opencode`) and, with a `verify_run`, `local` as its first host (rule `verify-run-home-local`), and no `loop: fanin` project on another
+kind or fallback (rule `remote-no-opencode`; an [endpoint kind](#endpoint-kinds) is accepted) and, with a `verify_run`, `local` as its first host (rule `verify-run-home-local`), and no `loop: fanin` project on another
 host may have the same clone or worktree path, `host_paths` included (rule `remote-host-path`). Restart `fanind` after adding a worker host. These five keys are
 restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
 stay live.
@@ -754,6 +754,7 @@ kinds:
     default_model: coder
     endpoint:
       base_url: http://127.0.0.1:8080        # https, or http to a loopback address only
+      host: local                            # the host that serves it; required for a loopback base_url
       models: {coder: qwen3-coder-30b}       # alias: model id of the endpoint
       config_dir: /srv/fanin/claude-local    # Claude config directory of these runs
       key_file: /srv/fanin/secrets/local-key # optional: a server without a key needs none
@@ -766,6 +767,16 @@ The aliases under `endpoint.models` are the kind's models: name them in `default
 model keys, and leave out `models`. `base_url` takes no user info, query or fragment, `key_file` and `config_dir` are
 absolute paths, and `key_file` is not read when the config loads. The `opencode` kind takes no endpoint. A bad block
 refuses the whole config; a reload then keeps the old one.
+
+`endpoint.host` is `local` or a host of `hosts.yaml`, and a run of the kind starts only there; `key_file` and
+`config_dir` are paths on that host. A loopback `base_url` needs it, since the model server listens only on its own
+machine; without it the config is refused. An existing loopback endpoint therefore needs the key added. The project
+must list the host. While that host is not `up`, or the project does not list it (a misspelt name too), the task waits
+and `fanin why` names the reason per host; it is never started elsewhere. A task whose worktree is already on another
+host waits there too.
+
+A `quota_fallback` to such a kind is skipped while its host does not take the task; the task then waits for its quota. A
+handover off the pinned host (the kind was changed while a run lived) starts no run; the task stops with the reason.
 
 ### Weak kinds
 

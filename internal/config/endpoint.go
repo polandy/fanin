@@ -18,6 +18,8 @@ type Endpoint struct {
 	KeyFile string `yaml:"key_file,omitempty"`
 	// ConfigDir is the Claude config directory of the kind's runs.
 	ConfigDir string `yaml:"config_dir"`
+	// Host is the only host the kind's runs may start on; KeyFile and ConfigDir are paths there.
+	Host string `yaml:"host,omitempty"`
 }
 
 const (
@@ -56,6 +58,12 @@ func checkEndpoint(path, name string, k WorkerKind) error {
 	if !validBaseURL(e.BaseURL) {
 		return bad("/endpoint/base_url", "no usable endpoint URL", fixBaseURL)
 	}
+	if e.Host == "" && loopbackURL(e.BaseURL) {
+		return bad("/endpoint/host", "missing for a loopback base_url", "name the host that serves the endpoint")
+	}
+	if e.Host != "" && !hostName.MatchString(e.Host) {
+		return bad("/endpoint/host", "not a host name", "name "+HostLocal+" or a host of "+fileHosts)
+	}
 	if len(e.Models) == 0 {
 		return bad("/endpoint/models", "no endpoint models", "map each model alias to the endpoint's model id")
 	}
@@ -88,6 +96,15 @@ func validBaseURL(raw string) bool {
 		return isLoopback(u.Hostname())
 	}
 	return false
+}
+
+// hostName is the name pattern of settings.schema.json.
+var hostName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+
+// loopbackURL reports whether the valid URL raw reaches only the machine it is used on.
+func loopbackURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && isLoopback(u.Hostname())
 }
 
 // isLoopback accepts localhost, ::1 and dotted 127.0.0.0/8, as the schema does.
