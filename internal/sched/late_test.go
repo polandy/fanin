@@ -59,7 +59,7 @@ func (h *harness) onLoopUntil(cond func() bool) {
 	h.t.Helper()
 	h.until(func() bool {
 		var ok bool
-		h.onLoop(func(context.Context) { ok = cond() })
+		h.onLoop(func(context.Context) { h.look = func() { ok = cond() } })
 		return ok
 	})
 }

@@ -1091,8 +1091,9 @@
 - When: the build read (UI-R64) reports another build than at load.
 - Then: the banner "A new version is available" (lead word "Update") shows with **Reload**, which loads the page again; the page never
   reloads by itself, the dialog stays open with its text and caret, the footer keeps the page's build, and nothing
-  scrolls sideways; the same build shows no banner.
-- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+  scrolls sideways; the same build shows no banner. The banner has the info tone, and each notice bar the tone of its kind
+  (band warn, drain and load info, action bad, done ok): tinted ground, normal text, lead word in the tone colour, in light and dark.
+- Source: owner task fanin-1087, fanin-1192. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
 
 **UI-R62**
 - Given: the update banner.

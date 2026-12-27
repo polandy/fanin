@@ -222,6 +222,8 @@ type Target struct {
 	EarlierReds []EarlierRed
 	// Learned is the red cause of the PR's learn task; its body must carry the Learned section and trailer (LR-8).
 	Learned string
+	// LearnPR is set when the open task of the PR is labelled learn: its PR adds files and edits only Markdown.
+	LearnPR bool
 	// TimingCheck turns on the check that turns a diff which only loosens test timing RED (QL-39).
 	TimingCheck bool
 }
@@ -232,7 +234,7 @@ func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 	if err == nil && res.Verdict != Red && head != "" && len(t.Series) > 0 {
 		res, err = numberGuards(ctx, r, t, res, head)
 	}
-	if err == nil && res.Verdict != Red && head != "" && t.Learned != "" {
+	if err == nil && res.Verdict != Red && head != "" && (t.Learned != "" || t.LearnPR) {
 		res, err = learnedGuard(ctx, r, t, res, head)
 	}
 	if err == nil && timingCheck(t, res) {

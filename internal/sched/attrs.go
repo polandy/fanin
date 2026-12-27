@@ -75,6 +75,8 @@ func gateReason(c gate.Cause) (model.GateReason, error) {
 		return model.ReasonVerifyFailed, nil
 	case gate.CauseLearned:
 		return model.ReasonLearned, nil
+	case gate.CauseLearnModifiesCode:
+		return model.ReasonLearnModifiesCode, nil
 	case gate.CauseTimingFix:
 		return model.ReasonTimingFix, nil
 	}
