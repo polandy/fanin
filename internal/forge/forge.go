@@ -96,6 +96,8 @@ type Check struct {
 	Description string
 	// Queued marks a pending check that waits for a runner; a pending check that is not Queued runs.
 	Queued bool
+	// Neutral marks a success whose conclusion was neutral; it proves no full check (SCENARIOS GH-118).
+	Neutral bool
 	// Expected marks a required status nobody posted yet; its State is CheckPending (SCENARIOS GH-20).
 	Expected bool
 }

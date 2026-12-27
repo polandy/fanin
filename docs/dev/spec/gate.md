@@ -85,6 +85,42 @@ the run's last update (GH-29). When nothing runs and runs of the head ended in `
 outage: workflow run <id> ended in startup_failure on <sha>`, `Result.Head` set), never `unposted` (GH-56). A merge refused with
 `forge.ErrMergePolicy` re-reads the gate once for that head; a second refusal on a green gate asks the owner.
 
+## Quick green and all green (SCENARIOS GH-118, GH-119)
+
+`gate.full_checks` lists the costly checks of a GitHub project; it reaches the gate as `Target.FullChecks`. Without it
+nothing in this section applies and the fields below stay empty. With it the gate tells two answers apart:
+
+| Answer | Holds when | Verdict | Good for |
+|---|---|---|---|
+| quick green | every check but the full checks is green by the rules above and the review is ready | PENDING `full checks not green: <names>` (`gate.WaitFull`), `Result.Head` the head | entering the merge line and taking the turn, never a merge |
+| all green | quick green, and every full check has the state success on that head | GREEN `<title>` | the merge |
+
+`Result.QuickGreen` and `Result.AllGreen` say which holds, `Result.FullMissing` names the full checks without a success
+(for every verdict), and `Result.FullChecks` is the list the answer was read with. The existing green means all green,
+so a caller that knows only `Verdict` merges nothing on quick green. A RED is never quick green, also when one of the
+checks of the PR's content (series, reservation, learn, timing) made it RED.
+
+**Reading a full check.** The latest run per workflow and name counts, as for every check. Only a success is green. A
+full check that is skipped, neutral, absent, `EXPECTED` or pending is missing: it is set aside for quick green, holds no
+advisory wait and never enters `Result.Unposted`, also when `gate.required_checks` or the branch protection lists it.
+GitHub's conclusion `NEUTRAL` stays the state success for every other check, and `forge.Check.Neutral` marks it. A failed
+or cancelled full check is RED with cause `ci`, like any other check. A name that several workflows post needs a success
+from each. What cannot be read is an error, never a verdict. At least one check outside the list has to be on the head:
+until a full check is green, a head without one is `no checks`.
+
+**Waits.** The quick green wait uses the limits of pending checks (`gate.github.max_waits`) and then ends RED `timeout`,
+never `unposted` or `never_started`. The timing check runs before a missing review and on all green, the
+owner-path rules on all green only, as they do for a green verdict without the setting.
+
+**`fanin/full`** (`gate.FullContext`) is fanin's own status about the full checks. With `gate.full_checks` set the gate
+leaves it out: its success proves no check, its failure or absence holds nothing, it is no CI check, and a branch
+protection that requires it does not make it a required check that has not started. Without the setting the gate reads
+it like any other check, so a leftover requirement still shows as not started. A check run of that name is no status of
+fanin's and stays a CI RED (GH-114).
+
+**Gitea.** Only the GitHub gate reads full checks. The config refuses the key for a project on another forge, and
+`gate.Read` answers such a target with `forge.ErrInvalidRequest`, so the setting is never silently ignored.
+
 ## Gitea verdicts (SCENARIOS GT-3 to GT-6)
 
 All RED reasons are given together: the PR is not open, it aims at another base, `CONFLICTING`, failed checks. A
@@ -132,7 +168,7 @@ head and reviewer stay empty, `at` is the event's time, and the state is `green`
 note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
 or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
-## Gate phase (SCENARIOS GH-84 to GH-90)
+## Gate phase (SCENARIOS GH-84 to GH-90, GH-120)
 
 A gating task stays in the task state `gating`; what it waits on is its **gate phase**, a view the daemon computes and
 every client shows as it is (`tasks[].gate` of the snapshot, see [ui](ui.md#gate-object-tasksgate)). No client derives
@@ -164,11 +200,20 @@ head of the reading before and sets every condition to `unknown` (`gate.Unreadab
 | `review_runs` | Review runs | review `runs` or `none` (fanind starts it next) | `review` |
 | `held` | Held | an active hold that stops the task's merge (`Hold.StopsMerge`) | `hold` |
 | `merge_turn` | Waits for merge turn | turn `queued` | `merge_turn` |
+| `ci_runs` | CI runs | a full check is missing (GH-120) | `ci` |
 | `merging` | Merging | none of the above | `fanin` |
 
 A reading that is missing, unreadable or has an `unknown` CI or review never reaches a row below `unreadable`, so an
 unreadable forge answer never shows a green-looking phase (GH-88, GH-89). A base `unknown` (GitHub still computes
 `mergeable`) blocks nothing.
+
+**Missing full checks (GH-120).** `GateReading.FullMissing` names the [full checks](#quick-green-and-all-green-scenarios-gh-118-gh-119)
+without a success. Unless they failed, they and `fanin/full` count neither in the CI numbers nor as open, so the CI
+condition is the one of the quick checks. A head past every other row is then `ci_runs`, never `merging`, with the
+sentence "Quick green on abc123d; e2e must still pass before it merges." and no ETA. The sentences of `held` and
+`merge_turn` say "Quick green" instead of "Green", and those of `review_runs` say "the quick checks are green". It
+adds no phase value, so no client changes. The step of a gate turn that waits carries `FullChecks` and `FullMissing`
+and nothing else of the answer, so the stored reading names them while the head is quick green.
 
 **Record.** The scheduler stores the reading with the phase it gives on its own (`gate.ReadingPhase`, the rows from
 `unreadable` down without the hold and the turn) in `task_gate` (see [store](store.md#tables)). A read whose reading

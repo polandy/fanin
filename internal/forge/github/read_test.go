@@ -49,6 +49,20 @@ func TestPR(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-118_a_neutral_run_is_a_success_marked_neutral", func(t *testing.T) {
+		d := prDoc()
+		d["statusCheckRollup"] = []any{checkRun("a", completed, "NEUTRAL", "", doneAt), checkRun("b", completed, "SUCCESS", "", doneAt)}
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, d)})
+		got, err := c.PR(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Checks) != 2 || got.Checks[0].State != forge.CheckSuccess || !got.Checks[0].Neutral || got.Checks[1].Neutral {
+			t.Errorf("checks = %+v, want both success and only a neutral", got.Checks)
+		}
+	})
+
 	t.Run("MG-19_view_reads_a_draft_PR", func(t *testing.T) {
 		d := prDoc()
 		d["isDraft"] = true

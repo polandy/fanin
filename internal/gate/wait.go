@@ -85,7 +85,8 @@ type State struct {
 
 // Step is the outcome of one gate turn: a final Result, a final error, or a timer armed to come back.
 type Step struct {
-	// Final is set when the gate is done; Result or Err holds the answer.
+	// Final is set when the gate is done; Result or Err holds the answer. The Result of a waiting step holds only
+	// FullChecks and FullMissing, for the gate reading (SCENARIOS GH-120).
 	Final  bool
 	Result Result
 	// Err wraps ErrUnreachable when the reads kept failing, forge.ErrInvalidRequest for a bad target, or forge.ErrAuth
@@ -128,6 +129,9 @@ func (w *Watcher) Turn(ctx context.Context, timers Timers, st State) (Step, erro
 		} else {
 			step.Result = res
 		}
+	}
+	if step.Err == nil {
+		step.Result = step.Result.keepFull(res)
 	}
 	if step.Final {
 		return step, nil

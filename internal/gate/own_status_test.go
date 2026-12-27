@@ -44,6 +44,9 @@ func TestCheckRunIsNoOwnStatusGH114(t *testing.T) {
 		{"GH-114_a_check_run_fanin_clash_over_a_red_one", []forge.Check{ci, ready,
 			check(gate.ClashContext, forge.CheckFailure, 1), asRun(check(gate.ClashContext, forge.CheckSuccess, 5))}, nil,
 			gate.ClashContext},
+		{"GH-114_a_check_run_fanin_full_with_full_checks_set", []forge.Check{ci, ready, check(chkE2E, forge.CheckSuccess, 1),
+			asRun(check(gate.FullContext, forge.CheckSuccess, 5))},
+			func(t *gate.Target) { t.FullChecks = []string{chkE2E} }, gate.FullContext},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			target := githubTarget()
@@ -67,6 +70,17 @@ func TestCheckRunIsNoOwnStatusGH114(t *testing.T) {
 			t.Errorf("GitHub = %+v, want green", got)
 		}
 	})
+}
+
+// see SCENARIOS OC-84, GH-118
+func TestUnmarkedReviewIsNotQuickGreenOC84(t *testing.T) {
+	old := review(forge.CheckSuccess, 1, "")
+	old.Description = "ready"
+	got := gate.GitHub(openPR(check(ciCheck, forge.CheckSuccess, 0), old), fullTarget())
+	wantFull(t, got, gate.Red, false, false, chkE2E, chkRender)
+	if got.Cause != gate.CauseNoReview || !got.Unmarked {
+		t.Errorf("GitHub = %+v, want a missing review, unmarked", got)
+	}
 }
 
 // see SCENARIOS OC-84
