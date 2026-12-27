@@ -19,7 +19,7 @@ const endpointKey = "sk-endpoint-0123456789"
 func endpointFixture(t *testing.T) (*fixture, runtime.RunSpec, string) {
 	t.Helper()
 	dir := t.TempDir()
-	key, shims := filepath.Join(dir, "key"), filepath.Join(dir, "claude-bin")
+	key, shims := filepath.Join(dir, "key"), filepath.Join(dir, "it's a dir", "claude-bin")
 	if err := os.WriteFile(key, []byte(endpointKey+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +32,11 @@ func endpointFixture(t *testing.T) (*fixture, runtime.RunSpec, string) {
 	s.Model = "coder"
 	s.Endpoint = &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/it's", KeyFile: key}
 	return f, s, shims
+}
+
+// pathLine is the pane line that puts dir first on PATH, whatever characters it has.
+func pathLine(dir string) string {
+	return "set -gx PATH '" + strings.ReplaceAll(dir, "'", `\'`) + "' $PATH"
 }
 
 // exportLine is the pane line that exports the endpoint's variables.
@@ -49,7 +54,7 @@ func TestStartEndpoint(t *testing.T) {
 	t.Run("MC-16_the_pane_gets_the_wrapper_and_the_endpoint_before_claude_starts", func(t *testing.T) {
 		f, s, shims := endpointFixture(t)
 		f.setup()
-		f.runner.Expect(hd("pane", "run", pane, "set -gx PATH "+shims+" $PATH"), testutil.Reply{})
+		f.runner.Expect(hd("pane", "run", pane, pathLine(shims)), testutil.Reply{})
 		f.runner.Expect(hd("pane", "run", pane, exportLine(s)), testutil.Reply{})
 		f.runner.Expect(hd("agent", "start", agent, "--pane", pane, "--timeout", "120000", "--kind", "claude", "--",
 			"--permission-mode", "default", "--strict-mcp-config", "--mcp-config", mcpFile, "--model", "qwen", "--name", session),
@@ -101,7 +106,7 @@ func TestStartEndpoint(t *testing.T) {
 	})
 	t.Run("MC-17_an_unwritable_wrapper_stops_the_start", func(t *testing.T) {
 		f, s, shims := endpointFixture(t)
-		if err := os.WriteFile(shims, nil, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Dir(shims), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		f.setup()

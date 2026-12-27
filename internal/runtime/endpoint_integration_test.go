@@ -124,7 +124,7 @@ func paneEnv(lines []string, path string) []string {
 		for cmd := range strings.SplitSeq(line, "; ") {
 			name, value, _ := strings.Cut(strings.TrimPrefix(cmd, "set -gx "), " ")
 			if name == "PATH" {
-				path = strings.TrimSuffix(value, " $PATH") + ":" + path
+				path = strings.Trim(strings.TrimSuffix(value, " $PATH"), "'") + ":" + path
 				continue
 			}
 			env = append(env, name+"="+strings.Trim(value, "'"))
@@ -142,7 +142,7 @@ var launchers = map[string]func(r *launchRig) error{
 	"herdr": func(r *launchRig) error {
 		cfg := herdr.DefaultConfig()
 		cfg.ShellPause, cfg.WorkCheckInterval, cfg.StartTries = 0, 0, 1
-		cfg.ShimDir = filepath.Join(filepath.Dir(r.dump), "claude-bin")
+		cfg.ShimDir = filepath.Join(filepath.Dir(r.dump), "state dir", "claude-bin")
 		_, err := herdr.New(r, clock.NewManual(time.Unix(0, 0)), r.logger(), cfg).Start(r.t.Context(), r.spec)
 		return err
 	},

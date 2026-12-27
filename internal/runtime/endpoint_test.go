@@ -119,6 +119,13 @@ func TestEndpointReady(t *testing.T) {
 			t.Errorf("Ready(remote) = %v", err)
 		}
 	})
+	t.Run("MC-17_an_unnamed_alias_points_to_endpoint_models", func(t *testing.T) {
+		e := endpointWith("")
+		e.Model = ""
+		if err := e.Ready(true); err == nil || !strings.Contains(err.Error(), "endpoint.models") {
+			t.Errorf("Ready = %v, want the hint endpoint.models", err)
+		}
+	})
 	for _, tc := range []struct {
 		field string
 		clear func(*runtime.Endpoint)
