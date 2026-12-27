@@ -21,12 +21,26 @@ Per project, in the project settings ([config](config.md)):
 | `learn.min_drop` | `50` (1–100) | fall in percent of the cause's reds per task that makes a fix `effective` (LR-11) |
 | `learn.curate_after` | `5` (1–100) | learn merges since the last curate task that queue the next one (LR-15) |
 | `learn.instruction_budget` | none (≥ 1) | characters of the instruction and skill files under `allowed_paths` that queue a curate task (LR-16) |
-| `learn.allowed_paths` | none | the learn task's `allowed_paths`, e.g. `AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `scripts/lint/` |
+| `learn.allowed_paths` | none | the learn task's `allowed_paths`, e.g. `AGENTS.md`, `CLAUDE.md`, `.claude/skills/<skill>/`, `scripts/lint/` |
 
 The window is `lessons.window` (default `168h`). Config refuses an `allowed_paths` entry that is not a valid scope
 path (SC-1) or that covers a forge workflow directory, a CI guard path (`scripts/check-*`), a `quality.guard_paths`
-entry or `secrets/`, naming the entry. A learn PR that touches such a file is therefore outside its scope and red by
+entry, `secrets/`, or a file that steers the checks, the review or the worker (`Makefile`, `.golangci*`,
+`.claude/settings*.json`, `.claude/hooks/`, `.claude/skills/pr-review/`, `.claude/overlay/pr-review.md`,
+`shared/claude/`), naming the entry and the guarded path. `.claude/skills/` as a whole reaches the review skill and is
+refused; a skill is named `.claude/skills/<skill>/` (LR-24). A learn PR that touches such a file is therefore outside its scope and red by
 `fanin/scope` before any review (LR-7).
+
+## Learn PRs add files
+
+The gate check `learned` also covers every PR whose open task carries the label `learn` (a learn or curate task; the
+store reads the label, not the learn row, and an unreadable label is an error). It lists the PR's changed files with
+their status and old path (the forge's complete file list, `forge.CompleteFiles`, whose entries carry the forge's file status; the scheduler's reader wrappers already forward it). A file that is modified, renamed or deleted and does not
+end in `.md` makes the PR RED with cause `learn_modifies_code` (red cause `other`, so it never feeds learning); a
+rename is judged by its old and its new path, so a script renamed to `.md` is red. Added files of any type pass, and
+Markdown may be edited. The nudge names the files. An unreadable file list is an error, never a verdict. Fix tasks of
+the fix-project route carry another label and are not under the rule. The learn task text tells the worker to add a
+new check file where the project runs such files by itself and never to edit an existing script, test or config.
 
 ## Trigger
 
@@ -37,7 +51,7 @@ After fanind records a red `gate_verdict` with cause `c` (RC-1) for project `p`,
    **open**, and nothing is queued (LR-2). One that merged within the window, or ended without a merge and was
    created within it, is the **cooldown**, and nothing is queued (LR-2), so a failed learn task is not retried at once.
 3. The **counter** counts the distinct tasks with a red of `(p, c)` after the later of the window start and the last
-   learn merge of `(p, c)`: a merge restarts it (LR-5). Below `learn.threshold` nothing is queued (LR-24).
+   learn merge of `(p, c)`: a merge restarts it (LR-5). Below `learn.threshold` nothing is queued (LR-31).
 4. All causes of `p` are counted, red causes and owner workaround kinds alike. Of those at the threshold with no open
    learn task and no cooldown, the one with the most tasks wins; a tie takes the key that sorts first (LR-25). The
    cause that just turned red need not be the one queued.

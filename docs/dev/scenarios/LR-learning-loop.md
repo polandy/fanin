@@ -190,10 +190,18 @@ A red cause that keeps coming back in one project becomes one learn task through
 - Test: `internal/review/rulekey_test.go` (`TestLRRuleKeyNormalise`). Mark: NEW.
 
 **LR-24**
-- Given: reds or owner workarounds of one cause.
-- Then: the counter is the number of distinct tasks in the counted range (threshold default 10): five reds of one task
-  queue nothing, ten tasks queue one learn task.
-- Test: `internal/sched/learn_limits_test.go` (`TestLR24DistinctTasks`). Mark: NEW.
+- Given: a PR whose open task carries the label `learn` (a learn task or a curate task, with or without a learn row),
+  and `learn.allowed_paths` entries.
+- Then: config refuses an entry that reaches `Makefile`, `.golangci*`, `.claude/settings*.json`, `.claude/hooks/`,
+  `.claude/skills/pr-review/`, `.claude/overlay/pr-review.md` or `shared/claude/`, naming entry and guarded path, and
+  `.claude/skills/` as a whole, while `.claude/skills/<skill>/` passes. The gate turns the PR RED with cause
+  `learn_modifies_code` (gate reason `learn_modifies_code`, red cause `other`) naming each file that is modified,
+  renamed or deleted and does not end in `.md`, a rename judged by its old and new path; added files and edited
+  Markdown pass, a PR without the label is not checked, and an unreadable file list or label is an error. The learn
+  task text says to add a new check file and never edit an existing script, test or config.
+- Test: `internal/gate/learn_code_test.go`, `internal/config/learn_test.go`, `internal/store/learn_task_test.go`
+  (`TestLR24PRLearnLabelled`), `cmd/fanind/required_test.go` (`TestForgesLearnPR`), `internal/sched/learn_task_test.go`
+  (`TestLR24GateReason`), `internal/learn/task_test.go` (`TestLR3TextGolden`). Mark: NEW.
 
 **LR-25**
 - Given: several causes over the threshold, or `learn.max_open` learn tasks open.
@@ -233,3 +241,8 @@ A red cause that keeps coming back in one project becomes one learn task through
 - Test: `internal/sched/learn_limits_test.go` (`TestLR30Priority`, `TestLR30NoStartPassOnASoftFullHost`,
   `TestLR30ALearnPRYieldsAClash`), `internal/model/pileup_test.go`, `internal/store/inherit_test.go`,
   `internal/store/hostruns_test.go`. Mark: NEW.
+
+- Given: reds or owner workarounds of one cause.
+- Then: the counter is the number of distinct tasks in the counted range (threshold default 10): five reds of one task
+  queue nothing, ten tasks queue one learn task.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR31DistinctTasks`). Mark: NEW.

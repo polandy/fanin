@@ -56,7 +56,7 @@ func (s *Scheduler) learnOnIntervened(ctx context.Context, p config.Project, kin
 
 // learn queues one learn task for the cause of p that the most tasks hit, once they reach learn.threshold since the
 // later of the window start and the last learn merge and no limit forbids it; cause is the one that just recurred
-// (SCENARIOS LR-1, LR-2, LR-5, LR-6, LR-24, LR-25).
+// (SCENARIOS LR-1, LR-2, LR-5, LR-6, LR-25, LR-31).
 func (s *Scheduler) learn(ctx context.Context, p config.Project, cause model.RedCause) error {
 	now, window := s.d.Clock.Now(), p.Lessons.Window.Std()
 	rows, err := s.d.Store.LearnOf(ctx, p.Name, cause)
@@ -133,7 +133,7 @@ func (s *Scheduler) askLearn(ctx context.Context, p config.Project, id model.Tas
 		Cause: model.StopOther,
 		Question: fmt.Sprintf("%s: the cause %s hit %d tasks within %s, so learn task %s was created, but "+
 			"learn.enabled is true without learn.allowed_paths in projects/%s.yaml, so it waits in the backlog. "+
-			"Add learn.allowed_paths (e.g. CLAUDE.md, .claude/skills/, scripts/lint/); the next %s red queues it.",
+			"Add learn.allowed_paths (e.g. CLAUDE.md, .claude/skills/<skill>/, scripts/lint/); the next %s red queues it.",
 			p.Name, cause, count, learn.Span(p.Lessons.Window.Std()), id, p.Name, cause),
 		Options: []model.Option{
 			{Label: LearnAddPaths, Description: "set learn.allowed_paths in the project file and reload"},

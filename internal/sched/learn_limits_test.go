@@ -54,9 +54,9 @@ func limitsConfig() config.Config {
 	return cfg
 }
 
-func TestLR24DistinctTasks(t *testing.T) {
+func TestLR31DistinctTasks(t *testing.T) {
 	parallel(t)
-	t.Run("LR-24_five_reds_of_one_task_queue_nothing", func(t *testing.T) {
+	t.Run("LR-31_five_reds_of_one_task_queue_nothing", func(t *testing.T) {
 		h := newHarness(t, learnConfig(testConfig()))
 		for range 5 {
 			h.appendEvents(learnRedOf(t, "one", 40, model.RedLint))
@@ -71,7 +71,7 @@ func TestLR24DistinctTasks(t *testing.T) {
 			t.Errorf("test rows = %+v, want the one of three tasks", got)
 		}
 	})
-	t.Run("LR-24_ten_tasks_queue_one", func(t *testing.T) {
+	t.Run("LR-31_ten_tasks_queue_one", func(t *testing.T) {
 		h := newHarness(t, limitsConfig())
 		h.redsOfTasks("t", 10, model.RedLint)
 		h.start()

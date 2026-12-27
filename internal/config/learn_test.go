@@ -23,11 +23,11 @@ func TestLearn(t *testing.T) {
 	})
 	t.Run("LR-1_on_with_allowed_paths", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
-			"learn:\n  threshold: 3\n  evidence: 2\n  allowed_paths: [AGENTS.md, CLAUDE.md, .claude/skills/, scripts/lint/**]\n"}))
+			"learn:\n  threshold: 3\n  evidence: 2\n  allowed_paths: [AGENTS.md, CLAUDE.md, .claude/skills/verify-web/, scripts/lint/**]\n"}))
 		got := mustProject(t, cfg, "alpha").Learn
 		want := Learn{Threshold: 3, Evidence: 2, MinTasks: 5, MinDrop: 50, CurateAfter: 5, MaxOpen: 1,
 			MaxPerWeek: 3, MaxTokensPerWeek: 20_000_000,
-			AllowedPaths: []string{"AGENTS.md", "CLAUDE.md", ".claude/skills/", "scripts/lint/**"}}
+			AllowedPaths: []string{"AGENTS.md", "CLAUDE.md", ".claude/skills/verify-web/", "scripts/lint/**"}}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("Learn (-want +got):\n%s", diff)
 		}
@@ -83,6 +83,20 @@ func TestLearn(t *testing.T) {
 		{"LR-7_a_glob_over_workflows_is_refused", "learn:\n  allowed_paths: [.github/**]\n"},
 		{"LR-7_everything_is_refused", "learn:\n  allowed_paths: [\"**\"]\n"},
 		{"LR-7_a_ci_guard_script_is_refused", "learn:\n  allowed_paths: [scripts/check-coverage.sh]\n"},
+		{"LR-24_the_Makefile_is_refused", "learn:\n  allowed_paths: [Makefile]\n"},
+		{"LR-24_golangci_is_refused", "learn:\n  allowed_paths: [.golangci.yml]\n"},
+		{"LR-24_worker_settings_are_refused", "learn:\n  allowed_paths: [.claude/settings.json]\n"},
+		{"LR-24_local_worker_settings_are_refused", "learn:\n  allowed_paths: [.claude/settings.local.json]\n"},
+		{"LR-24_hooks_are_refused", "learn:\n  allowed_paths: [.claude/hooks/]\n"},
+		{"LR-24_the_review_skill_is_refused", "learn:\n  allowed_paths: [.claude/skills/pr-review/]\n"},
+		{"LR-24_all_skills_are_refused", "learn:\n  allowed_paths: [.claude/skills/]\n"},
+		{"LR-24_a_markdown_glob_over_shared_is_refused", "learn:\n  allowed_paths: [\"shared/**/*.md\"]\n"},
+		{"LR-24_any_SKILL_md_is_refused", "learn:\n  allowed_paths: [\"**/SKILL.md\"]\n"},
+		{"LR-24_a_skills_md_glob_is_refused", "learn:\n  allowed_paths: [\".claude/skills/**/*.md\"]\n"},
+		{"LR-24_a_per_skill_SKILL_md_glob_is_refused", "learn:\n  allowed_paths: [\".claude/skills/*/SKILL.md\"]\n"},
+		{"LR-24_any_settings_json_is_refused", "learn:\n  allowed_paths: [\"**/settings.json\"]\n"},
+		{"LR-24_the_review_overlay_is_refused", "learn:\n  allowed_paths: [.claude/overlay/pr-review.md]\n"},
+		{"LR-24_shared_claude_is_refused", "learn:\n  allowed_paths: [shared/claude/x.md]\n"},
 		{"LR-7_secrets_are_refused", "learn:\n  allowed_paths: [secrets/forge.token]\n"},
 		{"LR-7_a_quality_guard_path_is_refused", qualityMirrorYAML + "  guard_paths: [.golangci.yml]\n" +
 			"learn:\n  allowed_paths: [\"*.yml\"]\n"},
@@ -112,4 +126,12 @@ func TestLearn(t *testing.T) {
 			}
 		})
 	}
+	t.Run("LR-24_the_error_names_the_entry_and_the_guarded_path", func(t *testing.T) {
+		dir := writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "learn:\n  allowed_paths: [.claude/skills/]\n"}))
+		_, err := Load(dir)
+		if err == nil || !strings.Contains(err.Error(), `".claude/skills/"`) ||
+			!strings.Contains(err.Error(), `".claude/skills/pr-review/"`) {
+			t.Errorf("Load = %v, want the entry and the guarded path named", err)
+		}
+	})
 }

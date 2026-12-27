@@ -251,7 +251,7 @@ Settings, in a project file or under `defaults`:
 | `lessons.memory_chars` | 0–16000 | `1500` | budget of the project's lessons memory in rendered characters; past it the entry with the fewest hits, then the oldest, is evicted; `0` turns the memory off ([prompt](prompt.md#lessons-memory), RC-11) |
 | `lessons.lines.<cause>` | string, one line, ≤ 200 | none | the project's own rule for a cause in place of the shipped template; `<cause>` is a lesson key, never `infra` or `other` (RC-3) |
 | `learn.enabled` | bool | on with `learn.allowed_paths` | `false` turns learning off; `true` without `allowed_paths` parks the learn task in the backlog and asks the owner ([learn](learn.md), LR-6) |
-| `learn.threshold` | 2–100 | `10` | distinct tasks with one cause within `lessons.window` that queue a learn task (LR-1, LR-24) |
+| `learn.threshold` | 2–100 | `10` | distinct tasks with one cause within `lessons.window` that queue a learn task (LR-1, LR-31) |
 | `learn.max_open` | 1–5 | `1` | open learn tasks per project over all causes, curate tasks included ([learn](learn.md#limits), LR-25) |
 | `learn.max_per_week` | 1–20 | `3` | learn tasks created per project in the last 7 days (LR-26) |
 | `learn.max_tokens_per_week` | ≥ 1000000 | `20000000` | billable tokens of learn tasks in the last 7 days at which nothing more is queued (LR-27) |
@@ -260,7 +260,7 @@ Settings, in a project file or under `defaults`:
 | `learn.min_drop` | 1–100 | `50` | fall in percent of the cause's reds per task that makes a learn fix `effective` (LR-11) |
 | `learn.curate_after` | 1–100 | `5` | learn merges since the last curate task that queue the next one ([learn](learn.md#curate-task), LR-15) |
 | `learn.instruction_budget` | ≥ 1 | none | characters of the Markdown files (instructions and skills) under `learn.allowed_paths` above which a curate task is queued once a learn task merged since the last one; unset means no budget trigger (LR-16) |
-| `learn.allowed_paths` | scope paths | none | the learn task's `allowed_paths`; an entry that reaches a workflow directory, `scripts/check-*`, `quality.guard_paths` or `secrets/` is a config error (LR-7) |
+| `learn.allowed_paths` | scope paths | none | the learn task's `allowed_paths`; an entry that reaches a workflow directory, `scripts/check-*`, `quality.guard_paths`, `secrets/`, `Makefile`, `.golangci*`, `.claude/settings*.json`, `.claude/hooks/`, `.claude/skills/pr-review/`, `.claude/overlay/pr-review.md` or `shared/claude/` is a config error (so is `.claude/skills/`; name `.claude/skills/<skill>/`) (LR-7) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens ([handover](handover.md)) |

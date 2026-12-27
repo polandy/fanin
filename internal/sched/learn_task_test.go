@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/learn"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -347,4 +348,56 @@ func TestLearnOnRedVerdict(t *testing.T) {
 		r.redRound(run, 1)
 		r.until(func() bool { return len(r.learnRows(model.RedLint)) == 1 })
 	})
+}
+
+// TestLR24GateReason: see SCENARIOS LR-24. A learn PR that edits code is a fix round of cause other.
+func TestLR24GateReason(t *testing.T) {
+	got, err := gateReason(gate.CauseLearnModifiesCode)
+	if err != nil || got != model.ReasonLearnModifiesCode {
+		t.Fatalf("gateReason = %q, %v; want %q", got, err, model.ReasonLearnModifiesCode)
+	}
+	if c := model.ClassifyRed(got, nil, "edits scripts/a.sh"); c != model.RedOther {
+		t.Errorf("ClassifyRed = %q, want other", c)
+	}
+}
+
+// TestLR24RedNudgesTheWorker: see SCENARIOS LR-24. A learn PR that edits code sends the worker back with the file named.
+func TestLR24RedNudgesTheWorker(t *testing.T) {
+	parallel(t)
+	r := prRig(t, mergeConfig())
+	r.gates = &learnGates{fakeGates: &fakeGates{forge: r.f}, changes: []forge.FileChange{{Status: "modified", Path: "scripts/run.sh"}}}
+	r.start()
+	run := r.startPR("a1", "")
+	text := r.redRound(run, 1)
+	if !strings.Contains(text, "scripts/run.sh") {
+		t.Errorf("nudge lacks the file:\n%s", text)
+	}
+	if diff := cmp.Diff([]string{string(prompt.NudgeFix)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+		t.Errorf("nudges (-want +got):\n%s", diff)
+	}
+	if qs, err := r.st.OpenQuestions(t.Context()); err != nil || len(qs) != 0 {
+		t.Errorf("owner questions = %+v, %v; want none", qs, err)
+	}
+	r.noMerge()
+}
+
+// learnGates marks every PR as a learn PR whose complete file list is changes.
+type learnGates struct {
+	*fakeGates
+	changes []forge.FileChange
+}
+
+func (g *learnGates) For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error) {
+	r, t, err := g.fakeGates.For(ctx, p, pr)
+	t.LearnPR = true
+	return learnReader{Reader: r, changes: g.changes}, t, err
+}
+
+type learnReader struct {
+	gate.Reader
+	changes []forge.FileChange
+}
+
+func (r learnReader) CompleteFiles(context.Context, string, int) ([]forge.FileChange, error) {
+	return r.changes, nil
 }

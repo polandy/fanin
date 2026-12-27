@@ -66,7 +66,7 @@ func hitsAfter(hits []causeHit, since time.Time) int {
 
 // learnCandidate is the cause of p, with its evidence, that the most tasks hit among those at learn.threshold with no
 // learn task open or cooling down; a tie takes the key that sorts first. Its Cause is "" when there is none
-// (SCENARIOS LR-24, LR-25).
+// (SCENARIOS LR-25, LR-31).
 func (s *Scheduler) learnCandidate(ctx context.Context, p config.Project, now time.Time) (learn.Vars, error) {
 	window := p.Lessons.Window.Std()
 	hits, ivs, err := s.causeHits(ctx, p, now.Add(-window), now)
