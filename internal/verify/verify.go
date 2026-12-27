@@ -227,9 +227,6 @@ func (s *Service) steps(ctx context.Context, id model.RunID, token string, c *ti
 			book = append(book, StepStatus{Name: step.Name, State: forge.StatusSuccess, Summary: DescriptionPass})
 			continue
 		}
-		if err := c.refused(); err != nil {
-			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q step %q: %w", p.Name, step.Name, err)
-		}
 		if err := s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+step.Name,
 			model.Attrs{model.AttrVerifyStep: step.Name}); err != nil {
 			return faninmcp.VerifyResult{}, err
