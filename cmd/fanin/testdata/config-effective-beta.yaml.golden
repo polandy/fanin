@@ -68,6 +68,7 @@ settings:
   intake:
     min_text_chars: 600 # default
     strict: false # default
+    weak_max_paths: 3 # default
   stall_after: 15m0s # default
   worker_timeout: 45m0s # default
   worker_max_wall: 1h30m0s # default

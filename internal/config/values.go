@@ -38,6 +38,9 @@ const (
 // WorkerKindOpencode is the worker kind the opencode sandbox runs; its wrapper only wraps herdr.
 const WorkerKindOpencode = "opencode"
 
+// DefaultWorkerKind is the schema default of worker_kind; a task a weak project kind cannot take goes to it.
+const DefaultWorkerKind = "claude"
+
 // oc_merge values.
 const (
 	OCMergeAuto   = "auto"

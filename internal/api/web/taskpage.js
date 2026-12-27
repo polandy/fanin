@@ -276,7 +276,7 @@ function tpBack(ev) {
 
 // tpBody is the page of task read d; ev is its evidence read, {list} or {error}.
 // NOTICE_CODES are intake codes that inform and are no finding (intake.IsNotice).
-const NOTICE_CODES = ['default_allowed_paths', 'paths_unchecked'];
+const NOTICE_CODES = ['default_allowed_paths', 'paths_unchecked', 'weak_rerouted'];
 
 // tpIntakeWarnings lists the thin-task findings intake recorded for the task (IN-18) and, apart, the notices (IN-22).
 function tpIntakeWarnings(t) {
