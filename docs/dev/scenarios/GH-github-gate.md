@@ -1034,7 +1034,9 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: no review starts (no lease) and one `gate_retry` is due at the end of the hold; after it exactly one review
   starts. A hold of another account stops nothing. A review that fails on a rate limit, or for any reason while the
   hold is active, counts no attempt, asks no question and sets no project hold, and runs again after the hold;
-  failures after the hold ended count up to `ReviewAttempts` as before. A store error from the hold is returned.
+  failures after the hold ended count up to `ReviewAttempts` as before. A store error from the hold is returned. The
+  `gate_retry` of a queued task whose fresh review waits for the hold (OC-64) stays armed until then, also when the
+  dispatch ran before the events of the owner's resume were read, and through each reconcile pass.
 - Source: owner task fanin-1310. Test: `internal/sched/review_hold_test.go`. Mark: NEW.
 
 **GH-109**
