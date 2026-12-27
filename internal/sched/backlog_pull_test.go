@@ -22,6 +22,8 @@ const (
 	backlogQuery   = "FROM tasks WHERE state = ? AND project = ?"
 	milestoneQuery = "FROM milestones WHERE project = ? AND state IN"
 	needQuery      = "FROM token_usage u JOIN runs r"
+	pauseQuery     = "WHERE project = ? AND consumed_at IS NULL"
+	pulledQuery    = "AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id)"
 	// pullMilestone, pullHold and pullLane name the fixtures of the refusing reasons.
 	pullMilestone = "search"
 	pullHold      = "post-merge hook failed"
@@ -410,11 +412,16 @@ func (unreadView) view(context.Context, config.Project) (projectView, error) {
 // see SCENARIOS CH-121
 func TestBacklogPullFaults(t *testing.T) {
 	parallel(t)
-	for name, query := range map[string]string{string(model.TaskBacklog): backlogQuery, "milestone": milestoneQuery} {
+	for name, query := range map[string]string{string(model.TaskBacklog): backlogQuery, "milestone": milestoneQuery,
+		"pause": pauseQuery, "pulled_task": pulledQuery} {
 		t.Run("CH-121_an_unreadable_"+name+"_read_pulls_nothing_and_is_logged_with_its_cause", func(t *testing.T) {
 			h, q := queryFaulted(t, pullConfig(1))
 			h.addTask(parkedFix("f1"))
-			q.set(query, 0)
+			after := "" // the pull reads the pause and its pulled tasks right after the milestone
+			if query == pauseQuery || query == pulledQuery {
+				after = milestoneQuery
+			}
+			q.setAfter(after, query, 0)
 			h.start()
 			h.until(h.logged(BacklogPullUnread))
 			if got := h.logs.String(); !strings.Contains(got, errStoreFault.Error()) {
