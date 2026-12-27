@@ -373,7 +373,9 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   the hold is active, counts no attempt, posts no result and arms nothing but that `gate_retry` (GH-108); a failure
   after the hold ended counts as below. A usage limit of the model is handled first (GH-68). A rate limit on a queued
   task's fresh review (OC-64) starts the hold too. A queued task whose fresh review waits for the hold stays held:
-  no worker starts until the hold ends and the review has run, also when that review ran and failed in the hold.
+  no worker starts until the hold ends and the review has run, also when that review ran and failed in the hold. Its
+  `gate_retry` belongs to the queued task, not to the ended run: neither a run or task event read after the dispatch nor
+  the reconcile pass disarms it, so the loop wakes at the end of the hold (`freshHoldTimer`).
 - A review, a verify or the catch-up before them that fails on a forge network failure (`forge.Transient`, never a
   rate limit; GH-112) counts no attempt, posts no result and sets no hold: the task stays gating behind a
   `gate_retry`, 60 s, doubling, capped at `gate.NetworkBackoffMax` (`ForgeOutageRetry`). The three share one outage

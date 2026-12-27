@@ -171,7 +171,7 @@ func (s *Scheduler) baseUnreadable(ctx context.Context, p config.Project, err er
 		return
 	}
 	s.baseUnread[p.Name] = true
-	note := notify.Note{Project: p.Name, Text: fmt.Sprintf("base watch of %s: CI of %s unreadable: %v; no ci hold "+
+	note := notify.Note{Project: p.Name, Text: fmt.Sprintf("base watch of %s: CI of %s unreadable: %v; no merge stop "+
 		"opens until a read succeeds, 'fanin hold add ci' opens one by hand", p.Name, p.Base, err)}
 	s.goCounted(ctx, log, func(ctx context.Context) { s.note(ctx, log, model.Run{}, note) })
 }

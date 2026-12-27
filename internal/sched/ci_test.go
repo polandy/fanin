@@ -83,3 +83,51 @@ func TestCIRunsFromGate(t *testing.T) {
 		}
 	})
 }
+
+// wantNote fails unless exactly one note sent starts with prefix and ends with suffix.
+func (r *mergeRig) wantNote(prefix, suffix string) {
+	r.t.Helper()
+	sent := r.nt.sent()
+	n := 0
+	for _, note := range sent {
+		if strings.HasPrefix(note.Text, prefix) && strings.HasSuffix(note.Text, suffix) {
+			n++
+		}
+	}
+	if n != 1 {
+		r.t.Errorf("notes = %+v, want one %q…%q", sent, prefix, suffix)
+	}
+}
+
+func TestCIHoldNotes(t *testing.T) {
+	parallel(t)
+	t.Run("UT-19_the_unreadable_re-read_note_says_merge_stop", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.ciFixes = &fakeCIFixes{err: errBaseCI}
+		r.start()
+		h := r.queuedFixHoldPR(prNumber)
+		r.advance(CIHoldRecheck)
+		r.until(r.loggedN(CIUnreadLog, 1))
+		r.noBackground()
+		r.wantNote("merge stop "+h.ID+" of ci: the CI of main is unreadable: ",
+			"; the merge stop stays until a read succeeds or 'fanin hold lift "+h.ID+"'")
+	})
+	t.Run("UT-19_the_cancelled_fix_note_says_merge_stop", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(r.hasEvent("a1", model.EventMergeHeld))
+		h := r.holds()[0]
+		r.until(r.runIn(RunID(h.FixTask, 1), model.RunWorking))
+		if err := r.owner().Cancel(t.Context(), h.FixTask, "", "not now"); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.loggedN(CIFixCancelledLog, 1))
+		r.noBackground()
+		r.wantNote(string(h.FixTask)+" is cancelled; the merge stop "+h.ID+" (ci) still stands: "+h.Reason+"; ",
+			"'fanin hold lift "+h.ID+"' lifts it")
+	})
+}
