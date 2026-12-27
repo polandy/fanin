@@ -301,7 +301,7 @@ func TestCarriedHead(t *testing.T) {
 		r, run := carriedRig(t, plainFiles, true, headSecond, nil, func(r *mergeRig) {
 			r.hygiene = &fakeHygiene{}
 		})
-		r.hygiene.(*fakeHygiene).setReport(hygiene.Report{Merged: true})
+		r.hygiene.(*fakeHygiene).setReport(hygiene.Report{Merged: true, Commit: headThird})
 		r.f.answer(headed(pendingPR(), headSecond), headed(pendingPR(), headThird))
 		r.headSeen(projAlpha, headBranch)
 		q := r.checkRefused("a1", plainFiles, scope.RefusedGuard)
@@ -313,6 +313,9 @@ func TestCarriedHead(t *testing.T) {
 		}
 		if got := r.run(run.ID).State; got != model.RunWorking {
 			t.Errorf("fresh run = %s, want %s", got, model.RunWorking)
+		}
+		if got := r.ownMergeEvents(); len(got) == 0 || got[0] != headSecond+" "+headThird {
+			t.Errorf("own merges = %q, want head3 on head2 first", got)
 		}
 	})
 }

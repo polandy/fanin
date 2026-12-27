@@ -169,3 +169,8 @@ func remoteHost(p config.Project) string {
 	}
 	return ""
 }
+
+// RunID is the ID of the task's run number n.
+func RunID(task model.TaskID, n int) model.RunID {
+	return model.RunID(fmt.Sprintf("%s-run-%d", task, n))
+}

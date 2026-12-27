@@ -94,5 +94,8 @@ func validateProject(file string, p Project) error {
 	if err := validateCompanions(file, p); err != nil {
 		return err
 	}
+	if err := validateChain(file, p.Chain); err != nil {
+		return err
+	}
 	return validateGuardCheck(file, p)
 }
