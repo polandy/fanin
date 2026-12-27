@@ -356,9 +356,8 @@ func TestHoldPark(t *testing.T) {
 			gone := runs[1]
 			r.send(gone.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventGone})
 			r.closeFeed(gone.Worker.Agent)
-			for i := range runs {
-				r.f.answerFor(caughtUpPR(50 + i))
-			}
+			// a2's head stays: a head read during its new run would count a moved one as that run's push.
+			r.f.answerFor(caughtUpPR(50))
 			base.set(greenBase())
 			r.advance(CIHoldRecheck)
 			r.until(func() bool { return len(r.holds()) == 0 })
