@@ -44,7 +44,7 @@ A PR number a worker reports goes through `forge.ParseNumber` (`42` or `#42`); a
 
 ## CI on a ref fanind pushes (SCENARIOS MG-51, MG-53)
 
-ADR-0039 lets fanind start a project's full CI by a push to a branch of its own. The forge seam holds what this needs;
+[ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md) lets fanind start a project's full CI by a push to a branch of its own. The forge seam holds what this needs;
 nothing calls it yet, so no project changes its behaviour. The push itself runs in git
 ([sched-merge](sched-merge.md#faninds-own-refs-and-the-predicted-tree-mg-51-mg-52)).
 
@@ -61,10 +61,8 @@ nothing calls it yet, so no project changes its behaviour. The push itself runs 
   checks and the tree all answer `ErrNoPushedRefs` before any forge call. So a project there gets no proof and cannot use
   `gate.full_checks`; the config key itself, which is not built yet, must refuse such a project too.
 
-**Proof on a real PR (2026-12-27).** The owner's orchestrator pushed the head of an open PR of this repository to
-`fanin/full-proof`. The run it started (event `push`) appeared in the check runs of the commit, in `gh pr checks` and in the PR's
-`statusCheckRollup`, with the PR's head commit. The run's own `pull_requests` list was empty. Checks are therefore read by
-commit, never through the PRs a run names.
+Checks are read by commit, never through the PRs a run names: the run of a pushed ref shows on the PR with the same head, but its
+own `pull_requests` list is empty ([proof on a real PR](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md#what-the-spike-found)).
 
 ## Resolver (SCENARIOS GT-2)
 

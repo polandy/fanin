@@ -188,7 +188,7 @@ the PRs in line only its branch is updated with the base; the others keep their 
 
 ### fanind's own refs and the predicted tree (MG-51, MG-52)
 
-Two parts of ADR-0039 that the merge turn will use; nothing calls them yet, and without `gate.full_checks` nothing will.
+Two parts of [ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md) that the merge turn will use; nothing calls them yet, and without `gate.full_checks` nothing will.
 Both run in the bare repo of fanind's own (`OwnRepos`, see [MG-43](#a-go-survives-faninds-own-catch-up-mg-43-carry_gogo)).
 
 - **Push** (`GitBranchWork.PushRef`). It pushes a commit to `fanin/full` or `fanin/train` and refuses every other ref and the
@@ -540,7 +540,7 @@ clean. A follow-up that adopts the branch meanwhile fails with `ErrDirty` (SP-19
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
   remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)), and without one it stays gating.
 - One CI round per merge is the limit of the merge line. [ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md)
-  (accepted, not built yet) decides what comes next:
+  (accepted, its forge and git parts built, not used yet) decides what comes next:
   - The costly CI runs only at the merge turn, started by a push to a ref of fanind's own. No code of a fork is pushed there.
   - A train of at most four PRs is tested by one run and lands by one squash merge per member; a red train drops its newest member.
   - The owner's go stays for one PR and one head, never for a train.
