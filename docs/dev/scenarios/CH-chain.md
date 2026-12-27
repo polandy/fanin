@@ -959,7 +959,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a holder of CH-110 in a `lanes` or `disjoint` project and a ready task C whose `allowed_paths` may touch a
   file its PR changes, or that has none.
 - Then: C stays queued, no `run_started` event, with `waits on <holder>: it waits for the owner and holds <file>` (short
-  `reserved by <holder>`), the first such file. Before the PR's files are read, its `allowed_paths` reserve; a holder
+  `reserved by <holder>`), the first such file, and the wait class `stuck` (BR-21). Before the PR's files are read, its `allowed_paths` reserve; a holder
   with neither reserves nothing; `scope_shared_paths` reserve nothing.
   An `optimistic` project reserves nothing (CH-116).
 - Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`.

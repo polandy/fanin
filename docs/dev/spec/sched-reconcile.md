@@ -320,7 +320,11 @@ task is never touched.
 scheduler's state is still touched by `Run`'s goroutine only. A `ctx` that ends before the loop takes the config
 returns its error and changes nothing; so does a loop that takes no config within `Deps.ReloadWait` (default
 `ReloadWait`, 30 s, on the injected clock), refused as `ErrLoopBusy` "scheduler busy, reload not applied" (CR-11); once the loop has it, the caller waits for the loop's answer, so the
-reload and the scheduler never disagree about the config. On the loop:
+reload and the scheduler never disagree about the config. A reload waits behind at most the posts before it, which the
+loop takes `PostsPerTurn` per turn (CR-17). On the loop:
+
+- when a project leaves, the stored events are applied first: posts of the same turn may have ended its tasks, and no
+  later step reads the events of a project that is gone (CR-17).
 
 - every project that leaves or enters must be idle: no task past `queued`, no slot taken and no picker in flight.
   One with a live task refuses the whole config as `ErrLiveTasks`, and nothing changes (CR-5, CR-8). A new
