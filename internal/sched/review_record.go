@@ -25,6 +25,7 @@ func appendReviewResult(ctx context.Context, tx *store.Tx, p config.Project, run
 	if res.facts != nil {
 		attrs[model.AttrFailedFacts] = model.JoinFacts(model.FailedFacts(res.facts))
 	}
+	res.reading.attrs(attrs)
 	resultDetail := detail
 	if res.note != "" {
 		resultDetail = res.note

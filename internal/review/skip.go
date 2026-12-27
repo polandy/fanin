@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -80,5 +81,6 @@ func (r *Reviewer) skip(ctx context.Context, req Request, pr forge.PR) (Result, 
 	if err := r.forge.PostStatus(ctx, st); err != nil {
 		return Result{}, fmt.Errorf("review: post %s on %s@%s: %w", gate.ReviewContext, req.Repo, pr.HeadSHA, err)
 	}
-	return Result{HeadSHA: pr.HeadSHA, Verdict: Ready, Text: SkipText}, nil
+	return Result{HeadSHA: pr.HeadSHA, Verdict: Ready, Text: SkipText, Kind: model.ReviewSkipped,
+		Decisions: DecisionsKey(pr.Body)}, nil
 }

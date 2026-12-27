@@ -105,6 +105,18 @@ type Config struct {
 	ScreenshotHosts []string
 	// ScreenshotCheck is review_screenshot_check: a check green on the head proves the PR body's image URLs (OC-53).
 	ScreenshotCheck string
+	// GuardPaths are quality.guard_paths; a new part that touches one gets a whole review (SCENARIOS OC-87).
+	GuardPaths []string
+	// OwnerPathsFile is gate.owner_paths_file, read from the base; a new part on a path it names gets a whole review.
+	OwnerPathsFile string
+}
+
+// PastReview is one posted review of the task, as its review_result recorded it.
+type PastReview struct {
+	Head string
+	Kind model.ReviewKind
+	// Decisions is the DecisionsKey of the PR body the review saw; empty when none was recorded.
+	Decisions string
 }
 
 // Request is the review of one PR of one project.
@@ -118,6 +130,8 @@ type Request struct {
 	Head string
 	// Since is the head fanin reviewed last on this PR, "" for none; a fix on it may get an incremental review.
 	Since string
+	// History are the task's posted reviews, oldest first; they decide whether a new part may be reviewed alone.
+	History []PastReview
 	// Dir is the project's clone; the review's worktree goes below it.
 	Dir string
 	// TempDir is the run's temp directory, the review process's TMPDIR; empty inherits fanind's.
@@ -146,8 +160,14 @@ type Result struct {
 	// run of its own.
 	ReviewedHead string
 	CommentURL   string
-	// Since is the earlier head an incremental review reviewed the diff from; empty for a review of the whole PR.
+	// Since is the earlier head a fix-diff or new-part review reviewed the diff from; empty for a whole review.
 	Since string
+	// Kind is what the review read (SCENARIOS OC-88).
+	Kind model.ReviewKind
+	// Fallback says why a review after a ready one read the whole PR; empty otherwise.
+	Fallback string
+	// Decisions is the DecisionsKey of the PR body the review saw.
+	Decisions string
 	// Text is the canonical review on one line, cut to TextLimit characters.
 	Text string
 	// Findings are the findings of the comment's FindingsFence block; nil for a carried or skipped review.
@@ -233,7 +253,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 			return r.carry(ctx, req, pr, reviewed)
 		}
 	}
-	inc, err := r.incremental(ctx, req, pr, before)
+	rd, err := r.reading(ctx, req, pr, before)
 	if err != nil {
 		return Result{}, err
 	}
@@ -247,13 +267,13 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	var res Result
 	ev, err := r.prepare(ctx, req, pr, wt)
 	if err == nil {
-		res, err = r.run(ctx, req, pr, wt, before, ev, inc)
+		res, err = r.run(ctx, req, pr, wt, before, ev, rd)
 	}
 	if err == nil {
 		r.announce(ctx, req, &res)
 		err = postStatus(ctx, r.forge, req.Repo, pr, res)
 	}
-	err = errors.Join(err, r.releaseWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, res.Usage))
+	err = errors.Join(err, r.releaseWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, rd.kind, res.Usage))
 	if err != nil {
 		return Result{}, err
 	}
@@ -317,13 +337,10 @@ func (r *Reviewer) git(ctx context.Context, dir string, env []string, args ...st
 // run runs the skill and reads its comment, once more with CorrectionNote when there is no comment or it has no
 // verdict.
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
-	ev evidence, inc *earlier) (Result, error) {
+	ev evidence, rd reading) (Result, error) {
 	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
-		Facts: ev.facts}
-	base := Prompt(r.cfg.Skill, pr) + ev.text
-	if inc != nil {
-		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
-	}
+		Facts: ev.facts, Kind: rd.kind, Since: rd.since, Fallback: rd.fallback, Decisions: DecisionsKey(pr.Body)}
+	base := Prompt(r.cfg.Skill, pr) + ev.text + rd.note
 	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA) + blockersOnly(req.Round)
 	prompt := base
 	var first firstAnswer

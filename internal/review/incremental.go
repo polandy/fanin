@@ -57,12 +57,18 @@ func (r *Reviewer) incremental(ctx context.Context, req Request, pr forge.PR, be
 
 // notReadyComment returns the body of the newest review comment, when its verdict is not ready.
 func notReadyComment(comments []forge.Comment) (string, bool) {
+	body, v, ok := lastVerdict(comments)
+	return body, ok && v == NotReady
+}
+
+// lastVerdict returns the body and verdict of the newest comment that parses as a review; ok is false for none.
+func lastVerdict(comments []forge.Comment) (string, Verdict, bool) {
 	for i := len(comments) - 1; i >= 0; i-- {
 		if v, _, err := Parse(comments[i].Body); err == nil {
-			return comments[i].Body, v == NotReady
+			return comments[i].Body, v, true
 		}
 	}
-	return "", false
+	return "", "", false
 }
 
 // names reports whether body names file as a whole path, not as the tail or head of a longer one.

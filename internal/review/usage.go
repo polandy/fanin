@@ -10,12 +10,12 @@ import (
 
 // recordUsage books the review's tokens as one ledger row, counts only, never the review's text. Without a reading
 // the row is a missing one; a review that never started the model has a zero, not missing usage and books nothing.
-func (r *Reviewer) recordUsage(ctx context.Context, req Request, u headless.Usage) error {
+func (r *Reviewer) recordUsage(ctx context.Context, req Request, kind model.ReviewKind, u headless.Usage) error {
 	if u.Total() == 0 && !u.Missing {
 		return nil
 	}
 	rec := model.TokenUsage{Project: req.Project, TaskID: req.TaskID, RunID: req.RunID, Model: r.cfg.Model,
-		Phase: model.PhaseReview, Label: fmt.Sprintf("review of %s#%d", req.Repo, req.Number),
+		Phase: model.PhaseReview, Label: fmt.Sprintf("review of %s#%d (%s)", req.Repo, req.Number, kind),
 		TokenCount: model.TokenCount{Input: int64(u.Input), CacheCreation: int64(u.CacheCreation),
 			CacheRead: int64(u.CacheRead), Output: int64(u.Output)}}
 	if u.Missing {

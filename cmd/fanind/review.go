@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -95,7 +96,13 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 		verdict = model.ReviewReady
 	}
 	return sched.ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Findings: res.Findings,
-		Blockers: res.Blockers, Description: res.Description, Facts: res.Facts}, nil
+		Blockers: res.Blockers, Description: res.Description, Facts: res.Facts, Reading: readingOf(res)}, nil
+}
+
+// readingOf is what res read, with the earlier head of a fix-diff, new-part or carried review.
+func readingOf(res review.Result) sched.ReviewReading {
+	return sched.ReviewReading{Kind: res.Kind, Earlier: cmp.Or(res.Since, res.ReviewedHead), Decisions: res.Decisions,
+		Fallback: res.Fallback}
 }
 
 // request is the review request of PR pr of p with what the store holds for it.
@@ -112,12 +119,12 @@ func (r *reviews) request(ctx context.Context, p config.Project, run model.Run, 
 	if err != nil {
 		return review.Request{}, fmt.Errorf("fanind: blocker ledger of PR #%d of project %s: %w", pr, p.Name, err)
 	}
-	round, err := reviewRound(ctx, r.st, run.TaskID)
+	round, history, err := reviewRound(ctx, r.st, run.TaskID)
 	if err != nil {
 		return review.Request{}, fmt.Errorf("fanind: review round of %s for PR #%d: %w", run.TaskID, pr, err)
 	}
 	return review.Request{Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Number: pr, Dir: p.Path,
-		Claim: run.Result, Ledger: ledger, Round: round, Waivers: waivers, Decisions: decisions,
+		Claim: run.Result, Ledger: ledger, Round: round, History: history, Waivers: waivers, Decisions: decisions,
 		KnownKeys: r.knownKeys(ctx, p.Name, run)}, nil
 }
 
@@ -212,7 +219,10 @@ func (r *reviews) Accept(ctx context.Context, p config.Project, pr int, head str
 func reviewConfig(p config.Project) (review.Config, error) {
 	cfg := review.Config{Skill: p.ReviewSkill, Model: p.ReviewModel, Timeout: p.ReviewTimeout.Std(),
 		SkipPaths: p.ReviewSkipPaths, ScreenshotHosts: p.ReviewScreenshotHosts,
-		ScreenshotCheck: p.ReviewScreenshotCheck}
+		ScreenshotCheck: p.ReviewScreenshotCheck, OwnerPathsFile: p.Gate.OwnerPathsFile}
+	if p.Quality != nil {
+		cfg.GuardPaths = p.Quality.GuardPaths
+	}
 	if p.VerifyRun != nil {
 		cfg.VerifySkill = p.VerifyRun.Skill
 	}
@@ -311,20 +321,21 @@ func prLedger(ctx context.Context, st *store.Store, project string, pr int) ([]m
 	return l, err
 }
 
-// reviewRound is the number of the next review of task id: its posted reviews plus one.
-func reviewRound(ctx context.Context, st *store.Store, id model.TaskID) (int, error) {
+// reviewRound is the number of the next review of task id, its posted reviews plus one, and those reviews oldest first.
+func reviewRound(ctx context.Context, st *store.Store, id model.TaskID) (int, []review.PastReview, error) {
 	if st == nil {
-		return 0, nil
+		return 0, nil, nil
 	}
 	evs, err := st.Events(ctx, id)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	round := 1
+	var history []review.PastReview
 	for _, ev := range evs {
 		if ev.Type == model.EventReviewResult && model.ReviewVerdict(ev.Attrs[model.AttrVerdict]) != model.ReviewFailed {
-			round++
+			history = append(history, review.PastReview{Head: ev.Attrs[model.AttrHead],
+				Kind: model.ReviewKind(ev.Attrs[model.AttrReviewKind]), Decisions: ev.Attrs[model.AttrDecisionsKey]})
 		}
 	}
-	return round, nil
+	return len(history) + 1, history, nil
 }

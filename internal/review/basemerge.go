@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -84,7 +85,8 @@ func (r *Reviewer) carry(ctx context.Context, req Request, pr forge.PR, reviewed
 	if err := r.forge.PostStatus(ctx, st); err != nil {
 		return Result{}, fmt.Errorf("review: post %s on %s@%s: %w", gate.ReviewContext, req.Repo, pr.HeadSHA, err)
 	}
-	return Result{HeadSHA: pr.HeadSHA, Verdict: Ready, ReviewedHead: reviewed, Text: text}, nil
+	return Result{HeadSHA: pr.HeadSHA, Verdict: Ready, ReviewedHead: reviewed, Text: text, Kind: model.ReviewCarried,
+		Decisions: DecisionsKey(pr.Body)}, nil
 }
 
 // gitOut runs git and returns its stdout.

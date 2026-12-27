@@ -33,6 +33,7 @@ type reviewFile struct {
 	// Blockers keeps nil apart from empty: nil is a comment without a blocker block.
 	Blockers    []model.Blocker `json:"blockers"`
 	Description string          `json:"description,omitempty"`
+	Reading     ReviewReading   `json:"reading,omitzero"`
 }
 
 // reviewResultPath is the result file of the review of head in run; "" without run files.
@@ -49,7 +50,7 @@ func (s *Scheduler) writeReviewResult(ctx context.Context, p config.Project, pat
 		return
 	}
 	data, err := json.Marshal(reviewFile{RunID: run.ID, PR: pr, Head: out.Head, Verdict: out.Verdict,
-		Findings: out.Findings, Blockers: out.Blockers, Description: out.Description})
+		Findings: out.Findings, Blockers: out.Blockers, Description: out.Description, Reading: out.Reading})
 	if err == nil {
 		err = atomicfile.Write(path, data, reviewResultPerm)
 	}
@@ -78,7 +79,7 @@ func readReviewResult(path string, run model.Run, pr int, head string) (ReviewOu
 			model.ReviewReady, model.ReviewNotReady)
 	}
 	return ReviewOutcome{Head: f.Head, Verdict: f.Verdict, Findings: f.Findings, Blockers: f.Blockers,
-		Description: f.Description}, nil
+		Description: f.Description, Reading: f.Reading}, nil
 }
 
 // resumeReviews ends each review a stop cut off: its result applies once, as a live one would; with none or an

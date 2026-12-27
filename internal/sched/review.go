@@ -68,6 +68,29 @@ type ReviewOutcome struct {
 	Description string
 	// Facts are the verdicts fanind computed for the review and stated as facts (SCENARIOS OC-63).
 	Facts []model.Fact
+	// Reading is what the review read; the zero value records nothing.
+	Reading ReviewReading
+}
+
+// ReviewReading is what a posted review read, recorded with its review_result (SCENARIOS OC-88).
+type ReviewReading struct {
+	Kind model.ReviewKind `json:"kind,omitempty"`
+	// Earlier is the head a fix-diff, new-part or carried review built on.
+	Earlier string `json:"earlier,omitempty"`
+	// Decisions is the key of the PR's decisions the review saw.
+	Decisions string `json:"decisions,omitempty"`
+	// Fallback says why a review after a ready one read the whole PR.
+	Fallback string `json:"fallback,omitempty"`
+}
+
+// attrs adds the reading's set fields to a.
+func (r ReviewReading) attrs(a model.Attrs) {
+	for k, v := range map[string]string{model.AttrReviewKind: string(r.Kind), model.AttrEarlierHead: r.Earlier,
+		model.AttrDecisionsKey: r.Decisions, model.AttrFallback: r.Fallback} {
+		if v != "" {
+			a[k] = v
+		}
+	}
 }
 
 // reviewable reports whether res is a head without a review that fanin has not reviewed yet.
@@ -289,6 +312,8 @@ type reviewResult struct {
 	pr int
 	// facts are the facts the review saw; the failed ones are recorded with its result (SCENARIOS OC-63).
 	facts []model.Fact
+	// reading is what the review read (SCENARIOS OC-88).
+	reading ReviewReading
 }
 
 // reviewEnd records how a review run ended, its review_result and its findings, each as a review_finding event,

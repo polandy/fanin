@@ -119,7 +119,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: fanin's review of head R was not ready, and the worker pushed head H on top of R.
 - Then: when R is an ancestor of H and every file `git diff R H` changes is named in R's review comment, the
   review covers only `git diff R..H`: its prompt carries R's comment and asks that each earlier
-  blocking finding is fixed and that the fix adds none; an unfixed minor finding does not block (OC-73). Any other new head gets a review of the whole PR.
+  blocking finding is fixed and that the fix adds none; an unfixed minor finding does not block (OC-73). Any other new
+  head gets a review of the whole PR, or of its new part after a ready review (OC-86).
 - An unreadable ancestry, diff or status answer is an error and posts nothing.
 - Source: the journal (a full review after a one-line fix). Test: `internal/review/incremental_test.go`,
   `internal/sched/review_test.go`. Mark: CHANGES.
@@ -699,3 +700,33 @@ These scenarios cover sandboxed opencode workers and the PR review.
   imported package may be named like`. A selector on an identifier the file declares (`len.x` with a parameter `len`)
   and a file that changes no import are judged as in OC-74 and OC-75.
 - Source: owner task fanin-1713. Test: `internal/review/orderexempt_builtin_test.go`. Mark: CHANGES (new).
+
+**OC-86**
+- Given: fanin's review of head R was ready, and the PR moved on to head H, which R is an ancestor of, with commits of
+  its own and merges of the base.
+- Then: the run reads only the new part: the task's own commits and, for each merge of the base, what it resolved by
+  hand (`git log -p --first-parent --remerge-diff --reverse R..H`); a clean merge adds nothing to it. The prompt carries
+  R's review comment and the new part, and asks for a verdict on the PR at H under the same blocking rule and ledger,
+  checking that the new part does not break what the earlier review relied on. H still gets its own `fanin/review`.
+- Source: owner task fanin-1885 (about 400 whole reviews after ready ones in three days, 22 % of those after own
+  commits found something). Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`.
+  Mark: CHANGES (new).
+
+**OC-87**
+- Given: as OC-86.
+- Then: the whole PR is reviewed instead, and the result names why, when: the newest review comment is not ready;
+  the review of R has no record with its decisions key, or the PR's `## Decisions (self)` items changed; the last two
+  reviews that ran were new-part reviews (every third one is whole; a carry or skip does not count); R is no ancestor of
+  H (rewritten); the first-parent chain from H does not reach R or holds an octopus merge; a merge's second parent is
+  not on the base; the new part is empty, touches a protected, workflow, guard, migration or owner path (or the owner
+  list), has over 400 changed lines or over half of the PR's own diff; or a git call fails or answers unreadably.
+- Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`.
+  Mark: CHANGES (new).
+
+**OC-88**
+- Given: any posted review.
+- Then: its result names what it read (`whole`, `fix_diff`, `new_part`, `carried`, `skipped`), the earlier head, the
+  key of the PR's decisions and the fallback; the `review_result` event and the restart file keep them, fanind reads
+  them back as the task's review history, and the review's token row names the kind in its label.
+- Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/sched/attrs_test.go`,
+  `cmd/fanind/review_round_test.go`. Mark: CHANGES (new).

@@ -26,6 +26,14 @@ const (
 	AttrRound = "round"
 	// AttrHead is the PR head commit a review_result is for, the head a merged event merged or an owner_go binds to.
 	AttrHead = "head"
+	// AttrReviewKind is what a review_result's review read, a ReviewKind (SCENARIOS OC-88).
+	AttrReviewKind = "review_kind"
+	// AttrEarlierHead is the head a review_result's fix-diff, new-part or carried review built on.
+	AttrEarlierHead = "earlier_head"
+	// AttrDecisionsKey is the key of the PR's decisions a review_result's review saw (review.DecisionsKey).
+	AttrDecisionsKey = "decisions_key"
+	// AttrFallback says why a review after a ready one read the whole PR.
+	AttrFallback = "fallback"
 	// AttrSource is who queued a fix_queued task: ci, owner or expedite.
 	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
@@ -141,6 +149,26 @@ const ReviewFailed ReviewVerdict = "failed"
 
 // AllReviewResults lists every verdict of a review_result.
 var AllReviewResults = []ReviewVerdict{ReviewReady, ReviewNotReady, ReviewFailed}
+
+// ReviewKind is what a posted review read (SCENARIOS OC-88).
+type ReviewKind string
+
+// The review kinds.
+const (
+	// ReviewWhole read the whole PR.
+	ReviewWhole ReviewKind = "whole"
+	// ReviewFixDiff read the diff of a fix push after a not-ready review (OC-16).
+	ReviewFixDiff ReviewKind = "fix_diff"
+	// ReviewNewPart read what is new since a ready review (OC-86).
+	ReviewNewPart ReviewKind = "new_part"
+	// ReviewCarried ran nothing: a base merge carried the ready review of its first parent (ADR-0002).
+	ReviewCarried ReviewKind = "carried"
+	// ReviewSkipped ran nothing: the PR changes only review_skip_paths (OC-17).
+	ReviewSkipped ReviewKind = "skipped"
+)
+
+// AllReviewKinds lists every ReviewKind.
+var AllReviewKinds = []ReviewKind{ReviewWhole, ReviewFixDiff, ReviewNewPart, ReviewCarried, ReviewSkipped}
 
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue, NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
@@ -265,10 +293,12 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventHoldSet: holdSpec, EventHoldLifted: holdSpec,
 	EventProgress: {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {values: []string{AttrTrue}},
 		AttrReportDropped: {values: []string{AttrTrue}}},
-	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {}}, EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
-	EventTriaged:     {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
-	EventSuspectTest: {AttrHoldID: {}},
-	EventFixOrigin:   {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
+	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {},
+		AttrReviewKind: valueSet(AllReviewKinds), AttrEarlierHead: {}, AttrDecisionsKey: {}, AttrFallback: {}},
+	EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
+	EventTriaged:         {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
+	EventSuspectTest:     {AttrHoldID: {}},
+	EventFixOrigin:       {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
 	EventSharedRedLifted: {AttrHoldID: {}, AttrReason: {}}, EventSharedRedUnreadable: {AttrPR: {integer: true}, AttrHead: {}},
 	EventLateResult: {AttrPR: {integer: true}}, EventForgeRateLimited: {AttrPR: {integer: true}, AttrCutMerge: {values: []string{"own", "outside"}}},
 	EventFixQueued: {AttrSource: valueSet(AllFixSources)}, EventFixBlocked: {AttrReason: valueSet(AllFixBlockReasons)},
