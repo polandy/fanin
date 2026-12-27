@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/safego"
 )
 
 // ErrLogNotRead is a red whose failed CI log no background read brought to the loop.
@@ -19,6 +21,9 @@ var ErrLogNotRead = errors.New("sched: the failed CI log of this red was not rea
 
 // logUnreadLog is logged when a failed CI log could not be read.
 const logUnreadLog = "sched: failed step log unreadable; the digest says so"
+
+// logReadPanicLog is logged when the read or the parse of a failed CI log panicked.
+const logReadPanicLog = "sched: the read of a failed CI log panicked; it counts as unreadable"
 
 // ciLogs keeps what was read for the newest gate verdict of each task, a failed read included (SCENARIOS GH-114).
 // Its zero value is ready to use.
@@ -177,6 +182,31 @@ func (s *Scheduler) logAwaited(id model.TaskID) bool { return s.logs.awaited(id)
 
 func (s *Scheduler) keepLogs(open map[model.TaskID]bool) { s.logs.keep(open) }
 
+// readDigest is the digest of the failed log read brings; a panic in read or in the parse is an error like a failed
+// read (SCENARIOS GH-116).
+func readDigest(ctx context.Context, read func(context.Context) (string, error)) (d digest.Digest, err error) {
+	err = safego.Call(ctx, func(ctx context.Context) error {
+		raw, err := read(ctx)
+		if err != nil {
+			return err
+		}
+		d = digest.Parse(raw)
+		return nil
+	})
+	return d, err
+}
+
+// loggedPanic logs err as an error with its stack when a panic ended the read of a failed log, and reports whether it
+// did.
+func loggedPanic(ctx context.Context, log *slog.Logger, err error) bool {
+	var pe *safego.PanicError
+	if !errors.As(err, &pe) {
+		return false
+	}
+	log.ErrorContext(ctx, logReadPanicLog, "err", err, "stack", string(pe.Stack))
+	return true
+}
+
 // readCIDigest is the digest of the failed CI log of PR pr for run's newest verdict, read from the forge once; an
 // unreadable log is warned about and the digest says so. It may take minutes: never call it on the loop.
 func (s *Scheduler) readCIDigest(ctx context.Context, p config.Project, run model.Run, pr int) digest.Digest {
@@ -189,11 +219,12 @@ func (s *Scheduler) readCIDigest(ctx context.Context, p config.Project, run mode
 	if v.digest != nil {
 		return *v.digest
 	}
-	raw, err := s.d.FailLog.FailedLog(ctx, p, pr)
-	d := digest.Parse(raw)
+	d, err := readDigest(ctx, func(ctx context.Context) (string, error) { return s.d.FailLog.FailedLog(ctx, p, pr) })
 	if err != nil {
 		d = digest.Unreadable(err)
-		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, logUnreadLog, "pr", pr, "err", err)
+		if log := s.logFor(p.Name, run.TaskID, run.ID).With("pr", pr); !loggedPanic(ctx, log, err) {
+			log.WarnContext(ctx, logUnreadLog, "err", err)
+		}
 	}
 	if ctx.Err() == nil {
 		s.logs.set(func() { v.digest = &d })
@@ -335,7 +366,7 @@ func (s *Scheduler) readAhead(ctx context.Context, p config.Project, run model.R
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		posted := false
 		defer func() {
-			if !posted { // a panic or a stopped loop: no step ends the wait
+			if !posted { // a stopped loop: no step ends the wait
 				end()
 			}
 		}()
