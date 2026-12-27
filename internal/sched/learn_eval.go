@@ -116,8 +116,9 @@ func (s *Scheduler) judgeFix(ctx context.Context, p config.Project, r model.Lear
 	var queued model.LearnRow
 	var queuedID model.TaskID
 	skipped := false
+	skip := learnSkip{}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		queuedID, skipped = "", false
+		queuedID, skipped, skip = "", false, learnSkip{}
 		rows, err := tx.LearnOf(ctx, p.Name, r.Cause)
 		if err != nil {
 			return err
@@ -127,6 +128,18 @@ func (s *Scheduler) judgeFix(ctx context.Context, p config.Project, r model.Lear
 				skipped = true
 				return nil
 			}
+			if r.Kind != model.LearnFollowUp {
+				if skip, err = learnLimit(ctx, tx, p, r.TaskID); err != nil {
+					return err
+				}
+				// An open breaker drops the follow-up; a cap only delays it, so the fix stays unjudged.
+				if skip.reason == skipBreaker {
+					return tx.SetLearnVerdict(ctx, r.TaskID, v, evals)
+				}
+				if skip.reason != "" {
+					return nil
+				}
+			}
 			if queuedID, queued, err = s.queueFollowUp(ctx, tx, p, rows, r, evidence, before, after); err != nil {
 				return err
 			}
@@ -135,6 +148,10 @@ func (s *Scheduler) judgeFix(ctx context.Context, p config.Project, r model.Lear
 	})
 	if err != nil {
 		return fmt.Errorf("sched: judge learn task %s: %w", r.TaskID, err)
+	}
+	s.learnSkipped(ctx, p, string(r.Cause), skip)
+	if skip.reason != "" && skip.reason != skipBreaker {
+		return nil
 	}
 	log := s.logFor(p.Name, r.TaskID, "")
 	if skipped {
@@ -181,7 +198,7 @@ func (s *Scheduler) queueFollowUp(ctx context.Context, tx *store.Tx, p config.Pr
 		return "", model.LearnRow{}, err
 	}
 	task := model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title, Prompt: text, OwnerTask: true,
-		Labels: []string{model.LabelLearn}, AllowedPaths: p.Learn.AllowedPaths}
+		Priority: model.PriorityHigh, Labels: []string{model.LabelLearn}, AllowedPaths: p.Learn.AllowedPaths}
 	if err := tx.CreateTask(ctx, task); err != nil {
 		return "", model.LearnRow{}, err
 	}
