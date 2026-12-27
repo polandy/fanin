@@ -172,7 +172,14 @@ func (s *Server) whyInput(ctx context.Context, t model.Task, f snapFacts, snap w
 	return in, s.whyWaits(ctx, f, &in)
 }
 
-// whyWaits reads the planned milestone, the drain, the verify and the slot wait of in.Task.
+// whyPull reads what the backlog pull may do with in.Task and whether it queued it (SCENARIOS CH-125).
+func (s *Server) whyPull(f snapFacts, in *WhyInput) {
+	t := in.Task
+	in.Pullable = t.State == model.TaskBacklog && s.cfg.BacklogPulls != nil && s.cfg.BacklogPulls(t)
+	in.Pulled = t.State == model.TaskQueued && f.states[t.ID].Detail == store.BacklogPullDetail
+}
+
+// whyWaits reads the planned milestone, the backlog pull, the drain, the verify and the slot wait of in.Task.
 func (s *Server) whyWaits(ctx context.Context, f snapFacts, in *WhyInput) error {
 	t := in.Task
 	if t.State == model.TaskBacklog && t.Milestone != "" {
@@ -184,6 +191,7 @@ func (s *Server) whyWaits(ctx context.Context, f snapFacts, in *WhyInput) error 
 			in.StartsWith = m.ID
 		}
 	}
+	s.whyPull(f, in)
 	in.Draining = s.cfg.Drain.On()
 	d, on, err := s.Source().DeployDrain(ctx)
 	if err != nil {
