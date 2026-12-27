@@ -162,6 +162,12 @@ the PRs in line only its branch is updated with the base; the others keep their 
 - **Leaving.** The row is deleted in the transaction that moves the task out of `gating` (trigger `merge_turns_leave`): a
   merge, a red gate that sends the worker back, a conflict run, a question to the owner, a closed PR, a cancel. A PR
   that comes back green enters at the end.
+- **Own catch-up on a carried gate** (MG-56). The head fanind's own base merge gives does not take the task out of `gating`,
+  also when the head is read only after the catch-up ended or after a restart, so entry, position and turn stay, provided the head
+  passes hygiene and scope and the forge named the merge commit. A push
+  by anybody else on a carried gate moves the task to `running` and it loses its place. How fanind tells them apart:
+  [PR head trigger](sched-gate.md#pr-head-trigger-gh-39-to-gh-43). This record never carries a go: a go still ends when a
+  restart falls between the catch-up and its judgement (MG-43).
 - **Passing the turn on.** While another PR waits and fanind does not drain, each loop step checks the task with the turn, unless its merge is in
   flight or waits out a retry backoff. The turn passes on when:
   - nothing moves the task any more: no gate read, wait or timer, no catch-up, verify, review or pre-go check. This
