@@ -86,7 +86,7 @@ func (r *Reviewer) carry(ctx context.Context, req Request, pr forge.PR, reviewed
 		return Result{}, fmt.Errorf("review: post %s on %s@%s: %w", gate.ReviewContext, req.Repo, pr.HeadSHA, err)
 	}
 	return Result{HeadSHA: pr.HeadSHA, Verdict: Ready, ReviewedHead: reviewed, Text: text, Kind: model.ReviewCarried,
-		Decisions: DecisionsKey(pr.Body)}, nil
+		Decisions: DecisionsKey(pr.Body), Base: pr.BaseBranch}, nil
 }
 
 // gitOut runs git and returns its stdout.

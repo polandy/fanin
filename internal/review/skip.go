@@ -82,5 +82,5 @@ func (r *Reviewer) skip(ctx context.Context, req Request, pr forge.PR) (Result, 
 		return Result{}, fmt.Errorf("review: post %s on %s@%s: %w", gate.ReviewContext, req.Repo, pr.HeadSHA, err)
 	}
 	return Result{HeadSHA: pr.HeadSHA, Verdict: Ready, Text: SkipText, Kind: model.ReviewSkipped,
-		Decisions: DecisionsKey(pr.Body)}, nil
+		Decisions: DecisionsKey(pr.Body), Base: pr.BaseBranch}, nil
 }

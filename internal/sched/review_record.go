@@ -22,12 +22,14 @@ type ReviewReading struct {
 	Decisions string `json:"decisions,omitempty"`
 	// Fallback says why a review after a ready one read the whole PR.
 	Fallback string `json:"fallback,omitempty"`
+	// Base is the PR's base branch the review saw.
+	Base string `json:"base,omitempty"`
 }
 
 // attrs adds the reading's set fields to a.
 func (r ReviewReading) attrs(a model.Attrs) {
 	for k, v := range map[string]string{model.AttrReviewKind: string(r.Kind), model.AttrEarlierHead: r.Earlier,
-		model.AttrDecisionsKey: r.Decisions, model.AttrFallback: r.Fallback} {
+		model.AttrDecisionsKey: r.Decisions, model.AttrFallback: r.Fallback, model.AttrBaseBranch: r.Base} {
 		if v != "" {
 			a[k] = v
 		}

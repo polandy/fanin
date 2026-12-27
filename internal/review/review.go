@@ -118,6 +118,8 @@ type PastReview struct {
 	// Decisions is the DecisionsKey of the PR body at the review; empty when none was recorded. Only a review that
 	// ran sets the baseline the next new-part review compares with.
 	Decisions string
+	// Base is the PR's base branch at the review; empty when none was recorded.
+	Base string
 }
 
 // Request is the review of one PR of one project.
@@ -173,6 +175,8 @@ type Result struct {
 	Fallback string
 	// Decisions is the DecisionsKey of the PR body the review saw.
 	Decisions string
+	// Base is the PR's base branch the review saw.
+	Base string
 	// Text is the canonical review on one line, cut to TextLimit characters.
 	Text string
 	// Findings are the findings of the comment's FindingsFence block; nil for a carried or skipped review.

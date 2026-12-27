@@ -31,7 +31,8 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence, rd reading) (Result, firstAnswer, error) {
 	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
-		Facts: ev.facts, Kind: rd.kind, Since: rd.since, Fallback: rd.fallback, Decisions: DecisionsKey(pr.Body)}
+		Facts: ev.facts, Kind: rd.kind, Since: rd.since, Fallback: rd.fallback, Decisions: DecisionsKey(pr.Body),
+		Base: pr.BaseBranch}
 	base := Prompt(r.cfg.Skill, pr) + ev.text + rd.note
 	base += deltaNote(req, pr.HeadSHA) + blockersOnly(req.Round)
 	login, first, err := r.recall(ctx, req, pr.HeadSHA, before)

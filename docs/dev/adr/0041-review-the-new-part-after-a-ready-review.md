@@ -27,8 +27,12 @@ first group 78 % stayed ready: 22 % found something. Such a push needs a review,
 
 Option 3. The new part is computed by git from the ready head to the new one; whatever makes it uncertain or risky
 reads the whole PR instead: an unreadable or odd git answer, a rewritten branch, a merge of a branch other than the
-base, a guarded, owner, migration or workflow path, more than 400 changed lines or more than half of the PR's own diff,
-decisions added or removed in the PR body, and every third review in a row. The limits are constants of
+base, a guarded, owner, migration or workflow path (also one a merge left conflicted and resolved by hand, which may
+show in no diff), a binary file (git counts no lines of it), more than 400 changed lines or more than half of the PR's
+own diff, decisions added or removed in the PR body, a head skipped by `review_skip_paths` since the review that ran
+(unlike a carried base merge it has content of its own), a base branch other than the one the review read, and every
+third review in a row. git runs with the submodule, textconv, external diff and replace settings of the config pinned,
+so no config hides a change. The limits are constants of
 `internal/review`.
 
 The gate does not change: each head still needs its own `fanin/review` from a run or the existing carry. The blocking

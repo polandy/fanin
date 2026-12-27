@@ -725,9 +725,10 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   a `fanin/verify` verdict when the PR changes a file matching the project's `verify_run.required_for`, a
   `fanin/review` verdict on the PR head and a mergeable PR, in that order. After a ready review, a new head is
   reviewed on what is new since that head (its own commits and what a base merge resolved by hand). The whole PR is
-  read instead when that part is large or over half of the PR, touches guarded or owner paths, comes third in a row,
-  the `## Decisions (self)` items changed, the branch was rewritten or merged another branch, or git's answer is
-  unreadable; a head that only merges the base still carries the ready review without a run. fanind runs the verify itself, in the
+  read instead when that part is large or over half of the PR, holds a binary file, touches guarded or owner paths
+  (also through a conflict a merge resolved), comes third in a row, the `## Decisions (self)` items changed, a head
+  skipped by `review_skip_paths` lies in between, the PR's base branch changed, the branch was rewritten or merged
+  another branch, or git's answer is unreadable; a head that only merges the base still carries the ready review without a run. fanind runs the verify itself, in the
   background and outside the worker slots; a run that cannot end is tried again, and the third failure on one head
   asks you. Verify runs of one project go one at a time: a PR whose verify finds another PR's run going waits for
   it and counts no failure. Each attempt writes its own directory, so a retry (also your "retry gate") never trips over an earlier

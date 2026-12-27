@@ -34,6 +34,8 @@ const (
 	AttrDecisionsKey = "decisions_key"
 	// AttrFallback says why a review after a ready one read the whole PR.
 	AttrFallback = "fallback"
+	// AttrBaseBranch is the PR's base branch a review_result's review saw.
+	AttrBaseBranch = "base_branch"
 	// AttrSource is who queued a fix_queued task: ci, owner or expedite.
 	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
@@ -296,7 +298,8 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventProgress: {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {values: []string{AttrTrue}},
 		AttrReportDropped: {values: []string{AttrTrue}}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {},
-		AttrReviewKind: valueSet(AllReviewKinds), AttrEarlierHead: {}, AttrDecisionsKey: {}, AttrFallback: {}},
+		AttrReviewKind: valueSet(AllReviewKinds), AttrEarlierHead: {}, AttrDecisionsKey: {}, AttrFallback: {},
+		AttrBaseBranch: {}},
 	EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
 	EventTriaged:         {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
 	EventSuspectTest:     {AttrHoldID: {}},

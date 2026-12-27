@@ -294,29 +294,38 @@ fence it cannot close.
   1. no finished ready review is kept (OC-83) of the head of the newest review up to `Since` that ran: `Since` itself,
      or after a carried base merge the ready head it carried, as a carry keeps no text. The kept text is not ready (an
      owner's acceptance, OC-50), of another head, held (OC-85), unreadable or missing;
-  2. the task's history has no record of the review of `Since` with its decisions key, or the `## Decisions (self)`
+  2. a skipped head (`review_skip_paths`, OC-17) lies after the newest review up to `Since` that ran, up to `Since`
+     (`review.FallbackSkipped`): unlike a carry it has content of its own that no review read; or that review
+     recorded a base branch other than the PR's, or none (`review.FallbackBase`, the `review_result` attr
+     `base_branch`): a retarget makes the old base's commits PR content;
+  3. the task's history has no record of the review of `Since` with its decisions key, or the `## Decisions (self)`
      items of the PR body changed since the newest review up to `Since` that ran (`review.DecisionsKey`: the
      normalized items, sorted, hashed). A carried or skipped review read no body, so the key it records never moves
      this baseline: decisions added before a carried base merge still read the whole PR;
-  3. the last `review.NewPartRun` (2) reviews that ran were new-part reviews: every third one is whole. Carried and
+  4. the last `review.NewPartRun` (2) reviews that ran were new-part reviews: every third one is whole. Carried and
      skipped reviews read nothing; they neither count nor break the run;
-  4. `git merge-base --is-ancestor <since> <head>` exits 1: the branch was rewritten;
-  5. `git rev-list --first-parent --parents <since>..<head>` is no chain of commits and two-way merges from the head
+  5. `git merge-base --is-ancestor <since> <head>` exits 1: the branch was rewritten;
+  6. `git rev-list --first-parent --parents <since>..<head>` is no chain of commits and two-way merges from the head
      down to `Since`, or a merge's second parent is not an ancestor of `origin/<base>` (a merge of another branch);
-  6. the new part (`git log --first-parent --remerge-diff --no-renames --numstat -z`) is empty, or touches a guarded
+  7. the new part (`git log --first-parent --remerge-diff --no-renames --numstat -z`) is empty, holds a binary file
+     (a `-` record: an unknown size is no zero, `review.FallbackBinary`), or touches a guarded
      path: `pathglob.ProtectedPaths` (forge, workflow, agent, build, lint and secret config), the CI guard and verify
      scripts, `quality.guard_paths`, any path below a directory named `migrations`, or a path the owner-path list
-     (`gate.owner_paths_file`, read with `git show origin/<base>:<file>`) names, or that list itself;
-  7. the new part has more than `review.NewPartMaxLines` (400) changed lines, or more than half
+     (`gate.owner_paths_file`, read with `git show origin/<base>:<file>`) names, or that list itself. A path git's own
+     re-merge of a merge in the span leaves conflicted (`git merge-tree --write-tree --name-only -z <p1> <p2>`, exit
+     1) counts as touched: a hand resolution that keeps one side of a modify/delete or a binary file shows in no diff;
+  8. the new part has more than `review.NewPartMaxLines` (400) changed lines, or more than half
      (`review.NewPartMaxShare`) of the PR's own diff (`git diff --numstat origin/<base>...<head>`);
-  8. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
+  9. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
      unreadable forge status is still an error that posts nothing.
 
   Such a run is not told to read only the diff since the last review: the ledger's delta note leaves that sentence out.
+  Every diff and log call of the new part runs with `--no-replace-objects`, `--ignore-submodules=none`,
+  `--no-textconv` and `--no-ext-diff`, so no config hides a submodule bump or rewrites a file's lines.
 - **The record** (`Result.Kind`, OC-88): every result names what it read, `whole`, `fix_diff`, `new_part`, `carried`
   or `skipped` (`model.ReviewKind`), with the earlier head (`Result.Since`, or `Result.ReviewedHead` of a carry), the
-  decisions key and the fallback. The scheduler stores them as the `review_result` attrs `review_kind`,
-  `earlier_head`, `decisions_key` and `fallback` and in the restart file; fanind reads the task's `review_result`
+  decisions key, the PR's base branch and the fallback. The scheduler stores them as the `review_result` attrs
+  `review_kind`, `earlier_head`, `decisions_key`, `base_branch` and `fallback` and in the restart file; fanind reads the task's `review_result`
   events, oldest first, as `Request.History`. The token usage row of a run names the kind in its label
   (`review of <repo>#<n> (<kind>)`), so the statistics can compare the kinds.
 

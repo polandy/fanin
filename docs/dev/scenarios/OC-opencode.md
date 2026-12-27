@@ -792,15 +792,19 @@ These scenarios cover sandboxed opencode workers and the PR review.
   reviews (every third one is whole; a carry or skip does not count); R is no ancestor of H (rewritten); the
   first-parent chain from H does not reach R or holds an octopus merge; a merge's second parent is not on the base; the
   new part is empty, touches a protected, workflow, guard, migration or owner path (or the owner list), has over 400
-  changed lines or over half of the PR's own diff; or a git call fails or answers unreadably. Such a run is not told
-  to read only the diff since R.
+  changed lines or over half of the PR's own diff, or holds a binary file (a `-` in numstat, also through a base
+  `.gitattributes`); a merge's re-merge leaves a guarded path conflicted (a hand resolution that shows in no diff); a
+  head skipped by `review_skip_paths` lies after the review that ran, up to R (also with a carry between them); the
+  review that ran recorded another base branch than the PR's, or none; or a git call fails or answers unreadably.
+  Such a run is not told to read only the diff since R.
+- Then: a submodule bump is in the new part even when `.gitmodules` or `diff.ignoreSubmodules` says `ignore = all`.
 - Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`.
   Mark: CHANGES (new).
 
 **OC-88**
 - Given: any posted review.
 - Then: its result names what it read (`whole`, `fix_diff`, `new_part`, `carried`, `skipped`), the earlier head, the
-  key of the PR's decisions and the fallback; the `review_result` event and the restart file keep them, fanind reads
+  key of the PR's decisions, the PR's base branch and the fallback; the `review_result` event and the restart file keep them, fanind reads
   them back as the task's review history (without held reviews, OC-85), and the review's token row names the kind in
   its label.
 - Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/sched/attrs_test.go`,

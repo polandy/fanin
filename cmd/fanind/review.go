@@ -112,7 +112,7 @@ func outcomeOf(res review.Result) sched.ReviewOutcome {
 // readingOf is what res read, with the earlier head of a fix-diff, new-part or carried review.
 func readingOf(res review.Result) sched.ReviewReading {
 	return sched.ReviewReading{Kind: res.Kind, Earlier: cmp.Or(res.Since, res.ReviewedHead), Decisions: res.Decisions,
-		Fallback: res.Fallback}
+		Fallback: res.Fallback, Base: res.Base}
 }
 
 // request is the review request of PR pr of p with what the store holds for it.
@@ -346,7 +346,8 @@ func reviewRound(ctx context.Context, st *store.Store, id model.TaskID) (int, []
 		if ev.Type == model.EventReviewResult && model.ReviewVerdict(ev.Attrs[model.AttrVerdict]) != model.ReviewFailed &&
 			!strings.HasSuffix(ev.Detail, sched.HeldDetail) {
 			history = append(history, review.PastReview{Head: ev.Attrs[model.AttrHead],
-				Kind: model.ReviewKind(ev.Attrs[model.AttrReviewKind]), Decisions: ev.Attrs[model.AttrDecisionsKey]})
+				Kind: model.ReviewKind(ev.Attrs[model.AttrReviewKind]), Decisions: ev.Attrs[model.AttrDecisionsKey],
+				Base: ev.Attrs[model.AttrBaseBranch]})
 		}
 	}
 	return len(history) + 1, history, nil

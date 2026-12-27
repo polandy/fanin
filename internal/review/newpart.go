@@ -45,6 +45,9 @@ const (
 	FallbackShare     = "over half of the PR"
 	FallbackEmpty     = "nothing new"
 	FallbackGit       = "a git answer is unreadable"
+	FallbackSkipped   = "a skipped head since the ready review"
+	FallbackBase      = "another or no recorded base branch"
+	FallbackBinary    = "a binary file of unknown size"
 )
 
 // migrationGlob is every path below a directory named migrations.
@@ -97,7 +100,7 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR) (*n
 	if !ok {
 		return nil, FallbackNoComment, nil
 	}
-	if why := historyWhy(req.History, since, DecisionsKey(pr.Body)); why != "" {
+	if why := historyWhy(req.History, since, DecisionsKey(pr.Body), pr.BaseBranch); why != "" {
 		return nil, why, nil
 	}
 	np, why, err := r.readNewPart(ctx, req.Dir, pr, since)
@@ -115,11 +118,15 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR) (*n
 // historyWhy says why the task's reviews ask for a whole review: no record of the review of since with its decisions,
 // other decisions now than the newest review up to since that read the PR saw, or NewPartRun new-part reviews in a
 // row. Carried and skipped reviews read no PR, so they neither set the decisions baseline nor count in the run.
-func historyWhy(h []PastReview, since, decisions string) string {
+func historyWhy(h []PastReview, since, decisions, base string) string {
 	i := ranReview(h, since)
 	switch {
 	case i < 0 || h[i].Decisions == "":
 		return FallbackNoRecord
+	case skippedSince(h, i, since):
+		return FallbackSkipped
+	case h[i].Base == "" || h[i].Base != base:
+		return FallbackBase
 	case h[i].Decisions != decisions:
 		return FallbackDecisions
 	}
@@ -152,6 +159,16 @@ func ranReview(h []PastReview, since string) int {
 	return i
 }
 
+// skippedSince reports a skipped head after h[i] up to the last entry of since: unlike a carry it has content of
+// its own that no review read.
+func skippedSince(h []PastReview, i int, since string) bool {
+	s := len(h) - 1
+	for s > i && h[s].Head != since {
+		s--
+	}
+	return slices.ContainsFunc(h[i+1:s+1], func(p PastReview) bool { return p.Kind == model.ReviewSkipped })
+}
+
 // ranHead is the head whose kept text stands for since: a carry keeps no text, so it is the newest review up to since
 // that ran, or since itself when none is recorded.
 func ranHead(h []PastReview, since string) string {
@@ -177,24 +194,36 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	if err != nil {
 		return nil, "", err
 	}
-	merged, err := secondParents(out, since, pr.HeadSHA)
+	merges, err := secondParents(out, since, pr.HeadSHA)
 	if err != nil {
 		return nil, "", err
 	}
-	for _, p := range merged {
-		if _, on, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", p, base); err != nil || !on {
+	var conflicted []string
+	for _, m := range merges {
+		if _, on, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", m[1], base); err != nil || !on {
 			return nil, FallbackNotBase, err
 		}
+		paths, err := r.conflicts(ctx, dir, m)
+		if err != nil {
+			return nil, "", err
+		}
+		conflicted = append(conflicted, paths...)
 	}
-	out, err = r.gitOut(ctx, dir, "log", "--first-parent", "--remerge-diff", "--no-renames", "--numstat", "-z",
-		"--format=", span)
+	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "--first-parent", "--remerge-diff",
+		"--no-renames", "--numstat", "-z", "--format="}, pinnedDiff, []string{span})...)
 	if err != nil {
 		return nil, "", err
 	}
-	files, lines, err := numstat(out)
-	if err != nil || len(files) == 0 {
-		return nil, FallbackEmpty, err
+	files, lines, binary, err := numstat(out)
+	switch {
+	case err != nil:
+		return nil, "", err
+	case len(files) == 0 && len(conflicted) == 0:
+		return nil, FallbackEmpty, nil
+	case binary:
+		return nil, FallbackBinary, nil
 	}
+	files = append(files, conflicted...)
 	guards, err := r.guardGlobs(ctx, dir, base)
 	if err != nil {
 		return nil, "", err
@@ -207,11 +236,12 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	if lines > NewPartMaxLines {
 		return nil, FallbackLarge, nil
 	}
-	out, err = r.gitOut(ctx, dir, "diff", "--numstat", "-z", "--no-renames", base+"..."+pr.HeadSHA)
+	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "diff", "--numstat", "-z", "--no-renames"},
+		pinnedDiff, []string{base + "..." + pr.HeadSHA})...)
 	if err != nil {
 		return nil, "", err
 	}
-	_, own, err := numstat(out)
+	_, own, _, err := numstat(out)
 	switch {
 	case err != nil:
 		return nil, "", err
@@ -221,18 +251,38 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	case lines*NewPartMaxShare > own:
 		return nil, FallbackShare, nil
 	}
-	patch, err := r.gitOut(ctx, dir, "log", "-p", "--first-parent", "--remerge-diff", "--no-renames", "--reverse",
-		"--format=commit %H parents %P%n%s", span)
+	patch, err := r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "-p", "--first-parent",
+		"--remerge-diff", "--no-renames", "--reverse", "--format=commit %H parents %P%n%s"}, pinnedDiff,
+		[]string{span})...)
 	if err != nil {
 		return nil, "", err
 	}
 	return &newPart{since: since, patch: patch, lines: lines}, "", nil
 }
 
+// pinnedDiff keeps the config from hiding a change of the new part: no submodule ignore, filter or external diff.
+var pinnedDiff = []string{"--ignore-submodules=none", "--no-textconv", "--no-ext-diff"}
+
+// conflicts returns the paths git's own re-merge of merge m (first and second parent) leaves conflicted: a hand
+// resolution of one may show in no diff (a kept side of a modify/delete or a binary file), yet it is new.
+func (r *Reviewer) conflicts(ctx context.Context, dir string, m [2]string) ([]string, error) {
+	out, clean, err := r.gitAsk(ctx, dir, noReplaceObjects, "merge-tree", "--write-tree", "--name-only",
+		"--no-messages", "-z", m[0], m[1])
+	if err != nil || clean {
+		return nil, err
+	}
+	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+	if len(f) < 2 || !shaPattern.MatchString(f[0]) || slices.Contains(f[1:], "") {
+		return nil, fmt.Errorf("%w: merge-tree of %s and %s names no conflicted path: %q", ErrUnreadable, m[0], m[1],
+			out)
+	}
+	return f[1:], nil
+}
+
 // secondParents reads `git rev-list --first-parent --parents since..head`: a first-parent chain from head down to a
-// commit on since, each a commit or a two-way merge. It returns the merges' second parents.
-func secondParents(out, since, head string) ([]string, error) {
-	var merged []string
+// commit on since, each a commit or a two-way merge. It returns the merges as their first and second parent.
+func secondParents(out, since, head string) ([][2]string, error) {
+	var merged [][2]string
 	next := head
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		f := strings.Fields(line)
@@ -242,7 +292,9 @@ func secondParents(out, since, head string) ([]string, error) {
 			return nil, fmt.Errorf("%w: rev-list line %q does not continue the first-parent chain at %s", ErrUnreadable,
 				line, next)
 		}
-		merged = append(merged, f[2:]...)
+		if len(f) == mergeParents+1 {
+			merged = append(merged, [2]string{f[1], f[2]})
+		}
 		next = f[1]
 	}
 	if next != since {
@@ -252,31 +304,33 @@ func secondParents(out, since, head string) ([]string, error) {
 	return merged, nil
 }
 
-// numstat reads `git ... --numstat -z` records: the files and their changed lines, a binary file counting none.
-func numstat(out string) ([]string, int, error) {
+// numstat reads `git ... --numstat -z` records: the files, their changed lines and whether one is binary ("-", a
+// size git does not count).
+func numstat(out string) ([]string, int, bool, error) {
 	var files []string
-	total := 0
+	total, binary := 0, false
 	for _, rec := range strings.Split(out, "\x00") {
 		if rec = strings.Trim(rec, "\n"); rec == "" {
 			continue
 		}
 		f := strings.SplitN(rec, "\t", 3)
 		if len(f) != 3 || f[2] == "" {
-			return nil, 0, fmt.Errorf("%w: numstat record %q", ErrUnreadable, rec)
+			return nil, 0, false, fmt.Errorf("%w: numstat record %q", ErrUnreadable, rec)
 		}
 		for _, n := range f[:2] {
 			if n == "-" {
+				binary = true
 				continue
 			}
 			v, err := strconv.Atoi(n)
 			if err != nil {
-				return nil, 0, fmt.Errorf("%w: numstat record %q: %w", ErrUnreadable, rec, err)
+				return nil, 0, false, fmt.Errorf("%w: numstat record %q: %w", ErrUnreadable, rec, err)
 			}
 			total += v
 		}
 		files = append(files, f[2])
 	}
-	return files, total, nil
+	return files, total, binary, nil
 }
 
 // guardGlobs are the paths a new part may not touch: the fixed protected paths, quality.guard_paths, migrations and
