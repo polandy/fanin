@@ -1,6 +1,7 @@
 # ADR-0015: Serial merge under a project lock, with a re-gate
 
 Status: accepted, amended by [ADR-0035](0035-ordered-merge-turn.md) (the merge line in front of the lock)
+and [ADR-0039](0039-full-ci-at-the-merge-turn-and-merge-train.md) (a merge needs a proof of the tested tree; a train member may lack the members before it)
 
 ## Context
 

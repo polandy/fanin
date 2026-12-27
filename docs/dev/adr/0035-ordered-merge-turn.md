@@ -1,6 +1,6 @@
 # ADR-0035: An ordered merge turn that lasts through the catch-up CI
 
-Status: accepted. Amends [ADR-0015](0015-serial-merge-under-a-project-lock.md).
+Status: accepted, amended by [ADR-0039](0039-full-ci-at-the-merge-turn-and-merge-train.md). Amends [ADR-0015](0015-serial-merge-under-a-project-lock.md).
 
 ## Context
 
