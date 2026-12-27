@@ -152,7 +152,7 @@ finished and merged. `model.PlanSeries(items, span, now, recordedFrom)` gives on
 counting `(start, end]` from the bucket start, also when the first bucket starts before the window. A bucket that ends
 at or before `recordedFrom` (`model.PlanRecordedFrom`: the earliest known creation) is not recorded and stays zero;
 the bucket that holds now is a part. The last bucket ends at the earliest of its own end, the window end and now, so
-the points add up to `PlanOver(items, span.Window)`. Planned starts at the number open at the start of the first
+no point counts past the window end. Planned starts at the number open at the start of the first
 recorded bucket and Done at 0.
 
 ## Slot occupancy (metrics M04)
