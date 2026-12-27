@@ -30,10 +30,10 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, c
 	names := hostNames(p)
 	if len(names) == 1 {
 		host := cmp.Or(task.Host, names[0])
-		return oneHost(host, sp.s.d.unfit(p, task, host)), nil
+		return oneHost(host, sp.unfit(p, task, host)), nil
 	}
 	if task.Host != "" {
-		return keptPlacement(names, task.Host, sp.s.d.unfit(p, task, task.Host)), nil
+		return keptPlacement(names, task.Host, sp.unfit(p, task, task.Host)), nil
 	}
 	at := Placement{Candidates: make([]Candidate, 0, len(names))}
 	var allowed []string
@@ -62,6 +62,15 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, c
 		}
 	}
 	return at, nil
+}
+
+// unfit is Deps.unfit for the next run of task, whose kind may pin it to the host of its endpoint.
+func (sp spread) unfit(p config.Project, task model.Task, host string) PlaceReason {
+	kind, _ := sp.s.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind))
+	if why := sp.s.d.offEndpoint(p, kind, host); why.Kind != "" {
+		return why
+	}
+	return sp.s.d.unfit(p, task, host)
 }
 
 // choose is which of the allowed hosts takes a new task of class: by load where one is read, else by the live workers.
@@ -124,10 +133,14 @@ func keptPlacement(names []string, kept string, why PlaceReason) Placement {
 // first. A host whose health, mirror or host_check cannot be told is refused: no start is a guess.
 func (sp spread) refused(p config.Project, task model.Task, host string) PlaceReason {
 	d := &sp.s.d
+	kind, _ := sp.s.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind))
+	if why := d.offEndpoint(p, kind, host); why.Kind != "" {
+		return why
+	}
 	if host == config.HostLocal {
 		return d.unfit(p, task, host)
 	}
-	if kind, _ := sp.s.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind)); kind == intake.KindOpencode {
+	if kind == intake.KindOpencode {
 		return PlaceReason{Kind: PlaceWorkerKind,
 			Text: fmt.Sprintf("host %s runs no %s worker", host, intake.KindOpencode)}
 	}
@@ -252,7 +265,8 @@ func (s *Admission) pickHost(ctx context.Context, p config.Project, task model.T
 	if class, err = s.placeClass(ctx, task); err != nil {
 		return "", "", false, err
 	}
-	if len(p.HostNames()) < 2 {
+	kind, _ := s.host.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind))
+	if len(p.HostNames()) < 2 && s.d.endpointHost(kind) == "" {
 		at, err := s.d.startOn(ctx, p, task)
 		return hostName(at), class, err == nil, err
 	}
