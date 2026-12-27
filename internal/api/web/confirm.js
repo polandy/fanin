@@ -35,10 +35,19 @@ export function setDraft(id, value) {
 // DECISION_DRAFT is the key prefix of an overturn correction; it lives until it is sent or cancelled, not with a question.
 export const DECISION_DRAFT = 'decision-';
 
-// pruneDrafts drops the drafts of questions that are no longer open.
+// openTexts holds the keys (<question id>:<n>) of option text fields the owner opened, so a repaint keeps them open.
+const openTexts = new Set();
+
+// draftQuestion is the question a draft key belongs to: an option text's key is <question id>:<n>.
+const draftQuestion = (key) => key.split(':')[0];
+
+// pruneDrafts drops the drafts and open option fields of questions that are no longer open.
 export function pruneDrafts(open) {
   let dropped = false;
-  for (const id of drafts.keys()) if (!open.has(id) && !id.startsWith(DECISION_DRAFT)) { drafts.delete(id); dropped = true; }
+  for (const id of drafts.keys()) {
+    if (!open.has(draftQuestion(id)) && !id.startsWith(DECISION_DRAFT)) { drafts.delete(id); dropped = true; }
+  }
+  for (const key of openTexts) if (!open.has(draftQuestion(key))) openTexts.delete(key);
   if (dropped) saveDrafts();
 }
 
@@ -130,7 +139,7 @@ export function answerUI(q, send) {
     controls.push(sendBtn);
   } else {
     opts = q.options.map((o, i) => {
-      const b = el('button', { type: 'button', 'data-act': true, 'data-qid': q.id, 'aria-expanded': o.free_text ? 'false' : null,
+      const b = el('button', { type: 'button', 'data-act': true, 'data-qid': q.id, 'aria-expanded': texts[i] ? String(texts[i].shown()) : null,
         class: 'opt' + (i + 1 === q.recommended ? ' recommended' : '') + (chosen() === i + 1 ? ' picked' : ''),
         onclick: () => { if (texts[i]) { texts[i].show(true); b.setAttribute('aria-expanded', 'true'); } else lock(String(i + 1)); } }, caption(o, i), note(o));
       controls.push(b);
@@ -148,7 +157,7 @@ export function answerUI(q, send) {
 }
 
 // optionText is the text field of option o (number i+1) that takes text: hidden until the option is picked, it sends
-// the option with the trimmed text and never an empty one; its draft survives a repaint like a free-text answer.
+// the option with the trimmed text and never an empty one; its draft and its open state survive a repaint.
 function optionText(q, o, i, lock, controls) {
   const key = q.id + ':' + (i + 1);
   const coarse = touchInput();
@@ -158,16 +167,22 @@ function optionText(q, o, i, lock, controls) {
     oninput: (ev) => { setDraft(key, ev.target.value); button.disabled = !ev.target.value.trim(); listener(); } });
   const button = el('button', { type: 'submit', 'data-act': true, disabled: !area.value.trim() }, o.label);
   controls.push(area, button);
-  const node = el('form', { class: 'free opt-text', 'data-opt': String(i + 1), hidden: !drafts.get(key), onsubmit: async (ev) => {
+  const node = el('form', { class: 'free opt-text', 'data-opt': String(i + 1), hidden: !drafts.get(key) && !openTexts.has(key), onsubmit: async (ev) => {
     ev.preventDefault();
     const text = area.value.trim();
     if (!text) { area.focus(); return; }
-    if (await lock(String(i + 1), text)) setDraft(key, '');
+    if (await lock(String(i + 1), text)) { setDraft(key, ''); openTexts.delete(key); }
   } }, area, coarse ? null : button);
   return {
     node,
     value: () => area.value.trim(),
-    show: (on) => { node.hidden = !on && !area.value.trim(); if (on && !coarse) area.focus(); },
+    shown: () => !node.hidden,
+    show: (on) => {
+      if (on) openTexts.add(key); else openTexts.delete(key);
+      const was = node.hidden;
+      node.hidden = !on && !area.value.trim();
+      if (on && was && !coarse) area.focus();
+    },
     onInput: (f) => { listener = f; },
   };
 }

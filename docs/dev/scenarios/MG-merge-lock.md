@@ -649,7 +649,8 @@ These scenarios cover how merges are serialised and what happens after one.
   it. Nothing merges; the worker's new head is gated in the normal way, with a fresh review, and asks again. The
   same answer works through the API (`answer` 3 with `text`), `fanin answer <task> 3 --text TEXT`, the owner MCP's
   `fanin_answer` and the web UI, where the option opens a text field and sends nothing without a text, by mouse and
-  by touch, with no sideways scroll at 360, 390 and 1194 px.
+  by touch, with no sideways scroll at 360, 390 and 1194 px. The opened field, its note, focus and caret survive a
+  changed snapshot in the drawer, on the task page and in review; the note survives a reload and goes with its question.
 - Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`,
   `cmd/fanin/cmd_answer_back_test.go`, `internal/ownermcp/ownermcp_test.go`, `scripts/render/sendback.test.js`.
   Mark: NEW.
