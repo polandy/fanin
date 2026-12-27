@@ -157,3 +157,86 @@ func TestEndpointReady(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS MC-21
+func TestEndpointReadyChecksTheConfigDirectory(t *testing.T) {
+	at := func(t *testing.T, name, text string) *runtime.Endpoint {
+		t.Helper()
+		e := endpointWith("")
+		e.ConfigDir = t.TempDir()
+		if err := os.WriteFile(filepath.Join(e.ConfigDir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	for _, name := range []string{"settings.json", ".claude.json", ".config.json"} {
+		for what, text := range map[string]string{
+			"a_token":            `{"env":{"ANTHROPIC_AUTH_TOKEN":"sk-planted"}}`,
+			"a_base_url":         `{"env":{"ANTHROPIC_BASE_URL":"sk-planted"}}`,
+			"a_provider":         `{"env":{"CLAUDE_CODE_USE_BEDROCK":"sk-planted"}}`,
+			"an_extra_body":      `{"env":{"CLAUDE_CODE_EXTRA_BODY":"sk-planted"}}`,
+			"a_login_token":      `{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"sk-planted"}}`,
+			"a_descriptor":       `{"env":{"CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR":"sk-planted"}}`,
+			"a_helper":           `{"apiKeyHelper":"sk-planted"}`,
+			"a_colon_on_a_line":  "{\"apiKeyHelper\"\r\n\t:\"sk-planted\"}",
+			"an_escaped_name":    `{"\u0061piKeyHelper":"sk-planted"}`,
+			"a_name_after_other": `{"model":"x","env":{"A":"1","ANTHROPIC_API_KEY":"sk-planted"}}`,
+		} {
+			t.Run("MC-21_"+what+"_in_"+name, func(t *testing.T) {
+				e := at(t, name, text)
+				err := e.Ready(true)
+				if !errors.Is(err, runtime.ErrEndpointConfig) || !strings.Contains(err.Error(), filepath.Join(e.ConfigDir, name)) {
+					t.Fatalf("Ready = %v, want ErrEndpointConfig naming the file", err)
+				}
+				if strings.Contains(err.Error(), "sk-planted") {
+					t.Errorf("error repeats the value: %q", err)
+				}
+				if err := e.Ready(false); err != nil {
+					t.Errorf("Ready(remote) = %v, want the check left to the wrapper", err)
+				}
+			})
+		}
+	}
+	for what, text := range map[string]string{
+		"other_settings":   `{"env":{"FOO":"1","CLAUDE_CODE_EFFORT_LEVEL":"high"},"permissions":{"allow":["Bash(go test *)"]}}`,
+		"a_name_as_a_text": `{"note":"set \"ANTHROPIC_API_KEY\": here","last":"apiKeyHelper","esc":"\u001b[0m"}`,
+		"an_empty_file":    "",
+	} {
+		t.Run("MC-21_"+what+"_pass", func(t *testing.T) {
+			if err := at(t, "settings.json", text).Ready(true); err != nil {
+				t.Errorf("Ready = %v", err)
+			}
+		})
+	}
+	t.Run("MC-21_an_unreadable_file_is_refused", func(t *testing.T) {
+		e := endpointWith("")
+		e.ConfigDir = t.TempDir()
+		if err := os.Mkdir(filepath.Join(e.ConfigDir, "settings.json"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Ready(true); !errors.Is(err, runtime.ErrEndpointConfig) {
+			t.Errorf("Ready = %v, want ErrEndpointConfig", err)
+		}
+	})
+}
+
+// see SCENARIOS MC-20, MC-22
+func TestSkillArgs(t *testing.T) {
+	const dir = "/srv/wt-skills"
+	for _, tc := range []struct {
+		name string
+		spec runtime.RunSpec
+		want []string
+	}{
+		{"MC-20_no_skills", runtime.RunSpec{Endpoint: endpointWith("")}, nil},
+		{"MC-20_no_endpoint", runtime.RunSpec{SkillDir: dir}, []string{"--add-dir", dir}},
+		{"MC-22_an_endpoint_run_gets_them_as_a_plugin", runtime.RunSpec{SkillDir: dir, Endpoint: endpointWith("")},
+			[]string{"--add-dir", dir, "--plugin-dir", dir + "/.claude"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if diff := cmp.Diff(tc.want, tc.spec.SkillArgs()); diff != "" {
+				t.Errorf("SkillArgs (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

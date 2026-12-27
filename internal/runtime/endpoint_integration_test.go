@@ -35,7 +35,8 @@ const (
 // ownerVars are inherited and must not reach claude; the invented names stand for what a later claude may read.
 var ownerVars = []string{
 	"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_UNIX_SOCKET", "ANTHROPIC_MODEL",
-	"ANTHROPIC_INVENTED", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_MANTLE",
+	"ANTHROPIC_INVENTED", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+	"CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_MANTLE",
 	"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_USE_INVENTED",
 	"CLAUDE_CODE_EXTRA_BODY", "CLAUDE_CODE_EXTRA_METADATA", "CLAUDE_CODE_EXTRA_INVENTED",
 }
@@ -82,11 +83,16 @@ func (r *launchRig) logger() *slog.Logger { return slog.New(slog.NewTextHandler(
 
 // launch runs a command line for real, with env on top of what fanind and an owner's shell would pass on.
 func (r *launchRig) launch(ctx context.Context, argv, env []string) (runtime.Result, error) {
+	return r.launchWith(ctx, argv, env, nil)
+}
+
+func (r *launchRig) launchWith(ctx context.Context, argv, env []string, stdin []byte) (runtime.Result, error) {
 	var owner []string
 	for _, name := range ownerVars {
 		owner = append(owner, name+"="+ownerKey+"\n second line")
 	}
-	return exec.Runner{}.Run(ctx, runtime.Cmd{Argv: argv, Env: append(owner, env...), Timeout: dumpLimit})
+	return exec.Runner{}.Run(ctx, runtime.Cmd{Argv: argv, Dir: r.spec.Worktree, Env: append(owner, env...),
+		Stdin: stdin, Timeout: dumpLimit})
 }
 
 // Run answers hc and herdr calls and starts the fake claude the way each of them does.
@@ -147,7 +153,9 @@ func paneEnv(lines []string, path string) []string {
 // launchers start the rig's run in each runtime.
 var launchers = map[string]func(r *launchRig) error{
 	"hc": func(r *launchRig) error {
-		_, err := hc.New(r, r, clock.NewManual(time.Unix(0, 0)), r.logger(), hc.DefaultConfig()).Start(r.t.Context(), r.spec)
+		cfg := hc.DefaultConfig()
+		cfg.StartTries = 1
+		_, err := hc.New(r, r, clock.NewManual(time.Unix(0, 0)), r.logger(), cfg).Start(r.t.Context(), r.spec)
 		return err
 	},
 	"herdr": func(r *launchRig) error {
@@ -169,7 +177,7 @@ type headlessRunner struct{ r *launchRig }
 
 func (h headlessRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
 	h.r.argv = append(h.r.argv, cmd.Argv)
-	return h.r.launch(ctx, cmd.Argv, cmd.Env)
+	return h.r.launchWith(ctx, cmd.Argv, cmd.Env, cmd.Stdin)
 }
 
 // mustNotLeak fails when the key is in the run directory, an argv or the log.
@@ -240,6 +248,9 @@ func TestEndpointReachesClaude(t *testing.T) {
 				}
 				if !strings.Contains(string(args), "--permission-mode\ndefault\n") {
 					t.Errorf("claude's argv = %q, want permission mode default", args)
+				}
+				if !strings.HasPrefix(string(args), "--setting-sources\nuser\n") {
+					t.Errorf("claude's argv = %q, want only the user settings", args)
 				}
 				r.mustNotLeak()
 			})

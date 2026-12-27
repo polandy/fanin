@@ -37,9 +37,9 @@ func TestStartEndpoint(t *testing.T) {
 	t.Run("MC-18_the_launch_sets_the_endpoint_and_wraps_claude", func(t *testing.T) {
 		f := newFixture(t)
 		s := endpointSpec(t)
-		s.TempDir, s.PathDir = "/srv/tmp/run", endpointShims
+		s.TempDir, s.PathDir, s.SkillDir = "/srv/tmp/run", endpointShims, "/srv/skills"
 		claude := slices.Concat([]string{"claude", "--permission-mode", "default"}, launch[3:6],
-			[]string{"--model", "qwen"}, launch[6:])
+			[]string{"--add-dir", "/srv/skills", "--plugin-dir", "/srv/skills/.claude", "--model", "qwen"}, launch[6:])
 		argv := slices.Concat(runArgv[:len(runArgv)-len(launch)], []string{"env", "TMPDIR=/srv/tmp/run", "CLAUDE_CODE_TMPDIR=/srv/tmp/run"},
 			s.Endpoint.Env(), []string{"sh", "-c", `PATH="$0:$PATH" exec "$@"`, endpointShims}, s.Endpoint.Wrap(claude))
 		f.runner.Expect(argv, testutil.Reply{Stdout: runAnswer})

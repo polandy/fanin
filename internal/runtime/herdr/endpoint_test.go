@@ -53,11 +53,13 @@ func exportLine(s runtime.RunSpec) string {
 func TestStartEndpoint(t *testing.T) {
 	t.Run("MC-18_the_pane_gets_the_wrapper_and_the_endpoint_before_claude_starts", func(t *testing.T) {
 		f, s, shims := endpointFixture(t)
+		s.SkillDir = "/srv/skills"
 		f.setup()
 		f.runner.Expect(hd("pane", "run", pane, pathLine(shims)), testutil.Reply{})
 		f.runner.Expect(hd("pane", "run", pane, exportLine(s)), testutil.Reply{})
 		f.runner.Expect(hd("agent", "start", agent, "--pane", pane, "--timeout", "120000", "--kind", "claude", "--",
-			"--permission-mode", "default", "--strict-mcp-config", "--mcp-config", mcpFile, "--model", "qwen", "--name", session),
+			"--permission-mode", "default", "--strict-mcp-config", "--mcp-config", mcpFile,
+			"--add-dir", s.SkillDir, "--plugin-dir", s.SkillDir+"/.claude", "--model", "qwen", "--name", session),
 			testutil.Reply{})
 		f.runner.Expect(promptArgv, testutil.Reply{})
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
