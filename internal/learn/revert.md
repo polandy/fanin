@@ -16,7 +16,7 @@ End the PR body with this section and trailer; the gate refuses the PR without t
 - Cause: {{CAUSE}}
 - Evidence: two fixes in a row did not cut the cause; commits {{FIRST_COMMIT}} and {{SECOND_COMMIT}}
 - Prevention: <the mechanical checks that remain>
-- Expected effect: {{CAUSE}} count drops below {{THRESHOLD}} per window
+- Expected effect: {{CAUSE}} hits fewer than {{THRESHOLD}} tasks per window
 
 Learned-Cause: {{CAUSE}}
 
