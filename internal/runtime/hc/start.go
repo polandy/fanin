@@ -103,7 +103,8 @@ func runArgv(s runtime.RunSpec) []string {
 	if s.PathDir != "" {
 		argv = append(argv, "sh", "-c", pathScript, s.PathDir)
 	}
-	argv = append(argv, claudeProgram, "--permission-mode", permissionArg, "--strict-mcp-config", "--mcp-config", s.MCPConfig)
+	argv = append(argv, claudeProgram, "--permission-mode", s.PermissionArg(), "--strict-mcp-config", "--mcp-config",
+		s.MCPConfig)
 	if s.Settings != "" {
 		argv = append(argv, "--settings", s.Settings)
 	}

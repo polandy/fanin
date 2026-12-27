@@ -188,7 +188,7 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 		return faninmcp.HookAnswer{}, fmt.Errorf("report: hook event %q of run %q: %w; send one of %v", h.Event, id,
 			model.ErrUnknownValue, faninmcp.HookEvents)
 	}
-	if h.Event == faninmcp.HookPermission {
+	if h.Event == faninmcp.HookPermission || h.Event == faninmcp.HookUnasked {
 		if s.permissions == nil {
 			_, _, err := s.Current(ctx, id, token)
 			return faninmcp.HookAnswer{}, err
