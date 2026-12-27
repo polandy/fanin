@@ -651,3 +651,34 @@ These scenarios cover how merges are serialised and what happens after one.
   merges straight away, an analysis PR on its go too.
 - Source: guard checks of PR #968. Test: `internal/sched/merge_decided_test.go`, `internal/sched/go_review_test.go`, `internal/sched/merge_queue_test.go`,
   `internal/store/merge_turn_test.go`. Mark: NEW.
+
+**MG-51**
+- Given: fanind pushes a commit to a ref of its own, so that the project's CI runs on it (ADR-0039).
+- Then: only `fanin/full` and `fanin/train` are pushed, never another branch and never the project's base. The push names the
+  PRs the commit is made of; for `fanin/full` this is one PR, and the commit is its head. Any other request is refused
+  before a network call.
+- Each named PR is read from the forge first. A PR whose head is in a fork, or whose head repository cannot be read, a PR
+  that is not open, one that is at another head, and one whose own branch has the ref's name push nothing.
+- The push replaces only the commit fanind expects on the ref (a lease), or creates the ref when it expects none. Another
+  commit there is `ErrPushRejected` and stays. It goes to the project's repository only: a project whose `origin` named another
+  repo since fanind started pushes nothing.
+- Source: owner task fanin-1860. Test: `internal/sched/own_repo_test.go`, `internal/sched/realgit/own_ref_integration_test.go`,
+  `internal/forge/pushed_ref_test.go`, `internal/forge/github/read_test.go`,
+  `cmd/fanind/pushed_refs_test.go`. Mark: NEW.
+
+**MG-52**
+- Given: a base head and a PR head.
+- Then: the tree their squash merge will give is `git merge-tree --write-tree <base head> <head>` in fanind's own bare repo.
+  A conflict is `ErrMergeConflicts`; a failed or unreadable git answer is another error. Neither gives a tree.
+- Source: owner task fanin-1860. Test: `internal/sched/own_repo_test.go`,
+  `internal/sched/realgit/own_ref_integration_test.go`. Mark: NEW.
+
+**MG-53**
+- Given: a commit with checks of more than one run, such as the PR's own run and the run of `fanin/full`.
+- Then: every check of that commit is read with its name, state and the ref its run was for, over all pages. The newest run of a
+  check wins only among the runs of one ref, so a skipped job on `fanin/full` never hides a red one of the PR's run. A
+  commit status, and a run whose branch the forge does not name, has no ref. An answer for another commit, a list that ends
+  early or one past the page limit is unreadable. The tree of a commit is read from the forge the same way.
+- A forge without this, such as Gitea, answers `ErrNoPushedRefs` to the push, the checks and the tree, before any call to it.
+- Source: owner task fanin-1860. Test: `internal/forge/pushed_ref_test.go`, `internal/forge/github/ref_checks_test.go`,
+  `cmd/fanind/pushed_refs_test.go`. Mark: NEW.
