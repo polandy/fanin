@@ -326,6 +326,46 @@ replaced verified wait is read too. An unreadable read fails the request (XP-19b
 missing task, a loop, more than 16 replacements) is not one on another project and keeps the answer. Where such a chain
 is behind the other project's task, that task reads as in the queue (XP-19c).
 
+## Owner lists of the board (SCENARIOS BR-21)
+
+`board.waiting` and `board.ready` are what the owner acts on. For a gating task `model.AwaitsOwner`
+([admission](sched-admission.md#whoever-waits-for-the-owner-holds-only-its-own-files-ch-110-to-ch-114-ch-116)) is the
+one rule for "the next step is the owner's". `buildBoard` asks it for every gating task of every project, from the
+task's own events (the newest `gate_verdict`, `owner_go`, `go_carried`, `go_ended` and `task_resumed`) and its open
+`gated` question with the head it was asked for. A task the rule names is on exactly one of the two lists:
+
+- `ready` when its verdict is ready for the go and is the gate's current one. `gate_verdict.ready` of the entry is
+  true and `gate_verdict.head` is the head the go is for; `fanin overview` adds `give the go for head <head>` to its
+  line. A PR whose go ended (`go_ended`) or was dropped by a resume after it is listed again.
+- `waiting` otherwise, with a `reason` that says what the owner does: `give the go for head <head>: the PR changes a
+  guarded path` for a red `guarded_path` verdict, and `answer question <id>` with `question_id` for a green verdict
+  that is not ready and has an open go question for its head. A verdict the gate has since left behind (UI-31) lists
+  its task here too, with `give the go for head <head>` naming the verdict's head, for as long as admission counts the
+  holder as waiting for the owner.
+
+A gating task the rule does not name is on neither list and stays under `gating` only: pending CI, a running review or
+fix, a green verdict that merges by itself (also while a hold stops the merge), a go question for an older head, and a
+given or carried go that stands.
+
+- A PR that is ready for the go stays under `ready` while a hold stops merges: the go is still the owner's. Admission
+  keeps the place of such a holder (CH-110), so a task behind it waits as planned.
+- A ready verdict newer than its newest go, given (`owner_go`) or carried (`go_carried`), is `ready` again when that
+  go names no head (UI-7): such a go cannot be shown to be for the verdict's head. A go that names the verdict's
+  head stands, whichever of the two is newer; so a carried go for the head stands after a given go without one.
+- `needs_owner`, `paused` and `failed` tasks are under `waiting` as before, with their open question or, without
+  one, the detail of their stop as `reason`; the owner answers or resumes.
+- Failure paths: the events and the go question of a gating task are read per task, and a read that fails is a 500
+  whose error names the task, never a task missing from the lists. A verdict detail that does not parse lists the
+  task under `waiting` as `unparsed` ([below](#gate-verdict-and-pr-link)); it does not fail the answer. The batch
+  read of the go events that marks the holders for the waiting reasons (`markOwnerWaits`) stays logged when it fails
+  and keeps every holder's place (CH-110); the board's own read of the same events then decides the lists.
+
+In a `serial_parallel` project, a queued task behind the reservation of a holder that waits for the owner (CH-112),
+or behind any holder the rule names, has `wait_kind` `stuck` on the board and in `waiting`, and `wait_on` names the
+holder's PR. Behind a holder whose go stands it stays `planned`. In a project without `serial_parallel` the holders
+are not marked (`markOwnerWaits`), so a task behind a PR that waits for the go stays `planned` there, while the board
+still lists that PR under `ready` or `waiting`.
+
 ## Gate verdict and PR link
 
 `wire.Task` (snapshot `tasks`, `GET /api/v1/tasks`) `wire.BoardReady` and `wire.BoardGate` carry the task's latest gate verdict as
