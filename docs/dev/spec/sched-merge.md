@@ -186,6 +186,30 @@ the PRs in line only its branch is updated with the base; the others keep their 
 - An unreadable merge line starts no merge; the step fails and is retried. A merge that took the turn but failed to
   begin (an unreadable store, a lease not written) keeps the turn and stays held; the next loop step starts it again.
 
+### fanind's own refs and the predicted tree (MG-57, MG-58)
+
+Two parts of [ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md) that the merge turn will use; nothing calls them yet, and without `gate.full_checks` nothing will.
+Both run in the bare repo of fanind's own (`OwnRepos`, see [MG-43](#a-go-survives-faninds-own-catch-up-mg-43-carry_gogo)).
+
+- **Push** (`GitBranchWork.PushRef`). It pushes a commit to `fanin/full` or `fanin/train` and refuses every other ref and the
+  project's base before any call.
+  - The request names the PRs the commit is made of: one PR at that very commit for `fanin/full`, every member for
+    `fanin/train`. The push reads each from the forge itself. A fork's head, a head of unknown origin, a PR that is not
+    open or is at another head, and a PR whose own branch has the ref's name push nothing.
+  - The commit of `fanin/full` is fetched by its id first; the tip of a train is already in the own repo.
+  - `--force-with-lease=<ref>:<expected commit>` binds the push to the commit fanind expects there, none for a new ref. Another
+    commit is `ErrPushRejected`. A ref that already holds the commit is success, and starts no new run.
+  - It pushes to the URL of `origin`, which must be exactly the project's repository on github.com, over https or ssh
+    (`forge.IsGitHubRemote`). Another host, a local path, another scheme and an ssh host alias push nothing, also when the path
+    ends in the same owner/name. The URL is matched as text against the plain https, ssh and scp-like spellings, never
+    parsed: git can read another host than a URL parser out of an escape (`%2F`) or a bracket, so a URL with either, or with
+    a port that is not GitHub's, pushes nothing. A project whose `origin` named another repo since
+    fanind started pushes nothing until a restart, as for a go (MG-43).
+- **Predicted tree** (`GitBranchWork.PredictTree`). `git merge-tree --write-tree <base head> <head>` gives the tree the squash
+  merge will land. A conflict is `ErrMergeConflicts`, a failed or unreadable git another error; neither gives a tree.
+
+The checks and the tree of a commit come from the forge: [forge](forge.md#ci-on-a-ref-fanind-pushes-scenarios-mg-57-mg-59).
+
 ### Pre-go check (GT-8)
 
 With `pre_go_check` set, a PR that waits for the owner's go runs `Deps.PreGo` (`internal/hook`, `hook.PreGo`)
@@ -258,7 +282,8 @@ A new ci-hold fix task gets the failed run of the red base head, read off the lo
 
 A green PR that waits for the owner's go raises one `gated` question (`askGated`). The question stores the PR head it
 was asked for (`model.OwnerQuestion.Head`, column `owner_questions.head`), the head of the green verdict. Its options
-are `Go` (`model.GatedGo`) and `Leave it`; `Leave it` only acknowledges it.
+are `Go` (`model.GatedGo`), `Leave it` and `Send it back` (`model.GatedSendBack`, a free-text option); `Leave it`
+only acknowledges it, `Send it back` is described below.
 
 `Go` is the owner's go for that head: `owner.Service` records the answer and appends `owner_go` with the attr `head`
 in one transaction (`answerGatedGo`). Before it does, it reads the task's known heads (`Tx.PRHeads`: `gated_head`, the
@@ -268,6 +293,58 @@ the question stays open. The scheduler binds a go that names a head to that head
 head, and drops it, starting no merge, when the task's gated head is already another one; the re-gate under the merge
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
 `owner_go` too. `fanin go` names no head and binds to the asked head, else the ready head (MG-12).
+
+#### Send it back (MG-51, MG-52, `send_back.go`)
+
+`Send it back` hands a green PR back to its worker when the owner's second look finds a flaw. It needs a text: the
+option without one, or with a blank one, is `ErrInvalidAnswer` naming the option, and nothing is recorded. It is never
+a go and never merges.
+
+- Owner side (`owner.answerSendBack`): the task must be a `pr` task in `gating` (else `ErrNotReady`; a stuck-green
+  question of another shape offers the option too, and only Go or Leave it apply there) and the question's head current
+  (`headCurrent`, the same check as `Go`, else `ErrHeadMoved`). An `owner_go` for that head, or one without a head,
+  appended since the question was asked refuses it (`goSince`, `ErrNotReady`): the loop may already merge on it. A
+  `merge_called` for that head since the question was asked refuses it too (`mergeCalledSince`, `ErrNotReady`, "that
+  merge can no longer be stopped") until a later `merge_call_failed` of that head says the forge call ended without a
+  merge; then the same question takes `Send it back` again. One transaction answers the question (`Send it back: <text>`) and appends
+  `owner_sent_back` with the attr `head` (the question's head, else the gated or verdict head; none known is
+  `ErrNotReady`) and the trimmed text as detail. A note for the next run is refused (`ErrNoNextRun`): the text is the
+  note.
+- A sent-back head never merges (MG-52), and this holds for every head the owner ever sent back, not only the newest:
+  - `checkGo` refuses a go (`fanin go`, a `Go` answer) while the task's gated head, else its newest verdict head, is a
+    sent-back head or unknown. A go for the worker's new head is taken.
+  - `Approve` of a go confirmation asked before a send back of its task closes it as stale (`goSentBack`), whatever
+    head waits by then.
+  - Right before the forge call, the merge checks the send backs and records `merge_called` for its head in one
+    transaction (`sentBackStop`). A sent-back head drops the merge as outdated, so the gate decides anew; this covers a
+    merge that waited in line (a hold, the merge turn, the base CI) when the owner answered. The owner side refuses a
+    send back once `merge_called` is in, so exactly one of the two wins. A forge call that returns an error appends
+    `merge_call_failed` with its head right after it (`mergeCallEnded`); a failed record leaves the send back refused.
+    The merge goroutine writes both through `Store.Transition`, never the loop's `transition`: a loop-state write
+    from a goroutine `goCounted` started is refused with `ErrOffLoop` and runs nothing (MG-53).
+- Scheduler (`ownerSentBack`): a gating PR task's latest run goes back to work through `sendBack`: it waits for a slot
+  like any gate return, ends a go for that head (`go_ended`, `the owner sent the PR back`), closes the gated question and
+  forgets the head's review, then nudges with `nudge-review` whose hint names the PR, the head and the owner's text after
+  `OwnerFindingLead`. It counts no review nudge. A cold or gone worker is handed over to a fresh run with that nudge
+  (`nudgeRed`, AW-64). `sent_back_delivered` is appended in the transaction that records the nudge as sent
+  (`withRecord`), never while a quota backoff or a down host holds the nudge in memory (`deferNudge`); for a cold or
+  gone worker it is appended in the transaction that creates the fresh run carrying the finding (`handOpts.also`), never
+  while a down host holds the handover or when the handover stops at the run budget. A send back
+  without it is undelivered: when the send back put the run to work but the nudge failed (a store error), the retried
+  event delivers it again; on start (`resumeSentBacks`) each open PR task's newest undelivered send back goes to its
+  working run, or waits for the slot, the reset or the host as any send back does; a failed one waits for the next gate
+  turn. Any other task that left `gating` waits for its next gate turn.
+- A gate turn of a task with a send back (`gatedSentBack`, before the red path and `settleGo`) neither merges nor asks.
+  An undelivered send back goes to the worker on any head, so a head that moved during a slot or drain wait never merges
+  or asks before the worker read the finding. It goes also on a red whose fix is the worker's (`workerRed`: CI, review,
+  a base conflict and the other causes `redPR` sends back), whose line follows `SentBackRedLead`. Any other red (a closed
+  or merged PR, a forge outage, an unposted check) takes its own path, so a PR merged elsewhere ends merged (MG-8), and
+  the send back waits for a later gate turn. Once delivered, a green or owner-red verdict on a head the owner ever sent
+  back means the worker reported it again without a push, and the task goes to the owner (`needs_owner`,
+  `SentBackUnmovedDetail`); a red one takes the normal red path. The worker's new head is gated in the normal way, with a
+  fresh review, and the gated question is asked again for it.
+- The worker's text reuses `nudge-review` instead of a template of its own: the owner's finding is a review finding,
+  so the worker fixes it on the same branch and pushes, exactly as for a review red.
 
 #### The question is asked on a current head (MG-43, `go_current.go`)
 
@@ -520,7 +597,7 @@ clean. A follow-up that adopts the branch meanwhile fails with `ErrDirty` (SP-19
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
   remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)), and without one it stays gating.
 - One CI round per merge is the limit of the merge line. [ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md)
-  (accepted, not built yet) decides what comes next:
+  (accepted, its forge and git parts built, not used yet) decides what comes next:
   - The costly CI runs only at the merge turn, started by a push to a ref of fanind's own. No code of a fork is pushed there.
   - A train of at most four PRs is tested by one run and lands by one squash merge per member; a red train drops its newest member.
   - The owner's go stays for one PR and one head, never for a train.

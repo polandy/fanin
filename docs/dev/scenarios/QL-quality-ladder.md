@@ -485,3 +485,36 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: review of owner task fanin-1745. Test: `internal/gate/patches_test.go`,
   `internal/forge/github/complete_files_test.go`, `internal/forge/gitea/complete_files_test.go`,
   `internal/sched/reader_forward_test.go`. Mark: CHANGES (new).
+
+**QL-65**
+- Given: a run of fanin's CI workflow, by its event, its ref and the repository variable `FULL_AT_TURN`.
+- Then: the quick jobs (`lint`, `checks`) run in every run. `scripts/ci-full.sh plan` decides the costly jobs (`test`
+  with its parts, `coverage`, `integration`, `flake`, `render`): a `pull_request` runs them unless it runs light. It runs
+  light when the switch is `true`, or when the switch is `release` and the PR is the release PR: head branch exactly
+  `release-please--branches--main` and author `release-please[bot]`. An unset, empty or unknown switch, another branch
+  (a release-prefixed one too) or another author runs them. A push to `fanin/train`, `fanin/full` or `main`, a
+  `merge_group` and any other event run them, whatever the switch. A plan job that fails or answers nothing runs every
+  job. Pushes to `fanin/full` and `fanin/train` share one run per ref, and a newer push cancels the older run.
+- Source: owner task fanin-1862 (ADR-0039 stage 1). Test: `scripts/test-checks.sh`,
+  `internal/scenariocheck/ci_full_test.go`. Mark: CHANGES (new).
+
+**QL-66**
+- Given: the summary job `full set` of a CI run.
+- Then: it runs under `always()`, needs every quick and every costly job and is green only when each of them succeeded
+  in this run, or when the run reuses a tree whose `full set` passed (QL-67). A skipped, failed, cancelled or missing
+  job, or an unreadable answer, makes it red, so a light `pull_request` run (every costly job skipped) never shows a
+  green `full set`, and a quick job skipped on a push to `fanin/full` or `fanin/train` cannot hide a red one of the
+  pull request run.
+- Source: owner task fanin-1862 (ADR-0039 "One summary job"). Test: `scripts/test-checks.sh`,
+  `internal/scenariocheck/ci_full_test.go`. Mark: CHANGES (new).
+
+**QL-67**
+- Given: a CI run, its `reuse` job and `scripts/ci-reuse.sh`.
+- Then: the `reuse` job runs only on a push to `main` (`refs/heads/main`), never on `fanin/full`, `fanin/train` or
+  another event, so a merge-turn run always runs its jobs. A push to `main` is reused only when a source commit with
+  the same tree passed `lint`, `checks`, `test`, `coverage`, `integration`, `flake`, `render` and `full set`. A source is the head of the one merged pull request whose merge
+  commit is the pushed commit, or the commit at `fanin/train`. A source that cannot be read, has another tree or a red,
+  pending, skipped or missing check proves nothing; without a proving source the run is a full run, and its one line
+  names why for each source.
+- Source: owner task fanin-1862 (ADR-0039 stage 2 "The runs on main"). Test: `scripts/test-checks.sh`,
+  `internal/scenariocheck/ci_full_test.go`. Mark: CHANGES (new).

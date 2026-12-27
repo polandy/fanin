@@ -17,6 +17,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `merge_queue.go` | MergeQueue: serial merge, the owner's go and the CI hold | `merge_queue_test.go` |
 | `merge_regate.go` | Reads the gate again under the merge lock before merging | `merge_queue_test.go` |
 | `merge_serial.go` | Squash-merges one green PR at a time and cleans up | `merge_serial_test.go` |
+| `merge_lock_renew.go` | Keeps the project merge lock alive while a merge holds it | `merge_serial_test.go` |
 | `pre_go.go` | Records the ready verdict of a PR, after the pre-go check | `analysis_test.go` |
 
 ## GateControl
@@ -29,6 +30,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `gate_control.go` | GateControl: the gate turn, review and PR-shape follow-ups of gated tasks | `gate_control_test.go` |
 | `gate_ungated.go` | Handles a gating task whose runs name no done_pr PR | - |
 | `gated.go` | Green PRs that wait for the owner's go, asked once | `step_faults_test.go` |
+| `send_back.go` | A gated PR the owner sent back: the worker gets the finding, that head never merges | `gated_back_test.go` |
 | `head_retry.go` | Reads a PR head again after transient errors with doubling backoff | `gate_control_test.go` |
 | `ready_conflict.go` | Sends a PR that waits for the go and conflicts with its base back to its worker | `ready_conflict_test.go` |
 | `regate.go` | Reads the green gate again for a merge job | `gate_control_test.go` |
@@ -78,6 +80,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `admission.go` | Admission: the dispatch component with slots, fix lane, pileup and holds | `admission_test.go` |
+| `backlog_pull.go` | Queues one parked fix from the backlog for a free slot that no queued task takes | `backlog_pull_test.go` |
 | `busy.go` | Says why a run without a heartbeat is still busy | `busy_test.go` |
 | `dispatch.go` | Fills the free slots of every project with ready tasks | `dispatch_test.go` |
 | `dispatch_hold.go` | The holds and pending pause that keep a fresh worker from a task | `admission_test.go` |
@@ -89,9 +92,9 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
 | `place.go` | Asks the placement for the host of a start, before its pick and before its run, and lets the load keeper see it | `place_test.go`, `place_watch_test.go` |
-| `place_fit.go` | Says whether a host has the needed labels and passed the project's `host_check` | `place_fit_test.go` |
+| `place_fit.go` | Says whether a host has the needed labels, passed the project's `host_check` and serves the kind's endpoint | `place_fit_test.go`, `place_endpoint_test.go` |
 | `place_spread.go` | Finds the allowed hosts of a new task and chooses one by load, else by live workers | `place_spread_test.go`, `place_fit_test.go` |
-| `place_why.go` | Words why no host takes a ready task | `place_fit_test.go` |
+| `place_why.go` | Words why no host takes a ready task | `place_fit_test.go`, `place_endpoint_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
 | `stack.go` | Starts a chained task on the PR branch of its gating predecessor: the ready pick, the relation, the prompt rules | `stack_test.go` |
@@ -109,6 +112,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `drain.go` | Refuses new background work while fanind drains | `drain_test.go` |
 | `drain_wall.go` | The quota, drain and answer time a run's `worker_max_wall` leaves out | `wall_test.go`, `wall_asked_test.go` |
 | `events.go` | Reads new store events after each project's cursor and applies them | `events_test.go` |
+| `event_cursors.go` | Stores the project event cursors that moved since the last write | `events_test.go` |
 | `host.go` | The loop state accessors the components reach the scheduler through | `merge_queue_test.go` |
 | `live_runs.go` | Cancels a task's live runs so it never has two | - |
 | `lookup.go` | Looks up projects, worker handles and the scheduler's own timer kinds | `admission_test.go` |
@@ -283,7 +287,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `mockup.go` | Asks the owner to approve a run's mockup before the merge | `mockup_test.go` |
 | `moved_rounds.go` | Counts merges refused for a moved head and asks the owner | `moved_rounds_test.go` |
 | `own_sync.go` | Remembers a requested base sync and whether the head followed | `own_sync_test.go` |
-| `own_repo.go` | fanind's own bare repos, in which a merge commit is judged | `branchwork_test.go`, `realgit/pure_merge_integration_test.go` |
+| `own_repo.go` | fanind's own bare repos: judges a merge commit, predicts a squash tree, pushes fanind's own refs | `own_repo_test.go`, `branchwork_test.go`, `realgit/` |
 | `pure_merge.go` | Checks that a merge commit holds only a clean merge of the base | `pure_merge_test.go` |
 | `release_hold.go` | Arms hold timers and lifts release holds whose PR is merged or closed | `release_hold_test.go` |
 
