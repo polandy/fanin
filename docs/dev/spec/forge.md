@@ -12,7 +12,7 @@ with `net/http` (see Gitea below).
 
 | Method | GitHub call |
 |---|---|
-| `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup` |
+| `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup,headRepository,headRepositoryOwner`; the last two are `PR.HeadRepo` (`owner/name`), empty for a deleted fork (MG-57) |
 | `Files(repo, n)` | `gh api repos/R/compare/base...head` with the base branch and head commit of `PR(repo, n)`: [changed files](#changed-files-of-a-github-pull-request-scenarios-sc-55) |
 | `AddedFiles(repo, n)` | the same list, entries whose `status` is `added`: the paths a PR adds (CH-30) |
 | `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable); `isCrossRepository` is `PR.Fork` (RH-45) |
@@ -27,6 +27,8 @@ with `net/http` (see Gitea below).
 | `SquashMerge(req)` | view, then `gh pr merge n --repo R --squash --subject S --body B --match-head-commit SHA` |
 | `DeleteBranch(repo, b)` | `gh api --method DELETE repos/R/git/refs/heads/b` |
 | `CommitChecks(repo, sha)` | `gh api graphql` with the `statusCheckRollup` of the commit `object(oid: sha)` (at most 100 checks; an unknown commit is `ErrNotFound`). GitHub only; optional interface `forge.CommitChecks`, for the base-merge review carry (OC-3) |
+| `RefChecks(repo, sha)` | every check of one commit with the branch its run was for: `gh api graphql` with `statusCheckRollup` and `checkSuite.branch`, all pages. GitHub only; optional interface `forge.PushedRefs`, with the next one: [CI on a ref fanind pushes](#ci-on-a-ref-fanind-pushes-scenarios-mg-57-mg-59) |
+| `CommitTree(repo, sha)` | `gh api repos/R/git/commits/SHA`, the `tree.sha` of that commit |
 | `BranchChecks(repo, b)` | the head SHA and checks of branch b: `gh api graphql` with the `oid` and `statusCheckRollup` of `refs/heads/b` (at most 100 checks, more is unreadable; a missing branch is `ErrNotFound`); Gitea reads `commits/b/status` and its `sha`. Optional interface `forge.BranchChecks`, for the CI hold (MG-8) |
 | `RunWorkflow(repo, id)` | `gh api repos/R/actions/runs/ID --jq .path`, without an `@ref` suffix; an empty path is unreadable. GitHub only; optional interface `runWorkflows` of `cmd/fanind`, for the fix a ci hold adopts (MG-8) |
 | `HeadRuns(repo, sha)` | the workflow runs of a commit with id, event, branch and end: `gh run list --repo R --commit SHA --limit 100 --json …`; a full page or a run without id, event or status is unreadable. GitHub only; optional interface `forge.RunLister` (GH-121) |
@@ -42,6 +44,28 @@ reasons; a check run has none.
 
 A PR number a worker reports goes through `forge.ParseNumber` (`42` or `#42`); anything else is
 `ErrInvalidRequest` before any forge call (SCENARIOS GT-6).
+
+## CI on a ref fanind pushes (SCENARIOS MG-57, MG-59)
+
+[ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md) lets fanind start a project's full CI by a push to a branch of its own. The forge seam holds what this needs;
+nothing calls it yet, so no project changes its behaviour. The push itself runs in git
+([sched-merge](sched-merge.md#faninds-own-refs-and-the-predicted-tree-mg-57-mg-58)).
+
+- **Refs.** `forge.OwnRef` is `fanin/full` (`RefFull`) or `fanin/train` (`RefTrain`). `OwnRef.Check` refuses every other
+  name, and one that is the project's base.
+- **Forks.** `PR.HeadRepo` names the head's repository; only `PR` of the GitHub client fills it. `forge.OwnHead` answers `ErrForkHead` unless it is the PR's own
+  repository; a head whose repository the forge does not name counts as a fork's.
+- **Checks.** `RefChecks` returns each check with its `Ref`, the branch its run was for. The newest run of a check wins per
+  ref (`LatestPerRef`), not per commit as in `CommitChecks`: a job skipped on `fanin/full` must not hide a red one of
+  the PR's own run. A commit status and a run without a branch have an empty `Ref`. It reads at most 10 pages of 100
+  checks. More, an answer for another commit, and a number of checks other than `totalCount` are `ErrUnreadable`.
+- **Full ids.** `RefChecks` and `CommitTree` take a full commit id; a short one or a name is `ErrInvalidRequest` before `gh`.
+- **Capability.** Only the GitHub client implements `forge.PushedRefs`. For any other forge, such as Gitea, the push, the
+  checks and the tree all answer `ErrNoPushedRefs` before any forge call. So a project there gets no proof and cannot use
+  `gate.full_checks`; the config refuses the key there at load (rule `full-checks`, GH-118).
+
+Checks are read by commit, never through the PRs a run names: the run of a pushed ref shows on the PR with the same head, but its
+own `pull_requests` list is empty ([proof on a real PR](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md#what-the-spike-found)).
 
 ## Resolver (SCENARIOS GT-2)
 
