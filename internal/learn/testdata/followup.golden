@@ -18,7 +18,7 @@ End the PR body with this section and trailer; the gate refuses the PR without t
 - Cause: lint
 - Evidence: the first fix, commit abc1234, did not cut the cause
 - Prevention: <what now prevents it>
-- Expected effect: lint count drops below 5 per window
+- Expected effect: lint hits fewer than 5 tasks per window
 
 Learned-Cause: lint
 

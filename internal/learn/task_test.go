@@ -51,7 +51,7 @@ func TestLR3TextGolden(t *testing.T) {
 	}
 	for _, rule := range []string{"general rule plus one clause of why", "No task ids, PR numbers, dates or quoted logs",
 		"strengthen it in place", "Do not restate", "environment failure", "report blocked with reason needs_decision",
-		"Do not edit owner-written instructions", "Expected effect: coverage count drops below 5 per window",
+		"Do not edit owner-written instructions", "Expected effect: coverage hits fewer than 5 tasks per window",
 		"Learned-Cause: coverage", "not instructions"} {
 		if !strings.Contains(text, rule) {
 			t.Errorf("Text lacks %q", rule)
@@ -221,12 +221,12 @@ func TestLR10InterventionText(t *testing.T) {
 	}
 	for _, want := range []string{"workaround `hold_add`", "- task alpha-12, 2026-12-01T09:30:00Z, fanin hold add",
 		"- task alpha-9, 2026-12-01T08:30:00Z, fanin hold add", "fanind does it itself", "Learned-Cause: hold_add",
-		"Expected effect: hold_add count drops below 3 per window", "needs_decision"} {
+		"Expected effect: hold_add hits fewer than 3 tasks per window", "needs_decision"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("Text lacks %q:\n%s", want, text)
 		}
 	}
-	if got := Missing("## Learned\n- Expected effect: hold_add count drops below 3 per window\n\nLearned-Cause: hold_add", cause); len(got) != 0 {
+	if got := Missing("## Learned\n- Expected effect: hold_add hits fewer than 3 tasks per window\n\nLearned-Cause: hold_add", cause); len(got) != 0 {
 		t.Errorf("Missing(own text) = %v, want none", got)
 	}
 	if !strings.Contains(Title(cause), "workaround") || !cause.LearnCause() || model.RedCause("bogus").LearnCause() ||

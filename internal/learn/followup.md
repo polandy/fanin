@@ -18,7 +18,7 @@ End the PR body with this section and trailer; the gate refuses the PR without t
 - Cause: {{CAUSE}}
 - Evidence: the first fix, commit {{FIRST_COMMIT}}, did not cut the cause
 - Prevention: <what now prevents it>
-- Expected effect: {{CAUSE}} count drops below {{THRESHOLD}} per window
+- Expected effect: {{CAUSE}} hits fewer than {{THRESHOLD}} tasks per window
 
 Learned-Cause: {{CAUSE}}
 

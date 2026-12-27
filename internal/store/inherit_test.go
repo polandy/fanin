@@ -103,6 +103,28 @@ func TestInheritFix(t *testing.T) {
 			t.Errorf("repl lane %v prio %q %v, want no lane and normal", r.FixLane, r.Priority, err)
 		}
 	})
+	t.Run("LR-30_a_learn_task_hands_on_no_priority", func(t *testing.T) {
+		s, _ := newStore(t)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			o := task(inhOld)
+			o.Priority, o.Labels = model.PriorityHigh, []string{model.LabelLearn}
+			if err := tx.CreateTask(ctx, o); err != nil {
+				return err
+			}
+			if err := tx.CreateTask(ctx, task(inhRepl)); err != nil {
+				return err
+			}
+			return tx.InheritFix(ctx, inhOld, inhRepl)
+		})
+		r, err := s.Task(ctx, inhRepl)
+		if err != nil || r.Priority != model.PriorityNormal {
+			t.Fatalf("repl priority %q %v, want normal", r.Priority, err)
+		}
+		parked := []model.OpenPR{{Task: "p", PR: 1, Class: model.ClassParked, Unpark: model.UnparkOwner}}
+		if a := model.Admit(r, parked, model.Limits{Active: 9, Parked: 1}, false); !a.Ceiling {
+			t.Errorf("Admit = %+v, want the replacement to wait at the parked limit", a)
+		}
+	})
 	t.Run("OA-63_an_unknown_task_is_not_found", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, inhOld)
