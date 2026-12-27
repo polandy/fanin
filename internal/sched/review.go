@@ -57,23 +57,10 @@ type PRReviewer interface {
 	Accept(ctx context.Context, p config.Project, pr int, head string) error
 }
 
-// ReviewOutcome is a posted review: the head it reviewed, its verdict and the findings of its comment.
-type ReviewOutcome struct {
-	Head     string
-	Verdict  model.ReviewVerdict
-	Findings []model.Finding
-	// Blockers are the blockers of the comment's block; nil when it carried none.
-	Blockers []model.Blocker
-	// Description is the review.Fingerprint of the PR title and body the review saw.
-	Description string
-	// Facts are the verdicts fanind computed for the review and stated as facts (SCENARIOS OC-63).
-	Facts []model.Fact
-}
-
-// reviewable reports whether res is a head without a review that fanin has not reviewed yet.
+// reviewable reports whether res is a head without a review that fanin has not reviewed yet, or an unmarked one.
 func (s *GateControl) reviewable(id model.TaskID, res gate.Result) bool {
 	return s.d.Reviewer != nil && res.Verdict == gate.Red && res.Cause == gate.CauseNoReview &&
-		s.reviewed[id] != res.Head
+		(s.reviewed[id] != res.Head || res.Unmarked)
 }
 
 // reviewedHead is the head fanin reviewed last on task id, "" for none.
@@ -116,8 +103,10 @@ func (s *GateControl) review(ctx context.Context, p config.Project, run model.Ru
 	if err != nil {
 		return err
 	}
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	since := s.reviewed[run.TaskID]
+	log, since := s.logFor(p.Name, run.TaskID, run.ID), s.reviewed[run.TaskID]
+	if since == head { // reviewed again (OC-84): only this review's end marks the head, as reviewOutran expects
+		delete(s.reviewed, run.TaskID)
+	}
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
 	lctx, treeFree := ctx, s.host.reviewTreeFree(p.Name)
 	s.host.goCounted(actx, log, func(ctx context.Context) {
@@ -187,17 +176,15 @@ func (s *GateControl) reviewReturned(ctx context.Context, log *slog.Logger, r re
 	}
 }
 
-// keepGateWait marks task id as waiting on its gate when a step failed before it armed the next read, so the
-// reconciler reads the gate again and a review retry has a driver.
+// keepGateWait marks task id, whose step failed before it armed the next read, for the reconciler to read its gate.
 func (s *GateControl) keepGateWait(id model.TaskID) {
 	if _, waits := s.host.gateStates()[id]; !waits {
 		s.host.gateStates()[id] = gate.State{}
 	}
 }
 
-// reviewFailed counts a failed review run on head: the gate retries it after gate.RetryInterval, and the
-// ReviewAttempts-th failure on one head moves the task to the owner instead. A head that is not settled counts
-// nothing and is read again after gate.WatchInterval.
+// reviewFailed counts a failed review run on head: the gate retries it after gate.RetryInterval, the ReviewAttempts-th
+// goes to the owner instead. A head that is not settled counts nothing and is read again after gate.WatchInterval.
 func (s *GateControl) reviewFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
@@ -359,7 +346,7 @@ func (s *GateControl) reviewEarly(ctx context.Context, p config.Project, run mod
 
 // hasReview reports whether pr carries a fanin/review status on its head.
 func hasReview(pr forge.PR) bool {
-	return slices.ContainsFunc(pr.Checks, func(c forge.Check) bool { return c.Name == gate.ReviewContext && !c.Expected })
+	return slices.ContainsFunc(pr.Checks, gate.IsReview)
 }
 
 // endReviews cancels each running review of task id on a head other than keep, "" for all, never the arbiter, when

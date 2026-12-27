@@ -93,7 +93,8 @@ type checkJSON struct {
 	Description string `json:"description"`
 }
 
-// PR reads one pull request; any missing or unknown field is forge.ErrUnreadable (see SCENARIOS GH-5).
+// PR reads one pull request with the checks of its head, each status with its description; any missing or unknown
+// field is forge.ErrUnreadable (see SCENARIOS GH-5).
 func (c *Client) PR(ctx context.Context, repo string, number int) (forge.PR, error) {
 	if pr, ok := c.cache.view(prKey{repo, number}, c.clock.Now()); ok {
 		return pr, nil
@@ -123,6 +124,9 @@ func (c *Client) PR(ctx context.Context, repo string, number int) (forge.PR, err
 		pr.Checks = append(pr.Checks, ch)
 	}
 	pr.Checks = forge.LatestPerCheck(pr.Checks)
+	if err := c.describeStatuses(ctx, pr); err != nil {
+		return forge.PR{}, err
+	}
 	c.cache.keepView(pr, c.clock.Now())
 	return pr, nil
 }
@@ -188,12 +192,15 @@ func (c *Client) Patches(ctx context.Context, repo string, number int) ([]forge.
 }
 
 // commentsJQ prints one compact JSON object per comment, so a body's newlines stay inside its line.
-const commentsJQ = ".[] | {id, body, html_url} | @json"
+const commentsJQ = ".[] | {id, body, html_url, login: .user.login, " +
+	"app: (.performed_via_github_app != null or .user.type == \"Bot\")} | @json"
 
 type commentJSON struct {
-	ID   int64  `json:"id"`
-	Body string `json:"body"`
-	URL  string `json:"html_url"`
+	ID    int64  `json:"id"`
+	Body  string `json:"body"`
+	URL   string `json:"html_url"`
+	Login string `json:"login"`
+	App   *bool  `json:"app"`
 }
 
 // Comments lists the conversation comments of the pull request in post order, paginated through the REST API.
@@ -209,11 +216,12 @@ func (c *Client) Comments(ctx context.Context, repo string, number int) ([]forge
 		if err := decodeStrict([]byte(line), &raw); err != nil {
 			return nil, fmt.Errorf("%w: comments of %s#%d: %w", forge.ErrUnreadable, repo, number, err)
 		}
-		if raw.ID <= 0 || raw.URL == "" {
-			return nil, fmt.Errorf("%w: comments of %s#%d: comment without id or html_url", forge.ErrUnreadable, repo,
+		if raw.ID <= 0 || raw.URL == "" || raw.App == nil {
+			return nil, fmt.Errorf("%w: comments of %s#%d: comment without id, html_url or app", forge.ErrUnreadable, repo,
 				number)
 		}
-		comments = append(comments, forge.Comment{ID: raw.ID, Body: raw.Body, URL: raw.URL})
+		comments = append(comments, forge.Comment{ID: raw.ID, Body: raw.Body, URL: raw.URL, Login: raw.Login,
+			App: *raw.App})
 	}
 	return comments, nil
 }
@@ -273,8 +281,8 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		}
 		if rc.Status != runCompleted {
 			started, err := parseTime(rc.StartedAt, false)
-			return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: forge.CheckPending, UpdatedAt: started, StartedAt: started,
-				RunID: runID(rc.DetailsURL), Queued: rc.Status != runInProgress}, err
+			return forge.Check{Name: rc.Name, CheckRun: true, Workflow: rc.Workflow, State: forge.CheckPending,
+				UpdatedAt: started, StartedAt: started, RunID: runID(rc.DetailsURL), Queued: rc.Status != runInProgress}, err
 		}
 		state, ok := conclusionStates[rc.Conclusion]
 		if !ok {
@@ -288,8 +296,9 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		if err != nil {
 			return forge.Check{}, fmt.Errorf("check run %q startedAt: %w", rc.Name, err)
 		}
-		return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: state, UpdatedAt: done, StartedAt: started,
-			RunID: runID(rc.DetailsURL), Neutral: rc.Conclusion == conclusionNeutral}, nil
+		return forge.Check{Name: rc.Name, CheckRun: true, Workflow: rc.Workflow, State: state,
+			UpdatedAt: done, StartedAt: started, RunID: runID(rc.DetailsURL),
+			Neutral: rc.Conclusion == conclusionNeutral}, nil
 	case typeStatusContext:
 		state, ok := contextStates[rc.State]
 		if rc.Context == "" || !ok {

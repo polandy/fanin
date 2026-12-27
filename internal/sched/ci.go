@@ -112,7 +112,7 @@ func (c *ciTap) stampRed(step gate.Step) gate.Result {
 		return res
 	}
 	res.Head = c.pr.HeadSHA
-	for _, ch := range forge.LatestPerCheck(c.pr.Checks) {
+	for _, ch := range gate.OwnChecks(forge.LatestPerCheck(c.pr.Checks)) {
 		if ch.Name != gate.ReviewContext && ch.Name != gate.ClashContext && (ch.State == forge.CheckFailure || ch.State == forge.CheckCancelled) {
 			res.Failed = append(res.Failed, ch.Name)
 		}

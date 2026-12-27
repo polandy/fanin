@@ -51,10 +51,12 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
    test that only loosens timing, or whose description lacks a `Root cause:` section naming the cause, is not ready
    (kind `weakened-guard`). It carries the [blocking rule](#the-blocking-rule-scenarios-oc-73). The tools are read-only (`Read`, `Grep`, `Glob`, `git diff/log/show/status`,
    `gh pr view/diff/checks`) plus `gh pr comment`.
-5. Read the comments again. The newest comment that is new or changed against the baseline is the review. None
+5. Read the comments again. The one comment that is new or changed against the baseline and is
+   [the run's own](#whose-comment-is-the-review-scenarios-oc-82-to-oc-84) is the review. None
    gets one retry with the correction note `you posted no review comment` (OC-14); none again is
-   `review.ErrNoComment`. The retry shares `review.MaxTries` with the verdict retry below.
-6. Parse the verdict and post `fanin/review` on the head SHA the worktree had: `success` with `ready`, or
+   `review.ErrNoComment`. The retry shares `review.MaxTries` with the verdict retry below. Such an error, or
+   `review.ErrUnreadable`, ends the call only while no not ready answer stands (OC-85).
+6. Parse the verdict and post `fanin/review` on the head SHA the worktree had: `success` with `ready: verdict of the review run's own answer`, or
    `failure` with `not ready: see the review comment`. The target URL is the comment.
 7. Remove the worktree with `git worktree remove --force`, also on error and on a cancelled context.
 8. Record the summed token usage as a `token_usage` event with counts only, never the review's text.
@@ -68,6 +70,94 @@ the loop applies it; the review lease names the file. A fanind stop between the 
 next start. A stop that cut the run off leaves no file: the reaper removes the worktree with the
 leftover code of step 3 and the review runs again on the same head. An unreadable or foreign file is never a
 verdict; the review runs again (SCENARIOS RP-21 to RP-23, `sched-restart.md` Activity leases).
+
+## Whose comment is the review (SCENARIOS OC-82 to OC-84)
+
+Anyone who can comment on a PR can write a text that looks like a review, and workers post with the same login as the
+review run. So a comment is the verdict only when all of these hold (`internal/review/marker.go`):
+
+- **Login:** its author is the login the review run posts as. fanind asks `gh api user` for it without a forge token,
+  as the run itself has none. An unreadable login is an error before the run.
+- **No app:** no app posted it, also not in the name of that login (`performed_via_github_app`, a `Bot` account).
+- **Marker:** it carries the marker line `<!-- fanin-review-run: <random> -->`. Each try gets a new random marker, only
+  in its prompt. The marker appears in no log and no error text, and fanind strips it before it reads the comment.
+- **One only:** exactly one comment carries it. The marker is public once the reviewer has posted, so a second one may
+  be a copy: that is no verdict, but one retry with a new marker, then the call fails. The standing
+  blockers of all these comments count as the first answer.
+
+Every comment of another login or of an app is ignored.
+
+**An unmarked comment of the review login can only hold the PR back.** The reviewer may forget the marker line, and its
+"not ready" must not get lost. So a comment of that login that is new or edited during a try and lacks the marker is
+never the verdict, but its standing blockers count as part of the first answer, and so does a `Not ready` that names none
+(`holdUnmarked` in `internal/review/retry.go`). [The correction retry can only add](#the-blocking-rule-scenarios-oc-73)
+to them: the retry prompt names them, a marked `Ready` of this or the next try is unreadable while one stands, and fanind
+logs each such comment (`review.UnmarkedHeld`). With the
+review header, an unmarked comment is not ready unless it reads as `Ready` (`readUnmarked`): no verdict, an unknown one
+such as "blocked", or a `fanin-*` block that never closes all hold, as unknown never means ready. Without the
+header it holds only when an unquoted line gives `Not ready` under `Verdict` or `Merge readiness`. With or without the
+header, a `fanin-blockers` block that cannot be read holds too, as it may list an open blocker. Any other comment
+without a blocker block holds nothing.
+Its other blockers, a `follow-up` or a `done` one, are dropped. A standing one counts as `in_fix_diff`, so a later round
+does not turn it into a follow-up task; only an arbiter ruling can. The same holds for the blockers of several comments
+that all carry the marker, as any of them may be a copy. Cost: whoever has the review's login can block a PR's review run this way, never pass it.
+
+**A block that never closes gives no `Ready`** (`Parse`, for every review, opencode's too). What follows its first line
+may be data or prose, so a `Ready` in such a comment does not count, inside the block or before it. A `Not ready`
+does, wherever it stands; without one the comment is unreadable. A header before the block, also one that follows text on
+its line, goes before a header inside it, so a repeated header hides no verdict above it.
+
+Limit: whoever has the review's login can still edit the reviewer's comment between its post and the end of the run, or
+delete it and post a copy with the marker and another verdict.
+
+**A not ready answer outlives a failed call** (OC-85, `internal/review/hold.go`). No retry on a head may turn a not ready
+into a ready one, so what stands at the end of a call does not depend on whether the call worked:
+
+- When the call ends in an error (no marked comment, an unreadable one, several, a timeout, a quota notice) while a not
+  ready answer or an open blocker stands, fanind posts `fanin/review` `failure` and returns a not ready review instead of
+  the error. Its blockers are the standing ones, each `in_fix_diff`. A not ready without a readable open blocker, marked or
+  not, becomes a must-fix blocker whose evidence is the comment's link. The kept text lists these blockers. The cause is
+  logged (`review.HeldPosted`).
+- Each of these blockers gets an ID of its own, `fanind-held-<hash>-<n>`; the hash covers the head, the comment's link and
+  the blockers, and the summary names the reviewer's ID. For a not ready without a readable open blocker it also covers the
+  comment's text, so an edit to another objection on the same head gives another ID. An ID the ledger holds as accepted,
+  done or a follow-up is never given again, not even to the same text (`freeID` takes the next hash): the ledger never
+  reopens an accepted ID, so a reused one would pass a new objection. Cost: the owner accepts a repeated objection again. A blocker that stands in the ledger under its ID keeps it. One that is a
+  follow-up there does not: the ledger would keep that class, and the objection would block nothing.
+- A finished review needs the same for what it takes from a comment that may not be the run's own: without the marker,
+  remembered from an earlier call, or one of several with the marker (`coveredIDs`). A standing blocker of it whose ID the
+  ledger knows as accepted or a follow-up gets a `fanind-held-` ID, which the retry prompt names. One that is new to
+  the ledger keeps its ID, as nothing covers it. One the ledger holds as done keeps it too and is open again in its old
+  class, also when the comment lists it as a follow-up (`reopened`).
+- A finished not ready review also keeps an answer that was not ready and named no readable open blocker: it gets the
+  must-fix blocker a held review gives it (`noBlockerNamed`). Else an acceptance of the other blockers would pass it.
+  Cost: when the retry already lists the findings of that answer, the next review has one blocker more to set `done`.
+- Such a held review did not finish, so nothing builds on it. The kept text carries `held`, and the ledger takes the
+  blockers without counting a round, a stall or the cap. The next review covers the whole PR (`Texts.unfinished`): no
+  incremental note, no diff to look at, no late-finding rule, and its blockers count as `in_fix_diff`. This is also the
+  rule when the kept review is unreadable or not the one of the head fanin reviewed last. Cost: one full review more.
+- The call may fail before that: the first run times out after its comment, a comment read or the status post fails, a push
+  cancels the review, or fanind stops. So each head has a memory in `state/reviews/<project>/<pr>.<head>.start.json`: the
+  comments the first call on it started from, and each comment that holds the head back, written as soon as it is read. An
+  edit or a deletion of the comment after that changes nothing. A later call on that head holds them all as unmarked ones,
+  with every comment new or edited since the start, and its first prompt names the blockers. A memory that cannot be read
+  or written is an error that names it.
+- A posted verdict removes the file of its head: the blockers are in the ledger then, and a later review of the same head,
+  such as one after an edit of the PR text, must set each `done` or `open`. A review of another head leaves it alone, so a
+  force-push back finds it. The file of a head that never got a verdict stays; it is small and nothing else reads it.
+
+**No review is read back from the PR.** When a run gives its verdict, fanind keeps the comment's text, without the marker, in
+`state/reviews/<project>/<pr>.json` next to the store (`review.Texts`), replacing that of the round before, and only
+then posts the status; a text it cannot write is an error and posts nothing. For fanind's own blocker (OC-52) it keeps
+the text of that comment, for an opencode review the sandbox's answer. The worker's nudge and the incremental review
+read this file only. A PR without one is nudged with the gate's reasons and the blocker checklist, and reviewed in full.
+
+**Reviews from before this rule** (OC-84). A ready status with the old description `ready`, or an old base-merge carry,
+was taken from any comment. The gate reads it as no review (`gate.Unmarked`), so the head is reviewed again, also when
+fanin reviewed it already, and no base merge carries it. A gate read from before that second review ended starts no
+third one (OC-15). The gate knows such a status by its description only, which a
+[PR read](forge.md#status-descriptions-of-a-github-pull-request-scenarios-oc-84) takes from the head commit. The gate of a Gitea project with `quality.mirror` follows the same rule. An old not ready status stays red until the next push: no head
+passes that was stopped before.
 
 ## Instructions come from the base (SCENARIOS OC-76 to OC-79)
 
@@ -121,12 +211,14 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
 
 - **Kinds.** Each kind is a `model.BlockerImpact` (`model.AllBlockingImpacts`, `Blocks()`). An open `must-fix`,
   `critical` or `description` blocker names one as its `impact`. One without a kind, or with an unknown one, makes the
-  comment unreadable: one retry asks for the kind, then `review.ErrUnreadable`. fanind never turns such a review into
-  a ready one.
+  comment unreadable: one retry asks for the kind, then fanind posts not ready with the blocker as it is
+  ([a not ready answer outlives a failed call](#whose-comment-is-the-review-scenarios-oc-82-to-oc-84)). It never turns such
+  a review into a ready one.
 - **The correction retry can only add.** Whatever made the first answer unreadable, its blockers are the base of the
-  result (`firstAnswer.merge` in `internal/review/retry.go`). Nothing makes an open one minor, `done`, a `follow-up` or
-  absent. If it still has no kind, the review is `review.ErrUnreadable`; a reviewer who thinks the finding is minor
-  says so in the next full review.
+  result (`firstAnswer.merge` in `internal/review/retry.go`), also when it was unreadable for lack of
+  [the run's marker](#whose-comment-is-the-review-scenarios-oc-82-to-oc-84). Nothing makes an open one minor, `done`, a `follow-up` or
+  absent. If it still has no kind, fanind posts not ready with it; a reviewer who thinks the finding is minor
+  says so in the next full review, on a new head.
 - **Never weaker than either answer.** A blocker both answers list is merged field by field (`strongest`), and each
   field takes the stronger value:
   - `status`: `open` wins over `done`.
@@ -143,7 +235,8 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
   that is open in either answer is open, also when the first set a ledger blocker `done`. A ready verdict with an open
   blocker in the result is unreadable. The open blockers of the first answer are logged, and so are those the second
   left out or closed; the correction note gives each and says all this.
-- **A first block that does not parse** has no blockers to build on. When that answer was not ready, or has no readable
+- **A first answer without a readable open blocker** has none to build on: its block is missing, does not parse, or lists
+  only follow-ups and done ones. When that answer was not ready, or its block does not parse and it has no readable
   verdict, a ready retry is unreadable; a not ready retry is read as it stands.
 - **Exempt from the kind:** an `owner-decision` blocker, a blocker the stored ledger already knows (it may predate the
   kinds), a `done` one, and `fanind-decision-spec`, a requirement fanind checks itself (OC-52).
@@ -167,9 +260,9 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
 these hold, else a review of the whole PR:
 
 1. `Since` is a hex SHA other than the head, and its newest `fanin/review` (`forge.CommitChecks`) is a failure.
-2. The newest comment of the baseline that parses as a review is `Not ready`.
+2. The review text fanind keeps for the PR is one of `Since` and `Not ready`.
 3. `git merge-base --is-ancestor <since> <head>` exits 0 (exit 1 is a full review).
-4. Every file of `git diff --name-only <since> <head>` is named in that comment as a whole path: `internal/x.go`
+4. Every file of `git diff --name-only <since> <head>` is named in that text as a whole path: `internal/x.go`
    names `internal/x.go`, not `x.go`.
 
 The prompt then adds a note: review only `git diff <since>..<head>`, check that each earlier blocking finding is
@@ -183,14 +276,14 @@ A head that only merges the base into a ready head needs no run of its own. All 
 
 1. `git rev-list --parents -n 1 <head>`: exactly two parents, else a run. An answer that does not start with the
    head is `review.ErrUnreadable`.
-2. The newest `fanin/review` on the first parent (`forge.CommitChecks`) is a success, else a run.
+2. The newest `fanin/review` on the first parent (`forge.CommitChecks`) is a success and not `gate.Unmarked`, else a run.
 3. `git fetch -q origin <base>`, then `git merge-base --is-ancestor <second parent> origin/<base>`: exit 1 is a
    run.
 4. `git merge-tree --write-tree <first> <second>`: exit 1 (conflicts) is a run; the tree it prints must equal
    `git rev-parse <head>^{tree}`, else the merge carries changes of its own and gets a run.
 
 Then fanin posts `fanin/review` `success` on the head with the description
-`ready: only merges the base into reviewed head <12-char sha>` and no target URL. `Result.ReviewedHead` names
+`ready: only merges the base into head <12-char sha>, whose own review run was ready` and no target URL. `Result.ReviewedHead` names
 the first parent; no token usage is recorded. Any other git exit or an unreadable forge answer is an error and
 posts nothing, as for a run.
 
@@ -448,8 +541,8 @@ decision and links the spec section it changed.
   a blocker. Workers need not repeat the path in every item.
 - fanind's own blocker is visible where the worker and owner look, not only in the verdict text: fanind posts a
   follow-up comment headed `## PR quality review: fanind blocker` with the blocker's ID, class, summary, evidence and
-  acceptance, the decisions it names and `Merge readiness: Not ready`. As the newest review comment it is what the
-  worker's review nudge reads (blockers first, verbatim). The `fanin/review` status describes the blocker summary
+  acceptance, the decisions it names and `Merge readiness: Not ready`. fanind keeps this text as the PR's
+  newest review, so the worker's review nudge carries it (blockers first, verbatim). The `fanin/review` status describes the blocker summary
   (`not ready: <summary>`, cut to 140 characters) and links the follow-up. A forge that cannot post the comment, or a
   failed post, is logged: the status still names the blocker and links the original comment, the gate stays red with
   that reason, and it is no unreadable review and no hold. The result text ends with the blocker's line, so it is
@@ -473,7 +566,7 @@ Besides `fanin-findings`, a fanin review comment carries one `fanin-blockers` bl
 required for a Not ready verdict and for a delta review, and a wrong one is `ErrUnreadable` with the one correction
 attempt as for the findings. Both blocks are first checked against the embedded `internal/review/review.schema.json`
 (OC-49); the retry's correction note carries the schema error, and a second failure is `review_failed` with it.
-From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-48): a minor
+From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-48; a held one of OC-85 does not count): a minor
 finding is left out, except a line the prompt asks for by name (such as an unfetched screenshot) and a real defect
 outside the PR, a `follow-up` with its impact.
 
