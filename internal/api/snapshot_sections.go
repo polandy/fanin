@@ -275,9 +275,11 @@ func (s *Server) recordSection(ctx context.Context, snap *wire.Snapshot, f snapF
 		snap.Questions = append(snap.Questions, questionDTO(q))
 		idx.projects[q.Project] = true
 	}
-	for _, c := range f.confirms {
-		snap.Confirmations = append(snap.Confirmations, confirmationDTO(c))
+	confirms, err := s.confirmationDTOs(ctx, f.confirms)
+	if err != nil {
+		return err
 	}
+	snap.Confirmations = confirms
 	for _, h := range f.holds {
 		snap.Holds = append(snap.Holds, holdDTO(h))
 		idx.projects[h.Project] = true

@@ -20,6 +20,28 @@ type Confirmation struct {
 	Cascade     bool   `json:"cascade,omitempty"`
 	// Created is set on the answer of go and cancel only: false when an identical pending request was returned.
 	Created *bool `json:"created,omitempty"`
+	// Project to Danger say in words what approving does (SCENARIOS UT-16).
+	Project    string                  `json:"project"`
+	TaskTitle  string                  `json:"task_title"`
+	PR         int                     `json:"pr,omitempty"`
+	Title      string                  `json:"title"`
+	Effects    []string                `json:"effects"`
+	Dependents []ConfirmationDependent `json:"dependents"`
+	Verb       string                  `json:"verb"`
+	Danger     bool                    `json:"danger"`
+}
+
+// ConfirmationDependent is a task that waits for the task of a confirmation.
+type ConfirmationDependent struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Project string `json:"project"`
+}
+
+// ConfirmSession is the answer of GET /api/v1/confirmations/session: may this browser approve (SCENARIOS UT-17).
+type ConfirmSession struct {
+	Unlocked bool       `json:"unlocked"`
+	Until    *time.Time `json:"until,omitempty"`
 }
 
 // Confirmations is the answer of GET /api/v1/confirmations: the pending ones, newest first.
