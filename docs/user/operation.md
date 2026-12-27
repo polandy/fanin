@@ -79,8 +79,8 @@ newest reading plus that charge, without a time: a 16-core host that reads 1.2 p
 shows `host A is full (load 1.3 per core, limit 1.0)`. The start goes ahead at the
 next reading whose charge stays under 1.0.
 
-- The fix lane, `high` tasks and your start now still start on a host that is full by its load or memory, one per host
-  every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
+- The fix lane, `high` tasks (except learn and curate tasks, although they are `high`) and your start now still start
+  on a host that is full by its load or memory, one per host every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
   5 % memory or at memory pressure `critical`. A handover and a nudge to a running worker are never held.
 - Projects that wait for one host share its free slots: the fix lane first, then the projects with `rank: top`, then the
   others, each by the task that waited longest that could start now (a fix task behind a busy fix lane, or one no host takes, does not count).
@@ -1867,25 +1867,35 @@ Details: `docs/dev/spec/stats.md`.
 ### Learning from recurring reds
 
 A project with `learn.allowed_paths` learns from its own red gate verdicts. When one cause (`lint`, `test`, `coverage`,
-`review`, ...; never `infra` or `other`) is red `learn.threshold` times (default 5) within `lessons.window`, fanind
-queues one task `learn: prevent recurring <cause> reds` with label `learn`. Its text carries the cause, the count and the
+`review`, ...; never `infra` or `other`) is red in `learn.threshold` different tasks (default 10) within
+`lessons.window`, fanind queues one task `learn: prevent recurring <cause> reds` with label `learn` and priority `high`.
+Several reds of one task count once, and learn and curate tasks count nowhere. Owner workarounds (`hold_add`,
+`task_resume`, ...) are counted the same way. With several causes over the threshold, the one hitting the most tasks goes
+first. Its text carries the cause, the number of tasks and the
 newest verdict texts as fenced data, and asks for the smallest durable prevention: a check before prose, never a
 loosened guard, workflow, coverage ratchet or branch protection. Such a finding comes back to you as a `blocked` report;
 everything else merges through the normal gate and review without you. The learn PR's body must end with a
-`## Learned` section (cause, evidence, what now prevents it, `Expected effect: <cause> count drops below <n> per
+`## Learned` section (cause, evidence, what now prevents it, `Expected effect: <cause> hits fewer than <n> tasks per
 window`) and the trailer `Learned-Cause: <cause>`; the gate holds the PR red until it has them, so the merge commit
 names the cause. `fanin stats learn` (or `GET /api/v1/stats/learn`, the Stats view's Learning card) lists each learn
-task with the count that queued it, the reds of its cause since the merge and a verdict. With `learn.enabled: true` and no
+task with the reds of its cause counted when it was queued, the reds since the merge and a verdict. With `learn.enabled: true` and no
 `allowed_paths` the task waits in the backlog and one question names the missing key; set it and the next red of the
 cause queues the task. Details: `docs/dev/spec/learn.md`.
+
+Limits keep learning small: `learn.max_open` (default 1) open learn tasks, `learn.max_per_week` (3) new ones in 7 days
+and `learn.max_tokens_per_week` (20000000) billable tokens in 7 days, curate tasks included. A breaker stops it when the
+last two learn fixes failed, were canceled or did not help: nothing is queued for 4 windows and you get one note. A learn
+task passes neither the parked ceiling nor a full host. The keys are in [configuration](configuration.md).
 
 A learn fix is judged once a full `lessons.window` has passed since its merge and at least `learn.min_tasks` tasks ran
 in the project since (default 5): the cause's reds per task before and after are compared. The verdict is `effective`
 (the rate fell by at least `learn.min_drop`, default 50 percent), `ineffective`, or `inconclusive` (too few tasks; judged
 again a window later, at most 3 times). An `ineffective` fix queues one follow-up learn task for the same cause that
-names the first fix and asks for a mechanical check instead, or for the rule that did not help to be removed. If the
+names the first fix and asks for a mechanical check instead, or for the rule that did not help to be removed. While
+a cap is reached the fix is judged again later; while the breaker is open the verdict is recorded and no follow-up is
+queued. If the
 follow-up is `ineffective` as well, fanind queues one task that reverts both fixes' instruction changes and keeps only
-mechanical checks, and sends you a note; it asks no question. Entries of the project's lessons memory are judged the
+mechanical checks, and sends you a note, and another once fanind merged it; no limit refuses it, and it asks no question. Entries of the project's lessons memory are judged the
 same way, and an entry whose cause did not drop is removed from the memory, with the reason in the log. All of these
 tasks pass the normal gate, review and merge like any learn task.
 

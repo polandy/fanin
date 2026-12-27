@@ -259,6 +259,7 @@ var wall = []string{
 	"internal/sched/files.go", "internal/sched/blocker_accept.go", "internal/sched/pure_merge.go",
 	"internal/sched/own_repo.go", "internal/sched/loop_state.go", "internal/sched/sticky_red.go",
 	"internal/sched/merge_decided.go", "internal/sched/restart_result.go", "internal/sched/learn_task.go",
+	"internal/sched/learn_count.go", "internal/sched/learn_limit.go",
 	"internal/sched/shape_analysis.go", "internal/sched/go_current.go", "internal/sched/go_review.go",
 	"internal/sched/own_sync.go", "internal/sched/moved_rounds.go", "internal/sched/gate_control.go",
 	"internal/sched/merge_queue.go", "internal/forge/github/cache.go", "internal/store/loopfacts.go",
