@@ -146,3 +146,28 @@ func (h *hostQueue) grant() {
 		return
 	}
 }
+
+// kept lists the owners that keep a place after a busy answer, sorted.
+func (l *Leases) kept() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []string
+	for _, h := range l.hosts {
+		for _, w := range h.waiters {
+			if w.absent && !slices.Contains(out, w.owner) {
+				out = append(out, w.owner)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// leave gives up the places owner kept after a busy answer on every host (SCENARIOS VF-64).
+func (l *Leases) leave(owner string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, h := range l.hosts {
+		h.waiters = slices.DeleteFunc(h.waiters, func(w *waiter) bool { return w.absent && w.owner == owner })
+	}
+}
