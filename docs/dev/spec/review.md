@@ -352,10 +352,20 @@ any file below the skill's `features/` directory (the map is one unit: a duplica
 - fanind's own blockers are never demoted to a follow-up. They carry a `RuleQuote` that quotes fanind's rule (VF-64
   here, OC-52 for `fanind-decision-spec`), so the ledger admits them as late blockers in any round (OC-26). Without
   it, a blocker first raised in round 2 would become a follow-up, and an owner decision accepted earlier would then pass
-  the PR (OC-50). For the decision blocker, fanind also stamps the quote on an entry the reviewer wrote under that ID,
-  as long as fanind's own list of decisions without a spec change is not empty. An owner's or arbiter's acceptance
+  the PR (OC-50). For the decision blocker, as long as fanind's own list of decisions without a spec change is not
+  empty, fanind replaces an entry the reviewer wrote under that ID with its own open one; one the reviewer set done
+  makes the verdict not ready and is posted as fanind's. An owner's or arbiter's acceptance
   stays on the ID it was given, so it covers only the state of the map it saw. A different invalid map on a later
   head is a new open blocker and blocks again.
+- Only a blocker fanind raised in this review carries the mark `fanind` (`model.Blocker.Fanind`, kept in the stored
+  ledger); `raiseOwn` clears it on every blocker the reviewer wrote, and the reviewer's schema has no such field. In
+  `ledger.Apply`, a marked blocker takes class, text, status and head over a known entry of its ID, so a follow-up,
+  an owner decision or a closed or accepted entry the reviewer wrote first is fanind's open must-fix again. An owner's
+  acceptance of an entry fanind itself raised stays: the same ID is the same map, so the next review does not reopen
+  it. A reviewer's entry whose ID starts with `fanind-` while fanind never raised that ID enters the ledger as
+  `review-<id>` (`ledger.ReviewerPrefix`): it is the reviewer's own blocker, not pinned, and it never holds back the
+  blocker fanind raises later under the real ID. A ledger stored before the mark has no marked entry, so fanind's
+  next raise of an ID reopens even an accepted entry of it.
 - The arbiter treats fanind's own blockers like critical ones (`ledger.Pinned`: critical, or an ID with
   `ledger.OwnPrefix` `fanind-`): its prompt forbids downgrading them, `arbiter.Check` refuses a ruling that does
   (`ErrCriticalDowngrade`), `arbiter.Apply` never downgrades them under `arbiter: decide`, and the split rung never
@@ -365,7 +375,9 @@ any file below the skill's `features/` directory (the map is one unit: a duplica
   which reads the newest review comment, has all of them. The status names their summaries joined, cut to 140
   characters. The follow-up is posted whenever fanind raised a blocker, also on a comment that was already not ready.
 - A skipped review (`review_skip_paths`) and a carried one (a base merge into a ready head) run before the
-  evidence, as before: a not-ready head is never carried, so the blocker is never carried over into a ready one.
+  evidence, as before. A head with fanind's open blocker is not ready and is never carried. A head whose blocker the
+  owner accepted has a green review (OC-50), so a clean base merge into it carries that review as for any ready head;
+  the merge adds only the base's own changes, which passed their own gate.
 
 ## The render check (SCENARIOS OC-10)
 

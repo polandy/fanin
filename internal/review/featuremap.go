@@ -162,5 +162,6 @@ func FeatureMapBlocker(dir string, changed []string, err error, digest string) m
 			"and paths within the limit the summary names",
 		Status:    model.BlockerOpen,
 		RuleQuote: featureMapRule,
+		Fanind:    true,
 	}
 }

@@ -45,20 +45,34 @@ type Outcome struct {
 }
 
 // Apply merges the blockers of a review round into prev. A known blocker takes only its status and evidence, with the
-// head it was given on, from the review, unless the owner accepted it; one the review leaves out stays open. From
+// head it was given on, from the review, unless the owner accepted it; one the review leaves out stays open. A blocker
+// fanind raises itself replaces a known one of its ID, unless the owner accepted fanind's own; a reviewer's entry with
+// an OwnPrefix ID fanind never raised enters under ReviewerPrefix. From
 // round 2 a new blocker is admitted only when it lies in the fix diff, is critical or quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a
 // later round counts when blockers stand and their number did not shrink.
 func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Blocker) Outcome {
 	round := st.Rounds + 1
+	known := make(map[string]bool, len(prev))
+	for _, b := range prev {
+		known[b.ID] = true
+	}
+	reported = slices.Clone(reported)
 	byID := make(map[string]model.Blocker, len(reported))
-	for _, b := range reported {
-		byID[b.ID] = b
+	for i, b := range reported {
+		if Own(b) && !b.Fanind && !known[b.ID] {
+			reported[i].ID = ReviewerPrefix + b.ID
+		}
+		byID[reported[i].ID] = reported[i]
 	}
 	out := Outcome{Ledger: slices.Clone(prev)}
-	known := make(map[string]bool, len(prev))
 	for i, b := range out.Ledger {
-		known[b.ID] = true
-		if r, ok := byID[b.ID]; ok && b.Status != model.BlockerAccepted {
+		r, ok := byID[b.ID]
+		switch {
+		case !ok:
+		case r.Fanind && (!b.Fanind || b.Status != model.BlockerAccepted):
+			r.Round = b.Round
+			out.Ledger[i] = r
+		case b.Status != model.BlockerAccepted:
 			out.Ledger[i].Status, out.Ledger[i].Evidence, out.Ledger[i].Head = r.Status, r.Evidence, r.Head
 		}
 	}
@@ -107,7 +121,7 @@ const OwnPrefix = "fanind-"
 // ReviewerPrefix leads the ledger ID of a reviewer's entry whose ID has OwnPrefix although fanind never raised it.
 const ReviewerPrefix = "review-"
 
-// Own reports whether fanind raised b itself.
+// Own reports whether b has fanind's ID: in a ledger, fanind raised it itself (see Apply).
 func Own(b model.Blocker) bool { return strings.HasPrefix(b.ID, OwnPrefix) }
 
 // Pinned reports whether b is never demoted, split off or downgraded: a critical blocker or one fanind raised

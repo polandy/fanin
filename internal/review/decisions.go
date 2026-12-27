@@ -202,7 +202,12 @@ func unspecified(verdict Verdict, blockers []model.Blocker, missing []string) (V
 		return verdict, blockers
 	}
 	blockers = slices.DeleteFunc(slices.Clone(blockers), func(b model.Blocker) bool { return b.ID == decisionBlockerID })
-	return NotReady, append(blockers, model.Blocker{
+	return NotReady, append(blockers, decisionBlocker(missing))
+}
+
+// decisionBlocker is fanind's own blocker for the decisions missing without a spec change.
+func decisionBlocker(missing []string) model.Blocker {
+	return model.Blocker{
 		ID:    decisionBlockerID,
 		Class: model.BlockerMustFix,
 		Summary: fmt.Sprintf("%d decisions without a spec change in this PR: %s", len(missing),
@@ -213,7 +218,8 @@ func unspecified(verdict Verdict, blockers []model.Blocker, missing []string) (V
 			"the PR changes or says \"no spec impact: <reason>\"; a non-decision note moves out of Decisions (self)",
 		Status:    model.BlockerOpen,
 		RuleQuote: decisionRule,
-	})
+		Fanind:    true,
+	}
 }
 
 // decisionRule is the rule quote of fanind's decision blocker, so the ledger admits it in any round.
@@ -222,15 +228,21 @@ const decisionRule = "each recorded decision is named under Decisions (self) and
 
 // raiseOwn adds fanind's own blockers to a parsed review: the decision blocker turns a ready verdict into not ready
 // (OC-52), the feature map blocker makes any verdict not ready (VF-64). Each replaces a blocker of its ID; the
-// result text ends with their lines and the status names their summaries.
+// result text ends with their lines and the status names their summaries. Only these carry model.Blocker.Fanind.
 func raiseOwn(res *Result, verdict Verdict, text string, ev evidence) (Verdict, string) {
+	for i := range res.Blockers {
+		res.Blockers[i].Fanind = false
+	}
 	if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
 		verdict, res.Blockers = v, bl
 		res.Own, res.OwnMissing = append(res.Own, bl[len(bl)-1]), ev.undocumented
 	}
 	for i, b := range res.Blockers {
-		if len(ev.undocumented) > 0 && b.ID == decisionBlockerID && b.RuleQuote == "" {
-			res.Blockers[i].RuleQuote = decisionRule
+		if len(ev.undocumented) > 0 && b.ID == decisionBlockerID && !b.Fanind {
+			res.Blockers[i] = decisionBlocker(ev.undocumented)
+			if !b.Open() {
+				verdict, res.Own, res.OwnMissing = NotReady, append(res.Own, res.Blockers[i]), ev.undocumented
+			}
 		}
 	}
 	if ev.invalidMap != nil {

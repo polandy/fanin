@@ -425,8 +425,12 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   broken gate is counted and no stop hold is set; a review that fails every attempt still sets one (GH-20). First
   raised in round 2 after the owner accepted an owner-decision blocker, it stays open and must-fix: no success is
   posted and nothing merges. An acceptance of it covers only that state of the map; a different invalid map on a
-  later head is a new open blocker, also with the same load error (the same file plus a broken `zz.md`, or 22 other
-  entries). The arbiter treats it, and `fanind-decision-spec`, like a critical blocker: a split never moves it into a
+  later head is a new open blocker, also with the same load error (the same file plus a broken `zz.md`, 22 other
+  entries, or other content of the same length). An entry of that ID (or of `fanind-decision-spec`) the reviewer
+  wrote before fanind raised it, as a follow-up or an owner decision the owner accepted, is kept as `review-<id>`
+  and never holds back fanind's later blocker, which stands open and must-fix; an owner acceptance of the blocker
+  fanind itself raised stays for the same map. A reviewer cannot close `fanind-decision-spec` while fanind finds a
+  decision without its spec. The arbiter treats it, and `fanind-decision-spec`, like a critical blocker: a split never moves it into a
   follow-up task, and `arbiter: decide` never downgrades it.
 - And: the verify run before the review ends `fail` without an agent, its reason the load error and its status
   failure `fail: invalid feature map`, so the worker is nudged and no stop hold is set; an invalid map the PR does not
@@ -434,4 +438,5 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-64).
   Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`,
   `internal/verify/featuremap_invalid_test.go`, `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`,
-  `internal/ledger/ledger_test.go`. Mark: CHANGES (new).
+  `internal/ledger/ledger_test.go`, `internal/sched/own_blocker_test.go`, `internal/review/decisions_test.go`.
+  Mark: CHANGES (new).
