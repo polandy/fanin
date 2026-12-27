@@ -56,24 +56,15 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 	for _, b := range prev {
 		known[b.ID] = true
 	}
-	reported = slices.Clone(reported)
+	reported = rename(reported, known)
 	byID := make(map[string]model.Blocker, len(reported))
-	for i, b := range reported {
-		if Own(b) && !b.Fanind && !known[b.ID] {
-			reported[i].ID = ReviewerPrefix + b.ID
-		}
-		byID[reported[i].ID] = reported[i]
+	for _, r := range reported {
+		byID[r.ID] = r
 	}
 	out := Outcome{Ledger: slices.Clone(prev)}
 	for i, b := range out.Ledger {
-		r, ok := byID[b.ID]
-		switch {
-		case !ok:
-		case r.Fanind && (!b.Fanind || b.Status != model.BlockerAccepted):
-			r.Round = b.Round
-			out.Ledger[i] = r
-		case b.Status != model.BlockerAccepted:
-			out.Ledger[i].Status, out.Ledger[i].Evidence, out.Ledger[i].Head = r.Status, r.Evidence, r.Head
+		if r, ok := byID[b.ID]; ok {
+			out.Ledger[i] = refresh(b, r)
 		}
 	}
 	for _, r := range reported {
@@ -113,6 +104,30 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 		out.Escalate = EscalationCap
 	}
 	return out
+}
+
+// rename moves a reviewer's entry with an OwnPrefix ID that is neither fanind's nor known to ReviewerPrefix.
+func rename(reported []model.Blocker, known map[string]bool) []model.Blocker {
+	out := slices.Clone(reported)
+	for i, b := range out {
+		if Own(b) && !b.Fanind && !known[b.ID] {
+			out[i].ID = ReviewerPrefix + b.ID
+		}
+	}
+	return out
+}
+
+// refresh is known blocker b after a review reported r of its ID: fanind's raise replaces it unless the owner accepted
+// fanind's own; otherwise it takes status, evidence and head unless the owner accepted it.
+func refresh(b, r model.Blocker) model.Blocker {
+	switch {
+	case r.Fanind && (!b.Fanind || b.Status != model.BlockerAccepted):
+		r.Round = b.Round
+		return r
+	case b.Status != model.BlockerAccepted:
+		b.Status, b.Evidence, b.Head = r.Status, r.Evidence, r.Head
+	}
+	return b
 }
 
 // OwnPrefix leads the ID of every blocker fanind raises itself, such as model.BlockerDecisionSpec.
