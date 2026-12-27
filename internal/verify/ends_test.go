@@ -454,3 +454,64 @@ func TestVerifyStepFilesRemoved(t *testing.T) {
 		})
 	}
 }
+
+// TestVerifyEndAndCutInTheLeaseWait covers SCENARIOS VF-64 and RP-59: a verify waiting for the host lease tells the end
+// of its run from the drain's cut; with both at once the ended run wins, whichever came first.
+func TestVerifyEndAndCutInTheLeaseWait(t *testing.T) {
+	end := func(t *testing.T, e *endEnv) {
+		e.s.d.Ends.mu.Lock()
+		defer e.s.d.Ends.mu.Unlock()
+		if len(e.s.d.Ends.tiers["r1"]) != 1 {
+			t.Errorf("watched tiers of r1 = %d, want 1", len(e.s.d.Ends.tiers["r1"]))
+		}
+		for tier := range e.s.d.Ends.tiers["r1"] {
+			tier.end(endReason)
+		}
+	}
+	cut := func(t *testing.T, e *endEnv) {
+		e.drain.Start()
+		if !e.drain.CutHold(e.clk.Now().Add(time.Minute)) {
+			t.Error("the hold was not cut")
+		}
+	}
+	for _, tc := range []struct {
+		name      string
+		stops     []func(*testing.T, *endEnv)
+		want, not error
+	}{
+		{"VF-64_the_run_ended", []func(*testing.T, *endEnv){end}, ErrRunEnded, drain.ErrInterrupted},
+		{"RP-59_the_drain_cut_it", []func(*testing.T, *endEnv){cut}, drain.ErrInterrupted, ErrRunEnded},
+		{"VF-64_the_run_ended_then_the_cut", []func(*testing.T, *endEnv){end, cut}, ErrRunEnded, drain.ErrInterrupted},
+		{"VF-64_the_cut_then_the_run_ended", []func(*testing.T, *endEnv){cut, end}, ErrRunEnded, drain.ErrInterrupted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEndEnv(t)
+			e.drain.WithHoldLimit(e.clk.Manual, func() time.Duration { return time.Minute })
+			release, err := e.s.d.Leases.Take(t.Context(), e.clk, "", "holder", testTimeout)
+			if err != nil {
+				t.Fatal(err)
+			}
+			waiting := e.start(t, "r1")
+			<-e.clk.armed
+			e.s.d.Leases.mu.Lock() // the wait cannot return before every stop of the case happened
+			for _, stop := range tc.stops {
+				stop(t, e)
+			}
+			e.s.d.Leases.mu.Unlock()
+			a := <-waiting
+			if !errors.Is(a.err, tc.want) || errors.Is(a.err, tc.not) || a.res.Outcome != "" {
+				t.Errorf("Run = %+v, %v; want %v, not %v, and no outcome", a.res, a.err, tc.want, tc.not)
+			}
+			if logged := strings.Contains(e.log.String(), CanceledLog); logged != errors.Is(tc.want, ErrRunEnded) {
+				t.Errorf("log = %q; want %q only for an ended run", e.log.String(), CanceledLog)
+			}
+			<-e.drain.VerifyIdle()
+			release()
+			next, err := e.s.d.Leases.Take(t.Context(), e.clk, "", "next", 0)
+			if err != nil {
+				t.Fatalf("Take after the stopped wait = %v, want the free lease", err)
+			}
+			next()
+		})
+	}
+}
