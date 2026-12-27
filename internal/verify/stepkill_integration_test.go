@@ -95,6 +95,54 @@ func TestStepKillScripts(t *testing.T) {
 		}
 	})
 
+	t.Run("VF-66_a_refused_signal_with_the_group_file_present_fails", func(t *testing.T) {
+		dir := gitTree(t)
+		f := newStepFiles()
+		if err := os.WriteFile(filepath.Join(dir, ".git", f.group), []byte("4242\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		refused := "kill() { return 1; }\n" + killScript
+		_, err := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, refused,
+			hook.Shell, f.group, f.cancel}, Dir: dir, Timeout: time.Minute})
+		var exit *runtime.ExitError
+		if !errors.As(err, &exit) || exit.Code == 0 {
+			t.Errorf("kill with a refused signal = %v, want a non-zero exit", err)
+		}
+	})
+
+	t.Run("VF-64_the_kill_works_without_ps_where_there_is_proc", func(t *testing.T) {
+		if _, err := os.Stat("/proc/self/stat"); err != nil {
+			t.Skip("no /proc on this host; the wrapper reads the group with ps here")
+		}
+		dir, bin := gitTree(t), t.TempDir()
+		if err := os.WriteFile(filepath.Join(bin, "ps"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		env := []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
+		fifo := filepath.Join(dir, "started")
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f := newStepFiles()
+		done := make(chan error, 1)
+		go func() {
+			_, err := (exec.Runner{}).Run(context.Background(), runtime.Cmd{Argv: f.wrapped("echo up > " + fifo +
+				"; sleep 600"), Dir: dir, Env: env, Timeout: 10 * time.Minute})
+			done <- err
+		}()
+		if _, err := os.ReadFile(fifo); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag,
+			killScript, hook.Shell, f.group, f.cancel}, Dir: dir, Env: env, Timeout: time.Minute}); err != nil {
+			t.Fatalf("kill without ps = %v", err)
+		}
+		var exit *runtime.ExitError
+		if err := <-done; err == nil || errors.As(err, &exit) && exit.Code == 0 {
+			t.Fatalf("step = %v, want it killed", err)
+		}
+	})
+
 	t.Run("VF-64_a_finished_step_keeps_its_exit_and_no_group_file", func(t *testing.T) {
 		dir := gitTree(t)
 		f := newStepFiles()

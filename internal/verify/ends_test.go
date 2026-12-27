@@ -394,6 +394,11 @@ func testKillFails(t *testing.T) {
 	}
 	close(e.h.releaseCh(heavyA.Run))
 	wantEnded(t, <-first)
+	select {
+	case <-e.h.cleans:
+	default:
+		t.Error("the cancel marker of the step that could not be ended was not removed")
+	}
 	if !strings.Contains(e.log.String(), CannotEndLog) || !strings.Contains(e.log.String(), "operation not permitted") {
 		t.Errorf("log = %q, want %q with the cause", e.log.String(), CannotEndLog)
 	}
