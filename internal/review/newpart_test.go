@@ -90,6 +90,7 @@ func TestReviewNewPartOC86(t *testing.T) {
 	scriptOK(rr, testutil.Reply{Stdout: okJSON})
 	g := newPartGit(rr)
 	s := newSetup(g, readyParent())
+	s.texts = keptTexts(t, parentSHA, readyBody)
 	got, err := s.reviewer().Review(context.Background(), afterReady())
 	if err != nil {
 		t.Fatalf("Review: %v", err)
@@ -127,10 +128,6 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		edit func(f *fakeForge, req *review.Request, g *npGit, cfg *review.Config)
 		want string
 	}{
-		{"OC-87_a_newest_comment_that_is_not_ready_reads_the_whole_PR", func(f *fakeForge, _ *review.Request, _ *npGit,
-			_ *review.Config) {
-			f.comments = [][]forge.Comment{{comment(9, notReadyBody)}, {comment(9, notReadyBody), comment(10, readyBody)}}
-		}, review.FallbackNoComment},
 		{"OC-87_no_record_of_the_earlier_review_reads_the_whole_PR", func(_ *fakeForge, req *review.Request, _ *npGit,
 			_ *review.Config) {
 			req.History = nil
@@ -228,6 +225,31 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		})
 	}
 
+	for _, tc := range []struct {
+		name  string
+		texts func(t *testing.T) review.Texts
+	}{
+		{"OC-87_a_kept_review_that_is_not_ready_reads_the_whole_PR", func(t *testing.T) review.Texts {
+			return keptTexts(t, parentSHA, notReadyBody)
+		}},
+		{"OC-87_a_kept_review_of_another_head_reads_the_whole_PR", func(t *testing.T) review.Texts {
+			return keptTexts(t, midSHA, readyBody)
+		}},
+		{"OC-87_a_held_kept_review_reads_the_whole_PR", func(t *testing.T) review.Texts {
+			return rawTexts(t, []byte(`{"head":"`+parentSHA+`","body":"## PR quality review\n\nMerge readiness: Ready",`+
+				`"held":true}`))
+		}},
+		{"OC-87_no_kept_review_reads_the_whole_PR", func(*testing.T) review.Texts { return "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := reviewKept(t, tc.texts(t), func(*fakeForge, *review.Request, *npGit, *review.Config) {})
+			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackNoComment {
+				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
+					review.FallbackNoComment)
+			}
+		})
+	}
+
 	t.Run("OC-87_a_carried_review_breaks_no_run_of_new_part_reviews", func(t *testing.T) {
 		got, _ := reviewAfterReady(t, func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
 			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole},
@@ -271,10 +293,18 @@ func chain(out string) func(*fakeForge, *review.Request, *npGit, *review.Config)
 func reviewAfterReady(t *testing.T, edit func(*fakeForge, *review.Request, *npGit, *review.Config)) (review.Result,
 	string) {
 	t.Helper()
+	return reviewKept(t, keptTexts(t, parentSHA, readyBody), edit)
+}
+
+// reviewKept is reviewAfterReady with texts as the kept review texts.
+func reviewKept(t *testing.T, texts review.Texts, edit func(*fakeForge, *review.Request, *npGit, *review.Config)) (
+	review.Result, string) {
+	t.Helper()
 	rr := testutil.NewRecordingRunner(t)
 	scriptOK(rr, testutil.Reply{Stdout: okJSON})
 	f, req, g := readyParent(), afterReady(), newPartGit(rr)
 	s := newSetup(g, f)
+	s.texts = texts
 	edit(f, &req, g, &s.cfg)
 	got, err := s.reviewer().Review(context.Background(), req)
 	if err != nil {

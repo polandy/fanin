@@ -23,6 +23,23 @@ const reviewResultPerm = 0o600
 // errMalformedReview matches a review result file that is not the verdict of the leased review.
 var errMalformedReview = errors.New("sched: malformed review result file")
 
+// ReviewOutcome is a posted review: the head it reviewed, its verdict and the findings of its comment.
+type ReviewOutcome struct {
+	Head     string
+	Verdict  model.ReviewVerdict
+	Findings []model.Finding
+	// Blockers are the blockers of the comment's block; nil when it carried none.
+	Blockers []model.Blocker
+	// Description is the review.Fingerprint of the PR title and body the review saw.
+	Description string
+	// Facts are the verdicts fanind computed for the review and stated as facts (SCENARIOS OC-63).
+	Facts []model.Fact
+	// Held is set when the review did not finish and only a not ready answer stands: it is no round (SCENARIOS OC-85).
+	Held bool
+	// Reading is what the review read; the zero value records nothing.
+	Reading ReviewReading
+}
+
 // reviewFile is the verdict a review leaves in its run directory before it reports to the loop (SCENARIOS RP-21).
 type reviewFile struct {
 	RunID    model.RunID         `json:"run_id"`
@@ -33,6 +50,7 @@ type reviewFile struct {
 	// Blockers keeps nil apart from empty: nil is a comment without a blocker block.
 	Blockers    []model.Blocker `json:"blockers"`
 	Description string          `json:"description,omitempty"`
+	Held        bool            `json:"held,omitempty"`
 	Reading     ReviewReading   `json:"reading,omitzero"`
 }
 
@@ -50,7 +68,8 @@ func (s *Scheduler) writeReviewResult(ctx context.Context, p config.Project, pat
 		return
 	}
 	data, err := json.Marshal(reviewFile{RunID: run.ID, PR: pr, Head: out.Head, Verdict: out.Verdict,
-		Findings: out.Findings, Blockers: out.Blockers, Description: out.Description, Reading: out.Reading})
+		Findings: out.Findings, Blockers: out.Blockers, Description: out.Description,
+		Held: out.Held, Reading: out.Reading})
 	if err == nil {
 		err = atomicfile.Write(path, data, reviewResultPerm)
 	}
@@ -79,7 +98,7 @@ func readReviewResult(path string, run model.Run, pr int, head string) (ReviewOu
 			model.ReviewReady, model.ReviewNotReady)
 	}
 	return ReviewOutcome{Head: f.Head, Verdict: f.Verdict, Findings: f.Findings, Blockers: f.Blockers,
-		Description: f.Description, Reading: f.Reading}, nil
+		Description: f.Description, Held: f.Held, Reading: f.Reading}, nil
 }
 
 // resumeReviews ends each review a stop cut off: its result applies once, as a live one would; with none or an

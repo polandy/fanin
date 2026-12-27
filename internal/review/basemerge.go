@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	baseMergeFormat = "ready: only merges the base into reviewed head %s"
+	baseMergeFormat = "ready: only merges the base into head %s, whose own review run was ready"
 	// shortSHA is how many characters of a SHA the base-merge description shows.
 	shortSHA = 12
 	// mergeParents is the parent count of a two-way merge commit.
@@ -71,10 +71,10 @@ func (r *Reviewer) carriedReview(ctx context.Context, req Request, pr forge.PR) 
 	return reviewed, nil
 }
 
-// ready reports whether the newest fanin/review status on sha is a success.
+// ready reports whether the newest fanin/review status on sha is a success that is not gate.Unmarked.
 func (r *Reviewer) ready(ctx context.Context, repo, sha string) (bool, error) {
 	newest, err := r.newestReview(ctx, repo, sha)
-	return newest != nil && newest.State == forge.CheckSuccess, err
+	return newest != nil && newest.State == forge.CheckSuccess && !gate.Unmarked(*newest), err
 }
 
 // carry posts fanin/review ready on the PR head for the ready review of its first parent reviewed.

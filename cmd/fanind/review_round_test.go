@@ -86,7 +86,9 @@ func TestReviewRound(t *testing.T) {
 					return err
 				}
 			}
-			return nil
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: project, TaskID: "t1",
+				Detail: "#42" + sched.HeldDetail, Attrs: model.Attrs{model.AttrVerdict: string(model.ReviewNotReady)}})
+			return err
 		})
 		if err != nil {
 			t.Fatal(err)

@@ -30,7 +30,7 @@ const (
 
 // The descriptions of the fanin/review status; the comment it links to carries the findings.
 const (
-	DescriptionReady    = "ready"
+	DescriptionReady    = "ready: verdict of the review run's own answer"
 	DescriptionNotReady = "not ready: see the review comment"
 	// DescriptionNotReadyPrefix leads a description that names fanind's own blocker.
 	DescriptionNotReadyPrefix = "not ready: "
@@ -150,6 +150,8 @@ type Request struct {
 	// Scope is what the review judges files outside an advisory allowed_paths by; the zero value adds nothing.
 	Scope     OutsideScope
 	KnownKeys []RuleKey // the rule keys a finding should reuse (SCENARIOS LR-21)
+	// full is set when the last review did not finish: this one covers the whole PR as a first one does (SCENARIOS OC-85).
+	full bool
 }
 
 // Result is a posted verdict.
@@ -187,6 +189,9 @@ type Result struct {
 	// Own is the blocker fanind raised itself on a ready comment, with the decisions it names.
 	Own        *model.Blocker
 	OwnMissing []string
+	// Held is set when the review did not finish and only a not ready answer it read stands: it is no round and no later
+	// review builds on it (SCENARIOS OC-85).
+	Held bool
 	// StatusText is the blocker summary the status describes instead of DescriptionNotReady.
 	StatusText string
 	// BlockerURL is the follow-up comment that carries the blocker; empty when it could not be posted.
@@ -202,6 +207,7 @@ type Reviewer struct {
 	cfg    Config
 	http   HTTPDoer
 	clock  clock.Clock
+	texts  Texts
 }
 
 // New returns a Reviewer; Review checks cfg.
@@ -221,7 +227,8 @@ func Worktree(dir string, number int) string {
 // Review reviews the PR head in a detached worktree and posts the verdict on that head; a PR of low-risk paths only
 // is ready and a head that only merges the base into a ready head carries that review, both without a run; a fix
 // in the files of a not-ready review is reviewed on its diff since, and a head after a ready review on its new part
-// unless a fallback reads the whole PR. An error posts nothing.
+// unless a fallback reads the whole PR. An error posts nothing; a run that fails while a not ready answer stands is
+// not ready and no error (SCENARIOS OC-85).
 func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err := r.validate(req); err != nil {
 		return Result{}, err
@@ -255,7 +262,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 			return r.carry(ctx, req, pr, reviewed)
 		}
 	}
-	rd, err := r.reading(ctx, req, pr, before)
+	rd, err := r.reading(ctx, req, pr)
 	if err != nil {
 		return Result{}, err
 	}
@@ -272,8 +279,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		res, err = r.run(ctx, req, pr, wt, before, ev, rd)
 	}
 	if err == nil {
-		r.announce(ctx, req, &res)
-		err = postStatus(ctx, r.forge, req.Repo, pr, res)
+		err = r.post(ctx, req, pr, &res)
 	}
 	err = errors.Join(err, r.releaseWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, rd.kind, res.Usage))
 	if err != nil {
@@ -306,81 +312,4 @@ func (r *Reviewer) git(ctx context.Context, dir string, env []string, args ...st
 		return fmt.Errorf("review: %s: %w", strings.Join(argv, " "), err)
 	}
 	return nil
-}
-
-// run runs the skill and reads its comment, once more with CorrectionNote when there is no comment or it has no
-// verdict.
-func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
-	ev evidence, rd reading) (Result, error) {
-	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
-		Facts: ev.facts, Kind: rd.kind, Since: rd.since, Fallback: rd.fallback, Decisions: DecisionsKey(pr.Body)}
-	base := Prompt(r.cfg.Skill, pr) + ev.text + rd.note
-	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA) + blockersOnly(req.Round)
-	prompt := base
-	var first firstAnswer
-	for try := 1; ; try++ {
-		out, err := r.rt.Run(ctx, headless.Spec{
-			Model: r.cfg.Model, Prompt: prompt, Dir: wt, AllowedTools: AllowedTools, Timeout: r.cfg.Timeout, Env: req.env(),
-		})
-		res.Usage = addUsage(res.Usage, out.Usage)
-		if err != nil {
-			return res, runError(req, err)
-		}
-		after, err := r.commentsAfter(ctx, req)
-		if err != nil {
-			return res, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
-		}
-		c, ok := changed(before, after)
-		if !ok && try == MaxTries {
-			return res, fmt.Errorf("%w: %s %d on %s posted or edited no comment in %d tries; check that gh is "+
-				"authenticated for the review run", ErrNoComment, r.cfg.Skill, req.Number, req.Repo, try)
-		}
-		if !ok {
-			prompt = base + noCommentCorrection()
-			continue
-		}
-		verdict, text, err := Parse(c.Body)
-		if err == nil {
-			logPreamble(ctx, req, c.Body)
-			res.Findings, err = ParseFindings(c.Body)
-		}
-		if err == nil {
-			res.Blockers, err = readBlockers(ctx, req, c.Body, verdict, first)
-		}
-		if err == nil {
-			err = uninspected(c.Body, ev.files)
-		}
-		if err == nil {
-			err = unreported(c.Body, ev.shots)
-		}
-		if err == nil {
-			if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
-				verdict, res.Blockers = v, bl
-				own := bl[len(bl)-1]
-				res.Own, res.OwnMissing = &own, ev.undocumented
-				res.StatusText = oneLine(own.Summary, DescriptionLimit)
-				add := " " + oneLine(blockerLine(own), TextLimit/2)
-				text = oneLine(text, TextLimit-len([]rune(add))) + add
-			}
-		}
-		if err == nil {
-			res.Verdict, res.CommentURL, res.Text = verdict, c.URL, oneLine(text, TextLimit)
-			return res, nil
-		}
-		var ue unreadableError
-		if try == MaxTries || !errors.As(err, &ue) {
-			return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, err)
-		}
-		first = readFirst(ctx, req, c.Body)
-		prompt = base + correction(ue.reason) + first.note()
-	}
-}
-
-func runError(req Request, err error) error {
-	var exit *runtime.ExitError
-	if errors.As(err, &exit) && strings.Contains(exit.StderrTail, sudoMarker) {
-		return fmt.Errorf("%w: review of %s#%d: reviews run without a password; remove the sudo call from the "+
-			"review skill or give it a NOPASSWD sudoers line: %w", ErrSudoPassword, req.Repo, req.Number, err)
-	}
-	return fmt.Errorf("review of %s#%d: %w", req.Repo, req.Number, err)
 }

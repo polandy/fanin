@@ -50,3 +50,6 @@ What the worker said in its last fanin_report; nothing here is checked. Check ev
 - none: the worker sent no report
 
 Blockers only: this is review round 3 of the PR. Report only what blocks the merge: a must-fix, critical, owner-decision or description blocker. Leave out every minor finding, except a line this prompt asks you to name in the comment. The one other exception is a real defect outside this PR: put it into the `fanin-blockers` block as class follow-up with its impact (one of [wrong-behaviour data-loss security]); it does not make the review Not ready.
+
+Put this line, unchanged, right below the first line of the verdict comment: `<marker line>`
+It proves that the comment is yours; a comment without it is not read. Write it into exactly one comment and nowhere else: no other comment, no file, not your final answer.

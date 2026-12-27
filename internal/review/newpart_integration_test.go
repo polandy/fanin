@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,11 +31,17 @@ type promptRunner struct {
 	exec.Runner
 	prompt  string
 	failing string
+	// forge learns each run's marker, so the run's comment is its own (OC-82).
+	forge *fakeForge
 }
 
 func (r *promptRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	if slices.Equal(cmd.Argv, loginArgv) {
+		return runtime.Result{Stdout: []byte(reviewLogin + "\n")}, nil
+	}
 	if cmd.Argv[0] == claudeBin {
 		r.prompt = string(cmd.Stdin)
+		r.forge.ran(cmd.Stdin)
 		return runtime.Result{Stdout: []byte(okJSON)}, nil
 	}
 	for _, a := range cmd.Argv {
@@ -149,9 +156,10 @@ func (r *readyRepo) review(edit func(*fakeForge, *review.Request, *promptRunner,
 	req := request()
 	req.Dir, req.Head, req.Since = r.dir, f.pr.HeadSHA, r.since
 	req.History = []review.PastReview{{Head: r.since, Kind: model.ReviewWhole, Decisions: review.DecisionsKey("")}}
-	run := &promptRunner{}
+	run := &promptRunner{forge: f}
 	s := newSetup(run, f)
 	s.runner = run
+	s.texts = keptTexts(r.t, r.since, readyBody)
 	if edit != nil {
 		edit(f, &req, run, &s.cfg)
 	}

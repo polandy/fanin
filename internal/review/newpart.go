@@ -34,7 +34,7 @@ const NewPartGitLog = "review: git could not read the new part since the ready r
 
 // Why a review after a ready review reads the whole PR (Result.Fallback, SCENARIOS OC-87).
 const (
-	FallbackNoComment = "the newest review comment is not ready"
+	FallbackNoComment = "no finished ready review text of that head is kept"
 	FallbackNoRecord  = "no record of the ready review"
 	FallbackDecisions = "decisions added or removed"
 	FallbackThird     = "every third review is whole"
@@ -59,15 +59,15 @@ type reading struct {
 }
 
 // reading picks the fix diff of a not-ready review (OC-16), the new part since a ready one (OC-86) or the whole PR.
-func (r *Reviewer) reading(ctx context.Context, req Request, pr forge.PR, before []forge.Comment) (reading, error) {
-	inc, err := r.incremental(ctx, req, pr, before)
+func (r *Reviewer) reading(ctx context.Context, req Request, pr forge.PR) (reading, error) {
+	inc, err := r.incremental(ctx, req, pr)
 	if err != nil {
 		return reading{}, err
 	}
 	if inc != nil {
 		return reading{kind: model.ReviewFixDiff, since: inc.head, note: incrementalNote(inc, pr.HeadSHA)}, nil
 	}
-	np, why, err := r.afterReady(ctx, req, pr, before)
+	np, why, err := r.afterReady(ctx, req, pr)
 	if err != nil {
 		return reading{}, err
 	}
@@ -85,8 +85,7 @@ type newPart struct {
 
 // afterReady returns the new part since req.Since when its newest fanin/review is a success, or why the whole PR is
 // read instead; both are empty when req.Since has no ready review.
-func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR, before []forge.Comment) (*newPart,
-	string, error) {
+func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR) (*newPart, string, error) {
 	since := req.Since
 	if since == "" || since == pr.HeadSHA || !shaPattern.MatchString(since) {
 		return nil, "", nil
@@ -94,8 +93,8 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR, bef
 	if ok, err := r.ready(ctx, req.Repo, since); err != nil || !ok {
 		return nil, "", err
 	}
-	body, v, ok := lastVerdict(before)
-	if !ok || v != Ready {
+	body, ok := r.texts.ready(ctx, req, since)
+	if !ok {
 		return nil, FallbackNoComment, nil
 	}
 	if why := historyWhy(req.History, since, DecisionsKey(pr.Body)); why != "" {

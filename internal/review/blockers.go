@@ -192,8 +192,10 @@ func openLedger(ledger []model.Blocker) bool {
 }
 
 // deltaNote tells the run to review the diff since the last review against the ledger: the owner's late-finding
-// rule applies and each open blocker is set done or open (OC-24); a ledger without open blockers adds nothing.
-func deltaNote(ledger []model.Blocker, since, head string) string {
+// rule applies and each open blocker is set done or open (OC-24); a ledger without open blockers adds nothing. After a
+// review that did not finish the whole PR is reviewed and the late-finding rule is off (OC-85).
+func deltaNote(req Request, head string) string {
+	ledger, since := req.Ledger, req.Since
 	if !openLedger(ledger) {
 		return ""
 	}
@@ -204,13 +206,18 @@ func deltaNote(ledger []model.Blocker, since, head string) string {
 	var b strings.Builder
 	b.WriteString("\nDelta review: this is a later round on this PR. The blocker ledger is below. The worker's answer to " +
 		"each blocker is in its report above. ")
-	if shaPattern.MatchString(since) && since != head {
+	switch {
+	case req.full:
+		b.WriteString("The last review did not finish, so review the whole PR, not only the diff since. ")
+	case shaPattern.MatchString(since) && since != head:
 		fmt.Fprintf(&b, "Review the diff since the last review, `git diff %s..%s`, not the whole PR. ", since, head)
 	}
 	b.WriteString("List every ledger blocker in your `" + BlockersFence + "` block with the same id and set it done or " +
 		"open against its acceptance criterion; do not reword or reclassify it, but give its evidence as it stands on the " +
 		"current head, naming only commits of that head.\n")
-	b.WriteString(lateInstruction)
+	if !req.full {
+		b.WriteString(lateInstruction)
+	}
 	fmt.Fprintf(&b, "Blocker ledger:\n%s\n", cut(string(raw), EarlierLimit))
 	return b.String()
 }

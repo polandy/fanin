@@ -555,16 +555,15 @@ func TestOpenBlockersAndSubheadings(t *testing.T) {
 		}
 	})
 	t.Run("GH-10_findings_keep_their_subheadings", func(t *testing.T) {
-		c := forge.Comment{Body: "## PR quality review\n### Summary\nS\n### Findings\n#### Docs\nD-1\n### Blockers\n- B-1\n\nMerge readiness: Not ready"}
-		got, err := review.LatestText([]forge.Comment{c})
+		c := "## PR quality review\n### Summary\nS\n### Findings\n#### Docs\nD-1\n### Blockers\n- B-1\n\nMerge readiness: Not ready"
+		got, err := latest(t, c)
 		if err != nil || !strings.Contains(got, "### Findings\n#### Docs\nD-1") || strings.Index(got, "B-1") > strings.Index(got, "D-1") {
-			t.Errorf("LatestText = %q, %v", got, err)
+			t.Errorf("Latest = %q, %v", got, err)
 		}
 	})
 }
 
 func TestLatestText(t *testing.T) {
-	c := func(body string) forge.Comment { return forge.Comment{Body: body} }
 	t.Run("GH-10_the_nudge_carries_every_blocker_of_a_long_review", func(t *testing.T) {
 		var blockers []string
 		for i := 0; i < 5; i++ {
@@ -572,9 +571,9 @@ func TestLatestText(t *testing.T) {
 		}
 		long := "## PR quality review\n\n### Summary\n" + strings.Repeat("word ", 760) + "\n\n### Findings\n- FINDING-A minor\n\n" +
 			"### Blockers\n" + strings.Join(blockers, "\n") + "\n\nMerge readiness: Not ready"
-		got, err := review.LatestText([]forge.Comment{c(readyBody), c("thanks"), c(long), c("lgtm")})
+		got, err := latest(t, long)
 		if err != nil || !strings.HasPrefix(got, "## PR quality review") {
-			t.Fatalf("LatestText = %q, %v; want the long review", got, err)
+			t.Fatalf("Latest = %q, %v; want the long review", got, err)
 		}
 		for i := range blockers {
 			if !strings.Contains(got, fmt.Sprintf("BLOCKER-%d", i)) {
@@ -591,8 +590,8 @@ func TestLatestText(t *testing.T) {
 			t.Errorf("OpenBlockers = %q; want the blockers only", ob)
 		}
 	})
-	t.Run("GH-10_no_review_comment_is_unreadable", func(t *testing.T) {
-		if _, err := review.LatestText([]forge.Comment{c("thanks"), c("")}); !errors.Is(err, review.ErrUnreadable) {
+	t.Run("GH-10_a_text_without_a_verdict_is_unreadable", func(t *testing.T) {
+		if _, err := latest(t, "thanks"); !errors.Is(err, review.ErrUnreadable) {
 			t.Errorf("err = %v, want review.ErrUnreadable", err)
 		}
 	})
@@ -785,6 +784,7 @@ func TestReviewLedgerRow(t *testing.T) {
 				tc.req = request()
 			}
 			s := newSetup(rr, f)
+			s.texts = keptTexts(t, parentSHA, notReadyBody)
 			if _, err := s.reviewer().Review(context.Background(), tc.req); (err != nil) != tc.fails {
 				t.Fatalf("Review err = %v, want an error: %t", err, tc.fails)
 			}

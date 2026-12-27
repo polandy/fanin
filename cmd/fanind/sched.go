@@ -21,6 +21,7 @@ import (
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/plan"
 	"github.com/polandy/fanin/internal/prclose"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
@@ -142,6 +143,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return sched.Deps{}, nil, fmt.Errorf("make the state directory %s: %w; make it writable or move the store", state, err)
 	}
+	fg.texts = review.Texts(filepath.Join(state, reviewTextsDir))
 	fg.mirrorDir = func(p config.Project) string { return mirror.Path(state, cfg.HostOf(p), p.Name) }
 	rt, pk := workers(cfg, log)
 	if d.workers == nil {

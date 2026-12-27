@@ -48,3 +48,6 @@ Checks:
 What the worker said in its last fanin_report; nothing here is checked. Check every claim against the diff and the evidence above, and name a claim they contradict as a finding.
 
 - none: the worker sent no report
+
+Put this line, unchanged, right below the first line of the verdict comment: `<marker line>`
+It proves that the comment is yours; a comment without it is not read. Write it into exactly one comment and nowhere else: no other comment, no file, not your final answer.
