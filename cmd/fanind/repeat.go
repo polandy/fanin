@@ -28,13 +28,9 @@ func newRepeats(st *store.Store, v repeat.Verifier, p repeat.Pusher, rt runtime.
 		}})
 }
 
-// startRepeats cuts each verify hold at self_deploy.verify_hold_max and replays the stored calls once (SCENARIOS
-// RP-59, RP-60).
-func startRepeats(ctx context.Context, r *repeat.Repeater, log *slog.Logger, d deps) {
+// startRepeats cuts each verify hold at self_deploy.verify_hold_max and replays the stored calls once, at start and
+// after a canceled drain (SCENARIOS RP-59, RP-60, RP-63).
+func startRepeats(ctx context.Context, r *repeat.Repeater, d deps) {
 	d.loops.Go(ctx, loopVerifyHold, d.drain.WatchHold)
-	d.loops.Go(ctx, loopRepeat, func(ctx context.Context) {
-		if err := r.Replay(ctx); err != nil && ctx.Err() == nil {
-			log.ErrorContext(ctx, "fanind: replay of the calls the drain refused failed", "err", err)
-		}
-	})
+	d.loops.Go(ctx, loopRepeat, r.Watch)
 }

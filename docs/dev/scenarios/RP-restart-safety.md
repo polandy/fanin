@@ -393,8 +393,9 @@ again, no second worker is started, no second run exists.
 **RP-54**
 - Given: the verify hold (RP-53).
 - Then: when the last verify run in flight ends (pass, fail, timeout, busy, or its caller hung up and its process ended),
-  or the hold reaches `self_deploy.verify_hold_max` (RP-59), the hold becomes the full drain with no gap a verify run could start in: one `drain_started`, a new lease is refused
-  with `sched: draining, background work not started` (RP-16), `drain.stage` is `draining`, and `fanin deploy ready`
+  or the hold reaches `self_deploy.verify_hold_max` (RP-59), the hold becomes the full drain with no gap a verify run
+  could start in: one `drain_started`, a new lease is refused with `sched: draining, background work not started`
+  (RP-16), `drain.stage` is `draining`, and `fanin deploy ready`
   passes once nothing is in flight.
 - Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`,
   `internal/api/drain_hold_test.go`, `internal/sched/drain_hold_test.go`. Mark: NEW.
@@ -442,10 +443,13 @@ again, no second worker is started, no second run exists.
   result to the pane, and tells the worker not to call it again in a loop nor to report blocked for it; a head that
   cannot be read stores nothing and keeps the plain drain text. After the restart fanind runs each stored call once
   with the run's token, through the same verify service and push guard as the routes, and sends the result, refusal
-  or error into the worker's pane. A head that moved drops the call with no run and no message. A worker that makes
-  the call again itself and gets an answer takes it over: the stored call is dropped.
-- Source: owner task fanin-1770. Test: `internal/drain/repeat/repeat_test.go`, `internal/api/repeat_route_test.go`,
-  `internal/verify/head_test.go`, `internal/store/repeat_test.go`, `cmd/fanind/repeat_test.go`. Mark: NEW.
+  or error into the worker's pane. A head that moved drops the call with no run and no message; a head that cannot be
+  read runs nothing and tells the worker, with the error, to call again. A repeated push counts as in flight in the
+  drain until it returns, so a drain started during its delivery holds. A worker that makes the call again itself
+  and gets an answer, also a refusal, takes it over: the stored call is dropped.
+- Source: owner task fanin-1770. Test: `internal/drain/repeat/repeat_test.go`, `internal/drain/repeat/cancel_test.go`,
+  `internal/api/repeat_route_test.go`, `internal/verify/head_test.go`, `internal/store/repeat_test.go`,
+  `cmd/fanind/repeat_test.go`. Mark: NEW.
 
 **RP-61**
 - Given: a stored repeat of a run (RP-60).
@@ -460,4 +464,12 @@ again, no second worker is started, no second run exists.
   a second time; the worker is told to call the tool again. A fanind that drains again keeps the repeat for the next
   restart. A run that ended, before the replay or while its call ran, gets nothing, and ending the run or its task
   deletes its repeats.
-- Source: owner task fanin-1770. Test: `internal/drain/repeat/repeat_test.go`, `internal/store/repeat_test.go`. Mark: NEW.
+- Source: owner task fanin-1770. Test: `internal/drain/repeat/repeat_test.go`, `internal/store/repeat_test.go`.
+  Mark: NEW.
+
+**RP-63**
+- Given: stored repeats (RP-60) and a drain that is canceled instead of restarting fanind (`fanin drain --cancel`, or
+  `deploy-self.sh` after a failed deploy).
+- Then: fanind runs each stored call once right after the cancel, as after a restart, sends the result into the
+  worker's pane and deletes the row.
+- Source: owner task fanin-1770 (review of PR #1068). Test: `internal/drain/repeat/cancel_test.go`. Mark: NEW.

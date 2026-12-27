@@ -36,7 +36,7 @@ const (
 	loopVerifyMaintain = "verify-maintain"
 	// loopVerifyHold cuts each verify hold at self_deploy.verify_hold_max (SCENARIOS RP-59).
 	loopVerifyHold = "verify-hold"
-	// loopRepeat runs the calls a drain refused once after the start (SCENARIOS RP-60).
+	// loopRepeat runs the calls a drain refused once after the start or a canceled drain (SCENARIOS RP-60, RP-63).
 	loopRepeat = "repeat"
 )
 

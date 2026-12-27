@@ -88,27 +88,34 @@ end:
 - `verify.Service` counts each tier through `verify.Deps.InFlight`, from before its first step until the last step's
   process ended, also when the caller hung up. The verify route and the push guard are both counted there; the push
   route counts the push itself too (RP-56).
-- fanind logs `drain: holding new verify runs` with the count, then `drain: verify runs ended, draining`, or `drain: verify
-  hold reached verify_hold_max; ...` with the runs it stopped.
+- fanind logs `drain: holding new verify runs` with the count, then `drain: verify runs ended, draining`, or
+  `drain: verify hold reached verify_hold_max; ...` with the runs it stopped.
 
-#### Repeat after the restart (RP-60 to RP-62)
+#### Repeat after the restart (RP-60 to RP-63)
 
 A `fanin_verify` or `fanin_push` that the hold or the full drain refuses, or whose tier the limit cut, is stored as a
 repeat (`internal/drain/repeat`, table `drain_repeats`: run, kind `verify` or `push`, the worktree's head read through
 `verify.Service.Head`, the push's branch, title and body). The route answers 503 `draining` with a text that names the
-head and says that fanind runs the call again by itself once after the restart and sends the result to the pane, so
+head and says that fanind runs the call again by itself once after the restart (or once the drain is canceled) and
+sends the result to the pane, so
 the worker neither retries in a loop nor reports blocked. A head that cannot be read stores nothing and the 503 keeps
 the plain drain text. A second refusal of the same kind replaces the row.
 
-- At the start fanind's `repeat` loop runs each stored row side by side, unless fanind drains. It marks the row
+- At the start, and each time a drain is canceled (`fanin drain --cancel`, also the one `deploy-self.sh` runs after a
+  failed deploy; it wakes on `Changed()`), fanind's `repeat` loop (`Repeater.Watch`) runs each stored row side by
+  side, unless fanind drains (RP-63). It marks the row
   started first; a row that was already started (a crash cut its repeat) is not run again, and the worker is told to
-  call the tool again. A run or task that ended drops the row with no message. A head that moved or cannot be read
-  drops it with no message. Otherwise the call runs with the run's own token: a verify through the same service as
-  the route, a push through the same `sched.Pusher`, so a push never skips its verify. If fanind drains again, the row
-  is stored unstarted for the next restart.
+  call the tool again. A run or task that ended drops the row with no message. A head that moved drops it with no
+  message. A head that cannot be read is no verdict: the row goes and the worker is told, with the error, to call the
+  tool again. Otherwise the call runs with the run's own token: a verify through the same service as the route, a
+  push through the same `sched.Pusher`, so a push never skips its verify. A repeated push counts as in flight in the
+  drain (`BeginVerify`) until it returns, as on the push route, so a drain started during its delivery holds instead
+  of restarting fanind. If fanind drains again, the row is stored unstarted for the next restart. The row is deleted
+  even when fanind stops meanwhile, so a finished repeat is never left marked started.
 - The result, a refusal or an error reaches the worker as a prompt in its pane (`WorkerRuntime.Prompt`), unless the
   run ended meanwhile; then the row goes. A worker that makes the call again itself and gets an answer takes the
-  repeat over: the route drops the row of that kind.
+  repeat over: the route drops the row of that kind, also when the answer is a refusal (403 or 502 of a push, 409 of a
+  verify).
 - While a repeat of the run is stored, a `blocked` report with reason `env_broken` or `verify_red_outside_diff` is
   refused (`report.ErrRepeatPending`, 409) and records nothing; `needs_secret` and `needs_decision` pass (RP-61).
 - The rows live in the store, so a crash of the restart keeps them; ending the run (and so ending its task) deletes

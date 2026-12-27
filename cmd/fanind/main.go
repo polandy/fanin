@@ -329,7 +329,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	d.hosts.Start(ctx, tunnels)
 	defer d.hosts.Stop()
 	defer startHostLoops(ctx, d)()
-	startRepeats(ctx, repeats, log, d)
+	startRepeats(ctx, repeats, d)
 	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); close(d.verifyStop); d.hosts.Stop(); tunnels.Stop() })
 }
 

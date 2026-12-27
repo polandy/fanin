@@ -40,6 +40,7 @@ func registerVerify(r *Registry) {
 			case errors.Is(err, drain.ErrDraining):
 				s.writeRefused(w, r, store.RepeatVerify, nil, err)
 			case errors.Is(err, verify.ErrNotConfigured), errors.Is(err, verify.ErrNoWorktree):
+				s.taken(r, store.RepeatVerify)
 				WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 			case err != nil:
 				writeReportError(s, w, r, err)

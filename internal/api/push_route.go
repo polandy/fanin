@@ -46,8 +46,10 @@ func registerPush(r *Registry) {
 				end()
 				s.writeRefused(w, r, store.RepeatPush, &in, err)
 			case errors.Is(err, faninmcp.ErrPushRefused):
+				s.taken(r, store.RepeatPush)
 				WriteError(w, http.StatusForbidden, wire.CodeForbidden, err.Error())
 			case errors.Is(err, faninmcp.ErrPushNotDelivered):
+				s.taken(r, store.RepeatPush)
 				WriteError(w, http.StatusBadGateway, wire.CodeDeliveryFailed, err.Error())
 			case err != nil:
 				writeReportError(s, w, r, err)
