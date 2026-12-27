@@ -35,7 +35,7 @@ type Request struct {
 	// Previous and Feedback, for a revision, are the plan the owner did not approve and the owner's answer to it.
 	Previous string
 	Feedback string
-	// Endpoint, when set, is the server the run talks to (SCENARIOS MC-16).
+	// Endpoint, when set, is the server the run talks to (SCENARIOS MC-18).
 	Endpoint *runtime.Endpoint
 }
 

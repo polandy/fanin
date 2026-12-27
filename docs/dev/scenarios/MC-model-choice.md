@@ -84,6 +84,11 @@
 - Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new).
 
 **MC-16**
+- `endpoint.host` names the only host the kind's runs start on (LD-33). A loopback `base_url` (`http` or `https`)
+  without it is a config error. A host name hosts.yaml lacks loads: the tasks wait instead.
+- Source: —. Test: `internal/config/endpointhost_test.go`. Mark: CHANGES (new key).
+
+**MC-18**
 - A run of an endpoint kind starts `claude` under hc, herdr and headless with the endpoint's base URL, token, main, small
   and subagent model, config directory and `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, never in permission mode `auto` and
   without the owner's own credentials. Pick and triage follow `picker.kind`, worker and plan run the worker kind. The key
@@ -94,12 +99,12 @@
   `internal/sched/dispatch_spawn_endpoint_test.go`, `internal/pick/pick_test.go`, `internal/triage/triage_test.go`,
   `internal/plan/plan_test.go`, `cmd/fanind/endpoint_test.go`. Mark: CHANGES (new).
 
-**MC-17**
+**MC-19**
 - A key file that is missing, unreadable or empty starts nothing, and the task shows the reason without the key; on a
   remote host the wrapper refuses. An incomplete endpoint, or one under herdr on another host, is refused too.
-- Source: owner task fanin-1874. Test: as MC-16. Mark: CHANGES (new).
+- Source: owner task fanin-1874. Test: as MC-18. Mark: CHANGES (new).
 
-**MC-18**
+**MC-20**
 - A kind without an endpoint starts with the same argv and environment as before.
 - Source: owner task fanin-1874. Test: `internal/runtime/endpoint_test.go`, `internal/runtime/headless/endpoint_test.go`,
   `internal/sched/dispatch_spawn_endpoint_test.go`, and the unchanged argv of `internal/runtime/hc/start_test.go` and

@@ -49,9 +49,9 @@ func exportLine(s runtime.RunSpec) string {
 	return strings.Join(cmds, "; ")
 }
 
-// see SCENARIOS MC-16, MC-17
+// see SCENARIOS MC-18, MC-19
 func TestStartEndpoint(t *testing.T) {
-	t.Run("MC-16_the_pane_gets_the_wrapper_and_the_endpoint_before_claude_starts", func(t *testing.T) {
+	t.Run("MC-18_the_pane_gets_the_wrapper_and_the_endpoint_before_claude_starts", func(t *testing.T) {
 		f, s, shims := endpointFixture(t)
 		f.setup()
 		f.runner.Expect(hd("pane", "run", pane, pathLine(shims)), testutil.Reply{})
@@ -78,7 +78,7 @@ func TestStartEndpoint(t *testing.T) {
 			}
 		}
 	})
-	t.Run("MC-17_a_missing_key_file_calls_no_herdr", func(t *testing.T) {
+	t.Run("MC-19_a_missing_key_file_calls_no_herdr", func(t *testing.T) {
 		f, s, _ := endpointFixture(t)
 		s.Endpoint.KeyFile += ".absent"
 		_, _, err := f.start(t, s)
@@ -87,7 +87,7 @@ func TestStartEndpoint(t *testing.T) {
 		}
 		mustContain(t, err, s.Endpoint.KeyFile)
 	})
-	t.Run("MC-17_no_shim_directory_calls_no_herdr", func(t *testing.T) {
+	t.Run("MC-19_no_shim_directory_calls_no_herdr", func(t *testing.T) {
 		_, s, _ := endpointFixture(t)
 		_, _, err := newFixture(t).start(t, s)
 		if !errors.Is(err, runtime.ErrInvalidSpec) {
@@ -95,7 +95,7 @@ func TestStartEndpoint(t *testing.T) {
 		}
 		mustContain(t, err, "Config.ShimDir")
 	})
-	t.Run("MC-17_an_endpoint_on_a_remote_host_calls_no_herdr", func(t *testing.T) {
+	t.Run("MC-19_an_endpoint_on_a_remote_host_calls_no_herdr", func(t *testing.T) {
 		f, s, _ := endpointFixture(t)
 		s.Host = remoteHost
 		_, _, err := f.start(t, s)
@@ -104,7 +104,7 @@ func TestStartEndpoint(t *testing.T) {
 		}
 		mustContain(t, err, remoteHost)
 	})
-	t.Run("MC-17_an_unwritable_wrapper_stops_the_start", func(t *testing.T) {
+	t.Run("MC-19_an_unwritable_wrapper_stops_the_start", func(t *testing.T) {
 		f, s, shims := endpointFixture(t)
 		if err := os.WriteFile(filepath.Dir(shims), nil, 0o600); err != nil {
 			t.Fatal(err)
@@ -117,7 +117,7 @@ func TestStartEndpoint(t *testing.T) {
 		}
 		mustContain(t, err, shims)
 	})
-	t.Run("MC-17_a_wrapper_path_that_is_a_directory_stops_the_start", func(t *testing.T) {
+	t.Run("MC-19_a_wrapper_path_that_is_a_directory_stops_the_start", func(t *testing.T) {
 		f, s, shims := endpointFixture(t)
 		if err := os.MkdirAll(filepath.Join(shims, "claude"), 0o700); err != nil {
 			t.Fatal(err)
@@ -132,7 +132,7 @@ func TestStartEndpoint(t *testing.T) {
 		name string
 		// ok is how many pane lines pass before one is refused.
 		ok int
-	}{{"MC-17_a_refused_path_line", 0}, {"MC-17_a_refused_export", 1}} {
+	}{{"MC-19_a_refused_path_line", 0}, {"MC-19_a_refused_export", 1}} {
 		t.Run(tc.name+"_stops_the_start", func(t *testing.T) {
 			f, s, shims := endpointFixture(t)
 			f.setup()

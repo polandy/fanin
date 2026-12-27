@@ -4,7 +4,7 @@ The spawn of a picked task, model quota and quota-aware dispatch, and clashes be
 
 ## Spawn
 
-A Claude worker starts with `--permission-mode auto` and the run's deny list and hooks ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)); one of an endpoint kind starts with `default` ([launch](config.md#launch-of-an-endpoint-kind-mc-16-to-mc-18)).
+A Claude worker starts with `--permission-mode auto` and the run's deny list and hooks ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)); one of an endpoint kind starts with `default` ([launch](config.md#launch-of-an-endpoint-kind-mc-18-to-mc-20)).
 
 One transaction writes the run row in state `starting`:
 

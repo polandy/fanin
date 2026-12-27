@@ -35,10 +35,10 @@ func withEndpoint(cfg config.Config) config.Config {
 	return cfg
 }
 
-// see SCENARIOS MC-16, MC-17, MC-18
+// see SCENARIOS MC-18, MC-19, MC-20
 func TestEndpointKindRuns(t *testing.T) {
 	parallel(t)
-	t.Run("MC-16_worker_and_picker_get_the_endpoint_of_their_kind", func(t *testing.T) {
+	t.Run("MC-18_worker_and_picker_get_the_endpoint_of_their_kind", func(t *testing.T) {
 		cfg := withEndpoint(testConfig())
 		cfg.Projects[0].WorkerKind = kindLocal
 		h := newHarness(t, cfg)
@@ -56,7 +56,7 @@ func TestEndpointKindRuns(t *testing.T) {
 			t.Errorf("pick endpoint (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("MC-16_a_plan_run_gets_the_endpoint_of_the_worker_kind", func(t *testing.T) {
+	t.Run("MC-18_a_plan_run_gets_the_endpoint_of_the_worker_kind", func(t *testing.T) {
 		cfg := withEndpoint(testConfig())
 		cfg.Projects[0].WorkerKind = kindLocal
 		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}}
@@ -70,7 +70,7 @@ func TestEndpointKindRuns(t *testing.T) {
 			t.Errorf("plan endpoint (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("MC-16_a_triage_gets_the_endpoint_of_the_picker_kind", func(t *testing.T) {
+	t.Run("MC-18_a_triage_gets_the_endpoint_of_the_picker_kind", func(t *testing.T) {
 		cfg := withEndpoint(mergeConfig())
 		cfg.Projects[0].Budgets.FixRoundsPerRun, cfg.Projects[0].Budgets.MaxRunsPerTask = 4, 4
 		cfg.Projects[0].ModelRules = config.ModelRules{Upgrade: modelOpus}
@@ -84,7 +84,7 @@ func TestEndpointKindRuns(t *testing.T) {
 			t.Errorf("triage endpoint (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("MC-17_a_refused_key_file_fails_the_task_with_the_reason", func(t *testing.T) {
+	t.Run("MC-19_a_refused_key_file_fails_the_task_with_the_reason", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.rt.startErr = fmt.Errorf("%w: /srv/key is empty", runtime.ErrEndpointKey)
 		h.start()
@@ -94,12 +94,12 @@ func TestEndpointKindRuns(t *testing.T) {
 			t.Errorf("task detail = %q, want the reason", got[len(got)-1])
 		}
 	})
-	t.Run("MC-17_a_model_the_endpoint_does_not_name_is_left_empty_so_the_start_is_refused", func(t *testing.T) {
+	t.Run("MC-19_a_model_the_endpoint_does_not_name_is_left_empty_so_the_start_is_refused", func(t *testing.T) {
 		if err := endpointOf(withEndpoint(testConfig()), kindLocal, modelOpus).Ready(false); err == nil {
 			t.Error("Ready = nil, want the missing model")
 		}
 	})
-	t.Run("MC-18_a_kind_without_an_endpoint_gets_none", func(t *testing.T) {
+	t.Run("MC-20_a_kind_without_an_endpoint_gets_none", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.pk.res = pick.Result{Task: flakyTask}
 		h.start()

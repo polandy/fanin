@@ -38,7 +38,7 @@ denials in their own config.
   the rule, with its scenario, when a new one is found.
 - `--strict-mcp-config` limits the worker to fanin's MCP server.
 - A worker of an endpoint kind runs in mode `default` instead: `auto` trusts the model's own judgement, which is
-  unproven for a model behind another server. Its uncovered calls ask the owner (MC-16).
+  unproven for a model behind another server. Its uncovered calls ask the owner (MC-18).
 - Headless verify runs use `acceptEdits` instead (`internal/verify/agent.go`); they have no owner to ask.
 
 Tested by the scenario prefixes GD (GD-3, GD-6), PM (PM-1 to PM-8), AW (AW-21 to AW-23) and HC.

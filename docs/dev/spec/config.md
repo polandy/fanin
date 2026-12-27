@@ -113,7 +113,7 @@ Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6
   checked as before.
 - Two hosts of one project with the same `mirror_dir` are refused (`mirror-dir`).
 - On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
-  (`remote-no-opencode`) are refused, and a `verify_run` needs `local` as the first host (`verify-run-home-local`).
+  (`remote-no-opencode`) are refused (an endpoint kind is accepted), and a `verify_run` needs `local` as the first host (`verify-run-home-local`).
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused
   (`mirror-dir`).
 - These five keys are restart-only; `address` and `observe` stay live.
@@ -152,6 +152,7 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.endpoint.models` | map | required with `endpoint` | alias to the endpoint's model id, at least one |
 | `kinds.<name>.endpoint.config_dir` | absolute path | required with `endpoint` | Claude config directory of the kind's runs |
 | `kinds.<name>.endpoint.key_file` | absolute path | none (no key) | holds the endpoint's key; never read at config load |
+| `kinds.<name>.endpoint.host` | host name | none; required with a loopback `base_url` | the only host the kind's runs start on (MC-16, LD-33) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
 
@@ -168,7 +169,11 @@ allowlist as their only allow rules, and they start only while the endpoint answ
 and merge stay as they are. The launch below and the permission mode are built. Not built yet: the check that the
 endpoint answers before a start, and dropping the allow rules of the worktree's own `.claude/settings.json`.
 
-### Launch of an endpoint kind (MC-16 to MC-18)
+`endpoint.host` is `local` or a host of `hosts.yaml`; `key_file` and `config_dir` are paths on it. A loopback
+`base_url`, `http` or `https`, requires it: such a server is reachable from its own machine only. An unknown name is
+not a config error; the tasks [wait](placement.md#the-allowed-hosts).
+
+### Launch of an endpoint kind (MC-18 to MC-20)
 
 `runtime.Endpoint` in `internal/runtime/endpoint.go` holds the base URL, the model id behind the alias, `config_dir`
 and the path of `key_file`. The scheduler sets it on the `RunSpec` of a worker and on the headless request of a plan
@@ -187,10 +192,10 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
 - **The owner's credentials.** The wrapper unsets `ANTHROPIC_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS`,
   `CLAUDE_CODE_OAUTH_TOKEN` and the Bedrock, Vertex and Foundry switches, so none reaches the endpoint or overrides it.
 - **Where the wrapper sits.** hc and headless put it in front of `claude` in the command line. herdr starts the
-  `claude` it finds on the pane's PATH, so the same script is a shim there ([herdr](runtime-herdr.md#endpoint-runs-mc-16-mc-17)).
+  `claude` it finds on the pane's PATH, so the same script is a shim there ([herdr](runtime-herdr.md#endpoint-runs-mc-18-mc-19)).
 - **Permission mode.** `--permission-mode default` in place of `auto`: a call no rule covers goes through the
   `PermissionRequest` hook to fanin's allowlist, else to the owner. Headless runs never use `auto`.
-- **Fails closed (MC-17).** A key file that is missing, unreadable, no regular file or without a key on its first line is
+- **Fails closed (MC-19).** A key file that is missing, unreadable, no regular file or without a key on its first line is
   `runtime.ErrEndpointKey` before anything starts; the task of a worker or plan run fails with that reason, which names the file and never its
   content. For a worker on a remote host the wrapper refuses there, and its line is in the start error with the
   terminal's last lines. A failed pick or triage takes its usual fallback. An endpoint
@@ -198,7 +203,7 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
 - **Remote projects.** A worker on a remote host uses `key_file`, `config_dir` and `base_url` as seen from that host.
   Pick, plan and triage of the same project run on the control host with the same values, so the control host needs the
   key file, the config directory and a reachable `base_url` too; a loopback `base_url` names a different server on each.
-- A kind without an endpoint has the argv and environment it had before (MC-18).
+- A kind without an endpoint has the argv and environment it had before (MC-20).
 
 `Config.WorkerModel(project, owner, picked)` gives the worker model (PK-5): the owner's, else the project's
 `model`, else the picked one, else the kind's `default_model`; `""` for a kind without models. A model outside

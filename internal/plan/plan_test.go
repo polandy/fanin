@@ -265,7 +265,7 @@ func TestExternalAfter(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MC-16
+// see SCENARIOS MC-18
 func TestPlannerRunsAgainstTheEndpoint(t *testing.T) {
 	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
 	want := slices.Clone(argv)

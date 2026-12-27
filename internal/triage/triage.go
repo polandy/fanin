@@ -60,7 +60,7 @@ type Request struct {
 	Evidence string
 	// Decisions are the worker's recorded decisions of the task, one line each; they are never owner-only (SCENARIOS TR-10).
 	Decisions []string
-	// Endpoint, when set, is the server the run talks to (SCENARIOS MC-16).
+	// Endpoint, when set, is the server the run talks to (SCENARIOS MC-18).
 	Endpoint *runtime.Endpoint
 }
 

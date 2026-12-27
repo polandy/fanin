@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// ErrEndpointKey is returned when the key file of an endpoint is missing, unreadable or empty (SCENARIOS MC-17).
+// ErrEndpointKey is returned when the key file of an endpoint is missing, unreadable or empty (SCENARIOS MC-19).
 var ErrEndpointKey = errors.New("runtime: endpoint key unusable")
 
-// The variables that point Claude Code at an endpoint (SCENARIOS MC-16).
+// The variables that point Claude Code at an endpoint (SCENARIOS MC-18).
 const (
 	EnvBaseURL   = "ANTHROPIC_BASE_URL"
 	EnvAuthToken = "ANTHROPIC_AUTH_TOKEN"
@@ -73,7 +73,7 @@ type Endpoint struct {
 	KeyFile   string
 }
 
-// Ready refuses an incomplete endpoint and, for a run on this host, an unusable key file (SCENARIOS MC-17).
+// Ready refuses an incomplete endpoint and, for a run on this host, an unusable key file (SCENARIOS MC-19).
 func (e *Endpoint) Ready(local bool) error {
 	if e == nil {
 		return nil
@@ -147,7 +147,7 @@ func (s RunSpec) ModelArg() string {
 	return s.Model
 }
 
-// PermissionMode is the --permission-mode of the run; a run against an endpoint never gets auto (SCENARIOS MC-16).
+// PermissionMode is the --permission-mode of the run; a run against an endpoint never gets auto (SCENARIOS MC-18).
 func (s RunSpec) PermissionMode() string {
 	if s.Endpoint != nil {
 		return permissionDefault

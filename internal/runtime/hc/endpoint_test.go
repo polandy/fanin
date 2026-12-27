@@ -32,9 +32,9 @@ func endpointSpec(t *testing.T) runtime.RunSpec {
 	return s
 }
 
-// see SCENARIOS MC-16, MC-17
+// see SCENARIOS MC-18, MC-19
 func TestStartEndpoint(t *testing.T) {
-	t.Run("MC-16_the_launch_sets_the_endpoint_and_wraps_claude", func(t *testing.T) {
+	t.Run("MC-18_the_launch_sets_the_endpoint_and_wraps_claude", func(t *testing.T) {
 		f := newFixture(t)
 		s := endpointSpec(t)
 		s.TempDir, s.PathDir = "/srv/tmp/run", endpointShims
@@ -54,7 +54,7 @@ func TestStartEndpoint(t *testing.T) {
 			t.Error("the hc argv holds the key")
 		}
 	})
-	t.Run("MC-17_a_missing_key_file_calls_no_hc", func(t *testing.T) {
+	t.Run("MC-19_a_missing_key_file_calls_no_hc", func(t *testing.T) {
 		f := newFixture(t)
 		s := endpointSpec(t)
 		s.Endpoint.KeyFile += ".absent"

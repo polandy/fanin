@@ -186,9 +186,9 @@ opencode is `ErrInvalidSpec`. For an opencode spec, before any herdr call:
 A sudo password prompt is an error that names the missing NOPASSWD sudoers line. `fanind` always wraps the herdr
 runtime this way; the scheduler only sends opencode specs for GitHub PR tasks (see [`sched.md`](sched.md)).
 
-## Endpoint runs (MC-16, MC-17)
+## Endpoint runs (MC-18, MC-19)
 
-A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-16-to-mc-18)) needs `Config.ShimDir`
+A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-18-to-mc-20)) needs `Config.ShimDir`
 (`<state dir>/claude-bin`) and a local host; else it is `ErrInvalidSpec`, and an unusable key file is `ErrEndpointKey`,
 both before any herdr call. After the temp directory, `Start` writes the wrapper `<ShimDir>/claude` atomically (mode
 0755, the same for every run, without a key), puts `ShimDir`, quoted, first on the pane's PATH and exports `Endpoint.Env` with

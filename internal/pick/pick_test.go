@@ -191,7 +191,7 @@ func TestPickRL1_RequestModelOverridesConfig(t *testing.T) {
 	rr.Done()
 }
 
-// see SCENARIOS MC-16
+// see SCENARIOS MC-18
 func TestPickRunsAgainstTheEndpoint(t *testing.T) {
 	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
 	rr := testutil.NewRecordingRunner(t)

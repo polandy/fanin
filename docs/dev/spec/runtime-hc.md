@@ -64,7 +64,7 @@ a non-zero exit code. The adapter matches on `kind`, never on the message.
 first argument, so no send can be dropped while claude boots. With a temp directory the launch starts with
 `env TMPDIR=<dir> CLAUDE_CODE_TMPDIR=<dir>` (SP-39). With a PATH directory the launch is
 `sh -c 'PATH="$0:$PATH" exec "$@"' <dir> claude ...`; the `exec` leaves claude as the terminal's own program, so its
-status reports reach hc. A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-16-to-mc-18))
+status reports reach hc. A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-18-to-mc-20))
 adds the endpoint's variables to the `env` prefix and puts `sh -c <wrapper> fanin-endpoint` in front of `claude`, with
 `--permission-mode default` and the endpoint's model id; the wrapper reads the key on the run's host.
 The argv shows in `hc get` and `hc ls`; a prompt never carries a secret.

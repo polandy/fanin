@@ -91,7 +91,7 @@ type Config struct {
 	// Acks reads the run's beats; nil checks no acknowledgement. AckWait is the window per paste and re-send (AW-62).
 	Acks    runtime.Acks
 	AckWait time.Duration
-	// ShimDir takes the claude wrapper of runs with an endpoint, which are refused without it (SCENARIOS MC-16).
+	// ShimDir takes the claude wrapper of runs with an endpoint, which are refused without it (SCENARIOS MC-18).
 	ShimDir string
 }
 

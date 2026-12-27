@@ -189,7 +189,7 @@ func (r *launchRig) mustNotLeak() {
 	}
 }
 
-// see SCENARIOS MC-16
+// see SCENARIOS MC-18
 func TestEndpointReachesClaude(t *testing.T) {
 	for name, start := range launchers {
 		for _, tc := range []struct{ what, keyText, token string }{
@@ -198,7 +198,7 @@ func TestEndpointReachesClaude(t *testing.T) {
 			{"with_crlf", endpointKey + "\r\n", endpointKey},
 			{"without_a_key", "", runtime.NoEndpointKey},
 		} {
-			t.Run("MC-16_"+name+"_"+tc.what, func(t *testing.T) {
+			t.Run("MC-18_"+name+"_"+tc.what, func(t *testing.T) {
 				keyFile := ""
 				if tc.keyText != "" {
 					keyFile = writeKey(t, tc.keyText)
@@ -233,7 +233,7 @@ func TestEndpointReachesClaude(t *testing.T) {
 	}
 }
 
-// see SCENARIOS MC-17
+// see SCENARIOS MC-19
 //
 // TestEndpointWrapperFailsClosed runs the wrapper alone, as on a remote host, where no check runs before it.
 func TestEndpointWrapperFailsClosed(t *testing.T) {
@@ -247,7 +247,7 @@ func TestEndpointWrapperFailsClosed(t *testing.T) {
 		{"empty", writeKey(t, ""), keyEmpty},
 		{"blank", writeKey(t, " \r\n"), keyEmpty},
 	} {
-		t.Run("MC-17_"+tc.name, func(t *testing.T) {
+		t.Run("MC-19_"+tc.name, func(t *testing.T) {
 			r := newLaunchRig(t, tc.file)
 			_, err := r.launch(t.Context(), r.spec.Endpoint.Wrap([]string{"claude"}), r.spec.Endpoint.Env())
 			var exit *runtime.ExitError

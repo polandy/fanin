@@ -15,7 +15,7 @@ const (
 	shimDirMode = 0o700
 )
 
-// checkEndpoint refuses an endpoint run this adapter cannot start (SCENARIOS MC-17).
+// checkEndpoint refuses an endpoint run this adapter cannot start (SCENARIOS MC-19).
 func (r *Runtime) checkEndpoint(s runtime.RunSpec) error {
 	switch {
 	case s.Endpoint == nil:

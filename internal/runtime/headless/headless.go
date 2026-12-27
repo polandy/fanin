@@ -44,7 +44,7 @@ type Spec struct {
 	Timeout  time.Duration
 	// Env entries (KEY=value) are added to the process environment.
 	Env []string
-	// Endpoint, when set, is the server the run talks to, with its model in place of Model (SCENARIOS MC-16).
+	// Endpoint, when set, is the server the run talks to, with its model in place of Model (SCENARIOS MC-18).
 	Endpoint *runtime.Endpoint
 }
 

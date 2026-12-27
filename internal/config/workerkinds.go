@@ -20,7 +20,7 @@ type WorkerKind struct {
 	CacheTTL string `yaml:"cache_ttl,omitempty"`
 	// Usage, when set, gates each run of the kind on its usage windows (SCENARIOS QD-1).
 	Usage *Usage `yaml:"usage,omitempty"`
-	// Endpoint, when set, is the server the kind's runs talk to (SCENARIOS MC-9, MC-16).
+	// Endpoint, when set, is the server the kind's runs talk to (SCENARIOS MC-9, MC-18).
 	Endpoint *Endpoint `yaml:"endpoint,omitempty"`
 }
 

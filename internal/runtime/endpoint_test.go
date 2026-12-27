@@ -34,9 +34,9 @@ func writeKey(t *testing.T, text string) string {
 	return p
 }
 
-// see SCENARIOS MC-16
+// see SCENARIOS MC-18
 func TestEndpointEnv(t *testing.T) {
-	t.Run("MC-16_every_variable_but_the_key", func(t *testing.T) {
+	t.Run("MC-18_every_variable_but_the_key", func(t *testing.T) {
 		want := []string{
 			"ANTHROPIC_BASE_URL=" + endpointURL,
 			"CLAUDE_CONFIG_DIR=" + endpointDir,
@@ -53,7 +53,7 @@ func TestEndpointEnv(t *testing.T) {
 			t.Errorf("Env (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("MC-18_no_endpoint_changes_nothing", func(t *testing.T) {
+	t.Run("MC-20_no_endpoint_changes_nothing", func(t *testing.T) {
 		var none *runtime.Endpoint
 		argv := []string{"claude", "-p"}
 		if diff := cmp.Diff(argv, none.Wrap(argv)); diff != "" || none.Env() != nil || none.Ready(true) != nil {
@@ -64,7 +64,7 @@ func TestEndpointEnv(t *testing.T) {
 			t.Errorf("model %q, permission mode %q; want sonnet and auto", s.ModelArg(), s.PermissionMode())
 		}
 	})
-	t.Run("MC-16_the_run_uses_the_endpoint_model_and_never_auto_mode", func(t *testing.T) {
+	t.Run("MC-18_the_run_uses_the_endpoint_model_and_never_auto_mode", func(t *testing.T) {
 		s := runtime.RunSpec{Model: "coder", Endpoint: endpointWith("")}
 		if s.ModelArg() != endpointModel || s.PermissionMode() != "default" {
 			t.Errorf("model %q, permission mode %q; want %s and default", s.ModelArg(), s.PermissionMode(), endpointModel)
@@ -72,7 +72,7 @@ func TestEndpointEnv(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MC-17
+// see SCENARIOS MC-19
 func TestEndpointReady(t *testing.T) {
 	unreadable := writeKey(t, endpointKey)
 	if err := os.Chmod(unreadable, 0); err != nil {
@@ -82,12 +82,12 @@ func TestEndpointReady(t *testing.T) {
 	for _, tc := range []struct {
 		name, file, want string
 	}{
-		{"MC-17_missing", missing, "no such file"},
-		{"MC-17_unreadable", unreadable, "permission denied"},
-		{"MC-17_a_directory", t.TempDir(), "not a regular file"},
-		{"MC-17_empty", writeKey(t, ""), keyEmpty},
-		{"MC-17_only_blanks", writeKey(t, " \t\r\n"), keyEmpty},
-		{"MC-17_a_blank_first_line", writeKey(t, "\n"+endpointKey+"\n"), keyEmpty},
+		{"MC-19_missing", missing, "no such file"},
+		{"MC-19_unreadable", unreadable, "permission denied"},
+		{"MC-19_a_directory", t.TempDir(), "not a regular file"},
+		{"MC-19_empty", writeKey(t, ""), keyEmpty},
+		{"MC-19_only_blanks", writeKey(t, " \t\r\n"), keyEmpty},
+		{"MC-19_a_blank_first_line", writeKey(t, "\n"+endpointKey+"\n"), keyEmpty},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := endpointWith(tc.file).Ready(true)
@@ -109,17 +109,17 @@ func TestEndpointReady(t *testing.T) {
 			t.Errorf("Ready with the key file %q = %v", text, err)
 		}
 	}
-	t.Run("MC-17_a_server_without_a_key_needs_no_file", func(t *testing.T) {
+	t.Run("MC-19_a_server_without_a_key_needs_no_file", func(t *testing.T) {
 		if err := endpointWith("").Ready(true); err != nil {
 			t.Errorf("Ready = %v", err)
 		}
 	})
-	t.Run("MC-17_a_remote_key_file_is_left_to_the_wrapper", func(t *testing.T) {
+	t.Run("MC-19_a_remote_key_file_is_left_to_the_wrapper", func(t *testing.T) {
 		if err := endpointWith(missing).Ready(false); err != nil {
 			t.Errorf("Ready(remote) = %v", err)
 		}
 	})
-	t.Run("MC-17_an_unnamed_alias_points_to_endpoint_models", func(t *testing.T) {
+	t.Run("MC-19_an_unnamed_alias_points_to_endpoint_models", func(t *testing.T) {
 		e := endpointWith("")
 		e.Model = ""
 		if err := e.Ready(true); err == nil || !strings.Contains(err.Error(), "endpoint.models") {
@@ -134,7 +134,7 @@ func TestEndpointReady(t *testing.T) {
 		{"Model", func(e *runtime.Endpoint) { e.Model = "" }},
 		{"ConfigDir", func(e *runtime.Endpoint) { e.ConfigDir = "" }},
 	} {
-		t.Run("MC-17_no_"+tc.field, func(t *testing.T) {
+		t.Run("MC-19_no_"+tc.field, func(t *testing.T) {
 			e := endpointWith("")
 			tc.clear(e)
 			if err := e.Ready(false); !errors.Is(err, runtime.ErrInvalidSpec) || !strings.Contains(err.Error(), tc.field) {

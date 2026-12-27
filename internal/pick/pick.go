@@ -61,7 +61,7 @@ type Request struct {
 	TodoFile string
 	// InProgress names the tasks that are already taken; the picker skips them.
 	InProgress []string
-	// Endpoint, when set, is the server the run talks to (SCENARIOS MC-16).
+	// Endpoint, when set, is the server the run talks to (SCENARIOS MC-18).
 	Endpoint *runtime.Endpoint
 }
 

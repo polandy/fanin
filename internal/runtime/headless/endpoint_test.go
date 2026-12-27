@@ -16,10 +16,10 @@ import (
 
 const extraEnv = "A=1"
 
-// see SCENARIOS MC-16, MC-17, MC-18
+// see SCENARIOS MC-18, MC-19, MC-20
 func TestRunEndpoint(t *testing.T) {
 	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
-	t.Run("MC-16_the_run_is_wrapped_with_the_endpoint_environment", func(t *testing.T) {
+	t.Run("MC-18_the_run_is_wrapped_with_the_endpoint_environment", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		argv := slices.Clone(wantArgv)
 		argv[slices.Index(argv, model)] = ep.Model
@@ -34,7 +34,7 @@ func TestRunEndpoint(t *testing.T) {
 			t.Errorf("env (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("MC-17_a_missing_key_file_starts_nothing", func(t *testing.T) {
+	t.Run("MC-19_a_missing_key_file_starts_nothing", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		bad := *ep
 		bad.KeyFile = t.TempDir() + "/absent"
@@ -48,7 +48,7 @@ func TestRunEndpoint(t *testing.T) {
 			t.Errorf("%d processes started, want none", n)
 		}
 	})
-	t.Run("MC-18_without_an_endpoint_argv_and_env_are_as_before", func(t *testing.T) {
+	t.Run("MC-20_without_an_endpoint_argv_and_env_are_as_before", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		rr.Expect(wantArgv, testutil.Reply{Stdout: okJSON})
 		s := spec()
