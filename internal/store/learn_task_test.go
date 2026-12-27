@@ -333,3 +333,53 @@ func TestLR17LastLabeled(t *testing.T) {
 
 // labelCurate is the curate task's label, as internal/learn names it.
 const labelCurate = "curate"
+
+// TestLR24PRLearnLabelled: see SCENARIOS LR-24. The open task of a PR is read by its label, with or without a learn row.
+func TestLR24PRLearnLabelled(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "cur", "plain")
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for i, id := range []model.TaskID{"cur", "plain"} {
+			if err := tx.CreateRun(ctx, model.Run{ID: model.RunID("r" + id), TaskID: id, Number: 1}); err != nil {
+				return err
+			}
+			if err := tx.SetRunResult(ctx, model.RunID("r"+id), model.Result{Kind: model.ResultDonePR, PR: 50 + i}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if _, err := s.db.ExecContext(ctx, `UPDATE tasks SET labels = '["learn"]' WHERE id = 'cur'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		pr   int
+		want bool
+	}{{"LR-24_a_labelled_task_without_a_row", 50, true}, {"LR-24_an_unlabelled_task", 51, false},
+		{"LR-24_no_task", 99, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := s.PRLearnLabelled(ctx, project, tc.pr); err != nil || got != tc.want {
+				t.Errorf("PRLearnLabelled(%d) = %v, %v; want %v", tc.pr, got, err, tc.want)
+			}
+		})
+	}
+	t.Run("LR-24_a_finished_task_is_not_open", func(t *testing.T) {
+		if _, err := s.db.ExecContext(ctx, `UPDATE tasks SET state = ? WHERE id = 'cur'`, string(model.TaskDone)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.PRLearnLabelled(ctx, project, 50); err != nil || got {
+			t.Errorf("PRLearnLabelled = %v, %v; want false", got, err)
+		}
+	})
+	t.Run("LR-24_an_unreadable_store_is_an_error", func(t *testing.T) {
+		s2, _ := newStore(t)
+		if err := s2.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s2.PRLearnLabelled(ctx, project, 1); err == nil {
+			t.Error("PRLearnLabelled on a closed store = nil error")
+		}
+	})
+}

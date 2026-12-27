@@ -318,7 +318,7 @@ func (s *GateControl) redPR(ctx context.Context, p config.Project, run model.Run
 	case gate.CauseReview, gate.CauseNoReview:
 		return s.reviewRed(ctx, p, run, cur, pr, res, redWhy{why: why, paused: paused})
 	case gate.CauseConflict, gate.CauseCI, gate.CauseVerify, gate.CauseSeries, gate.CauseReserve, gate.CauseBehind,
-		gate.CauseLearned, gate.CauseTimingFix:
+		gate.CauseLearned, gate.CauseLearnModifiesCode, gate.CauseTimingFix:
 	case gate.CauseNoVerify:
 		if s.host.verifySettling(run.TaskID, res) {
 			return s.host.awaitVerifyStatus(ctx, p, run, pr, res)
