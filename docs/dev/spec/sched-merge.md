@@ -275,7 +275,8 @@ a go and never merges.
   (`headCurrent`, the same check as `Go`, else `ErrHeadMoved`). An `owner_go` for that head, or one without a head,
   appended since the question was asked refuses it (`goSince`, `ErrNotReady`): the loop may already merge on it. A
   `merge_called` for that head since the question was asked refuses it too (`mergeCalledSince`, `ErrNotReady`, "that
-  merge can no longer be stopped"). One transaction answers the question (`Send it back: <text>`) and appends
+  merge can no longer be stopped") until a later `merge_call_failed` of that head says the forge call ended without a
+  merge; then the same question takes `Send it back` again. One transaction answers the question (`Send it back: <text>`) and appends
   `owner_sent_back` with the attr `head` (the question's head, else the gated or verdict head; none known is
   `ErrNotReady`) and the trimmed text as detail. A note for the next run is refused (`ErrNoNextRun`): the text is the
   note.
@@ -287,14 +288,20 @@ a go and never merges.
   - Right before the forge call, the merge checks the send backs and records `merge_called` for its head in one
     transaction (`sentBackStop`). A sent-back head drops the merge as outdated, so the gate decides anew; this covers a
     merge that waited in line (a hold, the merge turn, the base CI) when the owner answered. The owner side refuses a
-    send back once `merge_called` is in, so exactly one of the two wins.
+    send back once `merge_called` is in, so exactly one of the two wins. A forge call that returns an error appends
+    `merge_call_failed` with its head right after it (`mergeCallEnded`); a failed record leaves the send back refused.
+    The merge goroutine writes both through `Store.Transition`, never the loop's `transition`: a loop-state write
+    from a goroutine `goCounted` started is refused with `ErrOffLoop` and runs nothing (MG-53).
 - Scheduler (`ownerSentBack`): a gating PR task's latest run goes back to work through `sendBack`: it waits for a slot
   like any gate return, ends a go for that head (`go_ended`, `the owner sent the PR back`), closes the gated question and
   forgets the head's review, then nudges with `nudge-review` whose hint names the PR, the head and the owner's text after
   `OwnerFindingLead`. It counts no review nudge. A cold or gone worker is handed over to a fresh run with that nudge
-  (`nudgeRed`, AW-64). After the nudge or handover it appends `sent_back_delivered`. A send back without it is
-  undelivered: when the send back put the run to work but the nudge failed (a store error), the retried event delivers
-  it again; any other task that left `gating` waits for its next gate turn.
+  (`nudgeRed`, AW-64). `sent_back_delivered` is appended in the transaction that records the nudge or the handover as
+  sent (`withRecord`), never while a quota backoff or a down host holds the nudge in memory (`deferNudge`). A send back
+  without it is undelivered: when the send back put the run to work but the nudge failed (a store error), the retried
+  event delivers it again; on start (`resumeSentBacks`) each open PR task's newest undelivered send back goes to its
+  working run, or waits for the slot, the reset or the host as any send back does; a failed one waits for the next gate
+  turn. Any other task that left `gating` waits for its next gate turn.
 - A gate turn of a task with a send back (`gatedSentBack`, before the red path and `settleGo`) neither merges nor asks.
   An undelivered send back goes to the worker on any head, so a head that moved during a slot or drain wait never merges
   or asks before the worker read the finding. It goes also on a red whose fix is the worker's (`workerRed`: CI, review,

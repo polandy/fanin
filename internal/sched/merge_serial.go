@@ -269,6 +269,7 @@ func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) m
 		return end
 	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
+	s.mergeCallEnded(ctx, j, head, err)
 	if errors.Is(err, forge.ErrHeadMoved) {
 		return s.host.movedEnd(ctx, j, head)
 	}

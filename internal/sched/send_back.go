@@ -27,6 +27,11 @@ const (
 // task the send back already put to work without the finding recorded gets it again; any other task is left alone
 // and its next gate turn delivers it (gatedSentBack).
 func (s *GateControl) ownerSentBack(ctx context.Context, p config.Project, ev model.Event) error {
+	return s.applySentBack(ctx, p, ev, false)
+}
+
+// applySentBack is ownerSentBack; resumed delivers to any working run of a running task, as after a restart.
+func (s *GateControl) applySentBack(ctx context.Context, p config.Project, ev model.Event, resumed bool) error {
 	task, err := s.d.Store.Task(ctx, ev.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s sent back by the owner: %w", ev.TaskID, err)
@@ -42,7 +47,11 @@ func (s *GateControl) ownerSentBack(ctx context.Context, p config.Project, ev mo
 	last := runs[len(runs)-1]
 	again := false
 	if task.State == model.TaskRunning && last.State == model.RunWorking {
-		if again, err = s.workedSince(ctx, task.ID, ev.Seq); err != nil {
+		again = resumed
+		if !again {
+			again, err = s.workedSince(ctx, task.ID, ev.Seq)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -54,9 +63,36 @@ func (s *GateControl) ownerSentBack(ctx context.Context, p config.Project, ev mo
 	return s.sendBack(ctx, p, last, task.PR, ev, "")
 }
 
+// resumeSentBacks applies again, after a restart, each open task's newest send back whose finding never reached the
+// worker, as a quota or host wait held it in memory only; a failed one waits for the next gate turn (SCENARIOS MG-52).
+func (s *GateControl) resumeSentBacks(ctx context.Context) error {
+	tasks, err := s.d.Store.OpenTasks(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: resume: read the open tasks for their send backs: %w", err)
+	}
+	for _, t := range tasks {
+		p, ok := s.host.project(t.Project)
+		if !ok || t.Shape != model.ShapePR {
+			continue
+		}
+		evs, err := s.d.Store.TaskEventsOfType(ctx, t.ID, model.EventOwnerSentBack)
+		if err != nil {
+			return sentBackErr(t.ID, err)
+		}
+		if len(evs) == 0 {
+			continue
+		}
+		if err := s.applySentBack(ctx, p, evs[len(evs)-1], true); err != nil {
+			s.logFor(p.Name, t.ID, "").ErrorContext(ctx, "sched: resume the send back; the next gate turn delivers it",
+				"err", err)
+		}
+	}
+	return nil
+}
+
 // sendBack ends any go, closes the gated question and nudges run with the finding of send back ev as a review
 // finding, and red, a red verdict, when set; a cold or gone worker is handed over to a fresh run with it. It counts no
-// review nudge, and it records the delivery, so a failed one is repeated.
+// review nudge, and it records the delivery with the nudge once it is sent, so a held or failed one is repeated.
 func (s *GateControl) sendBack(ctx context.Context, p config.Project, run model.Run, pr int, ev model.Event,
 	red string) error {
 	if waits, err := s.host.awaitSlot(ctx, p, run); waits || err != nil {
@@ -75,14 +111,12 @@ func (s *GateControl) sendBack(ctx context.Context, p config.Project, run model.
 	if red != "" {
 		hint += SentBackRedLead + red
 	}
-	if err := s.nudgeRed(ctx, p, run, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, nil, withHead(head)); err != nil {
-		return err
-	}
-	return s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventSentBackDelivered, Project: p.Name, TaskID: run.TaskID,
-			RunID: run.ID, Attrs: model.Attrs{model.AttrHead: head}})
-		return err
-	})
+	return s.nudgeRed(ctx, p, run, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, nil, withHead(head),
+		withRecord(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventSentBackDelivered, Project: p.Name,
+				TaskID: run.TaskID, RunID: run.ID, Attrs: model.Attrs{model.AttrHead: head}})
+			return err
+		}))
 }
 
 // delivered reports whether the finding of send back ev reached the worker.
@@ -159,7 +193,7 @@ func sentBackHead(evs []model.Event, head string) bool {
 // in the same transaction, so a send back after it is refused (SCENARIOS MG-52).
 func (s *MergeQueue) sentBackStop(ctx context.Context, j mergeJob, head string) (mergeEnd, bool) {
 	back := false
-	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		evs, err := tx.TaskEventsOfType(ctx, j.run.TaskID, model.EventOwnerSentBack)
 		if err != nil {
 			return err
@@ -180,6 +214,23 @@ func (s *MergeQueue) sentBackStop(ctx context.Context, j mergeJob, head string) 
 		return mergeEnd{outdated: true}, true
 	}
 	return mergeEnd{}, false
+}
+
+// mergeCallEnded records a forge merge call of head that ended with err and merged nothing, so the owner may send that
+// head back again (SCENARIOS MG-52); a failed record leaves the send back refused.
+func (s *MergeQueue) mergeCallEnded(ctx context.Context, j mergeJob, head string, err error) {
+	if err == nil {
+		return
+	}
+	rerr := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMergeCallFailed, Project: j.p.Name,
+			TaskID: j.run.TaskID, RunID: j.run.ID, Attrs: model.Attrs{model.AttrHead: head}})
+		return err
+	})
+	if rerr != nil {
+		s.logFor(j.p.Name, j.run.TaskID, j.run.ID).WarnContext(ctx, "sched: record the failed merge call",
+			"pr", j.ref(), "head", head, "err", rerr)
+	}
 }
 
 // workedSince reports whether a run of task id was put to work after event seq.

@@ -74,20 +74,34 @@ func goSince(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, head stri
 	return nil
 }
 
-// mergeCalledSince refuses a send back once fanind called the forge merge of head after q was asked: that call can no
-// longer be stopped.
+// mergeCalledSince refuses a send back while a forge merge of head that fanind called after q was asked has not
+// failed: that call can no longer be stopped.
 func mergeCalledSince(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, head string) error {
-	evs, err := tx.TaskEventsOfType(ctx, q.TaskID, model.EventMergeCalled)
+	called, err := tx.TaskEventsOfType(ctx, q.TaskID, model.EventMergeCalled)
 	if err != nil {
 		return err
 	}
-	for _, ev := range evs {
-		if !ev.At.Before(q.AskedAt) && ev.Attrs[model.AttrHead] == head {
+	failed, err := tx.TaskEventsOfType(ctx, q.TaskID, model.EventMergeCallFailed)
+	if err != nil {
+		return err
+	}
+	for _, ev := range called {
+		if !ev.At.Before(q.AskedAt) && ev.Attrs[model.AttrHead] == head && !failedAfter(failed, ev) {
 			return fmt.Errorf("%w: fanind is merging head %s of task %q and that merge can no longer be stopped; "+
-				"if it fails, fanin asks again", ErrNotReady, head, q.TaskID)
+				"if it fails, Send it back is taken again", ErrNotReady, head, q.TaskID)
 		}
 	}
 	return nil
+}
+
+// failedAfter reports whether one of the merge_call_failed events failed is of call's head and came after it.
+func failedAfter(failed []model.Event, call model.Event) bool {
+	for _, f := range failed {
+		if f.Seq > call.Seq && f.Attrs[model.AttrHead] == call.Attrs[model.AttrHead] {
+			return true
+		}
+	}
+	return false
 }
 
 // sentBackSince reports whether the owner sent task id's PR back at or after at.

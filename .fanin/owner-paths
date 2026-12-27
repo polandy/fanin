@@ -43,6 +43,8 @@ internal/sched/merge_policy.go
 internal/sched/merge_job.go
 internal/sched/merge_regate.go
 internal/sched/merge_serial.go
+internal/sched/merge_lock_renew.go
+internal/sched/send_back.go
 internal/hook/
 
 # hold handling

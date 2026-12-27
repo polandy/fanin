@@ -84,6 +84,9 @@ const (
 	// EventMergeCalled records that fanind calls the forge merge of the head in the head attr; a send back of that
 	// head after it is refused (SCENARIOS MG-52).
 	EventMergeCalled EventType = "merge_called"
+	// EventMergeCallFailed records that the forge merge call of the head in the head attr ended without a merge; a send
+	// back of that head is taken again (SCENARIOS MG-52).
+	EventMergeCallFailed EventType = "merge_call_failed"
 	// EventSentBackDelivered records that the worker got the owner's finding of the send back of the head in the head
 	// attr; a send back without it is delivered again (SCENARIOS MG-52).
 	EventSentBackDelivered EventType = "sent_back_delivered"
@@ -342,6 +345,7 @@ var AllEventTypes = []EventType{
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
 	EventGreenDiscarded, EventTimerFailed, EventOwnerSentBack, EventMergeCalled, EventSentBackDelivered,
+	EventMergeCallFailed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

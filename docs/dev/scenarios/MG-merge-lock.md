@@ -677,12 +677,21 @@ These scenarios cover how merges are serialised and what happens after one.
   (`ErrNotReady`) while the task's gated head, else its newest verdict head, is a sent-back head or unknown, and the
   approval of a go confirmation asked before the send back is refused whatever head waits by then; a go for the
   worker's new head is taken. A merge of H that waited in line (a hold, the merge turn, the base CI) is dropped right
-  before the forge call (`sentBackStop`), and a send back once that call is recorded (`merge_called`) is refused. A gate
+  before the forge call (`sentBackStop`), and a send back once that call is recorded (`merge_called`) is refused until
+  the call failed (`merge_call_failed`), when the same question takes it again. A gate
   turn asks for no go while the finding is undelivered: it sends the worker back with the owner's text on any head (as
   after a restart, a slot wait or a head that moved meanwhile), also when the head turned red meanwhile (CI, review or a
   base conflict, whose line follows `SentBackRedLead`), while a PR closed or merged meanwhile takes its own path and
   nudges no worker (merged elsewhere ends merged, MG-8). A nudge whose record failed is delivered again; the delivery is
-  recorded (`sent_back_delivered`). Once delivered, a green sent-back head means the worker reported it again without a
+  recorded (`sent_back_delivered`) only once the nudge is sent: a nudge a quota backoff or a down host holds records
+  nothing, and after a restart the finding still reaches the worker at the reset or once the host is up. Once delivered, a green sent-back head means the worker reported it again without a
   push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`), a red one takes the normal red path.
 - Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`.
   Mark: NEW.
+
+**MG-53**
+- Given: a merge runs on its own goroutine while the loop works on.
+- Then: the merge's send-back check and its `merge_called` record (`sentBackStop`) and its `merge_call_failed` record
+  write through `Store.Transition`, never the loop-only `transition`. A loop-state write from a goroutine `goCounted`
+  started is refused with `ErrOffLoop` and runs nothing, so no merge reads or overwrites the loop's maps.
+- Source: guard checks of PR #1069. Test: `internal/sched/gated_back_test.go`. Mark: NEW.

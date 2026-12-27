@@ -822,8 +822,8 @@ When your second look finds a flaw (a guard loosened on purpose that should not 
 `Send it back` with a text: `fanin answer <task> 3 --text "add the failure test"`, the same option and text through
 the API (`answer` and `text`) or the owner MCP's `fanin_answer`, or in the web UI pick `Send it back`, type the text
 into the field that opens and send it. An empty text is refused and nothing changes, and so is a send back after you
-gave the go for that head (fanin may already merge it), once fanind calls the merge of that head, or on a task that is
-no PR task. fanind closes the question, ends
+gave the go for that head (fanin may already merge it), while fanind's merge call of that head runs (a failed call
+lets you send it back again), or on a task that is no PR task. fanind closes the question, ends
 any go given or asked for that head (a pending `fanin go` confirmation is then refused on approval) and sends the
 worker back with your text as a finding; a worker whose session is gone or cold is handed over to a fresh run with it.
 That head never merges, nor does any head you sent back earlier: `fanin go` on it is refused, and a merge of it that
