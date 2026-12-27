@@ -75,7 +75,7 @@ func TestCheckRunIsNoOwnStatusGH114(t *testing.T) {
 // see SCENARIOS OC-84, GH-118
 func TestUnmarkedReviewIsNotQuickGreenOC84(t *testing.T) {
 	old := review(forge.CheckSuccess, 1, "")
-	old.Description = "ready"
+	old.Description = "ready: only merges the base into reviewed head abc"
 	got := gate.GitHub(openPR(check(ciCheck, forge.CheckSuccess, 0), old), fullTarget())
 	wantFull(t, got, gate.Red, false, false, chkE2E, chkRender)
 	if got.Cause != gate.CauseNoReview || !got.Unmarked {
