@@ -170,7 +170,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		if err := tx.PlaceTask(ctx, task.ID, hostName(p)); err != nil {
 			return err
 		}
-		return createStackedRun(ctx, tx, next)
+		return o.createRun(ctx, tx, next)
 	})
 	if err != nil {
 		return fmt.Errorf("sched: hand run %s over: %w", run.ID, err)
