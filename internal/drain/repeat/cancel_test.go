@@ -59,7 +59,7 @@ func TestRP63CanceledDrainRunsTheRepeats(t *testing.T) {
 func TestRP60RepeatedPushCountsInTheDrain(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	in := faninmcp.Push{Branch: "feat/x"}
+	in := faninmcp.Push{Branch: branch}
 	if _, err := e.repeater(t, nil).Hold(ctx, "r1", token, store.RepeatPush, &in, drain.ErrDraining); err != nil {
 		t.Fatal(err)
 	}

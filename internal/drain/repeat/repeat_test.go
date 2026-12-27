@@ -24,6 +24,7 @@ const (
 	project = "alpha"
 	headA   = "aaaa"
 	headB   = "bbbb"
+	branch  = "feat/x"
 )
 
 var errHead = errors.New("git: no worktree")
@@ -187,7 +188,7 @@ func TestRP60CutVerifyIsRepeated(t *testing.T) {
 func TestRP60PushIsRepeated(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	in := faninmcp.Push{Branch: "feat/x", Title: "T", Body: "B"}
+	in := faninmcp.Push{Branch: branch, Title: "T", Body: "B"}
 	if _, err := e.repeater(t, nil).Hold(ctx, "r1", token, store.RepeatPush, &in, drain.ErrDraining); err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +209,7 @@ func TestRP60RefusalsReachThePane(t *testing.T) {
 	ctx := context.Background()
 	t.Run("push_refused", func(t *testing.T) {
 		e := newEnv(t)
-		in := faninmcp.Push{Branch: "feat/x"}
+		in := faninmcp.Push{Branch: branch}
 		if _, err := e.repeater(t, nil).Hold(ctx, "r1", token, store.RepeatPush, &in, drain.ErrDraining); err != nil {
 			t.Fatal(err)
 		}

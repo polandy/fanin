@@ -22,6 +22,8 @@ import (
 const (
 	repeatText   = "fanind runs this again after the restart"
 	repeatBranch = "feat/x"
+	callVerify   = "verify"
+	callPush     = "push"
 )
 
 // heldCall is one Hold the routes made.
@@ -93,7 +95,7 @@ func TestRP60RefusedCallsAreRepeated(t *testing.T) {
 	t.Run("verify_refused", func(t *testing.T) {
 		rep := &fakeRepeats{}
 		url := newRepeatServer(t, drain.New(), stubVerifier{err: drain.ErrDraining}, nil, rep)
-		code, e := runCall(t, url, "verify", "{}")
+		code, e := runCall(t, url, callVerify, "{}")
 		if code != http.StatusServiceUnavailable || e.Code != wire.CodeDraining || e.Message != repeatText {
 			t.Errorf("verify = %d %+v, want 503 with the repeat text", code, e)
 		}
@@ -105,7 +107,7 @@ func TestRP60RefusedCallsAreRepeated(t *testing.T) {
 	t.Run("verify_cut", func(t *testing.T) {
 		rep := &fakeRepeats{}
 		url := newRepeatServer(t, drain.New(), stubVerifier{err: drain.ErrInterrupted}, nil, rep)
-		if code, _ := runCall(t, url, "verify", "{}"); code != http.StatusServiceUnavailable || len(rep.held) != 1 ||
+		if code, _ := runCall(t, url, callVerify, "{}"); code != http.StatusServiceUnavailable || len(rep.held) != 1 ||
 			!rep.held[0].cut {
 			t.Errorf("cut verify = %d, held %+v; want 503 and a hold of the cut run", code, rep.held)
 		}
@@ -114,7 +116,7 @@ func TestRP60RefusedCallsAreRepeated(t *testing.T) {
 		rep := &fakeRepeats{}
 		url := newRepeatServer(t, drain.New(), stubVerifier{res: faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}},
 			nil, rep)
-		if code, _ := runCall(t, url, "verify", "{}"); code != http.StatusOK || len(rep.held) != 0 ||
+		if code, _ := runCall(t, url, callVerify, "{}"); code != http.StatusOK || len(rep.held) != 0 ||
 			!cmp.Equal(rep.taken, []store.RepeatKind{store.RepeatVerify}) {
 			t.Errorf("verify = %d, held %+v, taken %v; want 200 and the repeat taken", code, rep.held, rep.taken)
 		}
@@ -123,7 +125,7 @@ func TestRP60RefusedCallsAreRepeated(t *testing.T) {
 		rep, ds := &fakeRepeats{}, drain.New()
 		ds.Start()
 		url := newRepeatServer(t, ds, nil, stubPusher{}, rep)
-		code, e := runCall(t, url, "push", push)
+		code, e := runCall(t, url, callPush, push)
 		want := &faninmcp.Push{Branch: repeatBranch, Title: "T", Body: "B"}
 		if code != http.StatusServiceUnavailable || e.Message != repeatText || len(rep.held) != 1 ||
 			rep.held[0].kind != store.RepeatPush || !cmp.Equal(rep.held[0].push, want) {
@@ -134,7 +136,7 @@ func TestRP60RefusedCallsAreRepeated(t *testing.T) {
 		rep := &fakeRepeats{}
 		url := newRepeatServer(t, drain.New(), nil, stubPusher{err: errors.Join(faninmcp.ErrPushRefused,
 			drain.ErrInterrupted)}, rep)
-		if code, _ := runCall(t, url, "push", push); code != http.StatusServiceUnavailable || len(rep.held) != 1 ||
+		if code, _ := runCall(t, url, callPush, push); code != http.StatusServiceUnavailable || len(rep.held) != 1 ||
 			!rep.held[0].cut {
 			t.Errorf("push = %d, held %+v; want 503 and the cut push stored", code, rep.held)
 		}
@@ -142,7 +144,7 @@ func TestRP60RefusedCallsAreRepeated(t *testing.T) {
 	t.Run("push_answers", func(t *testing.T) {
 		rep := &fakeRepeats{}
 		url := newRepeatServer(t, drain.New(), nil, stubPusher{ans: faninmcp.PushAnswer{PR: 1, URL: "u"}}, rep)
-		if code, _ := runCall(t, url, "push", push); code != http.StatusOK ||
+		if code, _ := runCall(t, url, callPush, push); code != http.StatusOK ||
 			!cmp.Equal(rep.taken, []store.RepeatKind{store.RepeatPush}) {
 			t.Errorf("push = %d, taken %v; want 200 and the repeat taken", code, rep.taken)
 		}
@@ -155,15 +157,15 @@ func TestRP60RefusedCallsAreRepeated(t *testing.T) {
 			tool string
 			kind store.RepeatKind
 		}{
-			{"verify_not_configured", stubVerifier{err: verify.ErrNotConfigured}, nil, "verify", store.RepeatVerify},
-			{"push_refused", nil, stubPusher{err: faninmcp.ErrPushRefused}, "push", store.RepeatPush},
-			{"push_not_delivered", nil, stubPusher{err: faninmcp.ErrPushNotDelivered}, "push", store.RepeatPush},
+			{"verify_not_configured", stubVerifier{err: verify.ErrNotConfigured}, nil, callVerify, store.RepeatVerify},
+			{"push_refused", nil, stubPusher{err: faninmcp.ErrPushRefused}, callPush, store.RepeatPush},
+			{"push_not_delivered", nil, stubPusher{err: faninmcp.ErrPushNotDelivered}, callPush, store.RepeatPush},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				rep := &fakeRepeats{}
 				url := newRepeatServer(t, drain.New(), c.v, c.p, rep)
 				body := "{}"
-				if c.tool == "push" {
+				if c.tool == callPush {
 					body = push
 				}
 				if code, _ := runCall(t, url, c.tool, body); code < 400 || code == http.StatusServiceUnavailable ||
@@ -176,7 +178,7 @@ func TestRP60RefusedCallsAreRepeated(t *testing.T) {
 	t.Run("store_fails", func(t *testing.T) {
 		rep := &fakeRepeats{err: errors.New("disk full")}
 		url := newRepeatServer(t, drain.New(), stubVerifier{err: drain.ErrDraining}, nil, rep)
-		if code, e := runCall(t, url, "verify", "{}"); code != http.StatusServiceUnavailable ||
+		if code, e := runCall(t, url, callVerify, "{}"); code != http.StatusServiceUnavailable ||
 			e.Message != drain.ErrDraining.Error() {
 			t.Errorf("verify = %d %+v, want 503 with the plain drain text", code, e)
 		}
