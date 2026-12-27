@@ -40,6 +40,14 @@ each added with the PR that builds it.
   unreadable confirmations read fails the snapshot with 500, never an empty list.
 - Source: —. Test: `internal/api/confirm_routes_test.go`, `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
 
+**UT-6**
+- Given: `fanin go`, `fanin task cancel` and the owner MCP tools `fanin_go` and `fanin_cancel` ask for a confirmation.
+- Then: the command line sends `origin: "cli"`, with `approves_now: true` only for `--confirm` and `false` otherwise;
+  the MCP tools send `origin: "mcp"` and never `approves_now`; other client callers send `api`. A cancel keeps its
+  reason, replacement and cascade. A 400 for the origin is printed with the daemon's message and exit code 1, and
+  nothing is approved. Flags, output and exit codes do not change.
+- Source: —. Test: `cmd/fanin/cmd_confirm_test.go`, `internal/ownermcp/confirm_test.go`. Mark: CHANGES (new).
+
 **UT-9**
 - Given: a task with a pull request, a result file or attachments, and the owner questions about it.
 - Then: `task.links` on `GET /api/v1/tasks/{id}` lists, in this order, the pull request (when `pr_url` is set), the

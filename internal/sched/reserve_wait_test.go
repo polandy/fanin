@@ -268,6 +268,18 @@ func TestReserveWaitEdges(t *testing.T) {
 			t.Errorf("a2 holds (-want +got):\n%s", diff)
 		}
 	})
+	t.Run("CH-74_dispatch_waits_while_a_scan_is_in_flight", func(t *testing.T) {
+		r, _, _ := reserveRig(t)
+		r.quiet()
+		r.onLoop(func(ctx context.Context) {
+			for _, inFlight := range []int{1, 0} {
+				r.s.gaps.scans[projAlpha] = inFlight
+				if held, err := r.s.gapHeld(ctx, r.alpha()); err != nil || held != (inFlight > 0) {
+					t.Errorf("gapHeld with %d scans in flight = %t, %v; want %t", inFlight, held, err, inFlight > 0)
+				}
+			}
+		})
+	})
 	t.Run("CH-74_gapReleased", func(t *testing.T) {
 		a := store.Reservation{Number: 105, Task: "a1"}
 		b := store.Reservation{Number: 106, Task: "a2"}
