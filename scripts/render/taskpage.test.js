@@ -377,6 +377,7 @@ test('UI-T12 plain words on the task page', async (t) => {
       assert.match(await page.locator('#drawer .insp-sec[data-section="moving"]').innerText(), /Nothing is being worked on or in checks\./);
     } finally { await context.close(); empty.close(); }
   });
+});
 
 const STEP_PROPS = ['display', 'border', 'color', 'backgroundColor', 'fontWeight'];
 const stepStyles = (page, root) => page.locator(root + ' .stages > div').evaluateAll((ns, props) => ns.map((n) => {
