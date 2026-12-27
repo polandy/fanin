@@ -3,6 +3,7 @@ package review_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -471,4 +472,23 @@ func TestMissingDecisionsRejectedLinkOC52(t *testing.T) {
 // longSuffix is the rejected-link suffix of a spec path the PR did not change.
 func longSuffix(p string) string {
 	return " [not accepted: " + p + " (no changed file has exactly this path; link the full repo path of a changed file)]"
+}
+
+// TestMissingDecisionsLongSuffixOC52 covers SCENARIOS OC-52: many rejected links never push an entry past TextLimit.
+func TestMissingDecisionsLongSuffixOC52(t *testing.T) {
+	var links []string
+	for i := range 40 {
+		links = append(links, fmt.Sprintf("docs/dev/spec/unchanged-%02d.md", i))
+	}
+	item := "Kept it: " + strings.Join(links, " ")
+	got := review.MissingDecisions("## Decisions (self)\n- "+item+"\n", nil, []string{"notes/todo.md"})
+	if len(got) != 1 {
+		t.Fatalf("MissingDecisions = %d entries, want 1", len(got))
+	}
+	if n := len([]rune(got[0])); n > review.TextLimit {
+		t.Errorf("entry has %d runes, want at most TextLimit %d", n, review.TextLimit)
+	}
+	if !strings.Contains(got[0], " [not accepted: docs/dev/spec/unchanged-00.md") {
+		t.Errorf("entry %q lacks the start of the rejection suffix", got[0])
+	}
 }
