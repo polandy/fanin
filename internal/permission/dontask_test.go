@@ -241,7 +241,7 @@ func TestDecideUnaskedPM20(t *testing.T) {
 	})
 	t.Run("PM-20_covered_call_and_a_tool_without_rules_get_no_verdict_and_no_event", func(t *testing.T) {
 		e := newModeEnv(t, model.PermissionDontAsk, nil, "Bash(git status*)", "mcp__fanin")
-		for _, h := range []faninmcp.Hook{unasked(toolBash, "git status -s"), unasked("mcp__fanin__fanin_report", ""),
+		for _, h := range []faninmcp.Hook{unasked(toolBash, "git status -s"), unasked(toolReport, ""),
 			unasked("Read", "/srv/wt/a.go"), unasked("Grep", "/srv/wt"), unasked("TodoWrite", ""),
 			unasked(toolAskUserQuestion, "")} {
 			if a, err := e.svc.Decide(ctx, runID, testToken, h); err != nil || a != (faninmcp.HookAnswer{}) {
@@ -291,15 +291,18 @@ func TestServerRulePM20(t *testing.T) {
 		entry, tool string
 		want        bool
 	}{
-		{"mcp__fanin", "mcp__fanin__fanin_report", true},
-		{"mcp__fanin__*", "mcp__fanin__fanin_report", true},
+		{"mcp__fanin", toolReport, true},
+		{"mcp__fanin__*", toolReport, true},
 		{"mcp__fanin", "mcp__fanin_x__tool", false},
-		{"mcp__fanin__fanin_report", "mcp__fanin__fanin_report", false},
-		{"mcp__", "mcp__fanin__fanin_report", false},
-		{"Bash(git status*)", "mcp__fanin__fanin_report", false},
+		{toolReport, toolReport, false},
+		{"mcp__", toolReport, false},
+		{"Bash(git status*)", toolReport, false},
 	} {
 		if got := serverRule(tc.entry, tc.tool); got != tc.want {
 			t.Errorf("PM-20: serverRule(%q, %q) = %v; want %v", tc.entry, tc.tool, got, tc.want)
 		}
 	}
 }
+
+// toolReport is the report tool of fanin's MCP server.
+const toolReport = "mcp__fanin__fanin_report"

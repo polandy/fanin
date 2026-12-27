@@ -34,8 +34,8 @@ func init() {
 // runWorkerHook never returns a usage error: exit 2 would block the tool call or the stop the hook belongs to.
 func runWorkerHook(ctx context.Context, _ Globals, out cli.Output, args []string) error {
 	if len(args) != 2 {
-		return errors.New("worker-hook takes two arguments, the event (tool, stop, end, guard, start, permission or unasked) and the run's mcp.json; " +
-			"fanind puts it in the run's settings")
+		return errors.New("worker-hook takes two arguments, the event (tool, stop, end, guard, start, permission or " +
+			"unasked) and the run's mcp.json; fanind puts it in the run's settings")
 	}
 	env, err := faninmcp.ReadRunEnv(args[1])
 	if err != nil {
