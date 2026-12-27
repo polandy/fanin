@@ -132,6 +132,23 @@ test('MG-51 Send it back takes a text in the answer form', async (t) => {
     });
   });
 
+  await t.test('MG-51 touch: after a reload the typed note keeps Send it back picked, never Go', async () => {
+    await H.withPage(browser, daemon.base, { hash: PHONE_HASH, ready: '.mproj', viewport: { width: 390, height: 844 }, ...TOUCH }, async ({ page }) => {
+      daemon.posts.length = 0;
+      await page.locator('.mrow[data-id="gate"] button').tap();
+      await page.locator('#taskpage[data-ready] .now label', { hasText: 'Send it back' }).tap();
+      await page.locator('#taskpage .now ' + FIELD).fill(NOTE);
+      await page.reload();
+      const now = page.locator('#taskpage[data-ready] .now');
+      await now.locator(FIELD).waitFor();
+      assert.strictEqual(await now.locator(FIELD).inputValue(), NOTE, 'the reload keeps the note');
+      const send = page.locator('#taskpage .now .acts .send');
+      assert.strictEqual((await send.innerText()).trim(), 'Send: Send it back', 'the note keeps its option picked');
+      await Promise.all([posted(page), send.tap()]);
+      assert.deepStrictEqual(daemon.posts.map(({ url, body }) => ({ url, body })), [want]);
+    });
+  });
+
   await t.test('MG-51 review: the note and its focus survive a changed snapshot', async () => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: DESKTOP }, async ({ page }) => {
       try {

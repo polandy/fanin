@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -208,6 +209,127 @@ func TestSentBackHeadNeverMerges(t *testing.T) {
 		if strings.Contains(text, ownerFinding) {
 			t.Errorf("nudge = %q, want the red nudge without the delivered finding", text)
 		}
+		r.noMerge()
+	})
+}
+
+// told reports whether a message to run's worker carried the owner's finding.
+func (r *mergeRig) told(run model.Run) bool {
+	for _, text := range r.rt.sent(run.Worker.Agent) {
+		if strings.Contains(text, ownerFinding) {
+			return true
+		}
+	}
+	return false
+}
+
+// see SCENARIOS MG-52
+func TestSentBackHeadNeverMergesOnItsOwn(t *testing.T) {
+	parallel(t)
+	t.Run("MG-52_a_send_back_while_the_merge_of_that_head_waits_for_the_base_ci_merges_nothing", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), draftPR())
+		svc := r.withOwner()
+		base := &fakeBaseCI{answers: []forge.BranchHead{greenBase()}, started: make(chan struct{}, 8), release: make(chan struct{})}
+		r.baseCI = base
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+		r.f.answer(greenPR())
+		r.armGateTimer("a1")
+		r.await(base.started)
+		r.sendBack(svc)
+		r.nudgedWith(run, 1)
+		close(base.release)
+		r.noBackground()
+		if heads := r.m.boundHeads(); len(heads) != 0 {
+			t.Errorf("merged heads = %v, want none after the send back", heads)
+		}
+	})
+	t.Run("MG-52_an_older_head_the_owner_sent_back_never_merges", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), draftPR())
+		svc := r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+		r.sendBack(svc)
+		r.backAtWork(run, 1)
+		r.f.answer(headed(draftPR(), backHead))
+		r.report(run, donePR)
+		r.until(func() bool { qs := r.gatedQuestions(); return len(qs) == 1 && qs[0].Head == backHead })
+		r.sendBack(svc)
+		r.backAtWork(run, 2)
+		r.f.answer(greenPR())
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if heads := r.m.boundHeads(); slices.Contains(heads, greenPR().HeadSHA) {
+			t.Errorf("merged heads = %v, want the older sent back head %s never merged", heads, greenPR().HeadSHA)
+		}
+	})
+}
+
+// see SCENARIOS MG-52
+func TestSentBackFindingIsDelivered(t *testing.T) {
+	parallel(t)
+	slotRig := func(t *testing.T) (*mergeRig, model.Run, *owner.Service) {
+		cfg := mergeConfig()
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4
+		r, run, svc := gatedBackRig(t, cfg)
+		r.addTask(ownerTask("a2"))
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		r.sendBack(svc)
+		r.until(func() bool { return len(r.events("a1", model.EventSlotWaitStarted)) == 1 })
+		return r, run, svc
+	}
+	readHead := func(r *mergeRig, run model.Run) {
+		r.onLoop(func(ctx context.Context) {
+			p, _ := r.s.project(projAlpha)
+			r.s.readHead(ctx, p, "a1", r.run(run.ID), prNumber)
+		})
+	}
+	t.Run("MG-52_a_head_that_moves_during_the_slot_wait_still_gives_the_worker_the_finding", func(t *testing.T) {
+		r, run, _ := slotRig(t)
+		r.f.answer(headed(greenPR(), backHead))
+		readHead(r, run)
+		r.report(r.run(RunID("a2", 1)), model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x"})
+		r.noBackground()
+		r.advance(2 * SlotRepoll)
+		r.until(func() bool { return r.told(run) })
+		if n := len(r.gatedQuestions()); n != 0 {
+			t.Errorf("open gated questions = %d, want none before the worker read the finding", n)
+		}
+		r.noMerge()
+	})
+	t.Run("MG-52_a_new_head_that_needs_no_go_never_merges_before_the_worker_read_the_finding", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4
+		r := prRig(t, cfg, draftPR())
+		svc := r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+		r.addTask(ownerTask("a2"))
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		r.sendBack(svc)
+		r.until(func() bool { return len(r.events("a1", model.EventSlotWaitStarted)) == 1 })
+		r.f.answer(headed(greenPR(), backHead))
+		readHead(r, run)
+		r.noBackground()
+		if heads := r.m.boundHeads(); len(heads) != 0 {
+			t.Errorf("merged heads = %v, want none before the worker read the finding", heads)
+		}
+	})
+	t.Run("MG-52_a_failed_nudge_record_delivers_the_finding_again", func(t *testing.T) {
+		r, run, svc := gatedBackRig(t, mergeConfig())
+		r.sqlOnLoop("CREATE TRIGGER fault_nudge BEFORE INSERT ON events WHEN NEW.type_id = " +
+			"(SELECT id FROM event_types WHERE name = 'worker_nudged') BEGIN SELECT RAISE(ABORT, 'injected fault'); END")
+		r.sendBack(svc)
+		r.until(r.logged("record the nudge of run"))
+		r.sqlOnLoop("DROP TRIGGER fault_nudge")
+		r.until(func() bool { return r.told(run) })
+		r.until(func() bool { return len(r.events("a1", model.EventSentBackDelivered)) == 1 })
 		r.noMerge()
 	})
 }

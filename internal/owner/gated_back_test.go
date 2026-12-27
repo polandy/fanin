@@ -31,10 +31,26 @@ func (e *env) gatedBackFor(t *testing.T, gated, head string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{Cause: model.StopGuard, TaskID: taskID, Project: proj,
-		Kind: model.QuestionGated, Question: "alpha: PR #7 is green and waits for your go", Head: head,
+	e.askGatedBack(t, head)
+}
+
+// askGatedBack asks the gated question with Send it back for head.
+func (e *env) askGatedBack(t *testing.T, head string) {
+	t.Helper()
+	if _, err := e.svc.AskNote(context.Background(), model.OwnerQuestion{Cause: model.StopGuard, TaskID: taskID,
+		Project: proj, Kind: model.QuestionGated, Question: "alpha: PR #7 is green and waits for your go", Head: head,
 		Options: []model.Option{{Label: model.GatedGo}, {Label: gatedLeaveLabel},
 			{Label: model.GatedSendBack, FreeText: true}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// setGatedHead stores head as the task's gated head.
+func (e *env) setGatedHead(t *testing.T, head string) {
+	t.Helper()
+	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetLoopState(ctx, store.LoopState{TaskID: taskID, GatedHead: head})
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -248,6 +264,58 @@ func TestSentBackHeadGetsNoGo(t *testing.T) {
 		}
 		if len(pending) != 0 {
 			t.Errorf("pending confirmations = %v, want the go closed", pending)
+		}
+	})
+	t.Run("MG-52_a_go_asked_before_the_send_back_is_refused_for_the_new_head_too", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatedBackAt(t, askedHead)
+		c, err := e.svc.RequestGo(ctx, taskID, model.ConfirmAsk{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.AnswerText(ctx, taskID, "3", "fix it", Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		e.setGatedHead(t, movedHead)
+		if err := e.svc.Approve(ctx, c.ID); !errors.Is(err, ErrNotReady) {
+			t.Fatalf("Approve = %v, want ErrNotReady: the send back voids the go asked before it", err)
+		}
+		if heads := e.goHeads(t); len(heads) != 0 {
+			t.Errorf("owner_go heads = %v, want none", heads)
+		}
+	})
+	t.Run("MG-52_a_go_on_an_older_head_the_owner_sent_back_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatedBackAt(t, askedHead)
+		if _, err := e.svc.AnswerText(ctx, taskID, "3", "fix it", Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		e.setGatedHead(t, movedHead)
+		e.askGatedBack(t, movedHead)
+		if _, err := e.svc.AnswerText(ctx, taskID, "3", "fix that too", Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		e.setGatedHead(t, askedHead)
+		if err := e.svc.Go(ctx, taskID); !errors.Is(err, ErrNotReady) {
+			t.Fatalf("Go on the older sent back head = %v, want ErrNotReady", err)
+		}
+	})
+	t.Run("MG-52_send_it_back_while_the_merge_call_of_that_head_runs_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatedBackAt(t, askedHead)
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMergeCalled, Project: proj, TaskID: taskID,
+				Attrs: model.Attrs{model.AttrHead: askedHead}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := e.svc.AnswerText(ctx, taskID, "3", "fix it", Ref{})
+		if !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "merge") {
+			t.Fatalf("answer = %v, want ErrNotReady naming the merge under way", err)
+		}
+		if got := e.sentBack(t); len(got) != 0 {
+			t.Errorf("owner_sent_back = %d events, want none", len(got))
 		}
 	})
 	t.Run("MG-52_a_go_for_a_new_head_after_the_send_back_is_taken", func(t *testing.T) {
