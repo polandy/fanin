@@ -21,6 +21,9 @@ import (
 // ciRunID is the workflow run of the rig's CI check.
 const ciRunID = 7
 
+// arbiterMode lets the arbiter rule on a disputed blocker.
+const arbiterMode = "recommend"
+
 // fakeCIRuns is a CIRuns whose runs of head go on until they are cancelled; it records every call.
 type fakeCIRuns struct {
 	mu sync.Mutex
@@ -317,7 +320,7 @@ func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 
 	t.Run("GH-119_a_ruling_arbiter", func(t *testing.T) {
 		cfg := stopConfig()
-		cfg.Projects[0].Arbiter = "recommend"
+		cfg.Projects[0].Arbiter = arbiterMode
 		r, rv, ci, _ := stopRig(t, cfg, mustFix())
 		rv.posts = append(rv.posts, ciOfRun(headed(reviewRedPR(), "h2"), forge.CheckPending))
 		rv.blockers = append(rv.blockers, []model.Blocker{mustFix()})
@@ -331,7 +334,7 @@ func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 		ci.head = "h2"
 		ci.mu.Unlock()
 		r.f.answer(ciOfRun(noReviewPR("h2"), forge.CheckPending))
-		r.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber, Text: "B1: disputed: the rule does not apply"})
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber, Text: disputeB1})
 		r.onLoopUntil(func() bool { return r.s.arbiterRules("a1") })
 		r.onLoop(func(ctx context.Context) { r.s.stopRejectedCI(ctx, r.alpha(), run, prNumber, "h2") })
 		if asked, _, _ := ci.calls(); !slices.Equal(asked, []string{"h1"}) {

@@ -228,7 +228,8 @@ func (c *Client) HeadRuns(ctx context.Context, repo, sha string) ([]forge.Workfl
 		return nil, fmt.Errorf("%w: gh run list of %s on %s: %w", forge.ErrUnreadable, repo, sha, err)
 	}
 	if len(raws) >= RunsPage {
-		return nil, fmt.Errorf("%w: gh run list of %s on %s: %d runs fill the page", forge.ErrUnreadable, repo, sha, len(raws))
+		return nil, fmt.Errorf("%w: gh run list of %s on %s: %d runs fill the page", forge.ErrUnreadable,
+			repo, sha, len(raws))
 	}
 	runs := make([]forge.WorkflowRun, len(raws))
 	for i, r := range raws {

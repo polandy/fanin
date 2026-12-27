@@ -22,6 +22,9 @@ const headRunsJSON = `[{"databaseId":7,"event":"pull_request","headBranch":"feat
 	`{"databaseId":10,"event":"push","headBranch":"feat/x","status":"queued","conclusion":""},` +
 	`{"databaseId":11,"event":"pull_request","headBranch":"main","status":"queued","conclusion":""}]`
 
+// giteaTokenEnv names the token of the Gitea forge a test configures.
+const giteaTokenEnv = "TEST_GITEA_TOKEN"
+
 var headRunsArgv = strings.Fields("gh run list --repo " + ghRepo + " --commit " + outageHead +
 	" --limit 100 --json databaseId,event,headBranch,status,conclusion")
 
@@ -61,7 +64,7 @@ func giteaSeam(t *testing.T) (*forges, config.Project) {
 			t.Fatal(err)
 		}
 	}
-	f, cfg, _, err := forgeSeam(t, dir, map[string]string{"TEST_GITEA_TOKEN": "x"})
+	f, cfg, _, err := forgeSeam(t, dir, map[string]string{giteaTokenEnv: "x"})
 	if err != nil {
 		t.Fatal(err)
 	}

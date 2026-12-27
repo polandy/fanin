@@ -433,7 +433,7 @@ func TestDaemonForges(t *testing.T) {
 		if _, _, _, err := forgeSeam(t, dir, nil); !errors.Is(err, forge.ErrNoSecret) {
 			t.Errorf("newForges = %v, want ErrNoSecret", err)
 		}
-		f, cfg, _, err := forgeSeam(t, dir, map[string]string{"TEST_GITEA_TOKEN": "x"})
+		f, cfg, _, err := forgeSeam(t, dir, map[string]string{giteaTokenEnv: "x"})
 		if err != nil {
 			t.Fatal(err)
 		}

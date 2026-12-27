@@ -88,7 +88,7 @@ func pendingStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 // fullStepRig is a PR rig with an owner, a reviewer, a verifier, an arbiter and scope checks; a1's first run works.
 func fullStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 	cfg := widenConfig()
-	cfg.Projects[0].Arbiter = "recommend"
+	cfg.Projects[0].Arbiter = arbiterMode
 	cfg.Projects[0].ModelRules = config.ModelRules{Upgrade: modelOpus}
 	r, _, _ := verifyRigWith(t, cfg, greenPR())
 	r.arbiter, r.scopes = &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}, newFakeScopes()
