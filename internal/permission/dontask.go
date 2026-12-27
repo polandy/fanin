@@ -63,6 +63,21 @@ func (s *Service) runMode(ctx context.Context, id model.RunID) (model.Permission
 	return mode, nil
 }
 
+// byMode decides an uncovered call by the mode its run started in; done is false only for a permission prompt of an
+// auto run, which asks the owner.
+func (s *Service) byMode(ctx context.Context, run model.Run, task model.Task, h faninmcp.Hook,
+	log *slog.Logger) (faninmcp.HookAnswer, bool, error) {
+	mode, err := s.runMode(ctx, run.ID)
+	if err != nil {
+		return denyUnreadMode(ctx, h, err, log), true, nil
+	}
+	if mode == model.PermissionDontAsk {
+		ans, err := s.denyUnasked(ctx, run, task, h, log)
+		return ans, true, err
+	}
+	return faninmcp.HookAnswer{}, h.Event == faninmcp.HookUnasked, nil
+}
+
 // denyUnreadMode denies a call no rule covers in a run whose permission mode cannot be read (fail closed).
 func denyUnreadMode(ctx context.Context, h faninmcp.Hook, err error, log *slog.Logger) faninmcp.HookAnswer {
 	log.WarnContext(ctx, "permission: denied, the run's permission mode is unreadable", "tool", h.Tool, "err", err)
