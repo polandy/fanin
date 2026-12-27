@@ -266,7 +266,7 @@ func TestDP7_WebDrainNoticeIsTheCLIs(t *testing.T) {
 func TestUI32_GatePhaseModuleIsServed(t *testing.T) {
 	e := newEnv(t)
 	js := string(e.do(t, http.MethodGet, "/ui/gatephase.js", "", nil).Body)
-	for _, want := range []string{"gateBrief", "gateNowParts", "gateSplit", "Gate state unknown"} {
+	for _, want := range []string{"gateBrief", "gateNowParts", "gateSplit", "Check state unknown"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("gatephase.js lacks %q", want)
 		}
