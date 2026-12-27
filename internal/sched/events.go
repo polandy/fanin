@@ -368,7 +368,7 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 		delete(s.expected, id)
 		s.heads.endTurn(id)
 	}
-	timers, err := s.taskTimers(ctx, id)
+	timers, err := s.endedTimers(ctx, task)
 	if err != nil || len(timers) == 0 {
 		return err
 	}
