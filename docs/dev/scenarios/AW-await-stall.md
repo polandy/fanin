@@ -642,3 +642,13 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   store fails the handover.
 - Source: stella-66, 2026-12-26 (run 3 asked again what run 2 had been answered). Test:
   `internal/sched/handover_answers_test.go`, `internal/prompt/handover_test.go`. Mark: NEW.
+
+**AW-73**
+- Given: a worker's `fanin_verify` or `fanin_push` that fanind answers 503 `draining` (the verify hold, the full drain, or
+  a verify the hold's limit stopped, RP-53, RP-59).
+- Then: the worker's `fanin` waits and sends the same call again every 30 s until another answer, the caller's end or one
+  hour (`selfdeploy.DrainLimit`), then gives the 503 back; every tenth round it sends the progress note `waiting: fanind
+  drains for a deploy`, best effort. Another 503 code or a client without a timer sends once. fanind stores nothing; the
+  wire format is unchanged, so an older `fanin` shows the 503 as before.
+- Source: owner task fanin-1770 (design A). Test: `pkg/faninmcp/drainwait_test.go`, `internal/api/drain_wait_test.go`.
+  Mark: NEW.
