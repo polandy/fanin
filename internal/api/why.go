@@ -106,6 +106,10 @@ type WhyInput struct {
 	// SlotWait is set while a red PR's fix round waits for a slot, which SlotHolders occupy.
 	SlotWait    bool
 	SlotHolders []model.TaskID
+	// Pullable is set for a backlog task the project's backlog pull may queue for a free slot (SCENARIOS CH-123).
+	Pullable bool
+	// Pulled is set for a task whose newest task_state event is the backlog pull's.
+	Pulled bool
 }
 
 // UndrivenFlag is an open undriven episode: since when, and the repair it names.
@@ -121,8 +125,24 @@ type Why struct {
 	Since    time.Time
 }
 
-// WhyOf names the first reason in AllWhyCodes order that holds in.Task (SCENARIOS BR-12).
+// Sentence parts of the backlog pull (SCENARIOS CH-123).
+const (
+	whyPullable = " or fanin pulls it for a free slot once it could start (backlog_pull: fixes)"
+	whyPulled   = " fanin pulled it from the backlog: a slot was free."
+)
+
+// WhyOf names the first reason in AllWhyCodes order that holds in.Task (SCENARIOS BR-12); a queued task the backlog
+// pull queued says so after its reason (SCENARIOS CH-123).
 func WhyOf(in WhyInput) Why {
+	w := whyOf(in)
+	if in.Pulled && in.Task.State == model.TaskQueued {
+		w.Sentence += whyPulled
+	}
+	return w
+}
+
+// whyOf is WhyOf without the note of the backlog pull.
+func whyOf(in WhyInput) Why {
 	t := in.Task
 	if t.State.Terminal() {
 		return newWhy(WhyTerminal, t.UpdatedAt, "task %s is %s, a terminal state: nothing moves it any more", t.ID, t.State)
@@ -130,7 +150,7 @@ func WhyOf(in WhyInput) Why {
 	if q := in.Question; q != nil {
 		return newWhy(WhyOwnerQuestion, q.AskedAt, "task %s waits for the owner's answer to question %s", t.ID, q.ID)
 	}
-	if w, ok := ownerAction(t, in.StartsWith); ok {
+	if w, ok := ownerAction(t, in.StartsWith, in.Pullable); ok {
 		return w
 	}
 	if h, ok := holdOf(t, in.Runs, in.Holds); ok {
@@ -229,14 +249,17 @@ func driverWhy(in WhyInput) Why {
 }
 
 // ownerAction is the reason of a task parked for the owner without an open question; startsWith is
-// WhyInput.StartsWith.
-func ownerAction(t model.Task, startsWith model.MilestoneID) (Why, bool) {
+// WhyInput.StartsWith, pullable WhyInput.Pullable.
+func ownerAction(t model.Task, startsWith model.MilestoneID, pullable bool) (Why, bool) {
 	var what string
 	switch t.State {
 	case model.TaskBacklog:
 		what = "is in the backlog until the owner promotes it"
 		if startsWith != "" {
 			what += " or milestone " + string(startsWith) + " starts"
+		}
+		if pullable {
+			what += whyPullable
 		}
 	case model.TaskPaused:
 		what = "is paused until the owner resumes it"

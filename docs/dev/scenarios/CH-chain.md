@@ -124,6 +124,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-13**
 - Given: a project with a backlog task and a queued task.
 - Then: the scheduler dispatches only the queued task; the backlog task is never picked, however long it waits.
+  Only a project with `backlog_pull: fixes` moves a parked fix to `queued` by itself (CH-118).
 - Source: owner decision 2026-12-05 (#254). Test: `internal/sched/backlog_test.go`. Mark: CHANGES.
 
 **CH-14**
@@ -1035,7 +1036,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: the move to `queued` is one transaction that reads the task again: a task that left the backlog since the
   read is not queued. Its `task_state` event reads `pulled from the backlog by fanin: a slot was free`. A restart
   after the move finds an ordinary queued task. While a pulled task is queued without a run, nothing more is pulled.
-  An unreadable backlog or milestone read pulls nothing and is logged with its cause; a failed move leaves the task
+  An unreadable backlog, milestone, pause or pulled-task read pulls nothing and is logged with its cause; a failed move leaves the task
   in the backlog, and the next step tries again.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`,
   `internal/store/backlog_test.go`. Mark: CHANGES (new).
@@ -1045,3 +1046,12 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: it defaults to `off`, takes `off` and `fixes`, is live on a reload, and any other value is a config error
   that names the key.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/config/backlog_pull_test.go`. Mark: CHANGES (new).
+
+**CH-123**
+- Given: a project with `backlog_pull: fixes`.
+- Then: `fanin why` of a backlog task the pull may take names the pull beside the owner's promote; of any other
+  backlog task, and in a project without the pull, only the promote. `fanin why` of a queued task that the pull
+  queued says after its reason that fanin pulled it from the backlog; a promoted task and a pulled task that runs
+  get no such note. An unreadable `task_state` read is a 500.
+- Source: review of PR #1073 (2026-12-27). Test: `internal/api/why_test.go`, `internal/api/why_route_test.go`,
+  `cmd/fanind/backlog_pull_test.go`. Mark: CHANGES (new).

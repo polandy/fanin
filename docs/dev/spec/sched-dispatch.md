@@ -306,7 +306,7 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
   and has no run (`Store.PulledWaiting`: its latest `task_state` is the pull's), nothing more is pulled, in this step
   and after a restart; so a pulled task that does not start after all (a hold or a full host that arrived in
   between) costs one queued task, never the backlog.
-- **Which tasks (CH-119).** `pullsTask`: state `backlog`, shape `pr`, no milestone, no `learn` label, and a title
+- **Which tasks (CH-119).** `PullsTask`: state `backlog`, shape `pr`, no milestone, no `learn` label, and a title
   that starts with `fix: `, `perf: `, `fix(<scope>): ` or `perf(<scope>): ` after one optional leading `# `. The match
   is case-sensitive and takes no `!`: a breaking fix, a title in capitals, any other type, an untyped title, a plan,
   an analysis, a decision, a learn task and a task of a milestone stay parked until the owner promotes them.
@@ -334,6 +334,13 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
   queued for it in this step. The `task_state` event's detail is `store.BacklogPullDetail` (`pulled from the backlog
   by fanin: a slot was free`), actor fanin; an owner's promote reads `promoted from the backlog by the owner`. After
   the move the task is an ordinary queued task, also across a restart.
+- **`fanin why` (CH-123).** For a backlog task that `PullsTask` accepts in a project with `backlog_pull: fixes`
+  (`api.Config.BacklogPulls`, wired in `cmd/fanind/backlog_pull.go`), the sentence names the pull beside the promote:
+  "is in the backlog until the owner promotes it or fanin pulls it for a free slot once it could start
+  (backlog_pull: fixes)". It does not run the admission probe, so it does not say whether the task could start
+  now. For a queued task whose newest `task_state` event is the pull's, the reason that holds it is followed by
+  "fanin pulled it from the backlog: a slot was free."; a promoted task and a task that left `queued` get no such
+  note. An unreadable `task_state` read is the route's 500, never a sentence without the note.
 - **Failures.** An unreadable backlog, milestone, pause or pulled-task read pulls nothing and is logged as
   `BacklogPullUnread` with the error; a failed move is logged as `BacklogPullFailed`, the task stays in the backlog;
   the next step asks again. Neither fails the step or holds the project. An admission host without the quota answer
@@ -358,8 +365,6 @@ A row that is missing while the start resumes a task stops only that task ([rest
 
 ## Open
 
-- `fanin why` prints no `task_state` detail, so it does not say that a queued task was pulled; the task's events do.
-  For a parked fix it still reads "in the backlog until the owner promotes it" under `backlog_pull: fixes`.
 - The permission mode is not set where the spawn writes the run's settings (`internal/sched/files.go` only writes the
   deny list, the allowlist and the hooks): the herdr and hc adapters pass `--permission-mode auto` on the command
   line ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).

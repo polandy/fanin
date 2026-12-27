@@ -84,7 +84,7 @@ func (s *Admission) pullable(ctx context.Context, p config.Project) (model.TaskI
 	}
 	fixes := map[model.TaskID]bool{}
 	for _, t := range parked {
-		if pullsTask(t) {
+		if PullsTask(t) {
 			fixes[t.ID] = true
 		}
 	}
@@ -118,9 +118,9 @@ func (s *Admission) pullable(ctx context.Context, p config.Project) (model.TaskI
 	return task.ID, nil
 }
 
-// pullsTask reports whether backlog task t is a fix the pull may queue: a PR task of type fix or perf that is no
+// PullsTask reports whether backlog task t is a fix the pull may queue: a PR task of type fix or perf that is no
 // learn task and belongs to no milestone (SCENARIOS CH-119).
-func pullsTask(t model.Task) bool {
+func PullsTask(t model.Task) bool {
 	return t.State == model.TaskBacklog && t.Shape == model.ShapePR && t.Milestone == "" &&
 		!slices.Contains(t.Labels, model.LabelLearn) && pullTitle.MatchString(strings.TrimPrefix(t.Title, pullTitlePrefix))
 }
