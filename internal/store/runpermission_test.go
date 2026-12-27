@@ -8,6 +8,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const permRun model.RunID = "t1-r1"
+
 // TestRunPermissionMode covers SCENARIOS PM-18 and PM-15: the run_started event records the mode, an event without
 // it reads as auto, and the denial count is the run's permission_denied events.
 func TestRunPermissionMode(t *testing.T) {
@@ -17,7 +19,7 @@ func TestRunPermissionMode(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			return tx.CreateRun(ctx, model.Run{ID: "t1-r1", TaskID: "t1", Number: 1, PermissionMode: mode})
+			return tx.CreateRun(ctx, model.Run{ID: permRun, TaskID: "t1", Number: 1, PermissionMode: mode})
 		})
 		return s
 	}
@@ -32,7 +34,7 @@ func TestRunPermissionMode(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := seed(t, tc.mode)
-			if got, err := s.RunPermissionMode(ctx, "t1-r1"); err != nil || got != tc.want {
+			if got, err := s.RunPermissionMode(ctx, permRun); err != nil || got != tc.want {
 				t.Errorf("RunPermissionMode = %q, %v; want %q", got, err, tc.want)
 			}
 		})
@@ -47,7 +49,7 @@ func TestRunPermissionMode(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.CreateRun(ctx, model.Run{ID: "t1-r1", TaskID: "t1", Number: 1, PermissionMode: "bypassPermissions"})
+			return tx.CreateRun(ctx, model.Run{ID: permRun, TaskID: "t1", Number: 1, PermissionMode: "bypassPermissions"})
 		})
 		if !errors.Is(err, model.ErrInvalidAttrs) {
 			t.Fatalf("CreateRun = %v; want ErrInvalidAttrs", err)
@@ -59,7 +61,7 @@ func TestRunPermissionMode(t *testing.T) {
 			WHERE type_id = `+typeID, string(model.EventRunStarted)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.RunPermissionMode(ctx, "t1-r1"); !errors.Is(err, ErrCorrupt) {
+		if _, err := s.RunPermissionMode(ctx, permRun); !errors.Is(err, ErrCorrupt) {
 			t.Errorf("RunPermissionMode = %v; want ErrCorrupt", err)
 		}
 	})
@@ -68,11 +70,11 @@ func TestRunPermissionMode(t *testing.T) {
 		for range model.ObservationEventLimit + 1 {
 			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPermissionDenied, Project: project, TaskID: "t1",
-					RunID: "t1-r1", Detail: "Bash: make deploy"})
+					RunID: permRun, Detail: "Bash: make deploy"})
 				return err
 			})
 		}
-		if n, err := s.RunPermissionDenials(ctx, "t1-r1"); err != nil || n != model.ObservationEventLimit+1 {
+		if n, err := s.RunPermissionDenials(ctx, permRun); err != nil || n != model.ObservationEventLimit+1 {
 			t.Errorf("RunPermissionDenials = %d, %v; want %d", n, err, model.ObservationEventLimit+1)
 		}
 	})
