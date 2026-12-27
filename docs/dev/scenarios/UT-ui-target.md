@@ -51,6 +51,17 @@ each added with the PR that builds it.
   without its link.
 - Source: —. Test: `internal/api/links_test.go`. Mark: CHANGES (new).
 
+**UT-14**
+- Given: the events of the log.
+- Then: `GET /api/v1/owner/acts?limit=&before=` lists one act per event of an owner actor (not empty, not the queue
+  token, not fanind) of a listed type, newest first, with its sentence from the
+  [table](../spec/ui.md#inbox-data-snapshotinbox). A confirmation closed for another reason than the owner's denial is
+  no act; an owner repair is one act and an inherited expedite none.
+  `limit` is 1 to 100 (default 20), `before` an event sequence; `next_before` is set only when older acts exist, and
+  skipped events do not shorten a page. A value outside its range is 400, the queue token is 401, and an event that
+  cannot be read is a 500, never a shorter list.
+- Source: —. Test: `internal/api/owner_acts_route_test.go`. Mark: CHANGES (new).
+
 **UT-16**
 - Given: a go or cancel confirmation, served by the 202 answer, `GET /api/v1/confirmations` or the snapshot.
 - Then: it carries `project`, `task_title`, `pr` (left out without one), `title`, `effects`, `dependents` (`id`,

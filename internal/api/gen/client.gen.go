@@ -637,7 +637,7 @@ type BoardProject struct {
 	// Queue Queue lists the first five queued tasks in dispatch order, each with its position, rank and wait reason (SCENARIOS CH-42).
 	Queue []QueueTask `json:"queue"`
 
-	// Ready Ready are the gating tasks whose latest gate verdict says the PR is ready for the owner's go.
+	// Ready Ready are the gating tasks whose current gate verdict is ready for a go the owner still owes (SCENARIOS BR-21).
 	Ready []BoardReady `json:"ready"`
 
 	// Running Running are the running tasks that are not decisions, each with its latest run (SCENARIOS UI-7).
@@ -646,7 +646,7 @@ type BoardProject struct {
 	// Verify BoardVerify is a project's verify summary on the board.
 	Verify *BoardVerify `json:"verify,omitempty"`
 
-	// Waiting Waiting are the tasks that wait on the owner: needs_owner, paused or failed.
+	// Waiting Waiting are the tasks that wait on the owner: needs_owner, paused or failed, and a gating one whose next step is the owner's but not a plain go (SCENARIOS BR-21).
 	Waiting []BoardTask `json:"waiting"`
 }
 
@@ -1629,6 +1629,22 @@ type Option struct {
 // OverturnRequest OverturnRequest is the body of POST /api/v1/decisions/{id}/overturn: the owner's correction.
 type OverturnRequest struct {
 	Text string `json:"text"`
+}
+
+// OwnerAct OwnerAct is one thing the owner decided, in one sentence (UT-14).
+type OwnerAct struct {
+	At      time.Time `json:"at"`
+	Project *string   `json:"project,omitempty"`
+	Task    *string   `json:"task,omitempty"`
+	Text    string    `json:"text"`
+}
+
+// OwnerActs OwnerActs is the answer of GET /api/v1/owner/acts: the acts, newest first.
+type OwnerActs struct {
+	Acts []OwnerAct `json:"acts"`
+
+	// NextBefore The event sequence of the last act served; present only when older acts exist.
+	NextBefore *int64 `json:"next_before,omitempty"`
 }
 
 // PathEntry PathEntry is one file or directory of a PathList.
@@ -3294,6 +3310,15 @@ type GetMilestonesParams struct {
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
 }
 
+// GetOwnerActsParams defines parameters for GetOwnerActs.
+type GetOwnerActsParams struct {
+	// Limit Acts per page, 1 to 100, default 20; anything else is 400.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Before Only acts of events below this sequence; 0 starts at the newest.
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+}
+
 // GetProjectsPPathsParams defines parameters for GetProjectsPPaths.
 type GetProjectsPPathsParams struct {
 	// Prefix The typed path; empty lists the repo root.
@@ -3420,10 +3445,10 @@ type GetStatsAfterWindowsParams struct {
 
 // GetStatsBreakdownParams defines parameters for GetStatsBreakdown.
 type GetStatsBreakdownParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects, escapes_per_100_merges, auto_answers, auto_refusals or owner_wait; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
-	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a touch kind: answer, go, resume, retry, release, mark_done, scope_widen, edit or intervene) or cause (a touch cause) for owner_touches, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes, found_by (ci_main, gate_other, review_follow_up, acceptance, owner or production) for escaped_defects (SCENARIOS SF-104); any other is a 400.
+	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, class (a stop class) for auto_answers, auto_refusals and owner_wait, limit (answers_per_task, resumes_per_task, class, same_cause, none or other) for auto_refusals (SCENARIOS AU-40), kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a touch kind: answer, go, resume, retry, release, mark_done, scope_widen, edit or intervene) or cause (a touch cause) for owner_touches, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes, found_by (ci_main, gate_other, review_follow_up, acceptance, owner or production) for escaped_defects (SCENARIOS SF-104); any other is a 400.
 	By string `form:"by" json:"by"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3528,7 +3553,7 @@ type GetStatsMarkersParams struct {
 
 // GetStatsSeriesParams defines parameters for GetStatsSeries.
 type GetStatsSeriesParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects, escapes_per_100_merges, auto_answers, auto_refusals or owner_wait; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3567,7 +3592,7 @@ type GetStatsSummaryParams struct {
 
 // GetStatsTasksParams defines parameters for GetStatsTasks.
 type GetStatsTasksParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects or escapes_per_100_merges; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement, red_causes, escaped_defects, escapes_per_100_merges, auto_answers, auto_refusals or owner_wait; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -4126,6 +4151,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/openapi.yaml (the `GetOpenapi` operationId).
 	GetOpenapi(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOwnerActs What the owner decided, newest first
+	//
+	// One act per event of an owner actor (not empty, not the queue token, not fanind) of a listed type, with its sentence (SCENARIOS UT-14). next_before is the event sequence to pass as before for the older acts.
+	//
+	// Corresponds with GET /api/v1/owner/acts (the `GetOwnerActs` operationId).
+	GetOwnerActs(ctx context.Context, params *GetOwnerActsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteProjectsPAutonomy Let a project follow the global autonomy again
 	//
@@ -5551,6 +5583,23 @@ func (c *Client) PostMilestonesIdPropose(ctx context.Context, id string, body Po
 // Corresponds with GET /api/v1/openapi.yaml (the `GetOpenapi` operationId).
 func (c *Client) GetOpenapi(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOpenapiRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOwnerActs What the owner decided, newest first
+//
+// One act per event of an owner actor (not empty, not the queue token, not fanind) of a listed type, with its sentence (SCENARIOS UT-14). next_before is the event sequence to pass as before for the older acts.
+//
+// Corresponds with GET /api/v1/owner/acts (the `GetOwnerActs` operationId).
+func (c *Client) GetOwnerActs(ctx context.Context, params *GetOwnerActsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOwnerActsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -8664,6 +8713,72 @@ func NewGetOpenapiRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOwnerActsRequest constructs an http.Request for the GetOwnerActs method
+func NewGetOwnerActsRequest(server string, params *GetOwnerActsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/owner/acts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -13189,6 +13304,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/openapi.yaml (the `GetOpenapi` operationId).
 	GetOpenapiWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOpenapiResponse, error)
 
+	// GetOwnerActsWithResponse What the owner decided, newest first
+	//
+	// One act per event of an owner actor (not empty, not the queue token, not fanind) of a listed type, with its sentence (SCENARIOS UT-14). next_before is the event sequence to pass as before for the older acts.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/owner/acts (the `GetOwnerActs` operationId).
+	GetOwnerActsWithResponse(ctx context.Context, params *GetOwnerActsParams, reqEditors ...RequestEditorFn) (*GetOwnerActsResponse, error)
+
 	// DeleteProjectsPAutonomyWithResponse Let a project follow the global autonomy again
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -15622,6 +15746,61 @@ func (r GetOpenapiResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetOpenapiResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOwnerActsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OwnerActs
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOwnerActsResponse) GetJSON200() *OwnerActs {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetOwnerActsResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetOwnerActsResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOwnerActsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOwnerActsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOwnerActsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOwnerActsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -21267,6 +21446,21 @@ func (c *ClientWithResponses) GetOpenapiWithResponse(ctx context.Context, reqEdi
 	return ParseGetOpenapiResponse(rsp)
 }
 
+// GetOwnerActsWithResponse What the owner decided, newest first
+//
+// One act per event of an owner actor (not empty, not the queue token, not fanind) of a listed type, with its sentence (SCENARIOS UT-14). next_before is the event sequence to pass as before for the older acts.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/owner/acts (the `GetOwnerActs` operationId).
+func (c *ClientWithResponses) GetOwnerActsWithResponse(ctx context.Context, params *GetOwnerActsParams, reqEditors ...RequestEditorFn) (*GetOwnerActsResponse, error) {
+	rsp, err := c.GetOwnerActs(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOwnerActsResponse(rsp)
+}
+
 // DeleteProjectsPAutonomyWithResponse Let a project follow the global autonomy again
 //
 // Returns a wrapper object for the known response body format(s).
@@ -23996,6 +24190,46 @@ func ParseGetOpenapiResponse(rsp *http.Response) (*GetOpenapiResponse, error) {
 			return nil, err
 		}
 		response.YAML200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOwnerActsResponse parses an HTTP response from a GetOwnerActsWithResponse call
+func ParseGetOwnerActsResponse(rsp *http.Response) (*GetOwnerActsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOwnerActsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OwnerActs
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
 
 	}
 

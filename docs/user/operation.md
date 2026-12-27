@@ -339,10 +339,13 @@ and answer 410.
   question naming them; after your go the PR merges even when another task now runs in its lane. The board and
   `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
-  predecessor, an open question, a hold, a pause): `fanin overview` lists them in a `waiting as planned (n)` and a
-  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You
-  get one question only for a parked PR that waits for you and has no open question of its own, naming it and
-  why it is parked; a PR held by a
+  predecessor, an open question, a hold, a pause, a PR that waits for you and holds a file the task may touch):
+  `fanin overview` lists them in a `waiting as planned (n)` and a
+  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. When
+  the PR a stuck task waits behind waits for you, that PR is itself listed for you: under ready for go with `give the
+  go for head <head>`, or under waiting for owner with what to do (`give the go for head <head>: the PR changes a
+  guarded path`, or `answer question <id>`). You get one question only for a parked PR that waits
+  for you and has no open question of its own, naming it and why it is parked; a PR held by a
   hold or red outside its diff unparks without you. Only PRs that wait for you count toward `max_parked_prs`: a PR
   waiting on a hold or a fix is named in the reason (`not counted, waiting on a hold or fix`) but never fills the
   ceiling. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
@@ -1336,6 +1339,10 @@ view lists the workers per host with its slots in use out of its capacity (the s
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
 
+### Install it as an app
+
+Open the HTTPS address of the UI, sign in, then use the browser menu and choose Install (or Add to Home Screen). This also works behind a reverse proxy that asks for a login: the browser fetches the manifest with your session cookie. Plain http is not installable; that is the browser's rule, and the UI stays usable in a tab.
+
 ### Deploy status view
 
 **Deploy status** in the ⋯ menu opens `#deploy`, which answers whether main is deployed and whether it is healthy.
@@ -1696,13 +1703,15 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   without a readable block is retried once and then fails like a comment without a verdict.
   `fanin_build_info` carries `version` and `commit`. It needs the owner token as a bearer (a Prometheus `authorization` block). An
   unreadable store is a 500.
-- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
+- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step and applies no
+  finished result for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
   60 s.
 - `fanin overview [project...]` first prints a `Gate` block with the gating tasks of the shown projects, as
   `fanin status` lists them, then each project's board: done this run, next, waiting for owner (with the
-  reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
-  number and gate verdict line), holds with the command that lifts them, and decisions. Below it come the
+  reason: the latest state detail, the failed or canceled task a stranded one waits on, or for a PR in the gate the
+  go or the answer it waits for), ready for go (PR
+  number, gate verdict line and the head the go is for), holds with the command that lifts them, and decisions. Below it come the
   project's token totals per task shape, model and phase (pick, plan, review, implementation, fix rounds, nudges)
   with cached input apart and a billing-weighted figure (cache creation 1.25, cache read 0.1, output 5). A usage
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
@@ -1801,6 +1810,13 @@ key or signed-in person); events within 15 s are one touch. Steering is not a to
 any time, and, before the task's first run, a task edit, a scope widening or a hold added, lifted or changed. The
 measure has a default target of at least 40 % (`stats.targets.touch_free_ratio`).
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
+To tune what fanin decides by itself, `auto_answers` counts the questions it answered with its own
+recommendation, `auto_refusals` the questions it left to you (not the scope questions its widening rules
+refused), and `owner_wait` is the mean time a real question waited for you. All three break down by `project`
+and by `class`, the autopilot class of the stop, and `auto_refusals` also by the `limit` that was hit: `fanin
+stats breakdown --metric auto_refusals --by class|limit`. Under `by limit`, `none` is a refusal that hit no
+limit. Events from before this version count under `other`. The numbers come from the event log, so pruned
+events drop out of them.
 To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
 and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's
 Routing card). Tokens count for the model of the run that used them, review and
