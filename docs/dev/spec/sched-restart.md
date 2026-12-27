@@ -103,15 +103,18 @@ the plain drain text. A second refusal of the same kind replaces the row.
 
 - At the start, and each time a drain is canceled (`fanin drain --cancel`, also the one `deploy-self.sh` runs after a
   failed deploy; it wakes on `Changed()`), fanind's `repeat` loop (`Repeater.Watch`) runs each stored row side by
-  side, unless fanind drains (RP-63). It marks the row
+  side, unless fanind drains (RP-63). A row stored when no drain is on any more (the drain was canceled between the
+  refusal and the store) wakes the loop too, so it never waits for a later cancel or restart. It marks the row
   started first; a row that was already started (a crash cut its repeat) is not run again, and the worker is told to
   call the tool again. A run or task that ended drops the row with no message. A head that moved drops it with no
   message. A head that cannot be read is no verdict: the row goes and the worker is told, with the error, to call the
   tool again. Otherwise the call runs with the run's own token: a verify through the same service as the route, a
   push through the same `sched.Pusher`, so a push never skips its verify. A repeated push counts as in flight in the
   drain (`BeginVerify`) until it returns, as on the push route, so a drain started during its delivery holds instead
-  of restarting fanind. If fanind drains again, the row is stored unstarted for the next restart. The row is deleted
-  even when fanind stops meanwhile, so a finished repeat is never left marked started.
+  of restarting fanind. If fanind drains again, the row is kept unstarted for the next replay. The row is deleted
+  even when fanind stops during the call, so a finished repeat is never left marked started. A replay deletes or
+  unstarts only the row it started (`DropStartedRepeat`, `UnstartRepeat`): a newer call of the same kind that a new
+  drain stored meanwhile clears the start and stays for the next replay.
 - The result, a refusal or an error reaches the worker as a prompt in its pane (`WorkerRuntime.Prompt`), unless the
   run ended meanwhile; then the row goes. A worker that makes the call again itself and gets an answer takes the
   repeat over: the route drops the row of that kind, also when the answer is a refusal (403 or 502 of a push, 409 of a

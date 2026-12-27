@@ -42,10 +42,16 @@ type Deps struct {
 	// Drain holds the replay while fanind drains; nil never drains.
 	Drain *drain.State
 	Log   *slog.Logger
+	// AfterReplay, when set, runs after each pass of Watch (a test's signal).
+	AfterReplay func()
 }
 
 // Repeater stores the refused calls and replays them.
-type Repeater struct{ d Deps }
+type Repeater struct {
+	d Deps
+	// kick wakes Watch for a row stored after its drain was canceled.
+	kick chan struct{}
+}
 
 // New returns the Repeater; a missing collaborator is ErrDeps.
 func New(d Deps) (*Repeater, error) {
@@ -55,7 +61,7 @@ func New(d Deps) (*Repeater, error) {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	return &Repeater{d: d}, nil
+	return &Repeater{d: d, kick: make(chan struct{}, 1)}, nil
 }
 
 // tool names the worker's tool of kind.
@@ -88,6 +94,12 @@ func (r *Repeater) Hold(ctx context.Context, id model.RunID, token string, kind 
 	}
 	r.d.Log.InfoContext(ctx, "repeat: stored a call the drain refused", "run_id", string(id), "kind", string(kind),
 		"head", head)
+	if !r.d.Drain.Draining() {
+		select {
+		case r.kick <- struct{}{}:
+		default:
+		}
+	}
 	why := "fanind is draining for a restart"
 	if errors.Is(cause, drain.ErrInterrupted) {
 		why = "the deploy stopped your verify run before its verdict (not a failure, no fix round)"
@@ -108,18 +120,22 @@ func (r *Repeater) Taken(ctx context.Context, id model.RunID, kind store.RepeatK
 	return nil
 }
 
-// Watch replays the stored calls at start and again each time a drain is canceled, until ctx ends (SCENARIOS RP-60,
-// RP-63). A failed replay is logged.
+// Watch replays the stored calls at start, each time a drain is canceled and when a row is stored after its drain
+// ended, until ctx ends (SCENARIOS RP-60, RP-63). A failed replay is logged.
 func (r *Repeater) Watch(ctx context.Context) {
 	for {
 		changed := r.d.Drain.Changed()
 		if err := r.Replay(ctx); err != nil && ctx.Err() == nil {
 			r.d.Log.ErrorContext(ctx, "repeat: replay of the calls the drain refused failed", "err", err)
 		}
+		if r.d.AfterReplay != nil {
+			r.d.AfterReplay()
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-changed:
+		case <-r.kick:
 		}
 	}
 }
@@ -178,24 +194,31 @@ func (r *Repeater) replay(ctx context.Context, rep store.Repeat) error {
 		log.WarnContext(ctx, "repeat: a restart cut this repeat after its start; not run again")
 		r.tell(ctx, log, task.Project, run, fmt.Sprintf("fanind restarted while it repeated your %s on head %s; "+
 			"call %s again", tool(rep.Kind), rep.Head, tool(rep.Kind)))
-		return r.drop(ctx, rep)
+		return r.dropStarted(ctx, rep)
 	}
 	token := string(run.Token)
 	head, err := r.d.Verify.Head(ctx, rep.RunID, token)
 	if err != nil {
 		log.WarnContext(ctx, "repeat: the head cannot be read; the worker is told to call again", "err", err)
 		r.tell(ctx, log, task.Project, run, fmt.Sprintf("fanind could not read your worktree's head to repeat your "+
-			"%s after its restart (%v); call %s again", tool(rep.Kind), err, tool(rep.Kind)))
-		return r.drop(ctx, rep)
+			"%s after the drain (%v); call %s again", tool(rep.Kind), err, tool(rep.Kind)))
+		return r.dropStarted(ctx, rep)
 	}
 	if head != rep.Head {
 		log.InfoContext(ctx, "repeat: the head moved; dropped", "want", rep.Head, "head", head)
-		return r.drop(ctx, rep)
+		return r.dropStarted(ctx, rep)
 	}
 	text, err := r.call(ctx, rep, token)
+	// a stop during the call still ends the row, so the next start does not take it for one a crash cut
+	ctx = context.WithoutCancel(ctx)
 	if errors.Is(err, drain.ErrDraining) {
-		log.InfoContext(ctx, "repeat: fanind drains again; kept for the next restart")
-		return r.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return tx.PutRepeat(ctx, rep) })
+		log.InfoContext(ctx, "repeat: fanind drains again; kept for the next replay")
+		if err := r.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.UnstartRepeat(ctx, rep.RunID, rep.Kind)
+		}); err != nil {
+			return fmt.Errorf("repeat: %w", err)
+		}
+		return nil
 	}
 	if run, _, live, err = r.live(ctx, rep.RunID); err != nil {
 		return err
@@ -204,12 +227,12 @@ func (r *Repeater) replay(ctx context.Context, rep store.Repeat) error {
 		r.tell(ctx, log, task.Project, run, text)
 	}
 	log.InfoContext(ctx, "repeat: done", "told", live)
-	return r.drop(ctx, rep)
+	return r.dropStarted(ctx, rep)
 }
 
 // call runs rep and renders its answer for the worker; only a drain refusal is an error.
 func (r *Repeater) call(ctx context.Context, rep store.Repeat, token string) (string, error) {
-	prefix := fmt.Sprintf("fanind repeated your %s after its restart, on head %s: ", tool(rep.Kind), rep.Head)
+	prefix := fmt.Sprintf("fanind repeated your %s after the drain, on head %s: ", tool(rep.Kind), rep.Head)
 	if rep.Kind == store.RepeatPush {
 		// the whole push counts as one in the drain, as on the push route (RP-20)
 		end, err := r.d.Drain.BeginVerify(string(rep.RunID))
@@ -250,7 +273,16 @@ func (r *Repeater) tell(ctx context.Context, log *slog.Logger, project string, r
 	}
 }
 
-// drop deletes rep's row even when ctx ended meanwhile, so a stop never leaves a finished repeat marked started.
 func (r *Repeater) drop(ctx context.Context, rep store.Repeat) error {
-	return r.Taken(context.WithoutCancel(ctx), rep.RunID, rep.Kind)
+	return r.Taken(ctx, rep.RunID, rep.Kind)
+}
+
+// dropStarted deletes rep's row once this replay started it; a newer call stored meanwhile stays.
+func (r *Repeater) dropStarted(ctx context.Context, rep store.Repeat) error {
+	if err := r.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.DropStartedRepeat(ctx, rep.RunID, rep.Kind)
+	}); err != nil {
+		return fmt.Errorf("repeat: %w", err)
+	}
+	return nil
 }

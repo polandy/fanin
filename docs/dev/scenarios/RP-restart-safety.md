@@ -463,13 +463,15 @@ again, no second worker is started, no second run exists.
 - Then: the repeats survive and run once on the next start. A repeat that was started when the process died is not run
   a second time; the worker is told to call the tool again. A fanind that drains again keeps the repeat for the next
   restart. A run that ended, before the replay or while its call ran, gets nothing, and ending the run or its task
-  deletes its repeats.
-- Source: owner task fanin-1770. Test: `internal/drain/repeat/repeat_test.go`, `internal/store/repeat_test.go`.
-  Mark: NEW.
+  deletes its repeats. A stop of fanind during the repeated call still deletes its row, and a newer call of the same
+  kind stored while the repeat ran is kept for the next replay.
+- Source: owner task fanin-1770. Test: `internal/drain/repeat/repeat_test.go`, `internal/drain/repeat/cancel_test.go`,
+  `internal/store/repeat_test.go`. Mark: NEW.
 
 **RP-63**
 - Given: stored repeats (RP-60) and a drain that is canceled instead of restarting fanind (`fanin drain --cancel`, or
   `deploy-self.sh` after a failed deploy).
 - Then: fanind runs each stored call once right after the cancel, as after a restart, sends the result into the
-  worker's pane and deletes the row.
+  worker's pane and deletes the row. A call stored while the cancel happens (after its refusal, before its row) runs
+  as soon as it is stored.
 - Source: owner task fanin-1770 (review of PR #1068). Test: `internal/drain/repeat/cancel_test.go`. Mark: NEW.

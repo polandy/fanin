@@ -69,6 +69,26 @@ func (t *Tx) DropRepeat(ctx context.Context, run model.RunID, kind RepeatKind) e
 	return nil
 }
 
+// DropStartedRepeat removes the run's repeat of kind only while it is started, so a newer call stored meanwhile
+// stays.
+func (t *Tx) DropStartedRepeat(ctx context.Context, run model.RunID, kind RepeatKind) error {
+	if _, err := t.tx.ExecContext(ctx, `DELETE FROM drain_repeats WHERE run_id = ? AND kind = ? AND started_at != 0`,
+		string(run), string(kind)); err != nil {
+		return fmt.Errorf("store: drop the started %s repeat of run %q: %w", kind, run, err)
+	}
+	return nil
+}
+
+// UnstartRepeat clears the start of the run's repeat of kind, keeping it for the next replay; a newer call stored
+// meanwhile is left as it is.
+func (t *Tx) UnstartRepeat(ctx context.Context, run model.RunID, kind RepeatKind) error {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE drain_repeats SET started_at = 0 WHERE run_id = ? AND kind = ?
+		AND started_at != 0`, string(run), string(kind)); err != nil {
+		return fmt.Errorf("store: unstart the %s repeat of run %q: %w", kind, run, err)
+	}
+	return nil
+}
+
 // endRunRows closes the tool questions and drops the repeats of run, which ended in state.
 func (t *Tx) endRunRows(ctx context.Context, run model.RunID, state model.RunState) error {
 	if err := t.closeRunToolQuestions(ctx, run, state); err != nil {
