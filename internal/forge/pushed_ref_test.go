@@ -84,6 +84,8 @@ func TestIsGitHubRemote(t *testing.T) {
 		{"https://user" + at + "GitHub.com/acme/widget", true},
 		{"ssh://git@github.com/acme/widget.git", true},
 		{"ssh://git@ssh.github.com:443/acme/widget.git", true},
+		{"ssh://git@github.com:22/acme/widget", true},
+		{"https://user:to-ken_1" + at + "github.com:443/acme/widget.git", true},
 		{"https://other.example/acme/widget.git", false},
 		{"https://github.com.other.example/acme/widget.git", false},
 		{"https://github.com" + at + "other.example/acme/widget.git", false},
@@ -104,6 +106,16 @@ func TestIsGitHubRemote(t *testing.T) {
 		{"https://github.com/acme/widget#x", false},
 		{"git@github.com:worker/widget.git", false},
 		{"https://github.com/%zz", false},
+		{"ssh://other.example%2F" + at + "github.com/acme/widget", false}, // git connects to other.example
+		{"[other.example]" + at + "github.com:acme/widget", false},        // git connects to other.example
+		{"[git" + at + "other.example]" + at + "github.com:acme/widget", false},
+		{"https://other.example%2F" + at + "github.com/acme/widget", false},
+		{"https://other.example\\" + at + "github.com/acme/widget", false},
+		{"-oProxyCommand=x" + at + "github.com:acme/widget", false},
+		{"ssh://-oProxyCommand=x" + at + "github.com/acme/widget", false},
+		{"https://github.com:8443/acme/widget", false},
+		{"ssh://git" + at + "github.com:2222/acme/widget", false},
+		{"git@github.com:acme/widget\n", false},
 		{"", false},
 	} {
 		t.Run("MG-51_"+tc.remote, func(t *testing.T) {

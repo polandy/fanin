@@ -55,7 +55,8 @@ func TestForgesPushedRefs(t *testing.T) {
 		}
 	})
 	for _, remote := range []string{"git@github.com:worker/r.git", "nowhere", "https://other.example/" + prRepo + ".git",
-		"git@other.example:" + prRepo + ".git", "/srv/dir/" + prRepo, "file:///srv/dir/" + prRepo} {
+		"git@other.example:" + prRepo + ".git", "/srv/dir/" + prRepo, "file:///srv/dir/" + prRepo,
+		"ssh://other.example%2F" + "@github.com/" + prRepo, "[other.example]" + "@github.com:" + prRepo} {
 		t.Run("MG-51_a_push_to_"+remote+"_is_refused", func(t *testing.T) {
 			f := &refsForge{}
 			fs, p := assetRig(t, f, 1)
