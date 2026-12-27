@@ -111,6 +111,41 @@ func TestBacklogPull(t *testing.T) {
 		h.pulled("f1")
 		h.assertQueued("a1")
 	})
+	t.Run("CH-118_a_reserve_gap_scan_in_flight_pulls_nothing_and_the_step_after_it_pulls", func(t *testing.T) {
+		cfg := pullConfig(1)
+		cfg.Projects[0].ReserveNumbers = true
+		h := newHarness(t, cfg)
+		h.clashes = newFakeClashes()
+		h.start()
+		h.quiet()
+		fix := parkedFix("f1")
+		fix.Project, fix.Shape = projAlpha, model.ShapePR
+		var during model.Task
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			p := h.alpha()
+			if _, err = h.s.gapHeld(ctx, p); err != nil {
+				return
+			}
+			if err = h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				return tx.CreateTask(ctx, fix)
+			}); err != nil {
+				return
+			}
+			h.s.gaps.scans[p.Name]++
+			if err = h.s.fillGapped(ctx, p); err == nil {
+				during, err = h.st.Task(ctx, "f1")
+			}
+			h.s.gaps.scans[p.Name]--
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if during.State != model.TaskBacklog {
+			t.Errorf("f1 behind a gap scan in flight is %s, want it still in the backlog", during.State)
+		}
+		h.pulled("f1")
+	})
 	for _, mode := range []string{"", config.BacklogPullOff} {
 		t.Run(fmt.Sprintf("CH-118_backlog_pull_%q_pulls_nothing", mode), func(t *testing.T) {
 			cfg := pullConfig(2)

@@ -1009,7 +1009,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: fanin queues exactly one of them per free slot, the first in the pick order (priority, owner's rank, task
   ID), and the normal pick starts it; a further fix leaves the backlog only for a further free slot. A queued task
   that can start takes the slot first, also before a parked fix of higher priority; a queued task that cannot start
-  does not stop the pull. With `off` or without the key no task leaves the backlog.
+  does not stop the pull. While a reserve gap scan of the project is in flight nothing is pulled; the step after it
+  pulls. With `off` or without the key no task leaves the backlog.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`. Mark: CHANGES (new).
 
 **CH-119**
