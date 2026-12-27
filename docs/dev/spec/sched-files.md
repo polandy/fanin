@@ -163,7 +163,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `basefeed.go` | Makes the base and branches current in a remote project's clone | `basefeed_test.go` |
 | `edit_guard.go` | Refuses a spawn when the task was edited since it was read | - |
 | `files.go` | Writes a run's MCP config and settings and marks closed workers | `files_test.go` |
-| `files_rules.go` | adds the repository's deny and ask rules to the settings of an endpoint run (MC-23) |
+| `files_rules.go` | Adds the repository's deny and ask rules to the settings of an endpoint run (MC-23) | `files_rules_test.go` |
 | `host_gate.go` | Holds spawns, handovers and nudges while a worker host is down | `host_gate_test.go` |
 | `maintainenv.go` | Runs a project's maintain setup command in a run's worktree | `maintainenv_test.go` |
 | `modelchoice.go` | Applies the project's model rules to a task | - |
