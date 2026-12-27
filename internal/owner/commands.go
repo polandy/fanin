@@ -42,6 +42,9 @@ func checkGo(ctx context.Context, tx *store.Tx, id model.TaskID) (model.Task, er
 		return model.Task{}, fmt.Errorf("%w: the PR of task %q conflicts with its base; its worker merges the base, then "+
 			"fanin asks for the go of the new head", ErrNotReady, id)
 	}
+	if err := checkSentBack(ctx, tx, id); err != nil {
+		return model.Task{}, err
+	}
 	return task, nil
 }
 
@@ -68,17 +71,8 @@ func goHeadTx(ctx context.Context, tx *store.Tx, id model.TaskID, head string) e
 // that moved since is ErrHeadMoved and records nothing, as the gate of the new head decides again (MG-34).
 func (s *Service) answerGatedGo(ctx context.Context, q model.OwnerQuestion, d Delivery) error {
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if q.Head != "" {
-			gated, verdict, err := tx.PRHeads(ctx, q.TaskID)
-			if err != nil {
-				return err
-			}
-			for _, cur := range []string{gated, verdict} {
-				if cur != "" && cur != q.Head {
-					return fmt.Errorf("%w (%w): the question was asked for head %s, the PR is now at %s; fanin gates "+
-						"the new head and asks again when it is green", ErrHeadMoved, ErrNotReady, q.Head, cur)
-				}
-			}
+		if err := headCurrent(ctx, tx, q); err != nil {
+			return err
 		}
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
 			return err
@@ -87,6 +81,25 @@ func (s *Service) answerGatedGo(ctx context.Context, q model.OwnerQuestion, d De
 	})
 	if err != nil {
 		return fmt.Errorf("owner: go of gated question %q of task %q: %w", q.ID, q.TaskID, err)
+	}
+	return nil
+}
+
+// headCurrent refuses an answer to gated question q once the task's gated head or newest verdict head is not q's
+// head (MG-34); a question without a head passes.
+func headCurrent(ctx context.Context, tx *store.Tx, q model.OwnerQuestion) error {
+	if q.Head == "" {
+		return nil
+	}
+	gated, verdict, err := tx.PRHeads(ctx, q.TaskID)
+	if err != nil {
+		return err
+	}
+	for _, cur := range []string{gated, verdict} {
+		if cur != "" && cur != q.Head {
+			return fmt.Errorf("%w (%w): the question was asked for head %s, the PR is now at %s; fanin gates "+
+				"the new head and asks again when it is green", ErrHeadMoved, ErrNotReady, q.Head, cur)
+		}
 	}
 	return nil
 }
