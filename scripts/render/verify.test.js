@@ -113,6 +113,7 @@ test('VU-22 to VU-29 the verify views', async (t) => {
   for (const [name, over, want] of [
     ['evidence swept', { verdict: 'pass', evidence: { swept: true, files: [] } }, /pass · evidence swept[\s\S]*Evidence swept/],
     ['bootstrap-exempt', { mode: 'bootstrap', verdict: 'pass', touched: [], driven: [], reasons: [] }, /bootstrap-exempt[\s\S]*creates the feature map/],
+    ['UI-T12 bootstrap-exempt says only CI and the review decide, no gate word', { mode: 'bootstrap', verdict: 'pass', touched: [], driven: [], reasons: [] }, /Only CI and the review decide\./],
     ['skill_broken', { verdict: 'skill_broken' }, /skill_broken[\s\S]*neither passed nor failed/],
   ]) {
     await t.test('VU-26 task page: ' + name, async () => {
@@ -121,6 +122,7 @@ test('VU-22 to VU-29 the verify views', async (t) => {
       try {
         await page.locator('.tp-verify .vf-banner').first().waitFor();
         assert.match(await page.locator('.tp-verify').innerText(), want);
+        if (name.startsWith('UI-T12')) assert.doesNotMatch(await page.locator('.tp-verify').innerText(), /\bgate\b/i);
         if (name !== 'skill_broken') assert.strictEqual(await page.locator('.tp-verify .vf-gallery').count(), 0);
       } finally { await context.close(); v.tasks['fanin-231'] = taskView(); }
     });
