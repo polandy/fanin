@@ -313,21 +313,50 @@ another form takes it from the dev shell in `flake.nix`, never from the system: 
 `script-test` names it when it is missing. After a change to process or signal handling in `scripts/`, run
 `make script-test` on macOS too.
 
-A `pull_request` or `merge_group` run runs every job. A push to `main` first runs the `reuse` job
-(`scripts/ci-reuse.sh <owner/repo> <commit>`), because a squash merge usually yields the tree the pull request head
-already passed. The other jobs are skipped, and the run is green, only when all of this holds:
+### Quick and costly jobs, the full set
 
-- exactly one merged pull request into `main` has the pushed commit as its merge commit;
-- that pull request's head commit has the same tree hash as the pushed commit;
-- on that head, the newest GitHub Actions check run of each of `lint`, `checks`, `test`, `coverage`, `integration`,
-  `flake` and `render` is completed with success.
+The jobs fall into two groups (ADR-0039, stage 1). The quick ones, `lint` and `checks`, run on every push. The costly
+ones are `test` (with its four parts), `coverage`, `integration`, `flake` and `render`: together they take most of the
+runner minutes of a run, each part of `test` about ten minutes. The `plan` job (`scripts/ci-full.sh plan`) decides from
+the event, the ref and the repository variable `FULL_AT_TURN` which groups a run starts:
 
-Anything else is a full run: no pull request (a direct push), another tree, a red, pending, skipped or missing check,
-an API error or an unexpected answer. The script never waits or retries. The other jobs run under `!cancelled()`
-(`test` under `always()`), so a `reuse` job that is skipped or fails also means a full run. A reused run does not run
-the identical tree a second time: what changes outside the tree (the tools the Nix cache serves, time, the network)
-is next exercised by the next pull request run. A new CI job needs the same `needs` and `if`, and a new required
-check joins the list in the script.
+| Run | quick | costly |
+|---|---|---|
+| `pull_request`, `FULL_AT_TURN` unset, empty or anything but `true` (a fork sees no variables) | yes | yes |
+| `pull_request`, `FULL_AT_TURN` = `true` | yes | no |
+| push to `fanin/train` | yes | yes |
+| push to `fanin/full` | no | yes |
+| push to `main`, `merge_group`, anything else | yes | yes |
+
+Only a `pull_request` run reads the switch; the switch is off until fanind runs the costly jobs at the merge turn, so
+today every pull request push runs everything. A plan job that fails or answers nothing starts every job, because each
+job runs unless its group's answer is exactly `false`. Pushes to `fanin/full` and `fanin/train` have one run per ref:
+a newer push cancels the older run, as a newer push of a pull request does.
+
+The summary job `full set` runs under `always()`, needs every costly job and calls `scripts/ci-full.sh verdict` with
+`toJSON(needs)`. It is green only when each costly job succeeded in this run, or when the `reuse` job proved the tree
+(below). A skipped, failed, cancelled or missing costly job, or needs it cannot read, make it red. GitHub reports a
+skipped job as success, so `full set` never relies on a skip: with the switch on, a pull request run shows a red
+`full set`, and only a run with the costly jobs (a push to `fanin/full` or `fanin/train`) turns it green. A new costly
+job joins `costly_jobs` in the script and the `needs` of `full set`; `internal/scenariocheck` fails while a job is in
+neither group.
+
+### Reuse on main
+
+A push to `main` first runs the `reuse` job (`scripts/ci-reuse.sh <owner/repo> <commit>`), because a squash merge
+usually yields a tree that already passed. The other jobs are skipped, and the run is green, only when one source
+commit has the pushed commit's tree hash and, on it, the newest GitHub Actions check run of each of `lint`, `checks`,
+`test`, `coverage`, `integration`, `flake`, `render` and `full set` is completed with success. A source is:
+
+- the head of the one merged pull request into `main` whose merge commit is the pushed commit;
+- the commit at `fanin/train` (read through the git refs API), the commit the merge turn tested.
+
+A source that cannot be read, has another tree or a red, pending, skipped or missing check proves nothing, and without
+a proving source the run is a full run; the script's one line names the reason for each source. The script never
+waits or retries. The other jobs run under `!cancelled()` (`test` and `full set` under `always()`), so a `reuse` job
+that is skipped or fails also means a full run. A reused run does not run the identical tree a second time: what
+changes outside the tree (the tools the Nix cache serves, time, the network) is next exercised by the next pull request
+run. A new CI job needs the same `needs` and `if`, and a new required check joins the list in the script.
 
 CodeQL is not a general PR check: `.github/workflows/codeql.yml` runs on push to `main`, weekly (Monday 04:17 UTC) and on
 manual dispatch. It runs on `pull_request` only when the PR changes that workflow file (`paths` filter), so a change to
