@@ -51,7 +51,7 @@ func TestPostTasksCheckIN24(t *testing.T) {
 			weak    string
 			queues  bool
 		}{
-			{intake.Checked{Strict: true, Weak: "local", Warnings: notice[1:]}, "local", false},
+			{intake.Checked{Strict: true, Weak: hostLocal, Warnings: notice[1:]}, hostLocal, false},
 			{intake.Checked{Strict: true, Warnings: notice}, "", true},
 		} {
 			_, c := startTaskAPI(t, &fakeIntake{checked: tc.checked})
