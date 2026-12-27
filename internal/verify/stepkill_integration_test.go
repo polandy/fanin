@@ -81,8 +81,9 @@ func TestStepKillScripts(t *testing.T) {
 	t.Run("VF-64_a_step_cancelled_before_its_start_never_runs", func(t *testing.T) {
 		dir := gitTree(t)
 		f, ran := newStepFiles(), filepath.Join(dir, "ran")
-		if err := killStep(t, dir, f); err != nil {
-			t.Fatalf("kill = %v", err)
+		var noGroup *runtime.ExitError
+		if err := killStep(t, dir, f); !errors.As(err, &noGroup) || noGroup.Code != killNoGroup {
+			t.Fatalf("kill = %v, want exit %d: no group file, the marker stays", err, killNoGroup)
 		}
 		_, err := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: f.wrapped("touch " + ran), Dir: dir,
 			Timeout: time.Minute})

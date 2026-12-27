@@ -133,7 +133,7 @@ func (r *cutRig) cut(t *testing.T) error {
 	}()
 	<-r.h.started
 	r.ds.Start()
-	r.clk.Manual.Advance(time.Minute)
+	r.clk.Advance(time.Minute)
 	if !r.ds.CutHold(r.clk.Now()) {
 		t.Fatal("the hold was not cut")
 	}
@@ -186,10 +186,10 @@ func TestRP59CutKillFailsKeepsTheLease(t *testing.T) {
 		t.Errorf("log = %q; want %q and not %q", got, CannotCutLog, CannotEndLog)
 	}
 	<-h.kills
-	retry := <-r.clk.armed
 	if _, err := r.s.d.Leases.Take(t.Context(), r.clk, "", "second", 0); !errors.Is(err, ErrBusy) {
 		t.Fatalf("Take after the failed kill = %v, want ErrBusy: no second heavy step while the first may run", err)
 	}
+	retry := <-r.clk.armed
 	h.mu.Lock()
 	kept := len(h.files) == 1 && len(h.running) == 1
 	h.killErr = nil
@@ -197,7 +197,7 @@ func TestRP59CutKillFailsKeepsTheLease(t *testing.T) {
 	if !kept {
 		t.Errorf("files %v, running %v; want the group file kept for a repeated kill", h.files, h.running)
 	}
-	r.clk.Manual.Advance(retry)
+	r.clk.Advance(retry)
 	<-h.kills
 	next, err := r.s.d.Leases.Take(t.Context(), r.clk, "", "next", testTimeout)
 	if err != nil {
