@@ -94,6 +94,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `place_why.go` | Words why no host takes a ready task | `place_fit_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
+| `stack.go` | Starts a chained task on the PR branch of its gating predecessor: the ready pick, the relation, the prompt rules | `stack_test.go` |
 | `start_picked.go` | The tasks a pick may choose, and the start of the picked one | - |
 
 ## Reactor
@@ -216,7 +217,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `gate_refuse.go` | Asks the owner when a gating task has no stored PR | - |
 | `head_carry.go` | Keeps a fresh run at work on a head it did not push and tracks the steps of a head's turn | `head_carry_test.go` |
 | `head_gate.go` | Tracks PR heads and gates again when a push moves one | `head_gate_test.go` |
-| `head_gating.go` | Sends a head pushed on a carried gate through hygiene and scope before any gate or merge | `head_gating_test.go` |
+| `head_gating.go` | Sends a head pushed on a carried gate through hygiene and scope before any gate or merge; records fanind's own base merges and gates one in place once hygiene and scope passed on it | `head_gating_test.go`, `merge_turn_keep_test.go` |
 | `forge_outage.go` | Waits out a forge network failure of a review, verify or catch-up without counting an attempt | `forge_outage_test.go` |
 | `hygiene.go` | Repairs title and behind-base state of a reported PR head | `hygiene_test.go` |
 | `hygiene_tree.go` | Defers PR hygiene while a worker works in the worktree, else asks the owner once | `hygiene_tree_test.go` |

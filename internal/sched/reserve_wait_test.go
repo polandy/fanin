@@ -267,6 +267,18 @@ func TestReserveWaitEdges(t *testing.T) {
 			t.Errorf("a2 holds (-want +got):\n%s", diff)
 		}
 	})
+	t.Run("CH-74_dispatch_waits_while_a_scan_is_in_flight", func(t *testing.T) {
+		r, _, _ := reserveRig(t)
+		r.quiet()
+		r.onLoop(func(ctx context.Context) {
+			for _, inFlight := range []int{1, 0} {
+				r.s.gaps.scans[projAlpha] = inFlight
+				if held, err := r.s.gapHeld(ctx, r.alpha()); err != nil || held != (inFlight > 0) {
+					t.Errorf("gapHeld with %d scans in flight = %t, %v; want %t", inFlight, held, err, inFlight > 0)
+				}
+			}
+		})
+	})
 	t.Run("CH-74_gapReleased", func(t *testing.T) {
 		a := store.Reservation{Number: 105, Task: "a1"}
 		b := store.Reservation{Number: 106, Task: "a2"}
@@ -321,5 +333,35 @@ func TestReserveWaitContinuationRechecks(t *testing.T) {
 			t.Errorf("continuation = held %v ok %v with %d scans, want held behind one gap scan", cont.held, cont.ok, scans)
 		}
 		r.until(func() bool { return slices.Equal(r.reservedOf("a2"), []int{105}) })
+	})
+	t.Run("CH-74_a_scan_in_flight_holds_dispatch_without_a_second_scan", func(t *testing.T) {
+		r, _, runs := reserveRig(t)
+		r.report(runs[1], verifyRed("12"))
+		r.until(r.taskIn("a2", model.TaskQueued))
+		var first, second bool
+		var err error
+		var scans int
+		r.onLoop(func(ctx context.Context) {
+			p := r.alpha()
+			if first, err = r.s.gapHeld(ctx, p); err != nil {
+				return
+			}
+			if err = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskState(ctx, "a1", model.TaskCanceled, "dropped")
+			}); err != nil {
+				return
+			}
+			if _, err = r.s.gapHeld(ctx, p); err != nil {
+				return
+			}
+			second, err = r.s.gapHeld(ctx, p)
+			scans = r.s.gaps.scans[p.Name]
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !second || scans != 1 {
+			t.Errorf("gapHeld in flight = %v with %d scans (first %v), want held behind one scan", second, scans, first)
+		}
 	})
 }
