@@ -270,6 +270,7 @@ func TestPlannerRunsAgainstTheEndpoint(t *testing.T) {
 	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
 	want := slices.Clone(argv)
 	want[slices.Index(want, modelID)] = ep.Model
+	want = slices.Insert(want, slices.Index(want, "--allowedTools"), "--permission-mode", "default")
 	rr := testutil.NewRecordingRunner(t)
 	rr.Expect(ep.Wrap(want), reply(fenced(reviewJSON)))
 	req := plan.Request{Project: "fanin", Dir: repoDir, Base: "main", Model: modelID, Text: "split the store", Endpoint: ep}
