@@ -21,8 +21,7 @@ type earlier struct {
 // incremental returns the earlier review when only the diff since it needs a review (SCENARIOS OC-16): fanin's
 // review of req.Since was not ready, req.Since is an ancestor of the head, and every file the diff since changes is
 // named in that review's comment. Otherwise it returns nil and the whole PR is reviewed. The head is fetched.
-func (r *Reviewer) incremental(ctx context.Context, req Request, pr forge.PR, before []forge.Comment) (*earlier,
-	error) {
+func (r *Reviewer) incremental(ctx context.Context, req Request, pr forge.PR) (*earlier, error) {
 	since := req.Since
 	if since == "" || since == pr.HeadSHA || !shaPattern.MatchString(since) {
 		return nil, nil
@@ -31,7 +30,7 @@ func (r *Reviewer) incremental(ctx context.Context, req Request, pr forge.PR, be
 	if err != nil || review == nil || review.State != forge.CheckFailure {
 		return nil, err
 	}
-	body, ok := notReadyComment(before)
+	body, ok := r.texts.notReady(ctx, req, since)
 	if !ok {
 		return nil, nil
 	}
@@ -53,16 +52,6 @@ func (r *Reviewer) incremental(ctx context.Context, req Request, pr forge.PR, be
 		}
 	}
 	return &earlier{head: since, body: body}, nil
-}
-
-// notReadyComment returns the body of the newest review comment, when its verdict is not ready.
-func notReadyComment(comments []forge.Comment) (string, bool) {
-	for i := len(comments) - 1; i >= 0; i-- {
-		if v, _, err := Parse(comments[i].Body); err == nil {
-			return comments[i].Body, v == NotReady
-		}
-	}
-	return "", false
 }
 
 // names reports whether body names file as a whole path, not as the tail or head of a longer one.
@@ -102,7 +91,7 @@ func (r *Reviewer) newestReview(ctx context.Context, repo, sha string) (*forge.C
 	}
 	var newest *forge.Check
 	for i, c := range checks {
-		if c.Name == gate.ReviewContext && (newest == nil || c.UpdatedAt.After(newest.UpdatedAt)) {
+		if c.Name == gate.ReviewContext && !c.CheckRun && (newest == nil || c.UpdatedAt.After(newest.UpdatedAt)) {
 			newest = &checks[i]
 		}
 	}
