@@ -10,6 +10,14 @@ kinds:
     runtime: headless
     models: [haiku, sonnet, opus]
     default_model: haiku
+  local:
+    runtime: herdr
+    default_model: coder
+    endpoint:                              # nothing launches with it yet
+      base_url: http://127.0.0.1:8080      # http only to a loopback address
+      models: {coder: qwen3-coder-30b}     # alias: model id of the endpoint
+      config_dir: /srv/fanin/claude-local  # Claude config directory of these runs
+      # key_file: /srv/fanin/secrets/local-endpoint-key
 picker:
   kind: headless
   model: haiku

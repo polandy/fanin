@@ -746,6 +746,30 @@ it (config error), and a picked one is refused, so no task shape, label or path 
 `models` is refused as before. The example `config/examples/worker-kinds.yaml` offers Fable under the alias `fable` this
 way; the `roles.*.model` keys refuse it too.
 
+### Endpoint kinds
+
+A kind may name an Anthropic-compatible `/v1/messages` server, hosted or local:
+
+```yaml
+kinds:
+  local:
+    runtime: herdr
+    default_model: coder
+    endpoint:
+      base_url: http://127.0.0.1:8080        # https, or http to a loopback address only
+      models: {coder: qwen3-coder-30b}       # alias: model id of the endpoint
+      config_dir: /srv/fanin/claude-local    # Claude config directory of these runs
+      key_file: /srv/fanin/secrets/local-key # optional: a server without a key needs none
+```
+
+**Do not use such a kind in a project yet:** fanin only checks and stores the block. A run of the kind still starts
+like any other Claude run, against your normal account, with the alias as `--model`.
+
+The aliases under `endpoint.models` are the kind's models: name them in `default_model`, `model_rules` and the other
+model keys, and leave out `models`. `base_url` takes no user info, query or fragment, `key_file` and `config_dir` are
+absolute paths, and `key_file` is not read when the config loads. The `opencode` kind takes no endpoint. A bad block
+refuses the whole config; a reload then keeps the old one.
+
 ### Quota-aware dispatch
 
 A kind with a `usage` block has its account's usage windows read before each run starts, so a run that would hit the
