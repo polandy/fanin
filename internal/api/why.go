@@ -106,7 +106,7 @@ type WhyInput struct {
 	// SlotWait is set while a red PR's fix round waits for a slot, which SlotHolders occupy.
 	SlotWait    bool
 	SlotHolders []model.TaskID
-	// Pullable is set for a backlog task the project's backlog pull may queue for a free slot (SCENARIOS CH-123).
+	// Pullable is set for a backlog task the project's backlog pull may queue for a free slot (SCENARIOS CH-125).
 	Pullable bool
 	// Pulled is set for a task whose newest task_state event is the backlog pull's.
 	Pulled bool
@@ -125,14 +125,14 @@ type Why struct {
 	Since    time.Time
 }
 
-// Sentence parts of the backlog pull (SCENARIOS CH-123).
+// Sentence parts of the backlog pull (SCENARIOS CH-125).
 const (
 	whyPullable = " or fanin pulls it for a free slot once it could start and no milestone is open (backlog_pull: fixes)"
 	whyPulled   = " fanin pulled it from the backlog: a slot was free."
 )
 
 // WhyOf names the first reason in AllWhyCodes order that holds in.Task (SCENARIOS BR-12); a queued task the backlog
-// pull queued says so after its reason (SCENARIOS CH-123).
+// pull queued says so after its reason (SCENARIOS CH-125).
 func WhyOf(in WhyInput) Why {
 	w := whyOf(in)
 	if in.Pulled && in.Task.State == model.TaskQueued {

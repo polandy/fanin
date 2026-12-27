@@ -486,7 +486,7 @@ func (failingTaskStates) LatestEventsOf(context.Context, model.EventType, []mode
 	return nil, errors.New("disk gone")
 }
 
-// TestWhyRouteBacklogPull: the route names the backlog pull from the config and the task's events (SCENARIOS CH-123).
+// TestWhyRouteBacklogPull: the route names the backlog pull from the config and the task's events (SCENARIOS CH-125).
 func TestWhyRouteBacklogPull(t *testing.T) {
 	fixes := func(c *Config) { c.BacklogPulls = func(t model.Task) bool { return strings.HasPrefix(t.Title, "fix") } }
 	park := func(t *testing.T, e *env, id model.TaskID, title string) {
@@ -504,7 +504,7 @@ func TestWhyRouteBacklogPull(t *testing.T) {
 		}
 		return got.Sentence
 	}
-	t.Run("CH-123_a_parked_fix_names_the_pull_only_where_the_project_pulls", func(t *testing.T) {
+	t.Run("CH-125_a_parked_fix_names_the_pull_only_where_the_project_pulls", func(t *testing.T) {
 		e := newEnvConfig(t, fixes)
 		park(t, e, "f1", "fix: a")
 		park(t, e, "d1", "docs: b")
@@ -520,7 +520,7 @@ func TestWhyRouteBacklogPull(t *testing.T) {
 			t.Errorf("why f1 without the pull = %q, want only the promote", got)
 		}
 	})
-	t.Run("CH-123_a_pulled_task_says_so_and_a_promoted_one_does_not", func(t *testing.T) {
+	t.Run("CH-125_a_pulled_task_says_so_and_a_promoted_one_does_not", func(t *testing.T) {
 		e := newEnvConfig(t, fixes)
 		park(t, e, "f1", "fix: a")
 		park(t, e, "f2", "fix: b")
@@ -537,7 +537,7 @@ func TestWhyRouteBacklogPull(t *testing.T) {
 			t.Errorf("why f2 = %q, want no pull", got)
 		}
 	})
-	t.Run("CH-123_an_unreadable_task_state_is_an_error", func(t *testing.T) {
+	t.Run("CH-125_an_unreadable_task_state_is_an_error", func(t *testing.T) {
 		e := newEnvConfig(t, func(c *Config) { c.Source = failingTaskStates{c.Source.(*store.Store)} })
 		whyTask(t, e, "w1", model.TaskQueued)
 		if resp := e.do(t, http.MethodGet, "/api/v1/tasks/w1/why", ownerToken, nil); resp.StatusCode != http.StatusInternalServerError {

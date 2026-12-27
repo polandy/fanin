@@ -124,6 +124,10 @@ func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task,
 	if err != nil {
 		return model.Task{}, false, err
 	}
+	ready, stacks, err := s.withStacks(ctx, p, ready)
+	if err != nil {
+		return model.Task{}, false, err
+	}
 	open, err := s.openPRsOf(ctx, p, v)
 	if err != nil {
 		return model.Task{}, false, err
@@ -148,7 +152,7 @@ func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task,
 		if backoff[t.ID] {
 			continue
 		}
-		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {
+		if adm := model.Admit(t, model.WithoutHolder(open, stacks[t.ID]), limits(p), fixes[t.ID]); !adm.Admit {
 			if adm.Ceiling && ceiling == "" {
 				ceiling = t.ID
 			}
@@ -340,6 +344,10 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.InfoContext(ctx, "sched: the task starts on one of the project's hosts", "host", at.Host, "others", placeWhy(at))
 	}
 	p = onHost(p, at.Host)
+	stack, ok, err := s.stackStart(ctx, p, task)
+	if err != nil || !ok {
+		return false, err
+	}
 	doc, err := s.handoverDoc(ctx, p, task, hint, ho)
 	if err != nil {
 		return false, err
@@ -368,10 +376,10 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
-		run, err = writeRun(ctx, tx, task, hostName(p), slot, hint, branch, choice)
+		run, err = writeRunStacked(ctx, tx, task, hostName(p), slot, hint, branch, choice, stack)
 		return err
 	})
-	if editedSinceRead(ctx, log, err) {
+	if editedSinceRead(ctx, log, err) || stackMoved(ctx, log, err) {
 		return false, nil
 	}
 	if err != nil {
@@ -386,9 +394,4 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 	s.host.closeSuperseded(ctx, p, superseded)
 	s.host.launch(ctx, p, task, run, spec)
 	return true, nil
-}
-
-// RunID is the ID of the task's run number n.
-func RunID(task model.TaskID, n int) model.RunID {
-	return model.RunID(fmt.Sprintf("%s-run-%d", task, n))
 }

@@ -93,7 +93,7 @@
         "fix_lane_slots": {"description": "a project runs at most this many fix-lane tasks at once, past max_parallel; a parked one frees its slot and an expedite beyond it waits in lane order (CH-19)", "type": "integer", "minimum": 1, "default": 2},
         "serial": {"description": "one task at a time through its merge: a task with an open PR or a live run (asking, parked, gating, in a fix round) holds the project until it merges, is canceled or released; only its own continuation, a plan task and the fix lane start beside it (CH-58)", "type": "boolean", "default": false},
         "serial_parallel": {"description": "with serial true, disjoint lets a task whose allowed_paths share no path with any task holding the project (live run or open PR) take a further slot, up to max_parallel holders; a task without allowed_paths never counts as disjoint; lanes lets one task per lane of lanes hold the project (CH-64); optimistic lets any task take a further slot, whatever its allowed_paths, up to max_parallel holders, and needs max_parallel 2 or more (CH-91, CH-94); off keeps one task at a time (CH-60)", "enum": ["off", "disjoint", "lanes", "optimistic"], "default": "off"},
-        "backlog_pull": {"description": "fixes lets a free slot that no queued task can take queue one backlog task whose title has the Conventional Commit type fix or perf and that could start at once; off never queues a backlog task (CH-118)", "enum": ["off", "fixes"], "default": "off"},
+        "backlog_pull": {"description": "fixes lets a free slot that no queued task can take queue one backlog task whose title has the Conventional Commit type fix or perf and that could start at once; off never queues a backlog task (CH-120)", "enum": ["off", "fixes"], "default": "off"},
         "lanes": {
           "description": "with serial_parallel lanes, the lanes of the project: one task per lane holds it at a time; a task belongs to the first lane whose paths cover its allowed_paths outside docs/**, cmd/**/testdata/** and quality/**, else to the one lane without paths, the default lane; max_parallel equals the lane count (CH-64, CH-65, CH-67)",
           "type": "array",
@@ -105,6 +105,14 @@
               "name": {"description": "the lane's name, as fanin task add --lane names it", "$ref": "#/$defs/name"},
               "paths": {"description": "the repo-relative globs the lane covers; none for the default lane", "type": "array", "items": {"type": "string", "minLength": 1}}
             }
+          }
+        },
+        "chain": {
+          "description": "how a task with an after task starts (CH-118)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "stack": {"description": "a task whose only unfinished after task is gating with an open PR starts on that PR's head, also in a serial project; leave it off until fanin also syncs and lands stacked branches (CH-118, CH-119)", "type": "boolean", "default": false}
           }
         },
         "return_slots": {"description": "slots past max_parallel that only a gate return (a fix, review, conflict or regate nudge of a gating task) may use; new work never takes them; size it from return_slot_wait_p50/p85 (CH-54)", "type": "integer", "minimum": 0, "default": 0},

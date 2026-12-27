@@ -176,7 +176,7 @@ func TestWhyOfMapsEveryWaitKind(t *testing.T) {
 	}
 }
 
-// TestWhyOfBacklogPull: fanin why names the backlog pull on a parked fix and on a pulled task (SCENARIOS CH-123).
+// TestWhyOfBacklogPull: fanin why names the backlog pull on a parked fix and on a pulled task (SCENARIOS CH-125).
 func TestWhyOfBacklogPull(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -184,16 +184,16 @@ func TestWhyOfBacklogPull(t *testing.T) {
 		code          WhyCode
 		pulls, pulled bool
 	}{
-		{"CH-123_a_parked_fix_the_pull_may_take_names_the_pull", WhyInput{Task: whyOfTask(model.TaskBacklog),
+		{"CH-125_a_parked_fix_the_pull_may_take_names_the_pull", WhyInput{Task: whyOfTask(model.TaskBacklog),
 			Pullable: true}, WhyOwnerAction, true, false},
-		{"CH-123_a_parked_task_the_pull_leaves_names_only_the_promote", WhyInput{Task: whyOfTask(model.TaskBacklog)},
+		{"CH-125_a_parked_task_the_pull_leaves_names_only_the_promote", WhyInput{Task: whyOfTask(model.TaskBacklog)},
 			WhyOwnerAction, false, false},
-		{"CH-123_a_pulled_task_that_is_ready_says_it_was_pulled", WhyInput{Task: whyOfTask(model.TaskQueued),
+		{"CH-125_a_pulled_task_that_is_ready_says_it_was_pulled", WhyInput{Task: whyOfTask(model.TaskQueued),
 			Pulled: true}, WhyReady, false, true},
-		{"CH-123_a_pulled_task_that_waits_says_it_was_pulled", WhyInput{Task: whyOfTask(model.TaskQueued), Pulled: true,
+		{"CH-125_a_pulled_task_that_waits_says_it_was_pulled", WhyInput{Task: whyOfTask(model.TaskQueued), Pulled: true,
 			Paused: true}, WhyProjectPaused, false, true},
-		{"CH-123_a_promoted_task_names_no_pull", WhyInput{Task: whyOfTask(model.TaskQueued)}, WhyReady, false, false},
-		{"CH-123_a_pulled_task_that_runs_names_no_pull", WhyInput{Task: whyOfTask(model.TaskRunning), Pulled: true,
+		{"CH-125_a_promoted_task_names_no_pull", WhyInput{Task: whyOfTask(model.TaskQueued)}, WhyReady, false, false},
+		{"CH-125_a_pulled_task_that_runs_names_no_pull", WhyInput{Task: whyOfTask(model.TaskRunning), Pulled: true,
 			Runs: []model.Run{{ID: "r1", TaskID: "t1", State: model.RunWorking, StartedAt: whyT0}}}, WhyWorkerRunning,
 			false, false},
 	}

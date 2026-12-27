@@ -124,7 +124,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-13**
 - Given: a project with a backlog task and a queued task.
 - Then: the scheduler dispatches only the queued task; the backlog task is never picked, however long it waits.
-  Only a project with `backlog_pull: fixes` moves a parked fix to `queued` by itself (CH-118).
+  Only a project with `backlog_pull: fixes` moves a parked fix to `queued` by itself (CH-120).
 - Source: owner decision 2026-12-05 (#254). Test: `internal/sched/backlog_test.go`. Mark: CHANGES.
 
 **CH-14**
@@ -749,8 +749,10 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   active one. A relation without a head or with an unknown end is refused; an unreadable store is an error, never
   "none". In words it reads `stacked on <task>, in sync with <short head>`, or `behind <task>` once the predecessor's
   head moved on.
-- Source: owner task fanin-1311. Test: `internal/store/stack_test.go`, `internal/model/stack_test.go`. Mark: CHANGES
-  (new).
+  A restart of fanind and the next run of the task keep an active relation and its synced head while the predecessor is
+  open.
+- Source: owner task fanin-1311. Test: `internal/store/stack_test.go`, `internal/model/stack_test.go`,
+  `internal/sched/stack_test.go`. Mark: CHANGES (new).
 
 **CH-79**
 - Given: an open PR of a task, and a task whose branch builds on it.
@@ -1004,6 +1006,27 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   CHANGES (new).
 
 **CH-118**
+- Given: a project with `chain.stack: true` on a local host (also with `serial: true`), a task a1 that is `gating` with
+  a PR whose head the gate has read, and a queued PR task a2 with no branch, PR or run whose only unfinished `after`
+  task is a1.
+- Then: a2 starts at once, its worktree branches from a1's head, the relation is stored with a `stack_changed` event of
+  kind `started`, and its prompt names a1, the PR, the branch, the head and the files the PR touches (the git command
+  instead when they cannot be read). Without `chain.stack`, without a PR or an unread head, with a verified edge, on a
+  project of a remote host or without a reader of the stack, a2 stays queued. A predecessor that left `gating` since
+  the pick starts no run and the next step picks again. The key defaults to `false` and an unknown key under `chain`
+  is a load error.
+- Source: owner task fanin-1193. Test: `internal/config/chain_test.go`, `internal/sched/stack_test.go`,
+  `internal/sched/stack_faults_test.go`, `internal/sched/realgit/stack_files_integration_test.go`. Mark: CHANGES (new).
+
+**CH-119**
+- Given: the project of CH-118.
+- Then: a task with two unfinished `after` tasks stays queued; so do a second task on a1 and a task on the stacked a2,
+  while a2's run exists. An unreadable store is an error of the pick, the start, the admission and the holders, never
+  "not stacked".
+- Source: owner task fanin-1193. Test: `internal/sched/stack_test.go`, `internal/sched/stack_faults_test.go`. Mark:
+  CHANGES (new).
+
+**CH-120**
 - Given: a project with `backlog_pull: fixes`, a free slot within `max_parallel` after the normal fill, and parked
   fixes in its backlog that could start.
 - Then: fanin queues exactly one of them per free slot, the first in the pick order (priority, owner's rank, task
@@ -1013,16 +1036,16 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   pulls. With `off` or without the key no task leaves the backlog.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`. Mark: CHANGES (new).
 
-**CH-119**
-- Given: the pull of CH-118.
+**CH-121**
+- Given: the pull of CH-120.
 - Then: it takes only a backlog task of shape `pr` whose title, after one optional leading `# `, starts with the
   Conventional Commit type `fix` or `perf`, with or without a scope. A feature, a refactoring, docs, a breaking fix
   (`fix!:`), a type in capitals, an untyped title, a plan, an analysis, a learn task and a task of a milestone stay
   in the backlog without an event.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`. Mark: CHANGES (new).
 
-**CH-120**
-- Given: the pull of CH-118 and a parked fix that a queued task's checks would refuse: an `after` that is not met, a
+**CH-122**
+- Given: the pull of CH-120 and a parked fix that a queued task's checks would refuse: an `after` that is not met, a
   stop hold, a pending pause, a deploy drain, the active or the parked PR limit, a held serial project, a busy lane,
   a file a holder reserves, a plan quota that is low or cannot be read, no worker host with room; or a project with
   an activated milestone.
@@ -1032,10 +1055,10 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`,
   `internal/store/backlog_test.go`. Mark: CHANGES (new).
 
-**CH-121**
-- Given: the pull of CH-118.
-- Then: the move to `queued` is one transaction that reads the task again and applies the rule of CH-119 and the
-  open milestone of CH-120 to that row: a task that left the backlog, was retitled to another type or moved into a
+**CH-123**
+- Given: the pull of CH-120.
+- Then: the move to `queued` is one transaction that reads the task again and applies the rule of CH-121 and the
+  open milestone of CH-122 to that row: a task that left the backlog, was retitled to another type or moved into a
   milestone since the probe, and any task once a milestone was activated since, is not queued. Its `task_state`
   event reads `pulled from the backlog by fanin: a slot was free`. A restart after the move finds an ordinary queued
   task. While a pulled task is queued or failed and no run of it has worked, nothing more is pulled: a start that
@@ -1046,13 +1069,13 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`,
   `internal/store/backlog_test.go`. Mark: CHANGES (new).
 
-**CH-122**
+**CH-124**
 - Given: the project key `backlog_pull`.
 - Then: it defaults to `off`, takes `off` and `fixes`, is live on a reload, and any other value is a config error
   that names the key.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/config/backlog_pull_test.go`. Mark: CHANGES (new).
 
-**CH-123**
+**CH-125**
 - Given: a project with `backlog_pull: fixes`.
 - Then: `fanin why` of a backlog task the pull may take names the pull beside the owner's promote; of any other
   backlog task, and in a project without the pull, only the promote. `fanin why` of a queued task that the pull

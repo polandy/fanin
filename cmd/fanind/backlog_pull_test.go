@@ -21,10 +21,10 @@ func TestBacklogPullsOf(t *testing.T) {
 		task model.Task
 		want bool
 	}{
-		{"CH-123 a parked fix of a pulling project", fix("pulling", "fix: a"), true},
-		{"CH-123 a parked feature of a pulling project", fix("pulling", "feat: a"), false},
-		{"CH-123 a parked fix of a project without the pull", fix("parked", "fix: a"), false},
-		{"CH-123 a parked fix of a project that left the config", fix(projGone, "fix: a"), false},
+		{"CH-125 a parked fix of a pulling project", fix("pulling", "fix: a"), true},
+		{"CH-125 a parked feature of a pulling project", fix("pulling", "feat: a"), false},
+		{"CH-125 a parked fix of a project without the pull", fix("parked", "fix: a"), false},
+		{"CH-125 a parked fix of a project that left the config", fix(projGone, "fix: a"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := pulls(tc.task); got != tc.want {

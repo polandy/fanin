@@ -288,14 +288,14 @@ for a clash, never a failure and never a question.
 - The worker prompt adds `SeriesWaitInstruction` to the reserve block: commit, push, report `blocked` with reason
   `verify_red_outside_diff`, never ask.
 
-## Backlog pull (CH-118 to CH-123)
+## Backlog pull (CH-120 to CH-125)
 
 With the project key `backlog_pull: fixes` (default `off`, live; [config](config.md)) a free slot takes the next
 parked fix from the backlog by itself. With `off` or without the key no backlog task ever leaves the backlog without
 the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill` reaches it at one place, its pick
 (`Admission.pickOrPull`: the pick, then `pullBacklog` when the pick found nothing, then the pick once more).
 
-- **When (CH-118).** `fill` asks only after its normal pick found no task for a free slot within `max_parallel`: the
+- **When (CH-120).** `fill` asks only after its normal pick found no task for a free slot within `max_parallel`: the
   fix lane's slots, the hold-fix slot and `return_slots` never pull. Queued work therefore always goes first, and a
   queued task that cannot start does not stop the pull. Nothing is asked where `fill` does not run or ends earlier:
   a paused or held project, a drain, a reserve gap scan, an exhausted model quota (`quotaUntil`), a project whose
@@ -309,11 +309,11 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
   queued, a refused start (a missing `instructions_file`, a worker kind that is not configured) leaves it failed, a
   start that met a network outage leaves it queued behind `spawn_retry` with a failed run. The hold ends once a run
   of the task works or the owner dealt with it (a cancel, or a retry that starts).
-- **Which tasks (CH-119).** `PullsTask`: state `backlog`, shape `pr`, no milestone, no `learn` label, and a title
+- **Which tasks (CH-121).** `PullsTask`: state `backlog`, shape `pr`, no milestone, no `learn` label, and a title
   that starts with `fix: `, `perf: `, `fix(<scope>): ` or `perf(<scope>): ` after one optional leading `# `. The match
   is case-sensitive and takes no `!`: a breaking fix, a title in capitals, any other type, an untyped title, a plan,
   an analysis, a decision, a learn task and a task of a milestone stay parked until the owner promotes them.
-- **Same checks (CH-120).** The pull writes no second admission: it runs `nextTask`, the pick of a queued task,
+- **Same checks (CH-122).** The pull writes no second admission: it runs `nextTask`, the pick of a queued task,
   over a copy of the project view in which the parked fixes are `queued` (`queuedView`, behind `pullView`). So
   `Store.ReadyOf` (every `after` met), the quota skips, the backoff, `model.Admit` (active and parked PR limits,
   serial, lanes, file reservations), the fix-lane order, the dispatch holds, the host hold, the branch wait and the
@@ -332,14 +332,14 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
   and the next step asks again. A failed read is logged by the reader (`QuotaUsageUnread`, with the cause). A window
   past `usage.warn_pct` is recorded as for the gate (QD-8), on the project, not on the parked task. Apart from that
   read the pull makes no call of its own: no forge, host or model call.
-- **Move (CH-121).** `Store.PullBacklog` is one transaction: it reads the task again and moves it to `queued` only
+- **Move (CH-123).** `Store.PullBacklog` is one transaction: it reads the task again and moves it to `queued` only
   while it is still in the backlog, `PullsTask` accepts the row read there and the project has no open milestone,
   read in the same transaction. A task dropped, promoted, canceled, retitled to another type or moved into a
   milestone since the probe, and any task once a milestone was activated since, stays as it is and nothing is
   queued for it in this step. The `task_state` event's detail is `store.BacklogPullDetail` (`pulled from the backlog
   by fanin: a slot was free`), actor fanin; an owner's promote reads `promoted from the backlog by the owner`. After
   the move the task is an ordinary queued task, also across a restart.
-- **`fanin why` (CH-123).** For a backlog task that `PullsTask` accepts in a project with `backlog_pull: fixes`
+- **`fanin why` (CH-125).** For a backlog task that `PullsTask` accepts in a project with `backlog_pull: fixes`
   (`api.Config.BacklogPulls`, wired in `cmd/fanind/backlog_pull.go`), the sentence names the pull beside the promote:
   "is in the backlog until the owner promotes it or fanin pulls it for a free slot once it could start
   and no milestone is open (backlog_pull: fixes)". It does not run the admission probe or read the milestones, so

@@ -9,7 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// BacklogPullDetail is the task_state detail of a backlog task fanin queued for a free slot (SCENARIOS CH-121).
+// BacklogPullDetail is the task_state detail of a backlog task fanin queued for a free slot (SCENARIOS CH-123).
 const BacklogPullDetail = "pulled from the backlog by fanin: a slot was free"
 
 // Backlog returns the backlog tasks of project, oldest first.
@@ -42,7 +42,7 @@ func milestoneOpen(ctx context.Context, q querier, project string) (bool, error)
 }
 
 // PulledWaiting reports whether a task of project that PullBacklog queued still waits for its first start: it is
-// queued or failed and no run of it ever worked (SCENARIOS CH-121).
+// queued or failed and no run of it ever worked (SCENARIOS CH-123).
 func (s *Store) PulledWaiting(ctx context.Context, project string) (bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT t.id FROM tasks t WHERE t.project = ? AND t.state IN (?, ?)
 		AND EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type_id = `+typeID+` AND e.detail = ?)
@@ -74,7 +74,7 @@ func (s *Store) PulledWaiting(ctx context.Context, project string) (bool, error)
 
 // PullBacklog queues task id in one transaction and says so in its task_state event, if the task is still in the
 // backlog, pulls accepts the row read there and its project has no open milestone; moved is false otherwise and
-// the task stays as it is (SCENARIOS CH-121).
+// the task stays as it is (SCENARIOS CH-123).
 func (s *Store) PullBacklog(ctx context.Context, id model.TaskID, pulls func(model.Task) bool) (moved bool, err error) {
 	err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
 		task, err := tx.Task(ctx, id)

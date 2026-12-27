@@ -172,7 +172,7 @@ func (s *Server) whyInput(ctx context.Context, t model.Task, f snapFacts, snap w
 	return in, s.whyWaits(ctx, f, &in)
 }
 
-// whyPull reads what the backlog pull may do with in.Task and whether it queued it (SCENARIOS CH-123).
+// whyPull reads what the backlog pull may do with in.Task and whether it queued it (SCENARIOS CH-125).
 func (s *Server) whyPull(f snapFacts, in *WhyInput) {
 	t := in.Task
 	in.Pullable = t.State == model.TaskBacklog && s.cfg.BacklogPulls != nil && s.cfg.BacklogPulls(t)

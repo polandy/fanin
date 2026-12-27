@@ -174,15 +174,17 @@ type Project struct {
 	ReturnSlots  int `yaml:"return_slots"`
 	// Serial runs one task at a time through its merge: an open PR or live run holds the project (CH-58).
 	Serial bool `yaml:"serial"`
-	// BacklogPull is off or fixes: with fixes a free slot queues one parked fix from the backlog (CH-118).
+	// BacklogPull is off or fixes: with fixes a free slot queues one parked fix from the backlog (CH-120).
 	BacklogPull string `yaml:"backlog_pull"`
 	// SerialParallel is off, disjoint, lanes or optimistic: a serial project's task whose allowed_paths overlap no
 	// holder's takes a further slot, up to max_parallel holders (CH-60); under lanes one task per lane holds it (CH-64);
 	// under optimistic any task takes a further slot (CH-91).
 	SerialParallel string `yaml:"serial_parallel"`
 	// Lanes are the lanes of serial_parallel lanes; the lane without paths is the default lane (CH-64, CH-67).
-	Lanes        []Lane `yaml:"lanes,omitempty"`
-	FixLintLines int    `yaml:"fix_lint_lines"`
+	Lanes []Lane `yaml:"lanes,omitempty"`
+	// Chain is how tasks with an after task start (CH-118).
+	Chain        Chain `yaml:"chain"`
+	FixLintLines int   `yaml:"fix_lint_lines"`
 	// SharedRedMinPRs is how many open PRs red on one cause open a branches ci hold with one fix; 0 is off (FX-3).
 	SharedRedMinPRs int      `yaml:"shared_red_min_prs"`
 	Budgets         Budgets  `yaml:"budgets"`
