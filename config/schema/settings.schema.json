@@ -222,7 +222,8 @@
           "additionalProperties": false,
           "properties": {
             "min_text_chars": {"description": "a task text shorter than this draws a warning; 0 turns the length check off", "type": "integer", "minimum": 0, "default": 600},
-            "strict": {"description": "a task with findings is refused even when the caller accepts warnings", "type": "boolean", "default": false}
+            "strict": {"description": "a task with findings is refused even when the caller accepts warnings", "type": "boolean", "default": false},
+            "weak_max_paths": {"description": "the most production paths a task of a weak worker kind may name (IN-31)", "type": "integer", "minimum": 1, "default": 3}
           }
         },
         "budgets": {

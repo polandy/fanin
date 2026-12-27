@@ -20,6 +20,7 @@ const (
 	aliasSmall = "small"
 	weakMax    = 2
 	weakPath   = "internal/fetch/fetch.go"
+	fetchDir   = "internal/fetch/"
 )
 
 // readyText passes every check of a weak kind.
@@ -65,7 +66,7 @@ func weakCases() []weakCase {
 		{"no_recommended_model", drop("Recommended model: sonnet (small and bounded)."), ok, WarnNoModel, true},
 		{"too_wide_count", readyText, []string{"a/x.go", "b/x.go", "c/x.go"}, WarnTooWide, false},
 		{"too_wide_glob", readyText, []string{"internal/fetch/**"}, WarnTooWide, false},
-		{"too_wide_directory", readyText, []string{"internal/fetch/"}, WarnTooWide, false},
+		{"too_wide_directory", readyText, []string{fetchDir}, WarnTooWide, false},
 		{"too_wide_typed_glob", readyText, []string{"internal/**/*.go"}, WarnTooWide, false},
 		{"no_test_target", drop(" in internal/fetch/fetch_test.go"), ok, WarnNoTestTarget, false},
 	}

@@ -11,7 +11,7 @@ const TREE_DELAY_MS = 150;
 const SHAPES = [['pr', 'task', 'PR'], ['analyze', 'analyze', 'Analyze'], ['plan', 'plan', 'Plan']];
 const PRIORITIES = ['normal', 'high'];
 // NOTICES are intake codes that inform and never need a confirm (intake.WarnDefaultScope).
-const NOTICES = ['default_allowed_paths', 'paths_unchecked'];
+const NOTICES = ['default_allowed_paths', 'paths_unchecked', 'weak_rerouted'];
 // FIELD_RULES name the field of an intake refusal by the start of its message, after the intake prefix.
 const FIELD_RULES = [[/^after\b/, 'after'], [/^(no task text|more than one)/, 'text'], [/^priority\b/, 'priority'],
   [/^allowed_paths\b/, 'paths'], [/^model\b/, 'model'], [/^(lane\b|project \S+ runs no lanes)/, 'lane']];
@@ -81,7 +81,7 @@ async function runCheck(seq) {
     const warnings = data.warnings || [];
     const state = !findingsOf(warnings).length ? OK : data.strict ? STRICT : WARN;
     if (!form.lane) form.derivedLane = data.lane || '';
-    settle({ state, warnings });
+    settle({ state, warnings, weak: data.weak_kind });
   } else if (resp.ok || resp.status >= 500 || resp.status === 401) settle({ state: FAILED, msg: err.msg });
   else {
     const field = fieldOf({ status: resp.status, msg: err.msg });
@@ -282,7 +282,9 @@ function checkPanel() {
     [OK]: () => [el('p', { class: 'nt-ok' }, el('b', { 'aria-hidden': 'true' }, '✓'), ' Intake accepts this task.')],
     [WARN]: () => [el('ul', {}, findings.map((w) => item(w, 'warn', '⚠')))],
     [STRICT]: () => [el('ul', {}, findings.map((w) => item(w, 'bad', '✕'))),
-      el('p', { class: 'muted' }, 'Project ' + form.project + ' refuses thin tasks (intake.strict); fix the findings to queue.')],
+      el('p', { class: 'muted' }, c.weak
+        ? 'The task is not ready for the weak worker kind ' + c.weak + '; fix the findings, pick a stronger worker or split it.'
+        : 'Project ' + form.project + ' refuses thin tasks (intake.strict); fix the findings to queue.')],
     [REFUSED]: () => [el('p', { class: 'field-err' }, c.msg || 'Intake refuses this request; fix the marked field.')],
     [FAILED]: () => [el('p', { class: 'field-err' }, 'The intake check failed: ' + c.msg + '. Queue stays closed until it answers.')],
   }[c.state]();

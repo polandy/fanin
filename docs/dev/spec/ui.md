@@ -1645,7 +1645,7 @@ route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the
   `POST /api/v1/tasks/check`, intake's own dry run ([intake](intake.md#dry-run-and-repo-tree-scenarios-in-24-in-25)), so
   the browser never re-implements a rule. The panel "Intake check" (under the text on the phone, a sticky column right
   of the form from 1100 px) shows the answer: "Intake accepts this task." (`ok`); each finding with its code and
-  message (`warn`); under `intake.strict` the findings as refusals and "refuses thin tasks" (`strict`); a 400 or 404
+  message (`warn`); under `intake.strict` the findings as refusals and "refuses thin tasks" (`strict`; for a weak worker kind, `weak_kind`, the panel names the kind instead, IN-31); a 400 or 404
   at the field it names (`fieldOf`: 404 the project, an intake message by its first word: `after`, `no task text`,
   `priority`, `allowed_paths`, `model`, `lane`; else in the panel) (`refused`); a 5xx, a 401 or no answer as "The
   intake check failed" (`failed`); a 2xx that is no JSON counts as failed. A `default_allowed_paths` or `paths_unchecked` notice is a note

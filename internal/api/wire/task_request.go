@@ -57,6 +57,8 @@ type TaskCheck struct {
 	Lane string `json:"lane,omitempty"`
 	// Strict is true when the project's intake.strict refuses a task with any finding.
 	Strict bool `json:"strict,omitempty"`
+	// WeakKind names the weak worker kind the task is not ready for; accept_warnings does not queue it.
+	WeakKind string `json:"weak_kind,omitempty"`
 }
 
 // PathList is one directory of a project's repo tree, the answer of GET /api/v1/projects/{p}/paths (SCENARIOS IN-25).

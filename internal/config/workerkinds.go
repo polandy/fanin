@@ -22,6 +22,16 @@ type WorkerKind struct {
 	Usage *Usage `yaml:"usage,omitempty"`
 	// Endpoint, when set, is the server the kind's runs talk to; nothing launches with it yet (SCENARIOS MC-9).
 	Endpoint *Endpoint `yaml:"endpoint,omitempty"`
+	// Weak makes intake check a task of the kind strictly; unset is true for an endpoint kind (SCENARIOS MC-16).
+	Weak *bool `yaml:"weak,omitempty"`
+}
+
+// IsWeak reports whether intake checks a task of the kind strictly.
+func (k WorkerKind) IsWeak() bool {
+	if k.Weak != nil {
+		return *k.Weak
+	}
+	return k.Endpoint != nil
 }
 
 // The defaults of a usage block (SCENARIOS QD-1).

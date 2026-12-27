@@ -129,6 +129,17 @@ test('UI-R60 a strict project shows the findings as refusals with nothing to con
   assert.strictEqual(adds(daemon).length, 0);
 });
 
+test('UI-R60 IN-31 a task that is not ready for a weak worker names the worker and offers no confirm', async (t) => {
+  const check = (b) => { const r = thinOf(b, true); r.body.weak_kind = 'local'; return r; };
+  const { page } = await setup(t, answer({ check }));
+  await page.locator('#newtask [name=project]').selectOption('q');
+  await page.locator('#newtask [name=text]').fill('do it');
+  await checked(page, 'strict');
+  await page.locator('#nt-check').getByText('not ready for the weak worker kind local').waitFor();
+  assert.strictEqual(await page.locator('#nt-confirm').count(), 0);
+  assert.strictEqual(await submit(page).isDisabled(), true);
+});
+
 test('UI-R60 an invalid scope path is refused at the paths field and nothing is queued', async (t) => {
   const msg = 'intake: invalid task request: allowed_paths: scope: invalid allowed_paths: entry "../secrets/key" has a .. segment; name a path inside the repo';
   const check = (b) => ((b.allowed_paths || []).some((p) => p.startsWith('../')) ? { status: 400, body: H.apiError('bad_request', msg) } : thinOf(b));

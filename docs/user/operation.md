@@ -1697,6 +1697,20 @@ under [Owner commands](#owner-commands)). An accepted task keeps the list: the C
 `intake.strict: true` refuses the task even then. A `--fix-for` task follows the same rules; analyses, plans,
 webhooks, cron and release tasks are not checked. See [configuration](configuration.md).
 
+### Weak worker kinds
+
+For a [weak kind](configuration.md#weak-kinds) each warning above is an error that `--accept-warnings` does not lift
+(`after_done` and `path_missing` stay warnings), and two more apply:
+
+- `too_wide`: more than `intake.weak_max_paths` (default 3) production paths, or one that covers a whole package (a
+  directory such as `internal/x/`, or `internal/x/**`).
+- `no_test_target`: the text names no test file and no scenario id.
+
+If you named the kind (`--worker`) or a model (`--model`), the task is refused: fix the findings, name a stronger kind
+(`--worker claude`) or split the task. If only the project's `worker_kind` is weak, the task is queued on `claude`
+instead, with the findings and a `weak_rerouted` note, and takes that kind's default model. It is refused when `claude`
+is not configured or is weak too, and `intake.strict` still refuses a thin task.
+
 ## Metrics, overview and doctor
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text once `metrics.prometheus.enabled` is true

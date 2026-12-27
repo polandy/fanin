@@ -3,6 +3,7 @@ package intake
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -25,10 +26,17 @@ const (
 	WarnPathMissing = "path_missing"
 	// WarnPathsUnchecked is the notice that the tracked files were unreadable, so no path was checked.
 	WarnPathsUnchecked = "paths_unchecked"
+	// WarnTooWide and WarnNoTestTarget are findings of a weak worker kind only (SCENARIOS IN-31).
+	WarnTooWide      = "too_wide"
+	WarnNoTestTarget = "no_test_target"
+	// WarnRerouted is the notice that the task left the project's weak kind for the default one (IN-32).
+	WarnRerouted = "weak_rerouted"
 )
 
 // IsNotice reports whether code informs only: a notice is no finding and refuses nothing.
-func IsNotice(code string) bool { return code == WarnDefaultScope || code == WarnPathsUnchecked }
+func IsNotice(code string) bool {
+	return code == WarnDefaultScope || code == WarnPathsUnchecked || code == WarnRerouted
+}
 
 var (
 	testsLine = regexp.MustCompile(`(?i)\b(tests?|testing|test-first)\b`)
@@ -111,6 +119,8 @@ type ThinError struct {
 	Warnings []model.IntakeWarning
 	Lane     string
 	Strict   bool
+	// Weak names the weak worker kind the task is not ready for; accepting the warnings does not queue it.
+	Weak string
 }
 
 // Error names every finding and the way out.
@@ -118,6 +128,11 @@ func (e *ThinError) Error() string {
 	parts := make([]string, len(e.Warnings))
 	for i, w := range e.Warnings {
 		parts[i] = w.Code + ": " + w.Message
+	}
+	if e.Weak != "" {
+		return fmt.Sprintf("%v: the task is not ready for the weak worker kind %s: %s; fix them, name a stronger "+
+			"worker kind such as %s or split the task", ErrInvalid, e.Weak, strings.Join(parts, "; "),
+			config.DefaultWorkerKind)
 	}
 	what, out := "intake refuses a task with findings", "fix them; the CLI can queue it anyway with --accept-warnings"
 	if e.Strict {
@@ -129,13 +144,26 @@ func (e *ThinError) Error() string {
 // Unwrap makes a ThinError match ErrInvalid.
 func (e *ThinError) Unwrap() error { return ErrInvalid }
 
-// refuseThin is nil when ws holds no finding, or only findings the owner accepts in a project that is not strict.
-func refuseThin(ws []model.IntakeWarning, lane string, strict, accept bool) error {
-	var found []model.IntakeWarning
+// findingsOf is ws without its notices.
+func findingsOf(ws []model.IntakeWarning) []model.IntakeWarning {
+	var out []model.IntakeWarning
 	for _, w := range ws {
 		if !IsNotice(w.Code) {
-			found = append(found, w)
+			out = append(out, w)
 		}
+	}
+	return out
+}
+
+// refuseThin is nil when ws holds no finding, or only findings the owner accepts in a project that is not strict.
+// A rerouted task keeps its weak-only findings, and in a project that is not strict its thin ones too (IN-32).
+func refuseThin(ws []model.IntakeWarning, lane string, strict, accept bool) error {
+	rerouted := slices.ContainsFunc(ws, func(w model.IntakeWarning) bool { return w.Code == WarnRerouted })
+	found := findingsOf(ws)
+	if rerouted {
+		found = slices.DeleteFunc(found, func(w model.IntakeWarning) bool {
+			return slices.Contains(weakCodes, w.Code) || !strict && slices.Contains(thinTaskCodes, w.Code)
+		})
 	}
 	if len(found) == 0 || (accept && !strict) {
 		return nil

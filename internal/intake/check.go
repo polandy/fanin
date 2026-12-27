@@ -28,10 +28,17 @@ type Checked struct {
 	Warnings []model.IntakeWarning
 	Lane     string
 	Strict   bool
+	// Weak names the weak worker kind the task is not ready for.
+	Weak string
 }
 
 // Refusal is the error Enqueue answers for the dry run's findings; nil when the add would queue the task.
-func (c Checked) Refusal(accept bool) error { return refuseThin(c.Warnings, c.Lane, c.Strict, accept) }
+func (c Checked) Refusal(accept bool) error {
+	if c.Weak != "" {
+		return &ThinError{Warnings: findingsOf(c.Warnings), Lane: c.Lane, Strict: true, Weak: c.Weak}
+	}
+	return refuseThin(c.Warnings, c.Lane, c.Strict, accept)
+}
 
 // Lint is the refusal Enqueue would answer for r, without queuing it (SCENARIOS IN-29).
 func (s *Service) Lint(ctx context.Context, r TaskRequest) error {
@@ -56,7 +63,7 @@ func (s *Service) Check(ctx context.Context, r TaskRequest) (Checked, error) {
 		id, err := Queue(ctx, tx, cfg, r)
 		var thin *ThinError
 		if errors.As(err, &thin) {
-			out = Checked{Warnings: thin.Warnings, Lane: thin.Lane, Strict: true}
+			out = Checked{Warnings: thin.Warnings, Lane: thin.Lane, Strict: true, Weak: thin.Weak}
 			return errDryRun
 		}
 		if err != nil {

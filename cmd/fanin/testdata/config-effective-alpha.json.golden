@@ -92,6 +92,7 @@
     "/settings/hosts": "projects/alpha.yaml:2",
     "/settings/intake/min_text_chars": "default",
     "/settings/intake/strict": "default",
+    "/settings/intake/weak_max_paths": "default",
     "/settings/learn/curate_after": "default",
     "/settings/learn/evidence": "default",
     "/settings/learn/max_open": "default",
@@ -210,7 +211,8 @@
     ],
     "intake": {
       "min_text_chars": 600,
-      "strict": false
+      "strict": false,
+      "weak_max_paths": 3
     },
     "learn": {
       "curate_after": 5,

@@ -82,3 +82,14 @@
 **MC-15**
 - The shipped `config/examples` names an endpoint kind and loads.
 - Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new).
+
+**MC-16**
+- A worker kind's `weak` is true with an `endpoint` and false without unless set; `intake.weak_max_paths` is at least 1,
+  default 3.
+- Source: —. Test: `internal/config/weak_test.go`. Mark: CHANGES (new keys).
+
+**MC-17**
+- A task on another kind than its project's weak `worker_kind` ignores the project's `model`, `worker_model`,
+  `model_rules` and a picked model that the kind does not have.
+- Source: —. Test: `internal/config/weak_test.go`. Mark: CHANGES (new).
+

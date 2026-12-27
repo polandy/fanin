@@ -250,9 +250,22 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		return "", err
 	}
 	if r.Check && strings.TrimSpace(r.Task) != "" {
-		found := append(r.findings(p.Intake), ended...)
+		thin := r.findings(p.Intake)
+		found := append(slices.Clone(thin), ended...)
 		// readTree left no tree for a default scope: that is the project's config, not this task's mistake.
 		found = append(found, r.tree.pathFindings(r.AllowedPaths)...)
+		if kind := cmp.Or(r.Worker, p.WorkerKind); cfg.WorkerKinds[kind].IsWeak() {
+			weak := r.weakFindings(p.Intake)
+			if len(thin)+len(weak) > 0 {
+				found = append(found, weak...)
+				if !r.rerouteTo(cfg, p) {
+					return "", &ThinError{Warnings: findingsOf(found), Lane: task.Lane, Strict: true, Weak: kind}
+				}
+				task.WorkerKind = config.DefaultWorkerKind
+				found = append(found, model.IntakeWarning{Code: WarnRerouted, Message: fmt.Sprintf(
+					"the task is not ready for the weak worker kind %s; queued on %s", kind, config.DefaultWorkerKind)})
+			}
+		}
 		if err := refuseThin(found, task.Lane, p.Intake.Strict, r.AcceptWarnings); err != nil {
 			return "", err
 		}
