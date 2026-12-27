@@ -17,6 +17,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `merge_queue.go` | MergeQueue: serial merge, the owner's go and the CI hold | `merge_queue_test.go` |
 | `merge_regate.go` | Reads the gate again under the merge lock before merging | `merge_queue_test.go` |
 | `merge_serial.go` | Squash-merges one green PR at a time and cleans up | `merge_serial_test.go` |
+| `merge_lock_renew.go` | Keeps the project merge lock alive while a merge holds it | `merge_serial_test.go` |
 | `pre_go.go` | Records the ready verdict of a PR, after the pre-go check | `analysis_test.go` |
 
 ## GateControl
