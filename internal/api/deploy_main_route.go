@@ -14,7 +14,7 @@ import (
 )
 
 // ErrSelfDeployOff is what a MainChecker answers when the config has no self_deploy; the route says 404.
-var ErrSelfDeployOff = errors.New("self-deploy is off: set self_deploy in fanin.yaml")
+var ErrSelfDeployOff = errors.New("self-deploy is off: set self_deploy in fanin.yaml and restart fanind")
 
 func init() { RegisterBuiltin(registerDeployMain) }
 

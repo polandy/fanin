@@ -14,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
+	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -38,16 +39,17 @@ func (s *Scheduler) baseFailLog(ctx context.Context, p config.Project, sha strin
 	if !ok {
 		return digest.Digest{}, nil
 	}
-	raw, err := fl.FailedLogOn(ctx, p, sha)
+	d, err := readDigest(ctx, func(ctx context.Context) (string, error) { return fl.FailedLogOn(ctx, p, sha) })
 	if errors.Is(err, forge.ErrRunPending) {
 		return digest.Digest{}, err
 	}
 	if err != nil {
-		s.logFor(p.Name, "", "").WarnContext(ctx, "sched: failed log of the base head unreadable; the fix task says so",
-			"sha", sha, "err", err)
+		if log := s.logFor(p.Name, "", "").With("sha", sha); !loggedPanic(ctx, log, err) {
+			log.WarnContext(ctx, "sched: failed log of the base head unreadable; the fix task says so", "err", err)
+		}
 		return digest.Unreadable(err), nil
 	}
-	return digest.Parse(raw), nil
+	return d, nil
 }
 
 // ciTitleTests is how many test names the title of a ci fix task carries.
@@ -101,7 +103,7 @@ func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, ru
 				}
 				continue
 			}
-			fix, err := queueSuspectFix(ctx, tx, p, run, key, text, d.Cause().Key())
+			fix, err := s.queueSuspectFix(ctx, tx, p, run, key, text, d.Cause().Key())
 			if err != nil {
 				return err
 			}
@@ -145,16 +147,13 @@ func (s *Scheduler) mainResults(ctx context.Context, p config.Project, run model
 		}
 	}
 	if len(ask) > 0 {
-		res, err := s.d.MainTests.TestsOnMain(ctx, p, ask)
-		if err != nil {
-			s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, MainUnreadDetail, "tests", ask, "err", err)
-		}
+		res := s.askMain(ctx, p, run, ask)
 		if v.mains == nil {
 			v.mains = map[string]*MainTest{}
 		}
 		for _, key := range ask {
 			v.mains[key] = nil
-			if r, ok := res[key]; ok && err == nil {
+			if r, ok := res[key]; ok {
 				v.mains[key] = &r
 			}
 		}
@@ -166,6 +165,22 @@ func (s *Scheduler) mainResults(ctx context.Context, p config.Project, run model
 		}
 	}
 	return out
+}
+
+// askMain reads the results of tests on main, none when the read fails (warned) or panics (SCENARIOS GH-116).
+func (s *Scheduler) askMain(ctx context.Context, p config.Project, run model.Run, tests []string) map[string]MainTest {
+	var res map[string]MainTest
+	err := safego.Call(ctx, func(ctx context.Context) (err error) {
+		res, err = s.d.MainTests.TestsOnMain(ctx, p, tests)
+		return err
+	})
+	if err == nil {
+		return res
+	}
+	if log := s.logFor(p.Name, run.TaskID, run.ID).With("tests", tests); !loggedPanic(ctx, log, err) {
+		log.WarnContext(ctx, MainUnreadDetail, "err", err)
+	}
+	return nil
 }
 
 // suspectEvent appends a suspect_test event of run's task with detail.
