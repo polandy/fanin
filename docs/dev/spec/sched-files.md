@@ -17,6 +17,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `merge_queue.go` | MergeQueue: serial merge, the owner's go and the CI hold | `merge_queue_test.go` |
 | `merge_regate.go` | Reads the gate again under the merge lock before merging | `merge_queue_test.go` |
 | `merge_serial.go` | Squash-merges one green PR at a time and cleans up | `merge_serial_test.go` |
+| `merge_lock_renew.go` | Keeps the project merge lock alive while a merge holds it | `merge_serial_test.go` |
 | `pre_go.go` | Records the ready verdict of a PR, after the pre-go check | `analysis_test.go` |
 
 ## GateControl
@@ -29,6 +30,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `gate_control.go` | GateControl: the gate turn, review and PR-shape follow-ups of gated tasks | `gate_control_test.go` |
 | `gate_ungated.go` | Handles a gating task whose runs name no done_pr PR | - |
 | `gated.go` | Green PRs that wait for the owner's go, asked once | `step_faults_test.go` |
+| `send_back.go` | A gated PR the owner sent back: the worker gets the finding, that head never merges | `gated_back_test.go` |
 | `head_retry.go` | Reads a PR head again after transient errors with doubling backoff | `gate_control_test.go` |
 | `ready_conflict.go` | Sends a PR that waits for the go and conflicts with its base back to its worker | `ready_conflict_test.go` |
 | `regate.go` | Reads the green gate again for a merge job | `gate_control_test.go` |
@@ -110,6 +112,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `drain.go` | Refuses new background work while fanind drains | `drain_test.go` |
 | `drain_wall.go` | The quota, drain and answer time a run's `worker_max_wall` leaves out | `wall_test.go`, `wall_asked_test.go` |
 | `events.go` | Reads new store events after each project's cursor and applies them | `events_test.go` |
+| `event_cursors.go` | Stores the project event cursors that moved since the last write | `events_test.go` |
 | `host.go` | The loop state accessors the components reach the scheduler through | `merge_queue_test.go` |
 | `live_runs.go` | Cancels a task's live runs so it never has two | - |
 | `lookup.go` | Looks up projects, worker handles and the scheduler's own timer kinds | `admission_test.go` |

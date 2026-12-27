@@ -149,7 +149,7 @@ func (s *Service) ownKind(q model.OwnerQuestion, d Delivery) bool {
 	case model.QuestionParked, model.QuestionMilestone:
 		return true
 	case model.QuestionGated:
-		return d.Text == model.GatedGo
+		return d.Text == model.GatedGo || d.Text == model.GatedSendBack
 	case model.QuestionMockup:
 		return d.Text == MockupApprove || d.Text == MockupReject
 	}

@@ -46,6 +46,9 @@ func (s *Scheduler) transition(ctx context.Context, fn func(ctx context.Context,
 // saved state follows the commit.
 func (s *Scheduler) commitLoop(ctx context.Context, set []store.LoopState, drop []model.TaskID,
 	fn func(ctx context.Context, tx *store.Tx) error) error {
+	if isOffLoop(ctx) {
+		return fmt.Errorf("%w: write the loop state from a background goroutine; use Store.Transition there", ErrOffLoop)
+	}
 	cursors := s.cursorChanges()
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if fn != nil {
