@@ -179,7 +179,8 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `branchwork.go` | Saves a spent run's work and reads its branch for the handover | `branchwork_test.go` |
 | `branchwork_base.go` | Reads the merge base of a worktree's branch and the base branch | `branchwork_base_argv_test.go` |
 | `continuation.go` | Reads whether a queued task continues its last run | `eventsguard_test.go` |
-| `handover.go` | Hands a spent run over to a fresh one, with provisioned skills | `handover_facts_test.go` |
+| `handover.go` | Hands a spent run over to a fresh one and launches a run | `handover_facts_test.go` |
+| `run_skills.go` | Provisions the skills a run's labels call for and clears old in-worktree copies | - |
 | `handover_facts.go` | Saves uncommitted work and reads branch facts for the handover | `handover_facts_test.go` |
 | `handover_answers.go` | Lists the owner's answers to earlier worker questions for the handover | `handover_answers_test.go` |
 | `handover_opts.go` | Options of a handover: upgrade model, open items and counters | - |
