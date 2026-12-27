@@ -608,7 +608,8 @@ on several projects over one week in December 2026: a starting point, not a law.
 
 1. **CI runners bound the merges.** Once they are the bottleneck, more running tasks do not give more merges. A forge
    limits how many jobs run at once, and all projects of an account share that limit. Multiply the jobs of one full CI
-   run by the PRs that gate at once, add this up over the projects, and keep the sum below the limit.
+   run by the PRs that gate at once, add this up over the projects, and keep the sum below the limit. A gating task
+   shows `CI on <head> waits for runners` while the runners are busy.
 2. **Set `max_active_prs` to about twice `max_parallel`.** A gating PR takes no slot, but each further one ages, meets
    more merges into the base and needs more catch-ups and reviews.
 3. **Lower limits alone save few tokens**, up to a tenth. The cost is in the review rounds: about a quarter of all
@@ -616,13 +617,14 @@ on several projects over one week in December 2026: a starting point, not a law.
 4. **Keep tasks small and the worker model cheap.** Aim at about 1000 changed lines at most. Make the cheaper model
    the default (`model`) and give the stronger one to guards, migrations, concurrency and tasks the cheaper one failed
    (`model_rules.paths`, `fanin task add --model`, or `--upgrade` with `model_rules.upgrade`). Do not use
-   `worker_model` for the default: it overrides `model_rules`.
+   `worker_model` for the default: it overrides `model_rules`, and only `--model` and `--upgrade` still win over it.
    Keep the review model strong: `review_model` is `sonnet` unless you set it.
    See [the settings](configuration.md#project-keys).
 5. **At a third round for the same reason, question the approach** (simplify or split the task) before another round.
 6. **Check against your own numbers.** `--range` and `--project` narrow the `fanin stats` commands below:
-   - Queue time: `fanin stats breakdown --metric queued_wait --by kind` (mean seconds from creation to first start, by
-     what the task waited on). A gating task shows `CI on <head> waits for runners` while the runners are busy.
+   - Queue time: `fanin stats breakdown --metric queued_wait --by project` (mean seconds from creation to first
+     start). With `--by kind`, each value is the mean time queued for that reason, requeues included, over the
+     finished tasks that waited for it.
    - Rounds per PR: the verdicts of one task in `fanin task events <id>`; across tasks, `fanin stats breakdown
      --metric runs_per_merge --by size` (or `--by model`) counts runs, a proxy for rounds. `fanin overview` shows
      the tokens of review and fix rounds apart.
