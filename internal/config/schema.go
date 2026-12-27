@@ -122,6 +122,9 @@ func validateDoc(loc string, doc any) error {
 		case isUnknownKey(u.KeywordLocation):
 			msg = fmt.Sprintf("at %s: unknown key (rule %s: %s); remove it or fix its spelling", loc,
 				u.KeywordLocation, u.Error)
+		case strings.HasSuffix(loc, "/endpoint/base_url"):
+			msg = fmt.Sprintf("at %s: must be https, or http to a loopback address, without user info, query or fragment "+
+				"(rule %s); the value is not repeated", loc, u.KeywordLocation)
 		case loc == "/notify/signal_number":
 			msg = fmt.Sprintf("at %s: must be the own number as +<digits> (rule %s); the value is not repeated", loc,
 				u.KeywordLocation)

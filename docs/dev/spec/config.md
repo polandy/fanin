@@ -147,8 +147,24 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.usage.need_tokens` | int ≥ 1 | required with `usage` | a run's need while the ledger has fewer than `quota.MinNeedRuns` finished runs of its project, shape and model |
 | `kinds.<name>.usage.warn_pct` | 1 to 100 | `80` (`config.DefaultUsageWarnPct`) | window share past which the owner is warned once per window (QD-8) |
 | `kinds.<name>.usage.recheck` | duration | `10m` (`config.DefaultUsageRecheck`) | how long an unknown reading holds dispatch before it is read again (QD-4) |
+| `kinds.<name>.endpoint` | block | none | the Anthropic-compatible `/v1/messages` server of the kind (MC-9); see below |
+| `kinds.<name>.endpoint.base_url` | URL | required with `endpoint` | `https`, or `http` to `localhost`, `127.0.0.0/8` or `[::1]`; no user info, query or fragment |
+| `kinds.<name>.endpoint.models` | map | required with `endpoint` | alias to the endpoint's model id, at least one |
+| `kinds.<name>.endpoint.config_dir` | absolute path | required with `endpoint` | Claude config directory of the kind's runs |
+| `kinds.<name>.endpoint.key_file` | absolute path | none (no key) | holds the endpoint's key; never read at config load |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
+
+An endpoint kind lists its models only in `endpoint.models`: the aliases are the kind's models for `default_model`,
+`opt_in_models`, `model_rules` and every other model key, and `models` beside `endpoint` is refused. `config_dir` is
+required so that its runs never use the owner's Claude login or allow rules. The `opencode` kind takes no endpoint,
+since the design runs unmodified Claude Code. A bad block refuses the whole config, so a reload keeps the old one
+(MC-11). The error for a refused `base_url` does not repeat the value.
+
+The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
+allowlist as their only allow rules, and they start only while the endpoint answers; reporting, hooks, gate, review
+and merge stay as they are. So far only the config is built: nothing reads `endpoint` at a launch, so such a kind
+starts like any other, with the alias as its model.
 
 `Config.WorkerModel(project, owner, picked)` gives the worker model (PK-5): the owner's, else the project's
 `model`, else the picked one, else the kind's `default_model`; `""` for a kind without models. A model outside
