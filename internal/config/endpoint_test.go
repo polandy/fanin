@@ -84,6 +84,9 @@ func TestEndpointRulesMC10(t *testing.T) {
 		{name: "MC-10_no_host", edit: url("https://:443")},
 		{name: "MC-10_empty", edit: url("")},
 		{name: "MC-10_bad_port", edit: url("https://models.example.com:abc")},
+		{name: "MC-10_highest_port", ok: true, edit: url("https://models.example.com:65535")},
+		{name: "MC-10_port_too_high", edit: url("https://models.example.com:65536")},
+		{name: "MC-10_port_far_too_high", edit: url("http://localhost:99999")},
 		{name: "MC-10_user_info", edit: url("https://user:pw@example.com")},
 		{name: "MC-10_query", edit: url("https://models.example.com/?key=x")},
 		{name: "MC-10_fragment", edit: url("https://models.example.com/#x")},
@@ -153,15 +156,35 @@ func TestEndpointUnknownKeyMC11(t *testing.T) {
 	}
 }
 
-// TestEndpointRefusedAtLoadMC11: see SCENARIOS MC-10 and MC-11. A bad block refuses the whole config; a URL is not echoed.
-func TestEndpointRefusedAtLoadMC11(t *testing.T) {
-	bad := endpointKinds(replaced(endpointURL, "https://user:hunter2@example.com"))
-	_, err := Load(writeTree(t, with(map[string]string{fileWorkerKinds: bad})))
-	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "/kinds/local/endpoint/base_url") {
-		t.Fatalf("Load = %v; want ErrInvalid naming base_url", err)
-	}
-	if strings.Contains(err.Error(), "hunter2") {
-		t.Errorf("error repeats the URL: %v", err)
+// TestEndpointRefusedAtLoadMC10: see SCENARIOS MC-10 and MC-11. A bad block refuses the whole config and no error
+// repeats the URL, whatever else is wrong with the kind.
+func TestEndpointRefusedAtLoadMC10(t *testing.T) {
+	const secretURL = "'https://user:hunter2@example.com'"
+	withSecret := replaced(endpointURL, secretURL)
+	also := func(old, repl string) string { return endpointKinds(func(e string) string { return replaced(old, repl)(withSecret(e)) }) }
+	for _, tc := range []struct{ name, kinds string }{
+		{"MC-10_only_the_url", endpointKinds(withSecret)},
+		{"MC-10_no_config_dir", also("      config_dir: /srv/fanin/claude-local\n", "")},
+		{"MC-10_models_beside_endpoint", also("    default_model", "    models: [big]\n    default_model")},
+		{"MC-10_opencode", strings.Replace(endpointKinds(withSecret), "  opencode:\n    runtime: herdr\n", "", 1)},
+		{"MC-10_string_endpoint", endpointKinds(replaced("    endpoint:\n"+endpointBlock, "    endpoint: "+secretURL+"\n"))},
+		{"MC-10_string_kind", endpointKinds(replaced(endpointEntry, "  local: "+secretURL+"\n"))},
+		{"MC-10_url_as_runtime", endpointKinds(replaced("runtime: herdr", "runtime: "+secretURL))},
+		{"MC-10_url_at_kind_level", also("    default_model: small\n", "    base_url: "+secretURL+"\n    usage: 1\n")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kinds := tc.kinds
+			if tc.name == "MC-10_opencode" {
+				kinds = strings.Replace(kinds, "  "+endpointKind+":", "  "+WorkerKindOpencode+":", 1)
+			}
+			_, err := Load(writeTree(t, with(map[string]string{fileWorkerKinds: kinds})))
+			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "/kinds/") {
+				t.Fatalf("Load = %v; want ErrInvalid naming the kind", err)
+			}
+			if strings.Contains(err.Error(), "hunter2") {
+				t.Errorf("error repeats the URL: %v", err)
+			}
+		})
 	}
 }
 
