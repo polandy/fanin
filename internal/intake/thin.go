@@ -161,15 +161,11 @@ func findingsOf(ws []model.IntakeWarning) []model.IntakeWarning {
 }
 
 // refuseThin is nil when ws holds no finding, or only findings the owner accepts in a project that is not strict.
-// A rerouted task keeps its weak-only findings, and in a project that is not strict its thin ones too (IN-32).
+// A weak-only finding is left here only on a rerouted task, which it never refuses (IN-32).
 func refuseThin(ws []model.IntakeWarning, lane string, strict, accept bool) error {
-	rerouted := slices.ContainsFunc(ws, func(w model.IntakeWarning) bool { return w.Code == WarnRerouted })
-	found := findingsOf(ws)
-	if rerouted {
-		found = slices.DeleteFunc(found, func(w model.IntakeWarning) bool {
-			return slices.Contains(weakCodes, w.Code) || !strict && slices.Contains(thinTaskCodes, w.Code)
-		})
-	}
+	found := slices.DeleteFunc(findingsOf(ws), func(w model.IntakeWarning) bool {
+		return slices.Contains(weakCodes, w.Code)
+	})
 	if len(found) == 0 || (accept && !strict) {
 		return nil
 	}

@@ -1764,8 +1764,13 @@ For a [weak kind](configuration.md#weak-kinds) each warning above is an error th
 
 If you named the kind (`--worker`) or a model (`--model`), the task is refused: fix the findings, split the task or, when
 `claude` is configured and not weak, name it (`--worker claude`). If only the project's `worker_kind` is weak, the task is queued on `claude`
-instead, with the findings and a `weak_rerouted` note, and takes that kind's default model. It is refused when `claude`
-is not configured or is weak too, and `intake.strict` still refuses a thin task.
+instead, with the findings and a `weak_rerouted` note. It is then checked like any `claude` task: thin task warnings
+need `--accept-warnings` and `intake.strict` refuses them; only `too_wide` and `no_test_target` are skipped. It is
+refused when `claude` is not configured or is weak too.
+
+A rerouted task takes `claude`'s default model: the project's `model`, `worker_model` and the label, path and shape
+rules of `model_rules` do not apply. `--upgrade` still picks `model_rules.upgrade`; if `claude` has no model of that
+name, the task does not start and shows the model error.
 
 ## Metrics, overview and doctor
 

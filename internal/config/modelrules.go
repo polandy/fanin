@@ -80,8 +80,8 @@ func (c Config) ChooseModel(p Project, f ModelFacts) (ModelChoice, error) {
 		return ModelChoice{Rule: RuleNone}, nil
 	}
 	if c.LeftWeakKind(p) {
-		// the project's model settings name the aliases of its own kind
-		p.ModelRules, p.WorkerModel, p.Model = ModelRules{}, "", ""
+		// the project's model settings name the aliases of its own kind; the submitter's upgrade flag stands
+		p.ModelRules, p.WorkerModel, p.Model = ModelRules{Upgrade: p.ModelRules.Upgrade}, "", ""
 		if !slices.Contains(kind.Models, f.Picked) {
 			f.Picked = ""
 		}

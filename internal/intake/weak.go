@@ -13,9 +13,8 @@ import (
 )
 
 var (
-	// thinTaskCodes are the findings of the thin-task check, weakCodes those only a weak kind adds.
-	thinTaskCodes = []string{WarnNoScope, WarnShortText, WarnNoTests, WarnNoDocs, WarnNoModel}
-	weakCodes     = []string{WarnTooWide, WarnNoTestTarget}
+	// weakCodes are the findings only a weak kind adds.
+	weakCodes = []string{WarnTooWide, WarnNoTestTarget}
 
 	// testTarget matches a test file name or a scenario id.
 	testTarget = regexp.MustCompile(`\b[A-Z]{2}-R?\d+\b|\w(_test|\.test|\.spec)\.\w+|\btest_\w+\.py\b|` +

@@ -94,7 +94,9 @@
 - Source: —. Test: `internal/config/weak_test.go`. Mark: CHANGES (new keys).
 
 **MC-20**
-- A task on another kind than its project's weak `worker_kind` ignores the project's `model`, `worker_model`,
-  `model_rules` and a picked model that the kind does not have. It draws no diagnosis run and no arbiter upgrade from
-  the project's `model_rules.upgrade` (AW-39).
+- A task on another kind than its project's weak `worker_kind` ignores the project's `model`, `worker_model`, the
+  label, path and shape rules of `model_rules` and a picked model that the kind does not have. It draws no diagnosis run
+  and no arbiter upgrade from the project's `model_rules.upgrade` (AW-39).
+- The submitter's `upgrade` flag still picks `model_rules.upgrade` (rule `flag`); a kind without that alias is
+  `ErrModel`.
 - Source: —. Test: `internal/config/weak_test.go`. Mark: CHANGES (new).

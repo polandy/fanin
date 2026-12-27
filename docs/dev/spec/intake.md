@@ -133,17 +133,19 @@ of one type of a directory (`internal/x/*`, `internal/x/*.go`), or has a `**` se
 - **The submitter named the kind** (`worker`), or a model, which is an alias of the project's kind: the task is refused.
   The message names each finding and suggests a split, and `claude` as a stronger kind when `claude` is configured and
   not weak.
-- **The project's configuration chose the kind:** the task queues on the default kind `claude` (the schema default of
-  `worker_kind`) instead. It stores the findings and the notice `weak_rerouted`, so no `accept_warnings` is needed. In a
-  project with `intake.strict` a thin-task finding still refuses it; `too_wide` and `no_test_target` reroute it. When
-  `claude` is not configured or is weak itself, the task is refused as above.
-- A rerouted task runs without the project's `model`, `worker_model` and `model_rules`, which name the aliases of the
-  weak kind (MC-20).
+- **The project's configuration chose the kind:** the task goes to the default kind `claude` (the schema default of
+  `worker_kind`) instead, and stores the findings and the notice `weak_rerouted`. Only `too_wide` and `no_test_target`
+  are skipped there. The task is checked like a task of a project on `claude`: a thin-task finding needs
+  `accept_warnings`, and `intake.strict` refuses it. When `claude` is not configured or is weak itself, the task is
+  refused as above.
+- A rerouted task runs without the project's `model`, `worker_model` and `model_rules` for labels, paths and shapes,
+  which name the aliases of the weak kind. The submitter's `upgrade` flag still picks `model_rules.upgrade` (rule
+  `flag`); a kind without that alias is a model error (MC-20).
 - Sources without the thin-task check (webhooks, cron, release deploys, plans, follow-ups, replacements) and analyses
   are not checked or rerouted. An edit of a queued task is not checked again.
 
 The dry run answers `strict: true` and `weak_kind` for a refusal that accepting cannot lift, and `queues: true` when the
-add queues the task without `accept_warnings`, as it does a rerouted one.
+add queues the task without `accept_warnings`, as it does a rerouted one with only `too_wide` or `no_test_target`.
 
 ## Dry run and repo tree (SCENARIOS IN-24, IN-25)
 
