@@ -75,15 +75,15 @@ test('UI-33 a gating task without a gate object says the gate state is unknown, 
   try {
     await page.waitForSelector('#pipe[data-ready]');
     const node = page.locator('.node[data-id="g-none"]');
-    assert.strictEqual(await node.locator('.pill').innerText(), 'gate state unknown');
-    assert.strictEqual(await node.locator('.sub').innerText(), 'gate state unknown');
+    assert.strictEqual(await node.locator('.pill').innerText(), 'checks unknown');
+    assert.strictEqual(await node.locator('.sub').innerText(), 'checks unknown');
     assert.match(await node.getAttribute('class'), /\bwatch\b/);
     const color = await node.locator('.pill').evaluate((n) => n.style.getPropertyValue('--sc'));
     assert.ok(!/ready|done/.test(color), color);
     assert.doesNotMatch(await page.locator('#pipe').innerText(), /waiting for the gate/i);
     await node.click();
     await page.waitForSelector('.drawer .gate-unknown');
-    assert.match(await page.locator('.drawer .gate-unknown').innerText(), /Gate state unknown/);
+    assert.match(await page.locator('.drawer .gate-unknown').innerText(), /Check state unknown/);
     assert.deepStrictEqual(errors, []);
   } finally { await context.close(); }
 });
@@ -104,6 +104,16 @@ test('UI-34 the task page shows sentence, condition bar and rows, time split and
     const pills = await page.locator('.tp-ev .tp-type').allInnerTexts();
     assert.deepStrictEqual(pills.slice(0, 2), ['CI runs', 'Review runs']);
     assert.ok(!pills.includes('gate phase'));
+    assert.deepStrictEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('UI-T12 the bar is named What the merge needs', async (t) => {
+  const events = [ev(1, ago(20), 'CI runs #600 at bb8b927'), ev(2, ago(10), 'Review runs #600 at bb8b927')];
+  const { page, context, errors } = await setup(t, DESKTOP, '#task/g-ci?section=activity', { events });
+  try {
+    assert.strictEqual(await page.locator('.gstages').getAttribute('aria-label'), 'What the merge needs');
+    assert.strictEqual(await page.locator('.gsplit').getAttribute('aria-label'), 'Time in checks, by step');
     assert.deepStrictEqual(errors, []);
   } finally { await context.close(); }
 });

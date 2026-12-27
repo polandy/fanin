@@ -53,7 +53,7 @@ export function actionAnswer(q, text) {
 }
 
 // REPAIR_LABELS word the repair an undriven task names (wire Attention.repair); the daemon runs exactly that one.
-const REPAIR_LABELS = { take_report: 'Take the report · gate the PR', retry_gate: 'Gate the reported PR again', resume: 'Start a new run' };
+const REPAIR_LABELS = { take_report: 'Take the report · check the pull request', retry_gate: 'Check the reported pull request again', resume: 'Start a new run' };
 
 // actionRepair confirms the repair the undriven task's open episode names (SCENARIOS WD-31).
 export function actionRepair(t) {

@@ -434,7 +434,7 @@ Plain, short, specific; written from the owner's side. The same rules hold for t
 | **gate**, **review open**, **CI red**, **gate red**, **conflict** | the checks before a merge and the four ways it is not green | failing, broken |
 | **Pipeline**, **Now**, **Projects**, **Queue**, **Decisions**, **Stats**, **Hosts** | the views; a **project page** is the view of one project | board, dashboard, inbox |
 
-*Target words (D43, approved 2026-12-22, not built):* the table of [ui.md](spec/ui.md#words-d43) replaces the terms
+*Target words (D43, approved 2026-12-22; built for the task page and the shared task components, UI-T12: the pill words "working", "in checks", "waits for you", the step bar Queued, Working, Checks, Merge, Done, and Checks and Pull request in the facts; the other views not yet):* the table of [ui.md](spec/ui.md#words-d43) replaces the terms
 above as each view is built or reworded: **waits for you** for "Needs you" and "asks you", **fanin is handling it**
 for "being fixed", **approval** for a confirmation, **Ready to merge** for "ready for go", **workers** for slots,
 **checks** for the gate, **rescue** for an operator run. The places are **Inbox**, **Work**, **Report**, **Ask** and
