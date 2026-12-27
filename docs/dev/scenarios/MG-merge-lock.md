@@ -643,8 +643,8 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: `Send it back` with a text closes the question and appends `owner_sent_back` (attr `head` H, the trimmed
   text as detail); it is no go and appends no `owner_go`. Without a text, or with a blank one, it is refused
   (`ErrInvalidAnswer`, naming the option that takes text) and records nothing; a head that moved
-  (`ErrHeadMoved`), a task no longer in `gating` (`ErrNotReady`) or a note for the next run (`ErrNoNextRun`) is
-  refused too. fanind ends a go for H, sends the worker back to work with the review nudge naming H and the
+  (`ErrHeadMoved`), a task no longer in `gating` or not of shape `pr`, a go given for that head since the question was
+  asked (`ErrNotReady`) or a note for the next run (`ErrNoNextRun`) is refused too. fanind ends a go for H, sends the worker back to work with the review nudge naming H and the
   owner's text (`OwnerFindingLead`), counting no review nudge, and hands a cold or gone worker over to a fresh run with
   it. Nothing merges; the worker's new head is gated in the normal way, with a fresh review, and asks again. The
   same answer works through the API (`answer` 3 with `text`), `fanin answer <task> 3 --text TEXT`, the owner MCP's
@@ -659,8 +659,10 @@ These scenarios cover how merges are serialised and what happens after one.
 - Given: the owner sent head H back (MG-51).
 - Then: H never merges. `fanin go`, a `Go` answer or the approval of a go confirmation asked before the send back is
   refused (`ErrNotReady`, which closes that confirmation) while the task's gated head, else its newest verdict head, is
-  H or unknown; a go for the worker's new head is taken. A gate turn that finds H green asks for no go: before the worker
-  was sent to work it sends the worker back (as after a restart or a slot wait); after, the worker reported H again
-  without a push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`).
+  H or unknown; a go for the worker's new head is taken. A gate turn on H asks for no go: before the worker was sent to
+  work it sends the worker back with the owner's text (as after a restart or a slot wait), also when H turned red
+  meanwhile (CI, review or a base conflict, whose line follows `SentBackRedLead`); after, a green H means the worker
+  reported it again without a push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`), a red H
+  takes the normal red path.
 - Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`.
   Mark: NEW.

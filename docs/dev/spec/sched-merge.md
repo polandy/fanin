@@ -270,8 +270,10 @@ lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` 
 option without one, or with a blank one, is `ErrInvalidAnswer` naming the option, and nothing is recorded. It is never
 a go and never merges.
 
-- Owner side (`owner.answerSendBack`): the task must be in `gating` (else `ErrNotReady`) and the question's head current
-  (`headCurrent`, the same check as `Go`, else `ErrHeadMoved`). One transaction answers the question (`Send it back:
+- Owner side (`owner.answerSendBack`): the task must be a `pr` task in `gating` (else `ErrNotReady`; a stuck-green
+  question of another shape offers the option too, and only Go or Leave it apply there) and the question's head current
+  (`headCurrent`, the same check as `Go`, else `ErrHeadMoved`). An `owner_go` for that head, or one without a head,
+  appended since the question was asked refuses it too (`goSince`, `ErrNotReady`): the loop may already merge on it. One transaction answers the question (`Send it back:
   <text>`) and appends `owner_sent_back` with the attr `head` (the question's head, else the gated or verdict head; none
   known is `ErrNotReady`) and the trimmed text as detail. A note for the next run is refused (`ErrNoNextRun`): the
   text is the note.
@@ -283,10 +285,12 @@ a go and never merges.
   forgets the head's review, then nudges with `nudge-review` whose hint names the PR, the head and the owner's text after
   `OwnerFindingLead`. It counts no review nudge. A cold or gone worker is handed over to a fresh run with that nudge
   (`nudgeRed`, AW-64). A task that is no longer in `gating` is left alone.
-- A gate turn that reads the sent-back head green or owner-red (`gatedSentBack`, before `settleGo`) neither merges nor
-  asks: when no run was put to work since the event (a slot wait, a restart, a task that was running) it sends the worker
-  back; when one was, the worker reported that head again without a push and the task goes to the owner
-  (`needs_owner`, `SentBackUnmovedDetail`). The worker's new head is gated in the normal way, with a fresh review, and
+- A gate turn on the sent-back head (`gatedSentBack`, before the red path and `settleGo`) neither merges nor asks. When
+  no run was put to work since the event (a slot wait, a drain, a restart, a task that was running) it sends the worker
+  back with the owner's text, whatever the verdict: a red one (CI, review, a base conflict) adds its line after
+  `SentBackRedLead`, and a red whose head the gate does not name counts as the sent-back head. When a run was put to work
+  since, the finding was delivered: a green or owner-red verdict means the worker reported that head again without a
+  push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`); a red one takes the normal red path. The worker's new head is gated in the normal way, with a fresh review, and
   the gated question is asked again for it.
 - The worker's text reuses `nudge-review` instead of a template of its own: the owner's finding is a review finding,
   so the worker fixes it on the same branch and pushes, exactly as for a review red.

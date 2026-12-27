@@ -818,12 +818,14 @@ again once it is green.
 When your second look finds a flaw (a guard loosened on purpose that should not be, a missing failure test), answer
 `Send it back` with a text: `fanin answer <task> 3 --text "add the failure test"`, the same option and text through
 the API (`answer` and `text`) or the owner MCP's `fanin_answer`, or in the web UI pick `Send it back`, type the text
-into the field that opens and send it. An empty text is refused and nothing changes. fanind closes the question, ends
+into the field that opens and send it. An empty text is refused and nothing changes, and so is a send back after you
+gave the go for that head (fanin may already merge it) or on a task that is no PR task. fanind closes the question, ends
 any go given or asked for that head (a pending `fanin go` confirmation is then refused on approval) and sends the
 worker back with your text as a finding; a worker whose session is gone or cold is handed over to a fresh run with it.
 That head never merges: `fanin go` on it is refused. The worker's new head goes through the gate in the normal way,
-with a fresh review, and you are asked again once it is green. If the worker reports the same head again without a
-push, the task goes to you as `needs_owner`.
+with a fresh review, and you are asked again once it is green. If that head turns red while the worker waits for a
+slot, the worker gets your text together with the red. If the worker reports the same head again without a push, the
+task goes to you as `needs_owner`.
 
 fanind merges the base into a PR that is behind it before it asks, so the question is about an up-to-date head. When
 the base moves after your go, fanind merges it in, waits for CI and the review and then merges on the same go: it asks

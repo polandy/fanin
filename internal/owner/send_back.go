@@ -25,6 +25,10 @@ func (s *Service) answerSendBack(ctx context.Context, q model.OwnerQuestion, d D
 			return fmt.Errorf("%w: task %q is %s; %q takes a PR that waits for the go in %s", ErrNotReady, q.TaskID,
 				task.State, model.GatedSendBack, model.TaskGating)
 		}
+		if task.Shape != model.ShapePR {
+			return fmt.Errorf("%w: task %q has shape %s; %q sends only a %s task's worker back, answer Go or Leave it",
+				ErrNotReady, q.TaskID, task.Shape, model.GatedSendBack, model.ShapePR)
+		}
 		if err := headCurrent(ctx, tx, q); err != nil {
 			return err
 		}
@@ -33,6 +37,9 @@ func (s *Service) answerSendBack(ctx context.Context, q model.OwnerQuestion, d D
 			if head, err = knownHead(ctx, tx, q.TaskID); err != nil {
 				return err
 			}
+		}
+		if err := goSince(ctx, tx, q, head); err != nil {
+			return err
 		}
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
 			return err
@@ -43,6 +50,22 @@ func (s *Service) answerSendBack(ctx context.Context, q model.OwnerQuestion, d D
 	})
 	if err != nil {
 		return fmt.Errorf("owner: send back gated question %q of task %q: %w", q.ID, q.TaskID, err)
+	}
+	return nil
+}
+
+// goSince refuses a send back once the owner gave a go for head, or one without a head, after q was asked: the
+// loop may already merge on it.
+func goSince(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, head string) error {
+	evs, err := tx.TaskEventsOfType(ctx, q.TaskID, model.EventOwnerGo)
+	if err != nil {
+		return err
+	}
+	for _, ev := range evs {
+		if goHead := ev.Attrs[model.AttrHead]; !ev.At.Before(q.AskedAt) && (goHead == "" || goHead == head) {
+			return fmt.Errorf("%w: the owner gave the go for head %s of task %q after this question was asked and "+
+				"fanin may merge it; cancel the task to stop the merge", ErrNotReady, head, q.TaskID)
+		}
 	}
 	return nil
 }

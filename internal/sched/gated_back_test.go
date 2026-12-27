@@ -152,8 +152,27 @@ func TestSentBackHeadNeverMerges(t *testing.T) {
 		r.f.answer(redPR())
 		r.report(run, donePR)
 		text := r.backAtWork(run, 1)
-		if !strings.Contains(text, ownerFinding) {
-			t.Errorf("nudge = %q, want the owner's finding %q", text, ownerFinding)
+		if !strings.Contains(text, ownerFinding) || !strings.Contains(text, SentBackRedLead) {
+			t.Errorf("nudge = %q, want the owner's finding %q and the red after %q", text, ownerFinding, SentBackRedLead)
+		}
+		r.noMerge()
+	})
+	t.Run("MG-52_a_deferred_send_back_on_a_head_that_conflicts_with_its_base_still_gives_the_worker_the_owner_finding", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerSentBack, Project: projAlpha, TaskID: "a1",
+				Detail: ownerFinding, Attrs: model.Attrs{model.AttrHead: conflictPR().HeadSHA}})
+			return err
+		})
+		r.quiet()
+		r.f.answer(conflictPR())
+		r.report(run, donePR)
+		text := r.backAtWork(run, 1)
+		if !strings.Contains(text, ownerFinding) || !strings.Contains(text, SentBackRedLead) {
+			t.Errorf("nudge = %q, want the owner's finding %q and the red after %q", text, ownerFinding, SentBackRedLead)
 		}
 		r.noMerge()
 	})
