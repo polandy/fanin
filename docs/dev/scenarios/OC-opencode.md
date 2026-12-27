@@ -108,7 +108,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-15**
 - fanin reviews each head once, and only when the review can change the outcome: after the PR hygiene of PH-1 to
   PH-4 and once every check of the head is green. A red or pending head starts no review; a head fanin already
-  reviewed is never reviewed again, even while its status does not show yet.
+  reviewed is never reviewed again, even while its status does not show yet; OC-84 is the one exception.
 - A gate read that began before the review of its head ended cannot see the posted status: its "no review" answer
   is dropped, the gate reads again and nobody is nudged. This covers a gate turn and a merge's re-gate (OC-41).
 - The worker prompts ask for no review of the worker's own (SP-7), so a head never gets two.
@@ -117,7 +117,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-16**
 - Given: fanin's review of head R was not ready, and the worker pushed head H on top of R.
-- Then: when R is an ancestor of H and every file `git diff R H` changes is named in R's review comment, the
+- Then: when R is an ancestor of H and every file `git diff R H` changes is named in R's review text (OC-83), the
   review covers only `git diff R..H`: its prompt carries R's comment and asks that each earlier
   blocking finding is fixed and that the fix adds none; an unfixed minor finding does not block (OC-73). Any other new head gets a review of the whole PR.
 - An unreadable ancestry, diff or status answer is an error and posts nothing.
@@ -183,7 +183,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
   for them; the review's text and the project's review skill stay. A Not ready review without the block, with a
   malformed one, a duplicate ID or a missing field, or without an open must-fix, critical or owner-decision blocker, is
   unreadable and gets the one correction attempt of QL-13, then `review.ErrUnreadable`. A Ready review with an open
-  must-fix, critical or owner-decision blocker is unreadable too; a Ready review may carry follow-ups.
+  must-fix, critical or owner-decision blocker is unreadable too; a Ready review may carry follow-ups. When a not ready
+  answer or an open blocker stands at the end, fanind posts not ready instead of the error (OC-85).
   A follow-up is a real defect outside the PR and names its `impact`: `wrong-behaviour` (for users), `data-loss` or
   `security` (`model.AllBlockerImpacts`). A missing or unknown impact on a follow-up never makes a review
   unreadable. A blocker that blocks names its kind of the blocking rule instead (OC-73).
@@ -610,18 +611,18 @@ These scenarios cover sandboxed opencode workers and the PR review.
   follow-up task and never a reason for not ready. A review prompt says that the rule wins over a stricter review skill
   or `CLAUDE.md` of the project.
 - Then: an open must-fix, critical or description blocker the ledger does not know, without a kind or with an unknown
-  one, makes the comment unreadable: one retry naming it, then `review.ErrUnreadable`; never a ready verdict made by
-  fanind. An owner-decision blocker, `fanind-decision-spec` (OC-52), a blocker already in the ledger and a done one need
+  one, makes the comment unreadable: one retry naming it, then fanind posts not ready with it (OC-85); never a ready
+  verdict made by fanind. An owner-decision blocker, `fanind-decision-spec` (OC-52), a blocker already in the ledger and a done one need
   no kind.
 - Then: the correction retry can only add. The open blockers of the first answer stay open in the result. One the second
-  answer omits, renames, merges, or sets minor, done or follow-up stays; still without a kind it is
-  `review.ErrUnreadable`. The correction note names each and says so.
+  answer omits, renames, merges, or sets minor, done or follow-up stays; still without a kind
+  fanind posts not ready with it (OC-85). The correction note names each and says so.
 - Then: a blocker in both answers is in no field (status, class, kind, `in_fix_diff`, `rule_quote`) weaker than either
   answer has it. So a late blocker that only the retry calls critical, in the fix diff or against a quoted rule still
   blocks in the ledger.
 - Then: an open blocker only the second answer lists joins the result and needs a kind; a ledger blocker open in either
-  answer is open. A ready verdict with an open blocker in the result, or after a not ready answer whose blocker block
-  does not parse, is unreadable.
+  answer is open. A ready verdict with an open blocker in the result, or after a not ready answer without a
+  readable open blocker, is unreadable.
 - Then: a broken test-first order, a feature map without an update and a screenshot URL that answers no image are minor.
   CI, the review of the current head, the guard check, the push guard and the owner's go are unchanged.
 - The shipped `pr-review` skill repeats the rule word for word and has no other blocking rule.
@@ -699,3 +700,70 @@ These scenarios cover sandboxed opencode workers and the PR review.
   imported package may be named like`. A selector on an identifier the file declares (`len.x` with a parameter `len`)
   and a file that changes no import are judged as in OC-74 and OC-75.
 - Source: owner task fanin-1713. Test: `internal/review/orderexempt_builtin_test.go`. Mark: CHANGES (new).
+
+**OC-82**
+- Given: a review run, and comments on its PR that look like a review: of another login, of an app that posts as the review
+  login, of the review login without the run's marker, or a second one with a copy of the marker.
+- Then: none of them is the verdict. Only the one comment of the review login that carries the random marker of this try
+  counts; two with the marker, or none, get one retry with a new marker and then post no verdict but a standing not ready
+  (OC-85). The marker is in no log and
+  no error text. An unreadable review login starts no run.
+- Then: a comment of the review login (no app) that is new or edited in the run and lacks the marker can only hold the PR
+  back: its standing blockers, or its not ready without any, join the first answer (OC-73), are logged and named in the retry
+  prompt, and a marked ready is then unreadable. With the review header, every such comment that does not read as Ready is
+  not ready: no verdict, an unknown one, or a block that never closes. Without the header, only a line
+  `Verdict: Not ready` is. With or without it, a `fanin-blockers` block that cannot be read is not ready too. One of another login or an app, a quoted verdict, or a plain comment holds nothing.
+- Then: a comment with a `fanin-*` block that never closes is never Ready, marked, unmarked or from opencode: a not ready
+  anywhere in it is its verdict, else it is unreadable. A header in that block never hides a not ready above it, also when
+  the real header follows text on its line. No form of a comment reads as Ready that did not before.
+- Then: a `follow-up` or `done` blocker of such a comment, or of one of several with the marker, is dropped, and a standing
+  one is never demoted to a follow-up: neither queues a task (OC-28).
+- Source: owner task fanin-1783 (finding A1). Test: `internal/review/marker_test.go`, `internal/review/marker_held_test.go`, `internal/review/open_block_test.go`,
+  `internal/forge/github/read_test.go`.
+  Mark: CHANGES (new).
+
+**OC-83**
+- Given: a review with a verdict, and a later comment on the PR that looks like a review.
+- Then: the worker's nudge and the next reviewer's prompt carry the text fanind kept from the review run, never one read
+  from the PR. A text that cannot be kept posts nothing; without a readable text of the head reviewed last the review is
+  a full one.
+- Source: owner task fanin-1783 (finding A2). Test: `internal/review/texts_test.go`, `cmd/fanind/review_text_test.go`.
+  Mark: CHANGES (new).
+
+**OC-84**
+- Given: an open PR whose head has a ready `fanin/review` status from before OC-82, also a base-merge carry.
+- Then: the gate reads it as no review and fanin reviews that head again, also when it reviewed it already; no base merge
+  carries it. An old not ready status stays red. A gate read from before that review ended is read again (OC-15).
+- Then: a read of an open GitHub PR takes each posted status with its description from the head commit, as `gh pr view`
+  gives none. A failed or unreadable read of them, or a status missing there, is an error, never a review that counts.
+- Source: owner task fanin-1783. Test: `internal/gate/own_status_test.go`, `internal/sched/review_unmarked_test.go`,
+  `internal/review/basemerge_test.go`, `internal/forge/github/read_statuses_test.go`. Mark: CHANGES (new).
+
+**OC-85**
+- Given: a review call that ends in an error (no marked comment, an unreadable or second marked one, a timeout) while a
+  not ready answer or an open blocker of the review login stands, marked or not.
+- Then: the call ends as a not ready review with the standing blockers and no error: `fanin/review` is a failure on the
+  head, the ledger takes the blockers and the worker is nudged. A not ready without a readable open blocker, marked ones
+  included, counts as a must-fix blocker too. The cause is logged (`review.HeldPosted`).
+- Then: each blocker of such a held review has an ID of its own, `fanind-held-<hash>-<n>`, so nothing the owner accepted
+  before covers it. Only one that stands in the ledger under its ID keeps it; an open follow-up there does not stand.
+- Then: a comment that names no readable blocker and is edited to another objection on the same head gets another ID, and
+  no held blocker gets an ID that is accepted or done in the ledger. So the new objection blocks.
+- Then: a finished review gives such an ID to a standing blocker it takes from a comment without the marker, a remembered
+  one, or one of several with the marker, when the ledger knows its ID and it does not stand there. So an acceptance older
+  than that comment covers none of them either.
+- Then: a finished not ready review drops no not ready answer read before it that names no readable open blocker: a
+  must-fix blocker with such an ID stands for it, as in a held review. An open blocker of such a comment under the ID of a
+  done ledger blocker opens that one again, also when the comment lists it as a follow-up.
+- Then: a held review is no round: the round counts of the ledger and of the blockers-only prompt (OC-48) stay, and its
+  `review_result` detail says so (`sched.HeldDetail`). The next review covers the whole PR: it is no incremental one (OC-16), its prompt
+  has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24). The same holds when the kept
+  review is unreadable or of another head than the last reviewed one.
+- Then: when even that was not possible (the first run timed out, the status or a read failed, a push cancelled the
+  review, fanind stopped), the next call on the same head holds every comment of the review login that held the head back
+  since the first call began. One that was read stays as it was read, also when it was edited or deleted since. It is
+  named in the prompt, and no ready passes over it: only a not ready follows. An unreadable memory starts no run.
+- Then: each head has its own memory, which a review of another head leaves alone, and which ends with a posted verdict on
+  its head. From then on the ledger holds the blockers (OC-24).
+- Source: six guard checks of PR #1053. Test: `internal/sched/review_held_test.go`, `internal/review/hold_test.go`,
+  `internal/review/hold_edit_test.go`, `internal/review/marker_held_test.go`. Mark: CHANGES (new).

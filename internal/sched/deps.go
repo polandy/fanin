@@ -102,7 +102,7 @@ type Deps struct {
 	FailLog FailLogs
 	// MainTests reads a suspect test's result on the base head before a fix task is queued; nil queues as before.
 	MainTests MainTests
-	// ReviewText reads the review comment for the review nudge; nil nudges with the gate's reasons (SCENARIOS GH-10).
+	// ReviewText reads the kept review text for the review nudge; nil nudges with the gate's reasons (SCENARIOS GH-10).
 	ReviewText ReviewTexts
 	// Branches saves a spent run's work and reads its branch for the handover; nil leaves both undone (AW-35, AW-36).
 	Branches BranchWork
