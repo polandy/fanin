@@ -21,17 +21,31 @@ func (s *GateControl) decisionsHold(ctx context.Context, p config.Project, run m
 	if s.d.Decisions == nil || head == "" || s.decided[run.TaskID] == head {
 		return false, nil
 	}
-	if s.deciding[run.TaskID] {
+	if s.deciding[run.TaskID] == head {
 		return true, nil
 	}
-	s.deciding[run.TaskID] = true
+	start, err := s.decisionState(ctx, run)
+	if err != nil {
+		return false, err
+	}
+	s.deciding[run.TaskID] = head
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		read, err := s.d.Decisions.Missing(ctx, run, pr)
 		s.host.post(ctx, func(ctx context.Context) {
+			if s.deciding[run.TaskID] != head {
+				return // a newer head took the read over
+			}
 			delete(s.deciding, run.TaskID)
 			if ctx.Err() != nil || s.host.gone(ctx, run.TaskID) {
 				return
+			}
+			if now, err := s.decisionState(ctx, run); err != nil || now != start {
+				delete(s.fresh.hold, run.TaskID)
+				if err != nil {
+					s.host.fail(ctx, err)
+				}
+				return // the task moved on during the read: the gate decides again
 			}
 			if err := s.decisionsRead(ctx, p, run, pr, head, read, err); err != nil {
 				s.host.fail(ctx, err)
@@ -78,4 +92,23 @@ func (s *GateControl) toldDecisions(ctx context.Context, run model.Run, head str
 	return slices.ContainsFunc(evs, func(ev model.Event) bool {
 		return ev.Detail == string(prompt.NudgeDecisions) && ev.Attrs[model.AttrHead] == head
 	}), nil
+}
+
+// decidedState is the states of a task and its run when a description read starts.
+type decidedState struct {
+	task model.TaskState
+	run  model.RunState
+}
+
+// decisionState reads the states a description read must find unchanged when it returns.
+func (s *GateControl) decisionState(ctx context.Context, run model.Run) (decidedState, error) {
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return decidedState{}, err
+	}
+	cur, err := s.d.Store.Run(ctx, run.ID)
+	if err != nil {
+		return decidedState{}, err
+	}
+	return decidedState{task: task.State, run: cur.State}, nil
 }
