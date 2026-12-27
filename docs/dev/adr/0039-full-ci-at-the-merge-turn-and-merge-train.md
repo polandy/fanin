@@ -84,8 +84,11 @@ Stage 2 is built right away but switched on only after stage 1 has measured the 
   on every push. Unset, everything stays as it is.
 - **Signal.** When a PR has the turn and is up to date with the base, fanind pushes its head to the ref `fanin/full`. The
   project's workflow runs the costly jobs on `push` to that ref only. There is one ref per project, as there is one turn; a
-  concurrency group on it cancels a run that a newer head replaced. A PR from a fork is never pushed there, since a push
-  run sees the repository's secrets: fanind asks the owner.
+  concurrency group on it cancels a run that a newer head replaced.
+- **Forks.** A fork's code is never pushed to any ref of fanind's, neither `fanin/full` nor `fanin/train`, alone or merged into a
+  train's tip, since a push run sees the repository's secrets. So a fork's PR never gets a proof, and fanind never merges it while `gate.full_checks` is set. It does not
+  take the turn; fanind asks the owner once. It lands when someone who has read the change brings it into a branch of the repository: that
+  branch's PR is an ordinary one, and the fork's PR is closed. A PR whose origin cannot be read counts as a fork's.
 - **What the gate says.** Quick checks green and the review ready is "quick green": enough to enter the line and to take the
   turn, never enough to merge. "All green" also needs every name of `gate.full_checks` with the state `success` on that
   very commit. For these names `skipped`, `cancelled`, absent and unreadable are not green.
@@ -125,6 +128,7 @@ The browser tests' measured 29 % (9,800 minutes) agrees with honeycomb's row wit
 - **Members.** The PR with the turn leads. Behind it, in line order, board PRs that are quick green, reviewed, under no hold and,
   where they need it, have the owner's go. A train never waits to fill. A PR that conflicts with an earlier member, or adds a series number an earlier one adds, stays in
   line for the next train.
+- **Never.** A fork's PR boards no train, neither as leader nor behind one (stage 1, Forks). The build checks every member again before it pushes `fanin/train`.
 - **Alone.** A release PR, and a PR that changes a workflow, a guard path or the owner-path list, rides alone: it changes
   the rules the others were judged by.
 - **Build.** In its own bare repo ([`own_repo.go`](../../../internal/sched/own_repo.go)) fanind starts at the base head M0. For each member it merges the
@@ -174,7 +178,7 @@ membership (MG-50). A go never covers another member, and no question asks for a
 | A member turns red, gets a push, loses its go, becomes a draft or is closed before the landing | It leaves. The others keep their places and form a new train, which needs a new CI run |
 | The same during the landing | The members before it are merged. The train stops after them as above, and those behind it ride the next train |
 | The base moves without fanind | The train is dissolved and built again. Its lost result counts in `fanin_green_discarded_total` |
-| fanind restarts | The train, its trees and its members are stored. Each member is read from the forge and the landing goes on from step 1 or 4 |
+| fanind restarts | The train, its trees and its members are stored. Each member is read from the forge and the landing goes on from step 1 or 4. A member that is not merged but already has `fanin/full` as success gets it set back to pending first, also when its train is gone; if that write fails, nothing merges and it is retried. The same holds for a single PR of stage 1 |
 
 **The runs on `main`.** `scripts/ci-reuse.sh` compares the tree of `main` with the PR head, which differs for a train member. It must accept the
 train's green commit with the same tree instead. A push of a member before the last has no tested tree; its run may be skipped only when the next member's
@@ -252,10 +256,10 @@ Stage 1:
 
 1. Quick green without the full checks enters the line and takes the turn; the merge call is not made.
 2. Table: each full check absent, pending, skipped, cancelled, failed or unreadable merges nothing; only `success` on the same commit merges.
-3. Only the PR with the turn is pushed to `fanin/full`, once per head, after its catch-up; a fork PR asks the owner.
+3. Only the PR with the turn is pushed to `fanin/full`, once per head, after its catch-up. A fork's PR, and one whose origin cannot be read, takes no turn, is never pushed and asks the owner once.
 4. The base moves after the full run: the predicted tree differs, nothing merges and the PR catches up again.
 5. A refused push of the ref, or a merge-tree error, keeps the turn, merges nothing and is retried.
-6. `fanin/full` is success only right before the merge and pending after a merge that did not happen.
+6. `fanin/full` is success only right before the merge and pending after a merge that did not happen, also after a crash between the two.
 7. A red full set sends the worker back with the log and passes the turn on.
 8. A restart while the full set runs keeps the turn and pushes no second time.
 9. Without `gate.full_checks` the gate and the merge behave as before.
@@ -276,8 +280,8 @@ Stage 2:
 6. A member turns red, is pushed, loses its go, becomes a draft or is closed: before the landing the rest form a new train; during it the members before it stay landed.
 7. The base moves between build and landing, and between two merges: no further merge, and the discarded result is counted.
 8. A PR that waits for the go does not board; a go given later boards the next train; a member's go is not carried or ended by the train.
-9. A conflict with an earlier member, a second PR with the same series number, a release PR and a workflow change do not board beside others.
-10. A crash before and after each of the four landing steps, then a restart: no member merges twice and none is lost.
+9. A fork's PR, ready in every other way, is never a leader or member, and no pushed `fanin/train` tip holds its commits or changes; the own PRs around it form the train. A conflict with an earlier member, a second PR with the same series number, a release PR and a workflow change do not board beside others.
+10. A crash before and after each of the four landing steps, then a restart: no member merges twice, none is lost, and no unmerged head keeps `fanin/full` as success.
 11. A stale head outside a train still never merges (the tests of MG-29 stay unchanged).
 12. `ci-reuse.sh`: the train's green tree is reused; an unknown tree, a red train or an unreadable answer is a full run.
 
