@@ -205,8 +205,14 @@ func TestForgesReserved(t *testing.T) {
 
 // fakeLearns answers PRLearnCause with cause and err.
 type fakeLearns struct {
-	cause model.RedCause
-	err   error
+	cause    model.RedCause
+	err      error
+	labelled bool
+	labelErr error
+}
+
+func (f fakeLearns) PRLearnLabelled(context.Context, string, int) (bool, error) {
+	return f.labelled, f.labelErr
 }
 
 func (f fakeLearns) PRLearnCause(context.Context, string, int) (model.RedCause, error) {
@@ -233,6 +239,32 @@ func TestForgesLearned(t *testing.T) {
 	t.Run("LR-8_an_unreadable_store_is_an_error_never_a_target", func(t *testing.T) {
 		fs, _, p := requiredRig(t, &requiredForge{}, 1)
 		fs.learns = fakeLearns{err: errors.New("disk I/O error")}
+		if _, _, err := fs.For(ctx, p, 7); err == nil {
+			t.Error("For over an unreadable store: no error")
+		}
+	})
+}
+
+// see SCENARIOS LR-24
+func TestForgesLearnPR(t *testing.T) {
+	ctx := context.Background()
+	t.Run("LR-24_the_label_sets_LearnPR_without_a_learn_row", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		fs.learns = fakeLearns{labelled: true}
+		if _, tg, err := fs.For(ctx, p, 7); err != nil || !tg.LearnPR || tg.Learned != "" {
+			t.Errorf("LearnPR = %v, Learned = %q, %v; want true and none", tg.LearnPR, tg.Learned, err)
+		}
+	})
+	t.Run("LR-24_a_PR_without_the_label_is_not_checked", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		fs.learns = fakeLearns{}
+		if _, tg, err := fs.For(ctx, p, 7); err != nil || tg.LearnPR {
+			t.Errorf("LearnPR = %v, %v; want false", tg.LearnPR, err)
+		}
+	})
+	t.Run("LR-24_an_unreadable_label_is_an_error_never_a_target", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		fs.learns = fakeLearns{labelErr: errors.New("disk I/O error")}
 		if _, _, err := fs.For(ctx, p, 7); err == nil {
 			t.Error("For over an unreadable store: no error")
 		}
