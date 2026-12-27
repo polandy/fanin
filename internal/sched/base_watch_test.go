@@ -327,6 +327,17 @@ func TestBaseWatchOpensNoHold(t *testing.T) {
 		}
 	})
 
+	t.Run("UT-19_the_unreadable_base_note_says_merge_stop", func(t *testing.T) {
+		base := &fakeBaseCI{}
+		base.fail(errBaseCI)
+		r := watchRig(t, base, nil)
+		r.start()
+		r.tick(1)
+		r.until(func() bool { return r.notesOf("") == 1 })
+		r.wantNote("base watch of alpha: CI of main unreadable: ",
+			"; no merge stop opens until a read succeeds, 'fanin hold add ci' opens one by hand")
+	})
+
 	t.Run("MG-26_a_read_after_an_unreadable_one_notes_the_next_failure_again", func(t *testing.T) {
 		base := &fakeBaseCI{}
 		base.fail(errBaseCI)
