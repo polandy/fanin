@@ -379,6 +379,7 @@ It is recorded in every mode of `placement.load` and starts, asks and changes no
 - Given: a project on hosts A and B whose next run is of a kind with `endpoint.host: B`; then B is not up, or the
   pinned host is one no project host is; a project on A alone with that kind; a task kept on A; a handover on A.
 - Then: every new task starts on B, however busy. Otherwise the task stays queued with a wait that names why per host,
-  no run is made and no other host is tried; a handover off B is refused.
+  no run is made and no other host is tried; a handover off B is refused. A task whose pick would be refused costs no pick.
 - Source: —. Test: `internal/sched` `TestLD33AnEndpointKindStartsOnlyOnItsHost`,
-  `TestLD33AKeptTaskNeverMovesToItsEndpoint`, `TestLD33ARunSpecOffItsEndpointHostIsRefused`. Mark: CHANGES (new).
+  `TestLD33AKeptTaskNeverMovesToItsEndpoint`, `TestLD33ARunSpecOffItsEndpointHostIsRefused`,
+  `TestLD33APickedTaskOffItsEndpointHostCostsNoPick`. Mark: CHANGES (new).

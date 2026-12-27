@@ -12,7 +12,10 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const kindEndpoint = "local-model"
+const (
+	kindEndpoint = "local-model"
+	hostUnlisted = "nowhere"
+)
 
 // endpointPinned adds an endpoint kind served by host and makes it alpha's worker kind.
 func endpointPinned(host string) func(*config.Config) {
@@ -47,24 +50,25 @@ func TestLD33AnEndpointKindStartsOnlyOnItsHost(t *testing.T) {
 		hosts  []string
 		states map[string]model.HostState
 		pinned string
+		kind   model.WaitKind
 		want   string
 	}{
 		"LD-33_pinned_host_down": {[]string{hostFar, hostNext},
-			map[string]model.HostState{hostFar: model.HostUp, hostNext: model.HostUnreachable}, hostNext,
+			map[string]model.HostState{hostFar: model.HostUp, hostNext: model.HostUnreachable}, hostNext, model.WaitHost,
 			"host far does not serve the endpoint of kind local-model, host next does; host next unreachable"},
-		"LD-33_pinned_host_unknown": {[]string{hostFar, hostNext}, bothUp(), "nowhere",
-			"host far does not serve the endpoint of kind local-model, host nowhere does; " +
-				"host next does not serve the endpoint of kind local-model, host nowhere does"},
-		"LD-33_one_host_project_elsewhere": {[]string{hostFar}, map[string]model.HostState{hostFar: model.HostUp}, hostNext,
-			"host far does not serve the endpoint of kind local-model, host next does"},
+		"LD-33_pinned_host_unknown": {[]string{hostFar, hostNext}, bothUp(), hostUnlisted, model.WaitHostFull,
+			"host far does not serve the endpoint of kind local-model, host nowhere does, which project alpha does not list; " +
+				"host next does not serve the endpoint of kind local-model, host nowhere does, which project alpha does not list"},
+		"LD-33_one_host_project_elsewhere": {[]string{hostFar}, map[string]model.HostState{hostFar: model.HostUp}, hostNext, model.WaitHostFull,
+			"host far does not serve the endpoint of kind local-model, host next does, which project alpha does not list"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := endpointHarness(t, c.hosts, c.states, c.pinned)
 			h.start()
 			h.addTask(ownerTask("a1"))
-			h.until(func() bool { return len(h.hostWaits("a1")) == 1 })
+			h.until(func() bool { return len(h.waitsOf("a1", c.kind)) == 1 })
 			h.quiet()
-			if diff := cmp.Diff([]string{c.want}, h.hostWaits("a1")); diff != "" {
+			if diff := cmp.Diff([]string{c.want}, h.waitsOf("a1", c.kind)); diff != "" {
 				t.Errorf("waits of a1 (-want +got):\n%s", diff)
 			}
 			if got := h.task("a1"); got.State != model.TaskQueued || got.Host != "" || len(h.runs("a1")) != 0 {
@@ -109,4 +113,18 @@ func TestLD33ARunSpecOffItsEndpointHostIsRefused(t *testing.T) {
 			t.Errorf("spec on %s = %v, want ErrWorkerKind naming host %s", hostFar, err, hostNext)
 		}
 	})
+}
+
+// TestLD33APickedTaskOffItsEndpointHostCostsNoPick covers SCENARIOS LD-33 and LD-15.
+func TestLD33APickedTaskOffItsEndpointHostCostsNoPick(t *testing.T) {
+	h := endpointHarness(t, []string{hostFar}, map[string]model.HostState{hostFar: model.HostUp}, hostNext)
+	picks := make(chan struct{}, 1)
+	h.pk.during = func() { picks <- struct{}{} }
+	h.start()
+	h.addTask(pickTask("a1"))
+	h.until(func() bool { return len(h.waitsOf("a1", model.WaitHostFull)) == 1 })
+	h.quiet()
+	if len(picks) != 0 || len(h.runs("a1")) != 0 {
+		t.Errorf("a1: %d picks and %d runs, want none", len(picks), len(h.runs("a1")))
+	}
 }
