@@ -56,8 +56,8 @@ func (s StoppedCI) heldNames(head string, checks []forge.Check) []string {
 }
 
 // left reports whether the ended check c comes from fanind's cancel. Before the rerun that is a job that ended
-// cancelled or failed after the stop (SCENARIOS GH-124); after it, every check of a rerun run not proven to have started after the old attempt.
-// A check run named like a status of fanind's own never is: it stays red (SCENARIOS GH-114).
+// cancelled or failed after the stop (SCENARIOS GH-124); after it, every check of a rerun run not proven to have
+// started after the old attempt. A check run named like a status of fanind's own never is: it stays red (GH-114).
 func (s StoppedCI) left(c forge.Check) bool {
 	switch {
 	case c.State == forge.CheckPending, c.CheckRun && strings.HasPrefix(c.Name, OwnPrefix):

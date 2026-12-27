@@ -255,7 +255,7 @@ type runEndJSON struct {
 	} `json:"jobs"`
 }
 
-// RunCutShort reports whether only a cancel sent at stop ended run id, and when it ended (see SCENARIOS GH-123, GH-124).
+// RunCutShort reports whether only a cancel sent at stop ended run id, and when it ended (SCENARIOS GH-123, GH-124).
 func (c *Client) RunCutShort(ctx context.Context, repo string, id int64, stop time.Time) (cut bool, ended time.Time,
 	err error) {
 	out, err := c.gh(ctx, nil, "run", "view", strconv.FormatInt(id, 10), "--repo", repo, "--json",

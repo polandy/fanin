@@ -549,7 +549,7 @@ func timedOutBeforeStop(pr forge.PR, state forge.CheckState, minute int) forge.P
 	pr = ciOfRun(pr, forge.CheckCancelled)
 	pr.Checks[0].StartedAt, pr.Checks[0].UpdatedAt = epoch.Add(-time.Hour), epoch.Add(-time.Minute)
 	at := epoch.Add(time.Duration(minute) * time.Minute)
-	pr.Checks = append(pr.Checks, forge.Check{Name: "lint", State: state, RunID: lintRun, StartedAt: at, UpdatedAt: at})
+	pr.Checks = append(pr.Checks, forge.Check{Name: verifyLint, State: state, RunID: lintRun, StartedAt: at, UpdatedAt: at})
 	return pr
 }
 
