@@ -29,10 +29,15 @@ type refPRs struct {
 	prs   map[int]forge.PR
 	err   error
 	asked []string
+	// during runs inside each read; nil does nothing.
+	during func()
 }
 
 func (f *refPRs) PushPR(_ context.Context, _ config.Project, remote string, pr int) (forge.PR, error) {
 	f.asked = append(f.asked, remote)
+	if f.during != nil {
+		f.during()
+	}
 	return f.prs[pr], f.err
 }
 
@@ -101,6 +106,24 @@ func TestPushRef(t *testing.T) {
 		r.Expect(refPushArgv(p, forge.RefTrain, refBase, ""), testutil.Reply{})
 		if err := push(r, prs, RefPush{Ref: forge.RefTrain, Commit: refBase, Heads: []PRHead{{7, refHead}, {8, refOld}}}); err != nil {
 			t.Errorf("PushRef = %v", err)
+		}
+		r.Done()
+	})
+
+	t.Run("MG-51_the_own_repo_is_free_while_the_forge_answers", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		own := &OwnRepos{Runner: r, Dir: refState}
+		free := false
+		own.PRs = &refPRs{prs: map[int]forge.PR{7: repoPR(refHead)}, during: func() {
+			if free = own.mu.TryLock(); free {
+				own.mu.Unlock()
+			}
+		}}
+		expectOwnRepo(r, p)
+		r.Expect(fetch, testutil.Reply{})
+		r.Expect(refPushArgv(p, forge.RefFull, refHead, refOld), testutil.Reply{})
+		if err := (GitBranchWork{Runner: r, Own: own}).PushRef(t.Context(), p, full); err != nil || !free {
+			t.Errorf("PushRef = %v with the own repo free during the read %v, want it free", err, free)
 		}
 		r.Done()
 	})

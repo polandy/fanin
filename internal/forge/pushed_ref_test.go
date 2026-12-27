@@ -71,6 +71,50 @@ func TestOwnHead(t *testing.T) {
 }
 
 // see SCENARIOS MG-51
+func TestIsGitHubRemote(t *testing.T) {
+	const at = "@" // apart, so that no URL reads as an e-mail address
+	for _, tc := range []struct {
+		remote string
+		want   bool
+	}{
+		{"git@github.com:acme/widget.git", true},
+		{"git@github.com:acme/widget", true},
+		{"github.com:acme/widget.git", true},
+		{"https://github.com/acme/widget.git", true},
+		{"https://user" + at + "GitHub.com/acme/widget", true},
+		{"ssh://git@github.com/acme/widget.git", true},
+		{"ssh://git@ssh.github.com:443/acme/widget.git", true},
+		{"https://other.example/acme/widget.git", false},
+		{"https://github.com.other.example/acme/widget.git", false},
+		{"https://github.com" + at + "other.example/acme/widget.git", false},
+		{"git@other.example:acme/widget.git", false},
+		{"git@github.com" + at + "other.example:acme/widget.git", false},
+		{"/srv/dir/acme/widget", false},
+		{"../acme/widget", false},
+		{"acme/widget", false},
+		{"./git@github.com:acme/widget", false},
+		{"file:///srv/acme/widget", false},
+		{"file://github.com/acme/widget", false},
+		{"http://github.com/acme/widget.git", false},
+		{"ext::sh -c x github.com:acme/widget", false},
+		{"https://github.com/worker/widget.git", false},
+		{"https://github.com/dir/acme/widget.git", false},
+		{"https://github.com/acme%2Fwidget", false},
+		{"https://github.com/acme/widget?x=1", false},
+		{"https://github.com/acme/widget#x", false},
+		{"git@github.com:worker/widget.git", false},
+		{"https://github.com/%zz", false},
+		{"", false},
+	} {
+		t.Run("MG-51_"+tc.remote, func(t *testing.T) {
+			if got := forge.IsGitHubRemote(tc.remote, repo); got != tc.want {
+				t.Errorf("IsGitHubRemote(%q) = %v, want %v", tc.remote, got, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS MG-51
 func TestIsCommitID(t *testing.T) {
 	for id, want := range map[string]bool{
 		strings.Repeat("a1", 20): true, strings.Repeat("a1", 32): true, strings.Repeat("a1", 21): false,

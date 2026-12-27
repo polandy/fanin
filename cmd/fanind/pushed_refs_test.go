@@ -9,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/forge/gitea"
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/runtime/testutil"
+	"github.com/polandy/fanin/internal/sched"
 )
 
 const refsCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -34,6 +35,15 @@ func (f *refsForge) CommitTree(_ context.Context, repo, sha string) (string, err
 	return "tree", nil
 }
 
+// see SCENARIOS MG-51
+func TestSchedWiresThePushPRs(t *testing.T) {
+	sd, _, _, _ := mergeDeps(t)
+	bw, ok := sd.Branches.(sched.GitBranchWork)
+	if !ok || bw.Own == nil || bw.Own.PRs == nil {
+		t.Errorf("MG-51: Branches = %+v, want an own repo that reads the PRs of a push", sd.Branches)
+	}
+}
+
 // see SCENARIOS MG-51, MG-53
 func TestForgesPushedRefs(t *testing.T) {
 	t.Run("MG-51_the_pr_of_a_push_is_read_from_the_project's_repo", func(t *testing.T) {
@@ -44,12 +54,13 @@ func TestForgesPushedRefs(t *testing.T) {
 			t.Errorf("PushPR = %+v, %v; want PR 7 of %s", pr, err, prRepo)
 		}
 	})
-	for _, remote := range []string{"git@github.com:worker/r.git", "nowhere"} {
+	for _, remote := range []string{"git@github.com:worker/r.git", "nowhere", "https://other.example/" + prRepo + ".git",
+		"git@other.example:" + prRepo + ".git", "/srv/dir/" + prRepo, "file:///srv/dir/" + prRepo} {
 		t.Run("MG-51_a_push_to_"+remote+"_is_refused", func(t *testing.T) {
 			f := &refsForge{}
 			fs, p := assetRig(t, f, 1)
-			if _, err := fs.PushPR(t.Context(), p, remote, 7); err == nil || len(f.asked) != 0 {
-				t.Errorf("PushPR = %v after asking %q, want an error before the forge", err, f.asked)
+			if _, err := fs.PushPR(t.Context(), p, remote, 7); !errors.Is(err, forge.ErrInvalidRequest) || len(f.asked) != 0 {
+				t.Errorf("PushPR = %v after asking %q, want %v before the forge", err, f.asked, forge.ErrInvalidRequest)
 			}
 		})
 	}
