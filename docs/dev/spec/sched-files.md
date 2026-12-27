@@ -118,7 +118,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `milestones.go` | Advances the projects' open milestones | - |
 | `note_send.go` | Sends a note and records whether it was delivered | `analysis_file_test.go` |
 | `phase.go` | Derives a task's phase from its state, loop state and leases | `phase_test.go` |
-| `post.go` | Hands functions to the loop goroutine and counts background work | `analysis_test.go` |
+| `post.go` | Hands functions to the loop goroutine and counts background work; takes the waiting ones in one turn | `post_test.go` |
 | `reconfigure.go` | Swaps in a new config on the loop, or refuses it | `reconfigure_test.go` |
 | `restart_phase.go` | What a restart does next for each stored task phase | - |
 | `retention.go` | Prunes old telemetry and events and maintains the storage | - |
