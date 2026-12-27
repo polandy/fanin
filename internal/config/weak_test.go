@@ -66,58 +66,30 @@ func TestWeakMaxPathsMC19(t *testing.T) {
 	}
 }
 
-// TestChooseModelLeavingWeakKindMC20: see SCENARIOS MC-20. The model settings of a weak project kind name its
-// aliases, so a task on another kind takes that kind's default.
+// TestChooseModelLeavingWeakKindMC20: see SCENARIOS MC-20. A task on another kind keeps the project's model
+// settings; an alias that kind lacks is ErrModel, never its default.
 func TestChooseModelLeavingWeakKindMC20(t *testing.T) {
 	cfg, _ := mustLoad(t, with(map[string]string{fileWorkerKinds: endpointKinds(nil),
-		fileAlpha: alphaYAML + "worker_kind: local\nworker_model: big\nmodel: small\nmodel_rules:\n  shapes: {pr: big}\n"}))
+		fileAlpha: alphaYAML + "worker_kind: local\n"}))
 	p, _ := cfg.Project("alpha")
 	for _, tc := range []struct {
 		name  string
-		kind  string
+		set   Project
 		facts ModelFacts
 		want  ModelChoice
+		err   error
 	}{
-		{"MC-20_on_the_project_kind", endpointKind, ModelFacts{Shape: "pr"}, ModelChoice{aliasBig, RuleWorkerModel}},
-		{"MC-20_on_another_kind", DefaultWorkerKind, ModelFacts{Shape: "pr", Picked: aliasBig},
-			ModelChoice{modelSonnet, RuleDefault}},
-		{"MC-20_picked_on_another_kind", DefaultWorkerKind, ModelFacts{Shape: "pr", Picked: modelHaiku},
-			ModelChoice{modelHaiku, RulePicked}},
-		{"MC-20_owner_on_another_kind", DefaultWorkerKind, ModelFacts{Shape: "pr", Owner: modelHaiku},
-			ModelChoice{modelHaiku, RuleOwner}},
+		{"MC-20_picked_the_kind_has", Project{}, ModelFacts{Picked: modelHaiku}, ModelChoice{modelHaiku, RulePicked}, nil},
+		{"MC-20_picked_the_kind_lacks", Project{}, ModelFacts{Picked: aliasBig}, ModelChoice{}, ErrModel},
+		{"MC-20_upgrade_the_kind_has", Project{ModelRules: ModelRules{Upgrade: modelHaiku}}, ModelFacts{Upgrade: true},
+			ModelChoice{modelHaiku, RuleFlag}, nil},
+		{"MC-20_upgrade_the_kind_lacks", Project{ModelRules: ModelRules{Upgrade: aliasBig}}, ModelFacts{Upgrade: true},
+			ModelChoice{}, ErrModel},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			on := p
-			on.WorkerKind = tc.kind
+			on.WorkerKind, on.ModelRules = DefaultWorkerKind, tc.set.ModelRules
 			got, err := cfg.ChooseModel(on, tc.facts)
-			if err != nil || got != tc.want {
-				t.Errorf("ChooseModel = %+v, %v; want %+v", got, err, tc.want)
-			}
-		})
-	}
-}
-
-// see SCENARIOS MC-20. The submitter's upgrade flag is honoured on the kind the task left for.
-func TestUpgradeFlagLeavingWeakKindMC20(t *testing.T) {
-	cfg, _ := mustLoad(t, with(map[string]string{fileWorkerKinds: endpointKinds(nil),
-		fileAlpha: alphaYAML + "worker_kind: local\nworker_model: small\nmodel_rules:\n  upgrade: big\n"}))
-	p, _ := cfg.Project("alpha")
-	for _, tc := range []struct {
-		name    string
-		kind    string
-		upgrade string
-		want    ModelChoice
-		err     error
-	}{
-		{"MC-20_flag_on_the_project_kind", endpointKind, aliasBig, ModelChoice{aliasBig, RuleFlag}, nil},
-		{"MC-20_flag_on_another_kind", DefaultWorkerKind, modelHaiku, ModelChoice{modelHaiku, RuleFlag}, nil},
-		{"MC-20_flag_with_an_alias_the_kind_lacks", DefaultWorkerKind, aliasBig, ModelChoice{}, ErrModel},
-		{"MC-20_flag_without_an_upgrade_model", DefaultWorkerKind, "", ModelChoice{modelSonnet, RuleDefault}, nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			on := p
-			on.WorkerKind, on.ModelRules.Upgrade = tc.kind, tc.upgrade
-			got, err := cfg.ChooseModel(on, ModelFacts{Shape: "pr", Upgrade: true})
 			if !errors.Is(err, tc.err) || got != tc.want {
 				t.Errorf("ChooseModel = %+v, %v; want %+v, %v", got, err, tc.want, tc.err)
 			}

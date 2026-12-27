@@ -123,6 +123,24 @@ func TestDiagnosisRun(t *testing.T) {
 		}
 	})
 
+	t.Run("AW-39_a_task_that_left_a_weak_project_kind_takes_an_upgrade_model_its_kind_has", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.WorkerKinds[kindLeftWeak] = config.WorkerKind{Runtime: config.RuntimeHerdr, Models: []string{aliasSmall},
+			DefaultModel: aliasSmall, Weak: new(true)}
+		p := &cfg.Projects[0]
+		p.WorkerKind = kindLeftWeak
+		p.ModelRules = config.ModelRules{Upgrade: cfg.WorkerKinds[config.DefaultWorkerKind].Models[0]}
+		r := prRig(t, cfg, redPR())
+		r.start()
+		r.startPR("a1", config.DefaultWorkerKind)
+		set, _ := cfg.Project(p.Name)
+		task := r.task("a1")
+		task.ChosenModel = ""
+		if !r.s.canUpgrade(set, task) {
+			t.Error("canUpgrade = false; the task's kind has the upgrade model")
+		}
+	})
+
 	t.Run("AW-39_no_diagnosis_run_when_the_task_has_no_run_left", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Budgets.FixRoundsPerRun = 4

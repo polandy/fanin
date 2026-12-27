@@ -304,3 +304,73 @@ func rerouteOutcome(ctx context.Context, t *testing.T, projectKind string, edit 
 	}
 	return out
 }
+
+// see SCENARIOS MC-20, IN-32. Every project model setting holds on claude, rerouted or named.
+func TestModelSettingsOnClaudeMC20(t *testing.T) {
+	ctx := context.Background()
+	const label = "risky"
+	settings := []struct {
+		name string
+		rule string
+		set  func(p *config.Project, alias string)
+	}{
+		{"path", "path:internal/**", func(p *config.Project, a string) {
+			p.ModelRules.Paths = []config.PathRule{{Glob: "internal/**", Model: a}}
+		}},
+		{"label", "label:" + label, func(p *config.Project, a string) {
+			p.ModelRules.Labels = []config.LabelRule{{Label: label, Model: a}}
+		}},
+		{"shape", "shape:pr", func(p *config.Project, a string) {
+			p.ModelRules.Shapes = map[string]string{string(model.ShapePR): a}
+		}},
+		{"worker_model", config.RuleWorkerModel, func(p *config.Project, a string) { p.WorkerModel = a }},
+		{"model", config.RuleProject, func(p *config.Project, a string) { p.Model = a }},
+		{"upgrade", config.RuleFlag, func(p *config.Project, a string) { p.ModelRules.Upgrade = a }},
+	}
+	for _, setting := range settings {
+		for _, alias := range []string{modelOpus, aliasSmall} {
+			has := alias == modelOpus
+			for _, named := range []string{"", config.DefaultWorkerKind} {
+				way := "rerouted"
+				if named != "" {
+					way = "named"
+				}
+				t.Run(fmt.Sprintf("MC-20_%s_%s_%s", setting.name, alias, way), func(t *testing.T) {
+					svc, st := weakService(t, kindWeak, func(c *config.Config) { setting.set(&c.Projects[0], alias) })
+					// thin for a weak kind only, so a task without a named kind is rerouted
+					r := thinReq(readyText, "internal/fetch/**")
+					r.Worker, r.Labels, r.Upgrade = named, []string{label}, setting.name == "upgrade"
+					got, err := svc.Enqueue(ctx, r)
+					if named == "" && !has {
+						var thin *ThinError
+						if !errors.As(err, &thin) || len(openTasks(t, st)) != 0 {
+							t.Fatalf("Enqueue = %v; want a refusal", err)
+						}
+						for _, part := range []string{WarnRerouteModel, alias, "(rule " + setting.rule + ")"} {
+							if !strings.Contains(err.Error(), part) {
+								t.Errorf("error %q lacks %q", err, part)
+							}
+						}
+						if strings.Contains(err.Error(), "such as") {
+							t.Errorf("error %q suggests a kind that cannot run it", err)
+						}
+						return
+					}
+					if err != nil || got.WorkerKind != config.DefaultWorkerKind {
+						t.Fatalf("Enqueue = %q, %v; want it on %s", got.WorkerKind, err, config.DefaultWorkerKind)
+					}
+					on := svc.cfg.Current().Projects[0]
+					on.WorkerKind = got.WorkerKind
+					choice, err := svc.cfg.Current().ChooseModel(on, config.ModelFacts{Shape: string(got.Shape),
+						Upgrade: got.Upgrade, Labels: got.Labels, Paths: got.AllowedPaths})
+					if has && (err != nil || choice != config.ModelChoice{Model: alias, Rule: setting.rule}) {
+						t.Errorf("ChooseModel = %+v, %v; want %s by %s", choice, err, alias, setting.rule)
+					}
+					if !has && !errors.Is(err, config.ErrModel) {
+						t.Errorf("ChooseModel = %+v, %v; want ErrModel", choice, err)
+					}
+				})
+			}
+		}
+	}
+}
