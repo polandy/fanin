@@ -226,7 +226,7 @@ func seedLiveRun(t *testing.T, path string) {
 const (
 	ghPRNumber   = 7
 	ghRepo       = "acme/beta"
-	ghViewFields = "number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup"
+	ghViewFields = "number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup,headRepository,headRepositoryOwner"
 	ghDoneAt     = "2026-11-25T09:05:00Z"
 	ghReviewAt   = "2026-11-25T09:06:00Z"
 	gitBin       = "git"

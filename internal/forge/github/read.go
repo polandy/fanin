@@ -19,7 +19,8 @@ import (
 const ListLimit = 1000
 
 const (
-	viewFields = "number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup"
+	viewFields = "number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName," +
+		"statusCheckRollup,headRepository,headRepositoryOwner"
 	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"
 
 	typeCheckRun      = "CheckRun"
@@ -59,6 +60,12 @@ type prJSON struct {
 	BaseRefName string      `json:"baseRefName"`
 	IsCrossRepo bool        `json:"isCrossRepository"`
 	Rollup      []checkJSON `json:"statusCheckRollup"`
+	HeadRepo    struct {
+		Name string `json:"name"`
+	} `json:"headRepository"`
+	HeadOwner struct {
+		Login string `json:"login"`
+	} `json:"headRepositoryOwner"`
 }
 
 type checkJSON struct {
@@ -66,6 +73,9 @@ type checkJSON struct {
 	Name       string `json:"name"`
 	Workflow   string `json:"workflowName"`
 	CheckSuite *struct {
+		Branch *struct {
+			Name string `json:"name"`
+		} `json:"branch"`
 		WorkflowRun *struct {
 			Workflow struct {
 				Name string `json:"name"`
@@ -237,6 +247,9 @@ func convertPR(repo string, raw prJSON) (forge.PR, error) {
 	pr := forge.PR{
 		Repo: repo, Number: raw.Number, Title: raw.Title, Body: raw.Body, URL: raw.URL, State: state, Draft: raw.IsDraft,
 		HeadBranch: raw.HeadRefName, HeadSHA: raw.HeadRefOid, BaseBranch: raw.BaseRefName, Fork: raw.IsCrossRepo,
+	}
+	if raw.HeadOwner.Login != "" && raw.HeadRepo.Name != "" {
+		pr.HeadRepo = raw.HeadOwner.Login + "/" + raw.HeadRepo.Name
 	}
 	if raw.Mergeable != "" {
 		m, ok := oneOf(raw.Mergeable, mergeables)

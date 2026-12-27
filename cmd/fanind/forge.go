@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/cleanup"
@@ -59,6 +60,7 @@ var (
 	_ sched.Merger       = (*forges)(nil)
 	_ sched.ReviewTexts  = (*forges)(nil)
 	_ sched.ForgeOutages = (*forges)(nil)
+	_ sched.PushPRs      = (*forges)(nil)
 	_ cleanup.Forge      = (*forges)(nil)
 )
 
@@ -306,4 +308,54 @@ func (f *forges) DeleteBranch(ctx context.Context, p config.Project, branch stri
 		return err
 	}
 	return client.DeleteBranch(ctx, repo, branch)
+}
+
+// pushedRefs returns the client and repo of p, or forge.ErrNoPushedRefs for a forge without CI on fanind's refs.
+func (f *forges) pushedRefs(ctx context.Context, p config.Project) (forge.PushedRefs, forge.Forge, string, error) {
+	client, _, err := f.res.For(p.Name)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	refs, ok := client.(forge.PushedRefs)
+	if !ok {
+		return nil, nil, "", fmt.Errorf("%w: forge %q of project %s; leave gate.full_checks unset", forge.ErrNoPushedRefs,
+			p.Forge, p.Name)
+	}
+	repo, err := f.repo(ctx, p)
+	return refs, client, repo, err
+}
+
+// PushPR reads PR pr of p for a push to remote, which must be p's repo; a worker can rewrite the checkout's origin, so
+// an origin that ever named another repo gives no PR (SCENARIOS MG-57).
+func (f *forges) PushPR(ctx context.Context, p config.Project, remote string, pr int) (forge.PR, error) {
+	_, client, repo, err := f.pushedRefs(ctx, p)
+	if err != nil {
+		return forge.PR{}, err
+	}
+	if err := f.origins.steady(p.Name); err != nil {
+		return forge.PR{}, err
+	}
+	if !forge.IsGitHubRemote(strings.TrimSpace(remote), repo) {
+		return forge.PR{}, fmt.Errorf("%w: push for %s to %s; set origin to the https or ssh URL of %s on github.com",
+			forge.ErrInvalidRequest, p.Name, forge.Redact(remote), repo)
+	}
+	return client.PR(ctx, repo, pr)
+}
+
+// RefChecks reads every check of commit sha of p with the ref its run was for (SCENARIOS MG-59).
+func (f *forges) RefChecks(ctx context.Context, p config.Project, sha string) ([]forge.RefCheck, error) {
+	refs, _, repo, err := f.pushedRefs(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return refs.RefChecks(ctx, repo, sha)
+}
+
+// CommitTree reads the tree of commit sha of p from the forge (SCENARIOS MG-59).
+func (f *forges) CommitTree(ctx context.Context, p config.Project, sha string) (string, error) {
+	refs, _, repo, err := f.pushedRefs(ctx, p)
+	if err != nil {
+		return "", err
+	}
+	return refs.CommitTree(ctx, repo, sha)
 }

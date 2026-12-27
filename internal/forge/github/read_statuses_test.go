@@ -16,21 +16,18 @@ import (
 )
 
 const (
-	reviewedAt  = "2026-11-25T09:06:00Z"
-	verbGraphQL = "graphql"
-	keyContext  = "context"
-	keyContexts = "contexts"
-	keyData     = "data"
-	keyRepo     = "repository"
-	keyObject   = "object"
-	keyStatus   = "status"
-	ownerField  = "owner=acme"
-	nameField   = "name=widget"
-	brokenJSON  = `{"data":`
+	reviewedAt = "2026-11-25T09:06:00Z"
+	keyContext = "context"
+	keyData    = "data"
+	keyRepo    = "repository"
+	keyObject  = "object"
+	keyStatus  = "status"
+	ownerField = "owner=acme"
+	nameField  = "name=widget"
 )
 
 // statusesArgv reads the statuses of the head of PR 42.
-var statusesArgv = []string{"gh", api, verbGraphQL, "-f", "query=" + github.StatusesQuery, "-f", ownerField,
+var statusesArgv = []string{"gh", api, graphQL, "-f", "query=" + github.StatusesQuery, "-f", ownerField,
 	"-f", nameField, "-f", "oid=" + headSHA}
 
 // reviewedDoc is prDoc with a ready review, in the shape gh pr view gives a commit status: without a description.
@@ -115,7 +112,7 @@ func TestPRStatusDescriptionOC84(t *testing.T) {
 	}{
 		"a_failed_read":              {testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
 		"an_empty_answer":            {testutil.Reply{}, forge.ErrUnreadable},
-		"broken_JSON":                {testutil.Reply{Stdout: brokenJSON}, forge.ErrUnreadable},
+		"broken_JSON":                {testutil.Reply{Stdout: cutShort}, forge.ErrUnreadable},
 		"no_repository":              {testutil.Reply{Stdout: `{"data":{"repository":null}}`}, forge.ErrUnreadable},
 		"no_commit":                  {testutil.Reply{Stdout: marshal(t, noCommit)}, forge.ErrUnreadable},
 		"no_status_on_the_commit":    {testutil.Reply{Stdout: marshal(t, noStatus)}, forge.ErrUnreadable},

@@ -117,6 +117,8 @@ type PR struct {
 	HeadBranch string
 	HeadSHA    string
 	BaseBranch string
+	// HeadRepo is the head's repository as owner/name; only GitHub's PR fills it, empty when unknown.
+	HeadRepo string
 	// Fork marks a PR whose head branch is in another repository; only ListOpen fills it.
 	Fork bool
 	// Checks is filled by Forge.PR only; ListOpen leaves it nil.
