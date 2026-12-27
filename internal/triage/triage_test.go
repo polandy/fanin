@@ -165,3 +165,16 @@ func TestTriageTR10_RecordedDecisionsAreNeverOwnerOnly(t *testing.T) {
 		t.Errorf("a request without decisions must not name any")
 	}
 }
+
+// see SCENARIOS MC-16
+func TestTriageRunsAgainstTheEndpoint(t *testing.T) {
+	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
+	rr := testutil.NewRecordingRunner(t)
+	rr.Expect(ep.Wrap(argv("qwen")), reply("TRIAGE flaky: a race"))
+	r := req()
+	r.Endpoint = ep
+	if _, err := triager(rr, clock.NewManual(time.Unix(0, 0))).Triage(context.Background(), r); err != nil {
+		t.Fatalf("Triage: %v", err)
+	}
+	rr.Done()
+}

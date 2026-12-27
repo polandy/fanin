@@ -190,3 +190,17 @@ func TestPickRL1_RequestModelOverridesConfig(t *testing.T) {
 	}
 	rr.Done()
 }
+
+// see SCENARIOS MC-16
+func TestPickRunsAgainstTheEndpoint(t *testing.T) {
+	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
+	rr := testutil.NewRecordingRunner(t)
+	rr.Expect(ep.Wrap([]string{"claude", "-p", "--output-format", "json", "--model", "qwen", "--allowedTools", "Read,Glob,Grep"}),
+		reply("NOTHING: idle"))
+	r := req(pick.ForgeGitea)
+	r.Endpoint = ep
+	if _, err := picker(rr, clock.NewManual(time.Unix(0, 0))).Pick(context.Background(), r); err != nil {
+		t.Fatalf("Pick: %v", err)
+	}
+	rr.Done()
+}

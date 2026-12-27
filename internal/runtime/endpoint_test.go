@@ -1,0 +1,142 @@
+package runtime_test
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/runtime"
+)
+
+const (
+	endpointURL   = "http://127.0.0.1:8080"
+	endpointModel = "qwen3-coder-30b"
+	endpointDir   = "/srv/fanin/claude-local"
+	endpointKey   = "sk-endpoint-0123456789"
+)
+
+func endpointWith(keyFile string) *runtime.Endpoint {
+	return &runtime.Endpoint{BaseURL: endpointURL, Model: endpointModel, ConfigDir: endpointDir, KeyFile: keyFile}
+}
+
+// writeKey writes text as a key file and returns its path.
+func writeKey(t *testing.T, text string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// see SCENARIOS MC-16
+func TestEndpointEnv(t *testing.T) {
+	t.Run("MC-16_every_variable_but_the_key", func(t *testing.T) {
+		want := []string{
+			"ANTHROPIC_BASE_URL=" + endpointURL,
+			"CLAUDE_CONFIG_DIR=" + endpointDir,
+			"CLAUDE_CODE_ATTRIBUTION_HEADER=0",
+			"FANIN_ENDPOINT_KEY_FILE=/srv/key",
+			"ANTHROPIC_MODEL=" + endpointModel,
+			"ANTHROPIC_DEFAULT_HAIKU_MODEL=" + endpointModel,
+			"ANTHROPIC_DEFAULT_SONNET_MODEL=" + endpointModel,
+			"ANTHROPIC_DEFAULT_OPUS_MODEL=" + endpointModel,
+			"ANTHROPIC_DEFAULT_FABLE_MODEL=" + endpointModel,
+			"CLAUDE_CODE_SUBAGENT_MODEL=" + endpointModel,
+		}
+		if diff := cmp.Diff(want, endpointWith("/srv/key").Env()); diff != "" {
+			t.Errorf("Env (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("MC-18_no_endpoint_changes_nothing", func(t *testing.T) {
+		var none *runtime.Endpoint
+		argv := []string{"claude", "-p"}
+		if diff := cmp.Diff(argv, none.Wrap(argv)); diff != "" || none.Env() != nil || none.Ready(true) != nil {
+			t.Errorf("a nil endpoint wraps to %q with env %q and Ready %v", none.Wrap(argv), none.Env(), none.Ready(true))
+		}
+		s := runtime.RunSpec{Model: "sonnet"}
+		if s.ModelArg() != "sonnet" || s.PermissionMode() != "auto" {
+			t.Errorf("model %q, permission mode %q; want sonnet and auto", s.ModelArg(), s.PermissionMode())
+		}
+	})
+	t.Run("MC-16_the_run_uses_the_endpoint_model_and_never_auto_mode", func(t *testing.T) {
+		s := runtime.RunSpec{Model: "coder", Endpoint: endpointWith("")}
+		if s.ModelArg() != endpointModel || s.PermissionMode() != "default" {
+			t.Errorf("model %q, permission mode %q; want %s and default", s.ModelArg(), s.PermissionMode(), endpointModel)
+		}
+	})
+}
+
+// see SCENARIOS MC-17
+func TestEndpointReady(t *testing.T) {
+	unreadable := writeKey(t, endpointKey)
+	if err := os.Chmod(unreadable, 0); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "absent")
+	for _, tc := range []struct {
+		name, file, want string
+		// asRoot says root meets the case too.
+		asRoot bool
+	}{
+		{"MC-17_missing", missing, "no such file", true},
+		{"MC-17_unreadable", unreadable, "permission denied", false},
+		{"MC-17_a_directory", t.TempDir(), "not a regular file", true},
+		{"MC-17_empty", writeKey(t, ""), "empty", true},
+		{"MC-17_only_blanks", writeKey(t, " \t\r\n"), "empty", true},
+		{"MC-17_a_blank_first_line", writeKey(t, "\n"+endpointKey+"\n"), "empty", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !tc.asRoot && os.Geteuid() == 0 {
+				t.Skip("root reads every file")
+			}
+			err := endpointWith(tc.file).Ready(true)
+			if !errors.Is(err, runtime.ErrEndpointKey) {
+				t.Fatalf("Ready = %v, want ErrEndpointKey", err)
+			}
+			for _, part := range []string{tc.file, tc.want, "endpoint.key_file"} {
+				if !strings.Contains(err.Error(), part) {
+					t.Errorf("error %q does not name %q", err, part)
+				}
+			}
+			if strings.Contains(err.Error(), endpointKey) {
+				t.Errorf("error repeats the key: %q", err)
+			}
+		})
+	}
+	for _, text := range []string{endpointKey, endpointKey + "\n", endpointKey + "\r\n"} {
+		if err := endpointWith(writeKey(t, text)).Ready(true); err != nil {
+			t.Errorf("Ready with the key file %q = %v", text, err)
+		}
+	}
+	t.Run("MC-17_a_server_without_a_key_needs_no_file", func(t *testing.T) {
+		if err := endpointWith("").Ready(true); err != nil {
+			t.Errorf("Ready = %v", err)
+		}
+	})
+	t.Run("MC-17_a_remote_key_file_is_left_to_the_wrapper", func(t *testing.T) {
+		if err := endpointWith(missing).Ready(false); err != nil {
+			t.Errorf("Ready(remote) = %v", err)
+		}
+	})
+	for _, tc := range []struct {
+		field string
+		clear func(*runtime.Endpoint)
+	}{
+		{"BaseURL", func(e *runtime.Endpoint) { e.BaseURL = "" }},
+		{"Model", func(e *runtime.Endpoint) { e.Model = "" }},
+		{"ConfigDir", func(e *runtime.Endpoint) { e.ConfigDir = "" }},
+	} {
+		t.Run("MC-17_no_"+tc.field, func(t *testing.T) {
+			e := endpointWith("")
+			tc.clear(e)
+			if err := e.Ready(false); !errors.Is(err, runtime.ErrInvalidSpec) || !strings.Contains(err.Error(), tc.field) {
+				t.Errorf("Ready = %v, want ErrInvalidSpec naming %s", err, tc.field)
+			}
+		})
+	}
+}

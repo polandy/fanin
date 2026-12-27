@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -262,4 +263,18 @@ func TestExternalAfter(t *testing.T) {
 			t.Errorf("prompt lacks %q", want)
 		}
 	})
+}
+
+// see SCENARIOS MC-16
+func TestPlannerRunsAgainstTheEndpoint(t *testing.T) {
+	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
+	want := slices.Clone(argv)
+	want[slices.Index(want, modelID)] = ep.Model
+	rr := testutil.NewRecordingRunner(t)
+	rr.Expect(ep.Wrap(want), reply(fenced(reviewJSON)))
+	req := plan.Request{Project: "fanin", Dir: repoDir, Base: "main", Model: modelID, Text: "split the store", Endpoint: ep}
+	if _, err := planner(rr).Plan(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	rr.Done()
 }
