@@ -1,12 +1,14 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
 )
@@ -104,6 +106,10 @@ func (r *Reviewer) accept(ctx context.Context, req Request, posted []forge.Comme
 	}
 	if res.Blockers, err = readBlockers(ctx, req, body, verdict, first); err != nil {
 		return err
+	}
+	if verdict == NotReady && first.unparsed {
+		own := heldIDs([]model.Blocker{noBlockerNamed(cmp.Or(first.url, posted[0].URL))}, req.Ledger, res.HeadSHA, first.url)
+		res.Blockers = append(res.Blockers, own...)
 	}
 	if req.full {
 		inFixDiff(res.Blockers)

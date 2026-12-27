@@ -79,8 +79,12 @@ func (f firstAnswer) onlyHolds() firstAnswer {
 // untrusted is onlyHolds of the comment at url on head, with blockers that no earlier acceptance covers (SCENARIOS
 // OC-85).
 func (f firstAnswer) untrusted(req Request, head, url string) firstAnswer {
+	f.blockers = reopened(f.blockers, req.Ledger)
 	f = f.onlyHolds()
 	f.blockers = coveredIDs(f.blockers, req.Ledger, head, url)
+	if len(f.blockers) > 0 {
+		f.unparsed, f.url = false, url
+	}
 	return f
 }
 

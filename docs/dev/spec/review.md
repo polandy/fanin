@@ -124,8 +124,12 @@ into a ready one, so what stands at the end of a call does not depend on whether
   follow-up there does not: the ledger would keep that class, and the objection would block nothing.
 - A finished review needs the same for what it takes from a comment that may not be the run's own: without the marker,
   remembered from an earlier call, or one of several with the marker (`coveredIDs`). A standing blocker of it whose ID the
-  ledger knows as accepted, done or a follow-up gets a `fanind-held-` ID, which the retry prompt names. One that is new to
-  the ledger keeps its ID, as nothing covers it.
+  ledger knows as accepted or a follow-up gets a `fanind-held-` ID, which the retry prompt names. One that is new to
+  the ledger keeps its ID, as nothing covers it. One the ledger holds as done keeps it too and is open again in its old
+  class, also when the comment lists it as a follow-up (`reopened`).
+- A finished not ready review also keeps an answer that was not ready and named no readable open blocker: it gets the
+  must-fix blocker a held review gives it (`noBlockerNamed`). Else an acceptance of the other blockers would pass it.
+  Cost: when the retry already lists the findings of that answer, the next review has one blocker more to set `done`.
 - Such a held review did not finish, so nothing builds on it. The kept text carries `held`, and the ledger takes the
   blockers without counting a round, a stall or the cap. The next review covers the whole PR (`Texts.unfinished`): no
   incremental note, no diff to look at, no late-finding rule, and its blockers count as `in_fix_diff`. This is also the

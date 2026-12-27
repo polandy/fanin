@@ -97,7 +97,7 @@ func (t Texts) start(project string, number int, head string, now []forge.Commen
 func (t Texts) remember(req Request, head string, s started, comments []forge.Comment) ([]forge.Comment, error) {
 	known := len(s.Held)
 	for _, c := range comments {
-		if readUnmarked(c).holds() && !slices.Contains(s.Held, c) {
+		if readUnmarked(c).untrusted(req, head, c.URL).holds() && !slices.Contains(s.Held, c) {
 			s.Held = append(s.Held, c)
 		}
 	}
@@ -166,10 +166,7 @@ func (r *Reviewer) settle(ctx context.Context, req Request, head string) {
 func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firstAnswer, cause error) (Result, error) {
 	blockers := first.onlyHolds().blockers
 	if first.unparsed || len(blockers) == 0 {
-		blockers = append(blockers, model.Blocker{Class: model.BlockerMustFix,
-			Summary:    "a review comment on this head is not ready and names no readable open blocker",
-			Evidence:   "the review comment " + first.url,
-			Acceptance: "every finding of that comment that blocks is fixed", Status: model.BlockerOpen, InFixDiff: true})
+		blockers = append(blockers, noBlockerNamed(first.url))
 	}
 	blockers = heldIDs(blockers, req.Ledger, res.HeadSHA, first.url)
 	lines := make([]string, len(blockers))
@@ -192,6 +189,14 @@ func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firs
 	return res, nil
 }
 
+// noBlockerNamed is the must-fix that stands for the not ready comment at url that names no readable open blocker.
+func noBlockerNamed(url string) model.Blocker {
+	return model.Blocker{Class: model.BlockerMustFix,
+		Summary:    "a review comment on this head is not ready and names no readable open blocker",
+		Evidence:   "the review comment " + url,
+		Acceptance: "every finding of that comment that blocks is fixed", Status: model.BlockerOpen, InFixDiff: true}
+}
+
 // heldIDs gives each blocker of a held not ready on head an ID of its own, so that nothing the owner accepted before
 // covers it. One that stands in ledger keeps its ID; a follow-up there blocks nothing, and the ledger keeps its class.
 // So does one that coveredIDs renamed.
@@ -211,12 +216,32 @@ func heldIDs(blockers, ledger []model.Blocker, head, url string) []model.Blocker
 }
 
 // coveredIDs gives those blockers of an untrusted comment whose ID the ledger knows an ID of their own, as heldIDs
-// does: the ledger would keep an accepted one accepted and a follow-up a follow-up. One new to the ledger keeps its ID.
+// does: the ledger would keep an accepted one accepted and a follow-up a follow-up. One new to the ledger keeps its ID,
+// and so does one the ledger reopens.
 func coveredIDs(blockers, ledger []model.Blocker, head, url string) []model.Blocker {
 	out := heldIDs(blockers, ledger, head, url)
 	for i, b := range blockers {
-		if !slices.ContainsFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID }) {
+		at := slices.IndexFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID })
+		if at < 0 || reopens(ledger[at]) {
 			out[i] = b
+		}
+	}
+	return out
+}
+
+// reopens reports whether the ledger blocker l is done and stands again once a review lists it as open.
+func reopens(l model.Blocker) bool {
+	return l.Status == model.BlockerDone && l.Class != model.BlockerFollowUp
+}
+
+// reopened gives each open follow-up whose ID is a done blocker of ledger the class it has there, as it opens that one
+// again.
+func reopened(blockers, ledger []model.Blocker) []model.Blocker {
+	out := slices.Clone(blockers)
+	for i, b := range out {
+		at := slices.IndexFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID && reopens(l) })
+		if at >= 0 && b.Open() && b.Class == model.BlockerFollowUp {
+			out[i].Class = ledger[at].Class
 		}
 	}
 	return out

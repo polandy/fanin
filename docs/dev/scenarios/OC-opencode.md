@@ -748,6 +748,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: a finished review gives such an ID to a standing blocker it takes from a comment without the marker, a remembered
   one, or one of several with the marker, when the ledger knows its ID and it does not stand there. So an acceptance older
   than that comment covers none of them either.
+- Then: a finished not ready review drops no not ready answer read before it that names no readable open blocker: a
+  must-fix blocker with such an ID stands for it, as in a held review. An open blocker of such a comment under the ID of a
+  done ledger blocker opens that one again, also when the comment lists it as a follow-up.
 - Then: a held review is no round: the round counts of the ledger and of the blockers-only prompt (OC-48) stay, and its
   `review_result` detail says so (`sched.HeldDetail`). The next review covers the whole PR: it is no incremental one (OC-16), its prompt
   has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24). The same holds when the kept
@@ -758,5 +761,5 @@ These scenarios cover sandboxed opencode workers and the PR review.
   named in the prompt, and no ready passes over it: only a not ready follows. An unreadable memory starts no run.
 - Then: each head has its own memory, which a review of another head leaves alone, and which ends with a posted verdict on
   its head. From then on the ledger holds the blockers (OC-24).
-- Source: five guard checks of PR #1053. Test: `internal/sched/review_held_test.go`, `internal/review/hold_test.go`,
+- Source: six guard checks of PR #1053. Test: `internal/sched/review_held_test.go`, `internal/review/hold_test.go`,
   `internal/review/marker_held_test.go`. Mark: CHANGES (new).

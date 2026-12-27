@@ -370,8 +370,8 @@ func TestFinishedReviewKeepsAnUntrustedBlockerOC85(t *testing.T) {
 				t.Errorf("review results = %+v, %v; want the last of a finished review", evs, err)
 			}
 			l, _, err := r.st.BlockerLedger(t.Context(), projAlpha, prNumber)
-			n := len(tc.ledger)
-			if err != nil || len(l) != n+1 || !l[n].Open() || l[n].Class != model.BlockerMustFix {
+			n := len(tc.ledger) // a comment without a blocker adds one more behind it
+			if err != nil || len(l) <= n || !l[n].Open() || l[n].Class != model.BlockerMustFix {
 				t.Errorf("ledger = %+v, %v; want the must-fix as a new open blocker", l, err)
 			}
 		})
