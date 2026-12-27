@@ -16,6 +16,7 @@ const ev = (seq, type, at, detail = '', extra = {}) => ({ seq, type, project: 'p
 function snapshotOf() {
   const tasks = [
     H.task('run1', 'p', 'running', { title: LONG_TITLE, prompt: 'First line of the text\nsecond line', branch: 'feat/page', pr: 7, pr_url: 'https://forge.test/p/pulls/7', created_at: H.at(0) }),
+    H.task('bad1', 'p', 'failed', { title: 'A failed task', prompt: 'x', branch: 'feat/bad', created_at: H.at(5) }),
     H.task('wait1', 'p', 'queued', { after: ['run1'], created_at: H.at(1) }),
     H.task('ask', 'p', 'needs_owner', { created_at: H.at(2) }),
     H.task('note1', 'p', 'queued', { created_at: H.at(3), warnings: [{ code: 'default_allowed_paths', message: 'default scope applied' }, { code: 'no_tests', message: 'no tests line' }] }),
@@ -375,5 +376,93 @@ test('UI-T12 plain words on the task page', async (t) => {
       assert.match(await page.locator('#drawer .insp-sec[data-section="needs"]').innerText(), /Nothing waits for you\./);
       assert.match(await page.locator('#drawer .insp-sec[data-section="moving"]').innerText(), /Nothing is being worked on or in checks\./);
     } finally { await context.close(); empty.close(); }
+  });
+
+const STEP_PROPS = ['display', 'border', 'color', 'backgroundColor', 'fontWeight'];
+const stepStyles = (page, root) => page.locator(root + ' .stages > div').evaluateAll((ns, props) => ns.map((n) => {
+  const cs = getComputedStyle(n);
+  return { cls: n.className, ...Object.fromEntries(props.map((p) => [p, cs[p]])), top: n.getBoundingClientRect().top, w: cs.borderTopWidth, bt: cs.borderTopColor };
+}), STEP_PROPS);
+const cssVar = (page, name) => page.evaluate((n) => {
+  const d = document.createElement('i'); d.style.color = 'var(' + n + ')'; document.body.append(d);
+  const c = getComputedStyle(d).color; d.remove(); return c;
+}, name);
+
+// DRAWER_RUNNING is what main computes for the drawer's bar of a running task (light scheme), written down before the change.
+const DRAWER_RUNNING = [
+  { cls: 'past', display: 'block', border: '1px solid rgb(216, 216, 216)', color: 'rgb(79, 107, 90)', backgroundColor: 'rgba(0, 0, 0, 0)' },
+  { cls: 'on', display: 'block', border: '1px solid rgba(0, 0, 0, 0)', color: 'rgb(29, 95, 209)', backgroundColor: 'rgb(227, 236, 253)' },
+  { cls: '', display: 'block', border: '1px solid rgb(216, 216, 216)', color: 'rgb(102, 102, 102)', backgroundColor: 'rgba(0, 0, 0, 0)' },
+  { cls: '', display: 'block', border: '1px solid rgb(216, 216, 216)', color: 'rgb(102, 102, 102)', backgroundColor: 'rgba(0, 0, 0, 0)' },
+  { cls: '', display: 'block', border: '1px solid rgb(216, 216, 216)', color: 'rgb(102, 102, 102)', backgroundColor: 'rgba(0, 0, 0, 0)' },
+  { cls: '', display: 'block', border: '1px solid rgb(216, 216, 216)', color: 'rgb(102, 102, 102)', backgroundColor: 'rgba(0, 0, 0, 0)' },
+];
+
+test('UI-T32 the task page step bar', async (t) => {
+  const daemon = await stub();
+  daemon.state.details.bad1 = { ...doneDetail, task: H.task('bad1', 'p', 'failed', { title: 'A failed task', prompt: 'x', branch: 'feat/bad' }), runs: [], events: [] };
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+
+  await t.test('UI-T32 at 390 px the steps are in one row and the current step differs from a future one in border colour and weight', async () => {
+    const { context, page } = await open(browser, daemon, '#task/run1?section=activity', TOUCH);
+    try {
+      const steps = await stepStyles(page, '#taskpage');
+      assert.strictEqual(steps.length, 6);
+      assert.strictEqual(new Set(steps.map((s) => s.top)).size, 1, 'one row');
+      const cur = steps.find((s) => s.cls === 'on');
+      const future = steps[steps.length - 1];
+      assert.strictEqual(cur.w, '4px');
+      assert.notStrictEqual(cur.bt, future.bt, 'border colour');
+      assert.notStrictEqual(cur.fontWeight, future.fontWeight, 'weight');
+      assert.strictEqual(cur.bt, await cssVar(page, '--s-running'));
+      assert.strictEqual(await page.locator('#taskpage .stages > div.on').getAttribute('aria-current'), 'step');
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-T32 a task that waits for the owner has the amber step', async () => {
+    const { context, page } = await open(browser, daemon, '#task/ask?section=activity', TOUCH);
+    try {
+      const cur = (await stepStyles(page, '#taskpage')).find((s) => s.cls === 'on stuck');
+      assert.ok(cur, 'the current step is stuck');
+      const owner = await cssVar(page, '--s-owner');
+      assert.strictEqual(cur.color, owner);
+      assert.strictEqual(cur.bt, owner);
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-T32 a failed task marks the failed step with the failed colour and its word', async () => {
+    const { context, page } = await open(browser, daemon, '#task/bad1?section=activity', TOUCH);
+    try {
+      assert.match(await text(page, '#taskpage .stage-warn'), /failed/);
+      const step = page.locator('#taskpage .stages > div[data-failed]');
+      assert.strictEqual(await step.count(), 1);
+      const failed = await cssVar(page, '--s-failed');
+      assert.strictEqual(await step.evaluate((n) => getComputedStyle(n).color), failed);
+      assert.strictEqual(await step.evaluate((n) => getComputedStyle(n).borderTopColor), failed);
+      assert.strictEqual(await step.evaluate((n) => getComputedStyle(n, '::before').content), '"✗ "');
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-T32 no sideways scroll at 320 px, light and dark', async () => {
+    for (const colorScheme of ['light', 'dark']) {
+      for (const id of ['run1', 'ask', 'bad1']) {
+        const { context, page } = await open(browser, daemon, '#task/' + id + '?section=activity', { ...TOUCH, viewport: { width: 320, height: 640 }, colorScheme });
+        try {
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), id + ' ' + colorScheme);
+          assert.ok(await page.locator('#taskpage .stages').evaluate((n) => n.scrollWidth <= n.clientWidth), id + ' bar ' + colorScheme);
+        } finally { await context.close(); }
+      }
+    }
+  });
+
+  await t.test("UI-T32 the drawer's bar looks as before", async () => {
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]' });
+    try {
+      await page.evaluate(() => document.querySelector('.node[data-id="run1"]').click());
+      await page.waitForSelector('#drawer .stages');
+      const got = (await stepStyles(page, '#drawer')).map(({ cls, display, border, color, backgroundColor }) => ({ cls, display, border, color, backgroundColor }));
+      assert.deepStrictEqual(got, DRAWER_RUNNING);
+    } finally { await context.close(); }
   });
 });

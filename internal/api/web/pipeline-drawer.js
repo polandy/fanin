@@ -222,7 +222,8 @@ export function pipeStages(t, verify = '') {
   const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => {
     if (s === 'verify' && verify) return el('div', { class: verify === 'pass' ? 'past' : 'fail', 'data-verify': verify }, STAGE_WORDS[s]);
     if (s === 'verify' && i < at) return el('div', { class: 'skip', title: 'no verify run' }, STAGE_WORDS[s]);
-    return el('div', { class: i === at ? (stuck ? 'on stuck' : 'on') : (i < at ? 'past' : '') }, STAGE_WORDS[s]);
+    if (i !== at) return el('div', { class: i < at ? 'past' : '' }, STAGE_WORDS[s]);
+    return el('div', { class: stuck ? 'on stuck' : 'on', 'aria-current': 'step', 'data-failed': t.state === 'failed' ? '' : null }, STAGE_WORDS[s]);
   }));
   if (!stuck) return bar;
   const why = t.attention ? t.attention.reason : t.state;

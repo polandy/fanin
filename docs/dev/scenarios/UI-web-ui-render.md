@@ -1193,3 +1193,11 @@
 - When: the owner opens the question and the task page
 - Then: every link with a URL is a button `<a class="btn">` "<label> ↗" that opens a new tab (`rel="noopener"`) and is named "<label> (opens in a new tab)", in the order served. On the mockup question the first `mockup` link is primary with "Look at it first." beside it until it was pressed once in the page session, then it is a normal button with "opened" beside it; the options are never blocked by it. The task page shows them as the row "Links" under the header and no longer draws a second result or attachment link for the same URL. A question or task without links, and a link with an empty URL, draw no row and no empty box. Nothing scrolls sideways at 320, 390 and 1440 px, and axe finds no violation.
 - Source: owner task fanin-1248. Test: `scripts/render/links.test.js`. Mark: CHANGES (new).
+
+**UI-T32**
+- Given: the task page of a running task, one that waits for the owner and a failed one, at 320 and 390 px, light and dark.
+- Then: the six steps are one row of equal segments, each a label over a 4 px line: past in the ok colour with a tick, the
+  current one in the running colour and bold, amber while the task waits for the owner, red with "✗" for a failed task,
+  ahead in the muted line colour. Nothing scrolls sideways. The pipeline drawer's bar is unchanged.
+- Source: owner task fanin-1240. Test: `scripts/render/taskpage.test.js`. Mark: CHANGES (new).
+
