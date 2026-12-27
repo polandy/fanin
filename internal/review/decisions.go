@@ -227,7 +227,7 @@ const decisionRule = "each recorded decision is named under Decisions (self) and
 	"(SCENARIOS OC-52)"
 
 // raiseOwn adds fanind's own blockers to a parsed review: the decision blocker turns a ready verdict into not ready
-// (OC-52), the feature map blocker makes any verdict not ready (VF-64). Each replaces a blocker of its ID; the
+// (OC-52), the feature map blocker makes any verdict not ready (VF-67). Each replaces a blocker of its ID; the
 // result text ends with their lines and the status names their summaries. Only these carry model.Blocker.Fanind.
 func raiseOwn(res *Result, verdict Verdict, text string, ev evidence) (Verdict, string) {
 	for i := range res.Blockers {
@@ -271,7 +271,7 @@ func blockerLine(b model.Blocker) string {
 
 // BlockerComment is the follow-up comment that carries fanind's own blockers and the review's other open ones; it
 // reads as a not-ready review, so the worker's nudge and the owner see it as the newest review comment (SCENARIOS
-// OC-52, VF-64).
+// OC-52, VF-67).
 func BlockerComment(own, others []model.Blocker, missing []string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "## %s: fanind blocker\n\nfanind added its own blockers; the review is not ready.\n\n"+

@@ -240,7 +240,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Given: a project with `verify_run` whose feature map or PR file list cannot be read, or whose feature files are
   invalid or duplicate while the PR changes none of them.
 - Then: the review fails with an error that names the file and the fix and posts no status; it is never an empty list.
-  An invalid map the PR changes is VF-64, unless the PR's file list cannot be read: then it is `ErrEvidence` too.
+  An invalid map the PR changes is VF-67, unless the PR's file list cannot be read: then it is `ErrEvidence` too.
 - Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
 
 **VF-44**
@@ -414,6 +414,37 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   `internal/review/testfirst_test.go`, `internal/review/skiponly_test.go`. Mark: CHANGES (new).
 
 **VF-64**
+- Given: a `fanin_verify` tier of a run waiting for its host's lease, one running a heavy step, and one whose run kept a
+  place after a `busy` answer, when the run ends (a final run state, or its task `post_merge`, `done`, `failed` or
+  `canceled`).
+- Then: on the next store commit the tier is cancelled: the wait gives up its place, the running step's process group is
+  killed on its host by the id its wrapper wrote (read from `/proc`, with `ps` only where there is none; a step
+  cancelled before it started never runs), the kept place is given up, and the lease goes to the next waiting run,
+  which starts. The drain and `fanin deploy ready` no longer name
+  the run, and a drain waiting only for it is ready. The call ends with `verify.ErrRunEnded` naming the reason and
+  fanind logs `verify: canceled`; no outcome, pass or booked status comes from it. The watch keeps running after
+  fanind's stop signal until the drain is over, so a run that ends during the drain has its tier cancelled too.
+- Source: owner task fanin-1779. Test: `internal/verify/ends_test.go`, `internal/report/runended_test.go`,
+  `internal/verify/stepkill_integration_test.go`, `cmd/fanind/verifier_test.go`. Mark: CHANGES (new).
+
+**VF-65**
+- Given: a live run's `fanin_verify` tier next to one of an ended run; a verify of `fanin_push` or the push hook; a
+  store answer that cannot be read.
+- Then: the live run keeps its tier and gets its result; the push paths' verify is never cancelled; an unreadable
+  answer cancels nothing, is logged, and the tier finishes.
+- Source: owner task fanin-1779. Test: `internal/verify/ends_test.go`. Mark: CHANGES (new).
+
+**VF-66**
+- Given: an ended run's running step whose process group cannot be killed on its host (also a refused signal); a
+  watched step stopped by its `verify_timeout`.
+- Then: the cause is logged (`verify: cannot end the step of an ended run`); the step runs on and the host's lease
+  stays held until its command has returned, then goes to the next waiting run; the tier still ends cancelled, and its
+  cancel marker is removed. A kill whose signal is refused while the group file is there fails. The timed-out step's
+  group file is removed afterwards; a removal that fails is logged (`verify: cannot remove the group
+  file of a stopped step`) and the answer stays the timeout.
+- Source: owner task fanin-1779. Test: `internal/verify/ends_test.go`. Mark: CHANGES (new).
+
+**VF-67**
 - Given: a project with `verify_run` and a PR that changes a file of the verify skill's `features/` directory, while
   the feature map on its head does not parse or is invalid (for example 22 entries under `paths`, the limit is 20,
   or a duplicate name).
@@ -435,7 +466,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - And: the verify run before the review ends `fail` without an agent, its reason the load error and its status
   failure `fail: invalid feature map`, so the worker is nudged and no stop hold is set; an invalid map the PR does not
   change, or an unreadable file list beside it, stays an error.
-- Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-64).
+- Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-67).
   Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`,
   `internal/verify/featuremap_invalid_test.go`, `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`,
   `internal/ledger/ledger_test.go`, `internal/sched/own_blocker_test.go`, `internal/review/decisions_test.go`.

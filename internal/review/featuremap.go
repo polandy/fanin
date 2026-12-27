@@ -21,14 +21,14 @@ import (
 const (
 	// FeatureMapHeader heads the feature map upkeep part of the evidence (SCENARIOS VF-41).
 	FeatureMapHeader = "Feature map upkeep (computed by fanind, verified)"
-	// FeatureMapInvalidHeader heads the evidence part on an invalid feature map the PR changes (SCENARIOS VF-64).
+	// FeatureMapInvalidHeader heads the evidence part on an invalid feature map the PR changes (SCENARIOS VF-67).
 	FeatureMapInvalidHeader = "Invalid feature map (computed by fanind, verified)"
 	// FeatureMapBlockerPrefix leads the ID of the blocker fanind raises for an invalid feature map the PR changes;
 	// a digest of every feature file follows, so an acceptance covers only that one state of the map.
 	FeatureMapBlockerPrefix = ledger.OwnPrefix + "feature-map-"
 	// featureMapRule is the rule quote of fanind's feature map blocker, so the ledger admits it in any round.
 	featureMapRule = "fanind requires a feature map that loads: every feature file of the verify skill passes " +
-		"featuremap.Load (SCENARIOS VF-64)"
+		"featuremap.Load (SCENARIOS VF-67)"
 	featureMapHashLen = 12
 	skillsDir         = ".claude/skills"
 	featuresDir       = "features"
@@ -149,7 +149,7 @@ func FeatureMapDigest(fsys fs.FS) (string, error) {
 // FeatureMapBlocker is fanind's own must-fix blocker for the feature map in dir that failed to load with err while the
 // PR changes the files changed. It names the file, the reason and the limit from err. Its ID carries digest, the
 // FeatureMapDigest of the map, so an owner's acceptance covers only that state of the map; its rule quote and its
-// ledger.OwnPrefix keep it from being demoted, split off or downgraded (SCENARIOS VF-64).
+// ledger.OwnPrefix keep it from being demoted, split off or downgraded (SCENARIOS VF-67).
 func FeatureMapBlocker(dir string, changed []string, err error, digest string) model.Blocker {
 	return model.Blocker{
 		ID:      FeatureMapBlockerPrefix + digest[:min(len(digest), featureMapHashLen)],

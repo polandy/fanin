@@ -38,11 +38,11 @@ func (r *mergeRig) wantRaised(id string) {
 	}
 }
 
-// see SCENARIOS VF-64
+// see SCENARIOS VF-67
 func TestOwnBlockerLedgerVF64(t *testing.T) {
 	parallel(t)
 	for _, id := range []string{ownFeatureMap, model.BlockerDecisionSpec} {
-		t.Run("VF-64_a_reviewer_follow-up_of_fanind's_id_does_not_hold_back_fanind's_later_blocker_"+id, func(t *testing.T) {
+		t.Run("VF-67_a_reviewer_follow-up_of_fanind's_id_does_not_hold_back_fanind's_later_blocker_"+id, func(t *testing.T) {
 			r, _ := blockerRig(t,
 				[]model.Blocker{openBlocker(id, model.BlockerFollowUp), openBlocker("B1", model.BlockerMustFix)},
 				[]model.Blocker{raisedBlocker(id), doneBlocker("B1")})
@@ -57,7 +57,7 @@ func TestOwnBlockerLedgerVF64(t *testing.T) {
 			r.noMerge()
 		})
 	}
-	t.Run("VF-64_an_owner_accepted_reviewer_entry_of_fanind's_id_does_not_accept_fanind's_later_blocker", func(t *testing.T) {
+	t.Run("VF-67_an_owner_accepted_reviewer_entry_of_fanind's_id_does_not_accept_fanind's_later_blocker", func(t *testing.T) {
 		r, _ := blockerRig(t,
 			[]model.Blocker{openBlocker(ownFeatureMap, model.BlockerOwnerDecision),
 				openBlocker("B2", model.BlockerMustFix)},
@@ -77,7 +77,7 @@ func TestOwnBlockerLedgerVF64(t *testing.T) {
 		}
 		r.noMerge()
 	})
-	t.Run("VF-64_an_owner_acceptance_of_fanind's_own_blocker_holds_for_the_same_map", func(t *testing.T) {
+	t.Run("VF-67_an_owner_acceptance_of_fanind's_own_blocker_holds_for_the_same_map", func(t *testing.T) {
 		accept := raisedBlocker(ownFeatureMap)
 		accept.Class = model.BlockerOwnerDecision
 		r, _ := blockerRig(t,

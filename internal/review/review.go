@@ -163,7 +163,7 @@ type Result struct {
 	Files []File
 	// Screenshots are the image URLs of the PR body's screenshots section and what their fetch gave (OC-51).
 	Screenshots []Screenshot
-	// Own are the blockers fanind raised itself on the comment (OC-52, VF-64); OwnMissing the decisions they name.
+	// Own are the blockers fanind raised itself on the comment (OC-52, VF-67); OwnMissing the decisions they name.
 	Own        []model.Blocker
 	OwnMissing []string
 	// StatusText is the blocker summary the status describes instead of DescriptionNotReady.

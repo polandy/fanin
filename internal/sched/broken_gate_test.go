@@ -133,11 +133,11 @@ func featureMapBlocker() model.Blocker {
 		fmt.Errorf("%w: x.md key paths: 22 entries", featuremap.ErrInvalid), "3d993e4d0a1b")
 }
 
-// see SCENARIOS VF-64
+// see SCENARIOS VF-67
 func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 	parallel(t)
 	fm := featureMapBlocker()
-	t.Run("VF-64_fanind's_feature_map_blocker_is_a_review_round_without_a_stop_hold", func(t *testing.T) {
+	t.Run("VF-67_fanind's_feature_map_blocker_is_a_review_round_without_a_stop_hold", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{fm})
 		r.start()
 		run := r.startPR("a1", "")
@@ -155,7 +155,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
 		}
 	})
-	t.Run("VF-64_raised_in_round_2_after_an_accepted_owner_decision_it_posts_no_success_and_merges_nothing", func(t *testing.T) {
+	t.Run("VF-67_raised_in_round_2_after_an_accepted_owner_decision_it_posts_no_success_and_merges_nothing", func(t *testing.T) {
 		r, rv := blockerRig(t,
 			[]model.Blocker{openBlocker("B1", model.BlockerOwnerDecision), openBlocker("B2", model.BlockerMustFix)},
 			[]model.Blocker{doneBlocker("B2"), fm})
@@ -183,7 +183,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 		}
 		r.noMerge()
 	})
-	t.Run("VF-64_an_invalid_map_the_PR_does_not_change_still_breaks_the_gate", func(t *testing.T) {
+	t.Run("VF-67_an_invalid_map_the_PR_does_not_change_still_breaks_the_gate", func(t *testing.T) {
 		cause := fmt.Errorf("%w: project %q feature map: %w", review.ErrEvidence, projAlpha, featuremap.ErrInvalid)
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst))
 		for range ReviewAttempts {

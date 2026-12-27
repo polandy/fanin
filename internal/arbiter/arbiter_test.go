@@ -171,7 +171,7 @@ func TestApply(t *testing.T) {
 			t.Errorf("critical blocker after a downgrade ruling = %+v, downgraded %v", a.Ledger[0], a.Downgraded)
 		}
 	})
-	t.Run("VF-64_decide_keeps_fanind's_own_blockers", func(t *testing.T) {
+	t.Run("VF-67_decide_keeps_fanind's_own_blockers", func(t *testing.T) {
 		fm := review.FeatureMapBlocker(".claude/skills/verify-web/features", []string{"ui.md"},
 			fmt.Errorf("%w: ui.md key paths: 22 entries", featuremap.ErrInvalid), "3d993e4d0a1b")
 		spec := blocker(model.BlockerDecisionSpec, model.BlockerMustFix)

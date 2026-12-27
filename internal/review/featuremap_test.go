@@ -211,7 +211,7 @@ func reviewedBlocker(t *testing.T, features map[string]string, changed []string)
 	return got.Own[0]
 }
 
-// TestReviewInvalidFeatureMapVF64 covers SCENARIOS VF-64: an invalid feature map the PR changes is fanind's own
+// TestReviewInvalidFeatureMapVF64 covers SCENARIOS VF-67: an invalid feature map the PR changes is fanind's own
 // must-fix blocker on a not-ready verdict, never a failed review.
 func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 	file := featureDir + "/" + uiName
@@ -227,7 +227,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 		{"duplicate_name", map[string]string{uiName: uiFeature, "b.md": uiFeature}, []string{"duplicate", file}},
 	}
 	for _, tt := range tests {
-		t.Run("VF-64_"+tt.name+"_is_not_ready_with_the_blocker_although_the_review_is_ready", func(t *testing.T) {
+		t.Run("VF-67_"+tt.name+"_is_not_ready_with_the_blocker_although_the_review_is_ready", func(t *testing.T) {
 			r := featureSetup(t, verifySkill, tt.features, changed...)
 			r.script(testutil.Reply{Stdout: okJSON})
 			got, err := r.review()
@@ -271,7 +271,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 			}
 		})
 	}
-	t.Run("VF-64_the_reviewers_own_blockers_stay", func(t *testing.T) {
+	t.Run("VF-67_the_reviewers_own_blockers_stay", func(t *testing.T) {
 		r := featureSetupAfter(t, notReadyBody, verifySkill, map[string]string{uiName: tooManyPaths()}, changed...)
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
@@ -299,7 +299,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 			}
 		}
 	})
-	t.Run("VF-64_fanind_replaces_the_reviewers_entry_of_the_blocker", func(t *testing.T) {
+	t.Run("VF-67_fanind_replaces_the_reviewers_entry_of_the_blocker", func(t *testing.T) {
 		r := featureSetupAfter(t, fmBlockerBody(fm.ID), verifySkill, map[string]string{uiName: tooManyPaths()}, changed...)
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
@@ -315,7 +315,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 			t.Errorf("blocker (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("VF-64_fanind's_blocker_first_raised_in_a_later_round_stays_must-fix", func(t *testing.T) {
+	t.Run("VF-67_fanind's_blocker_first_raised_in_a_later_round_stays_must-fix", func(t *testing.T) {
 		for name, after := range map[string]string{"ready": readyBody, "reviewer_entry": fmBlockerBody(fm.ID)} {
 			r := featureSetupAfter(t, after, verifySkill, map[string]string{uiName: tooManyPaths()}, changed...)
 			r.script(testutil.Reply{Stdout: okJSON})
@@ -331,7 +331,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 			}
 		}
 	})
-	t.Run("VF-64_an_acceptance_does_not_cover_a_different_invalid_map", func(t *testing.T) {
+	t.Run("VF-67_an_acceptance_does_not_cover_a_different_invalid_map", func(t *testing.T) {
 		dup := fmBlocker(t, map[string]string{uiName: uiFeature, "b.md": uiFeature}, []string{file})
 		if again := fmBlocker(t, map[string]string{uiName: tooManyPaths()}, []string{file}); again.ID != fm.ID {
 			t.Errorf("same map, ids %q and %q, want one", fm.ID, again.ID)
@@ -347,7 +347,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 			t.Errorf("ledger = %+v, want the new map's open must-fix beside the accepted one", out.Ledger)
 		}
 	})
-	t.Run("VF-64_an_acceptance_does_not_cover_a_later_map_with_the_same_load_error", func(t *testing.T) {
+	t.Run("VF-67_an_acceptance_does_not_cover_a_later_map_with_the_same_load_error", func(t *testing.T) {
 		accepted := reviewedBlocker(t, map[string]string{uiName: tooManyPaths()}, changed)
 		accepted.Status = model.BlockerAccepted
 		for name, later := range map[string]map[string]string{
@@ -368,7 +368,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 			}
 		}
 	})
-	t.Run("VF-64_with_an_undocumented_decision_both_fanind_blockers_reach_the_worker", func(t *testing.T) {
+	t.Run("VF-67_with_an_undocumented_decision_both_fanind_blockers_reach_the_worker", func(t *testing.T) {
 		r := featureSetup(t, verifySkill, map[string]string{uiName: tooManyPaths()}, changed...)
 		r.f.pr.Body = decisionBody
 		r.script(testutil.Reply{Stdout: okJSON})
@@ -398,7 +398,7 @@ func TestReviewInvalidFeatureMapVF64(t *testing.T) {
 			t.Errorf("statuses = %+v, want one naming the first blocker within the limit", st)
 		}
 	})
-	t.Run("VF-64_a_valid_map_the_PR_changes_gets_no_blocker", func(t *testing.T) {
+	t.Run("VF-67_a_valid_map_the_PR_changes_gets_no_blocker", func(t *testing.T) {
 		r := featureSetup(t, verifySkill, map[string]string{uiName: uiFeature}, changed...)
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()

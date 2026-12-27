@@ -14,7 +14,7 @@ import (
 // DescriptionFeatureMap is the fanin/verify text of a run that failed on an invalid feature map the PR changes.
 const DescriptionFeatureMap = "fail: invalid feature map"
 
-// invalidMap answers a feature map that did not load (SCENARIOS VF-43, VF-64). When it does not parse or is invalid
+// invalidMap answers a feature map that did not load (SCENARIOS VF-43, VF-67). When it does not parse or is invalid
 // and the PR changes a file of it, the run fails with the load error as its reason; anything else stays the error.
 func (v *Verifier) invalidMap(ctx context.Context, req Request, pr forge.PR, res Result, dir string,
 	loadErr error) (Result, error) {

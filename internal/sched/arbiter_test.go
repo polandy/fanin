@@ -343,7 +343,7 @@ func TestArbiterLadder(t *testing.T) {
 		}
 	})
 
-	t.Run("VF-64_a_split_never_splits_off_fanind's_own_blocker", func(t *testing.T) {
+	t.Run("VF-67_a_split_never_splits_off_fanind's_own_blocker", func(t *testing.T) {
 		fm := featureMapBlocker()
 		l := []model.Blocker{openBlocker("B1", model.BlockerMustFix), fm,
 			withImpact(openBlocker("B3", model.BlockerMustFix), model.ImpactDataLoss)}

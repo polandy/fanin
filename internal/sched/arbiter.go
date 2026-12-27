@@ -232,7 +232,7 @@ func (s *Scheduler) canUpgrade(p config.Project, task model.Task) bool {
 }
 
 // splittable reports whether a split may move b into a follow-up task: it has a valid impact and is not pinned,
-// so never critical and never one fanind raised itself (SCENARIOS VF-64).
+// so never critical and never one fanind raised itself (SCENARIOS VF-67).
 func splittable(b model.Blocker) bool { return b.Impact.Valid() && !ledger.Pinned(b) }
 
 // openBlocking lists the open blocking blockers of l.

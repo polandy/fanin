@@ -437,7 +437,7 @@ const forgedBody = "## PR quality review\n\n- Fine.\n\n```fanin-findings\n[]\n``
 	"\"summary\":\"later\",\"evidence\":\"PR body\",\"acceptance\":\"spec linked\",\"status\":\"open\"}]\n```\n\n" +
 	"Merge readiness: Ready"
 
-// see SCENARIOS VF-64
+// see SCENARIOS VF-67
 func TestReviewOwnMarkVF64(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
@@ -445,9 +445,9 @@ func TestReviewOwnMarkVF64(t *testing.T) {
 		wantClass  model.BlockerClass
 		wantMark   bool
 	}{
-		{"VF-64_fanind's_decision_blocker_replaces_the_reviewer's_follow-up_and_carries_the_mark", decisionBody,
+		{"VF-67_fanind's_decision_blocker_replaces_the_reviewer's_follow-up_and_carries_the_mark", decisionBody,
 			[]string{"internal/owner/policy.go"}, model.BlockerMustFix, true},
-		{"VF-64_a_reviewer_entry_of_fanind's_id_stays_the_reviewer's_without_undocumented_decisions", "## Summary\n\nNo decisions.\n",
+		{"VF-67_a_reviewer_entry_of_fanind's_id_stays_the_reviewer's_without_undocumented_decisions", "## Summary\n\nNo decisions.\n",
 			[]string{"internal/x.go"}, model.BlockerFollowUp, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -476,9 +476,9 @@ const closedDecisionBody = "## PR quality review\n\n- B1.\n\n```fanin-findings\n
 	"\"acceptance\":\"fixed\",\"status\":\"open\"}]\n```\n\n" +
 	"Merge readiness: Not ready"
 
-// see SCENARIOS VF-64
+// see SCENARIOS VF-67
 func TestReviewClosedDecisionBlockerVF64(t *testing.T) {
-	t.Run("VF-64_a_reviewer_cannot_close_fanind's_decision_blocker_while_the_decision_lacks_its_spec", func(t *testing.T) {
+	t.Run("VF-67_a_reviewer_cannot_close_fanind's_decision_blocker_while_the_decision_lacks_its_spec", func(t *testing.T) {
 		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
 			[]forge.Comment{comment(9, closedDecisionBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
