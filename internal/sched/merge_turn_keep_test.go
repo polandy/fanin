@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -322,6 +323,35 @@ func TestOwnMergeRecorded(t *testing.T) {
 		r.report(r.startPR("a1", ""), donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
 		r.wantOwnMerges(headFirst + " " + headPushed)
+	})
+	t.Run("MG-56_a_catch-up_that_pushed_and_then_failed_keeps_the_task_gating_on_the_new_head", func(t *testing.T) {
+		pure := &pureBranches{parents: map[string]string{headThird: headSecond}}
+		pure.remote = headSecond
+		hy := &fakeHygiene{}
+		r, sc, run := carriedGate(t, nil, func(r *mergeRig) {
+			pure.rt = r.rt
+			r.branches, r.hygiene = pure, hy
+			r.cfg.Projects[0].Gate.NetworkOutage = config.Duration(time.Hour)
+		})
+		hy.setReport(hygiene.Report{Merged: true, Commit: headThird})
+		hy.setErr(fmt.Errorf("%w: read the PR's files", forge.ErrNetwork))
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.catchUpThenReview(ctx, r.alpha(), run, r.task("a1"), prNumber, headSecond); err != nil {
+				t.Errorf("catchUpThenReview = %v, want nil", err)
+			}
+		})
+		r.noBackground()
+		r.wantOwnMerges(headSecond + " " + headThird)
+		r.sees(headThird)
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task = %s, want %s: %q", got, model.TaskGating, r.lastDetail("a1"))
+		}
+		if starts, left := r.startsAt(headThird), r.left(); starts != 1 || left != 0 {
+			t.Errorf("gate starts on head3 = %d, moves back to running = %d; want 1 and none", starts, left)
+		}
+		if !sc.scopedOn(headThird) {
+			t.Error("fanin/scope never posted on head3")
+		}
 	})
 	t.Run("MG-56_the_catch-up_before_the_go_question_is_recorded", func(t *testing.T) {
 		g := newGoRig(t)
