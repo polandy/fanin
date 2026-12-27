@@ -305,7 +305,7 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
   and takes the slot. A further free slot pulls the next one in the same way. While a pulled task still waits for its first start, nothing
   more is pulled, in this step and after a restart (`Store.PulledWaiting`: a task with the pull's `task_state` event
   that is in any open state but `running`, so `queued`, `failed`, `paused`, `needs_owner`, `gating` or `post_merge`,
-  and has no `run_state` event to `working`; a `running` task holds its slot itself). So a pulled task that does
+  and has no `run_state` event to `working` newer than its newest pull event; a `running` task holds its slot itself). So a pulled task that does
   not start after all costs one task per slot, never the backlog: a hold or a full host that arrived in between
   leaves it queued, a refused start (a missing `instructions_file`, a worker kind that is not configured) leaves it
   failed, a start that met a network outage leaves it queued behind `spawn_retry` with a failed run, a start whose

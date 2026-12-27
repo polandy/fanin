@@ -45,33 +45,42 @@ func milestoneOpen(ctx context.Context, q querier, project string) (bool, error)
 var pullNotWaiting = []model.TaskState{model.TaskBacklog, model.TaskRunning, model.TaskDone, model.TaskCanceled}
 
 // PulledWaiting reports whether a task of project that PullBacklog queued still waits for its first start: it is in
-// a state outside pullNotWaiting, paused and needs_owner too, and no run of it ever worked (SCENARIOS CH-123).
+// a state outside pullNotWaiting, paused and needs_owner too, and no run of it worked since its newest pull
+// (SCENARIOS CH-123).
 func (s *Store) PulledWaiting(ctx context.Context, project string) (bool, error) {
-	args := []any{project}
+	args := []any{string(model.EventTaskState), BacklogPullDetail, project}
 	for _, st := range pullNotWaiting {
 		args = append(args, string(st))
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id FROM tasks t WHERE t.project = ? AND t.state NOT IN (`+
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, (SELECT MAX(e.seq) FROM events e WHERE e.task_id = t.id
+		AND e.type_id = `+typeID+` AND e.detail = ?)
+		FROM tasks t WHERE t.project = ? AND t.state NOT IN (`+
 		strings.TrimSuffix(strings.Repeat("?, ", len(pullNotWaiting)), ", ")+`)
 		AND EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type_id = `+typeID+` AND e.detail = ?)
 		ORDER BY t.id`, append(args, string(model.EventTaskState), BacklogPullDetail)...)
 	if err != nil {
 		return false, fmt.Errorf("store: read the pulled tasks of project %q that wait for a start: %w", project, err)
 	}
-	ids, err := scanAll(rows, func(r scanner) (model.TaskID, error) {
-		var id model.TaskID
-		err := r.Scan(&id)
-		return id, err
+	type pulledTask struct {
+		id  model.TaskID
+		seq int64
+	}
+	pulled, err := scanAll(rows, func(r scanner) (pulledTask, error) {
+		var p pulledTask
+		err := r.Scan(&p.id, &p.seq)
+		return p, err
 	})
 	if err != nil {
 		return false, fmt.Errorf("store: read the pulled tasks of project %q that wait for a start: %w", project, err)
 	}
-	for _, id := range ids {
-		states, err := s.TaskEventsOfType(ctx, id, model.EventRunState)
+	for _, p := range pulled {
+		states, err := s.TaskEventsOfType(ctx, p.id, model.EventRunState)
 		if err != nil {
 			return false, err
 		}
-		worked := func(e model.Event) bool { return e.Attrs[model.AttrRunState] == string(model.RunWorking) }
+		worked := func(e model.Event) bool {
+			return e.Seq > p.seq && e.Attrs[model.AttrRunState] == string(model.RunWorking)
+		}
 		if !slices.ContainsFunc(states, worked) {
 			return true, nil
 		}
