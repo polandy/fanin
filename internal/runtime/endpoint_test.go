@@ -119,6 +119,16 @@ func TestEndpointReady(t *testing.T) {
 			t.Errorf("Ready(remote) = %v", err)
 		}
 	})
+	t.Run("MC-19_an_endpoint_of_another_host_starts_nothing_here", func(t *testing.T) {
+		e := endpointWith(writeKey(t, endpointKey))
+		e.Host = "worker-b"
+		if err := e.Ready(true); !errors.Is(err, runtime.ErrInvalidSpec) || !strings.Contains(err.Error(), e.Host) {
+			t.Errorf("Ready here = %v, want ErrInvalidSpec naming %s", err, e.Host)
+		}
+		if err := e.Ready(false); err != nil {
+			t.Errorf("Ready on the host = %v", err)
+		}
+	})
 	t.Run("MC-19_an_unnamed_alias_points_to_endpoint_models", func(t *testing.T) {
 		e := endpointWith("")
 		e.Model = ""

@@ -99,6 +99,19 @@ func TestEndpointKindRuns(t *testing.T) {
 			t.Error("Ready = nil, want the missing model")
 		}
 	})
+	t.Run("MC-19_the_run_knows_a_host_other_than_this_one", func(t *testing.T) {
+		cfg := withEndpoint(testConfig())
+		for host, want := range map[string]string{"": "", config.HostLocal: "", "worker-b": "worker-b"} {
+			e := localEndpoint
+			e.Host = host
+			kind := cfg.WorkerKinds[kindLocal]
+			kind.Endpoint = &e
+			cfg.WorkerKinds[kindLocal] = kind
+			if got := endpointOf(cfg, kindLocal, aliasCoder).Host; got != want {
+				t.Errorf("endpoint.host %q gives the run host %q, want %q", host, got, want)
+			}
+		}
+	})
 	t.Run("MC-20_a_kind_without_an_endpoint_gets_none", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.pk.res = pick.Result{Task: flakyTask}
