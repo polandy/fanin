@@ -379,6 +379,28 @@ func TestSentBackDeliveredOnlyWhenSent(t *testing.T) {
 		r.until(func() bool { return delivered(r) == 1 })
 		r.noMerge()
 	})
+	t.Run("MG-52_a_send_back_to_a_cold_worker_on_a_down_host_reaches_a_fresh_run_after_a_restart", func(t *testing.T) {
+		r, _, svc := gatedBackRig(t, coldConfig(), func(r *mergeRig) { r.far = &fakeHosts{state: model.HostUp} })
+		r.noBackground()
+		r.advance(pastTTL)
+		r.setFar(model.HostTunnelDown)
+		r.sendBack(svc)
+		r.until(func() bool { return len(r.events("a1", model.EventHostHeld)) > 0 })
+		r.quiet()
+		if n := delivered(r); n != 0 {
+			t.Fatalf("sent_back_delivered = %d while the handover waits for the host, want none", n)
+		}
+		r.restart()
+		r.setFar(model.HostUp)
+		fresh := RunID("a1", 2)
+		r.until(r.runIn(fresh, model.RunWorking))
+		starts := r.rt.starts()
+		if got := starts[len(starts)-1].Prompt; !strings.Contains(got, ownerFinding) {
+			t.Errorf("fresh run prompt = %q, want the owner's finding", got)
+		}
+		r.until(func() bool { return delivered(r) == 1 })
+		r.noMerge()
+	})
 	t.Run("MG-52_a_failed_forge_merge_call_records_its_end", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.m.err = errMerge
