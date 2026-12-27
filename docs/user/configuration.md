@@ -314,7 +314,7 @@ hosts:
 | `control_master` | `false` | `true` shares one ssh connection per host for 10 minutes, through a socket `ssh/<host>.sock` under the state dir |
 
 A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-runtime-hc`), no `opencode`
-kind or fallback (rule `remote-no-opencode`) and, with a `verify_run`, `local` as its first host (rule `verify-run-home-local`), and no `loop: fanin` project on another
+kind or fallback (rule `remote-no-opencode`; an [endpoint kind](#endpoint-kinds) is accepted) and, with a `verify_run`, `local` as its first host (rule `verify-run-home-local`), and no `loop: fanin` project on another
 host may have the same clone or worktree path, `host_paths` included (rule `remote-host-path`). Restart `fanind` after adding a worker host. These five keys are
 restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
 stay live.
@@ -755,6 +755,7 @@ kinds:
     default_model: coder
     endpoint:
       base_url: http://127.0.0.1:8080        # https, or http to a loopback address only
+      host: local                            # the host that serves it; required for a loopback base_url
       models: {coder: qwen3-coder-30b}       # alias: model id of the endpoint
       config_dir: /srv/fanin/claude-local    # Claude config directory of these runs
       key_file: /srv/fanin/secrets/local-key # optional: a server without a key needs none
@@ -778,7 +779,18 @@ any other value, or the key on the `opencode` kind, refuses the config.
 **Give a `dontAsk` project what its workers need.** The default `permissions.allow` covers reading, `git status`,
 `git diff`, `git log`, `git show`, `ls` and `mcp__fanin`, and nothing that writes: a `dontAsk` worker with it cannot
 use Edit or Write, run `git commit` or your build. Add the routine commands, such as `Bash(make check*)`, and `Edit` and
-`Write` rules for the paths a worker may change, and keep `mcp__fanin` in the list when you replace it: without it the worker cannot report.
+`Write` rules for the paths a worker may change, and keep `mcp__fanin` in the list when you replace it: without it
+the worker cannot report.
+
+`endpoint.host` is `local` or a host of `hosts.yaml`, and a run of the kind starts only there; `key_file` and
+`config_dir` are paths on that host. A loopback `base_url` needs it, since the model server listens only on its own
+machine; without it the config is refused. An existing loopback endpoint therefore needs the key added. The project
+must list the host. While that host is not `up`, or the project does not list it (a misspelt name too), the task waits
+and `fanin why` names the reason per host; it is never started elsewhere. A task whose worktree is already on another
+host waits there too.
+
+A `quota_fallback` to such a kind is skipped while its host does not take the task; the task then waits for its quota. A
+handover off the pinned host (the kind was changed while a run lived) starts no run; the task stops with the reason.
 
 ### Quota-aware dispatch
 

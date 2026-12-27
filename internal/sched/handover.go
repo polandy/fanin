@@ -75,7 +75,7 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 // handOverWith is handOver with opts; it waits while the host is not up (RH-31).
 func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run model.Run, reason string,
 	why model.RolloverReason, fallback model.TaskState, o handOpts) error {
-	held, err := s.holdForHost(ctx, p, run, "handover", func(ctx context.Context, p config.Project) error {
+	held, err := s.holdHandover(ctx, p, run, fallback, func(ctx context.Context, p config.Project) error {
 		return s.handOverWith(ctx, p, run, reason, why, fallback, o)
 	})
 	if err != nil || held {
@@ -252,61 +252,6 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 		h.Open = append(h.Open, openUnpushed)
 	}
 	return h, nil
-}
-
-// launch writes the run's files and starts its worker in the background; a failure fails the run (SP-8). A
-// start that needs what the reaper is removing waits for that removal (SCENARIOS SW-26).
-func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Task, run model.Run, spec runtime.RunSpec) {
-	spec.RunID, spec.Agent = run.ID, run.Worker.Agent
-	if s.waitsForReaper(p, task, run, spec) {
-		return
-	}
-	if err := s.register(ctx, p, run, spec); err != nil {
-		s.spawnFailed(ctx, p, run, err)
-		return
-	}
-	env, err := s.maintainEnv(task, run)
-	if err != nil {
-		s.spawnFailed(ctx, p, run, err)
-		return
-	}
-	run.PermissionMode = spec.PermissionMode // the settings' hooks follow the mode claude starts in (PM-20)
-	paths, err := s.d.Files.Prepare(ctx, p, run, env)
-	if err != nil {
-		s.spawnFailed(ctx, p, run, err)
-		return
-	}
-	spec.MCPConfig, spec.Settings, spec.OpencodeConfig = paths.MCPConfig, paths.Settings, paths.OpencodeConfig
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	log.InfoContext(ctx, "sched: spawning", "agent", spec.Agent, "slot", run.Slot, "model", spec.Model,
-		"worktree", spec.Worktree)
-	sctx, cancel := context.WithCancel(ctx)
-	s.spawning[run.ID] = cancel
-	s.trackTemp(p, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
-		defer cancel()
-		err := s.prepareStacked(sctx, p, run, &spec)
-		if err == nil {
-			s.removeLegacySkills(sctx, log, spec)
-			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)
-		}
-		if err == nil {
-			err = s.maintainSetup(sctx, p, task, spec)
-		}
-		if err == nil {
-			spec.TempDir, err = s.makeTemp(sctx, p, spec)
-		}
-		if err != nil {
-			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })
-			return
-		}
-		begun := s.readStartHead(sctx, p, run, spec)
-		h, err := s.d.Runtime.Start(sctx, spec)
-		s.post(ctx, func(ctx context.Context) {
-			s.heads.begun[run.ID] = begun
-			s.started(ctx, p, run, h, err)
-		})
-	})
 }
 
 // verifySkills are the skills a task's labels call for: create (verify and formal) for verify-init, maintain for

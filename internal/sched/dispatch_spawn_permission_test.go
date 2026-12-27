@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	kindEndpoint  = "local"
-	modelEndpoint = "coder"
+	kindLocalEndpoint = "local"
+	modelEndpoint     = "coder"
 )
 
 // endpointKind is a worker kind that talks to a local endpoint.
@@ -35,8 +35,8 @@ func endpointKind() config.WorkerKind {
 // endpointConfig is testConfig whose project alpha runs an endpoint kind.
 func endpointConfig() config.Config {
 	cfg := testConfig()
-	cfg.WorkerKinds[kindEndpoint] = endpointKind()
-	cfg.Projects[0].WorkerKind = kindEndpoint
+	cfg.WorkerKinds[kindLocalEndpoint] = endpointKind()
+	cfg.Projects[0].WorkerKind = kindLocalEndpoint
 	return cfg
 }
 
@@ -86,8 +86,8 @@ func TestRunPermissionModePM18(t *testing.T) {
 		})
 	}
 	t.Run("PM-18_quota_fallback_to_an_endpoint_kind_runs_dontAsk", func(t *testing.T) {
-		cfg := usageConfig(config.QuotaCandidate{Kind: kindEndpoint, Model: modelEndpoint})
-		cfg.WorkerKinds[kindEndpoint] = endpointKind()
+		cfg := usageConfig(config.QuotaCandidate{Kind: kindLocalEndpoint, Model: modelEndpoint})
+		cfg.WorkerKinds[kindLocalEndpoint] = endpointKind()
 		cfg.Projects[0].Model = modelOpus
 		h, u := usageHarness(t, cfg)
 		now := h.clk.Now()
@@ -107,11 +107,11 @@ func TestRunPermissionModePM18(t *testing.T) {
 		want model.PermissionMode
 	}{
 		{"PM-18_stacked_claude_run_runs_auto", kindCC, model.PermissionAuto},
-		{"PM-18_stacked_endpoint_run_runs_dontAsk", kindEndpoint, model.PermissionDontAsk},
+		{"PM-18_stacked_endpoint_run_runs_dontAsk", kindLocalEndpoint, model.PermissionDontAsk},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newStackRig(t, func(p *config.Project) { p.WorkerKind = tc.kind })
-			r.cfg.WorkerKinds[kindEndpoint] = endpointKind()
+			r.cfg.WorkerKinds[kindLocalEndpoint] = endpointKind()
 			run := r.stacked()
 			r.stack(run.ID)
 			r.assertStartedIn(run.ID, tc.want)
@@ -189,7 +189,7 @@ func TestEndpointSettingsSamePermissionsPM19(t *testing.T) {
 		}
 		return s.Permissions
 	}
-	claude, endpoint := perms(kindCC), perms(kindEndpoint)
+	claude, endpoint := perms(kindCC), perms(kindLocalEndpoint)
 	if len(claude.Deny) == 0 {
 		t.Fatal("a Claude run's settings deny nothing")
 	}

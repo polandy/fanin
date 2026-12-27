@@ -200,6 +200,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	}
 	host, class, ok, err := s.pickHost(ctx, p, task)
 	if err != nil || !ok {
+		s.host.dropFallback(task.ID) // a kept fallback would be judged again in place of the task's own kind
 		return false, err
 	}
 	l, actx, err := s.host.takeLease(ctx, p, task.ID, model.LeasePick, "", func(ctx context.Context) error {
@@ -338,6 +339,7 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 	}
 	if at.Host == "" {
 		log.InfoContext(ctx, "sched: the task waits, no host takes its start now")
+		s.host.dropFallback(task.ID)
 		return false, nil
 	}
 	if len(at.Candidates) > 1 {

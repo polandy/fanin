@@ -89,6 +89,9 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 	if err := checkRemoteKind(p, task.ID, kind); err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, err
 	}
+	if why := s.d.offEndpoint(p, kind, hostName(p)); why.Kind != "" {
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: %s", ErrWorkerKind, task.ID, why.Text)
+	}
 	forgeKind := s.d.Config.Forges[p.Forge].Kind
 	if kind == intake.KindOpencode && (forgeKind != config.ForgeGitHub || task.Shape != model.ShapePR) {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: opencode runs %s tasks of GitHub projects only; project %s "+

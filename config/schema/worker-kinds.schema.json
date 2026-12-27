@@ -86,8 +86,14 @@
           "additionalProperties": {"type": "string", "minLength": 1}
         },
         "key_file": {"description": "file that holds the endpoint key; never read at config load", "type": "string", "pattern": "^/"},
-        "config_dir": {"description": "Claude config directory of the kind's runs", "type": "string", "pattern": "^/"}
-      }
+        "config_dir": {"description": "Claude config directory of the kind's runs", "type": "string", "pattern": "^/"},
+        "host": {"description": "the only host the kind's runs start on; required for a loopback base_url", "$ref": "settings.schema.json#/$defs/name"}
+      },
+      "if": {
+        "required": ["base_url"],
+        "properties": {"base_url": {"pattern": "^https?://(localhost|127(\\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}|\\[::1\\])([:/]|$)"}}
+      },
+      "then": {"required": ["host"]}
     }
   }
 }
