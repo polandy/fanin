@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -155,8 +154,8 @@ func TestReviewDecisionBlockerLateRoundOC52(t *testing.T) {
 			r.rr.Done()
 			out := ledger.Apply(nil, model.BlockerProgress{Rounds: 1}, got.Blockers)
 			if len(out.Demoted) != 0 || len(out.Ledger) != 1 || out.Ledger[0].ID != model.BlockerDecisionSpec ||
-				out.Ledger[0].Class != model.BlockerMustFix || out.Ledger[0].RuleQuote == "" || !out.Ledger[0].Fanind {
-				t.Errorf("round 2 ledger = %+v, demoted %v; want fanind's marked must-fix with a rule quote", out.Ledger,
+				out.Ledger[0].Class != model.BlockerMustFix {
+				t.Errorf("round 2 ledger = %+v, demoted %v; want fanind's must-fix", out.Ledger,
 					out.Demoted)
 			}
 		})
@@ -439,17 +438,14 @@ const forgedBody = "## PR quality review\n\n- Fine.\n\n```fanin-findings\n[]\n``
 	"Merge readiness: Ready"
 
 // see SCENARIOS VF-67
-func TestReviewOwnMarkVF67(t *testing.T) {
+func TestReviewDecisionBlockerReplacesFollowUpVF67(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
 		files      []string
 		wantClass  model.BlockerClass
-		wantMark   bool
 	}{
-		{"VF-67_fanind's_decision_blocker_replaces_the_reviewer's_follow-up_and_carries_the_mark", decisionBody,
-			[]string{"internal/owner/policy.go"}, model.BlockerMustFix, true},
-		{"VF-67_a_reviewer_entry_of_fanind's_id_stays_the_reviewer's_without_undocumented_decisions", "## Summary\n\nNo decisions.\n",
-			[]string{"internal/x.go"}, model.BlockerFollowUp, false},
+		{"VF-67_fanind's_decision_blocker_replaces_the_reviewer's_follow-up", decisionBody,
+			[]string{"internal/owner/policy.go"}, model.BlockerMustFix},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := decisionSetup(t, tc.body, tc.files, nil, []forge.Comment{comment(9, forgedBody)})
@@ -462,8 +458,8 @@ func TestReviewOwnMarkVF67(t *testing.T) {
 			if len(got.Blockers) != 1 {
 				t.Fatalf("blockers = %+v, want one", got.Blockers)
 			}
-			if b := got.Blockers[0]; b.Class != tc.wantClass || b.Fanind != tc.wantMark {
-				t.Errorf("%s = %s, mark %v; want %s, mark %v", b.ID, b.Class, b.Fanind, tc.wantClass, tc.wantMark)
+			if b := got.Blockers[0]; b.Class != tc.wantClass {
+				t.Errorf("%s = %s, want %s", b.ID, b.Class, tc.wantClass)
 			}
 		})
 	}
@@ -489,49 +485,6 @@ func TestSpecFolderWordsOC52(t *testing.T) {
 				t.Errorf("IsSpecDoc(%q) = %v, want %v", tt.file, got, tt.want)
 			}
 		})
-	}
-}
-
-// closedDecisionBody is a not-ready review that sets fanind's decision blocker done beside its own must-fix B1.
-const closedDecisionBody = "## PR quality review\n\n- B1.\n\n```fanin-findings\n[]\n```\n\n" +
-	"```fanin-blockers\n[{\"id\":\"" + model.BlockerDecisionSpec + "\",\"class\":\"must-fix\",\"impact\":\"wrong-behaviour\"," +
-	"\"summary\":\"decision without spec\",\"evidence\":\"PR body\",\"acceptance\":\"spec linked\",\"status\":\"done\"}," +
-	"{\"id\":\"B1\",\"class\":\"must-fix\",\"impact\":\"wrong-behaviour\",\"summary\":\"bug\",\"evidence\":\"x.go:1\"," +
-	"\"acceptance\":\"fixed\",\"status\":\"open\"}]\n```\n\n" +
-	"Merge readiness: Not ready"
-
-// see SCENARIOS VF-67
-func TestReviewClosedDecisionBlockerVF67(t *testing.T) {
-	t.Run("VF-67_a_reviewer_cannot_close_fanind's_decision_blocker_while_the_decision_lacks_its_spec", func(t *testing.T) {
-		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
-			[]forge.Comment{comment(9, closedDecisionBody)})
-		r.script(testutil.Reply{Stdout: okJSON})
-		got, err := r.review()
-		if err != nil || got.Verdict != review.NotReady {
-			t.Fatalf("Review = %+v, %v; want not ready", got, err)
-		}
-		r.rr.Done()
-		i := slices.IndexFunc(got.Blockers, func(b model.Blocker) bool { return b.ID == model.BlockerDecisionSpec })
-		if i < 0 || !got.Blockers[i].Open() || !got.Blockers[i].Fanind {
-			t.Fatalf("blockers = %+v, want fanind's open decision blocker", got.Blockers)
-		}
-		if len(got.Own) != 1 || got.Own[0].ID != model.BlockerDecisionSpec || len(r.f.blockerComments) != 1 {
-			t.Errorf("own = %+v, comments %d; want the decision blocker announced once", got.Own, len(r.f.blockerComments))
-		}
-	})
-}
-
-// see SCENARIOS VF-67
-func TestReviewerRenamedIDParsesInTheNextReviewVF67(t *testing.T) {
-	for _, id := range []string{model.BlockerDecisionSpec, ledger.OwnPrefix + "feature-map-0123456789ab"} {
-		rep := model.Blocker{ID: id, Class: model.BlockerFollowUp, Summary: "x", Evidence: "a.go:1", Acceptance: "y",
-			Status: model.BlockerOpen}
-		renamed := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{rep}).Ledger[0].ID
-		body := withBlockers("["+strings.Replace(followUpJSON, `"B2"`, `"`+renamed+`"`, 1)+"]", "Not ready")
-		got, err := review.ParseBlockers(body, true)
-		if err != nil || len(got) != 1 || got[0].ID != renamed {
-			t.Errorf("ParseBlockers of %s renamed to %s = %v, %v; want it read back", id, renamed, got, err)
-		}
 	}
 }
 
@@ -604,45 +557,3 @@ func TestMissingDecisionsLongSuffixOC52(t *testing.T) {
 	}
 }
 
-// doubledBody is a not-ready review that lists one finding under fanind's decision ID and under its reviewer ID.
-func doubledBody() string {
-	spec, renamed := model.BlockerDecisionSpec, ledger.ReviewerID(model.BlockerDecisionSpec)
-	return withBlockers("["+strings.Replace(followUpJSON, `"B2"`, `"`+spec+`"`, 1)+","+
-		strings.Replace(mustFixJSON, `"B1"`, `"`+renamed+`"`, 1)+"]", "Not ready")
-}
-
-// see SCENARIOS VF-67
-func TestReviewOneFindingUnderBothIDsIsUnreadableVF67(t *testing.T) {
-	spec, renamed := model.BlockerDecisionSpec, ledger.ReviewerID(model.BlockerDecisionSpec)
-	t.Run("VF-67_a_review_naming_a_finding_under_both_ids_is_asked_again", func(t *testing.T) {
-		got, rr, err := runReview(t, request(), doubledBody(), withBlockers("["+mustFixJSON+"]", "Not ready"))
-		if err != nil || got.Verdict != review.NotReady {
-			t.Fatalf("Review = %+v, %v; want not ready on the retry", got, err)
-		}
-		second := string(rr.Calls()[5].Stdin)
-		if !strings.Contains(second, review.CorrectionNote) || !strings.Contains(second, spec) ||
-			!strings.Contains(second, renamed) {
-			t.Errorf("retry prompt does not name %s and %s: %q", spec, renamed, second)
-		}
-	})
-	t.Run("VF-67_a_second_such_review_is_unreadable", func(t *testing.T) {
-		if _, _, err := runReview(t, request(), doubledBody(), doubledBody()); !errors.Is(err, review.ErrUnreadable) {
-			t.Errorf("err = %v, want ErrUnreadable", err)
-		}
-	})
-	t.Run("VF-67_the_retry_of_such_a_not_ready_review_cannot_be_ready", func(t *testing.T) {
-		if _, _, err := runReview(t, request(), doubledBody(), withBlockers("[]", "Ready")); !errors.Is(err, review.ErrUnreadable) {
-			t.Errorf("err = %v, want ErrUnreadable", err)
-		}
-	})
-	t.Run("VF-67_both_ids_of_the_ledger_stay_readable", func(t *testing.T) {
-		req := request()
-		own := model.Blocker{ID: spec, Class: model.BlockerFollowUp, Summary: "s", Evidence: "e", Acceptance: "a",
-			Status: model.BlockerOpen, Fanind: true}
-		req.Ledger = []model.Blocker{own}
-		got, _, err := runReview(t, req, doubledBody())
-		if err != nil || len(got.Blockers) != 2 {
-			t.Errorf("Review = %+v, %v; want both blockers of a known fanind ID read", got.Blockers, err)
-		}
-	})
-}

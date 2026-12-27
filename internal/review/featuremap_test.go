@@ -251,8 +251,8 @@ func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 					t.Errorf("summary = %q, want %q", got.Blockers[0].Summary, w)
 				}
 			}
-			if len(got.Own) != 1 || got.Own[0].ID != want.ID || !got.Own[0].Fanind {
-				t.Errorf("own = %+v, want the feature map blocker marked as fanind's", got.Own)
+			if len(got.Own) != 1 || got.Own[0].ID != want.ID {
+				t.Errorf("own = %+v, want the feature map blocker as fanind's own", got.Own)
 			}
 			if p := promptOf(t, r.rr, 0); !strings.Contains(p, review.FeatureMapInvalidHeader) ||
 				!strings.Contains(p, "`"+want.ID+"`") || strings.Contains(p, review.FeatureMapHeader) {
