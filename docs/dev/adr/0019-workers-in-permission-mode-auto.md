@@ -43,7 +43,10 @@ denials in their own config.
   runs of an endpoint kind start the same way, headless and in the project's checkout. fanin carries the repository's
   deny and ask rules over to all of them, and refuses the start when it cannot read them (MC-23); headless, an ask rule
   denies. The repository's allow rules do not apply, and neither do its hooks: a guard kept only in a repository hook
-  does not bind these runs. fanin's deny list binds all workers, its hooks too; a headless run has only its tool list
+  does not bind these runs. The same holds for `env` variables that do not set claude itself, such as a proxy. Every
+  other setting of the repository that can restrict a run, `sandbox` first, or that fanin does not know refuses the
+  start; carrying it over would tie fanin to the meaning of each. `config_dir` replaces `~/.claude`, so the owner's own
+  deny and ask rules, hooks and sandbox there do not bind these runs either; put them into `config_dir`. fanin's deny list binds all workers, its hooks too; a headless run has only its tool list
   and the carried rules.
 - Headless verify runs use `acceptEdits` instead (`internal/verify/agent.go`); they have no owner to ask.
 

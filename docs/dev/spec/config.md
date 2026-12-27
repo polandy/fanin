@@ -159,7 +159,8 @@ forge, so `Secret.Replace` reaches every copy.
 
 An endpoint kind lists its models only in `endpoint.models`: the aliases are the kind's models for `default_model`,
 `opt_in_models`, `model_rules` and every other model key, and `models` beside `endpoint` is refused. `config_dir` is
-required so that its runs never use the owner's Claude login or allow rules. The `opencode` kind takes no endpoint,
+required so that its runs never use the owner's Claude login or allow rules; nothing else of `~/.claude` applies
+either, so the owner's own deny and ask rules, hooks and sandbox there do not bind them. The `opencode` kind takes no endpoint,
 since the design runs unmodified Claude Code. A bad block refuses the whole config, so a reload keeps the old one
 (MC-11). Since a key or a password may sit in the wrong place, neither a schema error of `worker-kinds.yaml`
 nor an error of an endpoint block repeats a value (MC-10); a reference error still names the model or kind it could not
@@ -214,7 +215,7 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
 - **The repository's deny and ask rules (MC-23).** `runtime.LocalRepoRules`, or `RemoteRepoRules` on a worker host,
   reads `permissions.deny` and `permissions.ask` of the files claude would have loaded: `.claude/settings.json` and
   `.claude/settings.local.json` of the run's directory, and `.claude/settings.local.json` of the main checkout. Nothing else
-  of them is used. A headless run (plan, pick, triage) gets them as `--settings` with every ask rule as a deny rule. A
+  of them is carried over. A headless run (plan, pick, triage) gets them as `--settings` with every ask rule as a deny rule. A
   worker gets them added to its run settings by `sched.Files.CarryRules`, once its worktree is there and before the
   start; an ask rule raises the permission question as in any run.
   - A path `/x` is relative to the run's directory in the repository's file only, so it becomes `//<directory>/x`;
@@ -224,6 +225,13 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
   - A file that exists but cannot be read or parsed, or whose lists are no lists of strings, is
     `runtime.ErrRepoRules` and the run does not start: the task of a worker or plan run fails with the reason, a pick or
     triage takes its usual fallback. The files are read once, at the start.
+  - Any other key that can restrict a run refuses the start with `runtime.ErrRepoRules`, which names the file and the
+    key: `sandbox`, limits on MCP servers (`deniedMcpServers`, ...), plugins, skills, models and modes
+    (`permissions.disableBypassPermissionsMode`, a `permissions.defaultMode` of `plan` or `dontAsk`), `agent`, and `env`
+    variables that set claude itself (`CLAUDE...`, `DISABLE_...`, except those MC-21 drops). The code lists the keys
+    that cannot restrict (`harmlessSettings` in `internal/runtime/reporestrict.go`, from the settings reference and
+    schema of claude 2.1.354), so a key it does not know is refused too. A key with the value `null` counts as absent.
+    `hooks` and other `env` variables are lost without an error ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
   - `permissions.allow` in the run's settings is a list even when it is empty: with `null` claude ignores the whole
     block, denials included.
 - **fanin's own settings (MC-22).** The run's `--settings` file is no setting source: its allowlist, denials, hooks and

@@ -773,7 +773,9 @@ normal account.
   project's `permissions.allow` lets through becomes a question to you, file edits and commits included, and is denied without an answer within 2
   minutes ([operation](operation.md#permission-questions)). Fill that list first; it replaces the default one, so keep
   `mcp__fanin` and the other default entries you want.
-- **Config directory.** `config_dir` replaces `~/.claude`, so your login and your own allow rules do not apply. Trust the
+- **Config directory.** `config_dir` replaces `~/.claude`, so nothing in `~/.claude` applies: not your login and
+  allow rules, and also not your own deny and ask rules, hooks and sandbox. Put those these runs must keep into
+  `settings.json` in `config_dir`. Trust the
   worktree directory there once; else the first run stops at Claude's trust question.
 - **Project model.** Set the project's `model` to an alias of the endpoint. Without it the picker's choice (`sonnet` or
   `opus`) is used, which the kind refuses.
@@ -790,6 +792,11 @@ normal account.
   they apply as in any other run. In plan, pick and triage runs an ask rule denies, since nobody can answer. Exemptions
   such as `Read(!.env.example)` are left out, so the exempted file is denied too. A run does not start while one of the
   files cannot be read or is no valid JSON; the error names the file.
+- **Other limits of the repository.** A run also does not start while one of these files has a `sandbox` block or
+  another setting that can limit a run and that fanin does not pass on, such as `deniedMcpServers`, `enabledPlugins`,
+  `disableBypassPermissionsMode`, a `CLAUDE_...` or `DISABLE_...` variable, or a key fanin does not know. The error names
+  the file and the key: remove it, or use a kind without an endpoint. A sandbox can go into `settings.json` in
+  `config_dir`. Hooks and other variables are left out without an error.
 - **Repository instructions.** Claude does not load the repository's `CLAUDE.md`, skills and agents by itself either; the
   worker's task tells it to work by `CLAUDE.md`.
 - **Settings in `config_dir`.** Keep `apiKeyHelper`, `primaryApiKey` (the key a Console

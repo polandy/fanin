@@ -30,7 +30,7 @@ const (
 )
 
 // RepoRules are the deny and ask rules of a repository's own settings files, which an endpoint run does not load
-// because of --setting-sources user; nothing else of the files is carried over (SCENARIOS MC-23).
+// because of --setting-sources user; any other restriction in them refuses the start (SCENARIOS MC-23).
 type RepoRules struct {
 	Deny, Ask []string
 }
@@ -177,7 +177,7 @@ func under(dir, p string) string {
 	return path.Join(dir, p)
 }
 
-// permissionRules are the deny and ask rules of a settings file. The keys are matched exactly, as claude does.
+// permissionRules are the deny and ask rules of a settings file; any other restriction in it is an error. The keys are matched exactly, as claude does.
 func permissionRules(data []byte) (deny, ask []string, err error) {
 	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	if len(bytes.TrimSpace(data)) == 0 {
@@ -200,7 +200,7 @@ func permissionRules(data []byte) (deny, ask []string, err error) {
 			return nil, nil, fmt.Errorf("%s has the wrong type: %w", f.key, err)
 		}
 	}
-	return deny, ask, nil
+	return deny, ask, checkRestrictions(top, perms)
 }
 
 var (

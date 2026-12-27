@@ -197,7 +197,7 @@ func TestLocalRepoRulesRefusesOtherRestrictions(t *testing.T) {
 			t.Run("MC-23_"+key+"_in_"+filepath.Base(file), func(t *testing.T) {
 				dir := put(t, t.TempDir(), map[string]string{file: text})
 				_, err := runtime.LocalRepoRules(dir)
-				if !errors.Is(err, runtime.ErrRepoRules) || !strings.Contains(err.Error(), filepath.Join(dir, file)+": "+key+" ") {
+				if !errors.Is(err, runtime.ErrRepoRules) || !strings.Contains(err.Error(), filepath.Join(dir, file)+": "+strings.Fields(key)[0]+" ") {
 					t.Errorf("LocalRepoRules = %v, want ErrRepoRules naming the file and %s", err, key)
 				}
 			})
