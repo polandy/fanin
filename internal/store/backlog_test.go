@@ -172,6 +172,24 @@ func TestBacklogPullStore(t *testing.T) {
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			return tx.SetTaskState(ctx, "b1", model.TaskQueued, "retried by the owner")
 		})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskState(ctx, "b1", model.TaskPaused, "env_broken: the setup failed")
+		})
+		if !waits() {
+			t.Error("PulledWaiting = false for b1 paused before any run worked, want true")
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.SetTaskState(ctx, "b1", model.TaskRunning, "started"); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "b1", model.TaskNeedsOwner, "the start needs the owner")
+		})
+		if !waits() {
+			t.Error("PulledWaiting = false for b1 with the owner before any run worked, want true")
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskState(ctx, "b1", model.TaskQueued, "answered by the owner")
+		})
 		run(2, model.RunWorking)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			return tx.SetTaskState(ctx, "b1", model.TaskFailed, "the worker gave up")

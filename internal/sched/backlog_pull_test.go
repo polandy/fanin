@@ -583,6 +583,26 @@ func TestBacklogPullFaults(t *testing.T) {
 			}
 		})
 	}
+	for _, slots := range []int{1, 2} {
+		t.Run(fmt.Sprintf("CH-123_a_setup_that_fails_holds_the_next_pull_with_%d_slots", slots), func(t *testing.T) {
+			cfg := pullConfig(slots)
+			cfg.Projects[0].VerifyRun = setupConfig().Projects[0].VerifyRun
+			h := newHarness(t, cfg)
+			h.skills, h.installer = &fakeSkills{}, &fakeInstaller{err: errInstall}
+			ids := []model.TaskID{"f1", "f2", "f3", "f4"}
+			for _, id := range ids {
+				fix := parkedFix(id)
+				fix.Labels = []string{model.LabelVerifyMaintain}
+				h.addTask(fix)
+			}
+			h.start()
+			for _, id := range ids[:slots] {
+				h.until(h.taskIn(id, model.TaskPaused))
+			}
+			h.quiet()
+			h.parkedStill(ids[slots:]...)
+		})
+	}
 	t.Run("CH-123_a_failed_move_leaves_the_task_in_the_backlog_and_the_next_step_tries_again", func(t *testing.T) {
 		h := newHarness(t, pullConfig(1))
 		h.addTask(parkedFix("f1"))
