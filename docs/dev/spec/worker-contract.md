@@ -272,6 +272,10 @@ limit, and answers once
   step (SCENARIOS AW-69). The next call on that commit reuses what passed. A wait for the lease does end with its
   caller. Only fanind's stop, after the drain, the drain's hold limit (SCENARIOS RP-59) and the end of the run kill a
   running step: a `fanin_verify` tier whose run has ended is cancelled and its step killed on its host (SCENARIOS VF-64, [verify](verify.md#the-fast-tier-of-an-ended-run)).
+  The hold limit kills the step the same way, where it runs: on a worker host the kill runs there over ssh, and the
+  lease and the drain's count are released only after it, so a repeated call (SCENARIOS RP-60) never runs next to the
+  cut step. A step past `verify_timeout` or stopped by fanind's own stop ends only its local `ssh` client on a worker
+  host.
 - Before each step it runs or waits for, and with the outcome (a step reused at the start of the call sends none), fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
   a run waiting on a long step is not stalled. Keep `verify_timeout` below `stall_after`.
 - Refused before any command runs (SCENARIOS AW-20): a wrong token or stale run as for reports; a project without

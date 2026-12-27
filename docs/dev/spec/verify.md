@@ -142,7 +142,8 @@ the drain and `fanin deploy ready` waiting for a result nobody reads. fanind can
   nor `ps`, a refused signal while the step still runs) is logged with its cause (`verify: cannot end the step of an
   ended run`); the step runs to its end or `verify_timeout`, its host lease is released only then, and the tier still
   ends cancelled. Once the step has returned, its group file and cancel marker are removed by the same separate call
-  as after a timeout.
+  as after a timeout. A failed kill after the drain's cut is logged as `verify: cannot end the step the drain cut`
+  instead; with the run's end at the same time the kill runs once and the ended run's line is logged.
 
 ## Runner
 

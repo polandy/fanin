@@ -43,6 +43,9 @@ const cleanScript = `p=$(git rev-parse --git-path "$1") && c=$(git rev-parse --g
 // CannotCleanLog is a step whose group file could not be removed after its timeout or fanind's stop.
 const CannotCleanLog = "verify: cannot remove the group file of a stopped step"
 
+// CannotCutLog is a step the drain's cut stopped whose processes could not be ended on its host.
+const CannotCutLog = "verify: cannot end the step the drain cut"
+
 // stepFiles names the group file and cancel marker of one step run.
 type stepFiles struct{ group, cancel string }
 
@@ -79,7 +82,11 @@ func (s *Service) killOnStop(ctx context.Context, c *tier, f stepFiles) func() b
 			hook.Shell, f.group, f.cancel}, Dir: c.tree, Env: c.env, Timeout: killTimeout})
 		if err != nil {
 			failed = true
-			c.log.WarnContext(ctx, CannotEndLog, "err", err)
+			if _, ended := c.end.ended(); ended {
+				c.log.WarnContext(ctx, CannotEndLog, "err", err)
+			} else {
+				c.log.WarnContext(ctx, CannotCutLog, "err", err)
+			}
 		}
 	})
 	return func() bool {
