@@ -256,7 +256,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		unread := func() int {
 			n := 0
 			for _, note := range r.nt.sent() {
-				if strings.Contains(note.Text, string(model.HoldCI)+" hold "+h.ID) {
+				if strings.Contains(note.Text, "merge stop "+h.ID+" of "+string(model.HoldCI)) {
 					n++
 				}
 			}
