@@ -374,3 +374,11 @@ It is recorded in every mode of `placement.load` and starts, asks and changes no
   unwritable event is written on the next tick with the `since` of the stretch. After the restart the count starts
   again: no event 10 minutes later, one 16 minutes later. Without the scheduler's queues the watch is off.
 - Source: —. Test: `cmd/fanind` `TestLD29FailClosed`. Mark: CHANGES (new).
+
+**LD-33**
+- Given: a project on hosts A and B whose next run is of a kind with `endpoint.host: B`; then B is not up, or the
+  pinned host is one no project host is; a project on A alone with that kind; a task kept on A; a handover on A.
+- Then: every new task starts on B, however busy. Otherwise the task stays queued with a wait that names why per host,
+  no run is made and no other host is tried; a handover off B is refused.
+- Source: —. Test: `internal/sched` `TestLD33AnEndpointKindStartsOnlyOnItsHost`,
+  `TestLD33AKeptTaskNeverMovesToItsEndpoint`, `TestLD33ARunSpecOffItsEndpointHostIsRefused`. Mark: CHANGES (new).

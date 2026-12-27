@@ -203,6 +203,7 @@ and `git` on PATH in the integration tests.
 **RH-33**
 - A project on a remote worker host with an opencode `worker_kind` or `fallback` is refused at load
   (rule `remote-no-opencode`).
+- A Claude kind with an `endpoint` is accepted there.
 - Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-34**
