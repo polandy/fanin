@@ -180,6 +180,26 @@ the PRs in line only its branch is updated with the base; the others keep their 
 - An unreadable merge line starts no merge; the step fails and is retried. A merge that took the turn but failed to
   begin (an unreadable store, a lease not written) keeps the turn and stays held; the next loop step starts it again.
 
+### fanind's own refs and the predicted tree (MG-51, MG-52)
+
+Two parts of ADR-0039 that the merge turn will use; nothing calls them yet, and without `gate.full_checks` nothing will.
+Both run in the bare repo of fanind's own (`OwnRepos`, see [MG-43](#a-go-survives-faninds-own-catch-up-mg-43-carry_gogo)).
+
+- **Push** (`GitBranchWork.PushRef`). It pushes a commit to `fanin/full` or `fanin/train` and refuses every other ref and the
+  project's base before any call.
+  - The request names the PRs the commit is made of: one PR at that very commit for `fanin/full`, every member for
+    `fanin/train`. The push reads each from the forge itself. A fork's head, a head of unknown origin, a PR that is not
+    open or is at another head, and a PR whose own branch has the ref's name push nothing.
+  - The commit of `fanin/full` is fetched by its id first; the tip of a train is already in the own repo.
+  - `--force-with-lease=<ref>:<expected commit>` binds the push to the commit fanind expects there, none for a new ref. Another
+    commit is `ErrPushRejected`. A ref that already holds the commit is success, and starts no new run.
+  - It pushes to the URL of `origin`, which must name the project's repository. A project whose `origin` named another repo since
+    fanind started pushes nothing until a restart, as for a go (MG-43).
+- **Predicted tree** (`GitBranchWork.PredictTree`). `git merge-tree --write-tree <base head> <head>` gives the tree the squash
+  merge will land. A conflict is `ErrMergeConflicts`, a failed or unreadable git another error; neither gives a tree.
+
+The checks and the tree of a commit come from the forge: [forge](forge.md#ci-on-a-ref-fanind-pushes-scenarios-mg-51-mg-53).
+
 ### Pre-go check (GT-8)
 
 With `pre_go_check` set, a PR that waits for the owner's go runs `Deps.PreGo` (`internal/hook`, `hook.PreGo`)
