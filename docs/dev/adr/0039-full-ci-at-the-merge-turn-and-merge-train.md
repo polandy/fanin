@@ -34,10 +34,20 @@ fanin (shuffled tests 18, render 7, integration 2) and 20 in skipper-cd (browser
 
 ## Options
 
+When the costly part runs (it is mandatory once on exactly what is merged, whichever is chosen):
+
+- **On every push**, as today.
+- **On a head whose review is ready.** A red browser test shows before the turn. But the catch-up at the turn makes a new
+  head, so the run is needed again: about 3 full runs per merged PR (estimate).
+- **On the head with the merge turn.** About 1.5 full runs per merged PR (estimate). A red one shows late and costs the turn.
+
 What starts the costly part:
 
-- **A. A label on the PR.** It stays on the PR, so every later push runs the costly part again.
-- **B. `workflow_dispatch`.** Its checks do not count for the PR.
+- **A. A label on the PR.** It stays on the PR, so every later push runs the costly part again, unless fanind removes it
+  first; a push can overtake that. Without the label the heavy jobs are skipped, which reads as success.
+- **A2. The PR stays a draft until its review is ready,** and the workflow skips heavy jobs on drafts. The skipped jobs read as success, fanind
+  must turn the PR back into a draft in every fix round, and a draft already means "never merge without the owner" (MG-19). It cannot test a train.
+- **B. `workflow_dispatch` by fanind.** Its checks do not count for the PR.
 - **C. A re-run of a light run,** as honeycomb does for release PRs. The gate check stays red until then, so "quick part
   green" cannot be told from red, and it cannot test a train.
 - **D. A push of the head to a ref of fanind's own.** The workflow lists the ref; the same way serves a train.
@@ -59,7 +69,7 @@ How a red train is split:
 
 ## Decision
 
-D, G and H, in three stages, ordered by job minutes saved per effort. Each stage ships alone and is off by default.
+The costly part runs at the merge turn. D, G and H, in three stages, ordered by job minutes saved per effort. Each stage ships alone and is off by default.
 
 | Stage | Saves in 12 h | Effort |
 |---|---|---|
@@ -89,8 +99,14 @@ D, G and H, in three stages, ordered by job minutes saved per effort. Each stage
   blocked too. fanind never takes this status as its own proof, and the gate treats it as fanin's status, not as a
   required check that never started.
 - **Red.** A red full set is a red CI: the PR leaves the line, the worker gets the log, the next PR takes the turn.
+- **Release PRs.** A release PR is rewritten on every push to the base and ran its CI each time: in seven days 213 runs in
+  Stella (118 finished) and 162 in skipper-cd (148 finished). It waits for the owner's go, so it is not in line, and its full set
+  runs only after the go, when it is about to be released. The go is for quick green; the merge still needs the full set green on that head.
+  Of the finished runs' minutes about 600 in 12 hours are costly ones (estimate); they are part of the saving below, not on top of it.
+  honeycomb already does this with a light run whose gate check stays red. Risk: a release-only failure shows after the go, and a push to the base replaces
+  the head and ends the go, unless `merge.release_freeze: auto` holds the other merges (MG-31).
 
-The saving counts every PR run of the 12 hours as one full run (run-equivalents: honeycomb 95, Stella 123, fanin 131, skipper-cd 89) and
+The saving is an estimate. It counts every PR run of the 12 hours as one full run (run-equivalents: honeycomb 95, Stella 123, fanin 131, skipper-cd 89) and
 keeps 1.5 to 3 full runs per merged PR:
 
 | Project | Costly minutes per run | Saved in 12 h |
@@ -163,8 +179,31 @@ membership (MG-50). A go never covers another member, and no question asks for a
 train's green commit with the same tree instead. A push of a member before the last has no tested tree; its run may be skipped only when the next member's
 commit is already on `main`. Without this change each member costs a full run on `main` and the saving is gone.
 
-The saving: 58 % of the final run of each merged PR remains, so 42 % of about 169, 62, 55 and 20 minutes for 7, 22, 22 and 10 merges
+The saving is an estimate: 58 % of the final run of each merged PR remains, so 42 % of about 169, 62, 55 and 20 minutes for 7, 22, 22 and 10 merges
 is saved, about 1,700 minutes in 12 hours. The larger gain is the pace: up to four merges per round, and no second review round, since no head changes.
+
+### Beside the stages
+
+Two measures need no stage and keep the rule that the full set runs once on GitHub on exactly what is merged.
+
+**CI of a head the review sent back is stopped (fanin-1407).** The worker will push a new head, so the rest of the run is waste.
+
+- Saving: not measured. About 450 job minutes in 12 hours after stage 1, if one refused review per merged PR stops half of a quick run (estimate). Before stage 1
+  it is more, as the costly jobs run then too. It needs `gate.review_parallel` (GH-46): without it the review starts after CI and nothing is left to stop.
+- Mandatory: a stopped run is never green. fanind marks the red as the review's, not as a CI failure.
+- Risk: a head can become ready without a push, by an edited PR text (GH-91) or an arbiter's ruling. Its stopped CI must then start again on the same head.
+- Fit: it stops only runs of that PR's own head, never `fanin/full` or `fanin/train`; a member that leaves a train replaces the train's run by itself.
+  It can ship before stage 1 and shrinks the 27 % of cancelled minutes only in part, since most of them come from new pushes.
+
+**Heavy tests run on an idle worker host before the push.** An opt-in heavy step of the project runs on a host with room; a red one goes back to the worker.
+
+- Saving: about 700 job minutes in 12 hours (estimate): one full set in four that would be red at the turn is avoided. The larger gain is the turn,
+  which a red full set wastes, and a lower red rate, on which the size of a train depends.
+- Mandatory: the binding full set stays on GitHub. A green run on a host is a hint for the worker; no gate, no status and no merge proof reads it.
+- Risk: browser suites load a host that other workers share, so the step uses the heavy place of the host (AW-19) and is skipped, not waited for, when none is idle.
+  A host differs from the runner, so either result can be wrong.
+- Only the project's own branches, never a fork's code. No self-hosted runner is attached to a public repository: a fork's PR could run its code on it.
+- Order: after stage 1, before stage 2.
 
 ### Stage 3: does a finished PR count against `max_parallel`?
 
@@ -193,6 +232,8 @@ protection are guard changes and need the owner's go.
 | 1 | Forge: push a ref, read checks of a commit; proof on a real PR | `internal/forge/github/`, `internal/sched/own_repo.go`, `cmd/fanind/forge.go` | `internal/forge/github/write_test.go`, `internal/sched/realgit/` |
 | 1 | Line: the turn starts the full set, the merge needs the proof | `internal/sched/merge_queue.go`, `merge_serial.go`, `merge_regate.go`, `base_sync.go`, a migration | `internal/sched/merge_queue_test.go`, `merge_guard_test.go`, `internal/store/merge_turn_test.go` |
 | 1 | Project workflow and protection, honeycomb first, then Stella, fanin, skipper-cd | `.github/workflows/` and the gate script of each project | the project's own script tests |
+| beside | Stop the CI of a refused head: task fanin-1407 | set by that task | set by that task |
+| beside | Heavy step on an idle host before the push | `internal/config`, `internal/verify`, `docs/dev/spec/worker-contract.md` | `internal/verify` |
 | 2 | Store: a train and its members | `internal/model`, `internal/store`, a migration | `internal/store/merge_train_test.go` |
 | 2 | Build and test a train, split a red one | `internal/sched/merge_train.go`, `own_repo.go` | `internal/sched/merge_train_test.go`, `internal/sched/realgit/` |
 | 2 | Land it, with every failure path and the restart | `internal/sched/merge_train_land.go`, `merge_serial.go`, `restart_phase.go` | `internal/sched/merge_train_land_test.go`, `crash_merge_test.go` |
@@ -216,6 +257,12 @@ Stage 1:
 7. A red full set sends the worker back with the log and passes the turn on.
 8. A restart while the full set runs keeps the turn and pushes no second time.
 9. Without `gate.full_checks` the gate and the merge behave as before.
+10. A release PR gets the full set only after the go, and merges only when it is green; a new head ends the go.
+
+Beside the stages:
+
+1. A refused review stops the runs of that head only; the red names the review. The same head turned ready without a push runs its CI again before it can merge.
+2. A green heavy step on a host leaves the gate, the statuses and the merge proof unchanged; a red one goes to the worker; no idle host skips it.
 
 Stage 2:
 
