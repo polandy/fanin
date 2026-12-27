@@ -56,7 +56,25 @@ each added with the PR that builds it.
 - Then: `GET /api/v1/owner/acts?limit=&before=` lists one act per event of an owner actor (not empty, not the queue
   token, not fanind) of a listed type, newest first, with its sentence from the
   [table](../spec/ui.md#inbox-data-snapshotinbox). A confirmation closed for another reason than the owner's denial is
-  no act; an owner repair is one act and an inherited expedite none. `limit` is 1 to 100 (default 20), `before` an event sequence; `next_before` is set
-  only when older acts exist, and skipped events do not shorten a page. A value outside its range is 400, the queue
-  token is 401, and an event that cannot be read is a 500, never a shorter list.
+  no act; an owner repair is one act and an inherited expedite none.
+  `limit` is 1 to 100 (default 20), `before` an event sequence; `next_before` is set only when older acts exist, and
+  skipped events do not shorten a page. A value outside its range is 400, the queue token is 401, and an event that
+  cannot be read is a 500, never a shorter list.
 - Source: —. Test: `internal/api/owner_acts_route_test.go`. Mark: CHANGES (new).
+
+**UT-16**
+- Given: a go or cancel confirmation, served by the 202 answer, `GET /api/v1/confirmations` or the snapshot.
+- Then: it carries `project`, `task_title`, `pr` (left out without one), `title`, `effects`, `dependents` (`id`,
+  `title`, `project` of every open task that waits for it, directly or through others), `verb` and `danger`. The
+  sentences say what the command does ([owner](../spec/owner.md#confirmation-of-go-and-cancel)), a line only for an
+  effect it has. A go counts as able to start only the tasks the merge leaves without an unmet after wait; only a task
+  of the same project keeps a PR open. A read they need that fails is a 500, never a confirmation without its effects;
+  a wait on a broken superseded chain or on a missing task is logged and counts for no task.
+- Source: —. Test: `internal/api/confirm_effects_test.go`, `cmd/fanind/closesprs_test.go`. Mark: CHANGES (new).
+
+**UT-17**
+- Given: `GET /api/v1/confirmations/session` with the owner's access.
+- Then: 200 `{"unlocked": true, "until": <the cookie's expiry>}` with a valid confirm cookie, `{"unlocked": false}`
+  without one or with a tampered or expired one; the read sets no cookie. The queue token is 401. Without a confirm
+  token it is the 500 of go and cancel, never `unlocked`.
+- Source: —. Test: `internal/api/confirm_session_test.go`. Mark: CHANGES (new).

@@ -39,13 +39,6 @@ func (s *Server) confirmReady(w http.ResponseWriter) bool {
 	return true
 }
 
-// confirmationDTO is the wire form of a confirmation.
-func confirmationDTO(c model.Confirmation) wire.Confirmation {
-	return wire.Confirmation{ID: c.ID, Action: string(c.Action), Task: string(c.Task), ExpiresAt: c.ExpiresAt,
-		Reason: c.Reason, Replacement: string(c.Replacement), Cascade: c.Cascade,
-		RequestedAt: c.RequestedAt, RequestedBy: string(c.RequestedBy), Status: string(c.Status)}
-}
-
 const noOwnerChannel = "fanind runs without the owner channel; build api.Config with Owner"
 
 // shapeGo is the body shape of go a bodyError names.
@@ -78,8 +71,13 @@ func confirmAsk(w http.ResponseWriter, origin string, approvesNow bool) (model.C
 }
 
 // writeAsked answers 202 with the confirmation and whether this request stored it.
-func writeAsked(w http.ResponseWriter, c model.Confirmation) {
-	dto := confirmationDTO(c)
+func writeAsked(s *Server, w http.ResponseWriter, r *http.Request, c model.Confirmation) {
+	dtos, err := s.confirmationDTOs(r.Context(), []model.Confirmation{c})
+	if err != nil {
+		writeOwnerError(s, w, r, err)
+		return
+	}
+	dto := dtos[0]
 	dto.Created = &c.Created
 	WriteJSON(w, http.StatusAccepted, dto)
 }
@@ -103,7 +101,7 @@ func requestGoHandler(s *Server) http.Handler {
 			writeOwnerError(s, w, r, err)
 			return
 		}
-		writeAsked(w, c)
+		writeAsked(s, w, r, c)
 	})
 }
 
@@ -128,7 +126,7 @@ func requestCancelHandler(s *Server) http.Handler {
 			writeOwnerError(s, w, r, err)
 			return
 		}
-		writeAsked(w, c)
+		writeAsked(s, w, r, c)
 	})
 }
 
@@ -143,11 +141,12 @@ func listConfirmationsHandler(s *Server) http.Handler {
 			writeOwnerError(s, w, r, err)
 			return
 		}
-		out := wire.Confirmations{Confirmations: make([]wire.Confirmation, 0, len(cs))}
-		for _, c := range cs {
-			out.Confirmations = append(out.Confirmations, confirmationDTO(c))
+		dtos, err := s.confirmationDTOs(r.Context(), cs)
+		if err != nil {
+			writeOwnerError(s, w, r, err)
+			return
 		}
-		WriteJSON(w, http.StatusOK, out)
+		WriteJSON(w, http.StatusOK, wire.Confirmations{Confirmations: dtos})
 	})
 }
 
@@ -171,6 +170,7 @@ func registerConfirm(r *Registry) {
 	r.Add(Route{Pattern: "POST /api/v1/tasks/{id}/go", StartsWork: true, Handler: requestGoHandler})
 	r.Add(Route{Pattern: "POST /api/v1/tasks/{id}/cancel", Handler: requestCancelHandler})
 	r.Add(Route{Pattern: "GET /api/v1/confirmations", Handler: listConfirmationsHandler})
+	r.Add(Route{Pattern: "GET " + ConfirmSessionPath, Handler: confirmSessionReadHandler})
 	r.Add(Route{Pattern: "POST " + ConfirmSessionPath, Handler: confirmSessionHandler})
 	r.Add(Route{Pattern: "POST /api/v1/confirmations/{id}/approve", Auth: AuthConfirm, StartsWork: true,
 		Handler: decideHandler(detailApproved, func(o Owner, r *http.Request, id string) error { return o.Approve(r.Context(), id) })})
