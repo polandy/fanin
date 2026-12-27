@@ -118,7 +118,26 @@ func TestReviewNewPartOC86(t *testing.T) {
 	if !strings.Contains(strings.Join(g.seen, ","), npOnBase) {
 		t.Errorf("git steps %v, want the second parent checked against the base", g.seen)
 	}
+
+	t.Run("OC-86_after_a_carried_base_merge_the_new_part_builds_on_the_text_of_the_review_that_ran", func(t *testing.T) {
+		earlier := strings.Replace(readyBody, "- No findings.", "- "+earlierNote, 1)
+		got, p := reviewKept(t, keptTexts(t, newSHA, earlier), func(_ *fakeForge, req *review.Request, _ *npGit,
+			_ *review.Config) {
+			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Decisions: review.DecisionsKey("")},
+				{Head: parentSHA, Kind: model.ReviewCarried, Decisions: review.DecisionsKey("")}}
+		})
+		if got.Kind != model.ReviewNewPart || got.Since != parentSHA || got.Fallback != "" {
+			t.Errorf("Result kind %q since %q fallback %q, want a review of the new part since the carried %s",
+				got.Kind, got.Since, got.Fallback, parentSHA)
+		}
+		if !strings.Contains(p, earlierNote) {
+			t.Errorf("prompt lacks the text of the review that ran:\n%s", p)
+		}
+	})
 }
+
+// earlierNote marks the kept text of the ready review a base merge carried.
+const earlierNote = "the review that ran before the carry"
 
 // see SCENARIOS OC-87
 func TestReviewNewPartFallbackOC87(t *testing.T) {
@@ -138,12 +157,6 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		}, review.FallbackNoRecord},
 		{"OC-87_added_decisions_read_the_whole_PR", func(f *fakeForge, _ *review.Request, _ *npGit, _ *review.Config) {
 			f.pr.Body = decided
-		}, review.FallbackDecisions},
-		{"OC-87_decisions_added_before_a_carried_base_merge_read_the_whole_PR", func(f *fakeForge, req *review.Request,
-			_ *npGit, _ *review.Config) {
-			f.pr.Body = decided
-			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Decisions: review.DecisionsKey("")},
-				{Head: parentSHA, Kind: model.ReviewCarried, Decisions: review.DecisionsKey(decided)}}
 		}, review.FallbackDecisions},
 		{"OC-87_a_carried_head_without_a_review_that_ran_reads_the_whole_PR", func(_ *fakeForge, req *review.Request,
 			_ *npGit, _ *review.Config) {
@@ -249,6 +262,20 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("OC-87_decisions_added_before_a_carried_base_merge_read_the_whole_PR", func(t *testing.T) {
+		// The text stays kept under the ready head, as a carry keeps none.
+		got, _ := reviewKept(t, keptTexts(t, newSHA, readyBody), func(f *fakeForge, req *review.Request, _ *npGit,
+			_ *review.Config) {
+			f.pr.Body = decided
+			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Decisions: review.DecisionsKey("")},
+				{Head: parentSHA, Kind: model.ReviewCarried, Decisions: review.DecisionsKey(decided)}}
+		})
+		if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackDecisions {
+			t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
+				review.FallbackDecisions)
+		}
+	})
 
 	t.Run("OC-87_a_carried_review_breaks_no_run_of_new_part_reviews", func(t *testing.T) {
 		got, _ := reviewAfterReady(t, func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
