@@ -106,7 +106,7 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 func withScope(head forge.PR, state forge.StatusState, at time.Time) *forge.PR {
 	checks := make([]forge.Check, 0, len(head.Checks)+1)
 	for _, c := range head.Checks {
-		if c.Name != scope.Context {
+		if c.Name != scope.Context || c.CheckRun {
 			checks = append(checks, c)
 		}
 	}

@@ -69,7 +69,7 @@ func (o ocReviews) Review(ctx context.Context, p config.Project, pr sched.OCPR) 
 		return err
 	}
 	cfg := review.DefaultOpencodeConfig()
-	cfg.Model, cfg.Timeout = p.ReviewModel, p.ReviewTimeout.Std()
+	cfg.Model, cfg.Timeout, cfg.Texts = p.ReviewModel, p.ReviewTimeout.Std(), o.forges.texts
 	_, err = review.NewOpencode(o.runner, f, cfg).Review(ctx, review.OpencodeRequest{Project: p.Name, Label: p.Name,
 		Repo: pr.Repo, Number: pr.Number, Dir: p.Path, Scope: area})
 	if err != nil {
