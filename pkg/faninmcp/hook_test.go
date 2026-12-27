@@ -102,3 +102,32 @@ func TestPermissionHook(t *testing.T) {
 		}
 	})
 }
+
+func TestUnaskedHookPM20(t *testing.T) {
+	t.Run("PM-20_input_carries_the_tool_its_command_and_the_directory", func(t *testing.T) {
+		h, err := ParseHookInput(HookUnasked, []byte(`{"cwd":"/srv/wt","tool_name":"Bash","tool_input":{"command":"rm a"}}`))
+		if err != nil || h.Event != HookUnasked || h.Tool != "Bash" || h.Input != "rm a" || h.Cwd != "/srv/wt" {
+			t.Errorf("ParseHookInput = %+v, %v; want tool, command and cwd", h, err)
+		}
+	})
+	t.Run("PM-20_allow_prints_a_pre_tool_use_allow", func(t *testing.T) {
+		got := HookAnswer{Allow: true}.Output(HookUnasked).Specific
+		want := HookSpecific{HookEventName: HookNamePreTool, PermissionDecision: HookPermissionAllow}
+		if got != want {
+			t.Errorf("output = %+v, want %+v", got, want)
+		}
+	})
+	t.Run("PM-20_deny_prints_a_pre_tool_use_deny_with_the_reason", func(t *testing.T) {
+		got := HookAnswer{Deny: true, Reason: "no"}.Output(HookUnasked).Specific
+		want := HookSpecific{HookEventName: HookNamePreTool, PermissionDecision: HookPermissionDeny,
+			PermissionDecisionReason: "no"}
+		if got != want {
+			t.Errorf("output = %+v, want %+v", got, want)
+		}
+	})
+	t.Run("PM-20_no_verdict_prints_nothing_so_claude_decides", func(t *testing.T) {
+		if got := (HookAnswer{}).Output(HookUnasked); got != (HookSpecificOutput{}) {
+			t.Errorf("output = %+v, want none", got)
+		}
+	})
+}

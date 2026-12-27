@@ -1,7 +1,7 @@
 # Permission allowlist
 
 A worker's permission prompts are answered by a per-project allowlist; every other prompt is an owner question,
-except one for claude's question tool `AskUserQuestion` (SCENARIOS PM-1 to PM-14). Approval stays the owner's: nothing outside the list and the fixed forms below is approved on its own, and an owner question nobody answers in time ends as a deny.
+except one for claude's question tool `AskUserQuestion` and one of a run in permission mode `dontAsk` (SCENARIOS PM-1 to PM-20). Approval stays the owner's: nothing outside the list and the fixed forms below is approved on its own, and an owner question nobody answers in time ends as a deny.
 
 ## Config
 
@@ -14,7 +14,8 @@ malformed entry, a duplicate, and a blanket rule for Bash, Edit, Write, MultiEdi
 
 `sched.Files.Prepare` writes the list as `permissions.allow` and installs a `PermissionRequest` hook
 (`fanin worker-hook permission`, timeout one day). Claude Code approves a covered call itself; the hook sees the
-calls it does not, and those that the allowlist missed.
+calls it does not, and those that the allowlist missed. A run in permission mode `dontAsk` gets a `PreToolUse` hook
+for that instead ([below](#permission-mode-dontask)).
 
 ## Decision
 
@@ -47,6 +48,62 @@ relayed as the worker's own question (PM-9). Every other prompt:
    question and no new wait.
 
 An unreadable store or token is an error, never a verdict (fail closed): the hook exits 1 and Claude shows its dialog.
+
+## Permission mode dontAsk
+
+A run started in `dontAsk` (an endpoint kind's default, the only mode such a kind takes; PM-16) has nobody to ask:
+Claude denies what no allow rule covers itself, and it calls no `PermissionRequest` hook. Measured with Claude Code
+2.1.352 (`claude -p --permission-mode dontAsk` with logging hooks): `PermissionRequest`, `PermissionDenied` and
+`PostToolUseFailure` never fire for such a denial; `PreToolUse` fires for every call, its `allow` lets a call no allow
+rule covers run, and a deny rule still wins over that `allow`.
+
+So `sched.Files.Prepare` adds, only for a run whose `PermissionMode` is `dontAsk`, one more `PreToolUse` hook without
+a matcher: `fanin worker-hook unasked` (`faninmcp.HookUnasked`, timeout 10 s; PM-20). An `auto` run's settings stay as
+they were, and the deny list, the allowlist and the other hooks are the same in both modes. `report.Service.Hook`
+routes `unasked` to `Decide` like `permission`; for it, `Decide`:
+
+- gives no verdict, and records nothing, for `AskUserQuestion`, for a tool that needs no rule (anything outside
+  `Bash`, `Edit`, `MultiEdit`, `Write`, `NotebookEdit`, `WebFetch`, `WebSearch` and the `mcp__` tools, such as `Read`
+  or `Grep`), and for every call a Claude rule may cover: Claude decides those itself. For `Bash` that is a command
+  an allowlist entry matches (`allowrule`), a compound command (any of `; & | < > $` and the others of
+  `shellOps`, which Claude splits before it matches) and one whose first word is a read-only command
+  Claude runs without a rule (`readOnlyCommands`: `cat`, `head`, `tail`, `grep`, `rg`, `ls`, `pwd`, `echo`, `wc`,
+  `find`, `du`, `cd` and a few more), or `git` with a read-only subcommand (`readOnlyGit`: `status`, `log`, `diff`,
+  `show`, `rev-parse`, `blame`, `ls-files` and the like; a form in doubt such as `git branch` too, since Claude still
+  denies an uncovered call itself). For any other tool it is a call for which an entry names the tool's family, in whatever form:
+  `Edit`, `MultiEdit`, `Write` and `NotebookEdit` share their rules, as in Claude, and the entry's pattern is not
+  judged, since fanin reads neither the `url` of a `WebFetch(domain:...)` rule nor Claude's anchoring of path rules
+  (`docs/**` below the working directory, `//srv/...` absolute); an `mcp__<server>` or `mcp__<server>__*` entry
+  names every tool of that server.
+- approves a scratch or move form, which no allow rule of Claude's covers, and records `permission_approved`, as above.
+- reads, for any other call, the mode the run started in from the `permission_mode` attr of its `run_started` event
+  (`Store.RunPermissionMode`, PM-18), never from the current config, and denies the call at once in `dontAsk`, as
+  below; in `auto` it gives no verdict.
+
+So fanind denies only where no Claude rule can apply: a single, not read-only Bash command no entry matches, or a
+call of another rule tool whose family no entry names. A call it leaves to Claude that Claude then denies is not
+counted. A hook that fails (fanind unreachable, exit 1)
+gives no verdict, and Claude denies the uncovered call itself, uncounted; so does the `fanin` of a worker host below
+`faninmcp.Protocol` 9, which refuses the `unasked` signal, so `MinProtocol` stays.
+
+The `PermissionRequest` hook stays installed in every mode. Should a harness call it in `dontAsk`, `Decide` answers
+`AskUserQuestion` and every covered call exactly as above, and reads the mode for any other call. Both signals then
+treat an uncovered call the same way (PM-15):
+
+- in `dontAsk` the call is denied at once: no owner question, no `permission_asked` event, no deadline wait. One
+  transaction appends one `permission_denied` event (detail `Tool: input`, as `permission_asked`); the run's denial
+  count is the number of these events. The type is of the `state` class, so the write budget never drops one, however
+  many come in a row. The reason names the mode and the form to use, as after the deadline (Decision 4). An event that
+  cannot be written is an error, never a verdict.
+- when the `run_started` event is missing or unreadable, or names a mode outside `model.PermissionModes` (it fails the
+  attrs schema), the call is denied at once with a reason that says the run's mode cannot be read; nothing is counted
+  and nobody is asked (fail closed).
+- in `auto`, and for a `run_started` event without the attr (a run from before modes were recorded), the `permission`
+  signal asks as above.
+
+The mode is read only for an uncovered call, so a covered call is decided without that read, as before. The mode only
+takes permissions away: a call that an `auto` run would get approved by fanind is approved the same way, and an `auto`
+run gets no hook more.
 
 ## Scratch work
 
