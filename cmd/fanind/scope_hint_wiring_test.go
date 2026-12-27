@@ -270,7 +270,7 @@ func TestDaemonAskScopeHint(t *testing.T) {
 	defer cancel()
 	log := slog.New(slog.NewTextHandler(cancelOnAsk{cancel}, nil))
 	w, err := workerServices(s.cfg, report.New(s.st, s.clk, log), owner.New(s.st, nil, log), s.st, s.forges, s.runner,
-		&fakePushVerify{}, log)
+		&fakePushVerify{}, nil, log)
 	if err != nil {
 		t.Fatal(err)
 	}

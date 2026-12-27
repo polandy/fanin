@@ -71,7 +71,7 @@ func TestPRDescriptionsAW66(t *testing.T) {
 			p.Loop = tc.loop
 			d := prDescriptions{cfg: config.Config{Projects: []config.Project{p}}, st: st, forges: fs}
 			got, err := d.Missing(ctx, run, 42)
-			if !errors.Is(err, tc.wantErr) || len(got) != tc.wantItems {
+			if !errors.Is(err, tc.wantErr) || len(got.Missing) != tc.wantItems {
 				t.Errorf("Missing = %v, %v; want %d items and %v", got, err, tc.wantItems, tc.wantErr)
 			}
 		})
@@ -80,7 +80,7 @@ func TestPRDescriptionsAW66(t *testing.T) {
 		fs, _ := assetRig(t, descForge{}, 0)
 		d := prDescriptions{cfg: config.Config{}, st: st, forges: fs}
 		got, err := d.Missing(ctx, run, 42)
-		if diff := cmp.Diff([]string(nil), got); diff != "" || !errors.Is(err, forge.ErrUnknownProject) {
+		if diff := cmp.Diff(model.DescriptionRead{}, got); diff != "" || !errors.Is(err, forge.ErrUnknownProject) {
 			t.Errorf("Missing = %v, %v; want ErrUnknownProject", got, err)
 		}
 		if _, err := d.Missing(ctx, model.Run{ID: "r9", TaskID: "t9"}, 42); !errors.Is(err, store.ErrNotFound) {
