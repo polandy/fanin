@@ -820,10 +820,14 @@ case $1 in
   repos/polandy/fanin/commits/8a2225f79c79ae4620bd63ecf70135446b0e2334/pulls) f=pulls ;;
   repos/polandy/fanin/git/commits/*) sha=${1##*/}; f=commit-${sha:0:7} ;;
   "repos/polandy/fanin/commits/5e3d6799a7ecde51cd6549f353a633d857e5ed21/check-runs?per_page=100&filter=all") f=check-runs ;;
+  repos/polandy/fanin/git/ref/heads/fanin/train) f=train-ref ;;
+  "repos/polandy/fanin/commits/9c41b0e2d7a35f6814c0b2e9a7d3f5c1e8b4a602/check-runs?per_page=100&filter=all") f=train-check-runs ;;
   *) exit 97 ;;
 esac
 if [ -f "$FAKE_GH_CASE/$f.error" ]; then cat "$FAKE_GH_CASE/$f.error" >&2; exit 1; fi
-if [ -f "$FAKE_GH_CASE/$f.json" ]; then cat "$FAKE_GH_CASE/$f.json"; else cat "$FAKE_GH_GREEN/$f.json"; fi
+if [ -f "$FAKE_GH_CASE/$f.json" ]; then cat "$FAKE_GH_CASE/$f.json"; exit 0; fi
+[ -f "$FAKE_GH_GREEN/$f.json" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+cat "$FAKE_GH_GREEN/$f.json"
 FAKE
 chmod +x "$tmp/fakegh/gh"
 cr=scripts/testdata/ci-reuse
@@ -862,5 +866,98 @@ reuse_edit fail pulls '.[0].base.ref = "other"' "0 merged pull requests" "ci-reu
 reuse_edit fail pulls '.[0].merge_commit_sha = .[0].head.sha' "0 merged pull requests" "ci-reuse another merge commit"
 reuse_edit fail pulls '{message: "Not Found"}' "unexpected pull requests" "ci-reuse pull requests of an unexpected shape"
 reuse_edit fail commit-5e3d679 'del(.tree)' "cannot read the tree" "ci-reuse a head commit without a tree"
+reuse_edit fail check-runs 'del(.check_runs[] | select(.name == "full set"))' "full set missing" \
+  "QL-67 ci-reuse a pull request head without a full set"
+reuse_edit fail check-runs '(.check_runs[] | select(.name == "full set")).conclusion = "skipped"' "full set skipped" \
+  "QL-67 ci-reuse a skipped full set is not green"
+reuse_case fail "$cr/no-pr" "cannot read fanin/train" "QL-67 ci-reuse an unreadable fanin/train proves nothing"
+reuse_case pass "$cr/train-green" "reuse: fanin/train commit 9c41b0e2d7a35f6814c0b2e9a7d3f5c1e8b4a602" \
+  "QL-67 ci-reuse the fanin/train commit with the same tree and a green full set"
+train_edit() { # train_edit <pass|fail> <file> <jq filter> <reason> <name>: train-green with one answer changed
+  local d="$tmp/train-edit"
+  rm -rf "$d"; cp -R "$cr/train-green" "$d"
+  jq "$3" "$cr/train-green/$2.json" > "$d/$2.json"
+  reuse_case "$1" "$d" "$4" "$5"
+}
+train_edit fail train-check-runs 'del(.check_runs[] | select(.name == "full set"))' "full set missing" \
+  "QL-67 ci-reuse a fanin/train commit without a full set"
+train_edit fail train-check-runs '(.check_runs[] | select(.name == "full set")).conclusion = "failure"' "full set failure" \
+  "QL-67 ci-reuse a fanin/train commit with a red full set"
+train_edit fail commit-9c41b0e '.tree.sha = "0000000000000000000000000000000000000000"' "differs from the tree" \
+  "QL-67 ci-reuse a fanin/train commit with another tree"
+train_edit fail train-ref '.object.type = "tag"' "unexpected ref fanin/train" "QL-67 ci-reuse a fanin/train ref that is no commit"
+rm -rf "$tmp/train-red-pr"
+cp -R "$cr/train-green" "$tmp/train-red-pr"
+cp "$cr/green/pulls.json" "$cr/red-check/check-runs.json" "$tmp/train-red-pr/"
+reuse_case pass "$tmp/train-red-pr" "reuse: fanin/train" "QL-67 ci-reuse a green fanin/train beats a red pull request head"
+
+# ci-full plan: which jobs a run starts; verdict: whether the full set passed
+rel_branch=release-please--branches--main
+rel_author='release-please[bot]'
+plan_case() { # plan_case <costly> <event> <ref> <switch|-unset> <head branch> <author> <name>
+  local want="costly=$1" out
+  if [ "$4" = -unset ]; then
+    out=$(env -u FULL_AT_TURN EVENT="$2" REF="$3" HEAD_REF="$5" PR_AUTHOR="$6" bash scripts/ci-full.sh plan 2>/dev/null)
+  else out=$(EVENT="$2" REF="$3" FULL_AT_TURN="$4" HEAD_REF="$5" PR_AUTHOR="$6" bash scripts/ci-full.sh plan 2>/dev/null); fi
+  if [ "$out" = "$want" ]; then echo "ok   $7"
+  else echo "FAIL $7: wanted '$want', got '$out'" >&2; failures=$((failures + 1)); fi
+}
+pr=(pull_request refs/pull/7/merge)
+plan_case true "${pr[@]}" -unset feat/x polandy "QL-65 ci-full a pull request runs everything without the switch"
+plan_case true "${pr[@]}" -unset "$rel_branch" "$rel_author" "QL-65 ci-full a release PR runs everything without the switch"
+plan_case true "${pr[@]}" "" "$rel_branch" "$rel_author" "QL-65 ci-full a release PR runs everything with an empty switch"
+plan_case true "${pr[@]}" TRUE "$rel_branch" "$rel_author" "QL-65 ci-full an unknown switch value TRUE runs everything"
+plan_case true "${pr[@]}" yes feat/x polandy "QL-65 ci-full an unknown switch value yes runs everything"
+plan_case true "${pr[@]}" release feat/x polandy "QL-65 ci-full release: an ordinary pull request runs everything"
+plan_case false "${pr[@]}" release "$rel_branch" "$rel_author" "QL-65 ci-full release: the release PR runs light"
+plan_case true "${pr[@]}" release "$rel_branch" polandy "QL-65 ci-full release: the release branch by another author runs everything"
+plan_case true "${pr[@]}" release "$rel_branch--components--x" "$rel_author" \
+  "QL-65 ci-full release: a branch with the release prefix runs everything"
+plan_case true "${pr[@]}" release feat/x "$rel_author" "QL-65 ci-full release: another branch of the release bot runs everything"
+plan_case true "${pr[@]}" release dependabot/go_modules/x 'dependabot[bot]' "QL-65 ci-full release: a Dependabot PR runs everything"
+plan_case false "${pr[@]}" true feat/x polandy "QL-65 ci-full true: a pull request runs light"
+plan_case false "${pr[@]}" true "$rel_branch" "$rel_author" "QL-65 ci-full true: the release PR runs light"
+plan_case true push refs/heads/fanin/train true "" "" "QL-65 ci-full fanin/train runs everything"
+plan_case true push refs/heads/fanin/train -unset "" "" "QL-65 ci-full fanin/train runs everything without the switch"
+plan_case true push refs/heads/fanin/full true "" "" "QL-65 ci-full fanin/full runs everything"
+plan_case true push refs/heads/main true "" "" "QL-65 ci-full main runs everything"
+plan_case true merge_group refs/heads/gh-readonly-queue/main/x true "" "" "QL-65 ci-full a merge group runs everything"
+plan_case true merge_group refs/heads/gh-readonly-queue/main/x release "$rel_branch" "$rel_author" \
+  "QL-65 ci-full a merge group of the release PR runs everything"
+plan_case true workflow_dispatch refs/heads/main true "" "" "QL-65 ci-full any other event runs everything"
+
+verdict() { NEEDS=$1 bash scripts/ci-full.sh verdict; }
+needs_all() { # needs_all <costly result> [reuse result] [reuse output]: a needs object as toJSON(needs) prints it
+  jq -cn --arg r "$1" --arg rr "${2:-skipped}" --arg ro "${3:-}" '
+    {plan: {result: "success", outputs: {costly: "true"}},
+     reuse: {result: $rr, outputs: (if $ro == "" then {} else {reuse: $ro} end)},
+     lint: {result: (if $rr == "success" and $ro == "true" then "skipped" else "success" end), outputs: {}},
+     checks: {result: (if $rr == "success" and $ro == "true" then "skipped" else "success" end), outputs: {}}}
+    + ([ "test", "coverage", "integration", "flake", "render" ] | map({key: ., value: {result: $r, outputs: {}}})
+       | from_entries)'
+}
+expect fail "QL-66 ci-full a skipped quick job turns the full set red (it would hide the PR run's)" \
+  verdict "$(needs_all success | jq -c '.lint.result = "skipped"')"
+expect fail "QL-66 ci-full a failed quick job turns the full set red" \
+  verdict "$(needs_all success | jq -c '.checks.result = "failure"')"
+expect fail "QL-66 ci-full a quick job missing from needs turns the full set red" \
+  verdict "$(needs_all success | jq -c 'del(.checks)')"
+expect pass "QL-66 ci-full the full set is green when every quick and costly job succeeded" verdict "$(needs_all success)"
+expect fail "QL-66 ci-full a skipped full set is not green (a pull request with the switch on)" verdict "$(needs_all skipped)"
+expect fail "QL-66 ci-full one failed costly job turns the full set red" \
+  verdict "$(needs_all success | jq -c '.render.result = "failure"')"
+expect fail "QL-66 ci-full one cancelled costly job turns the full set red" \
+  verdict "$(needs_all success | jq -c '.coverage.result = "cancelled"')"
+expect fail "QL-66 ci-full one skipped costly job turns the full set red" \
+  verdict "$(needs_all success | jq -c '.flake.result = "skipped"')"
+expect fail "QL-66 ci-full a costly job missing from needs turns the full set red" \
+  verdict "$(needs_all success | jq -c 'del(.integration)')"
+expect pass "QL-66 ci-full a reused run is green on the proof of ci-reuse" verdict "$(needs_all skipped success true)"
+expect fail "QL-66 ci-full a reuse job that answers false proves nothing" verdict "$(needs_all skipped success false)"
+expect fail "QL-66 ci-full a failed reuse job proves nothing" verdict "$(needs_all skipped failure true)"
+expect fail "QL-66 ci-full unreadable needs are red" verdict "not json"
+expect fail "QL-66 ci-full empty needs are red" verdict ""
+expect fail "QL-66 ci-full needs of an unexpected shape are red" verdict '["test"]'
+expect pass "QL-66 ci-full an unknown subcommand is an error, never green" bash -c '[ -f scripts/ci-full.sh ] && ! bash scripts/ci-full.sh other'
 
 [ "$failures" -eq 0 ]
