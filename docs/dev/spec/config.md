@@ -153,6 +153,7 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.endpoint.config_dir` | absolute path | required with `endpoint` | Claude config directory of the kind's runs |
 | `kinds.<name>.endpoint.key_file` | absolute path | none (no key) | holds the endpoint's key; never read at config load |
 | `kinds.<name>.endpoint.host` | host name | none; required with a loopback `base_url` | the only host the kind's runs start on (MC-16, LD-33) |
+| `kinds.<name>.endpoint.max_sessions` | int ≥ 1 | `1` (`config.DefaultEndpointSessions`) | runs that may live on the endpoint at a time, over all projects (LD-38); a task that finds none free [waits](placement.md#sessions-of-an-endpoint) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
 

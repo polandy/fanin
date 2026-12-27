@@ -184,6 +184,15 @@ func (s *Admission) place(ctx context.Context, p config.Project, task model.Task
 	if err == nil && kept != "" && at.Host != "" && at.Host != kept {
 		at, err = Placement{}, fmt.Errorf("%w: kept %s, answered %s", ErrPlacedElsewhere, kept, at.Host)
 	}
+	if at.Host != "" {
+		full, ferr := s.kindFull(ctx, s.kindOf(p, task), task.ID)
+		if ferr != nil {
+			return Placement{}, ferr
+		}
+		if full.Kind != "" {
+			return Placement{Candidates: []Candidate{{Host: at.Host, Reason: full}}}, nil
+		}
+	}
 	if err != nil && at.Host == "" {
 		return Placement{}, fmt.Errorf("sched: place task %s of project %s: %w", task.ID, p.Name, err)
 	}
@@ -209,12 +218,9 @@ func (s *Admission) placeClass(ctx context.Context, task model.Task) (hostload.C
 }
 
 // placeable reports whether ready task t has a host to start on, asked before its pick so that a task without one
-// costs no picker call. A plan task runs its planner on the control host and is not placed.
+// costs no picker call.
 func (s *Admission) placeable(ctx context.Context, p config.Project, t model.Task) (bool, error) {
-	if t.Shape == model.ShapePlan {
-		return true, nil
-	}
-	at, err := s.place(ctx, p, t)
+	at, err := s.startPlace(ctx, p, t)
 	return err == nil && at.Host != "", err
 }
 

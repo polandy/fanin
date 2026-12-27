@@ -214,7 +214,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		s.host.endLease(ctx, l)
 		return false, err
 	}
-	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host, class: class}
+	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host, class: class, kinds: s.pickKinds(p, task)}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
@@ -363,6 +363,7 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 	if isRemote(p) {
 		branch = cmp.Or(spec.Branch, branch) // the only branch fanin_push takes from the host (RH-36)
 	}
+	kind := s.kindOf(p, task)
 	s.host.dropFallback(task.ID)
 	s.host.beforeSpawn(task.ID)
 	var run model.Run
@@ -378,7 +379,7 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
-		run, err = writeRunStacked(ctx, tx, task, hostName(p), slot, hint, branch, choice, stack)
+		run, err = writeRunStacked(ctx, tx, task, hostName(p), slot, hint, branch, kind, choice, stack)
 		return err
 	})
 	if editedSinceRead(ctx, log, err) || stackMoved(ctx, log, err) {

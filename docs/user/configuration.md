@@ -755,6 +755,7 @@ kinds:
     endpoint:
       base_url: http://127.0.0.1:8080        # https, or http to a loopback address only
       host: local                            # the host that serves it; required for a loopback base_url
+      max_sessions: 2                        # runs on it at a time, over all projects; default 1
       models: {coder: qwen3-coder-30b}       # alias: model id of the endpoint
       config_dir: /srv/fanin/claude-local    # Claude config directory of these runs
       key_file: /srv/fanin/secrets/local-key # optional: a server without a key needs none
@@ -777,6 +778,13 @@ host waits there too.
 
 A `quota_fallback` to such a kind is skipped while its host does not take the task; the task then waits for its quota. A
 handover off the pinned host (the kind was changed while a run lived) starts no run; the task stops with the reason.
+
+`endpoint.max_sessions` (at least 1, default 1) caps the runs on the server at a time, over all projects. Set it to the
+number of sessions the server has memory for. A run counts from its start until it ends, also while its PR is checked
+or it waits for you. Plan runs count too, and so do pick and triage runs when `picker.kind` names the kind; reviews do
+not, as they run on your normal account. Kinds with the same server share the count. When it is full, the next task
+waits and `fanin why` names the sessions in use; start now does not pass it. A `quota_fallback` to a full server is
+skipped, and a triage counts as one without an answer.
 
 ### Quota-aware dispatch
 

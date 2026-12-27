@@ -131,7 +131,7 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 		editedSinceRead(ctx, s.logFor(p.Name, task.ID, ""), errEdited)
 		return nil
 	}
-	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
+	s.picking[task.ID] = reservation{project: p.Name, slot: slot, kinds: []string{wp.WorkerKind}}
 	req := plan.Request{Project: p.Name, Dir: p.Path, Base: p.Base, Model: mdl, Text: task.Prompt,
 		Previous: prev.JSON, Feedback: feedback}
 	rev := prev.Revision + 1

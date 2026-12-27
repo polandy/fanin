@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -108,7 +109,7 @@ func (s *Scheduler) syncHosts(ctx context.Context) {
 			}
 		}
 	}
-	for id, o := range s.hostOwes {
+	for id, o := range maps.Clone(s.hostOwes) { // a step may owe itself again
 		p, ok := s.project(o.project)
 		if ok && s.errHeld(p.Name) {
 			continue
@@ -190,7 +191,7 @@ func (s *Scheduler) holdForHost(ctx context.Context, p config.Project, run model
 }
 
 // holdHandover is holdForHost for a handover, which also starts no run off its endpoint's host: the task goes to
-// fallback with the reason (LD-33).
+// fallback with the reason (LD-33). While the endpoint has no free session it waits (LD-36).
 func (s *Scheduler) holdHandover(ctx context.Context, p config.Project, run model.Run, fallback model.TaskState,
 	step func(ctx context.Context, p config.Project) error) (bool, error) {
 	held, err := s.holdForHost(ctx, p, run, "handover", step)
@@ -202,9 +203,16 @@ func (s *Scheduler) holdHandover(ctx context.Context, p config.Project, run mode
 		return true, fmt.Errorf("sched: read task %s for its handover: %w", run.TaskID, err)
 	}
 	p = OnTaskHost(p, task)
-	why := s.d.offEndpoint(p, cmp.Or(task.WorkerKind, p.WorkerKind), hostName(p))
+	kind := cmp.Or(task.WorkerKind, p.WorkerKind)
+	why := s.d.offEndpoint(p, kind, hostName(p))
 	if why.Kind == "" {
-		return false, nil
+		full, err := s.kindFull(ctx, kind, task.ID)
+		if err != nil || full.Kind == "" {
+			return err != nil, err
+		}
+		s.oweHost(run.ID, hostOwed{project: p.Name, task: run.TaskID, step: step})
+		s.logFor(p.Name, run.TaskID, run.ID).DebugContext(ctx, "sched: the handover waits", "reason", full.Text)
+		return true, nil
 	}
 	return true, s.toOwner(ctx, p, run, fallback, model.StopOther, "handover refused: "+why.Text)
 }

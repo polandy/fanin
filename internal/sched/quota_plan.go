@@ -187,10 +187,10 @@ func (s *Scheduler) quotaGate(ctx context.Context, p config.Project, task model.
 	return false, s.planWait(ctx, p, task, own)
 }
 
-// hostsFallback reports whether a host takes a run of c now; only a kind pinned to its endpoint's host is asked.
+// hostsFallback reports whether a run of c can start now; only a kind with an endpoint is asked.
 func (s *Scheduler) hostsFallback(ctx context.Context, p config.Project, task model.Task,
 	c config.QuotaCandidate) (bool, error) {
-	if s.d.endpointHost(c.Kind) == "" {
+	if s.d.Config.WorkerKinds[c.Kind].Endpoint == nil {
 		return true, nil
 	}
 	s.quota.plan.fallback[task.ID] = c

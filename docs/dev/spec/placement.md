@@ -240,6 +240,31 @@ A host is left out for a new task, each with its reason in the answer (`internal
 - A start from another task's commit is refused by `internal/worktree` on a worker host, the chosen one included. The
   scheduler builds no such start, so there is no filter for it.
 
+## Sessions of an endpoint
+
+`endpoint.max_sessions` (at least 1, unset is 1) caps the runs that live on one endpoint at a time, over all projects
+(LD-34 to LD-38, `internal/sched/endpoint_sessions.go`): the memory for session caches limits a local server, and a
+host's `max_workers` counts runs of every kind.
+
+- **One endpoint** is one server: kinds whose `base_url` differ only in case, a default port or a trailing slash share
+  the count, and so do the loopback names of one `endpoint.host`. Each kind starts a run only while that count is below
+  its own `max_sessions`.
+- **A run** holds its session from the write of its run row until the row ends, also while its task gates or waits for
+  the owner: its Claude session stays open. `runs.worker_kind` keeps the kind it started with, so a restart, a changed
+  project kind or a quota fallback does not change the count, which is read from the rows. A row stored before that
+  column counts by its task's kind, else its project's.
+- **Headless runs** count too: a pick and a triage on the endpoint of `picker.kind`, a planner run on that of its worker
+  kind. A pick and the run it is for hold one session together when both use the same server. Reviews and verify runs have
+  no worker kind and never run on an endpoint, so there is nothing of them to count.
+- **Full:** the task stays queued with the reason `endpoint_full` and [the wait](#the-wait) `host_full`, and the task behind
+  it starts in the same pass. No pick is spent on a task whose run or picker would not fit. Start now, the fix lane and
+  `high` wait as well. A plan task waits only for a planner run, not once its plan is approved or dropped. A quota
+  fallback to a full endpoint is not taken, and `backlog_pull` pulls no fix that would wait for one.
+- **A triage never waits**, as its own task may hold the last session: on a full endpoint it counts as failed.
+- **A handover** takes over the session of the run it replaces. When the kind changed to one whose endpoint is full, the
+  handover waits and the spent run stays live until a session is free.
+- A count that cannot be read fails the step: nothing starts. For a kind without an endpoint nothing is counted.
+
 ## The choice
 
 Among the allowed hosts of a new task:
@@ -272,6 +297,7 @@ closed ([api](api.md#waiting-reasons-scenarios-ui-r15)); the sentence and the wa
 - `task t12 waits: host A lacks docker, host B is unreachable.`
 - `task t12 waits: its worktree is on host A, which is unreachable. A started task never moves.`
 - `task t12 waits: it needs docker, only host B has it, and host B is unreachable.`
+- `task t12 waits: the endpoint of kind local has no free session (2 in use, limit 2). It starts when one of them ends.`
 
 The short reason of the queue row joins the reason of each host. For a started task it names its own host only: the
 hosts it may not move to are no reason.
@@ -337,7 +363,8 @@ knows no reading, limit or mode itself.
   starts in the same pass, and no picker call and no run row is spent. Again right before the run is written: that
   answer binds, and `Started(host, run, at)` books the start in the same step of the loop, so two projects that picked
   at once cannot both take the last room.
-- A handover keeps its host and is not asked; its fresh run is booked. A plan task starts no run and is not asked.
+- A handover keeps its host and is not asked; its fresh run is booked. A plan task starts no run and is not asked; its
+  planner run only needs a free [session](#sessions-of-an-endpoint) of an endpoint kind.
 - An error without a host fails the step, naming the task and the project. An error beside a host is logged with
   `task_id` and `project`, and the start proceeds.
 

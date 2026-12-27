@@ -33,6 +33,8 @@ type Admission struct {
 	endedSlots map[string]slotsAt
 	// turn counts the ready tasks fill started; a limit ends a fill early, so projects take a host's slots by turn.
 	turn fillTurn
+	// live are the runs of every project that hold an endpoint session, kept while the store commits no write (LD-34).
+	live liveRunsAt
 }
 
 // fillTurn is how many ready tasks fill started and may start; a zero limit is no limit. first is the task the
@@ -66,6 +68,7 @@ type admissionHost interface {
 	fillPausedLane(ctx context.Context, p config.Project) error
 	goCounted(ctx context.Context, log *slog.Logger, fn func(context.Context))
 	holdProject(ctx context.Context, project string, log *slog.Logger, err error)
+	inflightLeases() map[string]leased
 	launch(ctx context.Context, p config.Project, task model.Task, run model.Run, spec runtime.RunSpec)
 	logFor(project string, task model.TaskID, run model.RunID) *slog.Logger
 	modelFor(p config.Project, task model.Task, picked string, fb *config.QuotaCandidate) (config.ModelChoice, error)

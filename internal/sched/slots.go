@@ -125,4 +125,6 @@ type reservation struct {
 	host string
 	// class is how the start meets the limits of host.
 	class hostload.Class
+	// kinds are the worker kinds whose endpoints it holds a session of: the run's and its picker's, or the planner's.
+	kinds []string
 }

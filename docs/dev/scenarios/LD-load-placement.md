@@ -386,3 +386,40 @@ It is recorded in every mode of `placement.load` and starts, asks and changes no
   `TestLD33APickedTaskOffItsEndpointHostCostsNoPick`,
   `TestLD33AnUnhostedQuotaFallbackIsNotKept`, `TestLD33AQuotaFallbackRefusedAfterItsPickIsForgotten`,
   `TestLD33TheSpreadKeepsAKeptTaskOffAnEndpointElsewhere`, `TestLD33AHandoverOffTheEndpointHostGoesToTheOwner`. Mark: CHANGES (new).
+
+**LD-34**
+- Given: an endpoint kind with `max_sessions: 2` and three ready tasks; then one run ends; then fanind restarts, also
+  with another worker kind of the project. Separately: `max_sessions` unset; a reported run; a start now task; a quota
+  fallback to the full endpoint; a count that cannot be read; kinds without an endpoint.
+- Then: exactly two spawns, and the third task waits (`host_full`) with the sessions in use and the limit; it starts when
+  a stop is recorded. The restart keeps the count, by the kind each run started with. Unset is 1. A reported run keeps
+  its session, start now waits, the fallback is not taken, no parked fix is pulled from the backlog, an unreadable count starts nothing. Without an endpoint
+  nothing is counted.
+- Source: owner task fanin-1880. Test: `internal/sched` `TestLD34AnEndpointTakesMaxSessionsRuns`,
+  `TestLD34ARestartKeepsTheCount`, `TestLD34AFullEndpointTakesNoQuotaFallback`,
+  `TestLD34AnUnreadableCountStartsNothing`, `TestLD34WithoutAnEndpointNothingIsCounted`,
+  `TestLD34TheWaitNamesWhatEndsIt`; `internal/store` `TestLD34LiveRuns`. Mark: CHANGES (new).
+
+**LD-35**
+- Given: two projects on two kinds that name the same server, spelled differently, with caps 1 and 2.
+- Then: the runs of both count together, and each kind starts only below its own cap. A loopback server of another
+  host, another port, path or server is another endpoint.
+- Source: owner task fanin-1880. Test: `internal/sched` `TestLD35TheCapHoldsAcrossProjectsAndKinds`; `internal/config`
+  `TestEndpointServerLD35`. Mark: CHANGES (new).
+
+**LD-36**
+- Given: a full endpoint with cap 1; a handover of the run on it; a handover of a run whose kind became the endpoint's.
+- Then: the first fresh run starts at once in the session of the spent one. The second handover waits, the spent run
+  stays live, and the fresh run starts when the session is free.
+- Source: owner task fanin-1880. Test: `internal/sched` `TestLD36AHandoverAndTheCap`. Mark: CHANGES (new).
+
+**LD-37**
+- Given: a picker, a planner and a triage of an endpoint kind with cap 1.
+- Then: each holds a session while it runs, a pick and its run one together. On a full endpoint the picker and the
+  planner are not called and the task waits; an answered plan goes on; a triage is not called and counts as failed.
+- Source: owner task fanin-1880. Test: `internal/sched` `TestLD37PickersHoldASession`, `TestLD37TriageHoldsASession`.
+  Mark: CHANGES (new).
+
+**LD-38**
+- `endpoint.max_sessions` is a whole number of at least 1; unset is 1, anything else refuses the config.
+- Source: owner task fanin-1880. Test: `internal/config/endpointsessions_test.go`. Mark: CHANGES (new key).

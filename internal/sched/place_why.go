@@ -18,8 +18,7 @@ func (s *Admission) hostWait(ctx context.Context, p config.Project, t model.Task
 	if err != nil {
 		return model.HostWait{}, false, err
 	}
-	kind, _ := s.host.fallbackOf(t.ID, cmp.Or(t.WorkerKind, p.WorkerKind))
-	if why == "" && (t.Shape == model.ShapePlan || !mayRefuse(p, t) && s.d.endpointHost(kind) == "" && !s.d.loadHolds()) {
+	if why == "" && !s.needsSession(p, t) && (t.Shape == model.ShapePlan || !mayRefuse(p, t) && !s.d.loadHolds()) {
 		return model.HostWait{}, false, nil
 	}
 	kept, err := s.d.keptHost(ctx, p, t)
@@ -29,7 +28,7 @@ func (s *Admission) hostWait(ctx context.Context, p config.Project, t model.Task
 	if why != "" {
 		return model.HostWait{NotUp: true, Short: why, Text: hostWaitText(s.d.downPlacement(p, kept), kept)}, true, nil
 	}
-	at, err := s.place(ctx, p, t)
+	at, err := s.startPlace(ctx, p, t)
 	if err != nil || at.Host != "" {
 		return model.HostWait{}, false, err
 	}
@@ -62,6 +61,9 @@ func (d *Deps) downPlacement(p config.Project, kept string) Placement {
 
 // hostWaitText is the wait of a task that at names no host for, as a sentence without its period; kept is the host the task must stay on.
 func hostWaitText(at Placement, kept string) string {
+	if len(at.Candidates) == 1 && at.Candidates[0].Reason.Kind == PlaceEndpointFull {
+		return "waits: " + at.Candidates[0].Reason.Text + ". It starts when one of them ends"
+	}
 	if kept != "" {
 		i := slices.IndexFunc(at.Candidates, func(c Candidate) bool { return c.Host == kept })
 		return fmt.Sprintf("waits: its worktree is on host %s, which %s. A started task never moves", kept,

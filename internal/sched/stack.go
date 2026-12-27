@@ -298,9 +298,9 @@ review; %[6]s
 }
 
 // writeRunStacked is writeRun followed by the relation the run starts with.
-func writeRunStacked(ctx context.Context, tx *store.Tx, task model.Task, host string, slot int, hint, branch string,
-	choice config.ModelChoice, st model.RunStack) (model.Run, error) {
-	run, err := writeRun(ctx, tx, task, host, slot, hint, branch, choice)
+func writeRunStacked(ctx context.Context, tx *store.Tx, task model.Task, host string, slot int, hint, branch,
+	kind string, choice config.ModelChoice, st model.RunStack) (model.Run, error) {
+	run, err := writeRun(ctx, tx, task, host, slot, hint, branch, kind, choice)
 	if err != nil {
 		return model.Run{}, err
 	}

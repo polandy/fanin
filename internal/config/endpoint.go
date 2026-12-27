@@ -2,10 +2,12 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/netip"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // Endpoint is an Anthropic-compatible /v1/messages server a worker kind runs against (SCENARIOS MC-9).
@@ -20,7 +22,41 @@ type Endpoint struct {
 	ConfigDir string `yaml:"config_dir"`
 	// Host is the only host the kind's runs may start on; KeyFile and ConfigDir are paths there.
 	Host string `yaml:"host,omitempty"`
+	// MaxSessions caps the runs that live on the endpoint at a time, over all projects; Sessions has the default.
+	MaxSessions int `yaml:"max_sessions,omitempty"`
 }
+
+// DefaultEndpointSessions is the cap of an endpoint without max_sessions.
+const DefaultEndpointSessions = 1
+
+// Sessions is how many runs may live on the endpoint at a time (SCENARIOS LD-38).
+func (e Endpoint) Sessions() int {
+	if e.MaxSessions < 1 {
+		return DefaultEndpointSessions
+	}
+	return e.MaxSessions
+}
+
+// Server names the server behind the endpoint: two kinds that reach the same one give the same name, however they spell
+// its URL. A loopback server is one per host (SCENARIOS LD-35).
+func (e Endpoint) Server() string {
+	u, err := url.Parse(e.BaseURL)
+	if err != nil {
+		return e.Host + " " + e.BaseURL
+	}
+	name, port := strings.ToLower(u.Hostname()), u.Port()
+	if port == "" {
+		port = defaultPorts[u.Scheme]
+	}
+	path := strings.TrimRight(u.Path, "/")
+	if name == "" || isLoopback(name) {
+		return e.Host + " " + net.JoinHostPort(loopbackName, port) + path
+	}
+	return net.JoinHostPort(name, port) + path
+}
+
+// defaultPorts are the ports of a base URL that names none.
+var defaultPorts = map[string]string{schemeHTTP: "80", schemeHTTPS: "443"}
 
 const (
 	ruleEndpoint = "endpoint"
@@ -63,6 +99,9 @@ func checkEndpoint(path, name string, k WorkerKind) error {
 	}
 	if e.Host != "" && !hostName.MatchString(e.Host) {
 		return bad("/endpoint/host", "not a host name", "name "+HostLocal+" or a host of "+fileHosts)
+	}
+	if e.MaxSessions < 0 {
+		return bad("/endpoint/max_sessions", "below 1", "give the number of runs the server holds at a time")
 	}
 	if len(e.Models) == 0 {
 		return bad("/endpoint/models", "no endpoint models", "map each model alias to the endpoint's model id")

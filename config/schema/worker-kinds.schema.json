@@ -86,7 +86,8 @@
         },
         "key_file": {"description": "file that holds the endpoint key; never read at config load", "type": "string", "pattern": "^/"},
         "config_dir": {"description": "Claude config directory of the kind's runs", "type": "string", "pattern": "^/"},
-        "host": {"description": "the only host the kind's runs start on; required for a loopback base_url", "$ref": "settings.schema.json#/$defs/name"}
+        "host": {"description": "the only host the kind's runs start on; required for a loopback base_url", "$ref": "settings.schema.json#/$defs/name"},
+        "max_sessions": {"description": "runs that may live on the endpoint at a time, over all projects; default 1", "type": "integer", "minimum": 1}
       },
       "if": {
         "required": ["base_url"],

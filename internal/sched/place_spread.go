@@ -265,8 +265,7 @@ func (s *Admission) pickHost(ctx context.Context, p config.Project, task model.T
 	if class, err = s.placeClass(ctx, task); err != nil {
 		return "", "", false, err
 	}
-	kind, _ := s.host.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind))
-	if len(p.HostNames()) < 2 && s.d.endpointHost(kind) == "" {
+	if len(p.HostNames()) < 2 && s.d.Config.WorkerKinds[s.kindOf(p, task)].Endpoint == nil {
 		at, err := s.d.startOn(ctx, p, task)
 		return hostName(at), class, err == nil, err
 	}

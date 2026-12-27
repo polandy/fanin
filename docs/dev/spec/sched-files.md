@@ -86,6 +86,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `dispatch_hold.go` | The holds and pending pause that keep a fresh worker from a task | `admission_test.go` |
 | `dispatch_offer.go` | Dispatch over every project; while the load can hold a start, one start at a time by the offer order | `load_hold_test.go` |
 | `dispatch_spawn.go` | Writes the next run of a task and builds its run spec | - |
+| `endpoint_sessions.go` | Counts the runs, picks, plans and triages on an endpoint and says when it is full | `endpoint_sessions_test.go` |
 | `owner_wait.go` | Says whether a holder waits for the owner, from its state, verdict and open go question | `owner_wait_test.go` |
 | `parked.go` | Watches parked PRs and asks or closes the park questions | `branch_faults_test.go` |
 | `parked_wait.go` | Names what a parked fix-lane task waits for | `parked_once_test.go` |

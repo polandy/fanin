@@ -86,6 +86,8 @@ type Run struct {
 	// Number counts the task's runs from 1.
 	Number int
 	Slot   int
+	// Kind is the worker kind a new run starts with; the store keeps it and only Store.LiveRuns reads it back.
+	Kind   string
 	Branch string
 	// Hint is the task hint the run's prompt carried; a follow-up run takes it over. The store keeps it only when it
 	// differs from the task's prompt and reads the prompt otherwise (SCENARIOS SQ-40).

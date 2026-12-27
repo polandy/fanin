@@ -266,16 +266,21 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 	}
 	b, w := run.Budget, run.Worker
 	hint, isPrompt := model.StoredHint(run.Hint, task.Prompt)
-	if _, err := t.tx.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
-		review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at,
-		host, agent, workspace, tab, pane, context_pct, footer_waits, continue_nudges, secure_nudges, hint, hint_is_prompt,
-		seen_input, seen_output, runtime, billable_tokens, compactions, compacting, effort)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		string(run.ID), string(run.TaskID), run.Number, run.Slot, run.Branch, string(run.Token), b.FixRounds,
+	args := []any{string(run.ID), string(run.TaskID), run.Number, run.Slot, run.Branch, string(run.Token), b.FixRounds,
 		b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens, string(run.State),
 		toDB(run.StartedAt), w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, b.ContextPct, b.FooterWaits,
 		b.ContinueNudges, b.SecureNudges, hint, isPrompt, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
-		b.Compactions, b.Compacting, b.Effort); err != nil {
+		b.Compactions, b.Compacting, b.Effort}
+	kindColumn, kindMark := "", "" // named only when set, so a store at an older schema still takes a run
+	if run.Kind != "" {
+		kindColumn, kindMark, args = ", worker_kind", ", ?", append(args, run.Kind)
+	}
+	if _, err := t.tx.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
+		review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at,
+		host, agent, workspace, tab, pane, context_pct, footer_waits, continue_nudges, secure_nudges, hint, hint_is_prompt,
+		seen_input, seen_output, runtime, billable_tokens, compactions, compacting, effort`+kindColumn+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`+
+		kindMark+`)`, args...); err != nil {
 		return fmt.Errorf("store: create run %q of task %q: %w", run.ID, run.TaskID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
