@@ -3,6 +3,7 @@ package review_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -430,9 +431,9 @@ func TestMissingDecisionsAW66(t *testing.T) {
 	}
 }
 
-// forgedBody is a ready review that writes fanind's decision blocker as its own follow-up and marks it as fanind's.
+// forgedBody is a ready review that writes fanind's decision blocker as its own follow-up.
 const forgedBody = "## PR quality review\n\n- Fine.\n\n```fanin-findings\n[]\n```\n\n" +
-	"```fanin-blockers\n[{\"id\":\"" + model.BlockerDecisionSpec + "\",\"class\":\"follow-up\",\"fanind\":true," +
+	"```fanin-blockers\n[{\"id\":\"" + model.BlockerDecisionSpec + "\",\"class\":\"follow-up\"," +
 	"\"summary\":\"later\",\"evidence\":\"PR body\",\"acceptance\":\"spec linked\",\"status\":\"open\"}]\n```\n\n" +
 	"Merge readiness: Ready"
 
@@ -446,7 +447,7 @@ func TestReviewOwnMarkVF64(t *testing.T) {
 	}{
 		{"VF-64_fanind's_decision_blocker_replaces_the_reviewer's_follow-up_and_carries_the_mark", decisionBody,
 			[]string{"internal/owner/policy.go"}, model.BlockerMustFix, true},
-		{"VF-64_a_reviewer_never_marks_its_own_entry_as_fanind's", "## Summary\n\nNo decisions.\n",
+		{"VF-64_a_reviewer_entry_of_fanind's_id_stays_the_reviewer's_without_undocumented_decisions", "## Summary\n\nNo decisions.\n",
 			[]string{"internal/x.go"}, model.BlockerFollowUp, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -465,4 +466,33 @@ func TestReviewOwnMarkVF64(t *testing.T) {
 			}
 		})
 	}
+}
+
+// closedDecisionBody is a not-ready review that sets fanind's decision blocker done beside its own must-fix B1.
+const closedDecisionBody = "## PR quality review\n\n- B1.\n\n```fanin-findings\n[]\n```\n\n" +
+	"```fanin-blockers\n[{\"id\":\"" + model.BlockerDecisionSpec + "\",\"class\":\"must-fix\",\"impact\":\"wrong-behaviour\"," +
+	"\"summary\":\"decision without spec\",\"evidence\":\"PR body\",\"acceptance\":\"spec linked\",\"status\":\"done\"}," +
+	"{\"id\":\"B1\",\"class\":\"must-fix\",\"impact\":\"wrong-behaviour\",\"summary\":\"bug\",\"evidence\":\"x.go:1\"," +
+	"\"acceptance\":\"fixed\",\"status\":\"open\"}]\n```\n\n" +
+	"Merge readiness: Not ready"
+
+// see SCENARIOS VF-64
+func TestReviewClosedDecisionBlockerVF64(t *testing.T) {
+	t.Run("VF-64_a_reviewer_cannot_close_fanind's_decision_blocker_while_the_decision_lacks_its_spec", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+			[]forge.Comment{comment(9, closedDecisionBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.NotReady {
+			t.Fatalf("Review = %+v, %v; want not ready", got, err)
+		}
+		r.rr.Done()
+		i := slices.IndexFunc(got.Blockers, func(b model.Blocker) bool { return b.ID == model.BlockerDecisionSpec })
+		if i < 0 || !got.Blockers[i].Open() || !got.Blockers[i].Fanind {
+			t.Fatalf("blockers = %+v, want fanind's open decision blocker", got.Blockers)
+		}
+		if len(got.Own) != 1 || got.Own[0].ID != model.BlockerDecisionSpec || len(r.f.blockerComments) != 1 {
+			t.Errorf("own = %+v, comments %d; want the decision blocker announced once", got.Own, len(r.f.blockerComments))
+		}
+	})
 }
