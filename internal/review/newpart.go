@@ -210,7 +210,7 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 		conflicted = append(conflicted, paths...)
 	}
 	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "--first-parent", "--remerge-diff",
-		"--no-renames", "--numstat", "-z", "--format="}, pinnedDiff, []string{span})...)
+		"--numstat", "-z", "--format="}, pinnedDiff, []string{span})...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -236,8 +236,8 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	if lines > NewPartMaxLines {
 		return nil, FallbackLarge, nil
 	}
-	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "diff", "--numstat", "-z", "--no-renames"},
-		pinnedDiff, []string{base + "..." + pr.HeadSHA})...)
+	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, gitDiffCmd, "--numstat", "-z"}, pinnedDiff,
+		[]string{base + "..." + pr.HeadSHA})...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -252,7 +252,7 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 		return nil, FallbackShare, nil
 	}
 	patch, err := r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "-p", "--first-parent",
-		"--remerge-diff", "--no-renames", "--reverse", "--format=commit %H parents %P%n%s"}, pinnedDiff,
+		"--remerge-diff", "--reverse", "--format=commit %H parents %P%n%s"}, pinnedDiff,
 		[]string{span})...)
 	if err != nil {
 		return nil, "", err
@@ -260,8 +260,12 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	return &newPart{since: since, patch: patch, lines: lines}, "", nil
 }
 
-// pinnedDiff keeps the config from hiding a change of the new part: no submodule ignore, filter or external diff.
-var pinnedDiff = []string{"--ignore-submodules=none", "--no-textconv", "--no-ext-diff"}
+// gitDiffCmd is git's diff command.
+const gitDiffCmd = "diff"
+
+// pinnedDiff keeps the config from hiding a change of the new part: no rename pairing, submodule ignore, filter or
+// external diff.
+var pinnedDiff = []string{"--no-renames", "--ignore-submodules=none", "--no-textconv", "--no-ext-diff"}
 
 // conflicts returns the paths git's own re-merge of merge m (first and second parent) leaves conflicted: a hand
 // resolution of one may show in no diff (a kept side of a modify/delete or a binary file), yet it is new.

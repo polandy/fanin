@@ -84,7 +84,7 @@ func TestRestartReviewResult(t *testing.T) {
 
 	t.Run("RP-21_a_posted_review_leaves_its_verdict_in_the_result_file", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
-		rv.reading = ReviewReading{Kind: model.ReviewNewPart, Earlier: headPushed, Decisions: "k1", Base: "main"}
+		rv.reading = ReviewReading{Kind: model.ReviewNewPart, Earlier: headPushed, Decisions: "k1", Base: baseMain}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
