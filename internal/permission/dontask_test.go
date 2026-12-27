@@ -306,3 +306,57 @@ func TestServerRulePM20(t *testing.T) {
 
 // toolReport is the report tool of fanin's MCP server.
 const toolReport = "mcp__fanin__fanin_report"
+
+// TestUnaskedLeavesClaudeRuleFormsPM20 covers SCENARIOS PM-20: in a dontAsk run, a call that an allowlist rule of the
+// tool's family names in a form fanin cannot judge, a compound Bash command and a read-only Bash command get no
+// verdict and no count, so claude decides; a call no entry of its family names is still denied.
+func TestUnaskedLeavesClaudeRuleFormsPM20(t *testing.T) {
+	ctx := context.Background()
+	t.Run("PM-20_calls_a_claude_rule_may_cover_get_no_verdict", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, entry string
+			h           faninmcp.Hook
+		}{
+			{"webfetch_domain_rule", "WebFetch(domain:pkg.go.dev)", unasked("WebFetch", "")},
+			{"notebookedit_path_rule", "NotebookEdit(docs/**)", unasked("NotebookEdit", "")},
+			{"cwd_relative_edit_rule", "Edit(docs/**)", unasked("Edit", "/srv/wt/docs/a.md")},
+			{"absolute_edit_rule", "Edit(//srv/wt/**)", unasked("Edit", "/srv/wt/a.go")},
+			{"write_under_an_edit_rule", "Edit(docs/**)", unasked("Write", "/srv/wt/docs/b.md")},
+			{"multiedit_under_a_write_rule", "Write(src/**)", unasked("MultiEdit", "/srv/wt/src/c.go")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				e := newModeEnv(t, model.PermissionDontAsk, nil, tc.entry)
+				if a, err := e.svc.Decide(ctx, runID, testToken, tc.h); err != nil || a != (faninmcp.HookAnswer{}) {
+					t.Errorf("Decide(%+v) under %q = %+v, %v; want no verdict", tc.h, tc.entry, a, err)
+				}
+				if got := e.denials(t); got != 0 {
+					t.Errorf("denial counter = %d; want 0", got)
+				}
+			})
+		}
+	})
+	t.Run("PM-20_compound_and_read_only_bash_get_no_verdict", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionDontAsk, nil, "Bash(git status*)")
+		for _, cmd := range []string{"git status && git log", "cat go.mod", "grep -rn foo internal", "pwd", "ls -la | head"} {
+			if a, err := e.svc.Decide(ctx, runID, testToken, unasked(toolBash, cmd)); err != nil ||
+				a != (faninmcp.HookAnswer{}) {
+				t.Errorf("Decide(%q) = %+v, %v; want no verdict", cmd, a, err)
+			}
+		}
+		if got := e.denials(t); got != 0 {
+			t.Errorf("denial counter = %d; want 0", got)
+		}
+	})
+	t.Run("PM-20_a_call_no_entry_of_its_family_names_is_denied", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionDontAsk, nil, "WebFetch(domain:pkg.go.dev)", "Bash(git status*)")
+		for _, h := range []faninmcp.Hook{unasked("Write", "/srv/wt/a.go"), unasked("NotebookEdit", ""),
+			unasked("WebSearch", ""), unasked(toolBash, "make deploy")} {
+			if a, err := e.svc.Decide(ctx, runID, testToken, h); err != nil || !a.Deny {
+				t.Errorf("Decide(%+v) = %+v, %v; want Deny", h, a, err)
+			}
+		}
+		if got := e.denials(t); got != 4 {
+			t.Errorf("denial counter = %d; want 4", got)
+		}
+	})
+}
