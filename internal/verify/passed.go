@@ -127,6 +127,8 @@ type tier struct {
 	st    treeState
 	end   *tierEnd // closed when the run ended; nil when nothing watches
 	log   *slog.Logger
+	// held closes when the drain holds verify runs: no further step starts (SCENARIOS RP-53).
+	held <-chan struct{}
 }
 
 // key is step's pass on the state the tier read last.

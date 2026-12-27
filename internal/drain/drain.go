@@ -44,6 +44,8 @@ type State struct {
 	stopping  chan struct{}
 	verifying map[string]int
 	idle      chan struct{}
+	// held closes when the hold begins: no verify step starts; a cancel replaces a closed one.
+	held chan struct{}
 }
 
 // New returns a State that does not drain yet.
@@ -51,7 +53,7 @@ func New() *State {
 	idle := make(chan struct{})
 	close(idle)
 	return &State{log: slog.New(slog.DiscardHandler), started: make(chan struct{}), changed: make(chan struct{}),
-		stopping: make(chan struct{}), verifying: map[string]int{}, idle: idle}
+		stopping: make(chan struct{}), verifying: map[string]int{}, idle: idle, held: make(chan struct{})}
 }
 
 // WithLog makes s log its verify hold to log and returns s; call it before s is shared.
@@ -77,6 +79,7 @@ func (s *State) Start() bool {
 		return s.startLocked()
 	}
 	s.hold = true
+	close(s.held)
 	s.changedLocked()
 	s.log.Info(HoldLog, "count", len(s.verifying))
 	return true
@@ -109,6 +112,9 @@ func (s *State) Cancel() (bool, error) {
 	case <-s.stopping:
 		return false, ErrStopping
 	default:
+	}
+	if isClosed(s.held) {
+		s.held = make(chan struct{})
 	}
 	if s.hold {
 		s.hold = false
@@ -269,4 +275,26 @@ func (s *State) VerifyIdle() <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.idle
+}
+
+// Held is closed once the verify hold begins and stays closed into the full drain; a cancel replaces it. A verify
+// tier reads it right after BeginVerify: once it is closed, no further step of the tier starts and a wait for the host
+// lease ends (SCENARIOS RP-53). Nil on a nil State.
+func (s *State) Held() <-chan struct{} {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.held
+}
+
+// isClosed reports whether c is closed.
+func isClosed(c chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
+	}
 }

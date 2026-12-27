@@ -385,8 +385,12 @@ again, no second worker is started, no second run exists.
 - Then: fanind holds new verify runs only. A new `fanin_verify` and a push answer 503 `draining` and run no step; a
   review still takes its lease and a worker still spawns, no `drain_started` is recorded, and commands that start work
   are served. The snapshot's `drain.stage` is `verify_hold`, `fanin deploy ready` fails and names the verify run,
-  and self-deploy triggers no second deploy.
-- Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`,
+  and self-deploy triggers no second deploy. A tier in flight starts no further step: one that waits for the host
+  lease or stands between two steps answers 503 `draining` at once and runs nothing; a step that runs ends by itself
+  and keeps its verdict (a fail stays a fail, the pass of the last step stays a pass, a pass with steps left is
+  refused at the next step). The caller sends the call again (AW-73).
+- Source: owner hotfix, 2026-12-24; owner task fanin-1770 (a 21-minute hold for a queue of tiers on the lease). Test:
+  `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`, `internal/verify/hold_test.go`,
   `internal/api/drain_hold_test.go`, `internal/sched/drain_hold_test.go`, `internal/selfdeploy/selfdeploy_test.go`,
   `cmd/fanin/cmd_drain_test.go`, `cmd/fanind/verifydrain_test.go`, `scripts/render/freshness.test.js`. Mark: NEW.
 

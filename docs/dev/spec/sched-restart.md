@@ -69,8 +69,11 @@ end:
   refuses nothing, and leases, reviews, fanind's own verify runs, picks, PR hygiene, spawns and gate rounds go on
   (RP-53). Without a verify run in flight `Start` is the full drain at once (RP-55).
 - **Full drain** (`draining`): when the last verify run ends, the same lock turns the hold into the full drain, so no
-  verify run slips in between; the rest of this section is about it (RP-54). The hold has no limit of its own: each
-  verify step ends by its `verify_timeout`, and a deploy script that gives up cancels the drain.
+  verify run slips in between; the rest of this section is about it (RP-54). In the hold no verify step starts: a tier
+  that waits for the host lease or stands between two steps answers `drain.ErrDraining`, and the worker's `fanin` sends
+  the call again (AW-73); a step that runs ends by itself and keeps its verdict. The count, the lease and the stage
+  change only when the step's command returned. Each step ends by its `verify_timeout`, and a deploy script that gives
+  up cancels the drain.
 - The loop wakes on `Changed()` and records the start of the hold as one `verify_hold_started` daemon event; a cancel or
   a restart out of the hold as `drain_ended` (`verify hold ended`). They bound the
   [wall credit](sched-timers.md) of the live runs (WD-39).

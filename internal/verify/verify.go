@@ -90,6 +90,8 @@ type Deps struct {
 // InFlight counts a run's verify tier until end; its error refuses the tier before a step ran (internal/drain).
 type InFlight interface {
 	BeginVerify(run string) (end func(), err error)
+	// Held closes once the drain holds verify runs: no further step starts; nil never closes.
+	Held() <-chan struct{}
 }
 
 // Service runs verify tiers.
@@ -161,12 +163,14 @@ func notConfigured(project string) error {
 func (s *Service) checks(ctx context.Context, id model.RunID, token string, r runtime.Runner, p config.Project,
 	tree string, log *slog.Logger) (faninmcp.VerifyResult, error) {
 	steps := tierOf(p)
+	var held <-chan struct{}
 	if len(steps) > 0 && s.d.InFlight != nil {
 		end, err := s.d.InFlight.BeginVerify(string(id))
 		if err != nil {
 			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
 		}
 		defer end()
+		held = s.d.InFlight.Held()
 	}
 	te, unwatch := s.d.Ends.begin(id)
 	defer unwatch()
@@ -185,7 +189,7 @@ func (s *Service) checks(ctx context.Context, id model.RunID, token string, r ru
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured(p.Name)
 	}
-	res, err := s.steps(ctx, id, token, &tier{r: r, p: p, tree: tree, owner: string(id), end: te, log: log})
+	res, err := s.steps(ctx, id, token, &tier{r: r, p: p, tree: tree, owner: string(id), end: te, log: log, held: held})
 	if errors.Is(err, ErrRunEnded) {
 		reason, _ := te.ended()
 		log.InfoContext(ctx, CanceledLog, "reason", reason)
@@ -220,6 +224,9 @@ func (s *Service) steps(ctx context.Context, id model.RunID, token string, c *ti
 			book = append(book, StepStatus{Name: step.Name, State: forge.StatusSuccess, Summary: DescriptionPass})
 			continue
 		}
+		if err := c.refused(); err != nil {
+			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q step %q: %w", p.Name, step.Name, err)
+		}
 		if err := s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+step.Name,
 			model.Attrs{model.AttrVerifyStep: step.Name}); err != nil {
 			return faninmcp.VerifyResult{}, err
@@ -252,21 +259,21 @@ func (s *Service) steps(ctx context.Context, id model.RunID, token string, c *ti
 // step runs one step, under the host lease when it is heavy, and settles its pass. The step runs until it ends,
 // its limit or fanind's stop, also when ctx ends meanwhile: the work of a caller that hung up is kept (AW-69).
 func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (faninmcp.VerifyResult, error) {
-	if _, ended := c.end.ended(); ended {
-		return faninmcp.VerifyResult{}, c.end.err()
+	if err := c.refused(); err != nil {
+		return faninmcp.VerifyResult{}, err
 	}
 	limit := c.p.VerifyTimeout.Std()
 	run, cancel := s.detached(ctx)
 	defer cancel()
 	if step.Heavy {
-		wait, stopWait := s.untilEnd(ctx, c)
+		wait, stopWait := s.untilStopped(ctx, c)
 		release, err := s.d.Leases.Take(wait, s.d.Clock, c.p.Host, c.owner, limit)
 		stopWait()
 		if err == nil {
 			defer release()
 		}
-		if _, ended := c.end.ended(); ended {
-			return faninmcp.VerifyResult{}, c.end.err()
+		if cause := c.refused(); cause != nil {
+			return faninmcp.VerifyResult{}, cause
 		}
 		var busy *BusyError
 		if errors.As(err, &busy) {

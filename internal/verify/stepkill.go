@@ -84,22 +84,6 @@ func (s *Service) killOnEnd(ctx context.Context, c *tier, f stepFiles) func() bo
 	}
 }
 
-// untilEnd is ctx that also ends when the tier's run ended; stop releases it.
-func (s *Service) untilEnd(ctx context.Context, c *tier) (context.Context, context.CancelFunc) {
-	wait, stop := context.WithCancel(ctx)
-	if c.end == nil {
-		return wait, stop
-	}
-	safego.Go(wait, s.d.Log, func(wait context.Context) {
-		select {
-		case <-c.end.Done():
-			stop()
-		case <-wait.Done():
-		}
-	})
-	return wait, stop
-}
-
 // removeStepFiles removes the files of a step that was stopped (timeout, fanind's stop) before its wrapper could.
 func (s *Service) removeStepFiles(ctx context.Context, c *tier, f stepFiles) {
 	_, err := c.r.Run(context.WithoutCancel(ctx), runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, cleanScript,
