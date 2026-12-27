@@ -320,7 +320,9 @@ read or a gate read in flight is read by the next pass.
   - *Checks.* The new head then gets the same checks as any other head of a carried gate, only without leaving `gating`: PR
     hygiene, with its rules and the duplicate file numbers (PH-10, PH-19), then `fanin/scope`, whose implied files are
     recorded as one decision (SC-24). When hygiene itself pushes another base merge, the PR is read again and that head is
-    judged instead. During a drain nothing is judged; a later read takes the head.
+    judged instead; when that hygiene failed after its push, the head keeps the place but a standing go does not cross it.
+    During a drain nothing is judged; a later read takes the head.
+    The one check not asked again is the claim (GH-15, GH-64): the head stays on the branch that was claimed before.
   - *Else.* Anything else leaves the gate as above: another commit, a merge somebody else made, a merge that cannot be
     read, a hygiene violation, a hygiene that failed or found the worktree in use, a scope that is not green or cannot be
     posted.

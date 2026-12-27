@@ -665,6 +665,7 @@ These scenarios cover how merges are serialised and what happens after one.
   gated. A pure base merge the forge did not name for fanind counts as somebody else's. An own merge that cannot be read,
   that breaks a hygiene rule or holds a duplicate file number, whose hygiene fails or finds the worktree in use, or whose
   scope is red or cannot be posted, leaves it too.
-- A go is carried or ended by MG-43 alone.
+- A go is carried or ended by MG-43 alone. A base merge that a hygiene pushed before it failed keeps the place, but the go
+  ends there and is asked again.
 - Source: owner task fanin-1855 (a task with a go lost its place after more than three hours in line). Test:
   `internal/sched/merge_turn_keep_test.go`, `internal/forge/github/basesync_test.go`, `internal/sched/head_carry_test.go`. Mark: NEW.

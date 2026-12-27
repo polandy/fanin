@@ -271,15 +271,16 @@ func (s *Scheduler) judgeHead(ctx context.Context, p config.Project, run model.R
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.catchingUp, id)
-			s.headVerdict(ctx, p, run, pr, head, rep, judgedHead{from: from, own: err == nil})
+			s.headVerdict(ctx, p, run, pr, head, rep, from, err)
 		})
 	})
 }
 
-// headVerdict hands the judgement of head to headJudged, which looks at the task anew. When hygiene pushed another base
-// merge, the PR is read again instead and that head judged.
+// headVerdict hands the judgement of head to headJudged, which looks at the task anew: own when judgeErr is nil. When
+// hygiene pushed another base merge, the PR is read again instead and that head judged; a go may cross that merge only
+// when hygiene ended without an error, as in hygieneHead.
 func (s *Scheduler) headVerdict(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR,
-	rep hygiene.Report, judged judgedHead) {
+	rep hygiene.Report, from string, judgeErr error) {
 	id := run.TaskID
 	delete(s.heads.polls, id)
 	again := s.heads.again[id] || rep.Merged
@@ -291,12 +292,15 @@ func (s *Scheduler) headVerdict(ctx context.Context, p config.Project, run model
 		defer s.readHead(ctx, p, id, run, pr)
 	}
 	if rep.Merged {
-		s.madeMerge(id, rep.Commit)
+		if judgeErr == nil {
+			s.madeMerge(id, rep.Commit)
+		}
 		return
 	}
 	if rep.Title != "" {
 		head.Title = rep.Title
 	}
+	judged := judgedHead{from: from, own: judgeErr == nil}
 	if judged.own {
 		head = *withScope(head, forge.StatusSuccess, s.d.Clock.Now())
 	}
@@ -329,7 +333,7 @@ func (s *Scheduler) ownHead(ctx context.Context, p config.Project, from, head st
 }
 
 // ownHygiene runs PR hygiene on head, an own merge, as hygieneHead does on any other head; an error says that head must
-// leave the gate and take that way. rep.Merged says that hygiene pushed a newer head, which is judged by itself.
+// leave the gate and take that way. rep.Merged says, also next to an error, that hygiene pushed a newer head to judge.
 func (s *Scheduler) ownHygiene(ctx context.Context, p config.Project, run model.Run, head forge.PR) (hygiene.Report,
 	error) {
 	if s.d.Hygiene == nil {
@@ -342,10 +346,10 @@ func (s *Scheduler) ownHygiene(ctx context.Context, p config.Project, run model.
 	rep, err := s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, head)
 	s.noteTidied(ctx, p, run, head.HeadSHA, rep)
 	switch {
-	case rep.Merged:
-		return rep, nil
 	case err != nil:
 		return rep, fmt.Errorf("sched: tidy the head %s: %w", head.HeadSHA, err)
+	case rep.Merged:
+		return rep, nil
 	case rep.InUse != nil:
 		return rep, fmt.Errorf("hygiene did not check %s: the worktree %s is in use", head.HeadSHA, rep.InUse.Dir)
 	case len(rep.Violations) > 0:
