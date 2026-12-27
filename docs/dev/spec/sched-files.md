@@ -240,6 +240,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `blocker_accept.go` | Ends a blocker park when the owner answered the blocker question | `blocker_accept_test.go` |
 | `go_review.go` | Starts the verify or review a go's re-gate found missing | `go_review_test.go` |
 | `review_fresh.go` | Rechecks review facts and holds tasks while a fresh review runs | `review_fresh_test.go` |
+| `review_outcome.go` | Holds a posted review's outcome and what it read (OC-88) | `attrs_test.go` |
 | `review_pause.go` | Pauses a run on a review verdict after saving its work | `review_pause_test.go` |
 | `review_result.go` | Writes the review result file that survives a restart | `gate_control_test.go` |
 
