@@ -141,7 +141,7 @@ test('UI-R42 the task shows asks you in the Needs you band, and the drawer and t
   try {
     await page.waitForSelector('#pipe[data-ready]');
     const node = page.locator('.band-cards .node[data-id="c1"]');
-    assert.strictEqual(await node.locator('.pill').innerText(), 'asks you');
+    assert.strictEqual(await node.locator('.pill').innerText(), 'waits for you');
     await node.click();
     const body = page.locator('#drawer .body');
     await body.locator('.cf-card').waitFor();
