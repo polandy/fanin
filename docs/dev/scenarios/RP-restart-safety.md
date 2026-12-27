@@ -429,12 +429,12 @@ again, no second worker is started, no second run exists.
 - Given: the verify hold (RP-53) with one or several verify runs in flight, and `self_deploy.verify_hold_max` (default
   5m, also without `self_deploy`; a value that is no duration above zero fails validation).
 - Then: once the hold has lasted that long on the injected clock, each run in flight is stopped as interrupted by the
-  deploy: its step's process is killed, a heavy step stops waiting for the host lease, no later step starts, the call
-  answers `drain.ErrInterrupted` and no outcome is recorded, so it is never a failed verify, a verify failure or a fix
-  round. The hold becomes the full drain at once, logged with the runs it stopped, and the restart follows. A
+  deploy: its step's process group is killed where it runs, also on a worker host, a heavy step stops waiting for the
+  host lease, no later step starts, the call answers `drain.ErrInterrupted` and no outcome is recorded, so it is never
+  a failed verify, a verify failure or a fix round. The hold becomes the full drain at once, logged with the runs it stopped, and the restart follows. A
   `fanin drain --cancel` inside the hold keeps the runs; a verify after a later cancel is not stopped.
 - Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold). Test: `internal/drain/holdmax_test.go`,
-  `internal/verify/inflight_test.go`, `internal/config/config_test.go`. Mark: NEW.
+  `internal/verify/inflight_test.go`, `internal/verify/cutkill_test.go`, `internal/config/config_test.go`. Mark: NEW.
 
 **RP-60**
 - Given: a `fanin_verify` or `fanin_push` that the hold or the full drain refused, or whose verify the limit stopped.

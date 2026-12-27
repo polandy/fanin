@@ -308,22 +308,22 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 	return out, nil
 }
 
-// runStep runs step's command, under the kill wrapper when the tier is watched; a run that ended meanwhile answers
-// ErrRunEnded. A step its wrapper could not clean up after has its files removed.
+// runStep runs step's command, under the kill wrapper when the tier is watched or can be cut; a run that ended
+// meanwhile answers ErrRunEnded. A step its wrapper could not clean up after, or a cut one, has its files removed.
 func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, limit time.Duration) (runtime.Result,
 	error) {
 	cmd := runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree, Env: c.env, Timeout: limit}
-	if c.end == nil {
+	if c.end == nil && c.cut == nil {
 		return c.r.Run(run, cmd)
 	}
 	files := newStepFiles()
 	cmd.Argv = files.wrapped(step.Run)
-	stopKill := s.killOnEnd(run, c, files)
+	stopKill := s.killOnStop(run, c, files)
 	res, err := c.r.Run(run, cmd)
 	killFailed := stopKill()
 	_, ended := c.end.ended()
 	var exit *runtime.ExitError
-	if killFailed || !ended && err != nil && !errors.As(err, &exit) {
+	if killFailed || isClosed(c.cut) || !ended && err != nil && !errors.As(err, &exit) {
 		s.removeStepFiles(run, c, files)
 	}
 	if ended {

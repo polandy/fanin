@@ -57,20 +57,24 @@ func (f stepFiles) wrapped(step string) []string {
 	return []string{hook.Shell, hook.ShellFlag, wrapScript, hook.Shell, f.group, f.cancel, step}
 }
 
-// killOnEnd ends the step's process group on its host once the tier's run ended; the returned stop waits for a kill
-// in progress and reports whether a kill failed. A failed kill is logged and the step runs on to its end or its limit
-// (SCENARIOS VF-66).
-func (s *Service) killOnEnd(ctx context.Context, c *tier, f stepFiles) func() bool {
+// killOnStop ends the step's process group on its host once the tier's run ended or the drain cut the tier; the
+// returned stop waits for a kill in progress and reports whether a kill failed. A failed kill is logged and the step
+// runs on to its end or its limit (SCENARIOS VF-66, RP-59).
+func (s *Service) killOnStop(ctx context.Context, c *tier, f stepFiles) func() bool {
 	done, finished := make(chan struct{}), make(chan struct{})
 	failed := false
 	safego.Go(ctx, s.d.Log, func(ctx context.Context) {
 		defer close(finished)
 		select {
 		case <-done:
-			return
+			// the cut also ends the local call, which may return before this select sees the cut
+			if !isClosed(c.cut) {
+				return
+			}
 		case <-c.end.Done():
+		case <-c.cut:
 		}
-		// a drain cut ends ctx; the kill of the ended run's step still completes, within killTimeout
+		// the cut ends ctx; the kill still completes, within killTimeout
 		_, err := c.r.Run(context.WithoutCancel(ctx), runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, killScript,
 			hook.Shell, f.group, f.cancel}, Dir: c.tree, Env: c.env, Timeout: killTimeout})
 		if err != nil {
