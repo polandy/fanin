@@ -509,9 +509,10 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   `internal/scenariocheck/ci_full_test.go`. Mark: CHANGES (new).
 
 **QL-67**
-- Given: a push to `main` and `scripts/ci-reuse.sh`.
-- Then: the run is reused only when a source commit with the same tree passed `lint`, `checks`, `test`, `coverage`,
-  `integration`, `flake`, `render` and `full set`. A source is the head of the one merged pull request whose merge
+- Given: a CI run, its `reuse` job and `scripts/ci-reuse.sh`.
+- Then: the `reuse` job runs only on a push to `main` (`refs/heads/main`), never on `fanin/full`, `fanin/train` or
+  another event, so a merge-turn run always runs its jobs. A push to `main` is reused only when a source commit with
+  the same tree passed `lint`, `checks`, `test`, `coverage`, `integration`, `flake`, `render` and `full set`. A source is the head of the one merged pull request whose merge
   commit is the pushed commit, or the commit at `fanin/train`. A source that cannot be read, has another tree or a red,
   pending, skipped or missing check proves nothing; without a proving source the run is a full run, and its one line
   names why for each source.

@@ -350,14 +350,15 @@ Switching on takes three steps in this order, each after the one before has land
 1. merge this workflow (with the variable unset every run is full, so the merge changes nothing);
 2. make `full set` a required check in the branch protection of `main`;
 3. set `FULL_AT_TURN`, first to `release`, then to `true` once fanind pushes each PR to `fanin/full` or `fanin/train`
-   at its merge turn.
+   at its merge turn. At `release` the release PR shows a red `full set` until its head is pushed to `fanin/full`;
+   until fanind does that push, it is pushed by hand, and without it the release PR does not merge.
 
 Setting the variable before `full set` is required would let a light PR merge on skipped costly checks, which GitHub
 counts as success.
 
 ### Reuse on main
 
-A push to `main` first runs the `reuse` job (`scripts/ci-reuse.sh <owner/repo> <commit>`), because a squash merge
+A push to `main`, and only a push to `main` (the job's `if`), first runs the `reuse` job (`scripts/ci-reuse.sh <owner/repo> <commit>`), because a squash merge
 usually yields a tree that already passed. The other jobs are skipped, and the run is green, only when one source
 commit has the pushed commit's tree hash and, on it, the newest GitHub Actions check run of each of `lint`, `checks`,
 `test`, `coverage`, `integration`, `flake`, `render` and `full set` is completed with success. A source is:
