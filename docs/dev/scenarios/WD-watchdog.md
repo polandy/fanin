@@ -115,11 +115,12 @@ These scenarios cover how a hung loop is detected and killed.
 
 **WD-12**
 - Given: fanind runs under a service-manager watchdog (`NOTIFY_SOCKET`, `WATCHDOG_USEC`).
-- Then: the scheduler loop sends `WATCHDOG=1` after each completed iteration, at most once per a quarter of the
-  interval. A loop blocked in a step sends nothing, so the manager restarts fanind. Without the variables nothing is
+- Then: the scheduler loop sends `WATCHDOG=1` after each completed iteration and each applied post, at most once per a
+  quarter of the interval. A loop blocked in a step or a post sends nothing, so the manager restarts fanind. Without the variables nothing is
   sent; a non-positive or non-numeric `WATCHDOG_USEC` is an error naming the variable; a failed send is returned
   and retried.
-- Source: —. Test: `internal/watchdog/watchdog_test.go`, `internal/sched/loopstats_test.go`. Mark: CHANGES (new).
+- Source: —. Test: `internal/watchdog/watchdog_test.go`, `internal/sched/loopstats_test.go`,
+  `internal/sched/post_test.go`. Mark: CHANGES (new).
 
 **WD-13**
 - Given: a project with `loop: fanin` and `loop_stall_after` (default 30 min) that has a ready task, no
@@ -510,3 +511,10 @@ These scenarios cover how a hung loop is detected and killed.
   `wall time spent`, having worked under half an hour). Test: `internal/sched/wall_asked_test.go`
   (`TestWallAskedCredit`, `TestWallAskedKinds`, `TestWallAskedCreditFaults`), `internal/sched/timer_failed_test.go`
   (`TestTimeoutWhileOwnerAsked`). Mark: NEW.
+
+**WD-44**
+- Given: a run that reports while many finished gate reads, verifies and worker events wait on a loop whose steps take
+  seconds.
+- Then: its task reaches the gate within a few steps and before the `reported` state budget: no `budget_exceeded`.
+- Source: owner task fanin-1798 (2026-12-26: a reported run waited more than five minutes for `gating`). Test:
+  `internal/sched/post_test.go` (`TestReportedRunBehindWaitingPosts`). Mark: NEW.
