@@ -8,7 +8,7 @@ Owner commands that only post to the daemon (`fanin go`, `fanin config reload`, 
 (`internal/api/client`) through `daemonClient` and print the ack's detail; a `*client.Error` becomes exit 1 with
 the server's message.
 
-`fanin go` and `fanin task cancel` call `RequestGo` and `RequestCancel` and print `client.PendingLine` with the
+`fanin go` and `fanin task cancel` call `RequestGoAs` and `RequestCancelAs` and print `client.PendingLine` with the
 two commands that answer it (OA-76). `fanin confirm <id>` and `fanin deny <id>` (`cmd/fanin/cmd_confirm.go`) and the
 `--confirm` flag of go and cancel build a second client with the confirm token from `FANIN_CONFIRM_TOKEN`
 (`confirmClient`); unset, they return a usage error that names the variable and the fix before any request (OA-77).
