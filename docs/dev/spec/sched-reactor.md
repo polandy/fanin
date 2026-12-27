@@ -84,6 +84,19 @@ Between steps the loop blocks on the next store commit (`Store.Changed`), a runt
 start, the earliest armed timer, the next reconciliation pass, or ctx. Only Run's goroutine touches the
 scheduler's state. Pickers, starts and observers run in `safego.Go` and hand their result back to the loop.
 
+**One turn (OB-46).** Whatever woke the loop, it then takes every post that waits at that moment, one after the other
+on the loop goroutine and in the order they came, before the next step (`takePosts`, `post.go`). So a result waits for
+one or two steps, however many workers, gate reads and verifies finish together. A turn takes at most `PostsPerTurn`
+(64) posts; the rest follow after the next step, so a stream of posts never keeps a step, a due timer or a drain
+waiting. Once ctx ended no further post runs, and a drain or stop asked for meanwhile begins before the next post. The
+loop state is flushed and the end of a drain is checked after each step, not after each post.
+
+A post must not rely on a step between it and the post before it: the events that an earlier post of the turn wrote are
+in the store, but not applied yet. A post therefore decides on what it reads from the store (task and run state,
+leases, the merge line), and a kept view falls with the first write. Two things needed the step and carry their own
+replacement: a reload that removes a project applies the stored events first (CR-17), and each post feeds the watchdog
+(WD-12).
+
 A step that changes no row parks: `Store.Changed` moves only when a commit changed one, so the loop does not wake
 itself and the next step waits for an outside wake. A check that runs on every step reads before it opens a
 transition: `hold_passed` of an expedited task under a ci hold is looked up first, and a recorded pass writes nothing
