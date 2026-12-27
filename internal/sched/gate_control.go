@@ -163,6 +163,7 @@ type gateHost interface {
 	reviewResultPath(run model.Run, head string) string
 	scopeOrGate(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head forge.PR) error
+	renewCIFix(ctx context.Context, p config.Project, h model.Hold, ended bool) (out renewal, readErr, err error)
 	setCIHold(ctx context.Context, p config.Project, red []string, head forge.BranchHead,
 		fix model.TaskID, d digest.Digest) (model.TaskID, error)
 	sharedRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
