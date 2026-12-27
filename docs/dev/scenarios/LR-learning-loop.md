@@ -4,11 +4,11 @@ A red cause that keeps coming back in one project becomes one learn task through
 ([learn](../spec/learn.md), [ADR-0020](../adr/0020-learning-loop.md), [config](../spec/config.md)).
 
 **LR-1**
-- Given: a project with `learn.allowed_paths` (or `learn.enabled: true`), `learn.threshold` (default `5`) and the
+- Given: a project with `learn.allowed_paths` (or `learn.enabled: true`), `learn.threshold` (default `10`) and the
   lessons window.
 - Then:
-  - After a red gate verdict of cause `c`, fanind counts the reds of `c` in the project within the window; at the
-    threshold it creates one task `learn: prevent recurring <c> reds`, shape `pr`, normal priority, label `learn`,
+  - After a red gate verdict of cause `c`, fanind counts the distinct tasks with a red of `c` in the project within the window; at the
+    threshold it creates one task `learn: prevent recurring <c> reds`, shape `pr`, high priority, label `learn`,
     `allowed_paths` from `learn.allowed_paths`, and its learn row (cause, count, threshold, window).
   - Learning is off without `learn.allowed_paths` and `learn.enabled`; `enabled: false` turns it off; `infra` and
     `other` never learn; below the threshold nothing is queued. An unreadable store queues nothing.
@@ -73,7 +73,8 @@ A red cause that keeps coming back in one project becomes one learn task through
 **LR-9**
 - Given: learn tasks.
 - Then: `GET /api/v1/stats/learn[?project=p]`, `fanin stats learn [--project p]` and the Stats view's Learning card
-  list them newest first with cause, state, PR, the count that queued them, the reds of the cause since the merge
+  list them newest first with cause, state, PR, the reds of the cause counted when they were queued (not the tasks),
+  the reds of the cause since the merge
   (at most one window; none before the merge) and the verdict of LR-11 (none before it). An unreadable store is a 500, never an empty list; a failed read stays
   inside the card.
 - Test: `internal/api/stats_learn_test.go`, `cmd/fanin/cmd_stats_learn_test.go`, `internal/store/learn_task_test.go`,
@@ -201,3 +202,48 @@ A red cause that keeps coming back in one project becomes one learn task through
 - Test: `internal/gate/learn_code_test.go`, `internal/config/learn_test.go`, `internal/store/learn_task_test.go`
   (`TestLR24PRLearnLabelled`), `cmd/fanind/required_test.go` (`TestForgesLearnPR`), `internal/sched/learn_task_test.go`
   (`TestLR24GateReason`), `internal/learn/task_test.go` (`TestLR3TextGolden`). Mark: NEW.
+
+**LR-25**
+- Given: several causes over the threshold, or `learn.max_open` learn tasks open.
+- Then: the cause with the most tasks is queued, a tie taking the key that sorts first. At the cap nothing is queued,
+  a curate task included, and `limit_open` is logged once per cause and day.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR25OpenCap`), `internal/config/learn_test.go`. Mark: NEW.
+
+**LR-26**
+- Given: `learn.max_per_week` learn tasks created in the last 7 days.
+- Then: the next is refused with `limit_week`; a follow-up waits, its fix stays unjudged.
+- Test: `internal/sched/learn_limits_test.go`, `internal/store/learn_limits_test.go`. Mark: NEW.
+
+**LR-27**
+- Given: the billable tokens of learn tasks' runs ended in the last 7 days.
+- Then: at or over `learn.max_tokens_per_week` nothing is queued (`limit_tokens`); an unreadable sum queues nothing and
+  is an error.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR27TokenCap`). Mark: NEW.
+
+**LR-28**
+- Given: the two newest ended fix or follow-up tasks of the project are failed, canceled or `ineffective`.
+- Then: nothing is queued for 4 windows from the later end and the owner gets one note; a revert is still queued, and
+  its merge writes one note.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR28Breaker`), `internal/store/learn_limits_test.go`. Mark: NEW.
+
+**LR-29**
+- Given: reds or workarounds of tasks labelled `learn`, or workaround events naming no task.
+- Then: they count in no trigger, no evidence and neither side of a rate.
+- Test: `internal/sched/learn_limits_test.go`, `internal/store/learn_limits_test.go`. Mark: NEW.
+
+**LR-30**
+- Given: a learn, follow-up, revert or curate task.
+- Then: it is created with priority high, which only orders the queue: a task labelled `learn`, a revert included,
+  waits at the parked ceiling (`max_parked_prs`) and on a soft-full host like an ordinary task. The owner's expedite
+  and start now still pass. Its high counts as normal in a clash (CH-32), and is not handed to a replacement
+  (OA-63). Its run still counts as a priority start on its host; fanind's scope replacement (SC-15) still leaves a high
+  learn task to the owner.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR30Priority`, `TestLR30NoStartPassOnASoftFullHost`,
+  `TestLR30ALearnPRYieldsAClash`), `internal/model/pileup_test.go`, `internal/store/inherit_test.go`,
+  `internal/store/hostruns_test.go`. Mark: NEW.
+
+**LR-31**
+- Given: reds or owner workarounds of one cause.
+- Then: the counter is the number of distinct tasks in the counted range (threshold default 10): five reds of one task
+  queue nothing, ten tasks queue one learn task.
+- Test: `internal/sched/learn_limits_test.go` (`TestLR31DistinctTasks`). Mark: NEW.

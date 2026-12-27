@@ -40,6 +40,14 @@ each added with the PR that builds it.
   unreadable confirmations read fails the snapshot with 500, never an empty list.
 - Source: —. Test: `internal/api/confirm_routes_test.go`, `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
 
+**UT-6**
+- Given: `fanin go`, `fanin task cancel` and the owner MCP tools `fanin_go` and `fanin_cancel` ask for a confirmation.
+- Then: the command line sends `origin: "cli"`, with `approves_now: true` only for `--confirm` and `false` otherwise;
+  the MCP tools send `origin: "mcp"` and never `approves_now`; other client callers send `api`. A cancel keeps its
+  reason, replacement and cascade. A 400 for the origin is printed with the daemon's message and exit code 1, and
+  nothing is approved. Flags, output and exit codes do not change.
+- Source: —. Test: `cmd/fanin/cmd_confirm_test.go`, `internal/ownermcp/confirm_test.go`. Mark: CHANGES (new).
+
 **UT-9**
 - Given: a task with a pull request, a result file or attachments, and the owner questions about it.
 - Then: `task.links` on `GET /api/v1/tasks/{id}` lists, in this order, the pull request (when `pr_url` is set), the
@@ -78,3 +86,14 @@ each added with the PR that builds it.
   without one or with a tampered or expired one; the read sets no cookie. The queue token is 401. Without a confirm
   token it is the 500 of go and cancel, never `unlocked`.
 - Source: —. Test: `internal/api/confirm_session_test.go`. Mark: CHANGES (new).
+
+**UT-19**
+- Given: a push about a merge stop: an unreadable base branch (watch or re-read of the stop), a cancelled fix task of
+  a standing stop, bot pull requests whose automatic merge does not follow the stops, or a task past its state budget.
+- Then: the text says "merge stop", "pull request" and "automatic merge" as the UI does; a quoted command
+  (`fanin hold lift <id>`, `fanin hold add ci`) stays as it is typed. The state-budget reminder and its event detail say
+  "pull request" and "checks" in every phase, and "a free place" for the limit of parked pull requests. Keys, states, priorities, recipients and the
+  time of sending are those of before.
+- Source: —. Test: `internal/sched/ci_test.go`, `internal/sched/base_watch_test.go`,
+  `internal/sched/bot_hold_test.go`, `internal/sched/state_budget_note_test.go`,
+  `internal/sched/state_budget_chain_test.go`. Mark: CHANGES (new).

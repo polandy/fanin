@@ -236,7 +236,7 @@ func (r *mergeRig) owed() []int {
 func (r *mergeRig) botNotes() int {
 	n := 0
 	for _, note := range r.nt.sent() {
-		if strings.Contains(note.Text, "auto-merge of bot PRs") {
+		if strings.Contains(note.Text, "automatic merge of bot pull requests") {
 			n++
 		}
 	}
@@ -422,6 +422,15 @@ func TestBotHoldFailures(t *testing.T) {
 		if got := r.owed(); len(got) != 0 {
 			t.Errorf("owed settings = %v, want none", got)
 		}
+	})
+	t.Run("UT-19_the_bot_note_says_pull_requests_and_merge_stops", func(t *testing.T) {
+		f := newFakeBots(bot(botPR, auto(forge.MethodSquash)))
+		f.offErr = errBots
+		r := botRig(t, f)
+		r.holdCI()
+		r.until(func() bool { return r.botNotes() == 1 })
+		r.wantNote("the automatic merge of bot pull requests of alpha does not follow its merge stops: ",
+			"; fanind tries again every "+BotHoldRecheck.String()+", or set it by hand on the pull request")
 	})
 	t.Run("MG-38_a_refused_switch_off_is_tried_again_and_never_restores_what_stayed_on", func(t *testing.T) {
 		f := newFakeBots(bot(botPR, auto(forge.MethodSquash)))

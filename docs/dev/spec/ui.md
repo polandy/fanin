@@ -879,9 +879,9 @@ This is the one place for the rule; the other documents refer to it.
   dismissed and has no newer confirmation of the same action and task; an expired one gives no attention and no card.
   Not built: `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
 - Built (UT-3): the requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer
-  carries `created`: `true` when this request stored the row, `false` when an identical pending one was returned. No
-  caller sends an origin yet. Not built: "Asked by" reads "you, in the
-  web UI", "you, on the command line", "an assistant (owner MCP)" or "the API".
+  carries `created`: `true` when this request stored the row, `false` when an identical pending one was returned. `fanin go`, `fanin task cancel` and the owner MCP send
+  their origin (UT-6). "Asked by" reads "you, in the web UI", "you, on the command line", "an assistant (owner MCP)"
+  or "the API"; the web UI sends no origin yet, so its requests read "the API".
 - **Card.** Rows Action ("Merge", "Cancel"), Task (id as a link, title), Effect, Asked by ("Asked <time> ago by
   <who>."). Effect of a cancel: "Cancelled together with the <n> tasks that wait for it" with the list and
   "Replaced by: no task"; "Cancelled and replaced" with the replacement and "Nothing waits for it, so no other task
@@ -1120,7 +1120,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UT-16 | `confirmations[]` carries `title`, `effects`, `dependents`, `verb`, `danger`, `project`, `task_title`, `pr`; a line only for an effect the command applies | N6a |
 | UT-17 | `GET /api/v1/confirmations/session`: `unlocked` and `until` from the cookie; an invalid cookie is `unlocked: false`, never an error that looks unlocked | N6a |
 | UT-18 | The daemon's gate words and waiting sentences use the target words | N7c |
-| UT-19 | Push texts use the target words | N7d |
 | UT-20 | `project_info[].bottleneck` by the nine rules; an unreadable cause is `error` | N8a |
 | UT-21 | The usual time by project, shape and size with its two fallbacks; fewer than 5 samples give none | N9a |
 | UT-22 | `tasks[].long` at, below and above the threshold; no usual time, no flag | N9b |
