@@ -72,7 +72,7 @@ an analysis. A final answer decides:
 | RED, no verify | fanin's verify of the head in the background (`LeaseVerify`, see verify.md), up to `VerifyAttempts` failed runs per head (a held project verify lock waits and counts none, VF-51); without `Deps.Verifier`, as RED (VF-10, VF-30) |
 | RED, verify | `nudge-verify` with the findings and the evidence directory, from the fix budget; a `skill_broken` run nudges nobody: one maintenance task, the owner asked once (VF-11, VF-12) |
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
-| RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
+| RED, review | `nudge-review` with the text fanind kept from the newest review (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
 | RED, closed or timed out | blocked to the owner |
 | RED, unposted | broken gate: the project stops (see Broken gate) |
 | RED, behind | `nudge-fix` whose hint asks to merge the base and push, from the fix budget; no hold (GH-59) |
@@ -101,7 +101,7 @@ the owner's `approve` gates the PR again and the merge rules above apply. `reque
 worker with the owner's text; its next result asks again. `reject` cancels the task.
 
 A RED with more than one cause (`gate.Result.Also`: a conflict, failed checks, a review that is not ready) gets
-one nudge (GH-17): the nudge of its first cause, as in the table, with every reason as `HINT`, the review comment's
+one nudge (GH-17): the nudge of its first cause, as in the table, with every reason as `HINT`, the kept review
 text when a review is among them and the failed CI log's digest when CI is. It counts as one fix round against
 `fix_rounds_per_run` and uses up no review nudge; a conflict among them still uses the task's conflict nudge.
 
@@ -117,7 +117,7 @@ over at once. A paused review reads `paused <agent>: #<n> RED <reasons>; review 
 spent: 3 of 3`; a conflict pauses only through the spent fix budget.
 
 A review nudge opens with one checklist of every open blocking blocker (must-fix, critical, description) of the PR's
-ledger, across all rounds, never a follow-up, then the latest review comment (OC-47). A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
+ledger, across all rounds, never a follow-up, then the kept text of the latest review (OC-47). A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
 again sends and counts nothing, the task keeps gating on a `gate_poll` timer and pauses after 20 reads without news. The
 memory is the loop's, so a restart may send one extra nudge. Before a review nudge the gate checks for a fresh review
 of the unchanged head (`freshReviewTurn`): a failed computed fact that passes now, a fresh review still running, or one

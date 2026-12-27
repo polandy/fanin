@@ -36,6 +36,8 @@ func (l *lostComments) Run(_ context.Context, c runtime.Cmd) (runtime.Result, er
 		return runtime.Result{Stdout: []byte(origin.Stdout)}, nil
 	case strings.HasPrefix(argv, "gh pr view"):
 		return runtime.Result{Stdout: []byte(strings.Replace(ghView("SUCCESS"), `"abc123"`, `"`+hexHead+`"`, 1))}, nil
+	case strings.HasPrefix(argv, "gh api graphql"):
+		return runtime.Result{Stdout: []byte(ghStatuses)}, nil
 	case argv == ghLogin:
 		return runtime.Result{Stdout: []byte("octo\n")}, nil
 	case strings.Contains(argv, "/comments"):

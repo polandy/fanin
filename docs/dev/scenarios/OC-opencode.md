@@ -734,8 +734,10 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: an open PR whose head has a ready `fanin/review` status from before OC-82, also a base-merge carry.
 - Then: the gate reads it as no review and fanin reviews that head again, also when it reviewed it already; no base merge
   carries it. An old not ready status stays red. A gate read from before that review ended is read again (OC-15).
+- Then: a read of an open GitHub PR takes each posted status with its description from the head commit, as `gh pr view`
+  gives none. A failed or unreadable read of them, or a status missing there, is an error, never a review that counts.
 - Source: owner task fanin-1783. Test: `internal/gate/own_status_test.go`, `internal/sched/review_unmarked_test.go`,
-  `internal/review/basemerge_test.go`. Mark: CHANGES (new).
+  `internal/review/basemerge_test.go`, `internal/forge/github/statuses_test.go`. Mark: CHANGES (new).
 
 **OC-85**
 - Given: a review call that ends in an error (no marked comment, an unreadable or second marked one, a timeout) while a

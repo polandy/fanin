@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pick"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/safego"
@@ -261,6 +263,22 @@ func ghView(conclusion string) string {
 		`"context":"` + gate.ReviewContext + `","state":"SUCCESS","createdAt":"` + ghReviewAt + `"}]}`
 }
 
+// headOf finds the head SHA in a gh pr view answer.
+var headOf = regexp.MustCompile(`"headRefOid":"([0-9a-f]+)"`)
+
+// expectView scripts the read of PR 7: view and, while it is open, the statuses of its head with a ready review.
+func expectView(r *testutil.RecordingRunner, view string) {
+	r.Expect(viewArgv, testutil.Reply{Stdout: view})
+	if strings.Contains(view, `"state":"OPEN"`) {
+		r.Expect([]string{"gh", ghAPI, "graphql", "-f", "query=" + github.StatusesQuery, "-f", "owner=acme", "-f", "name=beta",
+			"-f", "oid=" + headOf.FindStringSubmatch(view)[1]}, testutil.Reply{Stdout: ghStatuses})
+	}
+}
+
+// ghStatuses is the answer with the statuses of the head of ghView.
+const ghStatuses = `{"data":{"repository":{"object":{"status":{"contexts":[{"__typename":"StatusContext","context":"` +
+	gate.ReviewContext + `","state":"SUCCESS","createdAt":"` + ghReviewAt + `","description":"` + review.DescriptionReady + `"}]}}}}}`
+
 // forgeSeam loads the fanin config of dir and builds its forges over a recording runner.
 func forgeSeam(t *testing.T, dir string, env map[string]string) (*forges, config.Config, *testutil.RecordingRunner,
 	error) {
@@ -307,12 +325,12 @@ func TestDaemonForges(t *testing.T) {
 			}
 			r.Expect(originArgv, origin)
 			expectUnprotected(r)
-			r.Expect(viewArgv, testutil.Reply{Stdout: ghView(tc.conclusion)})
+			expectView(r, ghView(tc.conclusion))
 			if tc.want == gate.Green {
 				r.Expect(compareArgv, testutil.Reply{Stdout: `{"ahead_by":0,"files":[]}`})
 				r.Expect([]string{"gh", "pr", "diff", "7", "--repo", ghRepo},
 					testutil.Reply{Stdout: "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n+x\n"})
-				r.Expect(viewArgv, testutil.Reply{Stdout: ghView(tc.conclusion)})
+				expectView(r, ghView(tc.conclusion))
 				r.Expect([]string{"gh", ghAPI, "repos/" + ghRepo + "/compare/main...abc123"},
 					testutil.Reply{Stdout: `{"merge_base_commit":{"sha":"b0"},"ahead_by":1,"files":[{"filename":"main.go","status":"modified"}]}`})
 				r.Expect([]string{"gh", "pr", "diff", "7", "--repo", ghRepo},

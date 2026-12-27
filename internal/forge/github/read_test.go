@@ -69,10 +69,11 @@ func TestPR(t *testing.T) {
 			checkRun("a", completed, "CANCELLED", "", doneAt),
 			checkRun("b", completed, "TIMED_OUT", "", doneAt),
 			checkRun("c", "QUEUED", "", "", ""),
-			commitStatus("d", "ERROR", keyCreated, doneAt),
+			commitStatus("d", "ERROR", keyStarted, doneAt),
 		}
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, d)})
+		r.Expect(statusesArgv, testutil.Reply{Stdout: marshal(t, statusesDoc(commitStatus("d", "ERROR", keyCreated, doneAt)))})
 		got, err := c.PR(context.Background(), repo, number)
 		if err != nil {
 			t.Fatal(err)

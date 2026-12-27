@@ -93,7 +93,7 @@ func TestDaemonOpencode(t *testing.T) {
 
 	t.Run("OC-12_an_unreadable_verdict_after_the_retry_is_an_error_and_posts_nothing", func(t *testing.T) {
 		_, rv, p, r := ocSeam(t)
-		r.Expect(viewArgv, testutil.Reply{Stdout: strings.Replace(ghView("SUCCESS"), `"abc123"`, `"`+ocHead+`"`, 1)})
+		expectView(r, strings.Replace(ghView("SUCCESS"), `"abc123"`, `"`+ocHead+`"`, 1))
 		r.Expect(ocFetch, testutil.Reply{})
 		r.Expect(ocBase, testutil.Reply{Stdout: parentHead + "\n"})
 		r.Expect(ocFiles, testutil.Reply{})

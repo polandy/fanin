@@ -153,7 +153,8 @@ read this file only. A PR without one is nudged with the gate's reasons and the 
 **Reviews from before this rule** (OC-84). A ready status with the old description `ready`, or an old base-merge carry,
 was taken from any comment. The gate reads it as no review (`gate.Unmarked`), so the head is reviewed again, also when
 fanin reviewed it already, and no base merge carries it. A gate read from before that second review ended starts no
-third one (OC-15). The gate of a Gitea project with `quality.mirror` follows the same rule. An old not ready status stays red until the next push: no head
+third one (OC-15). The gate knows such a status by its description only, which a
+[PR read](forge.md#status-descriptions-of-a-github-pull-request-scenarios-oc-84) takes from the head commit. The gate of a Gitea project with `quality.mirror` follows the same rule. An old not ready status stays red until the next push: no head
 passes that was stopped before.
 
 ## Instructions come from the base (SCENARIOS OC-76 to OC-79)

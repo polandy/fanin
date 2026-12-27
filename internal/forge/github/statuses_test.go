@@ -9,23 +9,16 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-const (
-	reviewedAt = "2026-11-25T09:06:00Z"
-	// statusesQuery is the query of the posted statuses of a commit.
-	statusesQuery = `query($owner: String!, $name: String!, $oid: GitObjectID!) {
-  repository(owner: $owner, name: $name) {
-    object(oid: $oid) { ... on Commit { status { contexts { __typename context state createdAt description } } } }
-  }
-}`
-)
+const reviewedAt = "2026-11-25T09:06:00Z"
 
 // statusesArgv reads the statuses of the head of PR 42.
-var statusesArgv = []string{"gh", api, "graphql", "-f", "query=" + statusesQuery, "-f", "owner=acme", "-f", "name=widget",
+var statusesArgv = []string{"gh", api, "graphql", "-f", "query=" + github.StatusesQuery, "-f", "owner=acme", "-f", "name=widget",
 	"-f", "oid=" + headSHA}
 
 // reviewedDoc is prDoc with a ready review, in the shape gh pr view gives a commit status: without a description.
