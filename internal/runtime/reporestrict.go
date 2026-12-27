@@ -11,14 +11,15 @@ import (
 )
 
 // errRestricts is a setting an endpoint run would lose although it can restrict a run.
-var errRestricts = errors.New("can restrict a run or is unknown to fanin, and a run against an endpoint would lose it; " +
-	"remove it or use a worker kind without an endpoint")
+var errRestricts = errors.New("can restrict a run or is unknown to fanin, and a run against an endpoint would lose " +
+	"it; remove it or use a worker kind without an endpoint")
 
 // The settings that cannot restrict a run, by the settings reference and schema of claude 2.1.354. Any other key
 // refuses the start, also one of a later claude. hooks can restrict: ADR-0019 names them as lost.
 const (
-	harmlessSettings = " hooks $schema disableAllHooks model advisorModel fallbackModel modelOverrides teammateDefaultModel " +
-		"effortLevel alwaysThinkingEnabled fastMode fastModePerSessionOptIn autoCompactEnabled outputStyle language " +
+	harmlessSettings = " hooks $schema disableAllHooks model advisorModel fallbackModel modelOverrides " +
+		"teammateDefaultModel effortLevel alwaysThinkingEnabled fastMode fastModePerSessionOptIn " +
+		"autoCompactEnabled outputStyle language " +
 		"apiKeyHelper awsAuthRefresh awsCredentialExport gcpAuthRefresh otelHeadersHelper " +
 		"enableAllProjectMcpServers enabledMcpjsonServers extraKnownMarketplaces skippedMarketplaces skippedPlugins " +
 		"skipWebFetchPreflight skipDangerousModePermissionPrompt attribution includeCoAuthoredBy includeGitInstructions " +
@@ -41,7 +42,7 @@ const (
 // claudeSwitch is a variable that sets claude itself; droppedVar is one the run must not get anyway (MC-21).
 var (
 	claudeSwitch = regexp.MustCompile(`^(CLAUDE|DISABLE_)`)
-	droppedVar   = regexp.MustCompile(`^(` + ownerPrefixes + `|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR)`)
+	droppedVar   = regexp.MustCompile(`^(` + ownerPrefixes + `|` + strings.ReplaceAll(ownerLogins, " ", "|") + `)`)
 )
 
 // checkRestrictions refuses settings that would restrict claude's own run and are not carried over.

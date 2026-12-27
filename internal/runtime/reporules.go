@@ -177,7 +177,8 @@ func under(dir, p string) string {
 	return path.Join(dir, p)
 }
 
-// permissionRules are the deny and ask rules of a settings file; any other restriction in it is an error. The keys are matched exactly, as claude does.
+// permissionRules are the deny and ask rules of a settings file; any other restriction in it is an error. The
+// keys are matched exactly, as claude does.
 func permissionRules(data []byte) (deny, ask []string, err error) {
 	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	if len(bytes.TrimSpace(data)) == 0 {

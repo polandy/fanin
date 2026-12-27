@@ -193,11 +193,13 @@ func TestPickRL1_RequestModelOverridesConfig(t *testing.T) {
 	rr.Done()
 }
 
+const modelQwen = "qwen"
+
 // see SCENARIOS MC-18
 func TestPickRunsAgainstTheEndpoint(t *testing.T) {
-	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
+	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: modelQwen, ConfigDir: "/srv/claude-local"}
 	rr := testutil.NewRecordingRunner(t)
-	rr.Expect(ep.Wrap([]string{"claude", "-p", "--output-format", "json", "--model", "qwen",
+	rr.Expect(ep.Wrap([]string{"claude", "-p", "--output-format", "json", "--model", modelQwen,
 		"--permission-mode", "default", "--allowedTools", "Read,Glob,Grep"}),
 		reply("NOTHING: idle"))
 	r := req(pick.ForgeGitea)
@@ -226,9 +228,9 @@ func TestPickRefusesARepositorySandbox(t *testing.T) {
 				t.Fatal(err)
 			}
 			rr := testutil.NewRecordingRunner(t)
-			ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
+			ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: modelQwen, ConfigDir: "/srv/claude-local"}
 			if tc.starts > 0 {
-				argv := []string{"claude", "-p", "--output-format", "json", "--model", "qwen",
+				argv := []string{"claude", "-p", "--output-format", "json", "--model", modelQwen,
 					"--permission-mode", "default", "--allowedTools", "Read,Glob,Grep"}
 				rr.Expect(ep.Wrap(argv), reply("NOTHING: idle"))
 			}

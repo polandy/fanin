@@ -796,7 +796,7 @@ normal account.
   another setting that can limit a run and that fanin does not pass on, such as `deniedMcpServers`, `enabledPlugins`,
   `disableBypassPermissionsMode`, a `CLAUDE_...` or `DISABLE_...` variable, or a key fanin does not know. The error names
   the file and the key: remove it, or use a kind without an endpoint. A sandbox can go into `settings.json` in
-  `config_dir`. Hooks and other variables are left out without an error.
+  `config_dir`, with absolute paths: a relative one there does not mean the repository. Hooks and other variables are left out without an error.
 - **Repository instructions.** Claude does not load the repository's `CLAUDE.md`, skills and agents by itself either; the
   worker's task tells it to work by `CLAUDE.md`.
 - **Settings in `config_dir`.** Keep `apiKeyHelper`, `primaryApiKey` (the key a Console
