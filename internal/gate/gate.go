@@ -57,6 +57,7 @@ const (
 	WaitChecksUnreadable Wait = "statuses unreadable"
 	WaitFilesUnreadable  Wait = "files unreadable"
 	WaitRerun            Wait = "re-run of the red check pending"
+	WaitFull             Wait = "full checks not green"
 )
 
 // Cause says what a RED verdict needs: the scheduler nudges a CI, review or conflict red and blocks the rest.
@@ -142,6 +143,15 @@ type Result struct {
 	Checkable bool
 	// GuardFiles are the guarded files that check judges, set with Checkable only.
 	GuardFiles []string
+	// QuickGreen says every check but the full checks is green and the review is ready: enough for the merge line, never
+	// for a merge. It is set, like AllGreen and FullMissing, only with Target.FullChecks (SCENARIOS GH-118).
+	QuickGreen bool
+	// AllGreen says each full check has the state success on Head too; only then the verdict is green.
+	AllGreen bool
+	// FullMissing names the full checks without a success on the head, set for every verdict.
+	FullMissing []string
+	// FullChecks are the Target.FullChecks the answer was read with.
+	FullChecks []string
 }
 
 // String renders r as the loop shows it: "GREEN <title>", "PENDING: checks running", "RED: a; b".
@@ -189,6 +199,8 @@ type Target struct {
 	Base string
 	// Required are the check names the head must post (SCENARIOS GH-22).
 	Required []string
+	// FullChecks are the costly checks a merge needs as success and quick green leaves out; GitHub only (GH-118).
+	FullChecks []string
 	// Now is the time the ages of pending checks are measured against; zero reports no age.
 	Now time.Time
 	// AdvisoryDone says the advisory wait is used up, so pending checks outside Required hold nothing.
@@ -231,7 +243,20 @@ type Target struct {
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
 func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 	res, head, err := read(ctx, r, t)
-	if err == nil && res.Verdict != Red && head != "" && len(t.Series) > 0 {
+	if err != nil {
+		return res, err
+	}
+	out, err := guards(ctx, r, t, res, head)
+	if err != nil {
+		return out, err
+	}
+	return out.keepFull(res), nil
+}
+
+// guards runs the checks of the PR's content on the answer res for head; each can only turn it RED.
+func guards(ctx context.Context, r Reader, t Target, res Result, head string) (Result, error) {
+	var err error
+	if res.Verdict != Red && head != "" && len(t.Series) > 0 {
 		res, err = numberGuards(ctx, r, t, res, head)
 	}
 	if err == nil && res.Verdict != Red && head != "" && (t.Learned != "" || t.LearnPR) {
@@ -251,6 +276,10 @@ func read(ctx context.Context, r Reader, t Target) (Result, string, error) {
 		return Result{}, "", fmt.Errorf("%w: gate of repo %q PR %d; pass the repo and a PR number above 0",
 			forge.ErrInvalidRequest, t.Repo, t.Number)
 	}
+	if len(t.FullChecks) > 0 && t.Kind != forge.KindGitHub {
+		return Result{}, "", fmt.Errorf("%w: gate.full_checks %v of %s on forge kind %q; only the GitHub gate reads "+
+			"them, so drop the key", forge.ErrInvalidRequest, t.FullChecks, t.Repo, t.Kind)
+	}
 	switch t.Kind {
 	case forge.KindGitHub:
 		pr, err := r.PR(ctx, t.Repo, t.Number)
@@ -267,7 +296,7 @@ func read(ctx context.Context, r Reader, t Target) (Result, string, error) {
 				res.Runs = runs
 			}
 			if !res.Runs.Active && len(res.Runs.StartupFailed) > 0 {
-				res = outage(pr.HeadSHA, res.Runs.StartupFailed)
+				res = outage(pr.HeadSHA, res.Runs.StartupFailed).keepFull(res)
 			}
 		}
 		return res, pr.HeadSHA, nil

@@ -110,6 +110,8 @@ type GateReading struct {
 	Total  int      `json:"total,omitempty"`
 	Open   []string `json:"open,omitempty"`
 	Failed []string `json:"failed,omitempty"`
+	// FullMissing names the full checks without a success; the other fields leave them out unless they failed (GH-120).
+	FullMissing []string `json:"full_missing,omitempty"`
 	// Queued counts the open check runs that wait for a runner, Running the open checks that run (SCENARIOS WD-33).
 	Queued  int `json:"queued,omitempty"`
 	Running int `json:"running,omitempty"`
@@ -130,7 +132,8 @@ func (r GateReading) SameAs(o GateReading) bool {
 	return r.Head == o.Head && r.BaseBranch == o.BaseBranch && r.Unreadable == o.Unreadable && r.Error == o.Error &&
 		r.Base == o.Base && r.Behind == o.Behind && r.CI == o.CI && r.Green == o.Green && r.Total == o.Total &&
 		r.Queued == o.Queued && r.Running == o.Running &&
-		slices.Equal(r.Open, o.Open) && slices.Equal(r.Failed, o.Failed) && r.Review == o.Review
+		slices.Equal(r.Open, o.Open) && slices.Equal(r.Failed, o.Failed) &&
+		slices.Equal(r.FullMissing, o.FullMissing) && r.Review == o.Review
 }
 
 // GateRecord is the stored gate reading of a task with the phase it gives and since when that phase holds.

@@ -201,7 +201,7 @@ test('UI-R13 pillState names the red cause and one table holds the labels', () =
   const G = Pipeline.layout(snapOf(['p'], [red('d', 'gate_red')]));
   assert.strictEqual(Pipeline.pillState(G.byId.get('d'), G.byId), 'gatered');
   assert.deepStrictEqual(Object.fromEntries(Object.entries(Pipeline.RED_KINDS).map(([k, v]) => [k, [v.label, v.color]])),
-    { review_open: ['review open', 'gating'], conflict: ['conflict', 'paused'], ci_red: ['CI red', 'failed'], gate_red: ['gate red', 'failed'] });
+    { review_open: ['review open', 'gating'], conflict: ['conflict', 'paused'], ci_red: ['CI red', 'failed'], gate_red: ['checks red', 'failed'] });
 });
 
 const startOf = (d) => d.match(/^M([\d.]+) ([\d.]+)/).slice(1).map(Number);
