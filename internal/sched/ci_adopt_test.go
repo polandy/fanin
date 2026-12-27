@@ -140,6 +140,31 @@ func TestCIHoldAdoptsAFix(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-8_an_adoption_event_that_cannot_be_written_leaves_the_hold_standing", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		base := &fakeBaseCI{answers: []forge.BranchHead{redBase(), unsettledBase()}}
+		r.baseCI = base
+		r.ciFixes = &fakeCIFixes{fixes: map[int]bool{prNumber: true}}
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.sql(`CREATE TRIGGER fault_adoption BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types
+			WHERE name = 'suspect_test') BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		r.goMerge("a2")
+		r.until(func() bool { return r.hasEvent("a2", model.EventMergeHeld)() || r.logged(stepFailed)() })
+		r.advance(RetryAfter + ReconcileEvery)
+		r.noBackground()
+		if merges := r.log.all(); len(merges) != 0 || len(r.holds()) != 1 {
+			t.Fatalf("merges = %v, holds = %+v, want none past the one ci hold", merges, r.holds())
+		}
+		r.fixIs("a1")
+		r.holdArmed("a1")
+		r.recheckHold(1)
+		r.noMerge()
+		if got, err := r.s.adoptedFix(t.Context(), r.holds()[0]); got || err != nil {
+			t.Errorf("adoptedFix = %v, %v, want false without the event, so the owner is asked", got, err)
+		}
+	})
+
 	t.Run("MG-8_a_PR_that_does_not_fix_the_job_gets_a_new_fix_task", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
