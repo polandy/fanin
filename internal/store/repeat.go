@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -45,19 +47,22 @@ func (t *Tx) PutRepeat(ctx context.Context, r Repeat) error {
 	return nil
 }
 
-// StartRepeat marks the run's repeat of kind started and reports whether this call did; a started or missing one is
-// false.
-func (t *Tx) StartRepeat(ctx context.Context, run model.RunID, kind RepeatKind) (bool, error) {
-	res, err := t.tx.ExecContext(ctx, `UPDATE drain_repeats SET started_at = ? WHERE run_id = ? AND kind = ?
-		AND started_at = 0`, toDB(t.now), string(run), string(kind))
-	if err != nil {
-		return false, fmt.Errorf("store: start the %s repeat of run %q: %w", kind, run, err)
+// StartRepeat marks the run's repeat of kind started and returns the row it started, which may be newer than one
+// listed before; a started or missing one is false.
+func (t *Tx) StartRepeat(ctx context.Context, run model.RunID, kind RepeatKind) (Repeat, bool, error) {
+	r := Repeat{RunID: run, Kind: kind, Started: true}
+	var since int64
+	err := t.tx.QueryRowContext(ctx, `UPDATE drain_repeats SET started_at = ? WHERE run_id = ? AND kind = ?
+		AND started_at = 0 RETURNING head, branch, title, body, created_at`, toDB(t.now), string(run), string(kind)).
+		Scan(&r.Head, &r.Branch, &r.Title, &r.Body, &since)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Repeat{}, false, nil
 	}
-	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("store: start the %s repeat of run %q: %w", kind, run, err)
+		return Repeat{}, false, fmt.Errorf("store: start the %s repeat of run %q: %w", kind, run, err)
 	}
-	return n == 1, nil
+	r.Since = fromDB(since)
+	return r, true, nil
 }
 
 // DropRepeat removes the run's repeat of kind; a missing one is no error.

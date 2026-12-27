@@ -44,6 +44,8 @@ type Deps struct {
 	Log   *slog.Logger
 	// AfterReplay, when set, runs after each pass of Watch (a test's signal).
 	AfterReplay func()
+	// Listed, when set, runs after Replay listed the rows and before it starts one (a test's seam).
+	Listed func()
 }
 
 // Repeater stores the refused calls and replays them.
@@ -150,6 +152,9 @@ func (r *Repeater) Replay(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("repeat: %w", err)
 	}
+	if r.d.Listed != nil {
+		r.d.Listed()
+	}
 	var (
 		mu   sync.Mutex
 		wg   sync.WaitGroup
@@ -183,14 +188,20 @@ func (r *Repeater) replay(ctx context.Context, rep store.Repeat) error {
 		log.InfoContext(ctx, "repeat: the run ended; dropped")
 		return r.drop(ctx, rep)
 	}
+	listed := rep
 	var took bool
 	if err := r.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) (err error) {
-		took, err = tx.StartRepeat(ctx, rep.RunID, rep.Kind)
+		rep, took, err = tx.StartRepeat(ctx, listed.RunID, listed.Kind)
 		return err
 	}); err != nil {
 		return fmt.Errorf("repeat: %w", err)
 	}
+	if !took && !listed.Started {
+		log.InfoContext(ctx, "repeat: taken over or started elsewhere since the listing; left alone")
+		return nil
+	}
 	if !took {
+		rep = listed
 		log.WarnContext(ctx, "repeat: a restart cut this repeat after its start; not run again")
 		r.tell(ctx, log, task.Project, run, fmt.Sprintf("fanind restarted while it repeated your %s on head %s; "+
 			"call %s again", tool(rep.Kind), rep.Head, tool(rep.Kind)))

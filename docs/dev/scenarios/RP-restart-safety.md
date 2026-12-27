@@ -464,7 +464,9 @@ again, no second worker is started, no second run exists.
   a second time; the worker is told to call the tool again. A fanind that drains again keeps the repeat for the next
   restart. A run that ended, before the replay or while its call ran, gets nothing, and ending the run or its task
   deletes its repeats. A stop of fanind during the repeated call still deletes its row, and a newer call of the same
-  kind stored while the repeat ran is kept for the next replay.
+  kind stored while the repeat ran is kept for the next replay. A newer call stored after the replay listed the rows
+  and before it started one is the call that runs, with its own head and text; a row taken over in that gap runs
+  nothing and tells nothing.
 - Source: owner task fanin-1770. Test: `internal/drain/repeat/repeat_test.go`, `internal/drain/repeat/cancel_test.go`,
   `internal/store/repeat_test.go`. Mark: NEW.
 
