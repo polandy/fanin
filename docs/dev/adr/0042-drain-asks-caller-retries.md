@@ -1,4 +1,4 @@
-# ADR-0040: A drain asks a verify step to end; it never decides that the step ended
+# ADR-0042: A drain asks a verify step to end; it never decides that the step ended
 
 Status: accepted (owner task fanin-1770, design A, 2026-12-27).
 

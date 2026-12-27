@@ -448,7 +448,7 @@ again, no second worker is started, no second run exists.
     wrapper exits 125 without running the step (VF-65).
   - With the run's end at the same time, the kill runs once and the ended run wins (`ErrRunEnded`). A `fanin drain
     --cancel` inside the hold keeps the runs; a verify after a cancel gets a fresh cut.
-- Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold); design A, ADR-0040. Test:
+- Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold); design A, ADR-0042. Test:
   `internal/drain/holdmax_test.go`, `internal/verify/cut_test.go`, `internal/verify/ends_test.go`,
   `internal/verify/cutkill_integration_test.go`, `internal/config/config_test.go`, `cmd/fanind/verifyhold_test.go`.
   Mark: NEW.
