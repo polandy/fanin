@@ -149,7 +149,7 @@ func (c *Client) Usage(ctx context.Context, u Usage) error {
 // Verify asks fanind to run the project's verify tier in the run's worktree and waits for the result.
 func (c *Client) Verify(ctx context.Context) (VerifyResult, error) {
 	var res VerifyResult
-	if err := c.post(ctx, VerifyPath(c.run), Verify{}, &res); err != nil {
+	if err := c.postThroughDrain(ctx, VerifyPath(c.run), Verify{}, &res); err != nil {
 		return VerifyResult{}, err
 	}
 	if !slices.Contains(Outcomes, res.Outcome) {

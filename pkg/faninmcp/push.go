@@ -59,7 +59,7 @@ func (c *Client) Push(ctx context.Context, in Push) (PushAnswer, error) {
 		return PushAnswer{}, fmt.Errorf("%w: branch is empty; name your branch (git branch --show-current)", ErrPushRefused)
 	}
 	var res PushAnswer
-	if err := c.post(ctx, PushPath(c.run), in, &res); err != nil {
+	if err := c.postThroughDrain(ctx, PushPath(c.run), in, &res); err != nil {
 		return PushAnswer{}, err
 	}
 	if res.PR <= 0 || res.URL == "" {

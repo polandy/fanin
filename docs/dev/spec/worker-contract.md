@@ -277,7 +277,8 @@ limit, and answers once
 - Refused before any command runs (SCENARIOS AW-20): a wrong token or stale run as for reports; a project without
   `verify` steps or a run without a worktree is 409, and the tool tells the worker to run the checks itself. A step
   that cannot be started at all is a 500, never a verdict.
-- While fanind drains for a restart no step runs and the call answers 503 `draining`; retry it once fanind is back. A
+- While fanind drains for a restart no step starts and the call answers 503 `draining`. The worker's `fanin_verify` and
+  `fanin_push` wait and send again every 30 s, for up to an hour, and answer once fanind is back (SCENARIOS AW-73). A
   drain refuses new verify runs first and waits for those in flight while other work goes on (SCENARIOS RP-53,
   [restart](sched-restart.md)). The push guard hook's tier is refused and waited for the same way: the push is denied
   with the drain's text (SCENARIOS RP-56).
