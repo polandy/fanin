@@ -34,7 +34,7 @@ const (
 
 // baseURLShape is the pattern of base_url in the schema, without its loopback rule.
 var baseURLShape = regexp.MustCompile(
-	`^https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]+)?(/([^\s?#%]|%[0-9A-Fa-f]{2})*)?$`)
+	`^https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5]?[0-9]{1,4}))?(/([^\s?#%]|%[0-9A-Fa-f]{2})*)?$`)
 
 // checkEndpoint checks the endpoint block of kind name; the schema states the same rules.
 func checkEndpoint(path, name string, k WorkerKind) error {

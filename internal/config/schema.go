@@ -89,9 +89,9 @@ func compile(loc string) (*jsonschema.Schema, error) {
 	return s, nil
 }
 
-// validateDoc checks one decoded YAML document against the schema at loc; the error lists each broken rule.
-func validateDoc(loc string, doc any) error {
-	sch, err := compile(loc)
+// validateDoc checks one decoded YAML document against the schema at schemaLoc; the error lists each broken rule.
+func validateDoc(schemaLoc string, doc any) error {
+	sch, err := compile(schemaLoc)
 	if err != nil {
 		return err
 	}
@@ -131,7 +131,8 @@ func validateDoc(loc string, doc any) error {
 		case loc == "/notify/webhook_url" || loc == "/notify/ntfy_url":
 			msg = fmt.Sprintf("at %s: must be an http:// or https:// URL (rule %s); the value is not repeated", loc,
 				u.KeywordLocation)
-		case loc != "/" && !strings.HasPrefix(loc, "/notify"):
+		// A base_url may hold a password and can sit anywhere in a broken kind, so no value of this file is repeated.
+		case schemaLoc != schemaWorkerKinds && loc != "/" && !strings.HasPrefix(loc, "/notify"):
 			if v, ok := lookup(inst, u.InstanceLocation); ok {
 				if js, err := json.Marshal(v); err == nil {
 					msg += "; got " + string(js)

@@ -57,7 +57,8 @@
 
 **MC-10**
 - `base_url` is `https`, or `http` to a loopback address (`localhost`, `127.0.0.0/8`, `[::1]`), without user info,
-  query or fragment. A refused URL is not repeated in the error.
+  query or fragment, with a port of at most 65535. A refused URL is not repeated in the error, whatever else is wrong:
+  a `worker-kinds.yaml` error never repeats a value.
 - Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new).
 
 **MC-11**
