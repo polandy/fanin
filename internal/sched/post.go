@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -86,8 +87,20 @@ func (s *Scheduler) goCounted(ctx context.Context, log *slog.Logger, fn func(con
 	s.background.Add(1)
 	safego.Go(ctx, log, func(ctx context.Context) {
 		defer s.endBackground()
-		fn(ctx)
+		fn(context.WithValue(ctx, offLoopKey{}, true))
 	})
+}
+
+// ErrOffLoop is a loop-only call made on a background goroutine (SCENARIOS MG-53).
+var ErrOffLoop = errors.New("sched: loop-only call made off the loop")
+
+// offLoopKey marks the context of a goroutine goCounted started.
+type offLoopKey struct{}
+
+// isOffLoop reports whether ctx belongs to a goroutine goCounted started.
+func isOffLoop(ctx context.Context) bool {
+	off, _ := ctx.Value(offLoopKey{}).(bool)
+	return off
 }
 
 // endBackground takes one goroutine or post off background, then tells backgroundEnded.
