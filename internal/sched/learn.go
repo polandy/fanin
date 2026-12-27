@@ -35,6 +35,7 @@ func (s *Scheduler) taskMemory(ctx context.Context, p config.Project, task model
 // the lessons its body folds (SCENARIOS RC-8, LR-19). The merge
 // stands whatever happens here: an unreadable PR or store is logged and learns nothing.
 func (s *Scheduler) learnFrom(ctx context.Context, j mergeJob) {
+	s.noteRevertMerged(ctx, j)
 	if j.p.Lessons.MemoryChars <= 0 || s.d.Gates == nil {
 		return
 	}

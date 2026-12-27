@@ -15,15 +15,17 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/learn"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
 )
 
 var learnPaths = []string{"CLAUDE.md", "scripts/lint/"}
 
-// learnConfig turns learning on for the first project with threshold 3 and learnPaths.
+// learnConfig turns learning on for the first project with threshold 3, learnPaths and the default limits.
 func learnConfig(cfg config.Config) config.Config {
 	cfg = lessonsConfig(cfg)
-	cfg.Projects[0].Learn = config.Learn{Threshold: 3, Evidence: 2, AllowedPaths: learnPaths}
+	cfg.Projects[0].Learn = config.Learn{Threshold: 3, Evidence: 2, CurateAfter: 5, MaxOpen: 1, MaxPerWeek: 3,
+		MaxTokensPerWeek: 20_000_000, AllowedPaths: learnPaths}
 	return cfg
 }
 
@@ -78,8 +80,8 @@ func TestLearnTrigger(t *testing.T) {
 		}
 		task := h.task(rows[0].TaskID)
 		if task.Title != learn.Title(model.RedLint) || task.Shape != model.ShapePR || !task.OwnerTask ||
-			task.Priority != model.PriorityNormal || !slices.Contains(task.Labels, model.LabelLearn) {
-			t.Errorf("task = %+v, want a normal PR learn task", task)
+			task.Priority != model.PriorityHigh || !slices.Contains(task.Labels, model.LabelLearn) {
+			t.Errorf("task = %+v, want a high PR learn task", task)
 		}
 		if diff := cmp.Diff(learnPaths, task.AllowedPaths); diff != "" {
 			t.Errorf("allowed paths (-want +got):\n%s", diff)
@@ -173,12 +175,12 @@ func TestLearnTrigger(t *testing.T) {
 			t.Fatalf("learn rows = %d, want only the merged one inside the cooldown", len(got))
 		}
 		h.clk.Advance(8 * 24 * time.Hour)
-		h.lintReds(2)
+		h.redsOfTasks("m", 2, model.RedLint)
 		h.learnOn(h.s.projects[0], model.RedLint)
 		if got := h.learnRows(model.RedLint); len(got) != 1 {
 			t.Fatalf("learn rows = %d, want no new one: the reds before the cooldown end do not count", len(got))
 		}
-		h.lintReds(1)
+		h.redsOfTasks("n", 1, model.RedLint)
 		h.learnOn(h.s.projects[0], model.RedLint)
 		if got := h.learnRows(model.RedLint); len(got) != 2 {
 			t.Errorf("learn rows = %d, want a second task once the cooldown ended and 3 new reds came", len(got))
@@ -223,7 +225,8 @@ func TestLearnMissingPaths(t *testing.T) {
 	t.Run("LR-6_no_allowed_paths_parks_the_task_and_asks_the_owner", func(t *testing.T) {
 		cfg := lessonsConfig(testConfig())
 		on := true
-		cfg.Projects[0].Learn = config.Learn{Enabled: &on, Threshold: 3, Evidence: 2}
+		cfg.Projects[0].Learn = config.Learn{Enabled: &on, Threshold: 3, Evidence: 2, MaxOpen: 1, MaxPerWeek: 3,
+			MaxTokensPerWeek: 20_000_000}
 		h := newHarness(t, cfg)
 		h.withOwner()
 		h.lintReds(3)
@@ -345,4 +348,56 @@ func TestLearnOnRedVerdict(t *testing.T) {
 		r.redRound(run, 1)
 		r.until(func() bool { return len(r.learnRows(model.RedLint)) == 1 })
 	})
+}
+
+// TestLR24GateReason: see SCENARIOS LR-24. A learn PR that edits code is a fix round of cause other.
+func TestLR24GateReason(t *testing.T) {
+	got, err := gateReason(gate.CauseLearnModifiesCode)
+	if err != nil || got != model.ReasonLearnModifiesCode {
+		t.Fatalf("gateReason = %q, %v; want %q", got, err, model.ReasonLearnModifiesCode)
+	}
+	if c := model.ClassifyRed(got, nil, "edits scripts/a.sh"); c != model.RedOther {
+		t.Errorf("ClassifyRed = %q, want other", c)
+	}
+}
+
+// TestLR24RedNudgesTheWorker: see SCENARIOS LR-24. A learn PR that edits code sends the worker back with the file named.
+func TestLR24RedNudgesTheWorker(t *testing.T) {
+	parallel(t)
+	r := prRig(t, mergeConfig())
+	r.gates = &learnGates{fakeGates: &fakeGates{forge: r.f}, changes: []forge.FileChange{{Status: "modified", Path: "scripts/run.sh"}}}
+	r.start()
+	run := r.startPR("a1", "")
+	text := r.redRound(run, 1)
+	if !strings.Contains(text, "scripts/run.sh") {
+		t.Errorf("nudge lacks the file:\n%s", text)
+	}
+	if diff := cmp.Diff([]string{string(prompt.NudgeFix)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+		t.Errorf("nudges (-want +got):\n%s", diff)
+	}
+	if qs, err := r.st.OpenQuestions(t.Context()); err != nil || len(qs) != 0 {
+		t.Errorf("owner questions = %+v, %v; want none", qs, err)
+	}
+	r.noMerge()
+}
+
+// learnGates marks every PR as a learn PR whose complete file list is changes.
+type learnGates struct {
+	*fakeGates
+	changes []forge.FileChange
+}
+
+func (g *learnGates) For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error) {
+	r, t, err := g.fakeGates.For(ctx, p, pr)
+	t.LearnPR = true
+	return learnReader{Reader: r, changes: g.changes}, t, err
+}
+
+type learnReader struct {
+	gate.Reader
+	changes []forge.FileChange
+}
+
+func (r learnReader) CompleteFiles(context.Context, string, int) ([]forge.FileChange, error) {
+	return r.changes, nil
 }

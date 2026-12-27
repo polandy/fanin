@@ -48,6 +48,7 @@
 - Source: —. Test: `internal/sched/attrs_test.go`, `internal/notify/relay_attrs_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-8**
+- A `suspect_test` on the task a ci hold adopted as its fix carries that `hold_id` (MG-8).
 - A `hold_set` and a `hold_lifted` carry `hold_kind` (`merge`, `ci` or `stop`), `hold_id` and, when there is one,
   `reason`. The notify relay words the hold note and its dedup key from them; a reworded `detail` does not change
   the note.

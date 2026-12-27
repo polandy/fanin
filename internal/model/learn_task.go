@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -8,8 +9,24 @@ import (
 // LabelLearn marks a learn task: the task fanind queues for a recurring red cause (SCENARIOS LR-1).
 const LabelLearn = "learn"
 
+// StandingPriority is what t's priority weighs outside the queue order: a learn task's high counts as normal.
+func (t Task) StandingPriority() Priority {
+	if t.Priority == PriorityHigh && slices.Contains(t.Labels, LabelLearn) {
+		return PriorityNormal
+	}
+	return t.Priority
+}
+
+// HighPassesLimits is true for a high task that may pass the start limits.
+func (t Task) HighPassesLimits() bool {
+	return t.StandingPriority() == PriorityHigh
+}
+
 // ReasonLearned is a learn task's PR whose body lacks its Learned section or trailer (SCENARIOS LR-8).
 const ReasonLearned GateReason = "learned_section"
+
+// ReasonLearnModifiesCode is a learn PR that edits, renames or deletes a file that is not Markdown (SCENARIOS LR-24).
+const ReasonLearnModifiesCode GateReason = "learn_modifies_code"
 
 // TrailerLearnedCause is the squash commit trailer that names the red cause a learn PR prevents (SCENARIOS LR-8).
 const TrailerLearnedCause = "Learned-Cause"

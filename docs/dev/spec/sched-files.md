@@ -116,7 +116,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `milestones.go` | Advances the projects' open milestones | - |
 | `note_send.go` | Sends a note and records whether it was delivered | `analysis_file_test.go` |
 | `phase.go` | Derives a task's phase from its state, loop state and leases | `phase_test.go` |
-| `post.go` | Hands functions to the loop goroutine and counts background work | `analysis_test.go` |
+| `post.go` | Hands functions to the loop goroutine and counts background work; takes the waiting ones in one turn | `post_test.go` |
 | `reconfigure.go` | Swaps in a new config on the loop, or refuses it | `reconfigure_test.go` |
 | `restart_phase.go` | What a restart does next for each stored task phase | - |
 | `retention.go` | Prunes old telemetry and events and maintains the storage | - |
@@ -247,6 +247,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `breaker.go` | The cause key of failed checks, for the red-cause breaker | `breaker_test.go` |
 | `ci_log.go` | Reads the failed CI log of a verdict once, off the loop, and keeps its digest | `ci_log_test.go` |
 | `ci_green.go` | Lifts a ci hold on a green base head, never an older one | `ci_green_test.go` |
+| `ci_renew.go` | Gives a ci hold its own fix task when the adopted one ended or turned red | `ci_renew_test.go` |
 | `ci_hold_set.go` | Opens a ci hold with its fix task in one transaction | `lane_dedupe_test.go` |
 | `diagnosis.go` | Hands a red run once to a fresh run on the upgrade model | `diagnosis_test.go` |
 | `effort.go` | The effort step a nudge adds to its prompt | `effort_test.go` |
@@ -353,8 +354,10 @@ group of the file it was split from, else of the code it serves; a removed file 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `learn.go` | The lessons memory block of prompts and lessons from merged PRs | `learn_test.go` |
+| `learn_count.go` | Picks the cause the learn trigger queues and loads its evidence | `learn_limits_test.go` |
 | `learn_curate.go` | Queues curate tasks and folds the lessons they drop | `learn_curate_test.go` |
 | `learn_eval.go` | Judges merged learn fixes and lessons once their window passed | `learn_eval_test.go` |
+| `learn_limit.go` | Checks the learn limits and the breaker and sends their notes | `learn_limits_test.go` |
 | `learn_task.go` | Evaluates the learn trigger after red verdicts and owner interventions | `learn_task_test.go` |
 | `lesson.go` | The hot prose lessons block of a worker prompt | `lesson_test.go` |
 | `lesson_eval.go` | Judges merged check tasks and queues one follow-up if ineffective | `lesson_eval_test.go` |

@@ -79,8 +79,8 @@ newest reading plus that charge, without a time: a 16-core host that reads 1.2 p
 shows `host A is full (load 1.3 per core, limit 1.0)`. The start goes ahead at the
 next reading whose charge stays under 1.0.
 
-- The fix lane, `high` tasks and your start now still start on a host that is full by its load or memory, one per host
-  every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
+- The fix lane, `high` tasks (except learn and curate tasks, although they are `high`) and your start now still start
+  on a host that is full by its load or memory, one per host every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
   5 % memory or at memory pressure `critical`. A handover and a nudge to a running worker are never held.
 - Projects that wait for one host share its free slots: the fix lane first, then the projects with `rank: top`, then the
   others, each by the task that waited longest that could start now (a fix task behind a busy fix lane, or one no host takes, does not count).
@@ -841,6 +841,10 @@ A `ci` hold comes from a failed check on the base branch's head and names its fi
 once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when
 its checks are green and cancels a fix task that has not started. A cancelled or superseded run never opens one.
 When you cancel the fix task while the base is still red, fanind asks whether to keep the hold or lift it.
+A hold takes an open PR as its fix instead of queuing a task only when the PR changes the workflow file of every failing
+check, or a file the check is named after. When such a task ends without a merge or its PR turns red, the hold
+gets its own `fix red CI on <base>` task within 5 minutes and asks you nothing. A task you named with
+`fanin hold fix` or `fanin hold add ci --fix` stays the fix.
 A base that goes red on its own, with no merge, gets the same hold: every 5 minutes fanind reads the base head of
 each project that has no ci hold and opens one on a red head, with the same fix task a merge would get. It opens
 none for a head whose hold you lifted, for a red only on `merge.head_only_checks`, or for a green or still-running
@@ -1217,6 +1221,12 @@ in either stage, is stored with the head it was asked for. After the restart, or
 run ended, gets nothing. The `draining` answer tells the worker so, and its `blocked` report for the drain is refused
 while such a repeat is stored. The time in which either stage refuses verify runs and pushes does not count
 against the `worker_max_wall` of a live run, so waiting for the restart uses up no wall time.
+A `fanin_verify` whose run has ended (a final run state, or its task merged, done, failed or canceled) is cancelled at
+once, also when the run ends during the drain: a wait for the host's lease gives up its place and a running step's
+process group is killed on its host, so neither the drain nor `fanin deploy ready` waits for it. The kill reads the
+group from `/proc` and falls back to `ps` where there is no `/proc` (macOS). A step `fanind` cannot kill is logged
+(`verify: cannot end the step of an ended run`) and keeps its host's lease until it ends or reaches `verify_timeout`.
+The verify of a push in progress (`fanin_push` or the push hook) is never cancelled.
 
 The full drain keeps what a restart cannot leave half-done going: gate reads and the
 merge of a PR whose gate is green go on (a gate read is read-only, a merge is one forge call). It starts no worker
@@ -1344,6 +1354,10 @@ this shows. The hosts Times read as "3 h ago"; hover for the exact time. An addr
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
+
+### Install it as an app
+
+Open the HTTPS address of the UI, sign in, then use the browser menu and choose Install (or Add to Home Screen). This also works behind a reverse proxy that asks for a login: the browser fetches the manifest with your session cookie. Plain http is not installable; that is the browser's rule, and the UI stays usable in a tab.
 
 ### Deploy status view
 
@@ -1564,7 +1578,7 @@ for each run; without them the command refuses to start and names the missing va
   or concept document of the affected feature in the same PR (an architecture decision with a rationale also gets an
   ADR, which the spec links), and the PR description's `## Decisions (self)` section names every recorded decision with
   a link to the spec section it changed, or with `no spec impact: <reason>`. fanin's review blocks a decision whose
-  link names no spec or concept document the PR changes (Markdown below `docs/`, `doc/`, `spec/` or `specs/`, or a
+  link names no spec or concept document the PR changes (Markdown below a folder with `docs`, `doc`, `spec` or `specs` as a word of its name, such as `dev-docs/` or `ui-spec/`, or a
   file named `*spec*`, `*concept*` or `*requirements*`), and a PR that names fewer decisions than the worker recorded.
   Only the worker's own decisions count, each question and choice once: what fanin recorded itself (a scope widening) is
   left out. The blocker lists the recorded questions the description does not quote, as candidates.
@@ -1705,7 +1719,8 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   without a readable block is retried once and then fails like a comment without a verdict.
   `fanin_build_info` carries `version` and `commit`. It needs the owner token as a bearer (a Prometheus `authorization` block). An
   unreadable store is a 500.
-- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
+- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step and applies no
+  finished result for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
   60 s.
 - `fanin overview [project...]` first prints a `Gate` block with the gating tasks of the shown projects, as
@@ -1843,25 +1858,35 @@ Details: `docs/dev/spec/stats.md`.
 ### Learning from recurring reds
 
 A project with `learn.allowed_paths` learns from its own red gate verdicts. When one cause (`lint`, `test`, `coverage`,
-`review`, ...; never `infra` or `other`) is red `learn.threshold` times (default 5) within `lessons.window`, fanind
-queues one task `learn: prevent recurring <cause> reds` with label `learn`. Its text carries the cause, the count and the
+`review`, ...; never `infra` or `other`) is red in `learn.threshold` different tasks (default 10) within
+`lessons.window`, fanind queues one task `learn: prevent recurring <cause> reds` with label `learn` and priority `high`.
+Several reds of one task count once, and learn and curate tasks count nowhere. Owner workarounds (`hold_add`,
+`task_resume`, ...) are counted the same way. With several causes over the threshold, the one hitting the most tasks goes
+first. Its text carries the cause, the number of tasks and the
 newest verdict texts as fenced data, and asks for the smallest durable prevention: a check before prose, never a
 loosened guard, workflow, coverage ratchet or branch protection. Such a finding comes back to you as a `blocked` report;
 everything else merges through the normal gate and review without you. The learn PR's body must end with a
-`## Learned` section (cause, evidence, what now prevents it, `Expected effect: <cause> count drops below <n> per
+`## Learned` section (cause, evidence, what now prevents it, `Expected effect: <cause> hits fewer than <n> tasks per
 window`) and the trailer `Learned-Cause: <cause>`; the gate holds the PR red until it has them, so the merge commit
 names the cause. `fanin stats learn` (or `GET /api/v1/stats/learn`, the Stats view's Learning card) lists each learn
-task with the count that queued it, the reds of its cause since the merge and a verdict. With `learn.enabled: true` and no
+task with the reds of its cause counted when it was queued, the reds since the merge and a verdict. With `learn.enabled: true` and no
 `allowed_paths` the task waits in the backlog and one question names the missing key; set it and the next red of the
 cause queues the task. Details: `docs/dev/spec/learn.md`.
+
+Limits keep learning small: `learn.max_open` (default 1) open learn tasks, `learn.max_per_week` (3) new ones in 7 days
+and `learn.max_tokens_per_week` (20000000) billable tokens in 7 days, curate tasks included. A breaker stops it when the
+last two learn fixes failed, were canceled or did not help: nothing is queued for 4 windows and you get one note. A learn
+task passes neither the parked ceiling nor a full host. The keys are in [configuration](configuration.md).
 
 A learn fix is judged once a full `lessons.window` has passed since its merge and at least `learn.min_tasks` tasks ran
 in the project since (default 5): the cause's reds per task before and after are compared. The verdict is `effective`
 (the rate fell by at least `learn.min_drop`, default 50 percent), `ineffective`, or `inconclusive` (too few tasks; judged
 again a window later, at most 3 times). An `ineffective` fix queues one follow-up learn task for the same cause that
-names the first fix and asks for a mechanical check instead, or for the rule that did not help to be removed. If the
+names the first fix and asks for a mechanical check instead, or for the rule that did not help to be removed. While
+a cap is reached the fix is judged again later; while the breaker is open the verdict is recorded and no follow-up is
+queued. If the
 follow-up is `ineffective` as well, fanind queues one task that reverts both fixes' instruction changes and keeps only
-mechanical checks, and sends you a note; it asks no question. Entries of the project's lessons memory are judged the
+mechanical checks, and sends you a note, and another once fanind merged it; no limit refuses it, and it asks no question. Entries of the project's lessons memory are judged the
 same way, and an entry whose cause did not drop is removed from the memory, with the reason in the log. All of these
 tasks pass the normal gate, review and merge like any learn task.
 

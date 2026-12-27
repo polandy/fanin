@@ -314,7 +314,7 @@ the confirmation or the approval code is opus. The task texts are queued by the 
 | N9 | Long runs: usual time, the flag, the question, stop and note | N9a (sonnet), N9b (sonnet), N9d (opus), N9c (opus), N9e (sonnet), N9f (sonnet), N9g (sonnet) | F7; J4 |
 | N10 | Report: six numbers, all numbers, "Everything decided" with "Change this…", the changes list | N10a (sonnet), N10b (sonnet), N10c (sonnet), N10d (sonnet), N10e (sonnet) | J10, J11 |
 | N11 | System behind the gear: hosts, deploy, look; no "⋯" menu | N11 (sonnet) | F10 |
-| N12 | The assistant's spec and concept take over the target in their slices: file names, routes, the Inbox item per thread (docs; the placement notes came with this target). The tab itself is the assistant's UI slice | N12 (sonnet) | F11 |
+| N12 (done) | The assistant's spec and concept take over the target in their slices: file names, routes, the Inbox item per thread (docs; the placement notes came with this target). The tab itself is the assistant's UI slice | N12 (sonnet) | F11 |
 | N13 | States: offline banner with actions off, read error, skeletons, unknown route; every route in the check lists | N13a (sonnet), N13b (sonnet), N13c (haiku) | F14 |
 | N14 | The step bar of the built task page on the phone | N14 (sonnet) | F15 |
 

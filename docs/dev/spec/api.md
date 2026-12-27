@@ -618,7 +618,7 @@ The [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) a
 | Route | Tier | Does |
 |---|---|---|
 | `POST /api/v1/confirmations/{id}/dismiss` | owner | hides an expired confirmation (UT-5) |
-| `GET /api/v1/owner/acts` | owner | what the owner decided, newest first (UT-14) |
+| `GET /api/v1/owner/acts?limit=&before=` | read | built: `wire.OwnerActs` `{acts: [{at, text, task?, project?}], next_before?}`, what the owner decided, newest first; `limit` 1 to 100 (default 20) and `before` (an event sequence) are a 400 outside their range; the queue and run tokens are 401 ([acts](ui.md#inbox-data-snapshotinbox), UT-14) |
 | `POST /api/v1/tasks/{id}/stop` | owner | ends the run of a running task; with `restart` a fresh run takes over (UT-24) |
 | `POST /api/v1/tasks/{id}/note` | owner | hands one sentence to the running worker (UT-25) |
 

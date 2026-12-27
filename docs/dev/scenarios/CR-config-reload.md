@@ -107,3 +107,11 @@ with the same validator, swaps the config atomically and records what changed ([
   or on a host with all keys, or a `loop: bash` project on a remote host, passes.
 - Source: owner task fanin-858 (arch review E44). Test: `internal/config/config_test.go`,
   `internal/reload/reload_test.go`. Mark: CHANGES (new).
+
+**CR-17**
+- Given: a reload behind a line of finished background results, on a loop whose steps take seconds.
+- Then: the loop takes the line and the reload in one turn (OB-46), well within `ReloadWait`. When the reload removes a
+  project whose task ended in the same turn, the stored events are applied first: the ended run's observer stops and
+  its timers are disarmed.
+- Source: owner task fanin-1798 (2026-12-26: `scheduler busy, reload not applied` for an hour). Test:
+  `internal/sched/post_test.go` (`TestReloadBehindWaitingPosts`). Mark: NEW.

@@ -51,6 +51,17 @@ each added with the PR that builds it.
   without its link.
 - Source: —. Test: `internal/api/links_test.go`. Mark: CHANGES (new).
 
+**UT-14**
+- Given: the events of the log.
+- Then: `GET /api/v1/owner/acts?limit=&before=` lists one act per event of an owner actor (not empty, not the queue
+  token, not fanind) of a listed type, newest first, with its sentence from the
+  [table](../spec/ui.md#inbox-data-snapshotinbox). A confirmation closed for another reason than the owner's denial is
+  no act; an owner repair is one act and an inherited expedite none.
+  `limit` is 1 to 100 (default 20), `before` an event sequence; `next_before` is set only when older acts exist, and
+  skipped events do not shorten a page. A value outside its range is 400, the queue token is 401, and an event that
+  cannot be read is a 500, never a shorter list.
+- Source: —. Test: `internal/api/owner_acts_route_test.go`. Mark: CHANGES (new).
+
 **UT-16**
 - Given: a go or cancel confirmation, served by the 202 answer, `GET /api/v1/confirmations` or the snapshot.
 - Then: it carries `project`, `task_title`, `pr` (left out without one), `title`, `effects`, `dependents` (`id`,
@@ -67,3 +78,14 @@ each added with the PR that builds it.
   without one or with a tampered or expired one; the read sets no cookie. The queue token is 401. Without a confirm
   token it is the 500 of go and cancel, never `unlocked`.
 - Source: —. Test: `internal/api/confirm_session_test.go`. Mark: CHANGES (new).
+
+**UT-19**
+- Given: a push about a merge stop: an unreadable base branch (watch or re-read of the stop), a cancelled fix task of
+  a standing stop, bot pull requests whose automatic merge does not follow the stops, or a task past its state budget.
+- Then: the text says "merge stop", "pull request" and "automatic merge" as the UI does; a quoted command
+  (`fanin hold lift <id>`, `fanin hold add ci`) stays as it is typed. The state-budget reminder and its event detail say
+  "pull request" and "checks" in every phase, and "a free place" for the limit of parked pull requests. Keys, states, priorities, recipients and the
+  time of sending are those of before.
+- Source: —. Test: `internal/sched/ci_test.go`, `internal/sched/base_watch_test.go`,
+  `internal/sched/bot_hold_test.go`, `internal/sched/state_budget_note_test.go`,
+  `internal/sched/state_budget_chain_test.go`. Mark: CHANGES (new).

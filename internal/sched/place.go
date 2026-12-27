@@ -202,7 +202,7 @@ func (s *Admission) placeClass(ctx context.Context, task model.Task) (hostload.C
 		return "", err
 	case now[task.ID]:
 		return hostload.ClassStartNow, nil
-	case task.FixLane || task.Priority == model.PriorityHigh:
+	case task.FixLane || task.HighPassesLimits():
 		return hostload.ClassPriority, nil
 	}
 	return hostload.ClassOrdinary, nil

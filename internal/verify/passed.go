@@ -3,6 +3,7 @@ package verify
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -124,6 +125,8 @@ type tier struct {
 	env   []string
 	owner string
 	st    treeState
+	end   *tierEnd // closed when the run ended; nil when nothing watches
+	log   *slog.Logger
 	// cut closes when the drain stops this tier (SCENARIOS RP-59).
 	cut <-chan struct{}
 }

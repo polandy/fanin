@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -85,7 +86,8 @@ func (s *GateControl) fireCIHold(ctx context.Context, p config.Project, t store.
 }
 
 // recheck lifts hold h when its fix merged, or, for a base hold, when the base head is green; readErr is an
-// unreadable PR or base. A branches hold never reads the base (SCENARIOS FX-2).
+// unreadable PR or base. A hold that stays gets a new fix task when its adopted one is lost. A branches hold never
+// reads the base (SCENARIOS FX-2).
 func (s *GateControl) recheck(ctx context.Context, p config.Project, h model.Hold) (lifted bool, readErr, err error) {
 	merged, pr, readErr := s.fixMerged(ctx, h)
 	if readErr != nil {
@@ -98,7 +100,12 @@ func (s *GateControl) recheck(ctx context.Context, p config.Project, h model.Hol
 	if h.Scope == model.HoldScopeBranches {
 		return false, nil, nil
 	}
-	return s.host.liftIfGreen(ctx, p, h)
+	lifted, readErr, err = s.host.liftIfGreen(ctx, p, h)
+	if lifted || readErr != nil || err != nil {
+		return lifted, readErr, err
+	}
+	_, readErr, err = s.host.renewCIFix(ctx, p, h, false)
+	return false, readErr, err
 }
 
 // ciUnreadable logs a failed re-read of hold h and tells the owner once until a read succeeds.
@@ -109,14 +116,15 @@ func (s *GateControl) ciUnreadable(ctx context.Context, p config.Project, h mode
 		return
 	}
 	s.ciUnread[h.ID] = true
-	note := notify.Note{Project: p.Name, TaskID: h.FixTask, Text: fmt.Sprintf("%s hold %s: CI of %s unreadable: %v; "+
-		"the hold stays until a read succeeds or 'fanin hold lift %s'", h.Kind, h.ID, p.Base, err, h.ID)}
+	text := fmt.Sprintf("merge stop %s of %s: the CI of %s is unreadable: %v; "+
+		"the merge stop stays until a read succeeds or 'fanin hold lift %s'", h.ID, h.Kind, p.Base, err, h.ID)
+	note := notify.Note{Project: p.Name, TaskID: h.FixTask, Text: text}
 	run := model.Run{TaskID: h.FixTask}
 	s.host.goCounted(ctx, log, func(ctx context.Context) { s.host.note(ctx, log, run, note) })
 }
 
-// fixCancelled reads the base when the fix task of a standing ci hold was cancelled: green lifts the hold, else
-// the owner is asked whether it stays (SCENARIOS MG-8).
+// fixCancelled reads the base when the fix task of a standing ci hold was cancelled: green lifts the hold, an
+// adopted fix task is replaced now or by the timer, else the owner is asked whether the hold stays (SCENARIOS MG-8).
 func (s *GateControl) fixCancelled(ctx context.Context, p config.Project, id model.TaskID) error {
 	h, ok, err := s.host.activeCIHold(ctx, p.Name, id)
 	if err != nil || !ok {
@@ -137,11 +145,18 @@ func (s *GateControl) fixCancelled(ctx context.Context, p config.Project, id mod
 				return
 			}
 		}
+		out, readErr, err := s.host.renewCIFix(ctx, p, h, true)
+		if readErr != nil || err != nil {
+			log.WarnContext(ctx, CIUnreadLog, "hold", h.ID, "err", errors.Join(readErr, err))
+		}
+		if out != renewNone {
+			return
+		}
 		log.InfoContext(ctx, CIFixCancelledLog, "hold", h.ID)
 		if s.d.Owner == nil {
 			s.host.note(ctx, log, model.Run{TaskID: id}, notify.Note{Project: p.Name, TaskID: id, Text: fmt.Sprintf(
-				"%s is cancelled; %s hold %s still stands: %s; 'fanin hold lift %s' lifts it", id, h.Kind, h.ID,
-				h.Reason, h.ID)})
+				"%s is cancelled; the merge stop %s (%s) still stands: %s; 'fanin hold lift %s' lifts it",
+				id, h.ID, h.Kind, h.Reason, h.ID)})
 			return
 		}
 		if _, err := s.d.Owner.AskStuck(ctx, id, model.StopGuard); err != nil {
