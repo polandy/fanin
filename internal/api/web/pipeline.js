@@ -17,17 +17,17 @@ export const TARGET_MAX_W = 1100;
 export const STATES = {
   backlog: { label: 'backlog', color: 'done', column: 'backlog' },
   queued: { label: 'queued', color: 'queued', column: 'queued' },
-  running: { label: 'running', color: 'running', column: 'running' },
-  gating: { label: 'gating', color: 'gating', column: 'gating' },
+  running: { label: 'working', color: 'running', column: 'running' },
+  gating: { label: 'in checks', color: 'gating', column: 'gating' },
   post_merge: { label: 'merging', color: 'merging', column: 'merging' },
-  needs_owner: { label: 'needs you', color: 'owner', column: 'owner' },
+  needs_owner: { label: 'waits for you', color: 'owner', column: 'owner' },
   paused: { label: 'paused', color: 'paused', column: 'owner' },
   done: { label: 'done', color: 'done', column: 'done' },
   failed: { label: 'failed', color: 'failed', column: 'owner' },
   canceled: { label: 'canceled', color: 'done', column: 'done' },
   blocked: { label: 'blocked', color: 'blocked', column: 'queued' },
   ready: { label: 'ready for go', color: 'ready', column: 'gating' },
-  asks: { label: 'asks you', color: 'owner', column: 'owner' },
+  asks: { label: 'waits for you', color: 'owner', column: 'owner' },
   undriven: { label: 'nothing drives this', color: 'owner', column: 'owner' },
 };
 
@@ -48,7 +48,7 @@ export const GATE_STYLES = {
   merging: { word: 'Merging', color: 'merging', watch: false, bucket: 'misc' },
 };
 export const GATE_UNKNOWN = { color: 'gating', watch: true, bucket: 'misc' };
-export const GATE_UNKNOWN_WORD = 'gate state unknown';
+export const GATE_UNKNOWN_WORD = 'checks unknown';
 const GATE_PREFIX = 'gate_';
 
 // DEAD_STATES never finish; CLOSED_STATES are over.
@@ -184,7 +184,7 @@ export const Pipeline = (() => {
     review_open: { state: 'reviewing', label: 'review open', color: 'gating' },
     conflict: { state: 'conflict', label: 'conflict', color: 'paused' },
     ci_red: { state: 'fixing', label: 'CI red', color: 'failed' },
-    gate_red: { state: 'gatered', label: 'gate red', color: 'failed' },
+    gate_red: { state: 'gatered', label: 'checks red', color: 'failed' },
   };
   const RED_STATES = Object.values(RED_KINDS).map((r) => r.state);
   const isGateRed = (ps) => RED_STATES.includes(ps);

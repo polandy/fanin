@@ -42,7 +42,7 @@ function reasons(d) {
   const cls = (v) => (v === VF_PASS ? 'ok' : v === VF_BROKEN ? VF_BROKEN : 'bad');
   const rows = [...d.reasons.map((r) => el('li', {}, r)),
     ...d.driven.flatMap((f) => f.reasons.map((r) => el('li', {}, el('span', { class: cls(f.verdict) }, f.name + ': '), r)))];
-  const none = d.mode === MODE_BOOTSTRAP ? 'No verification run; exempt as the bootstrap PR of the project map. The gate falls back to CI and review.' : 'No reasons were recorded.';
+  const none = d.mode === MODE_BOOTSTRAP ? 'No verification run; exempt as the bootstrap PR of the project map. Only CI and the review decide.' : 'No reasons were recorded.';
   return el('div', { class: 'card' }, el('ul', { class: 'plain vf-reasons' }, rows.length ? rows : el('li', { class: 'muted' }, none)));
 }
 
