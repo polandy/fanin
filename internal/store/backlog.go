@@ -41,13 +41,20 @@ func milestoneOpen(ctx context.Context, q querier, project string) (bool, error)
 	return n > 0, nil
 }
 
-// PulledWaiting reports whether a task of project that PullBacklog queued still waits for its first start: it is
-// queued or failed and no run of it ever worked (SCENARIOS CH-123).
+// pullNotWaiting lists the states in which a pulled task holds no further pull: parked again, holding a slot, or closed.
+var pullNotWaiting = []model.TaskState{model.TaskBacklog, model.TaskRunning, model.TaskDone, model.TaskCanceled}
+
+// PulledWaiting reports whether a task of project that PullBacklog queued still waits for its first start: it is in
+// a state outside pullNotWaiting, paused and needs_owner too, and no run of it ever worked (SCENARIOS CH-123).
 func (s *Store) PulledWaiting(ctx context.Context, project string) (bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id FROM tasks t WHERE t.project = ? AND t.state IN (?, ?)
+	args := []any{project}
+	for _, st := range pullNotWaiting {
+		args = append(args, string(st))
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id FROM tasks t WHERE t.project = ? AND t.state NOT IN (`+
+		strings.TrimSuffix(strings.Repeat("?, ", len(pullNotWaiting)), ", ")+`)
 		AND EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type_id = `+typeID+` AND e.detail = ?)
-		ORDER BY t.id`, project, string(model.TaskQueued), string(model.TaskFailed), string(model.EventTaskState),
-		BacklogPullDetail)
+		ORDER BY t.id`, append(args, string(model.EventTaskState), BacklogPullDetail)...)
 	if err != nil {
 		return false, fmt.Errorf("store: read the pulled tasks of project %q that wait for a start: %w", project, err)
 	}

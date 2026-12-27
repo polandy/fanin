@@ -1061,9 +1061,10 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   open milestone of CH-122 to that row: a task that left the backlog, was retitled to another type or moved into a
   milestone since the probe, and any task once a milestone was activated since, is not queued. Its `task_state`
   event reads `pulled from the backlog by fanin: a slot was free`. A restart after the move finds an ordinary queued
-  task. While a pulled task is queued or failed and no run of it has worked, nothing more is pulled: a start that
-  is refused (the task fails) or that meets a network outage (the task is queued again) lets at most one task per
-  slot leave the backlog.
+  task. While a pulled task is open without running (queued, failed, paused or with the owner) and no run of it has
+  worked, nothing more is pulled: a start that is refused (the task fails), that meets a network outage (the task is
+  queued again) or whose setup fails (the task is paused `env_broken`) lets at most one task per slot leave the
+  backlog.
   An unreadable backlog, milestone, pause or pulled-task read pulls nothing and is logged with its cause; a failed move leaves the task
   in the backlog, and the next step tries again.
 - Source: owner task fanin-1778 (2026-12-26). Test: `internal/sched/backlog_pull_test.go`,

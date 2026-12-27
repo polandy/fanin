@@ -304,10 +304,12 @@ the owner (CH-13, CH-14). The rule is in `internal/sched/backlog_pull.go`; `fill
 - **One per slot.** A pull moves exactly one task to `queued` and the normal pick runs once more: it starts the task
   and takes the slot. A further free slot pulls the next one in the same way. While a pulled task still waits for its first start, nothing
   more is pulled, in this step and after a restart (`Store.PulledWaiting`: a task with the pull's `task_state` event
-  that is `queued` or `failed` and has no `run_state` event to `working`). So a pulled task that does not start
-  after all costs one task per slot, never the backlog: a hold or a full host that arrived in between leaves it
-  queued, a refused start (a missing `instructions_file`, a worker kind that is not configured) leaves it failed, a
-  start that met a network outage leaves it queued behind `spawn_retry` with a failed run. The hold ends once a run
+  that is in any open state but `running`, so `queued`, `failed`, `paused`, `needs_owner`, `gating` or `post_merge`,
+  and has no `run_state` event to `working`; a `running` task holds its slot itself). So a pulled task that does
+  not start after all costs one task per slot, never the backlog: a hold or a full host that arrived in between
+  leaves it queued, a refused start (a missing `instructions_file`, a worker kind that is not configured) leaves it
+  failed, a start that met a network outage leaves it queued behind `spawn_retry` with a failed run, a start whose
+  environment is broken (`env_broken`, e.g. a `verify_run.maintain.setup` that fails) leaves it paused. The hold ends once a run
   of the task works or the owner dealt with it (a cancel, or a retry that starts).
 - **Which tasks (CH-121).** `PullsTask`: state `backlog`, shape `pr`, no milestone, no `learn` label, and a title
   that starts with `fix: `, `perf: `, `fix(<scope>): ` or `perf(<scope>): ` after one optional leading `# `. The match

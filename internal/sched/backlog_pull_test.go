@@ -23,7 +23,7 @@ const (
 	milestoneQuery = "FROM milestones WHERE project = ? AND state IN"
 	needQuery      = "FROM token_usage u JOIN runs r"
 	pauseQuery     = "WHERE project = ? AND consumed_at IS NULL"
-	pulledQuery    = "FROM tasks t WHERE t.project = ? AND t.state IN (?, ?)"
+	pulledQuery    = "FROM tasks t WHERE t.project = ? AND t.state NOT IN (?, ?, ?, ?)"
 	// pullMilestone, pullHold and pullLane name the fixtures of the refusing reasons.
 	pullMilestone = "search"
 	pullHold      = "post-merge hook failed"
