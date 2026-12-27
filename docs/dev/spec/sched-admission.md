@@ -133,6 +133,9 @@ freed it. A ready task whose `allowed_paths` may touch a reserved file (`limits.
 without `allowed_paths`, waits behind the first such holder with `waits on <holder>: it waits for the owner and holds
 <file>` (`model.ReservedBy`, queue view short `reserved by <holder>`); every other task passes and is then judged by
 the lane, disjoint or optimistic rule against the holders that do not wait. `scope_shared_paths` reserve nothing.
+That wait has the class `stuck` (`Skip.WaitClass`, BR-21), as has any wait behind a holder the rule names: only the
+owner ends it. The queue view, `fanin status`, `fanin why`, the board and `fanin overview` read that class, and the
+board lists the holder under `waiting` or `ready` by the same rule ([api](api.md#owner-lists-of-the-board-scenarios-br-21)).
 A moved file is reserved under each name the file list gives; the GitHub reader names it by its new name only
 (SC-55), so its old name is reserved only before the read answered, through the holder's `allowed_paths`, until a
 reader lists both names.

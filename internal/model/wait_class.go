@@ -50,9 +50,10 @@ var skipKindWait = map[SkipKind]WaitKind{
 // WaitKind is the wait kind the skip shows as.
 func (k SkipKind) WaitKind() WaitKind { return skipKindWait[k] }
 
-// WaitClass is the class of the skip's wait: stuck when nothing drives the event that clears it.
+// WaitClass is the class of the skip's wait: stuck when nothing drives the event that clears it, or when the holder
+// it waits behind waits for the owner (AwaitsOwner; SCENARIOS BR-21, CH-112).
 func (s Skip) WaitClass() WaitClass {
-	if !s.Live {
+	if !s.Live || s.Reserved != "" || s.Wait.AwaitsOwner {
 		return WaitStuck
 	}
 	return s.Kind.WaitKind().Class()

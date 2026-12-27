@@ -38,6 +38,49 @@ func (s *Scheduler) postWithin(ctx context.Context, expire <-chan time.Time, fn 
 	}
 }
 
+// PostsPerTurn bounds the posts one loop turn takes, so a stream of them never keeps the next step, a due timer or a
+// drain waiting (SCENARIOS OB-46).
+const PostsPerTurn = 64
+
+// takePosts runs first, when set, and then every post that waits on the loop, in the order they came: at most
+// PostsPerTurn, and none once ctx ended or a drain was asked for.
+func (s *Scheduler) takePosts(ctx context.Context, first func(context.Context)) {
+	if ctx.Err() != nil {
+		return
+	}
+	taken := 0
+	if first != nil {
+		s.runPost(ctx, first)
+		taken++
+	}
+	for ; taken < PostsPerTurn && ctx.Err() == nil && !s.drainAsked(); taken++ {
+		select {
+		case fn := <-s.done:
+			s.runPost(ctx, fn)
+		default:
+			return
+		}
+	}
+}
+
+// runPost runs one post and beats the watchdog: a turn of many slow posts is no hung loop (SCENARIOS WD-12).
+func (s *Scheduler) runPost(ctx context.Context, fn func(context.Context)) {
+	s.timed(ctx, phasePosted, func() { fn(ctx) })
+	s.d.Beat()
+}
+
+// drainAsked reports whether a drain or a stop was asked for that the loop has not begun yet.
+func (s *Scheduler) drainAsked() bool {
+	select {
+	case <-s.drainStart:
+		return true
+	case <-s.drainStop:
+		return true
+	default:
+		return false
+	}
+}
+
 // goCounted runs fn on its own goroutine through safego.Go and counts it in background until fn returns.
 func (s *Scheduler) goCounted(ctx context.Context, log *slog.Logger, fn func(context.Context)) {
 	s.background.Add(1)

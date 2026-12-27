@@ -74,7 +74,7 @@ Worker decisions are read-only in the web UI (owner decision 2026-12-17, fanin-1
 
 A gating task the review holds for a decision missing from the spec shows the daemon's attention (`review_open`) and its reason in the Now box and the gate conditions; it is a watch item (warn border), never in Needs you.
 
-**Overturn (UI-R55), on the task only.** A confirmed or pending decision has a quiet "Overturn…" button; void and overturned ones have none. Step 1 is a form: "What should it be instead?" (a textarea whose draft lives in the drafts map under `decision-<id>` and survives live updates and a reload), the effect as a hint ("Queues a follow-up task in <project> that changes this decision." for a confirmed one, "Tells the worker to change it on PR #n before it merges." for a pending one), Cancel, and "Next: check the effect", disabled while the text is empty, with "Write the correction first." shown beside it. Step 2 is a confirm card: the eyebrow "Confirm", the effect as a question, a preview of the follow-up task or of the message to the worker, Back, and "Overturn and queue task" or "Overturn and tell the worker" (52 px). It sends `POST /api/v1/decisions/{id}/overturn` with `{"text": ...}`. A 401 opens the Unlock dialog ([ADR-0024](adr/0024-web-ui-confirm-session-cookie.md)) and sends again after the unlock. A refusal (409 when it was overturned meanwhile) shows as "Not done: <API message>" in the card and keeps the text; a network error keeps the draft and turns the button back on. Success shows "Overturned: follow-up <id> queued in <project>." or "Overturned: the correction went to the worker on PR #n.", the page reads the task again, and the decision shows "Your correction: …" and the follow-up link. Cancel and Back return focus to the Overturn button. `fanin overview` prints no decisions (OA-99).
+**Overturn (UI-R55), on the task only.** A confirmed or pending decision has a quiet "Overturn…" button; void and overturned ones have none. Step 1 is a form: "What should it be instead?" (a textarea whose draft lives in the drafts map under `decision-<id>` and survives live updates and a reload), the effect as a hint ("Queues a follow-up task in <project> that changes this decision." for a confirmed one, "Tells the worker to change it on PR #n before it merges." for a pending one), Cancel, and "Next: check the effect", disabled while the text is empty, with "Write the correction first." shown beside it. Step 2 is a confirm card: the eyebrow "Confirm", the effect as a question, a preview of the follow-up task or of the message to the worker, Back, and "Overturn and queue task" or "Overturn and tell the worker" (52 px). It sends `POST /api/v1/decisions/{id}/overturn` with `{"text": ...}`. A 401 opens the Unlock dialog ([ADR-0024](../adr/0024-web-ui-confirm-session-cookie.md)) and sends again after the unlock. A refusal (409 when it was overturned meanwhile) shows as "Not done: <API message>" in the card and keeps the text; a network error keeps the draft and turns the button back on. Success shows "Overturned: follow-up <id> queued in <project>." or "Overturned: the correction went to the worker on PR #n.", the page reads the task again, and the decision shows "Your correction: …" and the follow-up link. Cancel and Back return focus to the Overturn button. `fanin overview` prints no decisions (OA-99).
 
 ### Board sections (`snapshot.board`)
 
@@ -583,7 +583,7 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   `localStorage`; `theme-init.js` is the one classic script and applies it before the first paint. `style.css` holds each
   dark token set twice (`prefers-color-scheme: dark` unless `data-theme="light"`, and `data-theme="dark"`). `--overlay`
   is the surface of the drawer, the sheet and the ⋯ menu: the card colour in light, a lighter step than the card in dark.
-- **Install.** `manifest.webmanifest` (served as `application/manifest+json`), `icon-192.png`, `icon-512.png`,
+- **Install.** The manifest link carries `crossorigin="use-credentials"`: a browser fetches a manifest without cookies by default, so behind a reverse proxy that asks for a login the request would land on the login page and the page would have no manifest; with the attribute the fetch sends the session cookie. There is still no unauthenticated route. Plain http on a private address is not installable (the browser's rule). `manifest.webmanifest` (served as `application/manifest+json`), `icon-192.png`, `icon-512.png`,
   `apple-touch-icon.png`, `favicon.svg` and `favicon.ico` (`rel=icon`) are copies of `docs/brand/icon`, the one source
   (`make sync-icons`; a Go test fails on drift; the manifest has no maskable icon, the brand set has none with safe
   padding); `/favicon.ico` redirects to `/ui/favicon.ico`. `viewport-fit=cover` and `env(safe-area-inset-*)` paddings on the header, main and tab bar.
@@ -601,7 +601,8 @@ An open tab or installed app keeps the old script after a deploy; with no servic
 - **When.** At load, then at most once a minute while the tab is visible, asked on each reconnect of the event stream
   and on the page's one-second tick (no own timer). A hidden tab reads nothing.
 - **Banner.** A build that differs from the page's shows "**Update** A new version is available" in the notice
-  line, with **Reload** (`location.reload()`) and **Dismiss** (44 px; design concept, Update notice). Dismiss holds for
+  line in the info tone (queued tint ground, normal text, lead word in the queued colour), with
+  **Reload** (`location.reload()`) and **Dismiss** (44 px; design concept, Update notice). Dismiss holds for
   that build in this page; another build shows the banner again. Focus on a button of the hidden banner moves to `main`. The page never reloads by itself, so an open dialog or a half-written answer stays.
 - **Failures.** A failed or unreadable read shows nothing; the next one tries again. The footer keeps the page's build.
 
@@ -685,6 +686,7 @@ navigation of 2026-12-20 below where the two differ and changes rules of [design
 (D38 to D47). Until a build task ships a part, the text it replaces describes the running code; each build task
 updates the replaced text to the code as built. The build order is in the
 [concept](../mockups/ui-target/concept.md#11-build-order).
+The [additions of 2026-12-27](#additions-to-the-target-approved-2026-12-27-not-built) extend the target and win where the two differ.
 
 Requirement IDs: `UT-<n>` is a daemon requirement and moves into `docs/dev/scenarios/UT-ui-target.md` (area `UT`, one
 line in [scenarios.md](../scenarios.md)) with the PR that builds it and the Go test that cites it. `UI-T<n>` is a
@@ -697,13 +699,14 @@ render requirement and moves into `docs/dev/scenarios/UI-web-ui-render.md` under
 | Place | Routes | Answers | Replaces |
 |---|---|---|---|
 | **Inbox**, the start page on every device | `#inbox`, `#inbox/<item>` (the target of a push) | what waits for me, by when, at what cost | Now, Needs you, the review pass, the pending-confirmation cards in lists, the insight strip, the lane band |
-| **Work** | `#work` (Now), `#work/stuck`, `#work/next`, `#project/<name>`, `#task/<id>` | what is moving, what is not and who acts, what comes next | Pipeline, Projects, Queue |
-| **Report** | `#report`, `#report/causes`, `#report/numbers`, `#report/log` | what happened without me, what would make it faster, did the changes help, the numbers | Digest, Decisions, the operator-run list, Learning, Bottlenecks, Stats as a nav entry |
+| **Work** | `#work` (Now), `#work/stuck`, `#work/next`, `#project/<name>`, `#task/<id>`; *added 2026-12-27, not built:* `#work/parked`, `#work/parked/<concept>`, `#project/<name>/hold`, `#project/<name>/milestone/<id>`, `#task/<id>/run/<n>`, `#task/<id>/checks` (`/activity`, `/text`, `/details`) and the filters `#work/next?project=&q=`, `#work/parked?project=&kind=&q=` | what is moving, what is not and who acts, what comes next | Pipeline, Projects, Queue |
+| **Report** | `#report`, `#report/causes`, `#report/numbers`, `#report/log`; *added 2026-12-27, not built:* `#report?range=`, `#report/log?by=` | what happened without me, what would make it faster, did the changes help, the numbers | Digest, Decisions, the operator-run list, Learning, Bottlenecks, Stats as a nav entry |
 | **Ask** | `#ask` (the threads), `#ask/<thread id>` (one thread), `#ask/about/<id>` (a new thread with that object as its context) | anything else, in the owner's words; a proposal is acted on in its thread ([below](#proposals-of-the-assistant-in-the-inbox)) | the "Ask" tab of the [assistant](assistant.md), as the fourth tab (D42); its `#assistant` routes are not built |
-| **System**, behind the gear | `#system`, `#system/settings`, `#system/hosts`, `#system/deploy`, `#system/jobs` | settings, hosts, deploy, scheduled jobs, the build | the "⋯" menu, Settings, Hosts, Deploy and Jobs as entries of their own |
+| **System**, behind the gear | `#system`, `#system/settings`, `#system/hosts`, `#system/deploy`, `#system/jobs`; *added 2026-12-27, not built:* `#system/hosts/<host>`, `#system/hosts?state=&project=&sort=`, `#system/settings/parked`, `#system/new` | settings, hosts, deploy, scheduled jobs, the build | the "⋯" menu, Settings, Hosts, Deploy and Jobs as entries of their own |
 
 - Phone and tablet: four tabs, Inbox (with the badge), Work, Report, Ask. From 1100 px the same four are the header
-  nav. The header also holds the connection word, the "Away" pill, "+" (`#new`, "Add a task") and the gear. There is no
+  nav. The header also holds the connection word, the "Away" pill, "+" (`#new`, "Add a task") and the gear. *Added 2026-12-27, not
+  built: the search button "Jump to anything".* There is no
   "⋯" menu. Until the assistant is built the bar has three tabs.
 - One up link on every viewport, "‹ <parent>", above the title: a task's parent is its project, a project's is Work,
   `#report/*` is Report, `#system/*` is System. No breadcrumbs. A top-level place has none.
@@ -711,8 +714,10 @@ render requirement and moves into `docs/dev/scenarios/UI-web-ui-render.md` under
   `#work`; `#queue` to `#work/next` (query kept); `#decisions` to `#report/log` (query kept); `#hosts` and `#deploy` to
   `#system/hosts` and `#system/deploy`. `#stats` and `#stats/<measure>` stay as the detail pages of Report (up link
   "‹ Report", no nav entry). `#verify/…`, `#formal/…` and `#formal-run/…` stay, with the project as parent.
-- The desktop has no inspector, drawer or split layout: a task link opens `#task/<id>`.
-- The document title is "(n) fanin" with the Inbox count, "fanin" at zero.
+- The desktop has no inspector, drawer or split layout: a task link opens `#task/<id>`. *Replaced by the
+  [additions](#additions-to-the-target-approved-2026-12-27-not-built) for Hosts: from 1100 px the open host stands beside the list.*
+- The document title is "(n) fanin" with the Inbox count, "fanin" at zero. *Replaced by the [additions](#additions-to-the-target-approved-2026-12-27-not-built): "(<n>)
+  <page title> · fanin".*
 
 ### Rules of the target
 
@@ -747,21 +752,22 @@ Built by the daemon (`internal/api/inbox.go`) from the attention rules; the page
 | `pulse` | `{moving, handled, next, merged_today}`: tasks in the stages running, gating or merging without an attention; `len(handled)`; queued tasks; `snapshot.merged_today` |
 
 `actor` is `you` or `nobody` for an item. `blocks` counts the open tasks that wait for the item, through `after` and
-transitively; for a project item the project's queued tasks. `since` is the moment the wait began. The page writes
+transitively; for a project item the project's queued tasks. *Added 2026-12-27, not built:
+a concept or mockup item counts its parked tasks too.* `since` is the moment the wait began. The page writes
 the cost line from the numbers ("blocks 2 tasks · waits 25 min", "3 tasks wait · 21 h", "38 USD so far").
 
 | `kind` | `id` | From | `title` | `why` |
 |---|---|---|---|---|
 | `approval` | `cf-<n>` | a pending confirmation | the confirmation's `title` | cancel: "A cancel always needs your approval. No assistant and no worker can give it." go: "A merge needs your approval. No assistant and no worker can give it." |
 | `expired` | `cf-<n>` | a confirmation shown after its expiry | "Expired: <title without the question mark> was not approved in time" | "Nothing happened. Ask again if you still want it." |
-| `mockup` | `q-<question id>` | an open question of kind `mockup` | the question | "A mockup is never approved automatically." |
+| `mockup` | `q-<question id>` | an open question of kind `mockup` | the question | "A mockup is never approved automatically." *Added 2026-12-27, not built: a concept has its own pill and sentence ([Inbox](#inbox-not-built)).* |
 | `question` | `q-<question id>` | every other open question | the question | by question kind, below |
 | `go` | `go-<task>` | attention `go` | `Merge "<task title>"?` | "This project is set to ask you before every merge." |
 | `failed` | `task-<task>` | attention `failed` without an armed automatic resume | "<task title> failed" | "It failed and fanin has no further try left." |
 | `stuck` | `task-<task>` | attention `undriven` or `asks` | "<task title>: nothing moves it" | "No worker, no check and no timer is on it. That is a defect, so it is yours." |
 | `dead_wait` | `task-<task>` | attention `dead_wait` with a cancelled dependency | "<task title> waits for a cancelled task" | "It waits for <dependency>, which was cancelled. Only you can release it." |
 | `paused_task` | `task-<task>` | attention `paused` | "<task title> is paused" | "It is paused and nothing resumes it by itself." |
-| `hold` | `hold-<id>` | a hold whose `fix_task` is empty or not open | "<project>: merges are stopped" | "Merges are stopped and no fix is running." |
+| `hold` | `hold-<id>` | a hold whose `fix_task` is empty or not open | "<project>: merges are stopped" | "Merges are stopped and no fix is running." *Added 2026-12-27, not built: for a red main the title is "<project>: main is red and fanin could not fix it".* |
 | `paused` | `pause-<project>` | a paused project without a `resume_at` in the future | "<project> is paused. <n> tasks wait." ("1 task waits.") | "You paused it, so only you resume it." |
 | `longrun` | `q-<question id>` | an open question of kind `long` ([long runs](#long-runs)) | the question | "fanin used up its own tries, so the next call is yours." |
 | `rescue` | `q-<question id>` | the open question of a rescue that handed over, failed or relapsed ([operator-run](operator-run.md), added by its build) | "<project>: <what stands still>" | the run's reason for handing over; its proposals are buttons "Do it…" (the one sheet), then "None of these" and "What fanin tried" |
@@ -769,7 +775,7 @@ the cost line from the numbers ("blocks 2 tasks · waits 25 min", "3 tasks wait 
 | `proposals` | `thread-<thread id>` | a thread with open proposals ([below](#proposals-of-the-assistant-in-the-inbox), added by the assistant's build) | "<n> proposals in “<thread title>”" ("1 proposal in …") | "The assistant proposed this. Nothing happens until you tap it." It opens `#ask/<thread id>` |
 
 `why` of a `question` by its kind: `plan` "A plan is never approved automatically."; `gated` "This pull request
-touches a guarded path, so the merge is yours."; `scope` "The task wants to change files outside its allowed
+touches a guarded path, so the merge is yours." (*replaced by the [additions](#additions-to-the-target-approved-2026-12-27-not-built): no question; the one merge item says "It changes protected files. In every project such a merge is yours."*); `scope` "The task wants to change files outside its allowed
 paths."; `permission` "A worker wants a permission it does not have."; `milestone` "A milestone ends only with your
 word."; `budget` "The task used up a limit, so the next call is yours."; `learn` "A change to how fanin works waits
 for your word."; every other and every unknown kind "A worker asked, and fanin does not answer this kind of
@@ -789,7 +795,7 @@ sentence: never dropped (fail closed). An unreadable store fails the snapshot; i
 `handled[]` holds: a task whose attention is `conflict`, `review_open`, `ci_red` or `gate_red` (`text` is
 `gate.sentence`, else `attention.reason`; actor `fanin`); a failed task with an armed automatic resume (the timer of AW-50: "The worker could not be
 reached. fanin tries again at <time>."); a hold with an open `fix_task` ("Merges of <project> are stopped: <reason>. A fix is
-working; merges continue after it."); a project paused until a time ("<project> is paused until <time> and resumes
+working; merges continue after it." *for a red main replaced by the [additions](#additions-to-the-target-approved-2026-12-27-not-built): "main is red on <project> since <time>. An urgent fix is working."*); a project paused until a time ("<project> is paused until <time> and resumes
 by itself."); a dead wait on a failed dependency ("Waits for <dependency>, which failed.").
 
 Order of `items`: approvals by `expires_at` ascending; then expired ones, newest first; then every other item by
@@ -851,9 +857,10 @@ This is the one place for the rule; the other documents refer to it.
   too long", "Result", "Proposals"), for an approval "expires in <m:ss>" (red below 2 minutes), the project, the cost line, the title and,
   for an approval, "<task id> · <task title> · <effect>". The first card is open; `#inbox/<item>` opens that one; a
   card that is acted on closes and the next opens. An unknown or settled item id opens the list with the notice
-  "This item is no longer waiting. It was decided or it expired."
+  "This item is no longer waiting. It was decided or it expired." *Added 2026-12-27, not built: "Everything decided says how."*
 - An open card: `detail`, the line "Why it is yours: <why>", the kind's facts and actions, then "Open the task" and,
-  with the assistant, "Ask about this". Questions and mockups: select, then "Send: <choice>", and "Later" (moves the
+  with the assistant, "Ask about this". *Replaced by the [additions](#additions-to-the-target-approved-2026-12-27-not-built): "Connected" takes the place of
+  "Open the task", and a merge has "Send it back…".* Questions and mockups: select, then "Send: <choice>", and "Later" (moves the
   card to the end of the list for this page session). Ready to merge: the facts of the gate, "Merge…" (the one
   sheet), "Later", "See the changes". Approval: the four rows, "Approve…" (the one sheet) and "Deny". Expired: "Ask
   again and approve…" and "Dismiss". Paused by you: "Resume <project>" at once with Undo, also on the closed card.
@@ -894,14 +901,17 @@ This is the one place for the rule; the other documents refer to it.
   Closing the sheet ("Keep as it is", Escape, the scrim) denies **only a request this very sheet created**: one its
   own ask answered with `created: true`. On someone else's request, and on one that already existed, closing sends
   nothing: the request stays pending with its countdown, and the page says "Nothing was changed. The approval still
-  waits in the Inbox." Only the button "Deny" on the card denies such a request. Without the 8-hour approval cookie
+  waits in the Inbox." Only the button "Deny" on the card denies such a request. *Replaced by the [additions](#additions-to-the-target-approved-2026-12-27-not-built): closing
+  the sheet denies nothing, also not a request this sheet created; the request waits. The sheets themselves are drawn
+  in `docs/dev/mockups/passkey/`.* Without the 8-hour approval cookie
   (`GET /api/v1/confirmations/session` says `unlocked: false`) "Unlock approvals" comes first: "Merging and
   cancelling need your approval code. It is checked by the server, never stored in this browser and never shown to
   an assistant or worker.", the field "Approval code", "Stays unlocked on this device for 8 hours.", "Not now" and
   "Unlock for 8 hours". A request that is refused shows the API's message and no sheet; an approve that fails leaves
   the approval in the Inbox with its countdown and says "Not approved: <message>". An approval asked by anyone else
   is an Inbox item; "Approve…" there opens the same sheet, and closing it leaves the request pending.
-- Every other armed button goes: hold "Lift…", "Repair…" and "Pause…" open a sheet with their consequence; project
+- Every other armed button goes: hold "Lift…", "Repair…" and "Pause…" open a sheet with their consequence
+  (*2026-12-27: for a red main "Lift…" is replaced by "Let merges go on…"*); project
   Resume acts at once with Undo.
 
 ### Typed links (D46)
@@ -931,10 +941,12 @@ page draws no second result or attachment link for a URL the row holds. The row 
   its time in the state and one flag: "waits for you" (amber), "fanin handles it" (neutral) or "longer than usual"
   (red). From 1100 px the card is a board row (200 px head and four equal columns); below, the cells stack and an
   empty cell and Merged today are not drawn. Empty cells say "Nothing is being worked on.", "Nothing is in checks.",
-  "Nothing is waiting.", "Nothing yet." Projects without open work are one line: "No open work: a, b".
+  "Nothing is waiting.", "Nothing yet." Projects without open work are one line: "No open work: a, b". *Replaced by the [additions](#additions-to-the-target-approved-2026-12-27-not-built): the
+  switch has Parked, the card has four numbers above its cells, and "Merged today" is "Last merged", drawn on the phone too.*
 - **Stuck** (`#work/stuck`): "What is not moving, why, and who acts. fanin handles these; nothing here needs you.",
   a pointer card "<n> more wait for you. They are in the Inbox." when the Inbox is not empty, then the rows of
-  `inbox.handled`. Empty: "Nothing is stuck. Every task has a worker or a place in the order."
+  `inbox.handled`. Empty: "Nothing is stuck. Every task has a worker or a place in the order." *Added 2026-12-27, not built: the
+  fold "What is stopped" on the row of a red main.*
 - **Next** (`#work/next`): the [Queue view](#queue-view-scenarios-ui-r30-ui-r31-ui-r32-ui-r33-ui-r34-ui-r35-ui-r36)
   under the Work title and switch, with its filters folded behind "Filters" and the target words. Its commands,
   drag, keys and Undo are unchanged. The stop line sits here.
@@ -943,10 +955,12 @@ page draws no second result or attachment link for a URL the row holds. The row 
   Checking and merging, Next and Merged today with counts, and the links "Change the order" and "Numbers for
   <project>". A project with exploration runs ([explore](explore.md)) has the section "Exploration": the last run
   with its state and time, the findings with severity and state, their files as link buttons, and "Confirm" and
-  "Ignore" on a new finding. A finding is no Inbox item: nothing waits for it.
+  "Ignore" on a new finding. A finding is no Inbox item: nothing waits for it. *Replaced by the [additions](#additions-to-the-target-approved-2026-12-27-not-built): "Merged today" is
+  "Last merged", and numbers, hosts, milestone and parked tasks come with the [project page](#project-page-not-built).*
 - **Task page**: the [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) with these changes: the steps
   read Queued, Working, Checks, Merge, Done; an Inbox item of the task is drawn as the open card under "Your
-  decision"; the link buttons follow; a working task has "Send the worker a note…", "Watch it work" and "Stop…".
+  decision"; the link buttons follow; a working task has "Send the worker a note…", "Watch it work" and "Stop…". *Replaced by
+  the [additions](#additions-to-the-target-approved-2026-12-27-not-built): the links stand under "Connected".*
 
 ### Blocker sentence
 
@@ -980,7 +994,8 @@ Rules:
 9. **Fail closed.** A cause the daemon cannot read is `error` with the cause as text, never `none` or `empty`.
 
 The Work card and the project page print `text` for every kind but `none` and `empty`; for `paused` they add
-"Resume in Inbox" (`#inbox/pause-<project>`).
+"Resume in Inbox" (`#inbox/pause-<project>`). *Added 2026-12-27, not built: for a stop that waits for you
+"Decide in the Inbox" (`#inbox/hold-<id>`).*
 
 ### Long runs
 
@@ -1039,7 +1054,9 @@ look"), Hosts ("<n> of <m> reachable"), Deploy ("main is green · <n> merges not
 opens its page with "‹ System": the [Settings view](autopilot.md#settings) with the cards "Are you here?", "How
 much fanin does by itself", "What always waits for you", "When fanin is stuck", "Daily summary" and "Look"; the
 Hosts cards; the Deploy status; the [scheduled jobs](../concepts/recurring-jobs.md). Until the Settings view
-exists, System holds the row "Look" with System, Light and Dark.
+exists, System holds the row "Look" with System, Light and Dark. *Replaced by the [additions](#additions-to-the-target-approved-2026-12-27-not-built): the Hosts row
+reads "<n> have room · <n> full · <n> does not answer", the Hosts cards become the [Hosts page](#hosts-not-built), and
+Settings gets the card of the [parked tasks](#settings-not-built).*
 
 ### States (D47)
 
@@ -1073,7 +1090,7 @@ exists, System holds the row "Look" with System, Light and Dark.
 | overturn | "Change this…" |
 | zero-touch merges | "Merged without you" |
 | cycle time p50 / p85 | "Usual time from start to merge" / "Slowest 15 % took longer than" |
-| PR, PR limit a/m, parked | pull request, "open pull requests at once", "waits for a free place" |
+| PR, PR limit a/m, parked | pull request, "open pull requests at once", "waits for a free place" (*2026-12-27: "parked" is a word of the UI again, only for a task that waits to be released*) |
 | revision, question id, head | Details only |
 
 The words of the serial-parallel lanes of one project ("Lane", "lane frontend") stay: they name a setting, not the
@@ -1120,7 +1137,7 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UI-T6 | "Decided recently" | N5d |
 | UI-T7 | The Inbox is the start page on every device; tab, nav, badge and title | N5e |
 | UI-T8 | Now and the review pass are gone; their hashes redirect | N5f, N5g |
-| UI-T9 | The one sheet for a merge, with the unlock first; closing it denies only a request it created | N6b |
+| UI-T9 | The one sheet for a merge, with the unlock first; closing it denies only a request it created (*replaced by the additions: closing it denies nothing*) | N6b |
 | UI-T10 | The one sheet for a cancel and for "Approve…"; closing it on someone else's or an existing request leaves it pending | N6c |
 | UI-T11 | No armed button is left | N6d |
 | UI-T12 | The target words in the task page, the queue, the detail statistics, hosts and deploy | N7a, N7b |
@@ -1153,6 +1170,209 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UI-T39 | "Time in checks, by step" on `#report/causes` | changed task |
 | UI-T40 | Explore findings on the project page | changed task |
 
+### Additions to the target (approved 2026-12-27, not built)
+
+The owner approved additions to the target on 2026-12-27: [concept](../mockups/ui-target-additions/concept.md), mockup
+[`index.html`](../mockups/ui-target-additions/index.html), D48 to D51 of the [design concept](../design-concept.md).
+Where they and the target differ, the additions win; the sentence of the target they replace says so in place. Each
+build task brings its own requirement IDs and updates this section to the code as built.
+
+Four decisions of the owner hold for all of it:
+
+1. **Approving a concept puts its parked tasks into the order at once.** There is no further release.
+2. **A merge is one Inbox item**, never a question and a go.
+3. **Closing the approval sheet leaves the request waiting.** Only "Deny" denies it.
+4. **"Parked" means a task that waits to be released.** A pull request that waits is not called parked in the UI.
+
+#### Navigation (not built)
+
+The binding rules, the address of every object and what is a link are in the [design
+concept](../design-concept.md#navigation-binding) (D49 to D51). For the pages that means:
+
+- **Names.** A task, project, host, milestone, run or "main is red" named in a sentence of the daemon is a link too.
+  The daemon sends these names as typed references; the page never takes a sentence apart.
+- **Addresses.** A filter, an order, a search text and the open host replace the history entry. Beside the filters of
+  the table, `#work?tasks=hide` hides the task cells and `#system/hosts?watched=1` shows the watched hosts. An address
+  that names nothing known shows "This page does not exist".
+- **Back** restores scroll, the open card, the filter and the focus; the link that was pressed is marked for a moment.
+- **List strip.** "‹", "<list>, <n> of <m>" (back to the list) and "›" beside the up link, only after a tap in a list
+  of two or more objects. The strip is off at its two ends ("‹" on the first, "›" on the last). The up link of a run is
+  its task, that of a stop and of a milestone their project.
+- **Jump search.** A button in the header, "/" or Ctrl/⌘ K; the field says "Task, project, host, #pull request, page".
+  Empty it lists "Where you were" (at most 6) and "Waits for you" (at most 4). Every typed word has to match; the exact
+  name comes first, then names that begin with the text, then the rest. Results stand in groups ("Waits for you",
+  "Projects", "Hosts", "Pages", "Milestones", "Tasks") of at most 5, with "(5 of <n>)" when there are more, and "<n>
+  matches" below. Arrow keys choose, Enter opens, Escape closes. No match: "Nothing is called "<text>"." with "Ask the
+  assistant" and "Add it as a task".
+- **Push.** A push opens `#inbox/<item>`, unfolded and at the top. A settled item says "This item is no longer waiting.
+  It was decided or it expired. Everything decided says how.", with the link to `#report/log`.
+- **Title.** The document title is "(<n>) <page title> · fanin", without the number at zero.
+
+#### Work (not built)
+
+- **Switch**: Now, Stuck, Next, Parked, each with its count.
+- **The order holds (D48).** Now says "Projects that stand still come first. The order stays while you read." The order
+  is: a project whose blocker sentence waits for you, one with any other blocker sentence, one with an Inbox item, the
+  rest.
+- **Hosts line** above the cards: "Hosts: <n> have room · <n> full · <n> does not answer", a link to `#system/hosts`.
+  The last part is absent at zero.
+- **Card.** The project name, then four numbers: "<n> of <m> workers busy" with the worker boxes; "Where its <n> open
+  tasks stand" with the stand bar (working, checking, waits for you, held up); "<n> merged in 7 days" with the day
+  bars; "Hosts it may use", one link with the state mark per host. Under them the blocker sentence, when there is one.
+- **Its tasks.** The cells Working, Checking and merging, Next (two titles) and **Last merged** (the two newest, also
+  of an earlier day). From 1100 px they are open and "Hide the tasks" / "Show the tasks" switches them for all cards;
+  below they are the fold "Its tasks" with "<n> open · <n> next", and an empty cell is not drawn. A task that a red
+  main stops has the flag "stopped: main is red".
+- **Blocker sentence.** A project that waits for a host names the label it needs, what holds each host that has it, how
+  many tasks wait and what starts the next one. A stop that waits for you ends with "Decide in the Inbox".
+- **Stuck.** A red main is one row with the fold "What is stopped (<n>)": the pull requests ("green, waits to merge")
+  and the tasks ("stopped while working"). They go on by themselves when main is green. There is no row of its own for
+  a green pull request that waits behind it.
+- **Next** says "The order in which fanin starts tasks, per project. Each line says what it waits for." It shows the
+  first 5 tasks of each project, "<n> of <m> shown" and "Show 20 more". Filters: Project and Search. No match: "No task
+  matches these filters."
+
+#### Parked (not built)
+
+`#work/parked` lists every task that waits to be released: "These tasks do not start until they are released. They
+count nowhere else."
+
+- **Rule per project**, a card at the top: "What fanin may start by itself", the projects under "fanin picks", "Fixes"
+  and "Nothing", and "Change" to `#system/settings/parked`.
+- **Filters**: Project; Kind (All, Waits for approval, Fixes, "Features, docs, tests"); Search over title and id.
+- **"Released when you approve (<n>)"**: one fold per concept or mockup with its project, its number of tasks and its
+  state; 5 tasks first, then "Show 20 more". `#work/parked/<concept>` opens that fold.
+
+  | State | Sentence |
+  |---|---|
+  | "waits for you" | "Approve the concept and these tasks start in their order." and "Decide in the Inbox" |
+  | "being written" | "A worker writes the concept. It comes to your Inbox when it is ready." |
+  | "not started" | "Nobody has written the concept yet. These tasks wait until someone does, or until you release them one by one." |
+
+- **"Other parked tasks (<n>)"**: 10 first, then "Show 20 more". Each row has its project, kind and reason: "only you
+  release it", "fanin starts it when a worker is free", "fanin may pick it when a worker is free", or why fanin left it
+  ("fanin looked at it and left it: <reason>"). The reason comes from the daemon.
+- **Release** (in the row's Actions, and on the task page) acts at once: the task goes last in the order of its
+  project, "Released. "<title>" is last in the order of <project>." with Undo, which parks it again.
+- **Drop…** asks in a sheet: "Drop "<title>"?", "<id> is closed. It never started, so no work is lost.", "It does not
+  come back by itself. Its text stays readable under Report, Everything decided.", "Keep it parked" and "Drop it". No
+  Undo.
+- **Empty**: "Nothing is parked. Every task has a place in the order."; with a filter "No parked task matches these
+  filters."
+- The task page of a parked task has the pill "parked", "Parked: <reason>.", "Release", "Drop…" and "All parked tasks".
+
+#### Project page (not built)
+
+- Head: the name, "Pause…" or "Resume", "Add a task"; the line "fanin merges when everything is green" or "fanin asks
+  you before every merge", and " · its tasks need a host with the label <label>" where that holds; then the blocker
+  sentence.
+- First the numbers: the worker boxes with "This is the limit of <project>, not how busy a machine is."; the stand bar;
+  "<n> merged in the last 7 days" with "<n> in the 7 days before. One bar is a day." and 14 day bars with their
+  numbers; "Its hosts", each with its state mark and "<n> workers of <project> there"; the milestone with its bar and
+  "<n> of <m> tasks merged".
+- Then the lists with their counts: Working; Checking and merging; Next (5, then "and <n> more"); "Parked (<n>)" with
+  the rule of the project, "Change" and "Show them"; Last merged (empty: "Nothing merged yet."). Last "Change the
+  order" and "Numbers for <project>". From 1100 px numbers and lists stand side by side.
+
+#### Hosts (not built)
+
+**The keeper judges, the page prints, also the limits.** State, measure, sentence, every number and every limit come
+from the daemon ([host load](api.md#host-load), [placement](placement.md#the-keeper)); the page computes none of them,
+although the mockup does.
+
+- **States**: "Has room", "Full: <measure>", "No answer", "Only watched". The measures read places (`workers`), disk,
+  memory (`memory` and `swap`) and processor (`load`). A host that is unreachable or `unknown` is "No answer", never
+  "Has room"; one with starts still charged keeps the state the keeper gives it. The sentence names the cause.
+- **List.** The counts as a sentence; the switch All, Has room, Full, No answer with counts; the fold "Filter and
+  order" with "Usable by" (a project) and "Order": what needs a look first (default), most room first, by name.
+- **Default order**: "No answer first, then full, then has room."; among full hosts the one most tasks wait for comes
+  first, then by name. It holds while the page is open: "<host> is full now. It keeps its place." and "Sort again".
+- Watched hosts are left out and named: "1 host is only watched and takes no work." with "Show it". No match: "No host
+  matches." with "Show all hosts".
+- **Row**: name, state mark, "<n> tasks wait", "<n> places free" or "since <time>", then Processor and Memory as load
+  bars and Workers as "<n> of <m>" with the worker boxes (a bar above 12 places). Without an answer the values are "–".
+- **Detail** (`#system/hosts/<host>`). One host is open at a time: below 1100 px it unfolds in place, from 1100 px it
+  stands beside the list, the first host at first. Top to bottom:
+  1. The state in one sentence with value, limit and "Full since <time>."
+  2. What waits: "<n> tasks of <project> wait for room here. Next: <task>" or "No task waits for this host right now.";
+     for a host with free places and waiting work, why they do not start here.
+  3. Processor, Memory, Workers and Disk, each with its value, its bar and its limit in words. Workers says "Places for
+     tasks. It says nothing about how busy the machine is."
+  4. "The last 12 hours": the trend, "Full for <time> of 12 h" or "Never full in 12 h", and "As a table" with one row
+     per hour.
+  5. "Works there now (<n>)" with task, project and run; the labels; "Usable by" with the projects.
+  6. The previous and next host of the list; "j" and "k" do the same.
+- **No answer**: "No answer since <time>.", what happened to its tasks, "Last reading, <time>" with "These numbers are
+  old.", and "Unknown while it does not answer." for its work.
+- **New from the daemon**: the readings of 12 hours in steps of 10 minutes with their gaps (today only the last one is
+  kept), memory and disk totals, the labels and the need of a project, "full since", the waiting tasks per project and
+  the next of them.
+
+#### Run page (not built)
+
+`#task/<id>/run/<n>`: the up link to the task, "Run <n> of <m>", "One worker on <task> in <project>", a switch over the
+runs when there are several. The card holds the state (an ended run: "ended", why, and "fanin started run <n+1>."),
+Host ("no worker now" without one), Started, Branch, Last commit and Pull request. Below: "What it did" (`/activity`)
+and "Its checks" (`/checks`).
+
+#### Hold page (not built)
+
+`#project/<name>/hold`: "Merges of <project> are stopped", who acts and since when, the cause ("main is red: …") with
+"An urgent fix is working." or, when it is yours, "Decide in the Inbox". Facts, each a link: Fix, Red run, First red
+commit, Pull request that waits. Then "What is stopped (<n>)". Without a stop: "Merges of <project> are not stopped"
+and "Everything green merges in its turn."
+
+#### Milestone page (not built)
+
+`#project/<name>/milestone/<id>`: the title, "Milestone of <project>", its goal, the bar with "<n> of <m> tasks
+merged", "Still open (<n>)" with the line of each task, and "Its parked tasks" when it has some.
+
+#### Inbox (not built)
+
+- **"Connected"** takes the place of "Open the task" on an open item and heads the links of the task page: one button
+  per neighbour that exists, in this order: Task, Stop, Project (an item without a task, or a rescue), Runs on, Worker,
+  Pull request ↗, Checks ↗, Milestone. The task page has Branch ↗, the concept or mockup ↗ and "Ask about this" too.
+- **Concept item**: the pill "Concept to approve", "Approve the concept "<title>"?", "A concept is never approved
+  automatically.", "<n> parked tasks wait for it", "Open the concept ↗" with "Look at it first." and "See its <n>
+  parked tasks".
+
+  | Choice | Effect |
+  |---|---|
+  | Approve | "Its <n> parked tasks are released and start in their order." Then: "Approved. <n> parked tasks are released." |
+  | Request changes | "You write what to change; the worker revises the concept. Its tasks stay parked." |
+  | Reject | "The concept is closed. Its tasks stay parked until you release or drop them." |
+
+  A mockup that has parked tasks says so and releases them the same way. In the order of the list an item counts its
+  parked tasks with those it blocks.
+- **One item per merge**, with Checks and Review as links. A merge that changes protected files is the same item: "It
+  changes protected files. In every project such a merge is yours.", and the row "Protected files" names them. When you
+  close the sheet of a merge, its request stands in place of the item until it is decided or expires.
+- **"Send it back…"** stands beside "Merge…": "Send <pull request> back?", "The worker gets your note and changes the
+  pull request. This version never merges. When the new one is green, you are asked again.", the field "What should
+  change? (needed)", "Keep as it is" and "Send it back", which is off without a note.
+- **Red main that fanin could not fix**: "<project>: main is red and fanin could not fix it", with the fold "<n>
+  stopped", then
+  - **"Try another fix…"**: "fanin queues one more urgent fix with your note. Merges stay stopped until main is
+    green.", the field "What should it look at? (needed)" and "Start the fix";
+  - "Let merges go on…", a sheet that names the pull requests that can merge into the red main, the tasks that go on
+    and "If main is still red after the next merge, fanin stops merges again.";
+  - "Later". While fanin still repairs it, it is no Inbox item: it is handled.
+
+#### Settings (not built)
+
+- The card **"What fanin may start from the parked tasks"** (`#system/settings/parked`): "Per project, when a worker is
+  free and nothing else can start.", then one switch per project; a change acts at once with Undo.
+
+  | Choice | Meaning |
+  |---|---|
+  | Nothing | "Only you release tasks." |
+  | Fixes | "fanin starts parked fixes, in their order." |
+  | fanin picks | "An agent of fanin picks parked fixes and tasks of concepts you approved, and says why." |
+
+  Below: "Features without an approved concept always wait for you. fanin starts nothing from here while a project is
+  paused or the model budget is low."
+- System gets the row "What is new" (`#system/new`); the list behind it has its own approved mockup.
+
 ## Navigation, links and owner decisions of 2026-12-20 (approved, not built)
 
 The owner approved ten changes on 2026-12-20 after a UX review of the whole web UI against a clickable target
@@ -1169,9 +1389,11 @@ adds its scenario IDs to `docs/dev/scenarios/UI-web-ui-render.md`.
   "← Stats" link goes; browser back returns to the previous page, the up link to the parent.
 - **Deep links (D24).** Every view and object has a URL, as listed under
   [Places and routes](#places-and-routes-d38-d45). A route change pushes a history entry; only the normalisation of
-  an old or partial hash replaces it.
+  an old or partial hash replaces it. *Replaced by the [additions](#additions-to-the-target-approved-2026-12-27-not-built): a filter, an order, a
+  search text, the open host and previous or next in a list replace it too.*
 - **Links inside and out (D25).** A project name opens `#project/<name>` wherever it is drawn; a task id opens
-  `#task/<id>`; "#n" of a pull request opens the task that owns it. Out of fanin: "Repository ↗" on the project page
+  `#task/<id>`; "#n" of a pull request opens the task that owns it. *Replaced by D49: "#n ↗" opens the pull request, the task
+  link stands beside it.* Out of fanin: "Repository ↗" on the project page
   (`project_info[].repo_url`), "↗" beside a pull request number (`pr_url`) and the branch on the task page (UI-29
   `forge_links`), each in a new tab with "(GitHub, new tab)" in its accessible name. Without the URL the "↗" is not
   drawn. `repo_url` is not in `project_info` yet and is added with the first build task that draws it.
