@@ -326,6 +326,41 @@ func TestApplyRenamedIDNeverLosesAStrongerEntryVF67(t *testing.T) {
 }
 
 // see SCENARIOS VF-67
+func TestApplyRenamedIDKeepsTheAdmittedEntryVF67(t *testing.T) {
+	st := model.BlockerProgress{Rounds: 1}
+	spec := model.BlockerDecisionSpec
+	for _, class := range []model.BlockerClass{model.BlockerMustFix, model.BlockerOwnerDecision} {
+		taken := blk(ledger.ReviewerID(spec), class, model.BlockerOpen)
+		renamed := blk(spec, class, model.BlockerOpen)
+		renamed.InFixDiff = true
+		t.Run("VF-67_a_renamed_entry_in_the_fix_diff_keeps_the_"+string(class)+"_admitted", func(t *testing.T) {
+			for _, rep := range [][]model.Blocker{{taken, renamed}, {renamed, taken}} {
+				got := ledger.Apply(nil, st, rep)
+				b := find(got.Ledger, taken.ID)
+				if b.Class != class || !b.Open() || !b.InFixDiff || len(got.Demoted) != 0 {
+					t.Errorf("reported %v: %s = %+v, demoted %v; want an open %s in the fix diff", ids(rep), taken.ID, b,
+						got.Demoted, class)
+				}
+				if class == model.BlockerOwnerDecision && (len(got.Decisions) != 1 || got.Decisions[0].ID != taken.ID) {
+					t.Errorf("reported %v: decisions = %v, want %s put to the owner", ids(rep), ids(got.Decisions), taken.ID)
+				}
+			}
+		})
+	}
+	t.Run("VF-67_a_rule_quote_of_either_entry_is_kept", func(t *testing.T) {
+		taken := open(ledger.ReviewerID(spec))
+		quoted := open(spec)
+		quoted.RuleQuote = "CLAUDE.md: fail closed"
+		for _, rep := range [][]model.Blocker{{taken, quoted}, {quoted, taken}} {
+			b := find(ledger.Apply(nil, st, rep).Ledger, taken.ID)
+			if b.RuleQuote != quoted.RuleQuote || b.Class != model.BlockerMustFix || !b.Open() {
+				t.Errorf("reported %v: %s = %+v, want the open must-fix with the rule quote", ids(rep), taken.ID, b)
+			}
+		}
+	})
+}
+
+// see SCENARIOS VF-67
 func TestReviewerIDVF67(t *testing.T) {
 	long := ledger.OwnPrefix + "feature-map-0123456789ab"
 	for _, id := range []string{model.BlockerDecisionSpec, long} {
