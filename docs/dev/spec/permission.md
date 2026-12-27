@@ -67,8 +67,10 @@ routes `unasked` to `Decide` like `permission`; for it, `Decide`:
   or `Grep`), and for every call a Claude rule may cover: Claude decides those itself. For `Bash` that is a command
   an allowlist entry matches (`allowrule`), a compound command (any of `; & | < > $` and the others of
   `shellOps`, which Claude splits before it matches) and one whose first word is a read-only command
-  Claude runs without a rule (`readOnlyCommands`: `cat`, `head`, `tail`, `grep`, `rg`, `ls`, `pwd`, `echo`, `wc`
-  and a few more). For any other tool it is a call for which an entry names the tool's family, in whatever form:
+  Claude runs without a rule (`readOnlyCommands`: `cat`, `head`, `tail`, `grep`, `rg`, `ls`, `pwd`, `echo`, `wc`,
+  `find`, `du`, `cd` and a few more), or `git` with a read-only subcommand (`readOnlyGit`: `status`, `log`, `diff`,
+  `show`, `rev-parse`, `blame`, `ls-files` and the like; a form in doubt such as `git branch` too, since Claude still
+  denies an uncovered call itself). For any other tool it is a call for which an entry names the tool's family, in whatever form:
   `Edit`, `MultiEdit`, `Write` and `NotebookEdit` share their rules, as in Claude, and the entry's pattern is not
   judged, since fanin reads neither the `url` of a `WebFetch(domain:...)` rule nor Claude's anchoring of path rules
   (`docs/**` below the working directory, `//srv/...` absolute); an `mcp__<server>` or `mcp__<server>__*` entry

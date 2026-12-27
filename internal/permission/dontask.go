@@ -36,7 +36,28 @@ var editTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 
 // readOnlyCommands are Bash commands claude runs without a rule.
 var readOnlyCommands = []string{"cat", "head", "tail", "grep", "rg", "ls", "pwd", "echo", "wc", "which", "file", "stat",
-	"diff", "sort", "uniq", "cut", "tr", "date", "whoami", "basename", "dirname", "realpath", "true", "false"}
+	"diff", "sort", "uniq", "cut", "tr", "date", "whoami", "basename", "dirname", "realpath", "true", "false", "find",
+	"du", "cd"}
+
+// gitCommand starts a git command; readOnlyGit are its subcommands claude may run without a rule, a form in doubt
+// (such as git branch) included, since claude still denies an uncovered call itself.
+const gitCommand = "git"
+
+var readOnlyGit = []string{"status", "log", "diff", "show", "rev-parse", "blame", "ls-files", "ls-tree", "branch",
+	"tag", "describe", "shortlog", "rev-list", "cat-file", "grep", "reflog", "merge-base", "name-rev", "for-each-ref",
+	"show-ref", "remote", "config", "stash", "worktree", "help", "version"}
+
+// readOnlyBash reports a single Bash command whose first word, or git subcommand, claude runs without a rule.
+func readOnlyBash(cmd string) bool {
+	words := strings.Fields(cmd)
+	if len(words) == 0 {
+		return false
+	}
+	if words[0] == gitCommand {
+		return len(words) > 1 && slices.Contains(readOnlyGit, words[1])
+	}
+	return slices.Contains(readOnlyCommands, words[0])
+}
 
 // shellOps mark a compound Bash command, which claude splits before it matches its rules.
 const shellOps = ";&|<>$`\n\r(){}"
@@ -55,8 +76,7 @@ func (s *Service) leftToClaude(project string, h faninmcp.Hook, log *slog.Logger
 		if allowrule.Scratch(h.Tool, h.Input) {
 			return false
 		}
-		first, _, _ := strings.Cut(strings.TrimSpace(h.Input), " ")
-		return strings.ContainsAny(h.Input, shellOps) || slices.Contains(readOnlyCommands, first) ||
+		return strings.ContainsAny(h.Input, shellOps) || readOnlyBash(h.Input) ||
 			s.allowed(project, h, log)
 	}
 	entries, _ := s.d.Allow(project)

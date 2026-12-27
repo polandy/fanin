@@ -1059,8 +1059,8 @@ mode, so fanin checks each such worker's tool calls before they run instead: a s
 whose tool no entry exists at all (an `Edit` entry also counts for `Write` and `NotebookEdit`), is denied at once, with
 the same hint which form to use, and no question reaches you; a single `rm` or `mv` inside the worktree or scratch
 directory is approved as above. Everything else is left to Claude, which applies your entries itself: read-only tools
-such as `Read` and `Grep`, read-only commands such as `cat` or `grep`, commands joined with `&&` or `|`, and calls an
-entry for their tool may cover. The deny list is the same. Each such denial records a
+such as `Read` and `Grep`, read-only commands such as `cat`, `grep`, `find`, `du`, `cd` or `git log`, commands joined
+with `&&` or `|`, and calls an entry for their tool may cover. The deny list is the same. Each such denial records a
 `permission_denied` event with the exact call, so the denials per run are countable; many of them mean the project's
 `permissions.allow` misses a routine command. A call Claude denies on its own (for example a `Read` outside the
 working directory, or any call while fanind is unreachable) is denied too, but not counted. fanin keeps the mode a run
