@@ -92,7 +92,11 @@ func renderBoard(b wire.BoardProject) string {
 	}
 	var ready []string
 	for _, r := range b.Ready {
-		ready = append(ready, fmt.Sprintf("#%d %s %s: %s", r.PR, r.ID, r.Title, r.Verdict))
+		line := fmt.Sprintf("#%d %s %s: %s", r.PR, r.ID, r.Title, r.Verdict)
+		if r.GateVerdict.Head != "" {
+			line += "; give the go for head " + r.GateVerdict.Head
+		}
+		ready = append(ready, line)
 	}
 	section("ready for go", len(b.Ready), ready)
 	var holds []string

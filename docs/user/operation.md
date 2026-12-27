@@ -339,10 +339,13 @@ and answer 410.
   question naming them; after your go the PR merges even when another task now runs in its lane. The board and
   `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
-  predecessor, an open question, a hold, a pause): `fanin overview` lists them in a `waiting as planned (n)` and a
-  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You
-  get one question only for a parked PR that waits for you and has no open question of its own, naming it and
-  why it is parked; a PR held by a
+  predecessor, an open question, a hold, a pause, a PR that waits for you and holds a file the task may touch):
+  `fanin overview` lists them in a `waiting as planned (n)` and a
+  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. When
+  the PR a stuck task waits behind waits for you, that PR is itself listed for you: under ready for go with `give the
+  go for head <head>`, or under waiting for owner with what to do (`give the go for head <head>: the PR changes a
+  guarded path`, or `answer question <id>`). You get one question only for a parked PR that waits
+  for you and has no open question of its own, naming it and why it is parked; a PR held by a
   hold or red outside its diff unparks without you. Only PRs that wait for you count toward `max_parked_prs`: a PR
   waiting on a hold or a fix is named in the reason (`not counted, waiting on a hold or fix`) but never fills the
   ceiling. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
@@ -838,6 +841,10 @@ A `ci` hold comes from a failed check on the base branch's head and names its fi
 once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when
 its checks are green and cancels a fix task that has not started. A cancelled or superseded run never opens one.
 When you cancel the fix task while the base is still red, fanind asks whether to keep the hold or lift it.
+A hold takes an open PR as its fix instead of queuing a task only when the PR changes the workflow file of every failing
+check, or a file the check is named after. When such a task ends without a merge or its PR turns red, the hold
+gets its own `fix red CI on <base>` task within 5 minutes and asks you nothing. A task you named with
+`fanin hold fix` or `fanin hold add ci --fix` stays the fix.
 A base that goes red on its own, with no merge, gets the same hold: every 5 minutes fanind reads the base head of
 each project that has no ci hold and opens one on a red head, with the same fix task a merge would get. It opens
 none for a head whose hold you lifted, for a red only on `merge.head_only_checks`, or for a green or still-running
@@ -1208,6 +1215,12 @@ A stop drains `fanind` instead of cutting the work it owns:
 `fanind` goes into the full drain by itself; run `fanin drain` again to see what that waits for. Without a verify run in
 flight the full drain starts at once. The time in which either stage refuses verify runs and pushes does not count
 against the `worker_max_wall` of a live run, so waiting for the restart uses up no wall time.
+A `fanin_verify` whose run has ended (a final run state, or its task merged, done, failed or canceled) is cancelled at
+once, also when the run ends during the drain: a wait for the host's lease gives up its place and a running step's
+process group is killed on its host, so neither the drain nor `fanin deploy ready` waits for it. The kill reads the
+group from `/proc` and falls back to `ps` where there is no `/proc` (macOS). A step `fanind` cannot kill is logged
+(`verify: cannot end the step of an ended run`) and keeps its host's lease until it ends or reaches `verify_timeout`.
+The verify of a push in progress (`fanin_push` or the push hook) is never cancelled.
 
 The full drain keeps what a restart cannot leave half-done going: gate reads and the
 merge of a PR whose gate is green go on (a gate read is read-only, a merge is one forge call). It starts no worker
@@ -1335,6 +1348,10 @@ this shows. The hosts Times read as "3 h ago"; hover for the exact time. An addr
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
+
+### Install it as an app
+
+Open the HTTPS address of the UI, sign in, then use the browser menu and choose Install (or Add to Home Screen). This also works behind a reverse proxy that asks for a login: the browser fetches the manifest with your session cookie. Plain http is not installable; that is the browser's rule, and the UI stays usable in a tab.
 
 ### Deploy status view
 
@@ -1696,13 +1713,15 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   without a readable block is retried once and then fails like a comment without a verdict.
   `fanin_build_info` carries `version` and `commit`. It needs the owner token as a bearer (a Prometheus `authorization` block). An
   unreadable store is a 500.
-- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
+- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step and applies no
+  finished result for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
   60 s.
 - `fanin overview [project...]` first prints a `Gate` block with the gating tasks of the shown projects, as
   `fanin status` lists them, then each project's board: done this run, next, waiting for owner (with the
-  reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
-  number and gate verdict line), holds with the command that lifts them, and decisions. Below it come the
+  reason: the latest state detail, the failed or canceled task a stranded one waits on, or for a PR in the gate the
+  go or the answer it waits for), ready for go (PR
+  number, gate verdict line and the head the go is for), holds with the command that lifts them, and decisions. Below it come the
   project's token totals per task shape, model and phase (pick, plan, review, implementation, fix rounds, nudges)
   with cached input apart and a billing-weighted figure (cache creation 1.25, cache read 0.1, output 5). A usage
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.

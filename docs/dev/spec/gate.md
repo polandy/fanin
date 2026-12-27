@@ -597,7 +597,7 @@ Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base)
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
 reached while a required check was never posted, GH-20) or `never_started` and `behind` (a required check absent
-after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `timing_fix` (a diff that only loosens test timing, QL-39) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56) or `clash` (the newest `fanin/clash` status of the head failed, CH-70). A conflict wins over failed checks. The scheduler picks the nudge by it.
+after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learn_modifies_code` (a PR of a task labelled `learn` that modifies, renames or deletes a file that is not Markdown, LR-24) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `timing_fix` (a diff that only loosens test timing, QL-39) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56) or `clash` (the newest `fanin/clash` status of the head failed, CH-70). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `clash`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
@@ -657,7 +657,12 @@ posted to the loop. The digest is kept per task in `ciLogs` until the next final
 While the loop waits for such a read, the task's state budget stands still: the check looks again after `SlotRepoll`
 and the budget counts anew from the last look. The read is bounded by the forge timeout of each call and, in a gate
 turn, by the gate lease. Reads hold the budget for one gate lease at most, counted from the first hold since the task's
-newest progress; a new gate turn does not start that time again (GH-115). A read that panics ends the wait (GH-116).
+newest progress; a new gate turn does not start that time again (GH-115).
+
+A read that panics, in the reader or in the parse, is a failed read (`readDigest`, GH-116): the panic is logged once as
+an error, the digest is kept as `digest.Unreadable` and the wait ends. So a queued task starts with a digest that says
+so instead of reading again on every pass, and a gate or merge turn keeps its red. A panic in the main check of the
+failing tests leaves their result on main unknown, as a failed check does.
 
 ## A red head stays red (SCENARIOS GH-83)
 
