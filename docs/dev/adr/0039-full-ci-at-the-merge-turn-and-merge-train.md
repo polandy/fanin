@@ -1,6 +1,6 @@
 # ADR-0039: The full CI runs at the merge turn, then one run lands a train of PRs
 
-Status: proposed. Nothing here is built. It amends [ADR-0035](0035-ordered-merge-turn.md), whose option C it takes up,
+Status: accepted (owner, 2026-12-27). The owner ordered stages 1 and 2 and fanin-1407; none of it is built yet. It amends [ADR-0035](0035-ordered-merge-turn.md), whose option C it takes up,
 and changes the merge safety argument of [ADR-0015](0015-serial-merge-under-a-project-lock.md) in stage 2.
 
 ## Context
@@ -70,6 +70,7 @@ How a red train is split:
 ## Decision
 
 The costly part runs at the merge turn. D, G and H, in three stages, ordered by job minutes saved per effort. Each stage ships alone and is off by default.
+Stage 2 is built right away but switched on only after stage 1 has measured the red rate at the merge turn.
 
 | Stage | Saves in 12 h | Effort |
 |---|---|---|
@@ -157,7 +158,7 @@ The browser tests' measured 29 % (9,800 minutes) agrees with honeycomb's row wit
 **The merge safety argument.** MG-29 says that a head without the current base never merges. Its purpose is that no untested tree lands. For
 every merge outside a train the rule stays as it is. A member's head does lack the members before it; it merges only when the base is exactly
 the one its train was built on and the merge gives exactly the tested chain. If either is not proven, the
-member is a stale head and does not merge. This is the one change of the safety argument and the point the owner accepts with this ADR.
+member is a stale head and does not merge. This is the one change of the safety argument.
 
 **The owner's go.** A go is for one PR and one head, never for a train (MG-12, MG-34). A PR that needs it boards only after it
 was given. The train does not touch the head, so the go stands without `go_carried`. A push, a changed config or a withdrawn go ends the
@@ -224,21 +225,22 @@ behaviour; 4, one full train, is the recommended value). Every further finished 
 ## Tasks
 
 Each task writes its scenarios first and takes the next free scenario IDs then. Existing test files are extended where named. A project's workflow and branch
-protection are guard changes and need the owner's go.
+protection are guard changes and need the owner's go. The project workflows ship dormant behind the repository variable
+`FULL_AT_TURN`; Stella and skipper-cd get the light release run at once. A row without a task ID is not ordered yet.
 
 | Stage | Task | Files | Tests |
 |---|---|---|---|
-| 1 | Gate: quick green and all green | `internal/config`, `internal/gate/github.go`, `internal/gate/phase.go`, `docs/dev/spec/gate.md` | `internal/gate/github_test.go`, `internal/gate/phase_test.go` |
-| 1 | Forge: push a ref, read checks of a commit; proof on a real PR | `internal/forge/github/`, `internal/sched/own_repo.go`, `cmd/fanind/forge.go` | `internal/forge/github/write_test.go`, `internal/sched/realgit/` |
-| 1 | Line: the turn starts the full set, the merge needs the proof | `internal/sched/merge_queue.go`, `merge_serial.go`, `merge_regate.go`, `base_sync.go`, a migration | `internal/sched/merge_queue_test.go`, `merge_guard_test.go`, `internal/store/merge_turn_test.go` |
-| 1 | Project workflow and protection, honeycomb first, then Stella, fanin, skipper-cd | `.github/workflows/` and the gate script of each project | the project's own script tests |
-| beside | Stop the CI of a refused head: task fanin-1407 | set by that task | set by that task |
+| 1 | fanin-1859. Gate: quick green and all green | `internal/config`, `internal/gate/github.go`, `internal/gate/phase.go`, `docs/dev/spec/gate.md` | `internal/gate/github_test.go`, `internal/gate/phase_test.go` |
+| 1 | fanin-1860. Forge: push a ref, read checks of a commit; proof on a real PR | `internal/forge/github/`, `internal/sched/own_repo.go`, `cmd/fanind/forge.go` | `internal/forge/github/write_test.go`, `internal/sched/realgit/` |
+| 1 | fanin-1861. Line: the turn starts the full set, the merge needs the proof | `internal/sched/merge_queue.go`, `merge_serial.go`, `merge_regate.go`, `base_sync.go`, a migration | `internal/sched/merge_queue_test.go`, `merge_guard_test.go`, `internal/store/merge_turn_test.go` |
+| 1 | fanin-1862, honeycomb-826, stella-217, skipper-cd-328. Project workflow and protection | `.github/workflows/` and the gate script of each project | the project's own script tests |
+| beside | fanin-1407. Stop the CI of a refused head | set by that task | set by that task |
 | beside | Heavy step on an idle host before the push | `internal/config`, `internal/verify`, `docs/dev/spec/worker-contract.md` | `internal/verify` |
-| 2 | Store: a train and its members | `internal/model`, `internal/store`, a migration | `internal/store/merge_train_test.go` |
-| 2 | Build and test a train, split a red one | `internal/sched/merge_train.go`, `own_repo.go` | `internal/sched/merge_train_test.go`, `internal/sched/realgit/` |
-| 2 | Land it, with every failure path and the restart | `internal/sched/merge_train_land.go`, `merge_serial.go`, `restart_phase.go` | `internal/sched/merge_train_land_test.go`, `crash_merge_test.go` |
+| 2 | fanin-1863. Store: a train and its members | `internal/model`, `internal/store`, a migration | `internal/store/merge_train_test.go` |
+| 2 | fanin-1864. Build and test a train, split a red one | `internal/sched/merge_train.go`, `own_repo.go` | `internal/sched/merge_train_test.go`, `internal/sched/realgit/` |
+| 2 | fanin-1865. Land it, with every failure path and the restart | `internal/sched/merge_train_land.go`, `merge_serial.go`, `restart_phase.go` | `internal/sched/merge_train_land_test.go`, `crash_merge_test.go` |
 | 2 | Reuse on `main`, the train ref in the workflow | `scripts/ci-reuse.sh`, `.github/workflows/ci.yml` | `scripts/test-checks.sh` |
-| 2 | Show a train in the snapshot and the gate sentence, metrics | `internal/api`, `internal/metrics` | `internal/api/gate_view_test.go`, `internal/metrics/metrics_test.go` |
+| 2 | fanin-1866. Show a train in the snapshot and the gate sentence, metrics | `internal/api`, `internal/metrics` | `internal/api/gate_view_test.go`, `internal/metrics/metrics_test.go` |
 | 3 | `merge.free_places` in the admission | `internal/config`, `internal/model/pileup.go`, `internal/sched/pileup.go` | `internal/model/pileup_test.go`, `internal/sched/serial_optimistic_test.go`, `serial_disjoint_test.go` |
 
 ## Test plan
@@ -289,7 +291,7 @@ Stage 3:
 
 - The runners do the costly work about once per merge instead of once per push, and a train shares even that run.
 - A worker learns of a red browser test only at the merge turn. More PRs turn red there than the 11 to 13 % of today, which were tested on every push. Stage 1 must
-  measure this rate before stage 2 starts: above 20 % a train of two is the better size.
+  measure this rate before stage 2 is switched on: above 20 % a train of two is the better size.
 - A train is not atomic. A stop leaves an untested prefix on the base; the hold and the run on the base head bound it, and no
   hook deploys it.
 - The prediction relies on the forge and git merging alike. The check after each merge finds a difference, at the cost of a stopped line.

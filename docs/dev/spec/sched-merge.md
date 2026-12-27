@@ -514,6 +514,6 @@ clean. A follow-up that adopts the branch meanwhile fails with `ErrDirty` (SP-19
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
   remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)), and without one it stays gating.
 - One CI round per merge is the limit of the merge line. [ADR-0039](../adr/0039-full-ci-at-the-merge-turn-and-merge-train.md)
-  (proposed, nothing built) lets the costly CI run only at the merge turn, then lands up to four PRs after one run, and frees the place of
-  finished PRs. Until it is accepted, a head behind the base never merges, whatever its place in line (MG-29).
+  (accepted, not built yet) lets the costly CI run only at the merge turn, then lands up to four PRs after one run, and frees the place of
+  finished PRs. Until the train is built and switched on, a head behind the base never merges, whatever its place in line (MG-29).
 - The fast-forward of a clean checkout on the base after a merge is not done yet (MG-7).
