@@ -429,7 +429,9 @@ again, no second worker is started, no second run exists.
 
 **RP-59**
 - Given: the verify hold (RP-53) with one or several verify steps running, and `self_deploy.verify_hold_max`. It
-  defaults to 5m, also without `self_deploy`, and is read live when a hold begins. A value that is no duration above
+  defaults to 5m, also without `self_deploy`, and is read when a hold begins. It is the one live key of
+  `self_deploy`: `fanin config reload` applies it and reports it as applied, while the rest of the block stays
+  restart-only. A value that is no duration above
   zero fails validation.
 - Then: once the hold has lasted that long on the injected clock, fanind logs `drain: verify hold reached
   verify_hold_max` with the runs. It asks each step's host to end the step: the same kill script as for an ended run
@@ -448,5 +450,6 @@ again, no second worker is started, no second run exists.
     --cancel` inside the hold keeps the runs; a verify after a cancel gets a fresh cut.
 - Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold); design A, ADR-0040. Test:
   `internal/drain/holdmax_test.go`, `internal/verify/cut_test.go`, `internal/verify/ends_test.go`,
-  `internal/verify/cutkill_integration_test.go`, `internal/config/config_test.go`, `cmd/fanind/verifyhold_test.go`.
+  `internal/verify/cutkill_integration_test.go`, `internal/config/config_test.go`, `internal/reload/reload_test.go`,
+  `cmd/fanind/verifyhold_test.go`.
   Mark: NEW.

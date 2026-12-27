@@ -161,7 +161,8 @@ be configured (`project-known`), the command set, `retry_after` a positive durat
 With `min_interval`, merges that arrive less than that after the last deploy wait (`deploy_waiting` `interval`) and
 deploy together; a retry after a failed deploy is not delayed. Unset, nothing is triggered. `verify_hold_max` is a
 positive duration (default 5m). Every drain uses it, also without the rest of `self_deploy`, and reads it when its
-verify hold begins. When the hold has lasted that long, fanind asks each running verify step's host to end that step;
+verify hold begins; `fanin config reload` applies it, unlike the rest of `self_deploy`. When the hold has
+lasted that long, fanind asks each running verify step's host to end that step;
 see [Self-deploy](install.md#self-deploy-after-a-merge-to-fanins-own-repo).
 
 PR titles and bodies, comments, review texts and status descriptions that `fanind` posts to a forge never carry
@@ -1220,9 +1221,9 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `chain`, `backlog_pull`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer_grace`, `scope_mode`, `scope_auto_widen`, `scope_companions`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, `self_deploy.verify_hold_max`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `chain`, `backlog_pull`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer_grace`, `scope_mode`, `scope_auto_widen`, `scope_companions`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir` (a project without `host_paths`), `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `hosts`, `host_paths`, `worktree_dir` (with `host_paths`), `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy` (except `verify_hold_max`), `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `hosts`, `host_paths`, `worktree_dir` (with `host_paths`), `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the

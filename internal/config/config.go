@@ -83,6 +83,9 @@ type Config struct {
 	API API
 	// SelfDeploy triggers the deploy of fanind's own project after a merge; nil leaves it off (DP-8).
 	SelfDeploy *SelfDeploy
+	// VerifyHold is self_deploy.verify_hold_max, kept apart from SelfDeploy because a reload applies it at once; zero
+	// takes DefaultVerifyHoldMax (SCENARIOS RP-59).
+	VerifyHold Duration
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.
 	lines map[string]map[string]int
 }

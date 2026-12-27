@@ -23,15 +23,20 @@ type SelfDeploy struct {
 	RetryAfter Duration `yaml:"retry_after"`
 	// MinInterval is the least time between the last deploy and the next trigger; zero is off.
 	MinInterval Duration `yaml:"min_interval"`
-	// VerifyHoldMax bounds a drain's verify hold; zero takes DefaultVerifyHoldMax.
+	// VerifyHoldMax is the file's self_deploy.verify_hold_max. It is read into Config.VerifyHold, which a reload applies
+	// at once, and is zero in a built Config.
 	VerifyHoldMax Duration `yaml:"verify_hold_max"`
 }
 
 // VerifyHoldMax is how long a drain may hold new verify runs before it asks the hosts to end the steps that run
-// (SCENARIOS RP-59).
+// (SCENARIOS RP-59). Unlike the rest of self_deploy it is live: a reload applies it (KeyVerifyHoldMax).
 func (c Config) VerifyHoldMax() time.Duration {
-	if c.SelfDeploy != nil && c.SelfDeploy.VerifyHoldMax > 0 {
-		return c.SelfDeploy.VerifyHoldMax.Std()
+	if c.VerifyHold > 0 {
+		return c.VerifyHold.Std()
 	}
 	return DefaultVerifyHoldMax
 }
+
+// KeyVerifyHoldMax is the reload's key for self_deploy.verify_hold_max, the one live key of the restart-only
+// self_deploy block (SCENARIOS RP-59, CR-4).
+const KeyVerifyHoldMax = "self_deploy.verify_hold_max"
