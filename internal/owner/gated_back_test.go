@@ -154,6 +154,48 @@ func TestGatedSendBack(t *testing.T) {
 			t.Errorf("owner_sent_back = %d events, want none", len(got))
 		}
 	})
+	t.Run("MG-51_send_it_back_after_a_go_for_that_head_is_refused_and_records_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		e.gatedBackAt(t, askedHead)
+		if err := e.svc.Go(ctx, taskID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.AnswerText(ctx, taskID, "3", "fix it", Ref{}); !errors.Is(err, ErrNotReady) {
+			t.Fatalf("answer = %v, want ErrNotReady: the go may merge that head", err)
+		}
+		if got := e.sentBack(t); len(got) != 0 {
+			t.Errorf("owner_sent_back = %d events, want none", len(got))
+		}
+	})
+	t.Run("MG-51_send_it_back_on_a_task_without_a_pr_shape_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		const study model.TaskID = "study"
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: study, Project: proj, Title: "study", Shape: model.ShapeAnalysis}); err != nil {
+				return err
+			}
+			for _, state := range []model.TaskState{model.TaskRunning, model.TaskGating} {
+				if err := tx.SetTaskState(ctx, study, state, "gated"); err != nil {
+					return err
+				}
+			}
+			return tx.SetLoopState(ctx, store.LoopState{TaskID: study, GatedHead: askedHead})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: study, Project: proj,
+			Kind: model.QuestionGated, Question: "Task study: PR #8 is green but neither merges nor waits for your go",
+			Head: askedHead, Options: []model.Option{{Label: model.GatedGo}, {Label: "Leave it"},
+				{Label: model.GatedSendBack, FreeText: true}}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.AnswerText(ctx, study, "3", "fix it", Ref{}); !errors.Is(err, ErrNotReady) {
+			t.Fatalf("answer = %v, want ErrNotReady: only a PR task's worker is sent back", err)
+		}
+		if got := e.sentBack(t); len(got) != 0 {
+			t.Errorf("owner_sent_back = %d events, want none", len(got))
+		}
+	})
 	t.Run("MG-51_a_note_for_the_next_run_on_send_it_back_is_refused", func(t *testing.T) {
 		e := newEnv(t)
 		e.gatedBackAt(t, askedHead)
