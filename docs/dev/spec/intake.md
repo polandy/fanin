@@ -142,6 +142,8 @@ of one type of a directory (`internal/x/*`, `internal/x/*.go`), or has a `**` se
   `claude` lacks is a model error, never its default. A reroute that would end there (by a path, label or shape rule,
   `worker_model`, `model` or the `upgrade` flag) is refused with the finding `reroute_model`, which names the model and
   the rule. A picked model is known only at spawn.
+  The diagnosis and arbiter upgrade run ([sched-gate](sched-gate.md)) apply too: only when `claude` has the
+  `model_rules.upgrade` alias and the task does not run it already (AW-39).
 - Sources without the thin-task check (webhooks, cron, release deploys, plans, follow-ups, replacements) and analyses
   are not checked or rerouted. An edit of a queued task is not checked again.
 

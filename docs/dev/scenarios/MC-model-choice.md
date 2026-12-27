@@ -96,7 +96,8 @@
 **MC-20**
 - A task on another kind than its project's weak `worker_kind` (rerouted, or `--worker` named) keeps every project
   model setting (`model_rules`, `worker_model`, `model`, a picked model, the `upgrade` flag) in the usual precedence. An
-  alias that kind lacks is `ErrModel`, never its default.
+  alias that kind lacks is `ErrModel`, never its default. The diagnosis and arbiter upgrade run (AW-39) start only when
+  the kind has the `model_rules.upgrade` alias.
 - A reroute whose path, label, shape, `worker_model`, `model` or `upgrade` choice would be `ErrModel` is refused at
   intake with the finding `reroute_model`, which names the model and the rule; no stronger kind is suggested.
 - Source: —. Test: `internal/config/weak_test.go`, `internal/intake/weak_test.go`. Mark: CHANGES (new).
