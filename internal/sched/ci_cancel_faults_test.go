@@ -50,6 +50,17 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		if err := s.rerunStopped(t.Context(), h.cfg.Projects[0], run); err == nil {
 			t.Error("rerunStopped = nil, want an error")
 		}
+		s.d.Gates = &fakeGates{forge: &fakeForge{}, kind: forge.KindGitHub}
+		job := mergeJob{p: h.cfg.Projects[0], run: run, pr: prNumber}
+		if res, _, err := s.readGate(t.Context(), job); err == nil {
+			t.Errorf("readGate = %+v, nil; want an error", res)
+		}
+		if res, err := s.readStuck(t.Context(), h.cfg.Projects[0], "a1", prNumber); err == nil {
+			t.Errorf("readStuck = %+v, nil; want an error", res)
+		}
+		if _, target, err := s.gateTarget(t.Context(), h.cfg.Projects[0], "a1", prNumber); err == nil {
+			t.Errorf("gateTarget = %+v, nil; want an error", target)
+		}
 	})
 
 	t.Run("GH-120_an_unreadable_run_id_is_an_error", func(t *testing.T) {
