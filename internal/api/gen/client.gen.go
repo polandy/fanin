@@ -2843,11 +2843,17 @@ type TaskCheck struct {
 	// Lane The lane the task would take in a serial_parallel lanes project; empty elsewhere.
 	Lane *string `json:"lane,omitempty"`
 
-	// Strict True when the project's intake.strict refuses a task with any finding.
+	// Queues True when the add queues the task without accept_warnings (SCENARIOS IN-32).
+	Queues *bool `json:"queues,omitempty"`
+
+	// Strict True when intake refuses the findings and accept_warnings does not help: the project's intake.strict or a weak worker kind.
 	Strict *bool `json:"strict,omitempty"`
 
 	// Warnings The thin-task findings and the default scope notice; empty when intake accepts the task.
 	Warnings []IntakeWarning `json:"warnings"`
+
+	// WeakKind The weak worker kind the task is not ready for (SCENARIOS IN-31); absent otherwise.
+	WeakKind *string `json:"weak_kind,omitempty"`
 }
 
 // TaskDetail TaskDetail is one task with its runs, questions, every gate verdict and its newest 50 events, oldest first (GET /api/v1/tasks/{id}).

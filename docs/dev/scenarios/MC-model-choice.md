@@ -87,3 +87,17 @@
 - `endpoint.host` names the only host the kind's runs start on (LD-33). A loopback `base_url` (`http` or `https`)
   without it is a config error. A host name hosts.yaml lacks loads: the tasks wait instead.
 - Source: —. Test: `internal/config/endpointhost_test.go`. Mark: CHANGES (new key).
+
+**MC-19**
+- A worker kind's `weak` is true with an `endpoint` and false without unless set; `intake.weak_max_paths` is at least 1,
+  default 3.
+- Source: —. Test: `internal/config/weak_test.go`. Mark: CHANGES (new keys).
+
+**MC-20**
+- A task on another kind than its project's weak `worker_kind` (rerouted, or `--worker` named) keeps every project
+  model setting (`model_rules`, `worker_model`, `model`, a picked model, the `upgrade` flag) in the usual precedence. An
+  alias that kind lacks is `ErrModel`, never its default. The diagnosis and arbiter upgrade run (AW-39) start only when
+  the kind has the `model_rules.upgrade` alias.
+- A reroute whose path, label, shape, `worker_model`, `model` or `upgrade` choice would be `ErrModel` is refused at
+  intake with the finding `reroute_model`, which names the model and the rule; no stronger kind is suggested.
+- Source: —. Test: `internal/config/weak_test.go`, `internal/intake/weak_test.go`. Mark: CHANGES (new).

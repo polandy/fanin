@@ -459,7 +459,11 @@ func TestReaperAndReviewsShareTheWorktreePath(t *testing.T) {
 		r.start()
 		r.await(held.in)
 		r.report(r.startPR("a1", ""), donePR)
-		r.until(func() bool { return len(r.leases()) == 1 })
+		// The gate's lease comes first; releasing the removal on it would skip the review's wait.
+		r.until(func() bool {
+			ls := r.leases()
+			return len(ls) == 1 && ls[0].Kind == model.LeaseReview
+		})
 		r.quiet()
 		if n := len(stuck.in); n != 0 {
 			t.Errorf("reviews during the removal = %d, want none", n)

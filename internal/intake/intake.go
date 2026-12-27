@@ -250,13 +250,9 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		return "", err
 	}
 	if r.Check && strings.TrimSpace(r.Task) != "" {
-		found := append(r.findings(p.Intake), ended...)
-		// readTree left no tree for a default scope: that is the project's config, not this task's mistake.
-		found = append(found, r.tree.pathFindings(r.AllowedPaths)...)
-		if err := refuseThin(found, task.Lane, p.Intake.Strict, r.AcceptWarnings); err != nil {
+		if err := r.checkThin(cfg, p, &task, ended); err != nil {
 			return "", err
 		}
-		task.Warnings = append(task.Warnings, found...)
 	}
 	if err := refuseNamedPredecessor(ctx, tx, r, task.Prompt); err != nil {
 		return "", err
