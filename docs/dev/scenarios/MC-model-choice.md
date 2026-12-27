@@ -49,3 +49,35 @@
   splits); it wins over `model_rules` and `model`. Unset keeps MC-1. A value outside the kind's `models` or an
   opt-in model is a config error naming `/worker_model`.
 - Source: —. Test: `internal/config/modelrules_test.go`, `internal/sched/modelrules_test.go`. Mark: CHANGES (new key).
+
+**MC-9**
+- A worker kind may name an `endpoint`: `base_url`, `models` (alias to endpoint model id), `config_dir` and an optional
+  `key_file`. The aliases are the kind's models. `key_file` is not read when the config loads.
+- Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new key).
+
+**MC-10**
+- `base_url` is `https`, or `http` to a loopback address (`localhost`, `127.0.0.0/8`, `[::1]`), without user info,
+  query or fragment. A refused URL is not repeated in the error.
+- Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new).
+
+**MC-11**
+- A missing or unknown endpoint key, a relative `key_file` or `config_dir`, `models` beside `endpoint` and an endpoint
+  on the `opencode` kind refuse the whole config; a reload keeps the old one. The schema and the Go check agree.
+- Source: —. Test: `internal/config/endpoint_test.go`, `internal/reload/reload_test.go`. Mark: CHANGES (new).
+
+**MC-12**
+- A model rule, default or project model that names no alias of the endpoint kind is a config error.
+- Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new).
+
+**MC-13**
+- A kind without an endpoint behaves as before.
+- Source: —. Test: `internal/config/endpoint_test.go`. Mark: PARITY.
+
+**MC-14**
+- A test-only fake `/v1/messages` server records method, path, headers (key redacted) and model, and answers a fixed
+  stream, 401, 500, or nothing until the client gives up.
+- Source: —. Test: `internal/testutil/fakeendpoint/fakeendpoint_test.go`. Mark: CHANGES (new).
+
+**MC-15**
+- The shipped `config/examples` names an endpoint kind and loads.
+- Source: —. Test: `internal/config/endpoint_test.go`. Mark: CHANGES (new).
