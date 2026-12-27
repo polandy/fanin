@@ -189,17 +189,17 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
   line of the file at each start, exports it as `ANTHROPIC_AUTH_TOKEN`, drops the path and execs `claude`. So the key is
   in no argv, run settings, run directory or log. It is in the environment of `claude`, whose commands can read it.
 - **No key file.** The token is the placeholder `runtime.NoEndpointKey`, so claude asks for no login.
-- **The owner's credentials.** The wrapper unsets `ANTHROPIC_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS`,
-  `ANTHROPIC_UNIX_SOCKET`, `CLAUDE_CODE_OAUTH_TOKEN` and every provider switch of claude 2.1.354:
-  `CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_MANTLE`, `_ANTHROPIC_AWS`, `_ANTHROPIC_GOOGLE_CLOUD`, `_GATEWAY` and
-  `_GATEWAY_AUTH`. With the socket or one of the first six, claude ignores the base URL; the gateway ones are dropped as
-  a precaution. A new claude version may add a switch, which then belongs in this list.
+- **The owner's credentials.** The wrapper unsets `CLAUDE_CODE_OAUTH_TOKEN` and every inherited variable that starts with
+  `ANTHROPIC_`, `CLAUDE_CODE_USE_` or `CLAUDE_CODE_EXTRA_`, except the base URL and the model variables above. So no key,
+  header or extra body reaches the endpoint, and no provider switch (Bedrock, Vertex, Mantle, ...) or
+  `ANTHROPIC_UNIX_SOCKET` makes claude ignore the base URL. It goes by prefix because a new claude version adds names. It
+  needs `env` and `sed`; when they list nothing, the run does not start.
 - **Where the wrapper sits.** hc and headless put it in front of `claude` in the command line. herdr starts the
   `claude` it finds on the pane's PATH, so the same script is a shim there ([herdr](runtime-herdr.md#endpoint-runs-mc-18-mc-19)).
 - **Permission mode.** `--permission-mode default` in place of `auto`: a call no rule covers goes through the
   `PermissionRequest` hook to fanin's allowlist, else to the owner. Headless runs pass
   `--permission-mode default` too, since a `defaultMode` of `auto` in the config directory's `settings.json` would win.
-- **Fails closed (MC-19).** A key file that is missing, unreadable, no regular file or without a key on its first line is
+- **Fails closed (MC-19).** A key file that is missing, unreadable, no regular file or without a letter or digit on its first line is
   `runtime.ErrEndpointKey` before anything starts; the task of a worker or plan run fails with that reason, which names the file and never its
   content. For a worker on a remote host the wrapper refuses there, and its line is in the start error with the
   terminal's last lines. A failed pick or triage takes its usual fallback. An endpoint

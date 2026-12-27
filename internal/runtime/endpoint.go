@@ -22,10 +22,8 @@ const (
 )
 
 // endpointModelVars name the main, small and subagent model, and what each Claude alias stands for.
-var endpointModelVars = []string{
-	"ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
-	"ANTHROPIC_DEFAULT_FABLE_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL",
-}
+const endpointModelVars = "ANTHROPIC_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL " +
+	"ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_FABLE_MODEL CLAUDE_CODE_SUBAGENT_MODEL"
 
 // NoEndpointKey is the token sent to a server without a key, so claude asks for no login.
 const NoEndpointKey = "fanin-no-key"
@@ -37,11 +35,14 @@ const (
 	PermissionDefault = "default"
 )
 
-// endpointScript reads the key file, exports the token and execs its arguments; the owner's credentials go first.
-const endpointScript = `unset ANTHROPIC_API_KEY ANTHROPIC_CUSTOM_HEADERS ANTHROPIC_UNIX_SOCKET CLAUDE_CODE_OAUTH_TOKEN
-unset CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY CLAUDE_CODE_USE_MANTLE
-unset CLAUDE_CODE_USE_ANTHROPIC_AWS CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD
-unset CLAUDE_CODE_USE_GATEWAY CLAUDE_CODE_USE_GATEWAY_AUTH
+// endpointScript drops what the run inherited for the owner's account, by prefix since a new claude adds names; then it
+// reads the key file, exports the token and execs its arguments.
+const endpointScript = `v=$(env | sed -nE 's/^((ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_EXTRA_)[A-Za-z0-9_]*)=.*/\1/p')
+[ -n "$v" ] || { echo "fanin: cannot list the environment; put env and sed on PATH" >&2; exit 1; }
+for n in $v; do
+  case " ` + EnvBaseURL + ` ` + endpointModelVars + ` " in *" $n "*) ;; *) unset "$n" ;; esac
+done
+unset CLAUDE_CODE_OAUTH_TOKEN
 f=$` + EnvEndpointKeyFile + ` k=` + NoEndpointKey + `
 fail() { echo "fanin: endpoint key file $f is $1; fix endpoint.key_file" >&2; exit 1; }
 if [ -n "$f" ]; then
@@ -49,7 +50,7 @@ if [ -n "$f" ]; then
   [ -f "$f" ] && [ -r "$f" ] || fail "missing or unreadable"
   read -r k <"$f" || :
   k=${k%"$(printf '\r')"}
-  [ -n "$k" ] || fail empty
+  case $k in *[0-9A-Za-z]*) ;; *) fail "empty or holds no key" ;; esac
 fi
 unset ` + EnvEndpointKeyFile + `
 export ` + EnvAuthToken + `="$k"
@@ -105,7 +106,7 @@ func (e *Endpoint) Ready(local bool) error {
 	return checkKeyFile(e.KeyFile)
 }
 
-// checkKeyFile reads the key as the wrapper does: the first line, without blanks around it.
+// checkKeyFile accepts what the wrapper does: a first line with an ASCII letter or digit.
 func checkKeyFile(path string) error {
 	bad := func(what any) error {
 		return fmt.Errorf("%w: key file %s: %v; write the key on its first line or fix endpoint.key_file",
@@ -122,10 +123,14 @@ func checkKeyFile(path string) error {
 	if err != nil {
 		return bad(err)
 	}
-	if first, _, _ := strings.Cut(string(data), "\n"); strings.TrimSpace(first) == "" {
-		return bad("it is empty")
+	if first, _, _ := strings.Cut(string(data), "\n"); !strings.ContainsFunc(first, alphanumeric) {
+		return bad("it is empty or holds no key")
 	}
 	return nil
+}
+
+func alphanumeric(r rune) bool {
+	return r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z'
 }
 
 // Env is what the run's process gets besides its token; it holds the key file's path, never the key.
@@ -135,7 +140,7 @@ func (e *Endpoint) Env() []string {
 	}
 	env := []string{EnvBaseURL + "=" + e.BaseURL, EnvConfigDir + "=" + e.ConfigDir, EnvAttribution + "=0",
 		EnvEndpointKeyFile + "=" + e.KeyFile}
-	for _, name := range endpointModelVars {
+	for _, name := range strings.Fields(endpointModelVars) {
 		env = append(env, name+"="+e.Model)
 	}
 	return env

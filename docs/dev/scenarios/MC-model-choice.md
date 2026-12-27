@@ -91,7 +91,7 @@
 **MC-18**
 - A run of an endpoint kind starts `claude` under hc, herdr and headless with the endpoint's base URL, token, main, small
   and subagent model, config directory and `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, never in permission mode `auto` and
-  without the owner's own credentials. Pick and triage follow `picker.kind`, worker and plan run the worker kind. The key
+  without the owner's own credentials: inherited `ANTHROPIC_*`, `CLAUDE_CODE_USE_*` and `CLAUDE_CODE_EXTRA_*` are dropped. Pick and triage follow `picker.kind`, worker and plan run the worker kind. The key
   is read at each start and is in no argv, run directory or log.
 - Source: owner task fanin-1874. Test: `internal/runtime/endpoint_test.go`,
   `internal/runtime/endpoint_integration_test.go`, `internal/runtime/hc/endpoint_test.go`,
@@ -100,7 +100,7 @@
   `internal/plan/plan_test.go`, `cmd/fanind/endpoint_test.go`. Mark: CHANGES (new).
 
 **MC-19**
-- A key file that is missing, unreadable or empty starts nothing, and the task shows the reason without the key; on a
+- A key file that is missing, unreadable, empty or without a letter or digit on its first line starts nothing, and the task shows the reason without the key; on a
   remote host the wrapper refuses. An incomplete endpoint, or one under herdr on another host, is refused too, and so is a
   pick, plan or triage (they run on the control host) of a kind whose `endpoint.host` is a worker host.
 - Source: owner task fanin-1874. Test: as MC-18. Mark: CHANGES (new).
