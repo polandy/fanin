@@ -110,36 +110,44 @@ func TestStepKillScripts(t *testing.T) {
 		}
 	})
 
-	t.Run("VF-64_the_kill_works_without_ps_where_there_is_proc", func(t *testing.T) {
-		if _, err := os.Stat("/proc/self/stat"); err != nil {
-			t.Skip("no /proc on this host; the wrapper reads the group with ps here")
-		}
+	t.Run("VF-64_without_ps_the_kill_works_exactly_where_there_is_proc", func(t *testing.T) {
+		_, statErr := os.Stat("/proc/self/stat")
+		hasProc := statErr == nil
 		dir, bin := gitTree(t), t.TempDir()
 		if err := os.WriteFile(filepath.Join(bin, "ps"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		env := []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
-		fifo := filepath.Join(dir, "started")
-		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-			t.Fatal(err)
+		started, release := filepath.Join(dir, "started"), filepath.Join(dir, "release")
+		for _, fifo := range []string{started, release} {
+			if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
 		f := newStepFiles()
 		done := make(chan error, 1)
 		go func() {
-			_, err := (exec.Runner{}).Run(context.Background(), runtime.Cmd{Argv: f.wrapped("echo up > " + fifo +
-				"; sleep 600"), Dir: dir, Env: env, Timeout: 10 * time.Minute})
+			_, err := (exec.Runner{}).Run(context.Background(), runtime.Cmd{Argv: f.wrapped("echo up > " + started +
+				"; read x < " + release), Dir: dir, Env: env, Timeout: 10 * time.Minute})
 			done <- err
 		}()
-		if _, err := os.ReadFile(fifo); err != nil {
+		if _, err := os.ReadFile(started); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag,
-			killScript, hook.Shell, f.group, f.cancel}, Dir: dir, Env: env, Timeout: time.Minute}); err != nil {
-			t.Fatalf("kill without ps = %v", err)
+		_, killErr := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag,
+			killScript, hook.Shell, f.group, f.cancel}, Dir: dir, Env: env, Timeout: time.Minute})
+		if (killErr == nil) != hasProc {
+			t.Fatalf("kill without ps = %v with /proc %v; want success exactly where there is /proc", killErr, hasProc)
 		}
+		if !hasProc {
+			if err := os.WriteFile(release, []byte("go\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err := <-done
 		var exit *runtime.ExitError
-		if err := <-done; err == nil || errors.As(err, &exit) && exit.Code == 0 {
-			t.Fatalf("step = %v, want it killed", err)
+		if killed := err != nil && (!errors.As(err, &exit) || exit.Code != 0); killed != hasProc {
+			t.Fatalf("step = %v; want it killed exactly where there is /proc (%v)", err, hasProc)
 		}
 	})
 
