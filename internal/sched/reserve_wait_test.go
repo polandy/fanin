@@ -40,7 +40,6 @@ func reserveRig(t *testing.T) (*mergeRig, *fakeClashes, []model.Run) {
 			return err
 		})
 	}
-	r.noBackground() // the first-look gap scan has posted before a test gives a number back
 	return r, fc, runs
 }
 
