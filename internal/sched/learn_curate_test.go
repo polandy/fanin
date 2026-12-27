@@ -30,7 +30,7 @@ const (
 // curateProject is learnProject with curate_after n.
 func curateProject(n int) config.Project {
 	p := learnProject()
-	p.Learn.CurateAfter = n
+	p.Learn.CurateAfter, p.Learn.MaxPerWeek = n, 20
 	return p
 }
 

@@ -12,7 +12,10 @@ Per project, in the project settings ([config](config.md)):
 | Key | Default | Meaning |
 |---|---|---|
 | `learn.enabled` | on when `learn.allowed_paths` is set, else off | `false` turns learning off; `true` without `allowed_paths` asks the owner (below) |
-| `learn.threshold` | `5` (2–100) | red verdicts of one cause inside `lessons.window` that queue a learn task |
+| `learn.threshold` | `10` (2–100) | distinct tasks with one cause inside `lessons.window` that queue a learn task |
+| `learn.max_open` | `1` (1–5) | learn tasks of the project that may be open, curate tasks included ([limits](#limits)) |
+| `learn.max_per_week` | `3` (1–20) | learn tasks created per project in the last 7 days |
+| `learn.max_tokens_per_week` | `20000000` (≥ 1000000) | billable tokens of learn tasks in the last 7 days at which nothing more is queued |
 | `learn.evidence` | `5` (1–10) | the most recent red verdict texts the task carries |
 | `learn.min_tasks` | `5` (1–1000) | tasks that must run in the project after a learn merge before its fix is judged (LR-11) |
 | `learn.min_drop` | `50` (1–100) | fall in percent of the cause's reds per task that makes a fix `effective` (LR-11) |
@@ -47,9 +50,16 @@ After fanind records a red `gate_verdict` with cause `c` (RC-1) for project `p`,
 2. The learn tasks of `(p, c)`: one that has not ended (neither terminal nor `failed`; a `backlog` one counts) is
    **open**, and nothing is queued (LR-2). One that merged within the window, or ended without a merge and was
    created within it, is the **cooldown**, and nothing is queued (LR-2), so a failed learn task is not retried at once.
-3. The **counter** counts the red verdicts of `(p, c)` after the later of the window start and the last learn merge of
-   `(p, c)`: a merge restarts it (LR-5). Below `learn.threshold` nothing is queued.
-4. fanind creates the learn task and its learn row in one transaction (LR-1).
+3. The **counter** counts the distinct tasks with a red of `(p, c)` after the later of the window start and the last
+   learn merge of `(p, c)`: a merge restarts it (LR-5). Below `learn.threshold` nothing is queued (LR-31).
+4. All causes of `p` are counted, red causes and owner workaround kinds alike. Of those at the threshold with no open
+   learn task and no cooldown, the one with the most tasks wins; a tie takes the key that sorts first (LR-25). The
+   cause that just turned red need not be the one queued.
+5. fanind creates the learn task and its learn row in one transaction, unless a [limit](#limits) forbids it (LR-1).
+
+Tasks with label `learn` (learn and curate tasks) count nowhere: not in the counter, not in the evidence and not in
+either side of a rate (LR-29). A workaround event that names no task counts no task. The prompt checklist (RC-2) and
+the stats keep counting every task.
 
 A store read that fails leaves the verdict as recorded, logs a warning and queues nothing; the next red of the cause
 evaluates again.
@@ -59,17 +69,49 @@ evaluates again.
 A recurring owner workaround is one more cause source, with no second mechanism (LR-10). After an `owner_intervened`
 event of project `p` with kind key `k` ([owner](owner.md), OA-52), fanind runs the same evaluation with `k` as the
 cause: learning on for `p` (step 1, except that `k` need not be a lesson cause), the same open/cooldown rule (step 2),
-the same window and counter (step 3) and the same `learn.threshold`, counting the `owner_intervened` events of kind
-`k`; the learn task and row are created as in step 4. The title is `learn: automate the recurring owner workaround <k>`
+the same window and counter (step 3) and the same `learn.threshold`, counting the distinct tasks with an
+`owner_intervened` event of kind `k`; steps 4 and 5 are those of a red cause. The title is `learn: automate the recurring owner workaround <k>`
 and the text is `internal/learn/task_intervention.md`: it lists the newest `learn.evidence` interventions, one line
 `- task <id>, <time>, <command>` each, and asks for a structural change so fanind does it itself. The PR passes the
 `learned` check below with `Learned-Cause: <k>`; `fanin stats learn` counts `after` as the interventions of `k` since
 the merge. An unreadable event read is logged as a failed trigger and queues nothing; the next intervention of `k`
 evaluates again. The queued task still goes through the normal gate, review and auto-merge as for a red cause.
 
+## Limits
+
+The limits are checked inside the transaction that creates the task, so two triggers cannot both take the last slot.
+They bind the learn, follow-up and curate task. A revert is exempt from all of them. A learn task is any task of the
+project with label `learn`; a revert, though never refused, takes its place in the open and weekly counts.
+
+| Reason | Nothing is queued while | Scenario |
+|---|---|---|
+| `limit_open` | `learn.max_open` learn tasks are open: neither terminal nor `failed` | LR-25 |
+| `limit_week` | `learn.max_per_week` learn tasks were created in the last 7 days | LR-26 |
+| `limit_tokens` | the billable tokens (`run_facts`) of learn tasks' runs ended in the last 7 days are at or over `learn.max_tokens_per_week` | LR-27 |
+| `breaker` | the breaker is open | LR-28 |
+
+A curate task has no learn row, so event archiving can remove it: with `archive_after` under 7 days it can leave the
+weekly count and the token sum early.
+
+A sum or count that cannot be read queues nothing and is an error of the trigger. Every skip is logged with its reason
+once per cause and day (`curate` is the cause of a curate task); fanind remembers this in memory, so a restart may log
+it again.
+
+**Breaker.** When the two newest ended fix or follow-up tasks of the project are each `failed`, canceled or judged
+`ineffective`, nothing is queued for 4 windows (`lessons.window`) counted from the later end. A task ends at its merge,
+else at its last change; check tasks of review rules do not count. The owner gets one note, no question. A revert task
+that merges through fanind writes one note too; one merged outside fanind writes none.
+
 ## The learn task
 
-- Shape `pr`, title `learn: prevent recurring <cause> reds`, priority normal, label `learn`, `allowed_paths` from
+- **Priority** high orders the queue only (LR-30). Fanind queues these tasks itself, so no task labelled `learn` passes
+  the parked ceiling (`max_parked_prs`) or a soft-full host with it, a revert included: a revert can wait like the fix
+  it undoes. The owner's expedite and start now pass as for any task.
+  Its high also counts as normal when two PRs contest a slot (CH-32), and is not handed to a task that replaces it
+  (OA-63). A run of a high learn task still counts as a priority start on its host, as after a restart its label does not
+  say whether it took the pass: this only holds a later start, it never allows one. One exception: fanind's automatic
+  scope replacement (SC-15) leaves every high task to the owner, a learn task included.
+- Shape `pr`, title `learn: prevent recurring <cause> reds`, priority high, label `learn`, `allowed_paths` from
   `learn.allowed_paths`, queued like an owner task. It passes the normal gate, review and auto-merge (ADR-0014); there
   is no owner go and no owner question on the happy path.
 - The task text is `internal/learn/task.md` (golden `internal/learn/testdata/task.golden`, LR-3) with the cause, the count, the window, the threshold, the allowed paths and the evidence. It asks for:
@@ -83,7 +125,7 @@ evaluates again. The queued task still goes through the normal gate, review and 
     restate what a check or an existing instruction already enforces; never an environment failure or "tool X does
     not work" as a rule;
   - a PR body that ends with the `## Learned` section (cause, evidence count, what now prevents it, and the line
-    `Expected effect: <cause> count drops below <threshold> per window`) and the trailer `Learned-Cause: <cause>`.
+    `Expected effect: <cause> hits fewer than <threshold> tasks per window`) and the trailer `Learned-Cause: <cause>`.
 - **Evidence** (LR-4): the newest `learn.evidence` red verdicts of `(p, c)` in the counted range, one line each:
   `- task <id>, PR #<n>: <excerpt>`. An excerpt is the verdict's cause and summary on one line, passed through the
   forge secret redaction (`forge.Redact`) and cut to 300 runes. An excerpt that still looks like a secret after it
@@ -111,13 +153,13 @@ paragraph (LR-8). The worker gets the fix nudge with the missing parts. The squa
 
 ## Provenance and the counts
 
-Table `learn_tasks` (one row per learn task): project, cause, task id, the count that queued it, the dropped
+Table `learn_tasks` (one row per learn task): project, cause, task id, the reds counted when it was queued, the dropped
 excerpts, the threshold and window that queued it, created time, merge commit (the merged head) and merge time. The
 merge records both in the same transaction as the `merged` event; a merge made outside fanin records the time and no
 commit.
 
 `GET /api/v1/stats/learn[?project=p]` and `fanin stats learn [--project p]` list the learn tasks, newest first, with
-task state, PR, cause, `before` (the count that queued it), `after` (the reds of the cause since the merge, capped
+task state, PR, cause, `before` (the reds of the cause counted when it was queued, not the tasks), `after` (the reds of the cause since the merge, capped
 at one window; null before the merge), `kind` and `verdict` (below). The Stats view shows the same as the card
 "Learning" (LR-9, LR-11).
 
@@ -153,8 +195,9 @@ An `ineffective` fix queues one more learn task for the same cause in the same t
   fix: its task, PR and merge commit (`git show --stat <commit>` shows what it added), the rates before and after, and
   asks the worker to replace it with a mechanical check or, where none can catch it, to remove the rule that did not
   help. The PR body keeps the `## Learned` section and trailer (LR-8).
-- Nothing is queued, and the verdict is not recorded, while a learn task of the cause is open or `learn.allowed_paths`
-  is empty; the next pass judges again (a warning is logged).
+- Nothing is queued, and the verdict is not recorded, while a learn task of the cause is open, `learn.allowed_paths`
+  is empty or a cap of the [limits](#limits) is reached; the next pass judges again. An open breaker records the verdict
+  and drops the follow-up for good: that fix gets no later follow-up or revert.
 - A follow-up that is itself `ineffective` queues one task of kind `revert` instead (LR-13): it reverts the
   instruction changes (project instructions and skills) of both fixes and keeps only mechanical checks
   (`internal/learn/revert.md`, golden `testdata/revert.golden`). The owner gets a note, no question. A revert that is
@@ -195,7 +238,7 @@ stop reading them, so fanind queues a **curate task** that shortens what learn t
 - **One open** (LR-17): the newest task with label `curate` that has not ended (neither terminal nor `failed`) blocks
   the next. The check repeats inside the transaction that creates the task, which also refuses when another curate
   task was created meanwhile.
-- **The task**: shape `pr`, title `learn: curate the learned project instructions`, labels `learn` and `curate`,
+- **The task**: shape `pr`, title `learn: curate the learned project instructions`, labels `learn` and `curate`, priority high, bound by the [limits](#limits),
   `allowed_paths` from `learn.allowed_paths`, queued like an owner task. It has no learn row, so the `learned` gate
   check and the verdict do not apply to it, and the `learn` label keeps it out of the per-task rates. Gate, review,
   scope and guard rules are those of a learn task: a PR that touches a workflow, a CI guard path, a
