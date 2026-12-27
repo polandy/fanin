@@ -86,7 +86,7 @@ func ClassifyRed(reason GateReason, checks []string, text string) RedCause {
 		return RedInfra
 	case ReasonTimingFix:
 		return RedTest
-	case ReasonClosed, ReasonGuardedPath, ReasonLearned:
+	case ReasonClosed, ReasonGuardedPath, ReasonLearned, ReasonLearnModifiesCode:
 		return RedOther
 	case "":
 		if len(checks) == 0 {
