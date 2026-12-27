@@ -160,18 +160,12 @@ func (s *Scheduler) quotaGate(ctx context.Context, p config.Project, task model.
 		delete(s.quota.plan.waits, task.ID)
 		return true, nil
 	}
-	for _, c := range p.QuotaFallback {
-		if c.Kind == kind && c.Model == mdl {
-			continue
-		}
-		v, ok, err := s.runway(ctx, p, task, c.Kind, c.Model)
-		if err != nil || !ok {
-			return false, err
-		}
-		if !v.ok {
-			continue
-		}
-		detail := quotaFallbackDetail(kind, mdl, c, own.why)
+	c, unhosted, ok, err := s.fallbackCandidate(ctx, p, task, kind, mdl)
+	if err != nil || !ok {
+		return false, err
+	}
+	if c != nil {
+		detail := quotaFallbackDetail(kind, mdl, *c, own.why)
 		err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventModelQuotaFallback, Project: p.Name,
 				TaskID: task.ID, Detail: detail})
@@ -182,10 +176,53 @@ func (s *Scheduler) quotaGate(ctx context.Context, p config.Project, task model.
 		}
 		s.logFor(p.Name, task.ID, "").InfoContext(ctx, "sched: "+detail)
 		delete(s.quota.plan.waits, task.ID)
-		s.quota.plan.fallback[task.ID] = c
+		s.quota.plan.fallback[task.ID] = *c
 		return true, nil
 	}
+	if unhosted { // the host may return long before the window resets
+		if again := s.d.Clock.Now().Add(quota.ReadEvery); again.Before(own.until) {
+			own.until = again
+		}
+	}
 	return false, s.planWait(ctx, p, task, own)
+}
+
+// hostsFallback reports whether a host takes a run of c now; only a kind pinned to its endpoint's host is asked.
+func (s *Scheduler) hostsFallback(ctx context.Context, p config.Project, task model.Task,
+	c config.QuotaCandidate) (bool, error) {
+	if s.d.endpointHost(c.Kind) == "" {
+		return true, nil
+	}
+	s.quota.plan.fallback[task.ID] = c
+	defer delete(s.quota.plan.fallback, task.ID)
+	return s.placeable(ctx, p, task)
+}
+
+// fallbackCandidate is the first quota_fallback entry with runway that a host takes, nil when none does; unhosted
+// reports one passed over for its host, and ok is false while a usage is being read.
+func (s *Scheduler) fallbackCandidate(ctx context.Context, p config.Project, task model.Task, kind,
+	mdl string) (found *config.QuotaCandidate, unhosted, ok bool, err error) {
+	for _, c := range p.QuotaFallback {
+		if c.Kind == kind && c.Model == mdl {
+			continue
+		}
+		v, ok, err := s.runway(ctx, p, task, c.Kind, c.Model)
+		if err != nil || !ok {
+			return nil, false, false, err
+		}
+		if !v.ok {
+			continue
+		}
+		hosted, err := s.hostsFallback(ctx, p, task, c)
+		if err != nil {
+			return nil, false, false, err
+		}
+		if hosted {
+			return &c, unhosted, true, nil
+		}
+		unhosted = true
+	}
+	return nil, unhosted, true, nil
 }
 
 // gateModel is the model chooseModel gives task without a pick; false when it refuses, which the spawn reports.
