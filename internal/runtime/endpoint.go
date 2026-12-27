@@ -79,11 +79,15 @@ func (e *Endpoint) Ready(local bool) error {
 		return nil
 	}
 	for _, f := range []struct{ key, value string }{
-		{"BaseURL", e.BaseURL}, {"Model", e.Model}, {"ConfigDir", e.ConfigDir},
+		{"BaseURL", e.BaseURL}, {"ConfigDir", e.ConfigDir},
 	} {
 		if f.value == "" {
 			return fmt.Errorf("%w: Endpoint.%s is empty; set it in the endpoint block of the worker kind", ErrInvalidSpec, f.key)
 		}
+	}
+	if e.Model == "" {
+		return fmt.Errorf("%w: Endpoint.Model is empty; name the run's model alias under endpoint.models of the worker kind",
+			ErrInvalidSpec)
 	}
 	if e.KeyFile == "" || !local {
 		return nil

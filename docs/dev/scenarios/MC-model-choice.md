@@ -92,7 +92,7 @@
   `internal/runtime/endpoint_integration_test.go`, `internal/runtime/hc/endpoint_test.go`,
   `internal/runtime/herdr/endpoint_test.go`, `internal/runtime/headless/endpoint_test.go`,
   `internal/sched/dispatch_spawn_endpoint_test.go`, `internal/pick/pick_test.go`, `internal/triage/triage_test.go`,
-  `internal/plan/plan_test.go`. Mark: CHANGES (new).
+  `internal/plan/plan_test.go`, `cmd/fanind/endpoint_test.go`. Mark: CHANGES (new).
 
 **MC-17**
 - A key file that is missing, unreadable or empty starts nothing, and the task shows the reason without the key; on a

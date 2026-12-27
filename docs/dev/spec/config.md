@@ -191,10 +191,13 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
 - **Permission mode.** `--permission-mode default` in place of `auto`: a call no rule covers goes through the
   `PermissionRequest` hook to fanin's allowlist, else to the owner. Headless runs never use `auto`.
 - **Fails closed (MC-17).** A key file that is missing, unreadable, no regular file or without a key on its first line is
-  `runtime.ErrEndpointKey` before anything starts; the task fails with that reason, which names the file and never its
-  content. A run on a remote host has both paths on that host: there the wrapper refuses, and its line is in the start
-  error with the terminal's last lines. A failed pick, plan run or triage takes its usual failure path. An endpoint
+  `runtime.ErrEndpointKey` before anything starts; the task of a worker or plan run fails with that reason, which names the file and never its
+  content. For a worker on a remote host the wrapper refuses there, and its line is in the start error with the
+  terminal's last lines. A failed pick or triage takes its usual fallback. An endpoint
   without base URL, model or config directory is `ErrInvalidSpec`.
+- **Remote projects.** A worker on a remote host uses `key_file`, `config_dir` and `base_url` as seen from that host.
+  Pick, plan and triage of the same project run on the control host with the same values, so the control host needs the
+  key file, the config directory and a reachable `base_url` too; a loopback `base_url` names a different server on each.
 - A kind without an endpoint has the argv and environment it had before (MC-18).
 
 `Config.WorkerModel(project, owner, picked)` gives the worker model (PK-5): the owner's, else the project's

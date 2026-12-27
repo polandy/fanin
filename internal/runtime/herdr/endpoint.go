@@ -48,7 +48,7 @@ func (r *Runtime) prepareShell(ctx context.Context, spec runtime.RunSpec, h runt
 	if err := r.writeShim(); err != nil {
 		return err
 	}
-	if err := r.pathFirst(ctx, h, r.cfg.ShimDir); err != nil {
+	if err := r.pathFirst(ctx, h, "'"+fishQuote.Replace(r.cfg.ShimDir)+"'"); err != nil {
 		return err
 	}
 	if _, err := r.herdr(ctx, h.Host, "pane", "run", h.Pane, exports(spec.Endpoint.Env())); err != nil {

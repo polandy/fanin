@@ -34,7 +34,7 @@ A run on another host prefixes every command with `herdr --machine <host>`. Ever
 | new tab | `tab create --workspace <ws> --cwd <worktree> --label <agent> --no-focus` | `.result.tab.tab_id`, `.result.root_pane.pane_id` |
 | PATH | `pane run <pane> 'set -gx PATH <dir> $PATH'`, only with a PATH directory | exit code |
 | temp directory | `pane run <pane> "set -gx TMPDIR '<dir>'; set -gx CLAUDE_CODE_TMPDIR '<dir>'"`, only with a temp directory (SP-39) | exit code |
-| start | `agent start <agent> --pane <pane> --timeout <ms> --kind claude -- --permission-mode auto --strict-mcp-config --mcp-config <file> [--settings <file>] [--model <m>] --name <session>` | exit code |
+| start | `agent start <agent> --pane <pane> --timeout <ms> --kind claude -- --permission-mode <auto, or default with an endpoint> --strict-mcp-config --mcp-config <file> [--settings <file>] [--model <m>] --name <session>` | exit code |
 | start (opencode) | `agent start <agent> --pane <pane> --timeout <ms> --kind opencode -- <project>` | exit code |
 | status | `agent get <agent>` | `.result.agent.agent_status`, `.result.agent.pane_id` |
 | listed? | `agent list` | `.result.agents[].name` |
@@ -191,9 +191,9 @@ runtime this way; the scheduler only sends opencode specs for GitHub PR tasks (s
 A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-16-to-mc-18)) needs `Config.ShimDir`
 (`<state dir>/claude-bin`) and a local host; else it is `ErrInvalidSpec`, and an unusable key file is `ErrEndpointKey`,
 both before any herdr call. After the temp directory, `Start` writes the wrapper `<ShimDir>/claude` atomically (mode
-0755, the same for every run, without a key), puts `ShimDir` first on the pane's PATH and exports `Endpoint.Env` with
-one `pane run`. `agent start` then finds the wrapper, which takes its own directory off PATH and execs the real `claude`. The flags
-are those of any claude run but `--permission-mode default` and the endpoint's model id.
+0755, the same for every run, without a key), puts `ShimDir`, quoted, first on the pane's PATH and exports `Endpoint.Env` with
+one `pane run`. `agent start` then finds the wrapper, which takes its own directory off PATH and execs the real
+`claude`. The flags are those of any claude run but `--permission-mode default` and the endpoint's model id.
 
 ## Not yet
 

@@ -136,7 +136,7 @@ func TestStartEndpoint(t *testing.T) {
 		t.Run(tc.name+"_stops_the_start", func(t *testing.T) {
 			f, s, shims := endpointFixture(t)
 			f.setup()
-			lines := []string{"set -gx PATH " + shims + " $PATH", exportLine(s)}
+			lines := []string{pathLine(shims), exportLine(s)}
 			for i, l := range lines[:tc.ok+1] {
 				reply := testutil.Reply{}
 				if i == tc.ok {

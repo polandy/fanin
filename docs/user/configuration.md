@@ -760,19 +760,26 @@ kinds:
 ```
 
 A run of the kind is a normal Claude Code session that talks to this server: the worker and plan runs of a project with
-this `worker_kind`, and picker and triage runs when `picker.kind` names it. Reviews stay on your normal account.
+this `worker_kind`, and picker and triage runs when `picker.kind` names it. Reviews and verify runs stay on your
+normal account.
 
 - **Key.** Put the key on the first line of `key_file`, readable by the user the run starts as. It is read at each start,
   so a new key needs no restart, and it appears in no command line, run file or log. The session has it in its
   environment, where the commands of the worker can read it: use a key of its own with a spending limit. A missing,
-  unreadable or empty file fails the task with the reason.
+  unreadable or empty file fails the task of a worker or plan run with the reason; a pick or triage that fails takes its
+  usual fallback.
 - **Permissions.** These workers never run in Claude's `auto` mode. A call that neither Claude's default mode nor the
-  project's `permissions.allow` lets through becomes a question to you, so fill that list first.
+  project's `permissions.allow` lets through becomes a question to you, file edits and commits included, and is denied without an answer within 2
+  minutes ([operation](operation.md#permission-questions)). Fill that list first; it replaces the default one, so keep
+  `mcp__fanin` and the other default entries you want.
 - **Config directory.** `config_dir` replaces `~/.claude`, so your login and your own allow rules do not apply. Trust the
   worktree directory there once; else the first run stops at Claude's trust question.
 - **Project model.** Set the project's `model` to an alias of the endpoint. Without it the picker's choice (`sonnet` or
   `opus`) is used, which the kind refuses.
-- **Remote hosts.** On a remote worker host `key_file` and `config_dir` are paths on that host.
+- **Remote hosts.** For a project on a remote worker host, workers read `key_file` and `config_dir` on that host, but
+  plan, pick and triage runs start on the control host, where fanind runs. So both hosts need the key file at the same
+  path, and `config_dir` is used on each. `base_url` must reach the server from both: a loopback address means a
+  different server on each host.
 
 fanin does not check yet that the server answers before it starts a run, and allow rules in the repository's own
 `.claude/settings.json` still apply.
