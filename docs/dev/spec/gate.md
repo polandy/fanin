@@ -654,7 +654,12 @@ posted to the loop. The digest is kept per task in `ciLogs` until the next final
 While the loop waits for such a read, the task's state budget stands still: the check looks again after `SlotRepoll`
 and the budget counts anew from the last look. The read is bounded by the forge timeout of each call and, in a gate
 turn, by the gate lease. Reads hold the budget for one gate lease at most, counted from the first hold since the task's
-newest progress; a new gate turn does not start that time again (GH-115). A read that panics ends the wait (GH-116).
+newest progress; a new gate turn does not start that time again (GH-115).
+
+A read that panics, in the reader or in the parse, is a failed read (`readDigest`, GH-116): the panic is logged once as
+an error, the digest is kept as `digest.Unreadable` and the wait ends. So a queued task starts with a digest that says
+so instead of reading again on every pass, and a gate or merge turn keeps its red. A panic in the main check of the
+failing tests leaves their result on main unknown, as a failed check does.
 
 ## A red head stays red (SCENARIOS GH-83)
 
