@@ -193,7 +193,8 @@ gate without it.
 
 ## Gate start (SCENARIOS GH-39 to GH-43)
 
-Each gate turn the scheduler starts appends one `gate_started` event, detail `#<n> at <head>`, in the transaction
+Each gate turn the scheduler starts appends one `gate_started` event, detail `#<n> at <head>` (attr `from`, the head before,
+on fanind's own base merge of a carried gate, MG-56), in the transaction
 that moves the task to `gating`; the task's loop state keeps that head as `gated_head` (`task_loop.gated_head`). A
 turn starts on a `done_pr` report or on a new PR head without one (see [sched](sched-gate.md#pr-head-trigger-gh-39-to-gh-43)).
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one

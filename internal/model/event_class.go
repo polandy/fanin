@@ -64,6 +64,7 @@ var EventClasses = map[EventType]EventClass{
 	EventHostState: EventClassState, EventHostHeld: EventClassState, EventHostLoad: EventClassState,
 	EventSalvageEnded: EventClassState,
 	EventGoCarried:    EventClassState, EventGoEnded: EventClassState,
+	EventBaseMerged:     EventClassState,
 	EventGreenDiscarded: EventClassState,
 	EventTimerFailed:    EventClassState,
 }
