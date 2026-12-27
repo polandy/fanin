@@ -101,6 +101,16 @@ func TestForgesRequiredChecks(t *testing.T) {
 	})
 }
 
+// see SCENARIOS GH-118
+func TestGH118ForgesFullChecks(t *testing.T) {
+	fs, _, p := requiredRig(t, &requiredForge{}, 1)
+	p.Gate.FullChecks = []string{checkRender}
+	_, tg, err := fs.For(context.Background(), p, 7)
+	if diff := cmp.Diff([]string{checkRender}, tg.FullChecks); err != nil || diff != "" {
+		t.Errorf("FullChecks = %v, %v (-want +got):\n%s", tg.FullChecks, err, diff)
+	}
+}
+
 // see SCENARIOS QL-16
 func TestForgesOwnerPathsFile(t *testing.T) {
 	f := &requiredForge{}

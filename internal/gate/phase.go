@@ -75,9 +75,14 @@ func NewReading(pr forge.PR, res Result, base string, reviewing, catchingUp bool
 }
 
 // ciOf sets the CI condition of r from the latest check of each name and the gate's answer res: a sticky CI red
-// stays red, unposted required checks and a verify run still to come count as open.
+// stays red, unposted required checks and a verify run still to come count as open. Full checks that are neither green
+// nor failed are named in FullMissing only (SCENARIOS GH-120).
 func ciOf(r *model.GateReading, checks []forge.Check, res Result) {
+	r.FullMissing = res.FullMissing
 	for _, c := range checks {
+		if setAside(res.FullChecks, c) {
+			continue
+		}
 		r.Total++
 		switch {
 		case c.State == forge.CheckPending:
@@ -213,6 +218,8 @@ func PhaseOf(f Facts) model.GatePhase {
 		return model.GatePhaseHeld
 	case f.Turn == model.GateTurnQueued:
 		return model.GatePhaseTurn
+	case len(r.FullMissing) > 0:
+		return model.GatePhaseCI
 	}
 	return model.GatePhaseMerging
 }

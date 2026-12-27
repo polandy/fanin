@@ -1087,3 +1087,33 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: one owner question whose detail starts `forge unreachable since <HH:MM UTC>: ` and names the error; no broken
   gate hold.
 - Source: owner task fanin-1296. Test: `internal/sched/forge_outage_test.go`. Mark: NEW.
+
+**GH-118**
+- Given: a GitHub project that lists the costly checks in `gate.full_checks`, and a PR head whose other checks are
+  green with a ready review.
+- Then: the head is quick green. While a listed check is skipped, neutral, absent or pending, the verdict is PENDING
+  `full checks not green` with `Result.QuickGreen` true, `Result.AllGreen` false and the open names in
+  `Result.FullMissing`. It is never a green verdict, also after the advisory wait. Once every listed check has the state
+  success on that head, the verdict is GREEN with both fields true. A listed check that failed or was cancelled is RED
+  like any other, and a check that cannot be read is an error. A name that several workflows post needs each of them.
+- A head whose other checks are not green, whose review is not ready or that is RED is never quick green. The wait
+  limits end a quick green head RED `timeout`, never `unposted` or `never_started`.
+- Without the setting every verdict stays as it was and the new fields are empty. A project on Gitea with the setting is
+  a config error, and so is a listed name that starts with `fanin/`.
+- Source: owner task fanin-1859. Test: `internal/gate/full_test.go`, `internal/forge/github/read_test.go`,
+  `internal/config/full_checks_test.go`, `cmd/fanind/required_test.go`. Mark: NEW.
+
+**GH-119**
+- Given: the project of GH-118 and a status `fanin/full` on the head, or a base branch that requires it.
+- Then: the gate leaves it out: its success proves no listed check, its failure or absence holds nothing, it is no CI
+  check, and it is never named as a required check that has not started. Without `gate.full_checks` the gate reads it
+  like any other check.
+- Source: owner task fanin-1859. Test: `internal/gate/full_test.go`. Mark: NEW.
+
+**GH-120**
+- Given: a gating task whose head is quick green and lacks a full check.
+- Then: its phase is `ci_runs`, never `merging`, and the sentence names the missing checks: `Quick green on abc123d; e2e
+  must still pass before it merges.` A hold or a queued merge turn comes first, and its sentence says `Quick green`
+  instead of `Green`. The listed checks count neither as green nor as open while the other checks or the review are
+  still to come, so the phase is the one of those.
+- Source: owner task fanin-1859. Test: `internal/gate/full_phase_test.go`. Mark: NEW.
