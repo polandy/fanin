@@ -1,0 +1,12 @@
+name: ref-proof
+on:
+  push:
+    branches: [fanin/full-proof]
+permissions:
+  contents: read
+jobs:
+  ref-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "$GITHUB_REF $GITHUB_SHA"
