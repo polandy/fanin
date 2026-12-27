@@ -2843,6 +2843,9 @@ type TaskCheck struct {
 	// Lane The lane the task would take in a serial_parallel lanes project; empty elsewhere.
 	Lane *string `json:"lane,omitempty"`
 
+	// Queues True when the add queues the task without accept_warnings (SCENARIOS IN-32).
+	Queues *bool `json:"queues,omitempty"`
+
 	// Strict True when intake refuses the findings and accept_warnings does not help: the project's intake.strict or a weak worker kind.
 	Strict *bool `json:"strict,omitempty"`
 

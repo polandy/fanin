@@ -79,7 +79,7 @@ func (c Config) ChooseModel(p Project, f ModelFacts) (ModelChoice, error) {
 	if len(kind.Models) == 0 {
 		return ModelChoice{Rule: RuleNone}, nil
 	}
-	if c.leftWeakKind(p) {
+	if c.LeftWeakKind(p) {
 		// the project's model settings name the aliases of its own kind
 		p.ModelRules, p.WorkerModel, p.Model = ModelRules{}, "", ""
 		if !slices.Contains(kind.Models, f.Picked) {
@@ -112,8 +112,8 @@ func (c Config) ChooseModel(p Project, f ModelFacts) (ModelChoice, error) {
 	return got, nil
 }
 
-// leftWeakKind reports whether p, as a run sees it, is on another kind than its configured weak one.
-func (c Config) leftWeakKind(p Project) bool {
+// LeftWeakKind reports whether p, as a run sees it, is on another kind than its configured weak one.
+func (c Config) LeftWeakKind(p Project) bool {
 	set, ok := c.Project(p.Name)
 	return ok && set.WorkerKind != p.WorkerKind && c.WorkerKinds[set.WorkerKind].IsWeak()
 }

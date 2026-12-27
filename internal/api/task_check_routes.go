@@ -56,7 +56,8 @@ func writeTaskCheck(s *Server, w http.ResponseWriter, r *http.Request, in intake
 	if ws == nil {
 		ws = []wire.IntakeWarning{}
 	}
-	WriteJSON(w, http.StatusOK, wire.TaskCheck{Warnings: ws, Lane: c.Lane, Strict: c.Strict, WeakKind: c.Weak})
+	WriteJSON(w, http.StatusOK, wire.TaskCheck{Warnings: ws, Lane: c.Lane, Strict: c.Strict, WeakKind: c.Weak,
+		Queues: c.Refusal(false) == nil})
 }
 
 // projectPathsHandler answers one directory of a project's repo tree (SCENARIOS IN-25).

@@ -90,6 +90,7 @@
 
 **MC-17**
 - A task on another kind than its project's weak `worker_kind` ignores the project's `model`, `worker_model`,
-  `model_rules` and a picked model that the kind does not have.
+  `model_rules` and a picked model that the kind does not have. It draws no diagnosis run and no arbiter upgrade from
+  the project's `model_rules.upgrade` (AW-39).
 - Source: —. Test: `internal/config/weak_test.go`. Mark: CHANGES (new).
 

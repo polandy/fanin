@@ -121,6 +121,8 @@ type ThinError struct {
 	Strict   bool
 	// Weak names the weak worker kind the task is not ready for; accepting the warnings does not queue it.
 	Weak string
+	// Stronger is the kind the weak refusal suggests; empty suggests none.
+	Stronger string
 }
 
 // Error names every finding and the way out.
@@ -130,9 +132,12 @@ func (e *ThinError) Error() string {
 		parts[i] = w.Code + ": " + w.Message
 	}
 	if e.Weak != "" {
-		return fmt.Sprintf("%v: the task is not ready for the weak worker kind %s: %s; fix them, name a stronger "+
-			"worker kind such as %s or split the task", ErrInvalid, e.Weak, strings.Join(parts, "; "),
-			config.DefaultWorkerKind)
+		way := "fix them or split the task"
+		if e.Stronger != "" {
+			way = "fix them, name a stronger worker kind such as " + e.Stronger + " or split the task"
+		}
+		return fmt.Sprintf("%v: the task is not ready for the weak worker kind %s: %s; %s", ErrInvalid, e.Weak,
+			strings.Join(parts, "; "), way)
 	}
 	what, out := "intake refuses a task with findings", "fix them; the CLI can queue it anyway with --accept-warnings"
 	if e.Strict {

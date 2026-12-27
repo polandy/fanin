@@ -214,7 +214,8 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
   `intake.weak_max_paths` production paths or a whole package (`too_wide`), or no test file or scenario id
   (`no_test_target`).
 - Then: refused with `ErrInvalid` naming each finding and suggesting a stronger kind or a split, `accept_warnings` or
-  not; nothing is queued. A strong kind draws the thin findings as warnings as before and neither of the two new ones.
+  not; nothing is queued. `claude` is suggested only when it is configured and not weak. A strong kind draws the thin
+  findings as warnings as before and neither of the two new ones.
 - Source: owner task fanin-1022. Test: `internal/intake/weak_test.go`. Mark: CHANGES (new).
 
 **IN-32**

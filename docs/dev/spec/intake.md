@@ -125,12 +125,14 @@ finding (`no_allowed_paths`, `short_text`, `no_tests`, `no_docs`, `no_recommende
 | `no_test_target` | the text names no test file (`x_test.go`, `x.test.js`, `x.spec.ts`, `test_x.py`, a file under `test/` or `tests/`) and no scenario id (two capitals, a dash, a number) |
 
 A path is a production path unless it is under `docs/`, ends in `.md`, is a test file or lies in a `test`, `tests` or
-`testdata` directory. A path covers a whole package when it is a directory (ends in `/`) or has a `**` segment followed
-by wildcards only (`internal/x/**`, `**/*.go`; not `internal/**/config.go`). A strong kind draws neither finding.
+`testdata` directory. A path covers a whole package when it is a directory (ends in `/`), takes every file or every file
+of one type of a directory (`internal/x/*`, `internal/x/*.go`), or has a `**` segment followed by wildcards only
+(`internal/x/**`, `**/*.go`; not `internal/**/config.go`). A strong kind draws neither finding.
 `after_done` and `path_missing` keep their rule.
 
 - **The submitter named the kind** (`worker`), or a model, which is an alias of the project's kind: the task is refused.
-  The message names each finding and suggests a stronger kind or a split.
+  The message names each finding and suggests a split, and `claude` as a stronger kind when `claude` is configured and
+  not weak.
 - **The project's configuration chose the kind:** the task queues on the default kind `claude` (the schema default of
   `worker_kind`) instead. It stores the findings and the notice `weak_rerouted`, so no `accept_warnings` is needed. In a
   project with `intake.strict` a thin-task finding still refuses it; `too_wide` and `no_test_target` reroute it. When
@@ -140,7 +142,8 @@ by wildcards only (`internal/x/**`, `**/*.go`; not `internal/**/config.go`). A s
 - Sources without the thin-task check (webhooks, cron, release deploys, plans, follow-ups, replacements) and analyses
   are not checked or rerouted. An edit of a queued task is not checked again.
 
-The dry run answers `strict: true` and `weak_kind` for a refusal that accepting cannot lift.
+The dry run answers `strict: true` and `weak_kind` for a refusal that accepting cannot lift, and `queues: true` when the
+add queues the task without `accept_warnings`, as it does a rerouted one.
 
 ## Dry run and repo tree (SCENARIOS IN-24, IN-25)
 

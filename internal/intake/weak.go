@@ -20,15 +20,18 @@ var (
 	// testTarget matches a test file name or a scenario id.
 	testTarget = regexp.MustCompile(`\b[A-Z]{2}-R?\d+\b|\w(_test|\.test|\.spec)\.\w+|\btest_\w+\.py\b|` +
 		`\btests?/[\w./-]+\.\w+`)
-	testDirs = []string{"test", "tests", "testdata"}
+	// testFile is testTarget's file names, for the last segment of a path or glob.
+	testFile = regexp.MustCompile(`_test\.[\w*{},]+$|\.(test|spec)\.|^test_.*\.py$`)
+	// wholeFiles is a last segment that takes every file, or every file of one type, of its directory.
+	wholeFiles = regexp.MustCompile(`^\*+(\.[\w{},]+)?$`)
+	testDirs   = []string{"test", "tests", "testdata"}
 )
 
 const (
-	docsDir   = "docs"
-	docsExt   = ".md"
-	anyDirs   = "**"
-	wildcard  = "*"
-	goTestEnd = "_test.go"
+	docsDir  = "docs"
+	docsExt  = ".md"
+	anyDirs  = "**"
+	wildcard = "*"
 )
 
 // checkThin runs the thin-task check of an owner task and stores its findings on task; ended are the findings on its
@@ -44,7 +47,8 @@ func (r TaskRequest) checkThin(cfg config.Config, p config.Project, task *model.
 		if len(thin)+len(weak) > 0 {
 			found = append(found, weak...)
 			if !r.rerouteTo(cfg, p) {
-				return &ThinError{Warnings: findingsOf(found), Lane: task.Lane, Strict: true, Weak: kind}
+				return &ThinError{Warnings: findingsOf(found), Lane: task.Lane, Strict: true, Weak: kind,
+					Stronger: strongerKind(cfg)}
 			}
 			task.WorkerKind = config.DefaultWorkerKind
 			found = append(found, model.IntakeWarning{Code: WarnRerouted, Message: fmt.Sprintf(
@@ -94,24 +98,33 @@ func (r TaskRequest) weakFindings(ic config.Intake) []model.IntakeWarning {
 func isTestOrDocPath(p string) bool {
 	segs := strings.Split(strings.TrimSuffix(p, "/"), "/")
 	base := segs[len(segs)-1]
-	return segs[0] == docsDir || path.Ext(base) == docsExt || strings.HasSuffix(base, goTestEnd) ||
-		strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") ||
+	return segs[0] == docsDir || path.Ext(base) == docsExt || testFile.MatchString(base) ||
 		slices.ContainsFunc(segs, func(s string) bool { return slices.Contains(testDirs, s) })
 }
 
-// isWholePackage reports whether p is a ** glob, or a directory, with only wildcards after the ** segment.
+// isWholePackage reports whether p is a directory, every file of one, or a ** glob with only wildcards after it.
 func isWholePackage(p string) bool {
 	if strings.HasSuffix(p, "/") {
 		return true
 	}
 	segs := strings.Split(p, "/")
+	if len(segs) > 1 && wholeFiles.MatchString(segs[len(segs)-1]) {
+		return true
+	}
 	i := slices.Index(segs, anyDirs)
 	return i >= 0 && !slices.ContainsFunc(segs[i+1:], func(s string) bool { return !strings.HasPrefix(s, wildcard) })
+}
+
+// strongerKind is the kind a weak refusal suggests; empty when the default kind is missing or weak.
+func strongerKind(cfg config.Config) string {
+	if k, ok := cfg.WorkerKinds[config.DefaultWorkerKind]; ok && !k.IsWeak() {
+		return config.DefaultWorkerKind
+	}
+	return ""
 }
 
 // rerouteTo reports whether a task of p's weak kind can go to the default kind instead: the submitter named neither a
 // kind nor a model, and the default kind is another configured kind that is not weak (IN-32).
 func (r TaskRequest) rerouteTo(cfg config.Config, p config.Project) bool {
-	k, ok := cfg.WorkerKinds[config.DefaultWorkerKind]
-	return r.Worker == "" && r.Model == "" && p.WorkerKind != config.DefaultWorkerKind && ok && !k.IsWeak()
+	return r.Worker == "" && r.Model == "" && p.WorkerKind != config.DefaultWorkerKind && strongerKind(cfg) != ""
 }

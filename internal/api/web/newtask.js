@@ -79,7 +79,7 @@ async function runCheck(seq) {
   if (seq !== checkSeq) return;
   if (data) {
     const warnings = data.warnings || [];
-    const state = !findingsOf(warnings).length ? OK : data.strict ? STRICT : WARN;
+    const state = data.queues || !findingsOf(warnings).length ? OK : data.strict ? STRICT : WARN;
     if (!form.lane) form.derivedLane = data.lane || '';
     settle({ state, warnings, weak: data.weak_kind });
   } else if (resp.ok || resp.status >= 500 || resp.status === 401) settle({ state: FAILED, msg: err.msg });
@@ -279,11 +279,13 @@ function checkPanel() {
   const notes = c.warnings.filter((w) => NOTICES.includes(w.code)).map((w) => el('p', { class: 'nt-note' }, w.message));
   const body = {
     [IDLE]: () => [el('p', { class: 'muted' }, 'Choose a project and write the task; intake checks it as you type.')],
-    [OK]: () => [el('p', { class: 'nt-ok' }, el('b', { 'aria-hidden': 'true' }, '✓'), ' Intake accepts this task.')],
+    [OK]: () => [el('p', { class: 'nt-ok' }, el('b', { 'aria-hidden': 'true' }, '✓'), ' Intake accepts this task.'),
+      // a rerouted task queues with its findings
+      findings.length ? el('ul', {}, findings.map((w) => item(w, 'warn', '⚠'))) : null],
     [WARN]: () => [el('ul', {}, findings.map((w) => item(w, 'warn', '⚠')))],
     [STRICT]: () => [el('ul', {}, findings.map((w) => item(w, 'bad', '✕'))),
       el('p', { class: 'muted' }, c.weak
-        ? 'The task is not ready for the weak worker kind ' + c.weak + '; fix the findings, pick a stronger worker or split it.'
+        ? 'The task is not ready for the weak worker kind ' + c.weak + '; fix the findings or split the task.'
         : 'Project ' + form.project + ' refuses thin tasks (intake.strict); fix the findings to queue.')],
     [REFUSED]: () => [el('p', { class: 'field-err' }, c.msg || 'Intake refuses this request; fix the marked field.')],
     [FAILED]: () => [el('p', { class: 'field-err' }, 'The intake check failed: ' + c.msg + '. Queue stays closed until it answers.')],
