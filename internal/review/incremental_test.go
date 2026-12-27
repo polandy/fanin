@@ -58,7 +58,9 @@ func TestReviewIncremental(t *testing.T) {
 		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: sinceFiles})
 		scriptRun(rr)
 		f := notReadyParent(forge.StatusFailure)
-		got, err := newSetup(rr, f).reviewer().Review(context.Background(), sinceRequest())
+		s := newSetup(rr, f)
+		s.texts = keptTexts(t, parentSHA, notReadyBody)
+		got, err := s.reviewer().Review(context.Background(), sinceRequest())
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
@@ -107,7 +109,9 @@ func TestReviewIncremental(t *testing.T) {
 			rr.Expect(parentsArgv, ownCommit)
 			tc.script(rr)
 			scriptRun(rr)
-			got, err := newSetup(rr, notReadyParent(tc.state)).reviewer().Review(context.Background(), tc.req)
+			s := newSetup(rr, notReadyParent(tc.state))
+			s.texts = keptTexts(t, parentSHA, notReadyBody)
+			got, err := s.reviewer().Review(context.Background(), tc.req)
 			if err != nil {
 				t.Fatalf("Review: %v", err)
 			}
@@ -127,7 +131,9 @@ func TestReviewIncremental(t *testing.T) {
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(sinceAncestorArgv, testutil.Reply{ExitCode: 128, Stderr: "fatal: bad object"})
 		f := notReadyParent(forge.StatusFailure)
-		_, err := newSetup(rr, f).reviewer().Review(context.Background(), sinceRequest())
+		s := newSetup(rr, f)
+		s.texts = keptTexts(t, parentSHA, notReadyBody)
+		_, err := s.reviewer().Review(context.Background(), sinceRequest())
 		var exit *runtime.ExitError
 		if !errors.As(err, &exit) {
 			t.Errorf("err = %v, want the git exit error", err)

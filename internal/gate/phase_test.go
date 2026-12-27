@@ -216,7 +216,7 @@ func TestGH84NewReading(t *testing.T) {
 		{name: "ready", pr: forge.PR{HeadSHA: headSHA, Mergeable: forge.MergeableYes, Checks: []forge.Check{
 			{Name: chkTest, State: forge.CheckSkipped},
 			{Name: gate.ReviewContext, State: forge.CheckFailure, UpdatedAt: started},
-			{Name: gate.ReviewContext, State: forge.CheckSuccess, Description: "ready", UpdatedAt: phaseNow},
+			{Name: gate.ReviewContext, State: forge.CheckSuccess, Description: faninreview.DescriptionReady, UpdatedAt: phaseNow},
 			{Name: gate.ReviewContext, State: forge.CheckPending, Expected: true}}},
 			res: gate.Result{Verdict: gate.Green, Head: headSHA},
 			want: model.GateReading{Head: headSHA, BaseBranch: base, Base: model.GateBaseUpToDate, CI: model.GateCIGreen,

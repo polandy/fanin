@@ -242,7 +242,7 @@ func TestOrderExemptOC74(t *testing.T) {
 		rr.Expect(removeArgv, testutil.Reply{})
 		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
 		s := newSetup(rr, f)
-		s.runner = &instructionGit{Runner: rr, base: mergeBase + "\n"} // it answers every merge-base read
+		s.runner = &instructionGit{Runner: rr, forge: f, base: mergeBase + "\n"} // it answers every merge-base read
 		if _, err := s.reviewer().Review(context.Background(), request()); err != nil {
 			t.Fatalf("Review: %v", err)
 		}

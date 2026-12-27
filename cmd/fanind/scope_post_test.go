@@ -125,7 +125,7 @@ func TestPostScopeRenumberedCH106(t *testing.T) {
 			p := betaOf(t, cfg)
 			p.ReserveNumbers = true
 			r.Expect(originArgv, origin)
-			r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+			expectView(r, ghView("SUCCESS"))
 			r.Expect([]string{"gh", ghAPI, "repos/" + ghRepo + "/compare/main...abc123"}, testutil.Reply{
 				Stdout: `{"merge_base_commit":{"sha":"base1"},"files":[{"filename":"` + adrNew + `","status":"renamed"}]}`})
 			r.Expect([]string{"gh", "pr", ghDiff, "7", ghRepoFlag, ghRepo}, testutil.Reply{Stdout: renameDiff})

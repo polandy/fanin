@@ -58,7 +58,7 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 	failed := false
 	n := 0
 	for _, c := range forge.LatestPerCheck(pr.Checks) {
-		if c.Name == gate.ReviewContext {
+		if c.Name == gate.ReviewContext && !c.CheckRun {
 			continue
 		}
 		n++
