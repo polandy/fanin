@@ -155,6 +155,32 @@ func TestOA9AnswerPassesTheQuestionAndRevision(t *testing.T) {
 	}
 }
 
+// see SCENARIOS MG-51
+func TestMG51AnswerPassesSendItBackWithItsText(t *testing.T) {
+	var got wire.AnswerRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "option 3: Send it back: add the test"}); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolAnswer,
+		Arguments: map[string]any{argTask: "a1", argAnswer: "3", "text": "add the test", "question_id": "q1"}})
+	if err != nil || res.IsError {
+		t.Fatalf("CallTool = %v %q", err, resultText(res))
+	}
+	want := wire.AnswerRequest{Answer: "3", Text: "add the test", QuestionID: "q1"}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("request body (-want +got):\n%s", d)
+	}
+}
+
 func resultText(res *mcp.CallToolResult) string {
 	var b strings.Builder
 	for _, c := range res.Content {
