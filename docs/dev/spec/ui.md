@@ -583,7 +583,7 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   `localStorage`; `theme-init.js` is the one classic script and applies it before the first paint. `style.css` holds each
   dark token set twice (`prefers-color-scheme: dark` unless `data-theme="light"`, and `data-theme="dark"`). `--overlay`
   is the surface of the drawer, the sheet and the ⋯ menu: the card colour in light, a lighter step than the card in dark.
-- **Install.** `manifest.webmanifest` (served as `application/manifest+json`), `icon-192.png`, `icon-512.png`,
+- **Install.** The manifest link carries `crossorigin="use-credentials"`: a browser fetches a manifest without cookies by default, so behind a reverse proxy that asks for a login the request would land on the login page and the page would have no manifest; with the attribute the fetch sends the session cookie. There is still no unauthenticated route. Plain http on a private address is not installable (the browser's rule). `manifest.webmanifest` (served as `application/manifest+json`), `icon-192.png`, `icon-512.png`,
   `apple-touch-icon.png`, `favicon.svg` and `favicon.ico` (`rel=icon`) are copies of `docs/brand/icon`, the one source
   (`make sync-icons`; a Go test fails on drift; the manifest has no maskable icon, the brand set has none with safe
   padding); `/favicon.ico` redirects to `/ui/favicon.ico`. `viewport-fit=cover` and `env(safe-area-inset-*)` paddings on the header, main and tab bar.
@@ -801,25 +801,31 @@ by itself."); a dead wait on a failed dependency ("Waits for <dependency>, which
 Order of `items`: approvals by `expires_at` ascending; then expired ones, newest first; then every other item by
 `blocks` descending, then `since` ascending, then `id`; `proposals` last, newest first.
 
-`GET /api/v1/owner/acts?limit=&before=` (owner tier) lists what the owner decided, newest first:
-`{acts: [{at, text, task?, project?}], next_before}`, `limit` 1 to 100 (default 20). An act is an event of an
-owner actor (not empty, not the queue token, not fanin itself) of one of these types, with this sentence:
+`GET /api/v1/owner/acts?limit=&before=` (read tier, built, [UT-14](../scenarios/UT-ui-target.md)) lists what the owner
+decided, newest first: `{acts: [{at, text, task?, project?}], next_before?}`, `limit` 1 to 100 (default 20), `before`
+an event sequence of 0 or above (0 or absent starts at the newest). A `limit` or `before` outside its range is a 400,
+never clamped. `next_before` is the sequence of the last act served and is there only when older acts exist. An act is
+an event of an owner actor (not empty, not the queue token, not fanin itself; the confirm credential and a proxy user
+are owner actors) of one of these types, with this sentence. `task` and `project` are the event's own, so a lifted
+merge stop names the hold's fix task when it has one:
 
 | Owner acts: event | Sentence |
 |---|---|
-| `owner_go` | "You approved the merge of <project> #<n>." (no pull request: "… of <task>.") |
+| `owner_go` | "You approved the merge of <project> #<n>." (the task's pull request; without one: "You approved the merge of <task>.") |
 | `task_cancelled` | "You cancelled <task>." |
-| `confirmation_closed`, denied | "You denied the merge of <task>." or "You denied the cancel of <task>." |
+| `confirmation_closed`, status `denied` and reason `denied` (a close because the task changed is no act) | "You denied the merge of <task>." or "You denied the cancel of <task>." |
 | `question_answered`, answered by the owner | "You answered "<first 60 characters>" for <task>." |
 | `project_paused`, `project_resumed` | "You paused <project>.", "You resumed <project>." |
 | `hold_lifted` | "You lifted the merge stop of <project>." |
-| `task_resumed`, `task_released` | "You resumed <task>.", "You released <task>." |
+| `task_resumed`, `task_released` | "You resumed <task>.", "You released <task>." (the `task_resumed` of a repair is no act, with or without "resumed by the owner: " before its repair detail) |
 | `driven` by a repair | "You repaired <task>." |
-| `task_moved`, `task_prioritized`, `task_expedited` | "You changed the order: <task>." |
-| `owner_stopped`, `owner_note_sent` ([long runs](#long-runs), with their build) | "You stopped <task>." or "You stopped <task> and restarted it.", "You sent <task> a note." |
+| `task_moved`, `task_prioritized`, `task_expedited` | "You changed the order: <task>." (a `task_expedited` a replacement inherited is no act) |
+| `owner_stopped`, `owner_note_sent` (not built: [long runs](#long-runs), with their build) | "You stopped <task>." or "You stopped <task> and restarted it.", "You sent <task> a note." |
 
-A cancel the owner approved gives one act, the `task_cancelled` event; the approval itself gives none. The list feeds "Decided recently" and the "You" filter of
-`#report/log`.
+A cancel the owner approved gives one act, the `task_cancelled` event; the approval itself gives none. A listed event
+that cannot be read (a close without its status or of an unknown confirmation, an answer without its lead) fails the
+request with a 500, never a shorter list. The list feeds "Decided recently" and the "You" filter of `#report/log`
+(not built).
 
 ### Proposals of the assistant in the Inbox
 
@@ -1110,7 +1116,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UT-11 | The order of `items`, and `count` without expired ones | N4a |
 | UT-12 | Project and hold items, `handled` and `pulse`; a hold with an open fix task is handled, without one it is yours | N4b |
 | UT-13 | An unreadable store fails the snapshot; it never serves an empty inbox | N4a |
-| UT-14 | `GET /api/v1/owner/acts`: one act per owner event, newest first, paged; the queue token is 401 | N5c |
 | UT-15 | A note can carry a path; approval notes link to `#inbox/cf-<n>`, question notes to `#inbox/q-<id>`; the router accepts both | N5h |
 | UT-16 | `confirmations[]` carries `title`, `effects`, `dependents`, `verb`, `danger`, `project`, `task_title`, `pr`; a line only for an effect the command applies | N6a |
 | UT-17 | `GET /api/v1/confirmations/session`: `unlocked` and `until` from the cookie; an invalid cookie is `unlocked: false`, never an error that looks unlocked | N6a |

@@ -317,7 +317,9 @@
   the header, behind a ⋯ menu at 860 px and below, remembered in `localStorage`; in the dark scheme an overlay (drawer,
   sheet, menu) is a lighter step than the cards. The viewport has `viewport-fit=cover` and every edge pads by its
   `env(safe-area-inset-*)`; a web manifest (standalone, icons 192 and 512), `apple-touch-icon` and light and dark
-  `theme-color` make the UI installable. No service worker, no offline mode.
+  `theme-color` make the UI installable. The manifest link has `crossorigin="use-credentials"`, so behind a login proxy the
+  browser fetches it with the session cookie and reads the real manifest (render test through a node proxy; the
+  installability check lists no error). Without the cookie the proxy answers a login redirect. No service worker, no offline mode.
 - Source: the owner's review of 2026-12-02 (U13, M22, D10, M25, decision E-M6) and the split of UI-R14 of 2026-12-05.
   Test: `scripts/render/install.test.js`, `attention_test.go` `TestUIR13RedGateKind`, `web_routes_test.go`. Mark: CHANGES (new).
 
