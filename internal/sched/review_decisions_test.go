@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -172,4 +173,114 @@ func TestReviewDecisionsLetTheReviewRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+// gatedDecisions answers each read only when the test releases it.
+type gatedDecisions struct {
+	entered chan struct{}
+	// releases holds one gate per read, in the order the reads start.
+	releases [2]chan struct{}
+	calls    atomic.Int32
+}
+
+func newGatedDecisions() *gatedDecisions {
+	return &gatedDecisions{entered: make(chan struct{}, 4),
+		releases: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}}
+}
+
+// release lets the n-th read (from 0) answer.
+func (g *gatedDecisions) release(n int) { g.releases[n] <- struct{}{} }
+
+func (g *gatedDecisions) Missing(context.Context, model.Run, int) (model.DescriptionRead, error) {
+	n := g.calls.Add(1) - 1
+	g.entered <- struct{}{}
+	<-g.releases[n]
+	return model.DescriptionRead{Missing: []string{decisionItem}}, nil
+}
+
+const headOther = "h2"
+
+// see SCENARIOS AW-74
+func TestReviewDecisionsReadMovedOn(t *testing.T) {
+	parallel(t)
+	t.Run("AW-74_a_read_that_returns_after_the_task_moved_on_starts_no_review_and_no_nudge", func(t *testing.T) {
+		g := newGatedDecisions()
+		r, rv := decisionSite(t, nil, "pane = 'p1'")
+		r.s.d.Decisions = g
+		if err := r.s.review(t.Context(), r.p, r.run, heldPR, headFirst); err != nil {
+			t.Fatal(err)
+		}
+		<-g.entered
+		r.h.sql(`UPDATE tasks SET state = 'running' WHERE id = 'a1'`)
+		g.release(0)
+		r.step(t)
+		if got := rv.reviewed(); len(got) != 0 {
+			t.Errorf("reviewed = %v, want none: the task left the state the read started in", got)
+		}
+		if evs := r.h.eventsOf(deferredTask, model.EventWorkerNudged); len(evs) != 0 {
+			t.Errorf("nudges = %v, want none", evs)
+		}
+	})
+	t.Run("AW-74_a_new_head_gets_its_own_read_and_the_old_answer_is_dropped", func(t *testing.T) {
+		g := newGatedDecisions()
+		r, rv := decisionSite(t, nil, "")
+		r.s.d.Decisions = g
+		for _, head := range []string{headFirst, headOther} {
+			if err := r.s.review(t.Context(), r.p, r.run, heldPR, head); err != nil {
+				t.Fatal(err)
+			}
+			<-g.entered
+		}
+		g.release(0)
+		r.step(t)
+		if r.s.inFlight(deferredTask, model.LeaseReview) {
+			t.Fatal("a review runs on the answer of the old head's read")
+		}
+		g.release(1)
+		r.step(t)
+		if !r.s.inFlight(deferredTask, model.LeaseReview) {
+			t.Error("no review runs on the answer of the new head's read")
+		}
+		<-r.s.done
+		if got := rv.reviewed(); len(got) != 1 {
+			t.Errorf("reviewed = %v, want one", got)
+		}
+	})
+}
+
+// see SCENARIOS AW-74
+func TestFreshReviewWaitsForDecisionsRead(t *testing.T) {
+	parallel(t)
+	t.Run("AW-74_a_fresh_review_holds_the_queued_task_while_the_description_is_read", func(t *testing.T) {
+		r, rv := freshRig(t, 0, nil)
+		r.decisions = &fakeDecisions{}
+		r.start()
+		run := r.startPR("a1", "")
+		r.pauseOnReview(run)
+		rv.setReadyFrom(2)
+		rv.setPosts(greenAt("h1"))
+		r.resumeTask("a1")
+		next := RunID("a1", 2)
+		r.until(r.runIn(next, model.RunWorking))
+		if got := rv.reviewed(); len(got) != 2 {
+			t.Errorf("reviewed heads = %v, want two before the worker starts", got)
+		}
+	})
+	t.Run("AW-74_a_restart_keeps_the_fresh_review_ahead_of_the_worker", func(t *testing.T) {
+		r, rv := freshRig(t, 0, factBroken, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+		r.decisions = &fakeDecisions{}
+		rv.setFactsNow("h1", factBroken)
+		r.start()
+		run := r.startPR("a1", "")
+		r.pauseOnReview(run)
+		r.quiet()
+		rv.setReadyFrom(2)
+		rv.setPosts(greenAt("h1"))
+		rv.setFactsNow("h1", factOK)
+		r.restart()
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		if got := rv.reviewed(); len(got) != 2 {
+			t.Errorf("reviewed heads = %v, want two before the worker starts", got)
+		}
+	})
 }
