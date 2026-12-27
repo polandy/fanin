@@ -1,17 +1,20 @@
 package sched
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime/quota"
 )
 
 const (
@@ -19,18 +22,48 @@ const (
 	modelEndpoint = "coder"
 )
 
+// endpointKind is a worker kind that talks to a local endpoint.
+func endpointKind() config.WorkerKind {
+	return config.WorkerKind{Runtime: config.RuntimeHerdr, Models: []string{modelEndpoint},
+		DefaultModel: modelEndpoint, Endpoint: &config.Endpoint{BaseURL: "http://127.0.0.1:8080",
+			Models: map[string]string{modelEndpoint: "vendor/coder-1"}, ConfigDir: "/srv/fanin/claude-local"}}
+}
+
 // endpointConfig is testConfig whose project alpha runs an endpoint kind.
 func endpointConfig() config.Config {
 	cfg := testConfig()
-	cfg.WorkerKinds[kindEndpoint] = config.WorkerKind{Runtime: config.RuntimeHerdr, Models: []string{modelEndpoint},
-		DefaultModel: modelEndpoint, Endpoint: &config.Endpoint{BaseURL: "http://127.0.0.1:8080",
-			Models: map[string]string{modelEndpoint: "vendor/coder-1"}, ConfigDir: "/srv/fanin/claude-local"}}
+	cfg.WorkerKinds[kindEndpoint] = endpointKind()
 	cfg.Projects[0].WorkerKind = kindEndpoint
 	return cfg
 }
 
-// TestRunPermissionModePM18 covers SCENARIOS PM-18: a run starts in its kind's permission mode and stores it; a kind
-// without an endpoint runs auto, as before (MC-13).
+// runMode is the permission mode the run_started event of id records.
+func (h *harness) runMode(id model.RunID) model.PermissionMode {
+	h.t.Helper()
+	mode, err := h.st.RunPermissionMode(h.t.Context(), id)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return mode
+}
+
+// assertStartedIn checks the last start's argv mode and the mode run id's run_started event records.
+func (h *harness) assertStartedIn(id model.RunID, want model.PermissionMode) {
+	h.t.Helper()
+	starts := h.rt.starts()
+	if len(starts) == 0 {
+		h.t.Fatal("no start")
+	}
+	if got := starts[len(starts)-1].PermissionMode; got != want {
+		h.t.Errorf("spec permission mode = %q; want %q", got, want)
+	}
+	if got := h.runMode(id); got != want {
+		h.t.Errorf("run_started permission mode of %s = %q; want %q", id, got, want)
+	}
+}
+
+// TestRunPermissionModePM18 covers SCENARIOS PM-18: a run starts in its kind's permission mode and its run_started
+// event records it; a kind without an endpoint runs auto, as before (MC-13).
 func TestRunPermissionModePM18(t *testing.T) {
 	parallel(t)
 	for _, tc := range []struct {
@@ -38,20 +71,54 @@ func TestRunPermissionModePM18(t *testing.T) {
 		cfg  config.Config
 		want model.PermissionMode
 	}{
-		{"PM-18_claude_kind_runs_auto", testConfig(), model.PermissionAuto},
-		{"PM-18_endpoint_kind_runs_dontAsk", endpointConfig(), model.PermissionDontAsk},
+		{"PM-18_dispatch_claude_kind_runs_auto", testConfig(), model.PermissionAuto},
+		{"PM-18_dispatch_endpoint_kind_runs_dontAsk", endpointConfig(), model.PermissionDontAsk},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, tc.cfg)
 			h.start()
-			h.addTask(ownerTask("a1"))
-			h.until(h.runIn(RunID("a1", 1), model.RunWorking))
-			if got := h.rt.starts()[0].PermissionMode; got != tc.want {
-				t.Errorf("spec permission mode = %q; want %q", got, tc.want)
-			}
-			if got := h.run(RunID("a1", 1)).PermissionMode; got != tc.want {
-				t.Errorf("stored run permission mode = %q; want %q", got, tc.want)
-			}
+			h.startOwner("a1")
+			h.assertStartedIn(RunID("a1", 1), tc.want)
+		})
+	}
+	t.Run("PM-18_quota_fallback_to_an_endpoint_kind_runs_dontAsk", func(t *testing.T) {
+		cfg := usageConfig(config.QuotaCandidate{Kind: kindEndpoint, Model: modelEndpoint})
+		cfg.WorkerKinds[kindEndpoint] = endpointKind()
+		cfg.Projects[0].Model = modelOpus
+		h, u := usageHarness(t, cfg)
+		now := h.clk.Now()
+		week := now.Add(7 * 24 * time.Hour)
+		u.set(kindCC, reading(10, now.Add(planReset), 10, week,
+			quota.Window{Name: quota.WindowWeekly, UsedPct: 99, Model: modelOpus, ResetsAt: week}), nil)
+		h.start()
+		h.startOwner("a1")
+		if got := h.task("a1"); got.ModelRule != RuleQuotaFallback {
+			t.Fatalf("model rule = %q; want %s", got.ModelRule, RuleQuotaFallback)
+		}
+		h.assertStartedIn(RunID("a1", 1), model.PermissionDontAsk)
+	})
+	for _, tc := range []struct {
+		name string
+		kind string
+		want model.PermissionMode
+	}{
+		{"PM-18_stacked_claude_run_runs_auto", kindCC, model.PermissionAuto},
+		{"PM-18_stacked_endpoint_run_runs_dontAsk", kindEndpoint, model.PermissionDontAsk},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newStackRig(t, func(p *config.Project) { p.WorkerKind = tc.kind })
+			r.cfg.WorkerKinds[kindEndpoint] = endpointKind()
+			run := r.stacked()
+			r.stack(run.ID)
+			r.assertStartedIn(run.ID, tc.want)
+			r.onLoop(func(ctx context.Context) {
+				if err := r.s.handOver(ctx, r.alpha(), run, "spent", model.RolloverStall, model.TaskPaused); err != nil {
+					t.Errorf("handOver: %v", err)
+				}
+			})
+			next := RunID("a2", 2)
+			r.until(r.runIn(next, model.RunWorking))
+			r.assertStartedIn(next, tc.want)
 		})
 	}
 	t.Run("PM-18_opencode_takes_no_mode", func(t *testing.T) {

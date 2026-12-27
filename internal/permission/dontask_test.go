@@ -2,11 +2,14 @@ package permission
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite"
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
@@ -43,13 +46,14 @@ func newModeEnv(t *testing.T, mode model.PermissionMode, fail *atomic.Bool, allo
 	return openEnv(t, st, clk, path, allow...)
 }
 
-func (e *env) run(t *testing.T) model.Run {
+// denials is the run's denial count: its permission_denied events.
+func (e *env) denials(t *testing.T) int {
 	t.Helper()
-	r, err := e.st.Run(context.Background(), runID)
+	n, err := e.st.RunPermissionDenials(context.Background(), runID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r
+	return n
 }
 
 func (e *env) questions(t *testing.T) []model.OwnerQuestion {
@@ -60,6 +64,25 @@ func (e *env) questions(t *testing.T) []model.OwnerQuestion {
 	}
 	return qs
 }
+
+// rawExec runs a statement on the env's database file behind the store's back.
+func (e *env) rawExec(t *testing.T, stmt string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+e.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := db.ExecContext(context.Background(), stmt); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const runStartedRows = `type_id = (SELECT id FROM event_types WHERE name = 'run_started')`
 
 func TestDecideDontAsk(t *testing.T) {
 	ctx := context.Background()
@@ -73,18 +96,38 @@ func TestDecideDontAsk(t *testing.T) {
 			if !strings.Contains(a.Reason, string(model.PermissionDontAsk)) || !strings.Contains(a.Reason, formNone) {
 				t.Errorf("reason %q names neither the mode nor the form to use", a.Reason)
 			}
-			if got := e.run(t).PermissionDenials; got != n {
+			if got := e.denials(t); got != n {
 				t.Errorf("after %d calls: run's denial counter = %d; want %d", n, got, n)
 			}
 			if qs := e.questions(t); len(qs) != 0 {
 				t.Errorf("questions = %+v; want none", qs)
 			}
 		}
+		evs := e.events(t, model.EventPermissionDenied)
+		want := describe(toolBash, bash("make deploy").Input)
+		if len(evs) != 2 || evs[0].Detail != want || evs[0].RunID != runID {
+			t.Errorf("permission_denied events = %+v; want two of run %s with detail %q", evs, runID, want)
+		}
 		if evs := e.events(t, model.EventPermissionAsked); len(evs) != 0 {
 			t.Errorf("permission_asked events = %+v; want none", evs)
 		}
 		if task, err := e.st.Task(ctx, taskID); err != nil || task.State != model.TaskRunning {
 			t.Errorf("task = %v, %v; want it still running", task.State, err)
+		}
+	})
+	t.Run("PM-15_a_burst_past_the_write_budget_counts_every_denial", func(t *testing.T) {
+		e := newModeEnv(t, model.PermissionDontAsk, nil)
+		calls := model.ObservationEventLimit + 1
+		for range calls {
+			if a, err := e.svc.Decide(ctx, runID, testToken, bash("make deploy")); err != nil || !a.Deny {
+				t.Fatalf("Decide = %+v, %v; want Deny", a, err)
+			}
+		}
+		if got := e.denials(t); got != calls {
+			t.Errorf("denial counter = %d; want %d", got, calls)
+		}
+		if evs := e.events(t, model.EventSuppressed); len(evs) != 0 {
+			t.Errorf("event_suppressed = %+v; want none", evs)
 		}
 	})
 	t.Run("PM-15_the_reason_names_the_form_to_use", func(t *testing.T) {
@@ -102,7 +145,7 @@ func TestDecideDontAsk(t *testing.T) {
 		if err != nil || !a.Allow || a.Deny {
 			t.Fatalf("Decide = %+v, %v; want Allow", a, err)
 		}
-		if got := e.run(t).PermissionDenials; got != 0 {
+		if got := e.denials(t); got != 0 {
 			t.Errorf("denial counter = %d; want 0", got)
 		}
 		if evs := e.events(t, model.EventPermissionApproved); len(evs) != 1 {
@@ -115,28 +158,56 @@ func TestDecideDontAsk(t *testing.T) {
 		if err != nil || a.Allow || a.Deny {
 			t.Fatalf("Decide = %+v, %v; want no verdict", a, err)
 		}
-		if got := e.run(t).PermissionDenials; got != 0 {
+		if got := e.denials(t); got != 0 {
 			t.Errorf("denial counter = %d; want 0", got)
 		}
 	})
-	t.Run("PM-15_auto_run_still_asks_the_owner", func(t *testing.T) {
-		e := newModeEnv(t, model.PermissionAuto, nil)
-		ch := e.decideAsync(t, bash("rm -rf build"))
-		q := e.waitQuestion(t)
-		if q.Kind != model.QuestionPermission {
-			t.Errorf("question = %+v; want a permission question", q)
-		}
-		if got := e.run(t).PermissionDenials; got != 0 {
-			t.Errorf("denial counter = %d; want 0", got)
-		}
-		if _, err := e.owner.Answer(ctx, taskID, "2", owner.Ref{QuestionID: q.ID}); err != nil {
-			t.Fatal(err)
-		}
-		if r := <-ch; r.err != nil || !r.a.Deny {
-			t.Fatalf("Decide = %+v, %v; want the owner's deny", r.a, r.err)
-		}
-	})
-	t.Run("PM-15_an_unwritable_counter_is_an_error_not_a_verdict", func(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode model.PermissionMode
+	}{
+		{"PM-15_auto_run_still_asks_the_owner", model.PermissionAuto},
+		{"PM-18_run_started_without_the_mode_asks_the_owner_as_auto", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newModeEnv(t, tc.mode, nil)
+			ch := e.decideAsync(t, bash("rm -rf build"))
+			q := e.waitQuestion(t)
+			if q.Kind != model.QuestionPermission {
+				t.Errorf("question = %+v; want a permission question", q)
+			}
+			if got := e.denials(t); got != 0 {
+				t.Errorf("denial counter = %d; want 0", got)
+			}
+			if _, err := e.owner.Answer(ctx, taskID, "2", owner.Ref{QuestionID: q.ID}); err != nil {
+				t.Fatal(err)
+			}
+			if r := <-ch; r.err != nil || !r.a.Deny {
+				t.Fatalf("Decide = %+v, %v; want the owner's deny", r.a, r.err)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, stmt string }{
+		{"PM-18_an_unknown_mode_denies_at_once",
+			`UPDATE events SET attrs = '{"permission_mode":"bypassPermissions"}' WHERE ` + runStartedRows},
+		{"PM-18_a_missing_run_started_denies_at_once", `DELETE FROM events WHERE ` + runStartedRows},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newModeEnv(t, model.PermissionAuto, nil, "Bash(git status*)")
+			e.rawExec(t, tc.stmt)
+			a, err := e.svc.Decide(ctx, runID, testToken, bash("make deploy"))
+			if err != nil || !a.Deny || !strings.Contains(a.Reason, "cannot read the permission mode") {
+				t.Fatalf("Decide = %+v, %v; want a deny naming the unreadable mode", a, err)
+			}
+			if qs := e.questions(t); len(qs) != 0 {
+				t.Errorf("questions = %+v; want none", qs)
+			}
+			if a, err := e.svc.Decide(ctx, runID, testToken, bash("git status")); err != nil || !a.Allow {
+				t.Errorf("covered call: Decide = %+v, %v; want Allow as before", a, err)
+			}
+		})
+	}
+	t.Run("PM-15_an_unwritable_denial_is_an_error_not_a_verdict", func(t *testing.T) {
 		var fail atomic.Bool
 		e := newModeEnv(t, model.PermissionDontAsk, &fail)
 		fail.Store(true)
