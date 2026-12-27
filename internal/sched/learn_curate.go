@@ -47,20 +47,30 @@ func (s *Scheduler) curate(ctx context.Context, p config.Project) error {
 		}
 	}
 	var id model.TaskID
+	skip := learnSkip{}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		id, skip = "", learnSkip{}
 		now, ok, err := tx.LastLabeled(ctx, p.Name, learn.LabelCurate)
 		if err != nil || ok && (curateOpen(now) || now.ID != last.ID) {
+			return err
+		}
+		if skip, err = learnLimit(ctx, tx, p, ""); err != nil || skip.reason != "" {
 			return err
 		}
 		if id, err = tx.NextTaskID(ctx, p.Name); err != nil {
 			return err
 		}
 		return tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: learn.CurateTitle,
-			Prompt: learn.CurateText(c), OwnerTask: true, Labels: []string{model.LabelLearn, learn.LabelCurate},
+			Prompt: learn.CurateText(c), OwnerTask: true,
+			Priority: model.PriorityHigh, Labels: []string{model.LabelLearn, learn.LabelCurate},
 			AllowedPaths: p.Learn.AllowedPaths})
 	})
-	if err != nil || id == "" {
+	if err != nil {
 		return err
+	}
+	s.learnSkipped(ctx, p, learn.LabelCurate, skip)
+	if id == "" {
+		return nil
 	}
 	s.logFor(p.Name, id, "").InfoContext(ctx, curateQueuedLog, "merges", len(merged), "chars", c.Chars,
 		"budget", c.Budget)
