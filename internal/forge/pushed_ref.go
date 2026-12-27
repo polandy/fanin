@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -44,26 +42,28 @@ func (r OwnRef) Check(base string) error {
 	return nil
 }
 
-// gitHubHosts are the hosts of github.com; the second serves ssh on port 443.
-var gitHubHosts = []string{"github.com", "ssh.github.com"}
+// gitHubRemotes are the only spellings of a github.com remote fanind pushes to, each with owner/name as its group. They
+// are matched as text: git and net/url disagree on a host behind an escape or a bracket.
+var gitHubRemotes = []*regexp.Regexp{
+	regexp.MustCompile(`\Ahttps://(?:` + remoteUser + `(?::[\w.~-]*)?@)?(?i:github\.com)(?::443)?/` + remoteRepo),
+	regexp.MustCompile(`\Assh://(?:` + remoteUser + `@)?(?:(?i:github\.com)(?::22)?|ssh\.github\.com:443)/` + remoteRepo),
+	regexp.MustCompile(`\A(?:` + remoteUser + `@)?(?i:github\.com):` + remoteRepo),
+}
+
+const (
+	remoteUser = `\w[\w.-]*`
+	remoteRepo = `([\w.-]+/[\w.-]+?)(?:\.git)?\z`
+)
 
 // IsGitHubRemote reports whether a git remote is exactly repo (owner/name) on github.com, over https or ssh; a local
-// path, another host and an ssh alias are not (SCENARIOS MG-51).
+// path, another host, an ssh alias and any unusual spelling are not (SCENARIOS MG-51).
 func IsGitHubRemote(remote, repo string) bool {
-	host, path, scp := strings.Cut(remote, ":")
-	if strings.Contains(remote, "://") {
-		u, err := url.Parse(remote)
-		if err != nil || u.Scheme != "https" && u.Scheme != "ssh" || u.RawQuery != "" || u.Fragment != "" {
-			return false
+	for _, re := range gitHubRemotes {
+		if m := re.FindStringSubmatch(remote); m != nil {
+			return m[1] == repo
 		}
-		host, path = u.Hostname(), strings.TrimPrefix(u.EscapedPath(), "/")
-	} else {
-		if !scp || strings.Contains(host, "/") { // a slash before the colon makes it a local path
-			return false
-		}
-		host = host[strings.LastIndex(host, "@")+1:]
 	}
-	return slices.Contains(gitHubHosts, strings.ToLower(host)) && strings.TrimSuffix(path, ".git") == repo
+	return false
 }
 
 // OwnHead is ErrForkHead unless the head of pr is in pr's own repository; an unreadable origin counts as a fork.

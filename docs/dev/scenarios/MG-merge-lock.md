@@ -662,7 +662,8 @@ These scenarios cover how merges are serialised and what happens after one.
 - The push replaces only the commit fanind expects on the ref (a lease), or creates the ref when it expects none. Another
   commit there is `ErrPushRejected` and stays. It goes to the project's repository on
   github.com only, over https or ssh: another host, a local path and any other scheme push nothing, also with the same
-  owner/name. A project whose `origin` named another
+  owner/name. So does a URL whose text names github.com while git connects elsewhere (`%2F` or a bracket before the `@`).
+  A project whose `origin` named another
   repo since fanind started pushes nothing.
 - Source: owner task fanin-1860. Test: `internal/sched/own_repo_test.go`, `internal/sched/realgit/own_ref_integration_test.go`,
   `internal/forge/pushed_ref_test.go`, `internal/forge/github/read_test.go`,
