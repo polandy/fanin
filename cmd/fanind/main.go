@@ -30,7 +30,6 @@ import (
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/milestone"
-	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/report"
@@ -176,7 +175,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		queueToken = d.getenv(cfg.QueueTokenEnv)
 	}
 	confirmToken := envValue(d.getenv, cfg.OwnerConfirmTokenEnv)
-	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithTailKeeper(runtail.Keeper(runtail.RunsDir(cfg.Store))), store.WithCost(func() model.CostTable { return live.Current().CostTable() }))
+	st, err := store.Open(ctx, cfg.Store, d.clock, storeOptions(cfg.Store, live)...)
 	if err != nil {
 		return fmt.Errorf("fanind: open the store %s: %w", cfg.Store, err)
 	}

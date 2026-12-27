@@ -1807,6 +1807,13 @@ key or signed-in person); events within 15 s are one touch. Steering is not a to
 any time, and, before the task's first run, a task edit, a scope widening or a hold added, lifted or changed. The
 measure has a default target of at least 40 % (`stats.targets.touch_free_ratio`).
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
+To tune what fanin decides by itself, `auto_answers` counts the questions it answered with its own
+recommendation, `auto_refusals` the questions it left to you (not the scope questions its widening rules
+refused), and `owner_wait` is the mean time a real question waited for you. All three break down by `project`
+and by `class`, the autopilot class of the stop, and `auto_refusals` also by the `limit` that was hit: `fanin
+stats breakdown --metric auto_refusals --by class|limit`. Under `by limit`, `none` is a refusal that hit no
+limit. Events from before this version count under `other`. The numbers come from the event log, so pruned
+events drop out of them.
 To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
 and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's
 Routing card). Tokens count for the model of the run that used them, review and

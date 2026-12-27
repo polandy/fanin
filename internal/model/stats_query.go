@@ -59,7 +59,7 @@ var Measures = []Measure{MeasureMerged, MeasureCycleP50, MeasureCycleP85, Measur
 	MeasureSlotUtilisation, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
 	MeasureQueuedWait, MeasureConflictNudges, MeasureSlotOccupancy, MeasurePeakWorkers, MeasureOwnerInterventions,
 	MeasureOwnerTouches, MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement, MeasureRedCauses,
-	MeasureEscapedDefects, MeasureEscapesPer100}
+	MeasureEscapedDefects, MeasureEscapesPer100, MeasureAutoAnswers, MeasureAutoRefusals, MeasureOwnerWait}
 
 // ParseMeasure reads a metric parameter.
 func ParseMeasure(s string) (Measure, error) {
@@ -89,7 +89,7 @@ const (
 func (m Measure) Unit() Unit {
 	switch m {
 	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50,
-		MeasurePROpenP85, MeasureQueuedWait:
+		MeasurePROpenP85, MeasureQueuedWait, MeasureOwnerWait:
 		return UnitSeconds
 	case MeasureSlotOccupancy:
 		return UnitSlots
@@ -107,7 +107,7 @@ func (m Measure) LowerIsBetter() bool {
 	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens,
 		MeasureRealQuestions, MeasureCIRed, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
 		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions, MeasureOwnerTouches, MeasureRedCauses,
-		MeasureEscapedDefects, MeasureEscapesPer100:
+		MeasureEscapedDefects, MeasureEscapesPer100, MeasureAutoRefusals, MeasureOwnerWait:
 		return true
 	}
 	return false
@@ -169,6 +169,8 @@ type Data struct {
 	Escapes []EscapeRow
 	// EscapesFrom is when tasks started to carry a finder; zero when every task does (SCENARIOS SF-104).
 	EscapesFrom time.Time
+	// Autonomy are the automatic answers, refusals and owner waits (SCENARIOS AU-40).
+	Autonomy []AutonomyRow
 	// DataFrom is the start of the first UTC day of the token ledger; zero when it is empty (SCENARIOS SF-55).
 	DataFrom time.Time
 }
@@ -189,6 +191,7 @@ func (d Data) ForProjects(set []string) Data {
 		Arbiter:       keep(d.Arbiter, func(r ArbiterRow) bool { return in(r.Project) }),
 		RedCauses:     keep(d.RedCauses, func(r RedCauseRow) bool { return in(r.Project) }),
 		Escapes:       keep(d.Escapes, func(r EscapeRow) bool { return in(r.Project) }),
+		Autonomy:      keep(d.Autonomy, func(r AutonomyRow) bool { return in(r.Project) }),
 	}
 }
 
@@ -313,6 +316,8 @@ func Compute(m Measure, d Data, sc Scope) Value {
 		return computeEscapesPer100(d, sc)
 	case MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement:
 		return computeArbiter(m, d.Arbiter, sc)
+	case MeasureAutoAnswers, MeasureAutoRefusals, MeasureOwnerWait:
+		return computeAutonomy(m, d.Autonomy, sc)
 	}
 	return Value{}
 }
