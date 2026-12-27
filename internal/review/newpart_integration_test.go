@@ -1,0 +1,276 @@
+//go:build integration
+
+package review_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/exec"
+)
+
+const (
+	ownLine     = "own change after the ready review"
+	baseLine    = "change of the base"
+	resolveLine = "resolved by hand"
+)
+
+// promptRunner is real git with a fake reviewer that keeps its prompt; failing names an argument whose git call fails.
+type promptRunner struct {
+	exec.Runner
+	prompt  string
+	failing string
+}
+
+func (r *promptRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	if cmd.Argv[0] == claudeBin {
+		r.prompt = string(cmd.Stdin)
+		return runtime.Result{Stdout: []byte(okJSON)}, nil
+	}
+	for _, a := range cmd.Argv {
+		if r.failing != "" && a == r.failing {
+			return runtime.Result{}, &runtime.ExitError{Argv: cmd.Argv, Code: 128, StderrTail: "fatal: scripted"}
+		}
+	}
+	return r.Runner.Run(ctx, cmd)
+}
+
+// readyRepo is a repository whose PR branch adds own lines and was reviewed ready at since.
+type readyRepo struct {
+	t     *testing.T
+	dir   string
+	since string
+}
+
+// numbered is n lines of word and a number.
+func numbered(n int, word string) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, "%s %d\n", word, i)
+	}
+	return b.String()
+}
+
+func newReadyRepo(t *testing.T, own int) *readyRepo {
+	t.Helper()
+	r := &readyRepo{t: t, dir: t.TempDir()}
+	repoGit(t, r.dir, "init", "-q", "-b", baseBranch)
+	repoGit(t, r.dir, "remote", "add", gitRemote, r.dir)
+	r.commit(map[string]string{"shared.txt": "first\nsecond\n", "base.txt": "base\n"})
+	repoGit(t, r.dir, "checkout", "-q", "-b", headBranch)
+	r.commit(map[string]string{"internal/own.go": numbered(own, "own")})
+	r.since = r.head()
+	return r
+}
+
+func (r *readyRepo) commit(content map[string]string) {
+	r.t.Helper()
+	writeFiles(r.t, r.dir, content)
+	repoGit(r.t, r.dir, "add", "-A")
+	repoGit(r.t, r.dir, "commit", "-q", "-m", "c")
+}
+
+func (r *readyRepo) head() string {
+	return strings.TrimSpace(repoGit(r.t, r.dir, "rev-parse", "HEAD"))
+}
+
+// onBranch commits content on branch, made from the base if it is new, and comes back to the PR branch.
+func (r *readyRepo) onBranch(branch string, content map[string]string) {
+	r.t.Helper()
+	if branch == baseBranch {
+		repoGit(r.t, r.dir, "checkout", "-q", branch)
+	} else {
+		repoGit(r.t, r.dir, "checkout", "-q", "-b", branch, baseBranch)
+	}
+	r.commit(content)
+	repoGit(r.t, r.dir, "checkout", "-q", headBranch)
+}
+
+// merge merges branch into the PR branch; resolve, when set, settles the conflict the merge must stop at by hand.
+func (r *readyRepo) merge(branch string, resolve map[string]string) {
+	r.t.Helper()
+	if resolve == nil {
+		repoGit(r.t, r.dir, "merge", "-q", "--no-edit", branch)
+		return
+	}
+	var exit *runtime.ExitError
+	if _, err := gitCall(r.dir, "merge", "-q", "--no-edit", branch); !errors.As(err, &exit) || exit.Code != 1 {
+		r.t.Fatalf("merge of %s: %v, want a conflict", branch, err)
+	}
+	r.commit(resolve)
+}
+
+func gitCall(dir string, args ...string) (runtime.Result, error) {
+	return exec.Runner{}.Run(context.Background(), runtime.Cmd{
+		Argv:    append([]string{"git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", dir}, args...),
+		Timeout: runtime.GitTimeout,
+	})
+}
+
+func repoGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	res, err := gitCall(dir, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(res.Stdout)
+}
+
+func writeFiles(t *testing.T, dir string, content map[string]string) {
+	t.Helper()
+	for name, body := range content {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// review runs a real review of the PR head after the ready review of since, with edit applied first.
+func (r *readyRepo) review(edit func(*fakeForge, *review.Request, *promptRunner, *review.Config)) (review.Result,
+	string) {
+	r.t.Helper()
+	f := newForge([]forge.Comment{comment(9, readyBody)}, []forge.Comment{comment(9, readyBody), comment(10, readyBody)})
+	f.pr.HeadSHA = r.head()
+	f.statuses = []forge.Status{{Repo: repo, SHA: r.since, Context: gate.ReviewContext, State: forge.StatusSuccess}}
+	req := request()
+	req.Dir, req.Head, req.Since = r.dir, f.pr.HeadSHA, r.since
+	req.History = []review.PastReview{{Head: r.since, Kind: model.ReviewWhole, Decisions: review.DecisionsKey("")}}
+	run := &promptRunner{}
+	s := newSetup(run, f)
+	s.runner = run
+	if edit != nil {
+		edit(f, &req, run, &s.cfg)
+	}
+	got, err := s.reviewer().Review(r.t.Context(), req)
+	if err != nil {
+		r.t.Fatalf("Review: %v", err)
+	}
+	return got, run.prompt
+}
+
+// see SCENARIOS OC-86: a real repository's new part since a ready review is the own commits and the hand resolutions.
+func TestNewPartRealGitOC86(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		build    func(r *readyRepo)
+		want     []string
+		mustNot  []string
+		wantKind model.ReviewKind
+	}{
+		{"OC-86_one_own_commit_after_ready", func(r *readyRepo) {
+			r.commit(map[string]string{"internal/fix.go": ownLine + "\n"})
+		}, []string{"+" + ownLine}, nil, model.ReviewNewPart},
+		{"OC-86_a_clean_base_merge_plus_an_own_commit", func(r *readyRepo) {
+			r.onBranch(baseBranch, map[string]string{"base.txt": baseLine + "\n"})
+			r.merge(baseBranch, nil)
+			r.commit(map[string]string{"internal/fix.go": ownLine + "\n"})
+		}, []string{"+" + ownLine}, []string{baseLine}, model.ReviewNewPart},
+		{"OC-86_a_merge_resolved_by_hand_shows_the_resolution", func(r *readyRepo) {
+			r.onBranch(baseBranch, map[string]string{"shared.txt": "first of the base\nsecond\n",
+				"base.txt": baseLine + "\n"})
+			r.commit(map[string]string{"shared.txt": "first of the PR\nsecond\n"})
+			r.merge(baseBranch, map[string]string{"shared.txt": resolveLine + "\nsecond\n"})
+		}, []string{"+" + resolveLine, "+first of the PR"}, []string{baseLine}, model.ReviewNewPart},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newReadyRepo(t, 100)
+			tc.build(r)
+			got, p := r.review(nil)
+			if got.Kind != tc.wantKind || got.Since != r.since || got.Fallback != "" {
+				t.Fatalf("Result kind %q since %q fallback %q, want %s since %s", got.Kind, got.Since, got.Fallback,
+					tc.wantKind, r.since)
+			}
+			for _, w := range append([]string{review.NewPartHeader}, tc.want...) {
+				if !strings.Contains(p, w) {
+					t.Errorf("prompt lacks %q:\n%s", w, p)
+				}
+			}
+			for _, w := range tc.mustNot {
+				if strings.Contains(p, w) {
+					t.Errorf("prompt carries the base's %q:\n%s", w, p)
+				}
+			}
+		})
+	}
+}
+
+// see SCENARIOS OC-87: each fallback reads the whole PR of a real repository.
+func TestNewPartFallbackRealGitOC87(t *testing.T) {
+	small := func(r *readyRepo) { r.commit(map[string]string{"internal/fix.go": ownLine + "\n"}) }
+	for _, tc := range []struct {
+		name  string
+		own   int
+		build func(r *readyRepo)
+		edit  func(*fakeForge, *review.Request, *promptRunner, *review.Config)
+		want  string
+	}{
+		{"OC-87_a_rewritten_branch", 100, func(r *readyRepo) {
+			writeFiles(t, r.dir, map[string]string{"internal/own.go": "rewritten\n"})
+			repoGit(t, r.dir, "commit", "-q", "-a", "--amend", "-m", "c")
+		}, nil, review.FallbackRewritten},
+		{"OC-87_a_merge_from_a_branch_that_is_not_the_base", 100, func(r *readyRepo) {
+			r.onBranch("other", map[string]string{"other.txt": "other\n"})
+			r.merge("other", nil)
+		}, nil, review.FallbackNotBase},
+		{"OC-87_a_workflow_file", 100, func(r *readyRepo) {
+			r.commit(map[string]string{".github/workflows/ci.yml": "on: push\n"})
+		}, nil, review.FallbackGuarded},
+		{"OC-87_a_migration", 100, func(r *readyRepo) {
+			r.commit(map[string]string{"internal/store/migrations/0042_x.sql": "select 1;\n"})
+		}, nil, review.FallbackGuarded},
+		{"OC-87_a_guard_path", 100, small, func(_ *fakeForge, _ *review.Request, _ *promptRunner, cfg *review.Config) {
+			cfg.GuardPaths = []string{"internal/fix.go"}
+		}, review.FallbackGuarded},
+		{"OC-87_an_owner_path", 100, func(r *readyRepo) {
+			r.onBranch(baseBranch, map[string]string{ownersTx: "internal/fix.go\n"})
+			r.merge(baseBranch, nil)
+			small(r)
+		}, func(_ *fakeForge, _ *review.Request, _ *promptRunner, cfg *review.Config) {
+			cfg.OwnerPathsFile = ownersTx
+		}, review.FallbackGuarded},
+		{"OC-87_over_400_changed_lines", 1000, func(r *readyRepo) {
+			r.commit(map[string]string{"internal/fix.go": numbered(review.NewPartMaxLines+1, "fix")})
+		}, nil, review.FallbackLarge},
+		{"OC-87_over_half_of_the_PR", 100, func(r *readyRepo) {
+			r.commit(map[string]string{"internal/fix.go": numbered(101, "fix")})
+		}, nil, review.FallbackShare},
+		{"OC-87_added_decisions", 100, small, func(f *fakeForge, _ *review.Request, _ *promptRunner, _ *review.Config) {
+			f.pr.Body = "## Decisions (self)\n\n- took option A\n"
+		}, review.FallbackDecisions},
+		{"OC-87_the_third_review_in_a_row", 100, small, func(_ *fakeForge, req *review.Request, _ *promptRunner,
+			_ *review.Config) {
+			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewNewPart},
+				{Head: req.Since, Kind: model.ReviewNewPart, Decisions: review.DecisionsKey("")}}
+		}, review.FallbackThird},
+		{"OC-87_a_failing_git_call", 100, small, func(_ *fakeForge, _ *review.Request, run *promptRunner,
+			_ *review.Config) {
+			run.failing = "--remerge-diff"
+		}, review.FallbackGit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newReadyRepo(t, tc.own)
+			tc.build(r)
+			got, p := r.review(tc.edit)
+			if got.Kind != model.ReviewWhole || got.Fallback != tc.want {
+				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback, tc.want)
+			}
+			if strings.Contains(p, review.NewPartHeader) {
+				t.Errorf("prompt is of the new part:\n%s", p)
+			}
+		})
+	}
+}

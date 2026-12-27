@@ -413,7 +413,7 @@ func TestReviewRetry(t *testing.T) {
 		}
 		ev := s.events.all()
 		want := []model.TokenUsage{{Project: project, TaskID: reqTask, RunID: reqRun, Model: reviewModel,
-			Phase: model.PhaseReview, Label: "review of acme/widget#42",
+			Phase: model.PhaseReview, Label: "review of acme/widget#42 (whole)",
 			TokenCount: model.TokenCount{Input: 200, CacheCreation: 6, CacheRead: 14, Output: 40}}}
 		if diff := cmp.Diff(want, ev); diff != "" {
 			t.Errorf("usage (-want +got):\n%s", diff)
@@ -737,6 +737,7 @@ func TestReviewLedgerRow(t *testing.T) {
 		count   model.TokenCount
 		missing int
 		fails   bool
+		kind    model.ReviewKind
 	}{
 		{name: "SF-93_a_review_with_a_usage_reading_books_its_tokens_under_phase_review", claude: []testutil.Reply{ok},
 			count: oneRun},
@@ -744,7 +745,7 @@ func TestReviewLedgerRow(t *testing.T) {
 			claude: []testutil.Reply{forked}, count: oneRun},
 		{name: "SF-93_an_incremental_review_of_a_later_round_books_its_row", script: incremental,
 			claude: []testutil.Reply{forked}, forge: func() *fakeForge { return notReadyParent(forge.StatusFailure) },
-			req: sinceRequest(), count: oneRun},
+			req: sinceRequest(), count: oneRun, kind: model.ReviewFixDiff},
 		{name: "SF-94_a_review_without_a_reading_books_a_missing_row", claude: []testutil.Reply{noUsage}, missing: 1},
 		{name: "SF-95_a_review_with_a_retry_books_one_row_with_the_sum", claude: []testutil.Reply{forked, ok},
 			forge: corrected, count: twoRuns},
@@ -771,6 +772,9 @@ func TestReviewLedgerRow(t *testing.T) {
 			if tc.script == nil {
 				tc.script = scriptOK
 			}
+			if tc.kind == "" {
+				tc.kind = model.ReviewWhole
+			}
 			tc.script(rr, tc.claude...)
 			if tc.forge == nil {
 				tc.forge = ready
@@ -786,7 +790,8 @@ func TestReviewLedgerRow(t *testing.T) {
 			}
 			rr.Done()
 			want := []model.TokenUsage{{Project: project, TaskID: reqTask, RunID: reqRun, Model: reviewModel,
-				Phase: model.PhaseReview, Label: "review of acme/widget#42", TokenCount: tc.count, Missing: tc.missing}}
+				Phase: model.PhaseReview, Label: "review of acme/widget#42 (" + string(tc.kind) + ")",
+				TokenCount: tc.count, Missing: tc.missing}}
 			if diff := cmp.Diff(want, s.events.all()); diff != "" {
 				t.Errorf("ledger rows (-want +got):\n%s", diff)
 			}

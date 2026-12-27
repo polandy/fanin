@@ -1,0 +1,305 @@
+package review_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/testutil"
+)
+
+// The git steps of a review of the new part, which npGit answers by name.
+const (
+	npSince  = "merge-base --is-ancestor " + parentSHA + " " + headSHA
+	npOnBase = "merge-base --is-ancestor " + baseSHA + " origin/main"
+	npChain  = "rev-list --first-parent --parents"
+	npStat   = "--numstat -z --format="
+	npOwner  = "show origin/main:"
+	npOwn    = "diff --numstat"
+	npPatch  = "log -p"
+	midSHA   = "5a5a5a5a5a5a5a5a"
+	npChange = "+the fixed line"
+	ownersTx = "OWNERS.txt"
+)
+
+var npSteps = []string{npSince, npOnBase, npChain, npStat, npOwner, npOwn, npPatch}
+
+// npReply is a scripted git answer; a non-zero code is an exit error.
+type npReply struct {
+	out  string
+	code int
+}
+
+// npGit answers the steps of the new part and passes every other call on.
+type npGit struct {
+	runtime.Runner
+	replies map[string]npReply
+	seen    []string
+}
+
+func (g *npGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	call := strings.Join(cmd.Argv, " ")
+	for _, step := range npSteps {
+		if cmd.Argv[0] != gitBin || !strings.Contains(call, step) {
+			continue
+		}
+		g.seen = append(g.seen, step)
+		r := g.replies[step]
+		if r.code != 0 {
+			return runtime.Result{}, &runtime.ExitError{Argv: cmd.Argv, Code: r.code, StderrTail: "fatal: scripted"}
+		}
+		return runtime.Result{Stdout: []byte(r.out)}, nil
+	}
+	return g.Runner.Run(ctx, cmd)
+}
+
+// newPartGit is a ready head followed by a clean merge of the base and one own commit of four lines.
+func newPartGit(rr runtime.Runner) *npGit {
+	return &npGit{Runner: rr, replies: map[string]npReply{
+		npSince:  {},
+		npChain:  {out: headSHA + " " + midSHA + "\n" + midSHA + " " + parentSHA + " " + baseSHA + "\n"},
+		npOnBase: {},
+		npStat:   {out: "3\t1\tinternal/x.go\x00"},
+		npOwn:    {out: "40\t10\tinternal/x.go\x00"},
+		npPatch:  {out: "commit " + headSHA + "\n" + npChange + "\n"},
+	}}
+}
+
+// readyParent is a forge whose last review, on parentSHA, was ready with the comment readyBody.
+func readyParent() *fakeForge {
+	f := newForge([]forge.Comment{comment(9, readyBody)}, []forge.Comment{comment(9, readyBody), comment(10, readyBody)})
+	f.statuses = []forge.Status{{Repo: repo, SHA: parentSHA, Context: gate.ReviewContext, State: forge.StatusSuccess}}
+	return f
+}
+
+// afterReady is a request whose earlier review of parentSHA was a whole one of a PR without decisions.
+func afterReady() review.Request {
+	req := sinceRequest()
+	req.History = []review.PastReview{{Head: parentSHA, Kind: model.ReviewWhole, Decisions: review.DecisionsKey("")}}
+	return req
+}
+
+// see SCENARIOS OC-86
+func TestReviewNewPartOC86(t *testing.T) {
+	rr := testutil.NewRecordingRunner(t)
+	scriptOK(rr, testutil.Reply{Stdout: okJSON})
+	g := newPartGit(rr)
+	s := newSetup(g, readyParent())
+	got, err := s.reviewer().Review(context.Background(), afterReady())
+	if err != nil {
+		t.Fatalf("Review: %v", err)
+	}
+	rr.Done()
+	if got.Kind != model.ReviewNewPart || got.Since != parentSHA || got.Fallback != "" {
+		t.Errorf("Result = %+v, want a review of the new part since %s", got, parentSHA)
+	}
+	if got.Decisions != review.DecisionsKey("") {
+		t.Errorf("Decisions = %q, want the key of the PR body", got.Decisions)
+	}
+	p := claudePrompt(t, rr)
+	for _, want := range []string{review.NewPartHeader, "Head " + headSHA, npChange, "--remerge-diff",
+		"does not break what the earlier review relied on"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, p)
+		}
+	}
+	if strings.Contains(p, incrementalMark) {
+		t.Errorf("prompt carries the fix-diff note:\n%s", p)
+	}
+	if ev := s.events.all(); len(ev) != 1 || !strings.Contains(ev[0].Label, string(model.ReviewNewPart)) {
+		t.Errorf("usage = %+v, want one labelled %s", ev, model.ReviewNewPart)
+	}
+	if !strings.Contains(strings.Join(g.seen, ","), npOnBase) {
+		t.Errorf("git steps %v, want the second parent checked against the base", g.seen)
+	}
+}
+
+// see SCENARIOS OC-87
+func TestReviewNewPartFallbackOC87(t *testing.T) {
+	decided := "## Decisions (self)\n\n- took option A\n"
+	for _, tc := range []struct {
+		name string
+		edit func(f *fakeForge, req *review.Request, g *npGit, cfg *review.Config)
+		want string
+	}{
+		{"OC-87_a_newest_comment_that_is_not_ready_reads_the_whole_PR", func(f *fakeForge, _ *review.Request, _ *npGit,
+			_ *review.Config) {
+			f.comments = [][]forge.Comment{{comment(9, notReadyBody)}, {comment(9, notReadyBody), comment(10, readyBody)}}
+		}, review.FallbackNoComment},
+		{"OC-87_no_record_of_the_earlier_review_reads_the_whole_PR", func(_ *fakeForge, req *review.Request, _ *npGit,
+			_ *review.Config) {
+			req.History = nil
+		}, review.FallbackNoRecord},
+		{"OC-87_a_record_without_a_decisions_key_reads_the_whole_PR", func(_ *fakeForge, req *review.Request, _ *npGit,
+			_ *review.Config) {
+			req.History[0].Decisions = ""
+		}, review.FallbackNoRecord},
+		{"OC-87_added_decisions_read_the_whole_PR", func(f *fakeForge, _ *review.Request, _ *npGit, _ *review.Config) {
+			f.pr.Body = decided
+		}, review.FallbackDecisions},
+		{"OC-87_the_third_review_in_a_row_is_whole", func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
+			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewNewPart},
+				{Head: midSHA, Kind: model.ReviewCarried}, {Head: parentSHA, Kind: model.ReviewNewPart,
+					Decisions: review.DecisionsKey("")}}
+		}, review.FallbackThird},
+		{"OC-87_a_rewritten_branch_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
+			g.replies[npSince] = npReply{code: 1}
+		}, review.FallbackRewritten},
+		{"OC-87_a_merge_of_another_branch_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
+			_ *review.Config) {
+			g.replies[npOnBase] = npReply{code: 1}
+		}, review.FallbackNotBase},
+		{"OC-87_a_workflow_file_reads_the_whole_PR", statFile("1\t0\t.github/workflows/ci.yml"), review.FallbackGuarded},
+		{"OC-87_a_migration_reads_the_whole_PR", statFile("1\t0\tinternal/store/migrations/0042_x.sql"),
+			review.FallbackGuarded},
+		{"OC-87_a_guard_path_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, _ *npGit, cfg *review.Config) {
+			cfg.GuardPaths = []string{findingPath}
+		}, review.FallbackGuarded},
+		{"OC-87_an_owner_path_on_the_base_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
+			cfg *review.Config) {
+			cfg.OwnerPathsFile = ownersTx
+			g.replies[npOwner] = npReply{out: "# owner\ninternal/*.go\n"}
+		}, review.FallbackGuarded},
+		{"OC-87_the_owner_list_itself_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
+			cfg *review.Config) {
+			cfg.OwnerPathsFile = ownersTx
+			g.replies[npStat] = npReply{out: "1\t0\t" + ownersTx + "\x00"}
+		}, review.FallbackGuarded},
+		{"OC-87_over_400_changed_lines_read_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
+			_ *review.Config) {
+			g.replies[npStat] = npReply{out: "301\t100\tinternal/x.go\x00"}
+			g.replies[npOwn] = npReply{out: "5000\t0\tinternal/x.go\x00"}
+		}, review.FallbackLarge},
+		{"OC-87_over_half_of_the_PR_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
+			_ *review.Config) {
+			g.replies[npStat] = npReply{out: "20\t6\tinternal/x.go\x00-\t-\tlogo.png\x00"}
+			g.replies[npOwn] = npReply{out: "40\t10\tinternal/x.go\x00"}
+		}, review.FallbackShare},
+		{"OC-87_nothing_new_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
+			g.replies[npStat] = npReply{out: "\n"}
+		}, review.FallbackEmpty},
+		{"OC-87_an_octopus_merge_reads_the_whole_PR", chain(headSHA + " " + parentSHA + " " + baseSHA + " " + midSHA),
+			review.FallbackGit},
+		{"OC-87_a_chain_that_misses_the_reviewed_head_reads_the_whole_PR", chain(headSHA + " " + midSHA),
+			review.FallbackGit},
+		{"OC-87_a_chain_that_does_not_start_at_the_head_reads_the_whole_PR", chain(midSHA + " " + parentSHA),
+			review.FallbackGit},
+		{"OC-87_a_broken_chain_reads_the_whole_PR", chain(headSHA + " " + midSHA + "\n" + newSHA + " " + parentSHA),
+			review.FallbackGit},
+		{"OC-87_an_unreadable_chain_reads_the_whole_PR", chain("not a sha"), review.FallbackGit},
+		{"OC-87_an_empty_chain_reads_the_whole_PR", chain(""), review.FallbackGit},
+		{"OC-87_unreadable_numbers_read_the_whole_PR", statFile("x\ty\tinternal/x.go"), review.FallbackGit},
+		{"OC-87_a_numstat_record_without_a_path_reads_the_whole_PR", statFile("1\t2"), review.FallbackGit},
+		{"OC-87_an_own_diff_of_nothing_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
+			_ *review.Config) {
+			g.replies[npOwn] = npReply{}
+		}, review.FallbackGit},
+		{"OC-87_an_unreadable_owner_list_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
+			cfg *review.Config) {
+			cfg.OwnerPathsFile = ownersTx
+			g.replies[npOwner] = npReply{out: "[other]\n"}
+		}, review.FallbackGit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, p := reviewAfterReady(t, tc.edit)
+			if got.Kind != model.ReviewWhole || got.Fallback != tc.want || got.Since != "" {
+				t.Errorf("Result kind %q fallback %q since %q, want a whole review for %q", got.Kind, got.Fallback,
+					got.Since, tc.want)
+			}
+			if strings.Contains(p, review.NewPartHeader) {
+				t.Errorf("prompt is of the new part:\n%s", p)
+			}
+		})
+	}
+
+	t.Run("OC-87_a_carried_review_breaks_no_run_of_new_part_reviews", func(t *testing.T) {
+		got, _ := reviewAfterReady(t, func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
+			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole},
+				{Head: midSHA, Kind: model.ReviewCarried}, {Head: parentSHA, Kind: model.ReviewNewPart,
+					Decisions: review.DecisionsKey("")}}
+		})
+		if got.Kind != model.ReviewNewPart {
+			t.Errorf("Result kind %q fallback %q, want a review of the new part", got.Kind, got.Fallback)
+		}
+	})
+
+	for _, step := range []string{npSince, npChain, npOnBase, npStat, npOwner, npOwn, npPatch} {
+		t.Run("OC-87_a_failing_git_call_reads_the_whole_PR_"+strings.Fields(step)[0], func(t *testing.T) {
+			got, _ := reviewAfterReady(t, func(_ *fakeForge, _ *review.Request, g *npGit, cfg *review.Config) {
+				cfg.OwnerPathsFile = ownersTx
+				g.replies[npOwner] = npReply{out: "docs/owner/**\n"}
+				g.replies[step] = npReply{code: 128}
+			})
+			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackGit {
+				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
+					review.FallbackGit)
+			}
+		})
+	}
+}
+
+func statFile(record string) func(*fakeForge, *review.Request, *npGit, *review.Config) {
+	return func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
+		g.replies[npStat] = npReply{out: record + "\x00"}
+	}
+}
+
+func chain(out string) func(*fakeForge, *review.Request, *npGit, *review.Config) {
+	return func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
+		g.replies[npChain] = npReply{out: out}
+	}
+}
+
+// reviewAfterReady reviews headSHA after the ready review of parentSHA with edit applied; it returns the result
+// and the prompt.
+func reviewAfterReady(t *testing.T, edit func(*fakeForge, *review.Request, *npGit, *review.Config)) (review.Result,
+	string) {
+	t.Helper()
+	rr := testutil.NewRecordingRunner(t)
+	scriptOK(rr, testutil.Reply{Stdout: okJSON})
+	f, req, g := readyParent(), afterReady(), newPartGit(rr)
+	s := newSetup(g, f)
+	edit(f, &req, g, &s.cfg)
+	got, err := s.reviewer().Review(context.Background(), req)
+	if err != nil {
+		t.Fatalf("Review: %v", err)
+	}
+	rr.Done()
+	return got, claudePrompt(t, rr)
+}
+
+// see SCENARIOS OC-88
+func TestReviewKindOC88(t *testing.T) {
+	t.Run("OC-88_a_first_review_is_whole", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		scriptOK(rr, testutil.Reply{Stdout: okJSON})
+		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
+		s := newSetup(rr, f)
+		got, err := s.reviewer().Review(context.Background(), request())
+		if err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		rr.Done()
+		if got.Kind != model.ReviewWhole || got.Since != "" || got.Fallback != "" {
+			t.Errorf("Result = %+v, want a whole review without an earlier head", got)
+		}
+		if ev := s.events.all(); len(ev) != 1 || ev[0].Label != "review of acme/widget#42 (whole)" {
+			t.Errorf("usage = %+v, want the kind in the label", ev)
+		}
+	})
+
+	t.Run("OC-88_decisions_keys_differ_only_when_the_decisions_do", func(t *testing.T) {
+		a := review.DecisionsKey("## Decisions (self)\n\n- took A\n\n## Other\n\ntext")
+		if a == review.DecisionsKey("") || a == "" || review.DecisionsKey("") == "" {
+			t.Errorf("key %q equals the key of no decisions or is empty", a)
+		}
+		if b := review.DecisionsKey("## Decisions (self)\n\n- took A\n\n## Other\n\nother text"); a != b {
+			t.Errorf("keys %q and %q differ, want the same decisions to give the same key", a, b)
+		}
+	})
+}

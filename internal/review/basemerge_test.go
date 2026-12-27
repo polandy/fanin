@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
@@ -61,7 +62,7 @@ func TestReviewOC3BaseMerge(t *testing.T) {
 		}
 		rr.Done()
 		want := review.Result{HeadSHA: headSHA, Verdict: review.Ready, ReviewedHead: parentSHA,
-			Text: review.BaseMergeText(parentSHA)}
+			Text: review.BaseMergeText(parentSHA), Kind: model.ReviewCarried, Decisions: review.DecisionsKey("")}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("Result (-want +got):\n%s", diff)
 		}
