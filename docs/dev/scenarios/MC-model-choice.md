@@ -115,8 +115,8 @@
 
 **MC-21**
 - An endpoint run starts with `--setting-sources user`: `.claude/settings.json` and `.claude/settings.local.json` of the
-  repository, the main checkout's included, reach neither its credentials nor its server, and their allow, ask and deny
-  rules and hooks do not apply. `settings.json`, `.claude.json` or `.config.json` in `config_dir` with an `apiKeyHelper`,
+  repository, the main checkout's included, reach neither its credentials nor its server, and their allow rules and hooks
+  do not apply; their deny and ask rules do (MC-23). `settings.json`, `.claude.json` or `.config.json` in `config_dir` with an `apiKeyHelper`,
   a `primaryApiKey` (a stored Console login)
   or a variable MC-18 drops, or that cannot be checked, starts nothing: the error names the file and never the value; on
   a remote host the wrapper refuses.
@@ -129,3 +129,12 @@
 - Source: guard check of PR #1088. Test: `internal/runtime/endpoint_settings_integration_test.go`,
   `internal/runtime/endpoint_test.go`, `internal/runtime/hc/endpoint_test.go`, `internal/runtime/herdr/endpoint_test.go`.
   Mark: CHANGES (new).
+
+**MC-23**
+- The deny and ask rules of the repository's settings files (project, local, and the main checkout's local file) bind
+  every endpoint run: worker, plan, pick and triage. With `Read(./.env)` denied, its text never reaches the endpoint. In
+  a headless run an ask rule denies. A file that exists but cannot be read or parsed starts nothing. A run without an
+  endpoint is unchanged.
+- Source: guard check of PR #1088. Test: `internal/runtime/reporules_test.go`,
+  `internal/runtime/endpoint_rules_integration_test.go`, `internal/runtime/headless/endpoint_test.go`,
+  `internal/sched/files_rules_test.go`. Mark: CHANGES (new).

@@ -14,8 +14,9 @@ later as another argv behind the same `Run`.
 - `Spec.Env` is added to the process environment, such as the review's `GIT_LFS_SKIP_SMUDGE=1`.
 - `Spec.Endpoint` runs the same command line behind the key wrapper, with the endpoint's variables and model id; an
   unusable key file is `runtime.ErrEndpointKey`, a config directory with credentials of its own is
-  `runtime.ErrEndpointConfig`, and nothing is started; the wrapper adds `--setting-sources user`
-  ([launch](config.md#launch-of-an-endpoint-kind-mc-18-to-mc-22)).
+  `runtime.ErrEndpointConfig`, and nothing is started; the wrapper adds `--setting-sources user`,
+  and the repository's deny and ask rules go along as denials (`runtime.ErrRepoRules` when they cannot be read)
+  ([launch](config.md#launch-of-an-endpoint-kind-mc-18-to-mc-23)).
 - `Spec.Timeout` is armed on the Clock; past it the process is killed and `Run` returns `ErrTimeout` with the output tail.
 - A non-zero exit is the runner's `*runtime.ExitError`; unparsable JSON, `is_error` or an empty result is `runtime.ErrOddAnswer`.
 - A spec without model, prompt or a positive timeout is `runtime.ErrInvalidSpec`; nothing is started.

@@ -10,7 +10,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,6 +52,9 @@ const (
 type RunFiles interface {
 	// env is added to the Claude session's environment (SCENARIOS VF-59); nil adds nothing.
 	Prepare(ctx context.Context, p config.Project, run model.Run, env map[string]string) (RunPaths, error)
+	// CarryRules adds the deny and ask rules of the repository in worktree to the settings file Prepare wrote for run;
+	// a file whose rules cannot be read is an error (SCENARIOS MC-23).
+	CarryRules(ctx context.Context, p config.Project, run model.RunID, worktree string) error
 	// RunDir is the run directory Prepare creates for run.
 	RunDir(run model.RunID) string
 	// RemoveRunDir deletes the run directory at path with its files; one gone already is nil (SCENARIOS SW-6).
@@ -178,6 +180,7 @@ const PermissionWait = 24 * 60 * 60
 type permissions struct {
 	Allow []string `json:"allow"`
 	Deny  []string `json:"deny"`
+	Ask   []string `json:"ask,omitempty"`
 }
 
 type claudeSettings struct {
@@ -224,7 +227,9 @@ func (f Files) Prepare(ctx context.Context, p config.Project, run model.Run, env
 	}
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
 	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
-		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Clone(p.Permissions.Allow), Deny: deny}}
+		// claude ignores the whole permissions block, denials included, when allow is null
+		Hooks:       map[string][]hookGroup{},
+		Permissions: permissions{Allow: append([]string{}, p.Permissions.Allow...), Deny: deny}}
 	sessionEnv := map[string]string{EnvMCPIdle: "0"}
 	if f.Kinds[p.WorkerKind].CacheTTLDuration() == model.CacheTTLLong {
 		sessionEnv[EnvPromptCache1H] = "1"

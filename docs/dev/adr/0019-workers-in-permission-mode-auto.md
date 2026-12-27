@@ -39,9 +39,12 @@ denials in their own config.
 - `--strict-mcp-config` limits the worker to fanin's MCP server.
 - A worker of an endpoint kind runs in mode `default` instead: `auto` trusts the model's own judgement, which is
   unproven for a model behind another server. Its uncovered calls ask the owner (MC-18). It also starts with
-  `--setting-sources user`, so the repository's own settings files, with their allow, ask and deny rules and hooks, do
-  not apply: its only rules are the run's settings and the user-level settings of `config_dir` (MC-21). A deny rule kept
-  only in the repository therefore does not bind it; fanin's deny list and hooks do.
+  `--setting-sources user`, so claude does not load the repository's own settings files (MC-21). Plan, pick and triage
+  runs of an endpoint kind start the same way, headless and in the project's checkout. fanin carries the repository's
+  deny and ask rules over to all of them, and refuses the start when it cannot read them (MC-23); headless, an ask rule
+  denies. The repository's allow rules do not apply, and neither do its hooks: a guard kept only in a repository hook
+  does not bind these runs. fanin's deny list binds all workers, its hooks too; a headless run has only its tool list
+  and the carried rules.
 - Headless verify runs use `acceptEdits` instead (`internal/verify/agent.go`); they have no owner to ask.
 
 Tested by the scenario prefixes GD (GD-3, GD-6), PM (PM-1 to PM-8), AW (AW-21 to AW-23) and HC.

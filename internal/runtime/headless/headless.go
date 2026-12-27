@@ -141,7 +141,8 @@ func (s Spec) validate() error {
 	return nil
 }
 
-func (s Spec) argv() []string {
+// argv is claude's command line; rules are those of the repository, for an Endpoint run only (SCENARIOS MC-23).
+func (s Spec) argv(rules runtime.RepoRules) []string {
 	model, mode := s.Model, s.PermissionMode
 	if s.Endpoint != nil {
 		model, mode = s.Endpoint.Model, runtime.PermissionDefault
@@ -162,7 +163,7 @@ func (s Spec) argv() []string {
 	if len(s.DisallowedTools) > 0 {
 		argv = append(argv, "--disallowedTools", strings.Join(s.DisallowedTools, ","))
 	}
-	return s.Endpoint.Wrap(argv)
+	return s.Endpoint.Wrap(append(argv, rules.HeadlessArgs()...))
 }
 
 // Run starts claude with the prompt on stdin and waits for its answer; a run past Timeout is killed (ErrTimeout). A
@@ -177,8 +178,15 @@ func (r *Runtime) Run(ctx context.Context, spec Spec) (Result, error) {
 	if err := spec.Endpoint.Ready(true); err != nil {
 		return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
 	}
+	var rules runtime.RepoRules
+	if spec.Endpoint != nil {
+		var err error
+		if rules, err = runtime.LocalRepoRules(spec.Dir); err != nil {
+			return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
+		}
+	}
 	env := slices.Concat(spec.Env, spec.Endpoint.Env())
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(), Stdin: []byte(spec.Prompt), Dir: spec.Dir,
+	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(rules), Stdin: []byte(spec.Prompt), Dir: spec.Dir,
 		Env: env, Timeout: spec.Timeout})
 	if err != nil {
 		return Result{Usage: failedUsage(res.Stdout, err)}, runError(spec, res, err)

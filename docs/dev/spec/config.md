@@ -165,15 +165,15 @@ nor an error of an endpoint block repeats a value (MC-10); a reference error sti
 resolve.
 
 The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
-allowlist as their only allow rules, and they start only while the endpoint answers; reporting, hooks, gate, review
-and merge stay as they are. The launch below and the permission mode are built. Not built yet: the check that the
-endpoint answers before a start, and dropping the allow rules of the worktree's own `.claude/settings.json`.
+allowlist and the rules of `config_dir` as their only allow rules, and they start only while the endpoint answers;
+reporting, fanin's hooks, gate, review and merge stay as they are. The launch below is built, with the permission mode and
+without the allow rules of the repository. Not built yet: the check that the endpoint answers before a start.
 
 `endpoint.host` is `local` or a host of `hosts.yaml`; `key_file` and `config_dir` are paths on it. A loopback
 `base_url`, `http` or `https`, requires it: such a server is reachable from its own machine only. An unknown name is
 not a config error; the tasks [wait](placement.md#the-allowed-hosts).
 
-### Launch of an endpoint kind (MC-18 to MC-22)
+### Launch of an endpoint kind (MC-18 to MC-23)
 
 `runtime.Endpoint` in `internal/runtime/endpoint.go` holds the base URL, the model id behind the alias, `config_dir`
 and the path of `key_file`. The scheduler sets it on the `RunSpec` of a worker and on the headless request of a plan
@@ -198,8 +198,9 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
 - **Repository settings (MC-21).** Claude applies the `env` and `apiKeyHelper` of its settings files after the wrapper
   has cleaned the environment, so the wrapper puts `--setting-sources user` first in claude's arguments, for all three
   runtimes. `.claude/settings.json` and `.claude/settings.local.json` of the worktree, and the `settings.local.json` of
-  the main checkout, are then not read at all: neither their credentials nor their server, and also not their
-  allow, ask and deny rules or hooks. The only rules are fanin's and those of `config_dir`. The same flag leaves out the
+  the main checkout, are then not read by claude at all: neither their credentials nor their server, and also not their
+  allow rules or hooks. A repository that guards files or commands with a hook of its own (`PreToolUse`) loses that
+  guard in these runs. Its deny and ask rules are carried over (MC-23). The same flag leaves out the
   repository's skills, agents and `CLAUDE.md`; the worker prompt tells the run to work by `CLAUDE.md`, so it reads the
   file itself.
 - **User settings (MC-21).** `settings.json`, `.claude.json` and `.config.json` in `config_dir` cannot be switched off,
@@ -209,12 +210,28 @@ belongs to. Reviews and verify runs keep their own models on the owner's account
   from `Endpoint.Ready` on this host, and the wrapper itself on every host. So does a file that cannot be read or
   checked (the wrapper needs `tr` and `grep`). The check runs at the start; a change during the run is not seen.
   Managed settings of the machine (`/etc/claude-code`) are its administrator's and are not checked.
+- **The repository's deny and ask rules (MC-23).** `runtime.LocalRepoRules`, or `RemoteRepoRules` on a worker host,
+  reads `permissions.deny` and `permissions.ask` of the files claude would have loaded: `.claude/settings.json` and
+  `.claude/settings.local.json` of the run's directory, and `.claude/settings.local.json` of the main checkout. Nothing else
+  of them is used. A headless run (plan, pick, triage) gets them as `--settings` with every ask rule as a deny rule. A
+  worker gets them added to its run settings by `sched.Files.CarryRules`, once its worktree is there and before the
+  start; an ask rule raises the permission question as in any run.
+  - A path `/x` is relative to the run's directory in the repository's file only, so it becomes `//<directory>/x`;
+    `[`, `]` and `\` in the directory become `?`, which matches them.
+  - An exemption (`Read(!.env.example)`) is dropped, since in one list with fanin's rules it would lift those too. So
+    the run is denied more than on the owner's account, never less.
+  - A file that exists but cannot be read or parsed, or whose lists are no lists of strings, is
+    `runtime.ErrRepoRules` and the run does not start: the task of a worker or plan run fails with the reason, a pick or
+    triage takes its usual fallback. The files are read once, at the start.
+  - `permissions.allow` in the run's settings is a list even when it is empty: with `null` claude ignores the whole
+    block, denials included.
 - **fanin's own settings (MC-22).** The run's `--settings` file is no setting source: its allowlist, denials, hooks and
   env apply as in any run and win over `config_dir`. A skill directory (`RunSpec.SkillDir`) is hidden by
   `--setting-sources user`, so `RunSpec.SkillArgs` also passes its `.claude` as `--plugin-dir`; the skill is then
   listed as `.claude:<name>`.
 - **How it is tested.** `internal/runtime/endpoint_settings_integration_test.go` plants fake keys in each file and
-  asserts the headers a stub server gets. CI has no claude, so a fake there loads settings the way claude 2.1.354 was
+  asserts the headers a stub server gets; `endpoint_rules_integration_test.go` has the server ask for a denied `.env`
+  and asserts that its text does not arrive, with a control without the rules, where it does. CI has no claude, so a fake there loads settings the way claude 2.1.354 was
   measured to; `FANIN_TEST_REAL_CLAUDE=$(command -v claude) go test -tags integration -run Endpoint ./internal/runtime`
   runs the headless cases with the real one too. Run it after a claude update.
 - **Where the wrapper sits.** hc and headless put it in front of `claude` in the command line. herdr starts the

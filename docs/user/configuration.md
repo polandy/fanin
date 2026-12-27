@@ -784,9 +784,13 @@ normal account.
   paths on both hosts, and `base_url` must reach the server from both. A worker host also needs `worker_runtime: hc`.
 
 - **Repository settings.** These runs ignore the repository's `.claude/settings.json` and `.claude/settings.local.json`:
-  a key, header or server address in them cannot reach the run, and their allow, ask and deny rules and hooks do not
-  apply. Put allow rules into the project's `permissions.allow`, and deny rules such a run must keep into `permissions.deny` of
-  `settings.json` in `config_dir`. Claude does not load the repository's `CLAUDE.md`, skills and agents by itself either; the
+  a key, header or server address in them cannot reach the run, and their allow rules and hooks do not apply. Put allow
+  rules into the project's `permissions.allow`. A hook that guards files or commands does not run here: write a deny rule instead.
+- **Repository deny and ask rules.** fanin passes `permissions.deny` and `permissions.ask` of these files on, so
+  they apply as in any other run. In plan, pick and triage runs an ask rule denies, since nobody can answer. Exemptions
+  such as `Read(!.env.example)` are left out, so the exempted file is denied too. A run does not start while one of the
+  files cannot be read or is no valid JSON; the error names the file.
+- **Repository instructions.** Claude does not load the repository's `CLAUDE.md`, skills and agents by itself either; the
   worker's task tells it to work by `CLAUDE.md`.
 - **Settings in `config_dir`.** Keep `apiKeyHelper`, `primaryApiKey` (the key a Console
   `/login` stores: do not log in with this directory, or `/logout` again) and `ANTHROPIC_...`, `CLAUDE_CODE_USE_...`,
