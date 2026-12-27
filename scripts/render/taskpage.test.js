@@ -24,6 +24,7 @@ function snapshotOf() {
   ];
   return H.snapshotOf({
     tasks,
+    questions: [H.question('q1', 'qa1', { question: 'Which table?', asked_at: H.at(4) })],
     runs: [{ id: 'r1', task_id: 'run1', number: 1, state: 'running', branch: 'feat/page', started_at: iso('2026-12-05T10:22:00Z'), context_pct: 42,
       budget: { total_tokens: 320958 } }],
     questions: [H.question('qq1', 'ask', { allow_text: true, question: 'Which store?', options: [{ label: 'sqlite' }, { label: 'postgres' }] })],
@@ -261,7 +262,7 @@ test('UI-R10 the task page', async (t) => {
 const T12_VERDICT = { gate: 'gitea', state: 'green', ready: false, pr: 12, head: HEAD, summary: 'ok', at: iso('2026-12-05T10:40:00Z') };
 const T12_GATE = { phase: 'ci_runs', word: 'CI runs', sentence: 'CI runs on 0123abc.', waits_on: 'ci', since: iso('2026-12-05T10:50:00Z'), head: HEAD,
   base: { state: 'up_to_date' }, ci: { state: 'running', green: 1, total: 2 }, review: { state: 'none' }, turn: { state: 'none' } };
-const T12_HASHES = ['#task/run1', '#task/gat1', '#task/ask', '#task/lnk1', '#task/old1'];
+const T12_HASHES = ['#task/run1', '#task/gat1', '#task/go1', '#task/unk1', '#task/red1', '#task/qa1', '#task/ask', '#task/lnk1', '#task/old1'];
 
 async function t12Stub() {
   const snap = () => H.snapshotOf({
@@ -271,6 +272,13 @@ async function t12Stub() {
       H.task('go1', 'p', 'gating', { title: 'Ready task', pr: 13, branch: 'feat/go', created_at: H.at(1), gate: { ...T12_GATE, phase: 'waits_go', word: 'Waits for your go', waits_on: 'owner' },
         attention: { kind: 'go', owner: true, reason: 'ready for your go' }, gate_verdict: { ...T12_VERDICT, ready: true } }),
       H.task('ask', 'p', 'needs_owner', { created_at: H.at(2) }),
+      H.task('und1', 'p', 'running', { title: 'Undriven one', created_at: H.at(5), undriven: { since: iso('2026-12-05T10:00:00Z'), repair: 'take_report', detail: 'seen' } }),
+      H.task('und2', 'p', 'running', { title: 'Undriven two', created_at: H.at(6), undriven: { since: iso('2026-12-05T10:00:00Z'), repair: 'retry_gate', detail: 'seen' } }),
+      H.task('dep1', 'p', 'queued', { title: 'Dependent', created_at: H.at(7), after: ['und1'] }),
+      H.task('unk1', 'p', 'gating', { title: 'Unknown checks', pr: 14, branch: 'feat/u', created_at: H.at(3) }),
+      H.task('red1', 'p', 'gating', { title: 'Red checks', pr: 15, branch: 'feat/r', created_at: H.at(3), gate: T12_GATE,
+        gate_verdict: { ...T12_VERDICT, state: 'red', summary: 'merge blocked' } }),
+      H.task('qa1', 'p', 'needs_owner', { title: 'Question task', created_at: H.at(4) }),
     ],
     runs: [{ id: 'r1', task_id: 'run1', number: 1, state: 'running', branch: 'feat/page', started_at: iso('2026-12-05T10:22:00Z') }],
   });
@@ -324,11 +332,48 @@ test('UI-T12 plain words on the task page', async (t) => {
     for (const hash of T12_HASHES) {
       const { context, page } = await open(browser, daemon, hash);
       try {
-        const shown = await page.locator('#taskpage').innerText();
+        const shown = (await page.locator('#taskpage').innerText()).replace('Gate red: the worker looks into it', ''); // daemon sentence
         assert.doesNotMatch(shown, /\bslots?\b|\bgate\b|Needs you/i, hash + ': ' + shown);
         const stages = await page.locator('#taskpage .stages > div').allInnerTexts();
         if (stages.length) assert.deepStrictEqual(stages.filter((l) => l !== 'verify'), ['Queued', 'Working', 'Checks', 'Merge', 'Done'], hash);
       } finally { await context.close(); }
     }
+  });
+
+  await t.test('UI-T12 the new words show in the pills, the Now box and the facts', async () => {
+    const pill = async (hash) => { const r = await open(browser, daemon, hash); try { return await text(r.page, '#taskpage .pill'); } finally { await r.context.close(); } };
+    assert.match(await pill('#task/qa1'), /^waits for you$/);
+    assert.match(await pill('#task/unk1'), /checks unknown/);
+    assert.match(await pill('#task/red1'), /checks red/);
+    const go = await open(browser, daemon, '#task/go1');
+    try { assert.match(await go.page.locator('#taskpage').innerText(), /The checks are done; the pull request waits for you\./); } finally { await go.context.close(); }
+    const unk = await open(browser, daemon, '#task/unk1');
+    try { assert.match(await unk.page.locator('#taskpage').innerText(), /Check state unknown\./); } finally { await unk.context.close(); }
+    const qa = await open(browser, daemon, '#task/qa1');
+    try { assert.match(await qa.page.locator('#taskpage').innerText(), /Waits for you,/); } finally { await qa.context.close(); }
+  });
+
+  await t.test('UI-T12 the drawer says Blocks, Working. and the two repair buttons in plain words', async () => {
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]' });
+    try {
+      const pick = async (id) => { await page.evaluate((i) => document.querySelector('.node[data-id="' + i + '"]').click(), id); await page.locator('#drawer .now').first().waitFor(); };
+      await pick('und1');
+      assert.ok((await page.locator('#drawer dl.facts dt').allInnerTexts()).includes('Blocks'));
+      assert.strictEqual(await page.locator('#drawer .now .acts button').first().innerText(), 'Take the report · check the pull request');
+      await pick('und2');
+      assert.strictEqual(await page.locator('#drawer .now .acts button').first().innerText(), 'Check the reported pull request again');
+      await pick('run1');
+      assert.match(await page.locator('#drawer .now').innerText(), /Working\./);
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-T12 the empty inspector says Nothing waits for you. and Nothing is being worked on or in checks.', async () => {
+    const empty = await H.startDaemon({ snapshot: () => H.snapshotOf({ tasks: [], runs: [] }) });
+    const { context, page } = await H.openPage(browser, empty.base, { hash: '#pipeline', ready: '#drawer .insp-sec' });
+    try {
+      await page.locator('#drawer .insp-sec[data-section="needs"]').waitFor();
+      assert.match(await page.locator('#drawer .insp-sec[data-section="needs"]').innerText(), /Nothing waits for you\./);
+      assert.match(await page.locator('#drawer .insp-sec[data-section="moving"]').innerText(), /Nothing is being worked on or in checks\./);
+    } finally { await context.close(); empty.close(); }
   });
 });

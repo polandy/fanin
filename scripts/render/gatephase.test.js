@@ -75,15 +75,15 @@ test('UI-33 a gating task without a gate object says the gate state is unknown, 
   try {
     await page.waitForSelector('#pipe[data-ready]');
     const node = page.locator('.node[data-id="g-none"]');
-    assert.strictEqual(await node.locator('.pill').innerText(), 'gate state unknown');
-    assert.strictEqual(await node.locator('.sub').innerText(), 'gate state unknown');
+    assert.strictEqual(await node.locator('.pill').innerText(), 'checks unknown');
+    assert.strictEqual(await node.locator('.sub').innerText(), 'checks unknown');
     assert.match(await node.getAttribute('class'), /\bwatch\b/);
     const color = await node.locator('.pill').evaluate((n) => n.style.getPropertyValue('--sc'));
     assert.ok(!/ready|done/.test(color), color);
     assert.doesNotMatch(await page.locator('#pipe').innerText(), /waiting for the gate/i);
     await node.click();
     await page.waitForSelector('.drawer .gate-unknown');
-    assert.match(await page.locator('.drawer .gate-unknown').innerText(), /Gate state unknown/);
+    assert.match(await page.locator('.drawer .gate-unknown').innerText(), /Check state unknown/);
     assert.deepStrictEqual(errors, []);
   } finally { await context.close(); }
 });

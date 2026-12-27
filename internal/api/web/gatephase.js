@@ -68,7 +68,7 @@ export function gateConditions(g) {
 export function gateNowParts(t) {
   const g = t.gate;
   if (!g) {
-    return [el('p', { class: 'gate-unknown' }, el('b', {}, 'Gate state unknown.'), ' The daemon sent no gate state for this task. It refreshes with the next snapshot.')];
+    return [el('p', { class: 'gate-unknown' }, el('b', {}, 'Check state unknown.'), ' The daemon sent no check state for this task. It refreshes with the next snapshot.')];
   }
   const facts = [];
   if (g.since) facts.push(['In this phase', el('time', { datetime: g.since, title: new Date(g.since).toLocaleString() }, spanText(Date.now() - Date.parse(g.since)))]);

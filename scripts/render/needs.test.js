@@ -107,7 +107,7 @@ test('UI-R13 a queued task with an open question is in the Needs you band', asyn
       const node = d.page.locator('.node[data-id="ask"]');
       await node.waitFor();
       assert.ok(await node.isVisible());
-      assert.strictEqual(await node.locator('.pill').innerText(), 'asks you');
+      assert.strictEqual(await node.locator('.pill').innerText(), 'waits for you');
       assert.strictEqual(await node.locator('.sub').innerText(), 'Which table?');
       const header = Number(await d.page.locator('#needs-btn .count').innerText());
       const items = await d.page.evaluate(async () => { const a = await import('./app.js'); return (await import('./pipeline-review.js')).needsItems(a.snap).map((i) => i.kind); });
@@ -124,7 +124,7 @@ test('UI-R13 a queued task with an open question is in the Needs you band', asyn
       const row = p.page.locator('.mproj [data-id="ask"]').first();
       await row.waitFor();
       assert.ok(await row.isVisible());
-      assert.match(await row.innerText(), /asks you/);
+      assert.match(await row.innerText(), /waits for you/);
     } finally { await p.context.close(); }
   });
 });

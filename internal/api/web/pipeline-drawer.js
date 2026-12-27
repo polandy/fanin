@@ -150,7 +150,7 @@ export function pipeNow(t, ps, { review = false } = {}) {
     parts.push(el('p', {}, t.gate ? el('b', {}, t.gate.sentence) : [el('b', {}, 'Nothing drives this task.'), ' ' + t.attention.reason]), ...undrivenFacts(t));
     acts.push(actionRepair(t));
   } else if (ps === 'ready') {
-    parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...gateNowParts(t).slice(1), ...pipeVerdict(t));
+    parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The checks are done; the pull request waits for you.'), ...gateNowParts(t).slice(1), ...pipeVerdict(t));
     acts.push(actionGo(t));
   } else if (Pipeline.isGateRed(ps)) {
     parts.push(el('p', {}, el('b', {}, t.attention.reason), ' Nothing for you to do yet.'), ...gateNowParts(t).slice(1), ...pipeVerdict(t));
@@ -164,7 +164,7 @@ export function pipeNow(t, ps, { review = false } = {}) {
     parts.push(reason.node);
     acts.push(actionResumeTask(t, reason.value));
   } else if (t.state === 'needs_owner') {
-    parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
+    parts.push(el('p', {}, el('b', {}, 'Waits for you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
   } else if (t.state === 'queued' && t.waiting) {
     parts.push(el('p', { class: 'waiting', 'data-kind': t.waiting.kind }, el('b', {}, ps === 'blocked' ? 'Blocked. ' : 'Queued. '), t.waiting.text + '.'));
   } else if (t.attention && t.attention.kind === 'dead_wait' && t.attention.dead && t.attention.dead.length) {
