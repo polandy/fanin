@@ -28,6 +28,8 @@ const (
 	pullMilestone = "search"
 	pullHold      = "post-merge hook failed"
 	pullLane      = "rest"
+	// pullNoInstructions is an instructions_file no checkout has, so every start is refused.
+	pullNoInstructions = "docs/none.md"
 )
 
 // pullConfig is testConfig whose alpha pulls fixes into slots slots, with room for every PR.
@@ -549,7 +551,7 @@ func TestBacklogPullFaults(t *testing.T) {
 		}
 		t.Run(fmt.Sprintf("CH-123_a_refused_start_holds_the_next_pull_with_%d_slots", slots), func(t *testing.T) {
 			cfg := pullConfig(slots)
-			cfg.Projects[0].Path, cfg.Projects[0].InstructionsFile = t.TempDir(), "docs/none.md"
+			cfg.Projects[0].Path, cfg.Projects[0].InstructionsFile = t.TempDir(), pullNoInstructions
 			h := newHarness(t, cfg)
 			h.addTogether(parkedFix("f1"), parkedFix("f2"), parkedFix("f3"), parkedFix("f4"))
 			h.start()
@@ -561,7 +563,7 @@ func TestBacklogPullFaults(t *testing.T) {
 		})
 		t.Run(fmt.Sprintf("CH-123_a_refused_start_of_a_fix_that_ran_before_holds_the_next_pull_with_%d_slots", slots), func(t *testing.T) {
 			cfg := pullConfig(slots)
-			cfg.Projects[0].Path, cfg.Projects[0].InstructionsFile = t.TempDir(), "docs/none.md"
+			cfg.Projects[0].Path, cfg.Projects[0].InstructionsFile = t.TempDir(), pullNoInstructions
 			h := newHarness(t, cfg)
 			ids := []model.TaskID{"f1", "f2", "f3", "f4"}
 			for _, id := range ids {
