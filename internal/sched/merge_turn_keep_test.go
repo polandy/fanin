@@ -15,9 +15,12 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/scope"
 )
 
 // headFourth is the head a foreign push gives after fanind's own merge head3.
@@ -48,15 +51,15 @@ func (b *lateMerge) UpdateBranch(_ context.Context, _ config.Project, _ int, hea
 
 // caughtUpRig is a task with the merge turn on a carried gate, whose run reported late: fanind has merged the base into
 // head2 as commit and the catch-up has ended, but no head read has seen the new head. It returns the task's place too.
-func caughtUpRig(t *testing.T, commit string) (*mergeRig, *fakeScopes, *pureBranches, model.MergeTurn) {
+func caughtUpRig(t *testing.T, commit string, opts ...func(*mergeRig)) (*mergeRig, *fakeScopes, *pureBranches, model.MergeTurn) {
 	t.Helper()
 	pure := &pureBranches{parents: map[string]string{headThird: headSecond}, errs: map[string]error{}}
 	pure.remote = headSecond
 	sync := &lateMerge{commit: commit}
-	r, sc, run := carriedGate(t, nil, func(r *mergeRig) {
+	r, sc, run := carriedGate(t, nil, append(opts, func(r *mergeRig) {
 		pure.rt = r.rt
 		r.branches, r.baseSync = pure, sync
-	})
+	})...)
 	r.report(run, donePR)
 	r.until(r.runIn(run.ID, model.RunReported))
 	r.noBackground()
@@ -128,19 +131,17 @@ func TestOwnMergeKeepsThePlaceInLine(t *testing.T) {
 			t.Error("fanin/scope never posted on head3")
 		}
 	}
-	for name, commit := range map[string]string{"": headThird, "_the_forge_named_no_commit_for": ""} {
-		t.Run("MG-56_a_late_head_read_of_an_own_merge"+name+"_keeps_the_turn_and_merges", func(t *testing.T) {
-			r, sc, _, turn := caughtUpRig(t, commit)
-			r.sees(headThird)
-			kept(t, r, sc, turn)
-			r.f.answer(headed(greenPR(), headThird))
-			r.gateReads("a1")
-			r.until(r.taskIn("a1", model.TaskDone))
-			if diff := cmp.Diff([]string{headThird}, r.m.boundHeads()); diff != "" {
-				t.Errorf("merged heads (-want +got):\n%s", diff)
-			}
-		})
-	}
+	t.Run("MG-56_a_late_head_read_of_an_own_merge_keeps_the_turn_and_merges", func(t *testing.T) {
+		r, sc, _, turn := caughtUpRig(t, headThird)
+		r.sees(headThird)
+		kept(t, r, sc, turn)
+		r.f.answer(headed(greenPR(), headThird))
+		r.gateReads("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headThird}, r.m.boundHeads()); diff != "" {
+			t.Errorf("merged heads (-want +got):\n%s", diff)
+		}
+	})
 
 	t.Run("MG-56_a_restart_between_the_catch-up_and_the_head_read_keeps_the_turn", func(t *testing.T) {
 		r, sc, _, turn := caughtUpRig(t, headThird)
@@ -201,6 +202,9 @@ func TestForeignHeadLosesThePlaceInLine(t *testing.T) {
 			b.setParent(headFourth, headThird)
 		}},
 		{"a_pure_merge_somebody_else_made", headFourth, headThird, func(*pureBranches, *fakeScopes) {}},
+		{"a_pure_merge_when_the_forge_named_no_commit", "", headFourth, func(b *pureBranches, _ *fakeScopes) {
+			b.setParent(headFourth, headSecond)
+		}},
 		{"an_own_merge_onto_a_push_nobody_gated", headThird, headThird, func(b *pureBranches, _ *fakeScopes) {
 			b.setParent(headThird, headFourth)
 			b.setErr(headFourth, fmt.Errorf("%w: a worker commit", ErrNotPure))
@@ -231,6 +235,126 @@ func TestForeignHeadLosesThePlaceInLine(t *testing.T) {
 			})
 		}
 	}
+}
+
+// see SCENARIOS MG-56, PH-19
+func TestOwnMergeHygiene(t *testing.T) {
+	parallel(t)
+	const dup = "two files carry the number 0007; renumber yours"
+	for _, tc := range []struct {
+		name string
+		rep  hygiene.Report
+		err  error
+		// nudges is how often the worker is sent back for the broken rule.
+		nudges int
+	}{
+		{"a_duplicate_number", hygiene.Report{Violations: []string{dup}}, nil, 1},
+		{"a_worktree_in_use", hygiene.Report{InUse: &hygiene.InUse{Dir: "/srv/a1"}}, nil, 0},
+		{"a_hygiene_that_cannot_be_read", hygiene.Report{}, errors.New("fetch failed"), 0},
+	} {
+		t.Run("MG-56_an_own_merge_with_"+tc.name+"_leaves_the_gate", func(t *testing.T) {
+			hy := &fakeHygiene{}
+			r, _, _, _ := caughtUpRig(t, headThird, func(r *mergeRig) { r.hygiene = hy })
+			hy.setReport(tc.rep)
+			hy.setErr(tc.err)
+			r.sees(headThird)
+			if starts, left := r.startsAt(headThird), r.left(); starts != 0 || left != 1 {
+				t.Errorf("gate starts on head3 = %d, moves back to running = %d; want none and 1", starts, left)
+			}
+			if got := r.turnOf("a1"); got.TaskID != "" {
+				t.Errorf("place in the merge line = %+v, want none", got)
+			}
+			nudges := slices.DeleteFunc(r.events("a1", model.EventWorkerNudged), func(d string) bool {
+				return d != string(prompt.NudgeHygiene)
+			})
+			if len(nudges) != tc.nudges {
+				t.Errorf("hygiene nudges = %d, want %d", len(nudges), tc.nudges)
+			}
+		})
+	}
+
+	for _, err := range []error{nil, errors.New("read the PR's files")} {
+		t.Run(fmt.Sprintf("MG-56_a_base_merge_made_by_the_hygiene_of_an_own_merge_is_gated_instead_err_%t", err != nil),
+			func(t *testing.T) {
+				hy := &mergingHygiene{on: headThird, commit: headFourth, err: err}
+				r, sc, pure, turn := caughtUpRig(t, headThird, func(r *mergeRig) { r.hygiene = hy })
+				pure.setParent(headFourth, headThird)
+				hy.pushed = func() { r.f.answer(headed(pendingPR(), headFourth)) }
+				r.sees(headThird)
+				if third, fourth := r.startsAt(headThird), r.startsAt(headFourth); third != 0 || fourth != 1 {
+					t.Errorf("gate starts on head3 = %d, on head4 = %d; want none and 1", third, fourth)
+				}
+				if diff := cmp.Diff(turn, r.turnOf("a1")); diff != "" {
+					t.Errorf("place in the merge line (-want +got):\n%s", diff)
+				}
+				if !sc.scopedOn(headFourth) {
+					t.Error("fanin/scope never posted on head4")
+				}
+				r.wantOwnMerges(headSecond+" "+headThird, headThird+" "+headFourth)
+			})
+	}
+
+	t.Run("MG-56_a_drain_leaves_an_own_merge_to_a_later_read", func(t *testing.T) {
+		hy := &fakeHygiene{}
+		r, _, _, turn := caughtUpRig(t, headThird, func(r *mergeRig) { r.hygiene, r.drainSw = hy, drain.New() })
+		before := len(hy.tidied())
+		r.drainSw.Start()
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.headSeen(ctx, r.alpha(), "a1", prNumber, headed(pendingPR(), headThird)); err != nil {
+				t.Errorf("headSeen = %v, want nil", err)
+			}
+		})
+		r.noBackground()
+		if got := len(hy.tidied()); got != before {
+			t.Errorf("hygiene runs in drain = %d, want none", got-before)
+		}
+		if diff := cmp.Diff(turn, r.turnOf("a1")); diff != "" {
+			t.Errorf("place in the merge line (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// mergingHygiene pushes the base merge commit once when it tidies the head on, and answers err along with it.
+type mergingHygiene struct {
+	mu         sync.Mutex
+	on, commit string
+	err        error
+	pushed     func()
+	done       bool
+}
+
+func (h *mergingHygiene) Tidy(_ context.Context, _ config.Project, _ model.Task, head forge.PR) (hygiene.Report, error) {
+	offLoop("Hygiene.Tidy")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.done || head.HeadSHA != h.on {
+		return hygiene.Report{}, nil
+	}
+	h.done = true
+	h.pushed()
+	return hygiene.Report{Merged: true, Commit: h.commit}, h.err
+}
+
+// see SCENARIOS MG-56, SC-24
+func TestOwnMergeRecordsImpliedFiles(t *testing.T) {
+	parallel(t)
+	t.Run("MG-56_implied_files_of_an_own_merge_are_recorded_as_one_decision", func(t *testing.T) {
+		r, sc, _, _ := caughtUpRig(t, headThird)
+		sc.mu.Lock()
+		sc.implied = []scope.Implied{{Path: "internal/scope/a_test.go", Rule: scope.RuleTestSibling}}
+		sc.mu.Unlock()
+		r.sees(headThird)
+		ds, err := r.st.Decisions(t.Context(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ds) != 1 || ds[0].DecidedBy != model.ActorFanind || !strings.Contains(ds[0].Question, "a_test.go") {
+			t.Errorf("decisions = %+v, want one by fanind naming a_test.go", ds)
+		}
+		if got := r.startsAt(headThird); got != 1 {
+			t.Errorf("gate starts on head3 = %d, want 1", got)
+		}
+	})
 }
 
 // ownMergeEvents are the base merges fanind recorded for a1, each as "<head before> <commit>".
@@ -342,6 +466,8 @@ func TestOwnMergeRecorded(t *testing.T) {
 		})
 		r.noBackground()
 		r.wantOwnMerges(headSecond + " " + headThird)
+		hy.setReport(hygiene.Report{})
+		hy.setErr(nil)
 		r.sees(headThird)
 		if got := r.task("a1").State; got != model.TaskGating {
 			t.Errorf("task = %s, want %s: %q", got, model.TaskGating, r.lastDetail("a1"))
