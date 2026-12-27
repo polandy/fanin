@@ -339,10 +339,13 @@ and answer 410.
   question naming them; after your go the PR merges even when another task now runs in its lane. The board and
   `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
-  predecessor, an open question, a hold, a pause): `fanin overview` lists them in a `waiting as planned (n)` and a
-  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You
-  get one question only for a parked PR that waits for you and has no open question of its own, naming it and
-  why it is parked; a PR held by a
+  predecessor, an open question, a hold, a pause, a PR that waits for you and holds a file the task may touch):
+  `fanin overview` lists them in a `waiting as planned (n)` and a
+  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. When
+  the PR a stuck task waits behind waits for you, that PR is itself listed for you: under ready for go with `give the
+  go for head <head>`, or under waiting for owner with what to do (`give the go for head <head>: the PR changes a
+  guarded path`, or `answer question <id>`). You get one question only for a parked PR that waits
+  for you and has no open question of its own, naming it and why it is parked; a PR held by a
   hold or red outside its diff unparks without you. Only PRs that wait for you count toward `max_parked_prs`: a PR
   waiting on a hold or a fix is named in the reason (`not counted, waiting on a hold or fix`) but never fills the
   ceiling. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
@@ -1706,8 +1709,9 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   60 s.
 - `fanin overview [project...]` first prints a `Gate` block with the gating tasks of the shown projects, as
   `fanin status` lists them, then each project's board: done this run, next, waiting for owner (with the
-  reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
-  number and gate verdict line), holds with the command that lifts them, and decisions. Below it come the
+  reason: the latest state detail, the failed or canceled task a stranded one waits on, or for a PR in the gate the
+  go or the answer it waits for), ready for go (PR
+  number, gate verdict line and the head the go is for), holds with the command that lifts them, and decisions. Below it come the
   project's token totals per task shape, model and phase (pick, plan, review, implementation, fix rounds, nudges)
   with cached input apart and a billing-weighted figure (cache creation 1.25, cache read 0.1, output 5). A usage
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
@@ -1806,6 +1810,13 @@ key or signed-in person); events within 15 s are one touch. Steering is not a to
 any time, and, before the task's first run, a task edit, a scope widening or a hold added, lifted or changed. The
 measure has a default target of at least 40 % (`stats.targets.touch_free_ratio`).
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
+To tune what fanin decides by itself, `auto_answers` counts the questions it answered with its own
+recommendation, `auto_refusals` the questions it left to you (not the scope questions its widening rules
+refused), and `owner_wait` is the mean time a real question waited for you. All three break down by `project`
+and by `class`, the autopilot class of the stop, and `auto_refusals` also by the `limit` that was hit: `fanin
+stats breakdown --metric auto_refusals --by class|limit`. Under `by limit`, `none` is a refusal that hit no
+limit. Events from before this version count under `other`. The numbers come from the event log, so pruned
+events drop out of them.
 To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
 and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's
 Routing card). Tokens count for the model of the run that used them, review and

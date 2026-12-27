@@ -175,3 +175,23 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   merged one goes to `needs_owner`. The other tasks and projects start. A store that cannot be read still stops the
   scheduler.
 - Source: owner task fanin-1801. Test: `internal/sched/suspect_archived_test.go`. Mark: CHANGES (new).
+
+**BR-21**
+- Given: a `serial_parallel` project, a holder whose next step is the owner's by `model.AwaitsOwner` (CH-110), and a
+  queued task refused behind it (the reservation of CH-112).
+- Then: the queued task has the wait class `stuck`, never `planned`, in the queue view, `fanin status`, `fanin why`
+  and on the board, and `fanin overview` prints it under `stuck` with the holder's PR. The board lists a gating holder
+  under `ready` (a current verdict ready for the go) or `waiting` exactly when the rule names it, once: a red
+  `guarded_path` verdict with `give the go for head <head>: the PR changes a guarded path`, a green verdict that is
+  not ready with an open go question for its head with `answer question <id>`, and a ready PR whose go ended or was
+  dropped by a resume under `ready` again; `fanin overview` prints `give the go for head <head>` on a ready line.
+  Pending CI, a red verdict a fix clears, a green verdict that merges by itself (also behind a hold), a go question
+  for another head and a given or carried go that stands are on neither list, and a task behind such a holder stays
+  `planned`. A PR ready for the go behind a hold stays `ready`; a ready verdict newer than its newest go, given or
+  carried, is ready again when that go names no head (UI-7), and a carried go for the head after a given go without
+  one stands.
+- Failure paths: an unreadable event or question read of a gating task fails the board and the snapshot with an error
+  that names the task; a verdict that does not parse lists the task under `waiting` as unparsed (UI-11), never on no
+  list.
+- Source: owner task fanin-1775. Test: `internal/model/wait_class_test.go`, `internal/api/board_owner_wait_test.go`,
+  `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (new).
