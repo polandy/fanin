@@ -209,6 +209,7 @@ func wakeAfterHandoff(t *testing.T, unread bool) {
 	h := newHarness(t, testConfig())
 	var target atomic.Int64
 	var hold atomic.Bool
+	ran := false // the loop's own: its step took the test's post
 	reached, goOn := make(chan struct{}), make(chan struct{})
 	h.onWait = func() {
 		if hold.CompareAndSwap(true, false) {
@@ -218,7 +219,9 @@ func wakeAfterHandoff(t *testing.T, unread bool) {
 	}
 	held, release := make(chan struct{}), make(chan struct{})
 	h.handed = func(wait int64) {
-		if wait == target.Load() {
+		if ran {
+			ran = false
+			target.Store(wait)
 			close(held)
 			<-release
 		}
@@ -231,11 +234,16 @@ func wakeAfterHandoff(t *testing.T, unread bool) {
 		<-reached
 		close(goOn)
 	}
-	target.Store(h.waits.Load() + 1)
 	h.posting.Add(1) // counted work on its way: the next step posts no wake of its own
-	h.postOff(t.Context(), func(context.Context) {})
-	h.settle()
-	<-held
+	h.postOff(t.Context(), func(context.Context) { ran = true })
+	// Take every wait up to the post's: quiet may leave the wait that read its marker untaken.
+	for taking := true; taking; {
+		select {
+		case <-h.waiting:
+		case <-held:
+			taking = false
+		}
+	}
 	woke := make(chan *pokeWake, 1)
 	h.woken = func() {
 		h.pokeMu.Lock()
