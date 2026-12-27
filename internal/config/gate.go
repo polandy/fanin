@@ -1,5 +1,10 @@
 package config
 
+import (
+	"fmt"
+	"strings"
+)
+
 // Hook is a project's hook block with the schema defaults applied.
 type Hook struct {
 	// Retry runs a hook a restart cut off once more with attempt 2; false keeps the unknown-state hold (RP-26).
@@ -46,6 +51,8 @@ type Gate struct {
 	Gitea  GiteaGate  `yaml:"gitea"`
 	// RequiredChecks are the check names every PR head must post; one that never starts ends the gate RED (GH-22).
 	RequiredChecks []string `yaml:"required_checks,omitempty"`
+	// FullChecks are the costly checks quick green leaves out and a merge needs as success; none by default (GH-118).
+	FullChecks []string `yaml:"full_checks,omitempty"`
 	// ReviewParallel starts the review of a head with its gate turn instead of after green CI (GH-44).
 	ReviewParallel bool `yaml:"review_parallel"`
 	// OwnerPathsFile is the repo file, read from the base branch, listing the paths whose change needs the owner's go
@@ -95,4 +102,29 @@ type Lessons struct {
 	MemoryChars int `yaml:"memory_chars"`
 	// Lines are the project's own rule per cause key, in place of the shipped line.
 	Lines map[string]string `yaml:"lines,omitempty"`
+}
+
+// ruleFullChecks is the rule of a gate.full_checks entry the gate can never read as green (SCENARIOS GH-118).
+const ruleFullChecks = "full-checks"
+
+// faninStatusPrefix leads the commit statuses fanin posts itself.
+const faninStatusPrefix = "fanin/"
+
+// checkFullChecks refuses gate.full_checks on a forge whose gate does not read it, and fanin's own statuses in it.
+func (c Config) checkFullChecks(path string, p Project) error {
+	const ptr = "/gate/full_checks"
+	if len(p.Gate.FullChecks) == 0 {
+		return nil
+	}
+	if kind := c.Forges[p.Forge].Kind; kind != ForgeGitHub {
+		return refErr(path, ptr, strings.Join(p.Gate.FullChecks, ", "), ruleFullChecks,
+			fmt.Sprintf("set on a %s forge, and only the GitHub gate reads it", kind), "drop the key or set it to []")
+	}
+	for i, n := range p.Gate.FullChecks {
+		if strings.HasPrefix(n, faninStatusPrefix) {
+			return refErr(path, pointer(ptr, fmt.Sprint(i)), n, ruleFullChecks, "a status fanin posts itself, not a CI check",
+				"list the names of the project's costly CI checks")
+		}
+	}
+	return nil
 }

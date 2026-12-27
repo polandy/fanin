@@ -11,36 +11,19 @@ import (
 
 // GitHub returns the verdict of a GitHub PR as read with its head checks (see SCENARIOS GH-1 to GH-4). The review
 // is the newest ReviewContext status on the head; review findings wait until CI settles. A PENDING on checks names
-// the required checks nobody posted yet (see SCENARIOS GH-20).
+// the required checks nobody posted yet (see SCENARIOS GH-20). With Target.FullChecks a green needs each of them too.
 func GitHub(pr forge.PR, t Target) Result {
+	return t.withFull(t.quick(pr), pr.Checks)
+}
+
+// quick is the verdict of pr without the full checks that are set aside; without Target.FullChecks it is the verdict.
+func (t Target) quick(pr forge.PR) Result {
 	if pr.State != forge.StateOpen {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
 	}
-	var ci []forge.Check
-	var review, verify, clash *forge.Check
-	for i, c := range pr.Checks {
-		if c.Name == ClashContext {
-			clash = newest(clash, &pr.Checks[i])
-			continue
-		}
-		if c.Name == VerifyContext {
-			if !c.Expected && (verify == nil || c.UpdatedAt.After(verify.UpdatedAt)) {
-				verify = &pr.Checks[i]
-			}
-			continue
-		}
-		if c.Name != ReviewContext {
-			ci = append(ci, c)
-			continue
-		}
-		if c.Expected {
-			continue
-		}
-		if review == nil || c.UpdatedAt.After(review.UpdatedAt) {
-			review = &pr.Checks[i]
-		}
-	}
+	ci, review, verify, clash := splitChecks(pr.Checks)
 	ci = t.Stopped.Hold(pr.HeadSHA, forge.LatestPerCheck(ci))
+	ci = slices.DeleteFunc(ci, func(c forge.Check) bool { return setAside(t.FullChecks, c) })
 	verdict := reviewReason(review, pr.HeadSHA)
 	adv := advisory(ci, t.Required)
 	held := ci
@@ -48,7 +31,7 @@ func GitHub(pr forge.PR, t Target) Result {
 		held = slices.DeleteFunc(slices.Clone(ci), func(c forge.Check) bool { return slices.Contains(adv, c.Name) && c.State == forge.CheckPending })
 	}
 	bad, queued, running := sortChecks(held, t.Now)
-	missing := notStarted(ci, slices.DeleteFunc(slices.Clone(t.Required), func(n string) bool { return n == VerifyContext }))
+	missing := notStarted(ci, t.quickRequired())
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, clashReason(clash), review != nil, verdict); ok {
 		return t.awaitRerun(clashHead(res, pr.HeadSHA), pr.HeadSHA, held)
 	}
@@ -93,6 +76,33 @@ func GitHub(pr forge.PR, t Target) Result {
 	res.Draft = pr.Draft
 	res.Reviewer, res.Advisory = ReviewContext, adv
 	return res
+}
+
+// splitChecks takes fanin's own newest review, verify and clash statuses out of checks; an expected one is none.
+func splitChecks(checks []forge.Check) (ci []forge.Check, review, verify, clash *forge.Check) {
+	for i, c := range checks {
+		if c.Name == ClashContext {
+			clash = newest(clash, &checks[i])
+			continue
+		}
+		if c.Name == VerifyContext {
+			if !c.Expected && (verify == nil || c.UpdatedAt.After(verify.UpdatedAt)) {
+				verify = &checks[i]
+			}
+			continue
+		}
+		if c.Name != ReviewContext {
+			ci = append(ci, c)
+			continue
+		}
+		if c.Expected {
+			continue
+		}
+		if review == nil || c.UpdatedAt.After(review.UpdatedAt) {
+			review = &checks[i]
+		}
+	}
+	return ci, review, verify, clash
 }
 
 // awaitRerun is the PENDING that holds the CI red res back while every failed check of held predates the fix round
@@ -197,4 +207,78 @@ func hasCI(checks []forge.Check) bool {
 		}
 	}
 	return false
+}
+
+// FullContext is fanin's own commit status about the full checks; the gate never reads it as proof (SCENARIOS GH-119).
+const FullContext = "fanin/full"
+
+// fullGreen reports whether c proves a full check: a posted success that is not a neutral conclusion.
+func fullGreen(c forge.Check) bool {
+	return c.State == forge.CheckSuccess && !c.Neutral && !c.Expected
+}
+
+// setAside reports whether the quick reading leaves c out: with full checks configured, fanin's own FullContext and
+// each listed check that is neither green nor failed (SCENARIOS GH-118, GH-119).
+func setAside(full []string, c forge.Check) bool {
+	if len(full) == 0 {
+		return false
+	}
+	return c.Name == FullContext || (slices.Contains(full, c.Name) && !fullGreen(c) && !failed(c.State))
+}
+
+// quickRequired lists the required checks that have to be posted for quick green.
+func (t Target) quickRequired() []string {
+	return slices.DeleteFunc(slices.Clone(t.Required), func(n string) bool {
+		return n == VerifyContext || (len(t.FullChecks) > 0 && (n == FullContext || slices.Contains(t.FullChecks, n)))
+	})
+}
+
+// missingFull names the full checks without a success on the head, in config order; a name several workflows post
+// needs each of them green.
+func (t Target) missingFull(checks []forge.Check) []string {
+	latest := forge.LatestPerCheck(checks)
+	var missing []string
+	for _, n := range t.FullChecks {
+		posted, green := false, true
+		for _, c := range latest {
+			if c.Name == n {
+				posted, green = true, green && fullGreen(c)
+			}
+		}
+		if !posted || !green {
+			missing = append(missing, n)
+		}
+	}
+	return missing
+}
+
+// withFull is the quick answer res with the full checks read from checks: a green one that lacks a full check is only
+// PENDING, so no caller can merge on quick green (SCENARIOS GH-118).
+func (t Target) withFull(res Result, checks []forge.Check) Result {
+	if len(t.FullChecks) == 0 {
+		return res
+	}
+	missing := t.missingFull(checks)
+	if res.Verdict.IsGreen() {
+		if len(missing) > 0 {
+			wait := pending(WaitFull)
+			wait.Reasons = []string{string(WaitFull) + ": " + strings.Join(missing, ", ")}
+			wait.Head, wait.Advisory = res.Head, res.Advisory
+			res = wait
+		}
+		res.QuickGreen, res.AllGreen = true, len(missing) == 0
+	}
+	res.FullChecks, res.FullMissing = t.FullChecks, missing
+	if res.Rerun != nil {
+		held := res.Rerun.keepFull(res)
+		res.Rerun = &held
+	}
+	return res
+}
+
+// keepFull is r with the full checks of the answer from it was made of. The green fields stay r's own: a RED made
+// anew has none.
+func (r Result) keepFull(from Result) Result {
+	r.FullChecks, r.FullMissing = from.FullChecks, from.FullMissing
+	return r
 }

@@ -59,5 +59,5 @@ func (t Target) awaitStopped(res Result, head string) Result {
 	}
 	wait := pending(WaitStopped)
 	wait.Head, wait.Pending = head, res.Pending
-	return wait
+	return wait.keepFull(res)
 }
