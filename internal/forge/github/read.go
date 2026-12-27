@@ -27,6 +27,7 @@ const (
 	typeStatusContext = "StatusContext"
 	runCompleted      = "COMPLETED"
 	runInProgress     = "IN_PROGRESS"
+	conclusionNeutral = "NEUTRAL"
 	// contextExpected is a required status nobody posted yet; it has no time.
 	contextExpected = "EXPECTED"
 )
@@ -34,7 +35,7 @@ const (
 // Check run conclusions and commit status states as GitHub spells them.
 var (
 	conclusionStates = map[string]forge.CheckState{
-		"SUCCESS": forge.CheckSuccess, "NEUTRAL": forge.CheckSuccess, "SKIPPED": forge.CheckSkipped,
+		"SUCCESS": forge.CheckSuccess, conclusionNeutral: forge.CheckSuccess, "SKIPPED": forge.CheckSkipped,
 		"CANCELLED": forge.CheckCancelled, "FAILURE": forge.CheckFailure, "TIMED_OUT": forge.CheckFailure,
 		"ACTION_REQUIRED": forge.CheckFailure, "STARTUP_FAILURE": forge.CheckFailure, "STALE": forge.CheckFailure,
 	}
@@ -288,7 +289,7 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 			return forge.Check{}, fmt.Errorf("check run %q startedAt: %w", rc.Name, err)
 		}
 		return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: state, UpdatedAt: done, StartedAt: started,
-			RunID: runID(rc.DetailsURL)}, nil
+			RunID: runID(rc.DetailsURL), Neutral: rc.Conclusion == conclusionNeutral}, nil
 	case typeStatusContext:
 		state, ok := contextStates[rc.State]
 		if rc.Context == "" || !ok {

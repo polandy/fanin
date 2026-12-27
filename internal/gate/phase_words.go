@@ -83,19 +83,33 @@ func sentence(f Facts, p model.GatePhase) (string, string) {
 		return ciRuns(r, head), WaitsOnCI
 	case model.GatePhaseReview:
 		if r.Review == model.GateReviewNone {
+			if len(r.FullMissing) > 0 {
+				return fmt.Sprintf("The quick checks are green on %s%s; the review starts next.", head, counts(r)), WaitsOnReview
+			}
 			return fmt.Sprintf("CI is green on %s%s; the review starts next.", head, counts(r)), WaitsOnReview
+		}
+		if len(r.FullMissing) > 0 {
+			return fmt.Sprintf("Review runs on %s; the quick checks are green%s.", head, counts(r)), WaitsOnReview
 		}
 		return fmt.Sprintf("Review runs on %s; CI is green%s.", head, counts(r)), WaitsOnReview
 	case model.GatePhaseHeld:
-		return "Green on " + head + ", but a hold stops the merge: " + f.Held + ".", WaitsOnHold
+		return greenWord(r) + " on " + head + ", but a hold stops the merge: " + f.Held + ".", WaitsOnHold
 	case model.GatePhaseTurn:
-		return fmt.Sprintf("Green on %s; place %d in the merge line, %s merges first.", head, f.Position, f.Ahead),
+		return fmt.Sprintf("%s on %s; place %d in the merge line, %s merges first.", greenWord(r), head, f.Position, f.Ahead),
 			WaitsOnTurn
 	}
 	if f.Turn == model.GateTurnMerging {
 		return fmt.Sprintf("fanin merges #%d at %s.", f.PR, head), WaitsOnFanin
 	}
 	return "Green on " + head + "; fanin merges it next.", WaitsOnFanin
+}
+
+// greenWord is how green a head past its quick checks and review is.
+func greenWord(r model.GateReading) string {
+	if len(r.FullMissing) > 0 {
+		return "Quick green"
+	}
+	return "Green"
 }
 
 func unreadable(f Facts) string {
@@ -125,6 +139,13 @@ func fixing(r model.GateReading, head, base string) string {
 const BacklogClock = "15:04 UTC"
 
 func ciRuns(r model.GateReading, head string) string {
+	if len(r.FullMissing) > 0 && r.CI != model.GateCIRunning {
+		quick := greenWord(r) + " on "
+		if r.CI == model.GateCINone {
+			quick = "No quick check has run on "
+		}
+		return quick + head + "; " + names(r.FullMissing) + " must still pass before it merges."
+	}
 	if r.Backlog() && !r.QueuedSince.IsZero() {
 		return fmt.Sprintf("CI on %s waits for runners since %s: %s queued, %d of %d green.", head,
 			r.QueuedSince.UTC().Format(BacklogClock), names(r.Open), r.Green, r.Total)
