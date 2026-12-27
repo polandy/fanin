@@ -248,6 +248,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `breaker.go` | The cause key of failed checks, for the red-cause breaker | `breaker_test.go` |
 | `ci_log.go` | Reads the failed CI log of a verdict once, off the loop, and keeps its digest | `ci_log_test.go` |
 | `ci_green.go` | Lifts a ci hold on a green base head, never an older one | `ci_green_test.go` |
+| `ci_renew.go` | Gives a ci hold its own fix task when the adopted one ended or turned red | `ci_renew_test.go` |
 | `ci_hold_set.go` | Opens a ci hold with its fix task in one transaction | `lane_dedupe_test.go` |
 | `diagnosis.go` | Hands a red run once to a fresh run on the upgrade model | `diagnosis_test.go` |
 | `effort.go` | The effort step a nudge adds to its prompt | `effort_test.go` |

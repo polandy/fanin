@@ -57,7 +57,7 @@ func (s *Scheduler) repeatRed(ctx context.Context, p config.Project, run model.R
 			"head", res.Head)
 		return true, false, nil
 	}
-	fix, err := s.adoptableFix(ctx, p, res.Failed)
+	fix, err := s.adoptableFix(ctx, p, base.head, res.Failed)
 	if err != nil {
 		return true, true, s.askOwner(ctx, p, run, model.StopOther, fmt.Sprintf("%s#%d: cannot look for an existing fix of %s: %v",
 			GateErrorDetail, pr, key, err))
