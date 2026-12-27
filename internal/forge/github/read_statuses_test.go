@@ -21,12 +21,17 @@ const (
 	keyContext  = "context"
 	keyContexts = "contexts"
 	keyData     = "data"
+	keyRepo     = "repository"
+	keyObject   = "object"
+	keyStatus   = "status"
+	ownerField  = "owner=acme"
+	nameField   = "name=widget"
 	brokenJSON  = `{"data":`
 )
 
 // statusesArgv reads the statuses of the head of PR 42.
-var statusesArgv = []string{"gh", api, verbGraphQL, "-f", "query=" + github.StatusesQuery, "-f", "owner=acme",
-	"-f", "name=widget", "-f", "oid=" + headSHA}
+var statusesArgv = []string{"gh", api, verbGraphQL, "-f", "query=" + github.StatusesQuery, "-f", ownerField,
+	"-f", nameField, "-f", "oid=" + headSHA}
 
 // reviewedDoc is prDoc with a ready review, in the shape gh pr view gives a commit status: without a description.
 func reviewedDoc() map[string]any {
@@ -38,12 +43,12 @@ func reviewedDoc() map[string]any {
 
 // statusesDoc is the GraphQL answer with the posted statuses of a commit.
 func statusesDoc(statuses ...any) map[string]any {
-	return objectDoc(map[string]any{"status": map[string]any{keyContexts: statuses}})
+	return objectDoc(map[string]any{keyStatus: map[string]any{keyContexts: statuses}})
 }
 
 // objectDoc is the GraphQL answer with object as the commit.
 func objectDoc(object any) map[string]any {
-	return map[string]any{keyData: map[string]any{"repository": map[string]any{"object": object}}}
+	return map[string]any{keyData: map[string]any{keyRepo: map[string]any{keyObject: object}}}
 }
 
 // described is a commit status as the GraphQL API gives it.
@@ -102,7 +107,7 @@ func TestPRStatusDescriptionOC84(t *testing.T) {
 			}
 		}
 	})
-	noStatus := objectDoc(map[string]any{"status": nil})
+	noStatus := objectDoc(map[string]any{keyStatus: nil})
 	noCommit := objectDoc(nil)
 	for name, tc := range map[string]struct {
 		reply testutil.Reply
