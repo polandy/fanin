@@ -160,3 +160,20 @@ func TestLR30LearnRunIsNoPriorityStart(t *testing.T) {
 		t.Errorf("HostRuns = %+v, %v; want one run without priority", got, err)
 	}
 }
+
+// TestLR30ALearnLookalikeKeepsItsPriorityStart: only the label learn itself counts, case included (SCENARIOS LR-30).
+func TestLR30ALearnLookalikeKeepsItsPriorityStart(t *testing.T) {
+	s, clk := newStore(t)
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		k := model.Task{ID: "h1", Project: project, Title: "h1", Shape: model.ShapePR, Priority: model.PriorityHigh,
+			Labels: []string{"Learn"}}
+		if err := tx.CreateTask(ctx, k); err != nil {
+			return err
+		}
+		return tx.CreateRun(ctx, model.Run{ID: "h1-run-1", TaskID: "h1", Number: 1, Branch: "b", Token: "t"})
+	})
+	got, err := s.HostRuns(context.Background(), clk.Now().Add(-time.Hour))
+	if err != nil || len(got) != 1 || !got[0].Priority {
+		t.Errorf("HostRuns = %+v, %v; want one priority run", got, err)
+	}
+}
