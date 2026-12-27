@@ -95,6 +95,16 @@ type RunSpec struct {
 	TempDir string
 	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.
 	Runtime string
+	// PermissionMode is claude's --permission-mode; empty is model.PermissionAuto (SCENARIOS PM-17).
+	PermissionMode model.PermissionMode
+}
+
+// PermissionArg is the value of claude's --permission-mode for the run.
+func (s RunSpec) PermissionArg() string {
+	if s.PermissionMode == "" {
+		return string(model.PermissionAuto)
+	}
+	return string(s.PermissionMode)
 }
 
 // SessionName is "<project> · <short title> · <agent>" (see SCENARIOS SP-1).

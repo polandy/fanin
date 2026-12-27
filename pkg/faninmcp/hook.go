@@ -14,7 +14,8 @@ import (
 type HookEvent string
 
 // The hook events: every tool call, the end of a turn, the end of the session (SCENARIOS AW-21, AW-22), a Bash
-// call about to run (guard), the start of the session (SCENARIOS GD-1 to GD-5) and a permission prompt (PM-4).
+// call about to run (guard), the start of the session (SCENARIOS GD-1 to GD-5), a permission prompt (PM-4) and a
+// tool call about to run in a run that asks nobody (PM-20).
 const (
 	HookTool  HookEvent = "tool"
 	HookStop  HookEvent = "stop"
@@ -23,10 +24,12 @@ const (
 	HookStart HookEvent = "start"
 	// HookPermission is a permission prompt the worker is about to show.
 	HookPermission HookEvent = "permission"
+	// HookUnasked is a tool call about to run in a run in permission mode dontAsk, where claude calls no permission hook.
+	HookUnasked HookEvent = "unasked"
 )
 
 // HookEvents lists every HookEvent.
-var HookEvents = []HookEvent{HookTool, HookStop, HookEnd, HookGuard, HookStart, HookPermission}
+var HookEvents = []HookEvent{HookTool, HookStop, HookEnd, HookGuard, HookStart, HookPermission, HookUnasked}
 
 // HookDecisionBlock is Claude Code's Stop-hook decision that keeps the session going.
 const HookDecisionBlock = "block"
@@ -75,6 +78,7 @@ const (
 	HookNameSessionStart = "SessionStart"
 	HookNamePermission   = "PermissionRequest"
 	HookPermissionDeny   = "deny"
+	HookPermissionAllow  = "allow"
 	// HookBehaviorAllow and HookBehaviorDeny are the behaviors of a PermissionRequest decision.
 	HookBehaviorAllow = "allow"
 	HookBehaviorDeny  = "deny"
@@ -108,6 +112,11 @@ func (a HookAnswer) Output(event HookEvent) HookSpecificOutput {
 			PermissionDecisionReason: a.Reason}}
 	case event == HookGuard && a.Context != "":
 		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePreTool, AdditionalContext: a.Context}}
+	case event == HookUnasked && a.Allow:
+		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePreTool, PermissionDecision: HookPermissionAllow}}
+	case event == HookUnasked && a.Deny:
+		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePreTool, PermissionDecision: HookPermissionDeny,
+			PermissionDecisionReason: a.Reason}}
 	case event == HookPermission && a.Allow:
 		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePermission,
 			Decision: &HookDecisionOut{Behavior: HookBehaviorAllow}}}
@@ -156,7 +165,7 @@ func ParseHookInput(event HookEvent, data []byte) (Hook, error) {
 		h.Reason = in.Reason
 	case HookGuard:
 		h.Command = in.ToolInput.Command
-	case HookPermission:
+	case HookPermission, HookUnasked:
 		h.Tool, h.Cwd = in.ToolName, in.Cwd
 		h.Input = cmp.Or(in.ToolInput.Command, in.ToolInput.FilePath, in.ToolInput.Path)
 	}

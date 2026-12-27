@@ -153,6 +153,7 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.endpoint.models` | map | required with `endpoint` | alias to the endpoint's model id, at least one |
 | `kinds.<name>.endpoint.config_dir` | absolute path | required with `endpoint` | Claude config directory of the kind's runs |
 | `kinds.<name>.endpoint.key_file` | absolute path | none (no key) | holds the endpoint's key; never read at config load |
+| `kinds.<name>.permission_mode` | `auto` \| `dontAsk` (`model.PermissionModes`) | `auto`; `dontAsk` with `endpoint` | claude's `--permission-mode` of the kind's runs (PM-16); `auto` beside `endpoint` and any mode on `opencode` are refused |
 | `kinds.<name>.endpoint.host` | host name | none; required with a loopback `base_url` | the only host the kind's runs start on (MC-16, LD-33) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
@@ -164,6 +165,14 @@ since the design runs unmodified Claude Code. A bad block refuses the whole conf
 (MC-11). Since a key or a password may sit in the wrong place, neither a schema error of `worker-kinds.yaml`
 nor an error of an endpoint block repeats a value (MC-10); a reference error still names the model or kind it could not
 resolve.
+
+`permission_mode` is the mode the kind's runs start in. `auto` needs a Claude model and Claude's server-side verdicts,
+so an endpoint kind never takes it: without the key an endpoint kind runs `dontAsk`, which denies whatever no allow
+rule covers without waiting ([permission](permission.md#permission-mode-dontask), PM-15), and `auto` beside `endpoint`
+refuses the config. A Claude kind may set `dontAsk` too; its runs are then decided the same way. The `opencode` kind
+takes no mode, since its sandbox has its own permissions. An unknown mode, also in another letter case, refuses the
+config without repeating the value (PM-16). A run keeps the mode it started in, recorded on its `run_started` event
+(PM-18): a reload that changes `permission_mode` applies to runs started after it.
 
 The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
 allowlist as their only allow rules, and they start only while the endpoint answers; reporting, hooks, gate, review

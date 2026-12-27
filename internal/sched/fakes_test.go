@@ -36,7 +36,9 @@ type fakeRuntime struct {
 	// block makes Start wait for its ctx; hold, when set, makes Start wait until it is closed.
 	block bool
 	hold  chan struct{}
-	feeds map[string]chan runtime.RunEvent
+	// stopHold, when set, makes Stop wait until it is closed.
+	stopHold chan struct{}
+	feeds    map[string]chan runtime.RunEvent
 	// inFlight counts the events and feed ends a test handed over (feedEvent, closeFeed) that the loop has not
 	// applied yet; applied is the scheduler's count of applied ones, nil outside a harness; ended marks relayed ends.
 	inFlight atomic.Int64
@@ -136,6 +138,12 @@ func (f *fakeRuntime) pressed(agent string) []string {
 
 func (f *fakeRuntime) Stop(_ context.Context, h runtime.RunHandle) error {
 	offLoop("Runtime.Stop")
+	f.mu.Lock()
+	hold := f.stopHold
+	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stopped = append(f.stopped, h.Agent)

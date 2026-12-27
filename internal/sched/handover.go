@@ -128,7 +128,8 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		task = diagnosisTask(task)
 	}
 	ho.Open = append(ho.Open, o.notes...)
-	if _, _, err := s.spec(ctx, p, task, run.Hint, "", ho.Markdown()); err != nil {
+	spec, _, err := s.spec(ctx, p, task, run.Hint, "", ho.Markdown())
+	if err != nil {
 		return err
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
@@ -136,7 +137,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		return err
 	}
 	next := model.Run{TaskID: task.ID, Slot: run.Slot, Branch: run.Branch, Hint: run.Hint,
-		Token: model.Token(rand.Text()), Budget: o.counts}
+		Token: model.Token(rand.Text()), Budget: o.counts, PermissionMode: spec.PermissionMode}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunStateAttrs(ctx, run.ID, model.RunRolledOver, RolledOverDetail+reason,
 			model.Attrs{model.AttrReason: string(why)}); err != nil {
@@ -251,60 +252,6 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 		h.Open = append(h.Open, openUnpushed)
 	}
 	return h, nil
-}
-
-// launch writes the run's files and starts its worker in the background; a failure fails the run (SP-8). A
-// start that needs what the reaper is removing waits for that removal (SCENARIOS SW-26).
-func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Task, run model.Run, spec runtime.RunSpec) {
-	spec.RunID, spec.Agent = run.ID, run.Worker.Agent
-	if s.waitsForReaper(p, task, run, spec) {
-		return
-	}
-	if err := s.register(ctx, p, run, spec); err != nil {
-		s.spawnFailed(ctx, p, run, err)
-		return
-	}
-	env, err := s.maintainEnv(task, run)
-	if err != nil {
-		s.spawnFailed(ctx, p, run, err)
-		return
-	}
-	paths, err := s.d.Files.Prepare(ctx, p, run, env)
-	if err != nil {
-		s.spawnFailed(ctx, p, run, err)
-		return
-	}
-	spec.MCPConfig, spec.Settings, spec.OpencodeConfig = paths.MCPConfig, paths.Settings, paths.OpencodeConfig
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	log.InfoContext(ctx, "sched: spawning", "agent", spec.Agent, "slot", run.Slot, "model", spec.Model,
-		"worktree", spec.Worktree)
-	sctx, cancel := context.WithCancel(ctx)
-	s.spawning[run.ID] = cancel
-	s.trackTemp(p, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
-		defer cancel()
-		err := s.prepareStacked(sctx, p, run, &spec)
-		if err == nil {
-			s.removeLegacySkills(sctx, log, spec)
-			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)
-		}
-		if err == nil {
-			err = s.maintainSetup(sctx, p, task, spec)
-		}
-		if err == nil {
-			spec.TempDir, err = s.makeTemp(sctx, p, spec)
-		}
-		if err != nil {
-			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })
-			return
-		}
-		begun := s.readStartHead(sctx, p, run, spec)
-		h, err := s.d.Runtime.Start(sctx, spec)
-		s.post(ctx, func(ctx context.Context) {
-			s.heads.begun[run.ID] = begun
-			s.started(ctx, p, run, h, err)
-		})
-	})
 }
 
 // verifySkills are the skills a task's labels call for: create (verify and formal) for verify-init, maintain for
