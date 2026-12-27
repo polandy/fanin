@@ -432,10 +432,16 @@ again, no second worker is started, no second run exists.
   deploy: its step's process group is killed where it runs, a heavy step stops waiting for the host lease, no later
   step starts, the call answers `drain.ErrInterrupted` and no outcome is recorded, so it is never a failed verify, a
   verify failure or a fix round. On a worker host the kill runs on that host over ssh, not only on the local `ssh`
-  client, and the call returns, the group file goes and the lease and the drain's count are released only after it, so
-  a repeat after a cancel or the restart (RP-60, RP-63) is the only step alive. A kill that fails is logged
-  (`verify: cannot end the step the drain cut`); with the run's end at the same time the kill runs once and the ended
-  run wins.
+  client, and the call returns only after it. The host lease is released only once the host confirmed the step's
+  process group gone: killed, or already gone (a local step's group the runner ended with the cut counts as gone and
+  logs nothing), so a repeat after a cancel (RP-60, RP-63) is the only step alive. A kill that finds no group file
+  (the step is just starting) leaves the cancel marker; the wrapper that starts afterwards removes it and never runs
+  the step. A kill that fails (ssh error, its 30 s limit, no readable process group) is no step gone: it is logged
+  (`verify: cannot end the step the drain cut`), the call still answers `drain.ErrInterrupted` and the drain's count
+  ends, but the group file stays and the lease stays held, so no second heavy step starts on that host; fanind repeats
+  the kill every minute until the host confirms the group gone, then releases the lease (`verify: the step the drain
+  cut has ended`). After a restart nothing repeats it; the group file stays in the worktree's git dir. With the run's
+  end at the same time the kill runs once and the ended run wins.
   The hold becomes the full drain at once, logged with the runs it stopped, and the restart follows. A
   `fanin drain --cancel` inside the hold keeps the runs; a verify after a later cancel is not stopped.
 - Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold). Test: `internal/drain/holdmax_test.go`,

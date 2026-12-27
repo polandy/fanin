@@ -261,10 +261,16 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 	limit := c.p.VerifyTimeout.Std()
 	run, cancel := s.detached(ctx, c.cut)
 	defer cancel()
+	var release func()
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
 	if step.Heavy {
-		release, err := s.takeLease(ctx, c, limit)
-		if err == nil {
-			defer release()
+		var err error
+		if release, err = s.takeLease(ctx, c, limit); err != nil {
+			release = nil
 		}
 		if cause := c.stopped(); cause != nil {
 			return faninmcp.VerifyResult{}, cause
@@ -286,7 +292,7 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 			}
 		}
 	}
-	res, err := s.runStep(run, c, step, limit)
+	res, err := s.runStep(run, c, step, limit, &release)
 	if cause := c.stopped(); cause != nil {
 		return faninmcp.VerifyResult{}, cause
 	}
@@ -309,9 +315,10 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 }
 
 // runStep runs step's command, under the kill wrapper when the tier is watched or can be cut; a run that ended
-// meanwhile answers ErrRunEnded. A step its wrapper could not clean up after, or a cut one, has its files removed.
-func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, limit time.Duration) (runtime.Result,
-	error) {
+// meanwhile answers ErrRunEnded. A step its wrapper could not clean up after has its files removed; a cut step whose
+// kill failed keeps them and takes *lease over until a repeated kill confirms it gone.
+func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, limit time.Duration,
+	lease *func()) (runtime.Result, error) {
 	cmd := runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree, Env: c.env, Timeout: limit}
 	if c.end == nil && c.cut == nil {
 		return c.r.Run(run, cmd)
@@ -320,10 +327,16 @@ func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, 
 	cmd.Argv = files.wrapped(step.Run)
 	stopKill := s.killOnStop(run, c, files)
 	res, err := c.r.Run(run, cmd)
-	killFailed := stopKill()
+	outcome := stopKill()
 	_, ended := c.end.ended()
 	var exit *runtime.ExitError
-	if killFailed || isClosed(c.cut) || !ended && err != nil && !errors.As(err, &exit) {
+	switch {
+	case outcome == killFailed && isClosed(c.cut):
+		// the local call ended with the cut, the step may still run: keep its files and its lease
+		s.retryKill(run, c, files, *lease)
+		*lease = nil
+	case outcome == killEnded || outcome == killNoFile:
+	case outcome == killFailed || !ended && err != nil && !errors.As(err, &exit):
 		s.removeStepFiles(run, c, files)
 	}
 	if ended {

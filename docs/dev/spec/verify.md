@@ -142,8 +142,14 @@ the drain and `fanin deploy ready` waiting for a result nobody reads. fanind can
   nor `ps`, a refused signal while the step still runs) is logged with its cause (`verify: cannot end the step of an
   ended run`); the step runs to its end or `verify_timeout`, its host lease is released only then, and the tier still
   ends cancelled. Once the step has returned, its group file and cancel marker are removed by the same separate call
-  as after a timeout. A failed kill after the drain's cut is logged as `verify: cannot end the step the drain cut`
-  instead; with the run's end at the same time the kill runs once and the ended run's line is logged.
+  as after a timeout. A kill that finds the group already gone (`No such process`) counts as ended and logs nothing;
+  one that finds no group file leaves the cancel marker, which the wrapper removes when it starts, without running
+  the step. After the drain's cut the local call has already ended, so a failed kill is no step gone: it is logged as
+  `verify: cannot end the step the drain cut` (with the run's end at the same time the kill runs once and the ended
+  run's line is logged), the call answers `drain.ErrInterrupted` and the drain goes on, but the group file and marker
+  stay and the host lease stays held. fanind repeats the kill every minute on its clock until the host confirms the
+  group gone or the file absent, then releases the lease and logs `verify: the step the drain cut has ended`; fanind's
+  stop ends the repeat, and after a restart the group file is left in the worktree's git dir.
 
 ## Runner
 
