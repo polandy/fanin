@@ -94,7 +94,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `place_why.go` | Words why no host takes a ready task | `place_fit_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
-| `stack.go` | Starts a chained task on the PR branch of its gating predecessor: the ready pick, the relation, the prompt rules | - |
+| `stack.go` | Starts a chained task on the PR branch of its gating predecessor: the ready pick, the relation, the prompt rules | `stack_test.go` |
 | `start_picked.go` | The tasks a pick may choose, and the start of the picked one | - |
 
 ## Reactor

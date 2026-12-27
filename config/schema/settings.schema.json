@@ -107,11 +107,11 @@
           }
         },
         "chain": {
-          "description": "how a task with an after task starts (CH-117)",
+          "description": "how a task with an after task starts (CH-118)",
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "stack": {"description": "a task whose only unfinished after task is gating with an open PR starts on that PR's head, also in a serial project; leave it off until fanin also syncs and lands stacked branches (CH-117, CH-118)", "type": "boolean", "default": false}
+            "stack": {"description": "a task whose only unfinished after task is gating with an open PR starts on that PR's head, also in a serial project; leave it off until fanin also syncs and lands stacked branches (CH-118, CH-119)", "type": "boolean", "default": false}
           }
         },
         "return_slots": {"description": "slots past max_parallel that only a gate return (a fix, review, conflict or regate nudge of a gating task) may use; new work never takes them; size it from return_slot_wait_p50/p85 (CH-54)", "type": "integer", "minimum": 0, "default": 0},

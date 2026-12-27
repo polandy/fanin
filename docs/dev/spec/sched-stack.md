@@ -36,5 +36,7 @@ The worktree branches from the synced head of the predecessor's branch (`RunSpec
 is there the prompt gets a section with the predecessor task, its PR, branch and head and the files its PR touches
 (`StackWork.StackFiles`, `git diff --name-only --no-renames origin/<base>...<head>`). The worker may change those files
 where its own work needs it, never reverts or reworks that change and never pushes to that branch; it takes newer
-commits of the branch over by merge, opens no PR and reports `pushed`. An unreadable file list does not stop the
+commits of the branch over by merge, opens no PR and reports `pushed`. Holding the PR back is not built yet (NEW-12):
+a `pushed` report takes the normal path, so the worker is nudged to open the PR (Gitea: fanind opens it) and the PR
+carries the predecessor's commits; this is why the key stays off. An unreadable file list does not stop the
 start: it is logged and the prompt names the git command instead.
