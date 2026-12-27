@@ -556,4 +556,3 @@ func TestMissingDecisionsLongSuffixOC52(t *testing.T) {
 		t.Errorf("entry %q lacks the start of the rejection suffix", got[0])
 	}
 }
-

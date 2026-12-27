@@ -239,4 +239,3 @@ func TestApplyEvidenceHead(t *testing.T) {
 		}
 	})
 }
-
