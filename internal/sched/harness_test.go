@@ -787,6 +787,7 @@ func (h *harness) advance(d time.Duration) {
 
 // quiet appends a marker event and waits until a step read it: every step before it is done, the positive
 // signal for an absence assertion. It fails at once while a failed step holds the loop past the clock's now.
+// It may return before the loop handed over the wait that read the marker; the next settle or until takes it.
 func (h *harness) quiet() {
 	h.t.Helper()
 	seq := h.marker()
