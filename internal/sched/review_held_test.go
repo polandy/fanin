@@ -36,10 +36,11 @@ const (
 
 var heldMarker = regexp.MustCompile("<!-- fanin-review-run: [A-Z0-9]+ -->")
 
-// heldTry is one claude run: it posts the comments, marked or not, and then fails with err when set.
+// heldTry is one claude run: it posts the comments unmarked, marked and then late, which has no marker either, and
+// then fails with err when set.
 type heldTry struct {
-	unmarked, marked []string
-	err              error
+	unmarked, marked, late []string
+	err                    error
 }
 
 // realReviewer is a PRReviewer that runs review.Reviewer over a PR thread and a scripted claude; past the script every
@@ -122,6 +123,9 @@ func (r *realReviewer) claude(mark string) (runtime.Result, error) {
 	}
 	for _, b := range try.marked {
 		post(strings.Replace(b, "\n", "\n"+mark+"\n", 1))
+	}
+	for _, b := range try.late {
+		post(b)
 	}
 	return runtime.Result{Stdout: []byte(heldOK)}, try.err
 }
@@ -369,6 +373,69 @@ func TestFinishedReviewKeepsAnUntrustedBlockerOC85(t *testing.T) {
 			n := len(tc.ledger)
 			if err != nil || len(l) != n+1 || !l[n].Open() || l[n].Class != model.BlockerMustFix {
 				t.Errorf("ledger = %+v, %v; want the must-fix as a new open blocker", l, err)
+			}
+		})
+	}
+}
+
+// see SCENARIOS OC-85, OC-82, OC-50
+func TestFinishedReviewDropsNoUntrustedObjectionOC85(t *testing.T) {
+	parallel(t)
+	const (
+		blockers = "## PR quality review\n\n```fanin-findings\n[]\n```\n\n```fanin-blockers\n[%s]\n```\n\nMerge readiness: Not ready"
+		listed   = `{"id":"%s","class":"%s",%s"summary":"s","evidence":"x.go:1","acceptance":"a","status":"open"}`
+		impact   = `"impact":"wrong-behaviour",`
+	)
+	bare := "## PR quality review\n\n- x.go:9 deletes user data.\n\nMerge readiness: Not ready"
+	malformed := fmt.Sprintf(blockers, fmt.Sprintf(listed, "C9", "critical", impact)+",")
+	followUp := fmt.Sprintf(blockers, fmt.Sprintf(listed, "B1", "follow-up", ""))
+	newMustFix := fmt.Sprintf(blockers, fmt.Sprintf(listed, "B2", "must-fix", impact))
+	with := func(id string, st model.BlockerStatus) model.Blocker {
+		b := openBlocker(id, model.BlockerMustFix)
+		b.Status = st
+		return b
+	}
+	for name, tc := range map[string]struct {
+		tries  []heldTry
+		ledger []model.Blocker
+		// stands starts the ID of the one blocker that keeps the head red.
+		stands string
+	}{
+		"without_a_blocker_block": {tries: []heldTry{{marked: []string{heldNot}, late: []string{bare}}, {}, {}, {}},
+			ledger: []model.Blocker{with("B1", model.BlockerAccepted)}, stands: review.HeldPrefix},
+		"with_a_malformed_blocker_block": {tries: []heldTry{{marked: []string{heldNot}, late: []string{malformed}}, {}, {}, {}},
+			ledger: []model.Blocker{with("B1", model.BlockerAccepted)}, stands: review.HeldPrefix},
+		"with_a_done_blocker_open_as_a_follow_up": {tries: []heldTry{{unmarked: []string{followUp}}, {marked: []string{newMustFix}}},
+			ledger: []model.Blocker{with("A1", model.BlockerAccepted), with("B1", model.BlockerDone)}, stands: "B1"},
+	} {
+		t.Run("OC-85_no_acceptance_covers_an_unmarked_not_ready_"+name+"_in_a_finished_review", func(t *testing.T) {
+			r := prRig(t, mergeConfig(), noReviewPR(heldHead))
+			rv := newRealReviewer(t, r, tc.tries, 0)
+			r.start()
+			run, task := r.startPR("a1", ""), r.task("a1")
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SaveBlockers(ctx, task, prNumber, tc.ledger, nil, model.BlockerProgress{Rounds: 1})
+				return err
+			})
+			r.report(run, donePR)
+			r.until(func() bool {
+				return len(r.events("a1", model.EventWorkerNudged)) > 0 || len(rv.accepted()) > 0 || r.taskIn("a1", model.TaskDone)()
+			})
+			if got := rv.accepted(); len(got) != 0 {
+				t.Errorf("accepted heads = %v, want none: the acceptance is older than the not ready", got)
+			}
+			if got := rv.posted(); len(got) != 1 || got[0] != forge.StatusFailure {
+				t.Errorf("posted statuses = %v, want one failure", got)
+			}
+			l, _, err := r.st.BlockerLedger(t.Context(), projAlpha, prNumber)
+			if err != nil {
+				t.Fatal(err)
+			}
+			standing := slices.DeleteFunc(slices.Clone(l), func(b model.Blocker) bool {
+				return !b.Open() || b.Class == model.BlockerFollowUp
+			})
+			if len(standing) != 1 || !strings.HasPrefix(standing[0].ID, tc.stands) || standing[0].Class != model.BlockerMustFix {
+				t.Errorf("ledger = %+v; want one must-fix %s… to stand", l, tc.stands)
 			}
 		})
 	}
