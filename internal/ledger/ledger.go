@@ -46,8 +46,9 @@ type Outcome struct {
 
 // Apply merges the blockers of a review round into prev. A known blocker takes only its status and evidence, with the
 // head it was given on, from the review, unless the owner accepted it; one the review leaves out stays open. From
-// round 2 a new blocker is admitted only when it lies in the fix diff, is critical, is fanind's own (Pinned) or quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a
-// later round counts when blockers stand and their number did not shrink.
+// round 2 a new blocker is admitted only when it lies in the fix diff, is critical, is fanind's own (Pinned) or
+// quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a later round
+// counts when blockers stand and their number did not shrink.
 func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Blocker) Outcome {
 	round := st.Rounds + 1
 	byID := make(map[string]model.Blocker, len(reported))

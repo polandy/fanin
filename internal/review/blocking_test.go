@@ -131,7 +131,7 @@ func TestBlockingKindOC73(t *testing.T) {
 	// fanind-decision-spec is readable only where fanind asks for it: decisions without their spec (VF-67).
 	t.Run("OC-73_faninds_own_decision_blocker_needs_no_kind", func(t *testing.T) {
 		body := withBlockers("["+openOf(model.BlockerDecisionSpec, model.BlockerMustFix, "")+"]", kindNotReady)
-		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil, []forge.Comment{comment(9, body)})
+		r := decisionSetup(t, decisionBody, []string{policyFile}, nil, []forge.Comment{comment(9, body)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
 		if err != nil || got.Verdict != review.NotReady {

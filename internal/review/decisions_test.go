@@ -39,7 +39,7 @@ func decisionSetup(t *testing.T, body string, files []string, comments ...[]forg
 // TestReviewDecisionSpecOC52 covers SCENARIOS OC-52: a self-taken decision needs a spec change in the same PR.
 func TestReviewDecisionSpecOC52(t *testing.T) {
 	t.Run("OC-52_a_decision_without_a_spec_diff_is_flagged", func(t *testing.T) {
-		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+		r := decisionSetup(t, decisionBody, []string{policyFile}, nil,
 			[]forge.Comment{comment(9, notReadyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		if _, err := r.review(); err != nil {
@@ -55,7 +55,7 @@ func TestReviewDecisionSpecOC52(t *testing.T) {
 		}
 	})
 	t.Run("OC-52_a_ready_verdict_becomes_not_ready_with_the_blocker", func(t *testing.T) {
-		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+		r := decisionSetup(t, decisionBody, []string{policyFile}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
@@ -78,7 +78,7 @@ func TestReviewDecisionSpecOC52(t *testing.T) {
 		}
 	})
 	t.Run("OC-52_a_decision_with_its_spec_diff_passes", func(t *testing.T) {
-		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go", specDoc}, nil,
+		r := decisionSetup(t, decisionBody, []string{policyFile, specDoc}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
@@ -133,6 +133,9 @@ func TestReviewDecisionSpecOC52(t *testing.T) {
 	})
 }
 
+// policyFile is the spec-less source file the decision PRs change.
+const policyFile = "internal/owner/policy.go"
+
 // decisionBlockerBody is a not-ready review that lists fanind's decision blocker itself, without a rule quote.
 const decisionBlockerBody = "## PR quality review\n\n- A decision lacks its spec.\n\n```fanin-findings\n[]\n```\n\n" +
 	"```fanin-blockers\n[{\"id\":\"" + model.BlockerDecisionSpec + "\",\"class\":\"must-fix\",\"impact\":\"wrong-behaviour\"," +
@@ -144,7 +147,7 @@ const decisionBlockerBody = "## PR quality review\n\n- A decision lacks its spec
 func TestReviewDecisionBlockerLateRoundOC52(t *testing.T) {
 	for name, after := range map[string]string{"ready": readyBody, "reviewer_entry": decisionBlockerBody} {
 		t.Run("OC-52_"+name+"_stays_must-fix_in_round_2", func(t *testing.T) {
-			r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+			r := decisionSetup(t, decisionBody, []string{policyFile}, nil,
 				[]forge.Comment{comment(9, after)})
 			r.script(testutil.Reply{Stdout: okJSON})
 			got, err := r.review()
@@ -168,7 +171,7 @@ const sameSpecBody = "## Decisions (self)\n\n1. " + decisionItem + "\n2. Ask sta
 // status and the worker's nudge text.
 func TestReviewFanindBlockerVisibleOC52(t *testing.T) {
 	t.Run("OC-52_the_blocker_is_posted_linked_and_nudged", func(t *testing.T) {
-		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+		r := decisionSetup(t, decisionBody, []string{policyFile}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
@@ -208,7 +211,7 @@ func TestReviewFanindBlockerVisibleOC52(t *testing.T) {
 		}
 	})
 	t.Run("OC-52_a_failed_comment_post_leaves_the_status_naming_the_blocker", func(t *testing.T) {
-		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+		r := decisionSetup(t, decisionBody, []string{policyFile}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.f.commentPostErr = errors.New("forge down")
 		r.script(testutil.Reply{Stdout: okJSON})
@@ -230,7 +233,7 @@ func TestReviewFanindBlockerVisibleOC52(t *testing.T) {
 // TestReviewSameSpecOC52 covers SCENARIOS OC-52: "same spec" continues the previous decision's link.
 func TestReviewSameSpecOC52(t *testing.T) {
 	t.Run("OC-52_same_spec_after_a_linked_decision_is_linked", func(t *testing.T) {
-		r := decisionSetup(t, sameSpecBody, []string{"internal/owner/policy.go", specDoc}, nil,
+		r := decisionSetup(t, sameSpecBody, []string{policyFile, specDoc}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
@@ -240,7 +243,7 @@ func TestReviewSameSpecOC52(t *testing.T) {
 		r.rr.Done()
 	})
 	t.Run("OC-52_same_spec_after_an_unlinked_decision_is_flagged", func(t *testing.T) {
-		r := decisionSetup(t, sameSpecBody, []string{"internal/owner/policy.go"}, nil,
+		r := decisionSetup(t, sameSpecBody, []string{policyFile}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
@@ -338,7 +341,7 @@ func TestReviewRecordedDecisionsOC68(t *testing.T) {
 		}
 	})
 	t.Run("OC-68_a_recorded_decision_with_its_spec_change_passes", func(t *testing.T) {
-		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go", specDoc}, nil,
+		r := decisionSetup(t, decisionBody, []string{policyFile, specDoc}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.reviewDecided(recordedQ)
@@ -351,7 +354,7 @@ func TestReviewRecordedDecisionsOC68(t *testing.T) {
 		}
 	})
 	t.Run("OC-68_no_spec_impact_with_a_reason_passes", func(t *testing.T) {
-		r := decisionSetup(t, noImpactBody, []string{"internal/owner/policy.go"}, nil,
+		r := decisionSetup(t, noImpactBody, []string{policyFile}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.reviewDecided(recordedQ)
@@ -361,7 +364,7 @@ func TestReviewRecordedDecisionsOC68(t *testing.T) {
 		r.rr.Done()
 	})
 	t.Run("OC-68_no_spec_impact_without_a_reason_is_not_ready", func(t *testing.T) {
-		r := decisionSetup(t, bareNoImpact, []string{"internal/owner/policy.go"}, nil,
+		r := decisionSetup(t, bareNoImpact, []string{policyFile}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.reviewDecided()
@@ -371,7 +374,7 @@ func TestReviewRecordedDecisionsOC68(t *testing.T) {
 		r.rr.Done()
 	})
 	t.Run("OC-68_fewer_items_than_recorded_decisions_is_not_ready", func(t *testing.T) {
-		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go", specDoc}, nil,
+		r := decisionSetup(t, decisionBody, []string{policyFile, specDoc}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.reviewDecided(recordedQ, "Keep the flag?")
@@ -382,7 +385,7 @@ func TestReviewRecordedDecisionsOC68(t *testing.T) {
 	})
 	t.Run("OC-68_the_comment_names_the_unnamed_decisions_as_candidates", func(t *testing.T) {
 		body := "## Decisions (self)\n\n1. " + recordedQ + " One: no spec impact: the spec names neither\n"
-		r := decisionSetup(t, body, []string{"internal/owner/policy.go"}, nil,
+		r := decisionSetup(t, body, []string{policyFile}, nil,
 			[]forge.Comment{comment(9, readyBody)})
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.reviewDecided(recordedQ, "Keep the flag?")
@@ -445,7 +448,7 @@ func TestReviewDecisionBlockerReplacesFollowUpVF67(t *testing.T) {
 		wantClass  model.BlockerClass
 	}{
 		{"VF-67_fanind's_decision_blocker_replaces_the_reviewer's_follow-up", decisionBody,
-			[]string{"internal/owner/policy.go"}, model.BlockerMustFix},
+			[]string{policyFile}, model.BlockerMustFix},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := decisionSetup(t, tc.body, tc.files, nil, []forge.Comment{comment(9, forgedBody)})
