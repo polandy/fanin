@@ -130,6 +130,9 @@ func (w *Watcher) Turn(ctx context.Context, timers Timers, st State) (Step, erro
 		}
 	}
 	if step.Final {
+		if step.Err == nil {
+			step.Result = step.Result.keepFull(res)
+		}
 		return step, nil
 	}
 	id, err := timers.ArmTimer(ctx, step.Timer)
