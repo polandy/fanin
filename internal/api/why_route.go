@@ -173,18 +173,10 @@ func (s *Server) whyInput(ctx context.Context, t model.Task, f snapFacts, snap w
 }
 
 // whyPull reads what the backlog pull may do with in.Task and whether it queued it (SCENARIOS CH-123).
-func (s *Server) whyPull(ctx context.Context, in *WhyInput) error {
+func (s *Server) whyPull(f snapFacts, in *WhyInput) {
 	t := in.Task
 	in.Pullable = t.State == model.TaskBacklog && s.cfg.BacklogPulls != nil && s.cfg.BacklogPulls(t)
-	if t.State != model.TaskQueued {
-		return nil
-	}
-	states, err := s.Source().LatestEventsOf(ctx, model.EventTaskState, []model.TaskID{t.ID})
-	if err != nil {
-		return fmt.Errorf("read the task state of task %q: %w", t.ID, err)
-	}
-	in.Pulled = states[t.ID].Detail == store.BacklogPullDetail
-	return nil
+	in.Pulled = t.State == model.TaskQueued && f.states[t.ID].Detail == store.BacklogPullDetail
 }
 
 // whyWaits reads the planned milestone, the backlog pull, the drain, the verify and the slot wait of in.Task.
@@ -199,9 +191,7 @@ func (s *Server) whyWaits(ctx context.Context, f snapFacts, in *WhyInput) error 
 			in.StartsWith = m.ID
 		}
 	}
-	if err := s.whyPull(ctx, in); err != nil {
-		return err
-	}
+	s.whyPull(f, in)
 	in.Draining = s.cfg.Drain.On()
 	d, on, err := s.Source().DeployDrain(ctx)
 	if err != nil {

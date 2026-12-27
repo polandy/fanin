@@ -288,7 +288,7 @@ for a clash, never a failure and never a question.
 - The worker prompt adds `SeriesWaitInstruction` to the reserve block: commit, push, report `blocked` with reason
   `verify_red_outside_diff`, never ask.
 
-## Backlog pull (CH-118 to CH-122)
+## Backlog pull (CH-118 to CH-123)
 
 With the project key `backlog_pull: fixes` (default `off`, live; [config](config.md)) a free slot takes the next
 parked fix from the backlog by itself. With `off` or without the key no backlog task ever leaves the backlog without
