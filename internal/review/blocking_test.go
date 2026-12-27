@@ -1,7 +1,6 @@
 package review_test
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,10 +101,10 @@ func TestBlockingKindOC73(t *testing.T) {
 					}
 				}
 			})
-			t.Run("OC-73_a_"+string(c)+"_with_"+name+"_kind_twice_is_unreadable", func(t *testing.T) {
+			t.Run("OC-73_a_"+string(c)+"_with_"+name+"_kind_twice_is_not_ready", func(t *testing.T) {
 				got, _, err := runReview(t, request(), bad, bad)
-				if !errors.Is(err, review.ErrUnreadable) || got.Verdict == review.Ready {
-					t.Errorf("Review = %+v, %v; want ErrUnreadable, never a verdict", got, err)
+				if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 1 || ownIDs(got)[0].ID != "B7" {
+					t.Errorf("Review = %+v, %v; want not ready with B7", got, err)
 				}
 			})
 		}
@@ -193,7 +192,9 @@ func TestMinorSectionsOC73(t *testing.T) {
 		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: sinceFiles})
 		scriptRun(rr)
 		f := notReadyParent(forge.StatusFailure)
-		if _, err := newSetup(rr, f).reviewer().Review(t.Context(), sinceRequest()); err != nil {
+		s := newSetup(rr, f)
+		s.texts = keptTexts(t, parentSHA, notReadyBody)
+		if _, err := s.reviewer().Review(t.Context(), sinceRequest()); err != nil {
 			t.Fatalf("Review: %v", err)
 		}
 		p := claudePrompt(t, rr)

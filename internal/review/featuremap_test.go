@@ -273,6 +273,7 @@ func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 	}
 	t.Run("VF-67_the_reviewers_own_blockers_stay", func(t *testing.T) {
 		r := featureSetupAfter(t, notReadyBody, verifySkill, map[string]string{uiName: tooManyPaths()}, changed...)
+		r.s.texts = review.Texts(t.TempDir())
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
 		if err != nil || got.Verdict != review.NotReady {
@@ -289,9 +290,9 @@ func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 		if len(r.f.blockerComments) != 1 {
 			t.Fatalf("follow-up comments = %d, want 1", len(r.f.blockerComments))
 		}
-		nudge, err := review.LatestText([]forge.Comment{comment(9, notReadyBody), comment(10, r.f.blockerComments[0])})
+		nudge, err := r.s.texts.Latest(project, number)
 		if err != nil {
-			t.Fatalf("LatestText: %v", err)
+			t.Fatalf("Latest: %v", err)
 		}
 		for _, want := range []string{"`B1`", fm.ID, file} {
 			if !strings.Contains(nudge, want) {

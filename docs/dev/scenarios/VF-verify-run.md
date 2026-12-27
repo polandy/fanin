@@ -460,7 +460,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   entries, or other content of the same length). A review that lists a blocker under a `fanind-` ID fanind never
   raised for the PR (neither in the ledger nor raised or asked for on this review), beside a real must-fix or alone,
   is unreadable and is asked again: no entry of it enters the ledger, an earlier open blocker stays open, and a
-  retry that names the ID again, or the same ID twice, leaves the review unreadable with no pass. The retry closes
+  retry that names the ID again, or the same ID twice, ends the review as an unreadable one (held not ready, OC-85)
+  with no pass. The retry closes
   nothing: a blocker of the unreadable answer it leaves out or sets done stays open, and after a strange entry that
   blocked it cannot be ready. A `fanind-` ID fanind did raise is read as on main. The arbiter
   treats the feature map blocker, and `fanind-decision-spec`, like a critical blocker: a split never moves it into a

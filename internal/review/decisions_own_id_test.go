@@ -1,7 +1,6 @@
 package review_test
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -28,6 +27,23 @@ func statusOf(blockers []model.Blocker, id string) model.BlockerStatus {
 	return ""
 }
 
+// wantHeld fails unless the review ended through the path for unreadable reviews: held not ready (OC-85), never
+// ready, with the open blockers in open and no entry of strangeID.
+func wantHeld(t *testing.T, got review.Result, err error, open ...string) {
+	t.Helper()
+	if err != nil || got.Verdict != review.NotReady || !got.Held {
+		t.Fatalf("Review = %+v, %v; want held not ready and no pass", got, err)
+	}
+	for _, id := range open {
+		if s := statusOf(got.Blockers, id); s != model.BlockerOpen {
+			t.Errorf("%s = %q, want open: %+v", id, s, got.Blockers)
+		}
+	}
+	if s := statusOf(got.Blockers, strangeID); s != "" {
+		t.Errorf("%s = %q, want no entry of an ID fanind never raised", strangeID, s)
+	}
+}
+
 // see SCENARIOS VF-67
 func TestUnknownOwnIDVF67(t *testing.T) {
 	strange := withBlockers(list(mustFixJSON, asID(mustFixJSON, "B2"), asID(mustFixJSON, strangeID)), "Not ready")
@@ -38,9 +54,7 @@ func TestUnknownOwnIDVF67(t *testing.T) {
 	}
 	t.Run("VF-67_an_unknown_fanind_id_beside_a_real_must-fix_makes_the_review_unreadable", func(t *testing.T) {
 		got, rr, err := runReview(t, earlier(), strange, strange)
-		if !errors.Is(err, review.ErrUnreadable) || got.Verdict == review.Ready {
-			t.Fatalf("Review = %+v, %v; want ErrUnreadable and no pass", got, err)
-		}
+		wantHeld(t, got, err, "B1")
 		retry := string(rr.Calls()[5].Stdin)
 		if !strings.Contains(retry, review.CorrectionNote) || !strings.Contains(retry, strangeID) {
 			t.Errorf("retry prompt does not name %s: %q", strangeID, retry)
@@ -63,9 +77,8 @@ func TestUnknownOwnIDVF67(t *testing.T) {
 	})
 	t.Run("VF-67_the_retry_of_an_answer_that_blocked_under_an_unknown_fanind_id_cannot_be_ready", func(t *testing.T) {
 		alone := withBlockers(list(asID(mustFixJSON, strangeID)), "Not ready")
-		if _, _, err := runReview(t, request(), alone, withBlockers("[]", "Ready")); !errors.Is(err, review.ErrUnreadable) {
-			t.Errorf("err = %v, want ErrUnreadable", err)
-		}
+		got, _, err := runReview(t, request(), alone, withBlockers("[]", "Ready"))
+		wantHeld(t, got, err)
 	})
 	t.Run("VF-67_an_unknown_fanind_follow-up_is_asked_again_and_a_clean_retry_passes", func(t *testing.T) {
 		later := withBlockers(list(strings.Replace(followUpJSON, `"B2"`, `"`+strangeID+`"`, 1)), "Ready")
@@ -76,8 +89,11 @@ func TestUnknownOwnIDVF67(t *testing.T) {
 	})
 	t.Run("VF-67_the_same_unknown_fanind_id_twice_is_unreadable", func(t *testing.T) {
 		twice := withBlockers(list(mustFixJSON, asID(mustFixJSON, strangeID), asID(doneJSON, strangeID)), "Not ready")
-		if _, _, err := runReview(t, earlier(), twice, twice); !errors.Is(err, review.ErrUnreadable) {
-			t.Errorf("err = %v, want ErrUnreadable", err)
+		got, _, err := runReview(t, earlier(), twice, twice)
+		wantHeld(t, got, err)
+		out := ledger.Apply(earlier().Ledger, model.BlockerProgress{Rounds: 1}, got.Blockers)
+		if s := statusOf(out.Ledger, "B1"); s != model.BlockerOpen {
+			t.Errorf("ledger B1 = %q, want the earlier open blocker still open: %+v", s, out.Ledger)
 		}
 	})
 	t.Run("VF-67_a_known_fanind_id_is_read_as_on_main", func(t *testing.T) {

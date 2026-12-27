@@ -30,14 +30,22 @@ func (r *Reviewer) announce(ctx context.Context, req Request, res *Result) {
 			"run_id", req.RunID, "pr", req.Number, "blocker", ids)
 		return
 	}
-	others := slices.DeleteFunc(slices.Clone(res.Blockers), func(b model.Blocker) bool {
-		return !b.Open() || b.Class == model.BlockerFollowUp || slices.Contains(ids, b.ID)
-	})
-	url, err := poster.PostComment(ctx, req.Repo, req.Number, BlockerComment(res.Own, others, res.OwnMissing))
+	url, err := poster.PostComment(ctx, req.Repo, req.Number, ownComment(res))
 	if err != nil {
 		slog.WarnContext(ctx, "review: posting the fanind blocker comment failed; the status names the blocker",
 			"task_id", req.TaskID, "run_id", req.RunID, "pr", req.Number, "blocker", ids, "err", err)
 		return
 	}
 	res.BlockerURL = url
+}
+
+// ownComment is the follow-up comment of res: fanind's own blockers and the review's other open ones except
+// follow-ups.
+func ownComment(res *Result) string {
+	others := slices.DeleteFunc(slices.Clone(res.Blockers), func(b model.Blocker) bool {
+		return !b.Open() || b.Class == model.BlockerFollowUp || slices.ContainsFunc(res.Own, func(o model.Blocker) bool {
+			return o.ID == b.ID
+		})
+	})
+	return BlockerComment(res.Own, others, res.OwnMissing)
 }

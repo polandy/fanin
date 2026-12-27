@@ -21,7 +21,11 @@ func (t Target) quick(pr forge.PR) Result {
 	if pr.State != forge.StateOpen {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
 	}
-	ci, review, verify, clash := splitChecks(pr.Checks)
+	ci, review, verify, clash := splitChecks(OwnChecks(pr.Checks))
+	unmarked := review != nil && Unmarked(*review)
+	if unmarked {
+		review = nil
+	}
 	ci = slices.DeleteFunc(forge.LatestPerCheck(ci), func(c forge.Check) bool { return setAside(t.FullChecks, c) })
 	verdict := reviewReason(review, pr.HeadSHA)
 	adv := advisory(ci, t.Required)
@@ -63,7 +67,7 @@ func (t Target) quick(pr forge.PR) Result {
 		return res
 	case review == nil:
 		res := red(CauseNoReview, verdict)
-		res.Head, res.Advisory = pr.HeadSHA, adv
+		res.Head, res.Advisory, res.Unmarked = pr.HeadSHA, adv, unmarked
 		return res
 	case verdict != "":
 		res := red(CauseReview, verdict)

@@ -124,7 +124,7 @@ func (s *Scheduler) openChecks(ctx context.Context, p config.Project, run model.
 		return nil, nil
 	}
 	var open []string
-	for _, c := range forge.LatestPerCheck(head.Checks) {
+	for _, c := range gate.OwnChecks(forge.LatestPerCheck(head.Checks)) {
 		if c.Name != gate.VerifyContext && c.Name != scope.Context && slices.Contains(v.Red, c.Name) &&
 			(c.State == forge.CheckFailure || c.State == forge.CheckCancelled) {
 			open = append(open, c.Name)

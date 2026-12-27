@@ -173,6 +173,7 @@ func TestReviewFanindBlockerVisibleOC52(t *testing.T) {
 	t.Run("OC-52_the_blocker_is_posted_linked_and_nudged", func(t *testing.T) {
 		r := decisionSetup(t, decisionBody, []string{policyFile}, nil,
 			[]forge.Comment{comment(9, readyBody)})
+		r.s.texts = review.Texts(t.TempDir())
 		r.script(testutil.Reply{Stdout: okJSON})
 		got, err := r.review()
 		if err != nil {
@@ -189,9 +190,9 @@ func TestReviewFanindBlockerVisibleOC52(t *testing.T) {
 				t.Errorf("follow-up comment lacks %q:\n%s", want, body)
 			}
 		}
-		nudge, err := review.LatestText([]forge.Comment{comment(9, readyBody), comment(10, body)})
+		nudge, err := r.s.texts.Latest(project, number)
 		if err != nil {
-			t.Fatalf("LatestText: %v", err)
+			t.Fatalf("Latest: %v", err)
 		}
 		for _, want := range []string{blockerID, decisionItem, b.Acceptance} {
 			if !strings.Contains(nudge, want) {

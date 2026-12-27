@@ -306,6 +306,17 @@ func strangeOwn(blockers, prev []model.Blocker, own []string) error {
 		"an ID of your own", ids, ledger.OwnPrefix)}}
 }
 
+// heldOf are the IDs of first's blockers that fanind gave itself (HeldPrefix): the retry may list them again.
+func heldOf(first firstAnswer) []string {
+	var ids []string
+	for _, b := range first.blockers {
+		if strings.HasPrefix(b.ID, HeldPrefix) {
+			ids = append(ids, b.ID)
+		}
+	}
+	return ids
+}
+
 // strangeOwnError is the unreadable review of strangeOwn.
 type strangeOwnError struct {
 	// ids are the IDs fanind never raised; standing is true when one of them blocks.

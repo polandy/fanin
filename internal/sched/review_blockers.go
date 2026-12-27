@@ -21,6 +21,9 @@ const (
 	CapDetail = "review round cap reached: "
 	// BlockerParkedDetail is the task detail of a PR parked on an owner-decision blocker.
 	BlockerParkedDetail = "parked on an owner decision: "
+	// HeldDetail ends the review_result detail of a review that did not finish and only holds a not ready: it is no
+	// round (SCENARIOS OC-85).
+	HeldDetail = ": the review did not finish, its not ready stands"
 )
 
 // The options of the owner-decision question of a blocker.
@@ -43,6 +46,9 @@ type blockerRound struct {
 func (s *GateControl) reviewPosted(ctx context.Context, p config.Project, run model.Run, pr int, out ReviewOutcome) error {
 	res := reviewResult{verdict: out.Verdict, head: out.Head, pr: pr, note: reviewResultDetail(pr, nil),
 		facts: out.Facts}
+	if out.Held {
+		res.note += HeldDetail
+	}
 	if out.Blockers != nil {
 		// A copy: the reviewer may share the slice with a review still running.
 		out.Blockers = slices.Clone(out.Blockers)
@@ -54,6 +60,9 @@ func (s *GateControl) reviewPosted(ctx context.Context, p config.Project, run mo
 			return fmt.Errorf("sched: read the blocker ledger of %s#%d: %w", p.Name, pr, err)
 		}
 		o := ledger.Apply(prev, prog, out.Blockers)
+		if out.Held {
+			o.Progress, o.Escalate = prog, ledger.EscalationNone
+		}
 		res.round = &blockerRound{pr: pr, out: o, desc: out.Description}
 	} else if out.Verdict == model.ReviewNotReady {
 		res.desc = out.Description
