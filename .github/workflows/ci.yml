@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, fanin/full, fanin/train]
   merge_group:
 
 permissions:
@@ -11,12 +11,34 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: >-
+    ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/fanin/full'
+    || github.ref == 'refs/heads/fanin/train' }}
 
 jobs:
-  # A push to main whose tree already passed as the pull request head runs no other job (guidelines, section 5).
+  # Whether this run starts the costly jobs (guidelines, section 5); a failed plan starts them.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      costly: ${{ steps.plan.outputs.costly }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: costly jobs
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          FULL_AT_TURN: ${{ vars.FULL_AT_TURN }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: bash scripts/ci-full.sh plan >> "$GITHUB_OUTPUT"
+
+  # A push to main whose tree already passed (pull request head or fanin/train) runs no other job.
   reuse:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -76,8 +98,8 @@ jobs:
   # The test run in four parts side by side (make ci-test is their union); `test` below gates on all four.
   test-parts:
     name: test-${{ matrix.part }}
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    needs: [plan, reuse]
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.plan.outputs.costly != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -100,8 +122,8 @@ jobs:
 
   # Keeps the required check name `test`: green only when every part is.
   test:
-    needs: [reuse, test-parts]
-    if: ${{ always() && needs.reuse.outputs.reuse != 'true' }}
+    needs: [plan, reuse, test-parts]
+    if: ${{ always() && needs.reuse.outputs.reuse != 'true' && needs.plan.outputs.costly != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -111,8 +133,8 @@ jobs:
         run: test "$RESULT" = success
 
   coverage:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    needs: [plan, reuse]
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.plan.outputs.costly != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -130,8 +152,8 @@ jobs:
         run: nix develop -c make ci-coverage
 
   integration:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    needs: [plan, reuse]
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.plan.outputs.costly != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -149,8 +171,8 @@ jobs:
         run: nix develop -c make integration
 
   flake:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    needs: [plan, reuse]
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.plan.outputs.costly != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -165,8 +187,8 @@ jobs:
   # The render check (docs/dev/spec/ui.md): the browser tests and every view from fixture data, at
   # 320, 360, 390 and 1280 px and in landscape; required for a PR that touches internal/api/web (make ci-ui).
   render:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    needs: [plan, reuse]
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.plan.outputs.costly != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -196,3 +218,19 @@ jobs:
           name: fanin-render
           path: render/*.png
           if-no-files-found: error
+
+  # Green only when every quick and costly job succeeded in this run or ci-reuse proved the tree; a skip is red.
+  full-set:
+    name: full set
+    needs: [plan, reuse, lint, checks, test, coverage, integration, flake, render]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: every costly job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: bash scripts/ci-full.sh verdict
