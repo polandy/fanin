@@ -458,10 +458,12 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   posted and nothing merges. An acceptance of it covers only that state of the map; a different invalid map on a
   later head is a new open blocker, also with the same load error (the same file plus a broken `zz.md`, 22 other
   entries, or other content of the same length). An entry of that ID (or of `fanind-decision-spec`) the reviewer
-  wrote before fanind raised it, as a follow-up or an owner decision the owner accepted, is kept as `review-<id>`
-  and never holds back fanind's later blocker, which stands open and must-fix; an owner acceptance of the blocker
-  fanind itself raised stays for the same map. A reviewer cannot close `fanind-decision-spec` while fanind finds a
-  decision without its spec. The arbiter treats it, and `fanind-decision-spec`, like a critical blocker: a split never moves it into a
+  wrote before fanind raised it, as a follow-up or an owner decision the owner accepted, is kept as `review-<12 hex
+  digits of its SHA-256>`, an ID that fits the blocker schema in the next review, and never holds back fanind's later
+  blocker, which stands open and must-fix; an owner acceptance of the blocker fanind itself raised stays for the same
+  map. Two entries of one ID in a review keep the stronger, so a renamed done or follow-up entry never closes an open
+  must-fix. A reviewer cannot close `fanind-decision-spec` while fanind finds a decision without its spec. The arbiter
+  treats it, and `fanind-decision-spec`, like a critical blocker: a split never moves it into a
   follow-up task, and `arbiter: decide` never downgrades it.
 - And: the verify run before the review ends `fail` without an agent, its reason the load error and its status
   failure `fail: invalid feature map`, so the worker is nudged and no stop hold is set; an invalid map the PR does not

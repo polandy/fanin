@@ -363,8 +363,13 @@ any file below the skill's `features/` directory (the map is one unit: a duplica
   an owner decision or a closed or accepted entry the reviewer wrote first is fanind's open must-fix again. An owner's
   acceptance of an entry fanind itself raised stays: the same ID is the same map, so the next review does not reopen
   it. A reviewer's entry whose ID starts with `fanind-` while fanind never raised that ID enters the ledger as
-  `review-<id>` (`ledger.ReviewerPrefix`): it is the reviewer's own blocker, not pinned, and it never holds back the
-  blocker fanind raises later under the real ID. A ledger stored before the mark has no marked entry, so fanind's
+  `review-` and the first 12 hex digits of the ID's SHA-256 (`ledger.ReviewerID`, 19 characters): it is the
+  reviewer's own blocker, not pinned, and it never holds back the blocker fanind raises later under the real ID. The
+  ID is the same for the same entry in every round and always fits the blocker schema's 32 characters, so the next
+  review can name it. When one review reports two entries of one ID (a renamed one beside one the reviewer wrote
+  under that ID), the ledger keeps the stronger: fanind's own, then an open one, then the higher class (critical,
+  must-fix, description, owner decision, follow-up). So a renamed done or follow-up entry never closes or weakens an
+  open must-fix, in either order. A ledger stored before the mark has no marked entry, so fanind's
   next raise of an ID reopens even an accepted entry of it.
 - The arbiter treats fanind's own blockers like critical ones (`ledger.Pinned`: critical, or an ID with
   `ledger.OwnPrefix` `fanind-`): its prompt forbids downgrading them, `arbiter.Check` refuses a ruling that does

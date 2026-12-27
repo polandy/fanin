@@ -3,6 +3,8 @@
 package ledger
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
 	"strings"
 
@@ -47,7 +49,7 @@ type Outcome struct {
 // Apply merges the blockers of a review round into prev. A known blocker takes only its status and evidence, with the
 // head it was given on, from the review, unless the owner accepted it; one the review leaves out stays open. A blocker
 // fanind raises itself replaces a known one of its ID, unless the owner accepted fanind's own; a reviewer's entry with
-// an OwnPrefix ID fanind never raised enters under ReviewerPrefix. From
+// an OwnPrefix ID fanind never raised enters under ReviewerID, and of two entries of one ID the stronger stays. From
 // round 2 a new blocker is admitted only when it lies in the fix diff, is critical or quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a
 // later round counts when blockers stand and their number did not shrink.
 func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Blocker) Outcome {
@@ -56,7 +58,7 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 	for _, b := range prev {
 		known[b.ID] = true
 	}
-	reported = rename(reported, known)
+	reported = strongest(rename(reported, known))
 	byID := make(map[string]model.Blocker, len(reported))
 	for _, r := range reported {
 		byID[r.ID] = r
@@ -106,16 +108,58 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 	return out
 }
 
-// rename moves a reviewer's entry with an OwnPrefix ID that is neither fanind's nor known to ReviewerPrefix.
+// rename moves a reviewer's entry with an OwnPrefix ID that is neither fanind's nor known to ReviewerID.
 func rename(reported []model.Blocker, known map[string]bool) []model.Blocker {
 	out := slices.Clone(reported)
 	for i, b := range out {
 		if Own(b) && !b.Fanind && !known[b.ID] {
-			out[i].ID = ReviewerPrefix + b.ID
+			out[i].ID = ReviewerID(b.ID)
 		}
 	}
 	return out
 }
+
+// strongest keeps one entry per ID, at the place of its first, with the content of the strongest (see stronger).
+func strongest(reported []model.Blocker) []model.Blocker {
+	at := make(map[string]int, len(reported))
+	out := make([]model.Blocker, 0, len(reported))
+	for _, r := range reported {
+		i, ok := at[r.ID]
+		switch {
+		case !ok:
+			at[r.ID] = len(out)
+			out = append(out, r)
+		case stronger(r, out[i]):
+			out[i] = r
+		}
+	}
+	return out
+}
+
+// classRank orders the classes by how much they hold a PR back; a class not listed ranks lowest.
+var classRank = map[model.BlockerClass]int{model.BlockerFollowUp: 1, model.BlockerOwnerDecision: 2,
+	model.BlockerDescription: 3, model.BlockerMustFix: 4, model.BlockerCritical: 5}
+
+// stronger reports whether a holds the PR back more than b: fanind's own, then open, then the higher class.
+func stronger(a, b model.Blocker) bool {
+	switch {
+	case a.Fanind != b.Fanind:
+		return a.Fanind
+	case a.Open() != b.Open():
+		return a.Open()
+	}
+	return classRank[a.Class] > classRank[b.Class]
+}
+
+// ReviewerID is the ledger ID of a reviewer's entry with OwnPrefix ID id: ReviewerPrefix and the first
+// reviewerHashLen hex digits of id's SHA-256, stable for id and short enough for the blocker schema.
+func ReviewerID(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return ReviewerPrefix + hex.EncodeToString(sum[:])[:reviewerHashLen]
+}
+
+// reviewerHashLen is the number of hex digits of a ReviewerID.
+const reviewerHashLen = 12
 
 // refresh is known blocker b after a review reported r of its ID: fanind's raise replaces it unless the owner accepted
 // fanind's own; otherwise it takes status, evidence and head unless the owner accepted it.
