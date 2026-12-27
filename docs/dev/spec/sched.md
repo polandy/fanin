@@ -21,6 +21,7 @@ The spec is one file per scheduler component, each under 300 lines (the file tab
 | Merge queue | [sched-merge](sched-merge.md) | merge, pre-go check, CI hold, the gated question and its go, release hold |
 | Reconcile | [sched-reconcile](sched-reconcile.md) | resume, stuck tasks, scope answers, reconciliation, reaper, cancel, run end, reconfigure |
 | Restart | [sched-restart](sched-restart.md) | restart at any time, drain, activity leases, limits |
+| Stacked tasks | [sched-stack](sched-stack.md) | a task that starts on the PR branch of its gating predecessor (`chain.stack`) |
 | Phases | [sched-phases](sched-phases.md) | loop state, decision facts, resume by task phase |
 | Files | [sched-files](sched-files.md) | every production file with its purpose and main test |
 
