@@ -722,6 +722,7 @@ kinds:
     opt_in_models: [fable]          # only an explicit --model fable selects it
     cache_ttl: 1h                   # optional: 5m (default) or 1h; 1h asks Claude for the long prompt cache, for kinds that wait on the owner
     effort_ladder: [medium, high]   # optional: a run's first red gate raises effort to high in the same session
+    permission_mode: auto           # optional: auto (default) or dontAsk; an endpoint kind runs dontAsk and never auto
     default_model: sonnet
   opencode:
     runtime: herdr                  # no models: the sandbox fixes the model
@@ -766,12 +767,25 @@ kinds:
 ```
 
 **Do not use such a kind in a project yet:** fanin only checks and stores the block. A run of the kind still starts
-like any other Claude run, against your normal account, with the alias as `--model`.
+like any other Claude run, against your normal account, with the alias as `--model`, only in permission mode
+`dontAsk` (below).
 
 The aliases under `endpoint.models` are the kind's models: name them in `default_model`, `model_rules` and the other
 model keys, and leave out `models`. `base_url` takes no user info, query or fragment, `key_file` and `config_dir` are
 absolute paths, and `key_file` is not read when the config loads. The `opencode` kind takes no endpoint. A bad block
 refuses the whole config; a reload then keeps the old one.
+
+An endpoint kind's runs start with `--permission-mode dontAsk`: Claude's `auto` mode needs a Claude model, so
+`permission_mode: auto` beside `endpoint` refuses the config. In `dontAsk` the worker gets only what the project's
+`permissions.allow` and fanin's fixed forms cover; anything else is denied at once instead of asking you (see
+[operation](operation.md)). The deny list is the same as for any worker. `permission_mode` takes `auto` or `dontAsk`;
+any other value, or the key on the `opencode` kind, refuses the config.
+
+**Give a `dontAsk` project what its workers need.** The default `permissions.allow` covers reading, `git status`,
+`git diff`, `git log`, `git show`, `ls` and `mcp__fanin`, and nothing that writes: a `dontAsk` worker with it cannot
+use Edit or Write, run `git commit` or your build. Add the routine commands, such as `Bash(make check*)`, and `Edit` and
+`Write` rules for the paths a worker may change, and keep `mcp__fanin` in the list when you replace it: without it
+the worker cannot report.
 
 `endpoint.host` is `local` or a host of `hosts.yaml`, and a run of the kind starts only there; `key_file` and
 `config_dir` are paths on that host. A loopback `base_url` needs it, since the model server listens only on its own

@@ -277,6 +277,25 @@ func TestHookPermission(t *testing.T) {
 			t.Errorf("answer = %+v, service got %+v; want Allow for %+v", ans, p.got, h)
 		}
 	})
+	t.Run("PM-20_unasked_event_goes_to_the_permission_service", func(t *testing.T) {
+		e := newEnv(t)
+		p := &fakePermissions{ans: faninmcp.HookAnswer{Deny: true, Reason: "no"}}
+		e.svc.UsePermissions(p)
+		h := faninmcp.Hook{Event: faninmcp.HookUnasked, Tool: "Bash", Input: "make deploy"}
+		if ans := e.hook(t, h); !ans.Deny || p.got != h {
+			t.Errorf("answer = %+v, service got %+v; want Deny for %+v", ans, p.got, h)
+		}
+		if got := e.details(t, model.EventProgress); len(got) != 0 {
+			t.Errorf("progress = %q, want no heartbeat from an unasked call", got)
+		}
+	})
+	t.Run("PM-20_without_a_permission_service_claude_decides", func(t *testing.T) {
+		e := newEnv(t)
+		ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookUnasked, Tool: "Bash", Input: "make deploy"})
+		if ans != (faninmcp.HookAnswer{}) {
+			t.Errorf("answer = %+v, want none", ans)
+		}
+	})
 	t.Run("PM-4_without_a_permission_service_the_dialog_stays", func(t *testing.T) {
 		e := newEnv(t)
 		ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookPermission, Tool: "Bash", Input: "git status"})
