@@ -471,6 +471,6 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-67).
   Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`,
   `internal/verify/featuremap_invalid_test.go`, `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`,
-  `internal/ledger/ledger_test.go`, `internal/review/own_id_test.go`, `internal/review/decisions_test.go`,
+  `internal/ledger/ledger_test.go`, `internal/review/decisions_own_id_test.go`, `internal/review/decisions_test.go`,
   `internal/review/blocking_test.go`.
   Mark: CHANGES (new).
