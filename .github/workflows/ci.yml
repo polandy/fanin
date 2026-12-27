@@ -16,23 +16,24 @@ concurrency:
     || github.ref == 'refs/heads/fanin/train' }}
 
 jobs:
-  # Which jobs this run starts (guidelines, section 5); a failed plan starts them all.
+  # Whether this run starts the costly jobs (guidelines, section 5); a failed plan starts them.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      quick: ${{ steps.plan.outputs.quick }}
       costly: ${{ steps.plan.outputs.costly }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: quick and costly jobs
+      - name: costly jobs
         id: plan
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           FULL_AT_TURN: ${{ vars.FULL_AT_TURN }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: bash scripts/ci-full.sh plan >> "$GITHUB_OUTPUT"
 
   # A push to main whose tree already passed (pull request head or fanin/train) runs no other job.
@@ -62,8 +63,8 @@ jobs:
           echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
 
   lint:
-    needs: [plan, reuse]
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.plan.outputs.quick != 'false' }}
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -81,8 +82,8 @@ jobs:
         run: nix develop -c make ci-lint
 
   checks:
-    needs: [plan, reuse]
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.plan.outputs.quick != 'false' }}
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -218,10 +219,10 @@ jobs:
           path: render/*.png
           if-no-files-found: error
 
-  # Green only when every costly job succeeded in this run or ci-reuse proved the tree; a skip is red.
+  # Green only when every quick and costly job succeeded in this run or ci-reuse proved the tree; a skip is red.
   full-set:
     name: full set
-    needs: [plan, reuse, test, coverage, integration, flake, render]
+    needs: [plan, reuse, lint, checks, test, coverage, integration, flake, render]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

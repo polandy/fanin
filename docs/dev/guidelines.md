@@ -315,31 +315,45 @@ another form takes it from the dev shell in `flake.nix`, never from the system: 
 
 ### Quick and costly jobs, the full set
 
-The jobs fall into two groups (ADR-0039, stage 1). The quick ones, `lint` and `checks`, run on every push. The costly
+The jobs fall into two groups (ADR-0039, stage 1). The quick ones, `lint` and `checks`, run in every run. The costly
 ones are `test` (with its four parts), `coverage`, `integration`, `flake` and `render`: together they take most of the
-runner minutes of a run, each part of `test` about ten minutes. The `plan` job (`scripts/ci-full.sh plan`) decides from
-the event, the ref and the repository variable `FULL_AT_TURN` which groups a run starts:
+runner minutes of a run, each part of `test` about ten minutes. The `plan` job (`scripts/ci-full.sh plan`) decides
+whether a run starts the costly jobs. Only a `pull_request` run can leave them out ("runs light"), and only by the
+repository variable `FULL_AT_TURN`:
 
-| Run | quick | costly |
-|---|---|---|
-| `pull_request`, `FULL_AT_TURN` unset, empty or anything but `true` (a fork sees no variables) | yes | yes |
-| `pull_request`, `FULL_AT_TURN` = `true` | yes | no |
-| push to `fanin/train` | yes | yes |
-| push to `fanin/full` | no | yes |
-| push to `main`, `merge_group`, anything else | yes | yes |
+| `FULL_AT_TURN` | `pull_request` run |
+|---|---|
+| unset, empty or any other value (a fork sees no variables) | every run is full |
+| `release` | the release PR runs light, every other PR runs full |
+| `true` | every PR runs light, the release PR too; the costly jobs run on `fanin/full` and `fanin/train` |
 
-Only a `pull_request` run reads the switch; the switch is off until fanind runs the costly jobs at the merge turn, so
-today every pull request push runs everything. A plan job that fails or answers nothing starts every job, because each
-job runs unless its group's answer is exactly `false`. Pushes to `fanin/full` and `fanin/train` have one run per ref:
-a newer push cancels the older run, as a newer push of a pull request does.
+A PR counts as the release PR only when its head branch is exactly `release-please--branches--main` and its author is
+`release-please[bot]`; another branch (one with the release prefix too) or another author runs full. A push to
+`fanin/train`, `fanin/full` or `main`, a `merge_group` run and any other event always run the costly jobs. A plan job
+that fails or answers nothing starts them too, because each costly job runs unless the answer is exactly `false`.
+Pushes to `fanin/full` and `fanin/train` have one run per ref: a newer push cancels the older run, as a newer push of a
+pull request does.
 
-The summary job `full set` runs under `always()`, needs every costly job and calls `scripts/ci-full.sh verdict` with
-`toJSON(needs)`. It is green only when each costly job succeeded in this run, or when the `reuse` job proved the tree
-(below). A skipped, failed, cancelled or missing costly job, or needs it cannot read, make it red. GitHub reports a
-skipped job as success, so `full set` never relies on a skip: with the switch on, a pull request run shows a red
-`full set`, and only a run with the costly jobs (a push to `fanin/full` or `fanin/train`) turns it green. A new costly
-job joins `costly_jobs` in the script and the `needs` of `full set`; `internal/scenariocheck` fails while a job is in
-neither group.
+The summary job `full set` runs under `always()`, needs every quick and every costly job and calls
+`scripts/ci-full.sh verdict` with `toJSON(needs)`. It is green only when each of them succeeded in this run, or when
+the `reuse` job proved the tree (below). A skipped, failed, cancelled or missing job, or needs it cannot read, make it
+red. GitHub reports a skipped job as success, so `full set` never relies on a skip: a light pull request run shows a
+red `full set`, and only a run with the costly jobs turns it green. The quick jobs run on `fanin/full` and
+`fanin/train` too: a quick job skipped there would become the newest check of its name on the commit and hide a red or
+unfinished one of the pull request run, so `full set` proves them on that very commit. An automatic merge (the
+Dependabot workflow's `gh pr merge --auto`) waits for the required checks, so it cannot pass a red `full set` either.
+A new job joins `quick_jobs` or `costly_jobs` in the script and the `needs` of `full set`; `internal/scenariocheck`
+fails while a job is in neither group.
+
+Switching on takes three steps in this order, each after the one before has landed:
+
+1. merge this workflow (with the variable unset every run is full, so the merge changes nothing);
+2. make `full set` a required check in the branch protection of `main`;
+3. set `FULL_AT_TURN`, first to `release`, then to `true` once fanind pushes each PR to `fanin/full` or `fanin/train`
+   at its merge turn.
+
+Setting the variable before `full set` is required would let a light PR merge on skipped costly checks, which GitHub
+counts as success.
 
 ### Reuse on main
 
