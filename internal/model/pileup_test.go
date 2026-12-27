@@ -72,6 +72,8 @@ func TestAdmit(t *testing.T) {
 		{"CH-8_a_task_naming_another_pr_waits", Task{ID: "a2", Shape: ShapePR, PR: 8}, []OpenPR{act}, lim, false, false, false},
 		{"CH-8_a_chain_task_is_counted_like_any_other", Task{ID: "a2", Shape: ShapePR, After: []TaskID{"a0"}}, []OpenPR{act}, lim, false, false, false},
 		{"CH-8_a_high_task_passes_the_parked_ceiling", Task{ID: "a2", Shape: ShapePR, Priority: PriorityHigh}, []OpenPR{park("a1", 7), park("a3", 8)}, lim, false, true, false},
+		{"LR-30_a_high_learn_task_waits_at_the_parked_ceiling", Task{ID: "a2", Shape: ShapePR, Priority: PriorityHigh, Labels: []string{LabelLearn}}, []OpenPR{park("a1", 7), park("a3", 8)}, lim, false, false, true},
+		{"LR-30_an_expedited_learn_task_passes_the_parked_ceiling", Task{ID: "a2", Shape: ShapePR, FixLane: true, Labels: []string{LabelLearn}}, []OpenPR{park("a1", 7), park("a3", 8)}, lim, false, true, false},
 		{"CH-8_a_high_task_still_waits_behind_the_active_pr", Task{ID: "a2", Shape: ShapePR, Priority: PriorityHigh}, []OpenPR{act, park("a3", 8), park("a4", 9)}, lim, false, false, false},
 		{"CH-38_prs_waiting_on_a_hold_or_a_fix_never_reach_the_ceiling", Task{ID: "a2", Shape: ShapePR},
 			[]OpenPR{park("a1", 7), waiting("a3", 8, UnparkHold), waiting("a4", 9, UnparkFix), waiting("a5", 10, UnparkFix)}, lim, false, true, false},
