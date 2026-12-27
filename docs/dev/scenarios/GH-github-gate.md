@@ -735,10 +735,16 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   three commits waited for the worker's verify). Test: `internal/sched/review_nudge_unpushed_test.go`. Mark: NEW.
 
 **GH-116**
-- Given: a failed-log read the loop waits for outside a gate turn (GH-114), and the read panics.
-- Then: the wait ends with the read: the task no longer counts as driven and its budget is no longer held, so the
-  watchdog reports it (WD-30).
-- Source: guard check of PR #1006 (fanin-1607). Test: `internal/sched/ci_log_test.go`. Mark: NEW.
+- Given: a read of a failed CI log off the loop (GH-114) that panics, in the reader or in the parse of the log.
+- Then: it counts as a log that cannot be read (GH-9, GH-76): the read ends, the digest says so and names the panic, the
+  panic is logged once as an error with its stack, and the read is not tried again within the verdict. A queued task
+  that resumes its own CI failure starts with that digest in its prompt; a second `done_pr` on the red head asks the
+  owner with it; a gate turn and a re-gate under the merge lock keep their red and nudge with it, never green and never
+  a merge. A panicking read of a base log gives the ci hold's fix task that digest, and one in the main check of the
+  failing tests (GH-58) leaves their result on main unknown. Before, a queued task whose read panicked every time
+  started the read again on each pass, with no event and no question.
+- Source: owner task fanin-1748 (guard check of PR #1006, fanin-1607). Test: `internal/sched/ci_log_test.go`.
+  Mark: CHANGES (new).
 
 **GH-77**
 - Given: a PR task whose CI stays red on the same head after a fix round (GH-32).
