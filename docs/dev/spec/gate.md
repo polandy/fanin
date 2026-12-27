@@ -734,6 +734,8 @@ head, the run ids, the time of the cancel, and the runs started again with their
   the CI fanind stopped pending" (`gate.WaitStopped`), also when no check reads cancelled, since a job that needs a
   cancelled one can be reported as skipped, which passes. The step tells the scheduler (`Step.Stopped`), which reruns
   the runs. The wait counts like any GitHub PENDING (`max_waits`).
+- With [full checks](#quick-green-and-all-green-scenarios-gh-118-gh-119) such a head is not quick green either:
+  `Result.QuickGreen` stays false until the `ci_rerun`. A full check the cancel left counts as missing, not as failed.
 - A review that is not ready is red at once on such a head, also without `Target.ReviewParallel`: its CI does not run,
   so there is nothing to wait for, and a rejected head is never rerun.
 - After the rerun, only a check of a rerun run that finished no later than the rerun started is held, as the old attempt

@@ -1147,6 +1147,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   failed before the cancel stays red, and a review that is not ready is red without a rerun. The evidence of a review
   shows a check the cancel ended as pending. An unreadable `ci_cancelled` or `ci_rerun` is an error, never an unstopped
   head.
+- With `gate.full_checks` the head is not quick green (GH-118) before `ci_rerun`, and a full check the cancel left counts
+  as missing, not as failed.
 - Source: owner task fanin-1407. Test: `internal/sched/ci_cancel_test.go`, `internal/sched/ci_cancel_faults_test.go`,
   `internal/gate/stopped_test.go`, `internal/review/stopped_ci_test.go`, `cmd/fanind/ci_cancel_test.go`,
   `internal/forge/github/workflows_test.go`. Mark: NEW.

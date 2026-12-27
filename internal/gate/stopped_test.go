@@ -118,3 +118,41 @@ func TestGateStoppedCI(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS GH-118, GH-123
+func TestGateStoppedCIWithFullChecks(t *testing.T) {
+	e2e := func(state forge.CheckState, minute int) forge.Check {
+		return ofRun(stoppedRun, check(chkE2E, state, minute))
+	}
+	render := check(chkRender, forge.CheckSuccess, 2)
+	stopped := fullTarget()
+	stopped.Stopped = stoppedTarget().Stopped
+	answered := fullTarget()
+	answered.Stopped = answeredTarget().Stopped
+	for _, tc := range []struct {
+		name    string
+		tg      gate.Target
+		e2e     forge.Check
+		verdict gate.Verdict
+		wait    gate.Wait
+		quick   bool
+		missing []string
+	}{
+		{"GH-123_a_full_check_fanind_cancelled_waits_for_its_rerun_and_is_not_quick_green", stopped,
+			e2e(forge.CheckCancelled, 11), gate.Pending, gate.WaitStopped, false, []string{chkE2E}},
+		{"GH-123_the_old_attempt_of_a_full_check_after_the_rerun_is_missing", answered,
+			e2e(forge.CheckCancelled, 11), gate.Pending, gate.WaitFull, true, []string{chkE2E}},
+		{"GH-123_a_full_check_green_after_the_rerun_is_all_green", answered,
+			e2e(forge.CheckSuccess, 25), gate.Green, "", true, nil},
+		{"GH-123_a_full_check_that_fails_after_the_rerun_is_red", answered,
+			e2e(forge.CheckFailure, 25), gate.Red, "", false, []string{chkE2E}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := mustRead(t, answer(quickPR(tc.e2e, render)), tc.tg)
+			wantFull(t, got, tc.verdict, tc.quick, tc.verdict == gate.Green, tc.missing...)
+			if got.Wait != tc.wait {
+				t.Errorf("wait = %q, want %q", got.Wait, tc.wait)
+			}
+		})
+	}
+}
