@@ -167,6 +167,12 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 // looks only for a conflict of a PR that waits for the go (CF-7). A running task goes the done_pr way, a gating one gates
 // again once no gate turn or merge is in flight. A working run is told once of a head it did not push (GH-105).
 func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.TaskID, pr int, head forge.PR) error {
+	return s.headJudged(ctx, p, id, pr, head, nil)
+}
+
+// headJudged is headSeen with what is known of head on a carried gate; nil is a head nobody judged (SCENARIOS MG-56).
+func (s *Scheduler) headJudged(ctx context.Context, p config.Project, id model.TaskID, pr int, head forge.PR,
+	judged *judgedHead) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", id, err)
@@ -189,7 +195,7 @@ func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.Tas
 		return s.transition(ctx, nil)
 	}
 	if task.State == model.TaskGating {
-		if taken, err := s.gatingHead(ctx, p, run, pr, head); taken || err != nil {
+		if taken, err := s.gatingHead(ctx, p, run, pr, head, judged); taken || err != nil {
 			return err
 		}
 	}
@@ -246,8 +252,10 @@ func (s *Scheduler) headReport(ctx context.Context, p config.Project, run model.
 	return run, nil
 }
 
-// regateHead starts a fresh gate turn of a gating task on its new head; the old head's gate wait ends.
-func (s *Scheduler) regateHead(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR) error {
+// regateHead starts a fresh gate turn of a gating task on its new head; the old head's gate wait ends. attrs are those
+// of its gate_started event.
+func (s *Scheduler) regateHead(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR,
+	attrs model.Attrs) error {
 	waits, err := s.gateWaits(ctx, run.TaskID)
 	if err != nil {
 		return err
@@ -264,7 +272,7 @@ func (s *Scheduler) regateHead(ctx context.Context, p config.Project, run model.
 		if err := tx.SetTaskPR(ctx, run.TaskID, pr); err != nil {
 			return err
 		}
-		return gateStarted(ctx, tx, p, run, pr, head.HeadSHA)
+		return gateStarted(ctx, tx, p, run, pr, head.HeadSHA, attrs)
 	})
 	if err != nil {
 		s.heads.gated[run.TaskID] = prev
@@ -310,7 +318,7 @@ func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.R
 		if err := tx.SetTaskPR(ctx, id, pr); err != nil {
 			return err
 		}
-		return gateStarted(ctx, tx, p, run, pr, sha)
+		return gateStarted(ctx, tx, p, run, pr, sha, nil)
 	})
 	if err != nil {
 		s.heads.gated[id] = prev
@@ -332,13 +340,6 @@ func (s *Scheduler) reportTimers(ctx context.Context, id model.TaskID) ([]store.
 		return timers, err
 	}
 	return slices.DeleteFunc(timers, func(t store.Timer) bool { return gateTimer(t.Kind) }), nil
-}
-
-// gateStarted appends the gate_started event of a gate turn on sha.
-func gateStarted(ctx context.Context, tx *store.Tx, p config.Project, run model.Run, pr int, sha string) error {
-	_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateStarted, Project: p.Name, TaskID: run.TaskID,
-		RunID: run.ID, Detail: headAt(pr, sha)})
-	return err
 }
 
 // kindTimers is the armed timers of task whose kind is one of kinds.

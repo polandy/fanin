@@ -754,8 +754,13 @@ func TestAU28PausedProjectNotResumed(t *testing.T) {
 	const span = 2 * time.Hour
 	h := autoHarness(t, true)
 	h.retryableQuestion(ownerTask("a1"))
-	h.addTask(ownerTask("a2"))
+	a2 := ownerTask("a2")
+	a2.Project, a2.Shape = projAlpha, model.ShapePR
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		// In the pause's own transaction: a loop step between the two would start a2, which closes its question.
+		if err := tx.CreateTask(ctx, a2); err != nil {
+			return err
+		}
 		if _, err := tx.RequestPauseUntil(ctx, projAlpha, h.clk.Now().Add(span)); err != nil {
 			return err
 		}
