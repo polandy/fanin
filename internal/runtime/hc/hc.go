@@ -26,8 +26,7 @@ const (
 	TrustDialogLines = 30
 	ScreenLines      = 200
 	// AnswerTail caps how much of an odd hc answer an error quotes.
-	AnswerTail    = 200
-	permissionArg = "auto"
+	AnswerTail = 200
 )
 
 // The labels every fanin terminal carries.

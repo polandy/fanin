@@ -167,6 +167,10 @@ const (
 	// EventPermissionAsked records a permission prompt the allowlist did not cover, which became an owner question; its
 	// detail is the tool and its command or path (SCENARIOS PM-8). Counting it per task gives the dialog rate.
 	EventPermissionAsked EventType = "permission_asked"
+	// EventPermissionDenied records a call no rule covers that fanind denied at once because the run's permission mode
+	// asks nobody; its detail is the tool and its command or path. A run's denial count is its number of these
+	// (SCENARIOS PM-15).
+	EventPermissionDenied EventType = "permission_denied"
 	// EventNothingOffTopic records a nothing result whose reason names none of the task's subject words; its detail
 	// names the subject (SCENARIOS OC-46).
 	EventNothingOffTopic EventType = "nothing_off_topic"
@@ -335,7 +339,8 @@ var AllEventTypes = []EventType{
 	EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed, EventReviewTimedOut, EventReconciled,
 	EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped, EventQuarantined, EventLateResult,
 	EventPickFallback, EventAutoAnswered, EventAutoRefused, EventPermissionApproved, EventPermissionAsked,
-	EventReviewFinding, EventConfigReloaded, EventReviewResult, EventReviewRequested, EventWorkerDecided,
+	EventPermissionDenied, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventReviewRequested,
+	EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventWipBranchDeleted, EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened,
 	EventMergeRetried, EventDeployWaiting, EventForgeRateLimited, EventForgeHoldStarted, EventForgeHoldLifted,

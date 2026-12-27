@@ -54,9 +54,8 @@ const (
 	// PathCommand prepends a directory to the pane shell's PATH; %s is the directory.
 	PathCommand = "set -gx PATH %s $PATH"
 	// EnvCommand exports one variable in the pane's shell: its name, then its quoted value.
-	EnvCommand    = "set -gx %s '%s'"
-	KeyEnter      = "enter"
-	permissionArg = "auto"
+	EnvCommand = "set -gx %s '%s'"
+	KeyEnter   = "enter"
 )
 
 // The agent statuses the adapter switches on; Gone marks an agent herdr no longer lists.
@@ -307,7 +306,7 @@ func (r *Runtime) startArgv(spec runtime.RunSpec, pane string) []string {
 	if kind(spec) == runtime.KindOpencode {
 		return append(argv, spec.Project)
 	}
-	argv = append(argv, "--permission-mode", permissionArg, "--strict-mcp-config", "--mcp-config", spec.MCPConfig)
+	argv = append(argv, "--permission-mode", spec.PermissionArg(), "--strict-mcp-config", "--mcp-config", spec.MCPConfig)
 	if spec.Settings != "" {
 		argv = append(argv, "--settings", spec.Settings)
 	}

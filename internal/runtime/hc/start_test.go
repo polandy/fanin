@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/hc"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -420,4 +421,34 @@ func TestStartTempDir(t *testing.T) {
 		t.Fatalf("Start: %v", res.err)
 	}
 	f.runner.Done()
+}
+
+// see SCENARIOS PM-17: claude gets the run's permission mode; a spec without one runs auto, as before.
+func TestStartPermissionModePM17(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode model.PermissionMode
+		want string
+	}{
+		{"PM-17_no_mode_is_auto", "", string(model.PermissionAuto)},
+		{"PM-17_auto", model.PermissionAuto, string(model.PermissionAuto)},
+		{"PM-17_dontAsk", model.PermissionDontAsk, string(model.PermissionDontAsk)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			s := spec
+			s.PermissionMode = tc.mode
+			argv := slices.Clone(runArgv)
+			argv[slices.Index(argv, "--permission-mode")+1] = tc.want
+			f.runner.Expect(argv, testutil.Reply{Stdout: runAnswer})
+			done := f.startAsync(s)
+			l := f.ready(t)
+			l.lines <- snapshot(1, "live", "")
+			l.lines <- heartbeat(1)
+			l.lines <- statusLine(2, root("working"), noRecords)
+			if res := <-done; res.err != nil {
+				t.Fatalf("Start: %v", res.err)
+			}
+		})
+	}
 }
