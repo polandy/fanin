@@ -44,7 +44,8 @@ func (s *GateControl) ownerSentBack(ctx context.Context, p config.Project, ev mo
 // sendBack ends any go for head, closes the gated question and nudges run with the owner's text as a review
 // finding, and red, the red verdict of head, when set; a cold or gone worker is handed over to a fresh run with it.
 // It counts no review nudge.
-func (s *GateControl) sendBack(ctx context.Context, p config.Project, run model.Run, pr int, head, text, red string) error {
+func (s *GateControl) sendBack(ctx context.Context, p config.Project, run model.Run, pr int,
+	head, text, red string) error {
 	if waits, err := s.host.awaitSlot(ctx, p, run); waits || err != nil {
 		return err
 	}
@@ -92,7 +93,8 @@ func (s *GateControl) gatedSentBack(ctx context.Context, p config.Project, run m
 
 // sentBackEvent is the newest owner_sent_back of task id; ok is false when there is none for head. With anyHead an
 // empty head matches it too.
-func (s *GateControl) sentBackEvent(ctx context.Context, id model.TaskID, head string, anyHead bool) (model.Event, bool, error) {
+func (s *GateControl) sentBackEvent(ctx context.Context, id model.TaskID, head string,
+	anyHead bool) (model.Event, bool, error) {
 	evs, err := s.d.Store.TaskEventsOfType(ctx, id, model.EventOwnerSentBack)
 	if err != nil {
 		return model.Event{}, false, fmt.Errorf("sched: read the owner send backs of %s: %w", id, err)

@@ -10,6 +10,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// gatedLeaveLabel is the gated question's acknowledging option.
+const gatedLeaveLabel = "Leave it"
+
 // gatedBackAt is gatedAt with the three options askGated offers, Send it back third.
 func (e *env) gatedBackAt(t *testing.T, gated string) {
 	t.Helper()
@@ -30,7 +33,7 @@ func (e *env) gatedBackFor(t *testing.T, gated, head string) {
 	}
 	if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{Cause: model.StopGuard, TaskID: taskID, Project: proj,
 		Kind: model.QuestionGated, Question: "alpha: PR #7 is green and waits for your go", Head: head,
-		Options: []model.Option{{Label: model.GatedGo}, {Label: "Leave it"},
+		Options: []model.Option{{Label: model.GatedGo}, {Label: gatedLeaveLabel},
 			{Label: model.GatedSendBack, FreeText: true}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +188,7 @@ func TestGatedSendBack(t *testing.T) {
 		}
 		if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: study, Project: proj,
 			Kind: model.QuestionGated, Question: "Task study: PR #8 is green but neither merges nor waits for your go",
-			Head: askedHead, Options: []model.Option{{Label: model.GatedGo}, {Label: "Leave it"},
+			Head: askedHead, Options: []model.Option{{Label: model.GatedGo}, {Label: gatedLeaveLabel},
 				{Label: model.GatedSendBack, FreeText: true}}}); err != nil {
 			t.Fatal(err)
 		}
