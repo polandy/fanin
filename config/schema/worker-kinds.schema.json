@@ -47,6 +47,7 @@
         "default_model": {"description": "model when neither owner, project nor picker names one", "type": "string", "minLength": 1},
         "endpoint": {"$ref": "#/$defs/endpoint"},
         "permission_mode": {"description": "claude --permission-mode of the kind's runs; default auto, dontAsk with an endpoint, which never takes auto (PM-16)", "enum": ["auto", "dontAsk"]},
+        "weak": {"description": "intake checks a task of the kind strictly (IN-31); unset is true with endpoint, false without", "type": "boolean"},
         "usage": {
           "description": "quota-aware dispatch: read the kind's usage windows before each run and hold a run its runway does not cover (QD-1)",
           "type": "object",

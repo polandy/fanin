@@ -24,6 +24,8 @@ type WorkerKind struct {
 	Endpoint *Endpoint `yaml:"endpoint,omitempty"`
 	// PermissionMode is the --permission-mode of the kind's runs; empty is Permission's default (SCENARIOS PM-16).
 	PermissionMode model.PermissionMode `yaml:"permission_mode,omitempty"`
+	// Weak makes intake check a task of the kind strictly; unset is true for an endpoint kind (SCENARIOS MC-19).
+	Weak *bool `yaml:"weak,omitempty"`
 }
 
 // Permission is the kind's permission mode: the one set, else dontAsk for an endpoint kind and auto for any other.
@@ -35,6 +37,14 @@ func (k WorkerKind) Permission() model.PermissionMode {
 		return model.PermissionDontAsk
 	}
 	return model.PermissionAuto
+}
+
+// IsWeak reports whether intake checks a task of the kind strictly.
+func (k WorkerKind) IsWeak() bool {
+	if k.Weak != nil {
+		return *k.Weak
+	}
+	return k.Endpoint != nil
 }
 
 // The defaults of a usage block (SCENARIOS QD-1).
