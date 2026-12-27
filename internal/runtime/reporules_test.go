@@ -168,6 +168,57 @@ func TestLocalRepoRulesFailsClosed(t *testing.T) {
 }
 
 // see SCENARIOS MC-23
+//
+// Every key that can restrict a run and is not carried over refuses the start, and so does one fanin does not know.
+func TestLocalRepoRulesRefusesOtherRestrictions(t *testing.T) {
+	for key, text := range map[string]string{
+		"sandbox":                                  `{"sandbox":{"enabled":true,"filesystem":{"denyRead":["./.env"]}}}`,
+		"deniedMcpServers":                         `{"deniedMcpServers":[{"serverName":"x"}]}`,
+		"allowedMcpServers":                        `{"allowedMcpServers":[]}`,
+		"disabledMcpjsonServers":                   `{"disabledMcpjsonServers":["x"]}`,
+		"disableClaudeAiConnectors":                `{"disableClaudeAiConnectors":true}`,
+		"disableAutoMode":                          `{"disableAutoMode":"disable"}`,
+		"autoMode":                                 `{"autoMode":{}}`,
+		"agent":                                    `{"agent":"reader"}`,
+		"enabledPlugins":                           `{"enabledPlugins":{"guard@acme":true}}`,
+		"skillOverrides":                           `{"skillOverrides":{"x":"off"}}`,
+		"disableSkillShellExecution":               `{"disableSkillShellExecution":true}`,
+		"availableModels":                          `{"availableModels":["haiku"]}`,
+		"aKeyOfALaterClaude":                       `{"aKeyOfALaterClaude":1}`,
+		"permissions.aLaterKey":                    `{"permissions":{"aLaterKey":1}}`,
+		"permissions.defaultMode plan":             `{"permissions":{"defaultMode":"plan"}}`,
+		"permissions.defaultMode dontAsk":          `{"permissions":{"defaultMode":"dontAsk"}}`,
+		"permissions.disableBypassPermissionsMode": `{"permissions":{"disableBypassPermissionsMode":"disable"}}`,
+		"permissions.blockWritesOutsideWorkingDirectories": `{"permissions":{"blockWritesOutsideWorkingDirectories":true}}`,
+		"env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB":             `{"env":{"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB":"1"}}`,
+		"env.DISABLE_TELEMETRY":                            `{"env":{"DISABLE_TELEMETRY":"1"}}`,
+	} {
+		for _, file := range []string{projectFile, localFile} {
+			t.Run("MC-23_"+key+"_in_"+filepath.Base(file), func(t *testing.T) {
+				dir := put(t, t.TempDir(), map[string]string{file: text})
+				_, err := runtime.LocalRepoRules(dir)
+				if !errors.Is(err, runtime.ErrRepoRules) || !strings.Contains(err.Error(), filepath.Join(dir, file)+": "+key+" ") {
+					t.Errorf("LocalRepoRules = %v, want ErrRepoRules naming the file and %s", err, key)
+				}
+			})
+		}
+	}
+	for name, text := range map[string]string{
+		"settings_that_restrict_nothing": `{"$schema":"x","model":"opus","hooks":{},"statusLine":{},"apiKeyHelper":"x",` +
+			`"env":{"FOO":"1","ANTHROPIC_API_KEY":"x","CLAUDE_CODE_USE_BEDROCK":"1","CLAUDE_CODE_OAUTH_TOKEN":"x"},` +
+			`"permissions":{"allow":["Read"],"additionalDirectories":["../x"],"defaultMode":"acceptEdits"}}`,
+		"a_key_without_a_value": `{"sandbox":null,"env":null,"permissions":{"defaultMode":null}}`,
+	} {
+		t.Run("MC-23_"+name+"_start", func(t *testing.T) {
+			got, err := runtime.LocalRepoRules(put(t, t.TempDir(), map[string]string{projectFile: text}))
+			if err != nil || !got.Empty() {
+				t.Errorf("LocalRepoRules = %v, %v; want no rule and no error", got, err)
+			}
+		})
+	}
+}
+
+// see SCENARIOS MC-23
 func TestRepoRulesHeadlessArgs(t *testing.T) {
 	if got := (runtime.RepoRules{}).HeadlessArgs(); got != nil {
 		t.Errorf("args without rules = %q, want none", got)

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -278,4 +280,38 @@ func TestPlannerRunsAgainstTheEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	rr.Done()
+}
+
+// see SCENARIOS MC-23
+func TestPlannerRefusesARepositorySandbox(t *testing.T) {
+	for _, tc := range []struct {
+		name, settings string
+		starts         int
+	}{
+		{"MC-23_a_repository_with_a_sandbox_is_refused", `{"sandbox":{"enabled":true}}`, 0},
+		{"MC-23_a_repository_without_one_starts", `{"model":"opus"}`, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, ".claude"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(tc.settings), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			rr := testutil.NewRecordingRunner(t)
+			ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: "qwen", ConfigDir: "/srv/claude-local"}
+			if tc.starts > 0 {
+				want := slices.Clone(argv)
+				want[slices.Index(want, modelID)] = ep.Model
+				want = slices.Insert(want, slices.Index(want, "--allowedTools"), "--permission-mode", "default")
+				rr.Expect(ep.Wrap(want), reply(fenced(reviewJSON)))
+			}
+			_, err := planner(rr).Plan(t.Context(), plan.Request{Project: "fanin", Dir: dir, Base: "main", Model: modelID,
+				Text: "split the store", Endpoint: ep})
+			if refused := errors.Is(err, runtime.ErrRepoRules); refused != (tc.starts == 0) || len(rr.Calls()) != tc.starts {
+				t.Errorf("Plan = %v with %d starts, want %d", err, len(rr.Calls()), tc.starts)
+			}
+		})
+	}
 }

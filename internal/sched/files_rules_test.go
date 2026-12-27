@@ -19,6 +19,8 @@ import (
 
 const repoRulesText = `{"env":{"A":"1"},"permissions":{"allow":["Bash(x)"],"deny":["Read(./.env)"],"ask":["Bash(make *)"]}}`
 
+const sandboxText = `{"sandbox":{"enabled":true,"filesystem":{"denyRead":["./.env"]}}}`
+
 // writeRepoSettings writes the project settings of the repository at dir.
 func writeRepoSettings(t *testing.T, dir, text string) {
 	t.Helper()
@@ -96,16 +98,16 @@ func TestSettingsWithoutAnAllowlistKeepTheirDenials(t *testing.T) {
 	}
 }
 
-// rulesHost is a fakeHost whose repository has repoRulesText as its project settings.
+// rulesHost is a fakeHost whose repository has text as its project settings.
 type rulesHost struct {
 	*fakeHost
-	tree string
+	tree, text string
 }
 
 func (h rulesHost) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
 	switch file := cmd.Argv[len(cmd.Argv)-1]; {
 	case file == h.tree+"/.claude/settings.json":
-		return runtime.Result{Stdout: []byte(repoRulesText)}, nil
+		return runtime.Result{Stdout: []byte(h.text)}, nil
 	case strings.HasPrefix(file, h.tree) || strings.Contains(file, ".git"):
 		return runtime.Result{}, &runtime.ExitError{Code: 66}
 	}
@@ -119,7 +121,7 @@ func (h rulesHost) ReadFile(_ context.Context, path string) ([]byte, bool, error
 
 // see SCENARIOS MC-23
 func TestCarryRulesRemote(t *testing.T) {
-	h := rulesHost{&fakeHost{}, "/srv/wt"}
+	h := rulesHost{&fakeHost{}, "/srv/wt", repoRulesText}
 	f, p := remoteFiles(t, h.fakeHost)
 	remote := f.Remotes[testRemote]
 	remote.FS = h
@@ -137,6 +139,13 @@ func TestCarryRulesRemote(t *testing.T) {
 	}
 	if diff := cmp.Diff(withRules(before), decodeSettings(t, h.writes[paths.Settings].data)); diff != "" {
 		t.Errorf("settings on the host (-want +got):\n%s", diff)
+	}
+	h.text = sandboxText
+	remote.FS = h
+	f.Remotes[testRemote] = remote
+	if err := f.CarryRules(t.Context(), p, testRunIDRem, h.tree); !errors.Is(err, runtime.ErrRepoRules) ||
+		!strings.Contains(err.Error(), h.tree+"/.claude/settings.json: sandbox ") {
+		t.Errorf("CarryRules with a sandbox = %v, want ErrRepoRules naming the file and the key", err)
 	}
 	h.runErr = errors.New("host gone")
 	if err := f.CarryRules(t.Context(), p, testRunIDRem, "/srv/other"); !errors.Is(err, h.runErr) {
@@ -181,12 +190,23 @@ func TestLaunchCarriesTheRepositoryRules(t *testing.T) {
 			t.Error("the settings lack the repository's deny rule")
 		}
 	})
+	t.Run("MC-23_a_sandbox_fails_the_run_with_the_reason", func(t *testing.T) {
+		h := launch(t, sandboxText, true, model.RunFailed)
+		if n := len(h.rt.starts()); n != 0 {
+			t.Errorf("starts = %d, want none", n)
+		}
+		h.until(h.taskIn("a1", model.TaskFailed))
+		if got := h.events("a1", model.EventTaskState); !strings.Contains(got[len(got)-1], "settings.json: sandbox ") {
+			t.Errorf("task detail = %q, want the file and the key", got[len(got)-1])
+		}
+	})
 	t.Run("MC-23_a_broken_file_fails_the_run", func(t *testing.T) {
 		if n := len(launch(t, "{", true, model.RunFailed).rt.starts()); n != 0 {
 			t.Errorf("starts = %d, want none", n)
 		}
 	})
 	t.Run("MC-25_any_other_run_leaves_them_to_claude", func(t *testing.T) {
+		launch(t, sandboxText, false, model.RunWorking)
 		if denied(t, launch(t, repoRulesText, false, model.RunWorking)) {
 			t.Error("the settings repeat the repository's deny rule")
 		}
