@@ -162,13 +162,22 @@ func (r *Reviewer) settle(ctx context.Context, req Request, head string) {
 	}
 }
 
-// hold turns res of a review that failed with cause into not ready with the blockers that stand in first.
-func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firstAnswer, cause error) (Result, error) {
+// hold turns res of a review that failed with cause into not ready with the blockers that stand in first, plus
+// fanind's own feature map blocker of ev (VF-67). A blocker that opens a done one of the ledger again keeps its ID.
+func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firstAnswer, cause error,
+	ev evidence) (Result, error) {
+	first.blockers = reopened(first.blockers, req.Ledger)
 	blockers := first.onlyHolds().blockers
 	if first.unparsed || len(blockers) == 0 {
 		blockers = append(blockers, noBlockerNamed(first.url))
 	}
-	blockers = heldIDs(blockers, req.Ledger, res.HeadSHA, first.url, first.text)
+	var own []model.Blocker
+	if ev.invalidMap != nil {
+		own = []model.Blocker{ev.invalidMap.blocker()}
+		blockers = slices.DeleteFunc(blockers, func(b model.Blocker) bool { return b.ID == own[0].ID })
+	}
+	blockers = append(keepReopened(heldIDs(blockers, req.Ledger, res.HeadSHA, first.url, first.text), blockers,
+		req.Ledger), own...)
 	lines := make([]string, len(blockers))
 	for i, b := range blockers {
 		lines[i] = "- " + blockerLine(b)
@@ -184,9 +193,28 @@ func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firs
 	}
 	slog.WarnContext(ctx, HeldPosted, append(retryAttrs(req, describe(blockers)), "comment", first.url, "err", cause)...)
 	res.Verdict, res.Blockers, res.CommentURL, res.Text = NotReady, blockers, first.url, oneLine(text, TextLimit)
-	res.Findings, res.Own, res.OwnMissing, res.StatusText = nil, nil, nil, blockers[0].Summary
+	res.Findings, res.Own, res.OwnMissing, res.StatusText = nil, own, nil, blockers[0].Summary
+	if len(own) > 0 {
+		res.StatusText = own[0].Summary
+	}
 	res.Held = true
 	return res, nil
+}
+
+// keepReopened gives back the ledger ID that heldIDs replaced in held for each of blockers that opens a done blocker of
+// ledger again, with no weaker class than the ledger has: the unreadable round never closes or downgrades it.
+func keepReopened(held, blockers, ledger []model.Blocker) []model.Blocker {
+	for i, b := range blockers {
+		at := slices.IndexFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID && reopens(l) })
+		if at < 0 || !b.Open() {
+			continue
+		}
+		held[i] = b
+		if slices.Index(classStrength, ledger[at].Class) > slices.Index(classStrength, b.Class) {
+			held[i].Class = ledger[at].Class
+		}
+	}
+	return held
 }
 
 // noBlockerNamed is the must-fix that stands for the not ready comment at url that names no readable open blocker.

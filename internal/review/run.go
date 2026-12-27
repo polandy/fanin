@@ -22,7 +22,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	if err == nil || !first.holds() || ctx.Err() != nil {
 		return res, err
 	}
-	return r.hold(ctx, req, res, first, err)
+	return r.hold(ctx, req, res, first, err, ev)
 }
 
 // tries runs the skill and reads its comment, once more with CorrectionNote and a new marker when there is no comment
