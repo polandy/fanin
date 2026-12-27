@@ -43,13 +43,18 @@ type fakeCIRuns struct {
 
 	asked     []string
 	cancelled []int64
-	tries     int
-	reruns    [][]int64
+	// refused are the runs whose cancel fails, ended those that had ended before it; attempt is the runs' newest one.
+	refused, ended []int64
+	attempt        int64
+	// called, when set, gets a value as a cancel begins, which then hangs until the scheduler stops.
+	called chan struct{}
+	tries  int
+	reruns [][]int64
 	// stops are the stop times RerunCancelled was called with.
 	stops []time.Time
 }
 
-func (f *fakeCIRuns) ActiveRuns(_ context.Context, _ config.Project, _ int, head string) ([]int64, error) {
+func (f *fakeCIRuns) ActiveRuns(_ context.Context, _ config.Project, _ int, head string) ([]forge.RunAttempt, error) {
 	offLoop("CIRuns.ActiveRuns")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -57,21 +62,33 @@ func (f *fakeCIRuns) ActiveRuns(_ context.Context, _ config.Project, _ int, head
 	if f.listErr != nil || head != f.head {
 		return nil, f.listErr
 	}
-	return slices.Clone(f.active), nil
+	var runs []forge.RunAttempt
+	for _, id := range f.active {
+		runs = append(runs, forge.RunAttempt{ID: id, Attempt: 1})
+	}
+	return runs, nil
 }
 
-func (f *fakeCIRuns) CancelRun(_ context.Context, _ config.Project, id int64) error {
+func (f *fakeCIRuns) CancelRun(ctx context.Context, _ config.Project, id int64) (bool, error) {
 	offLoop("CIRuns.CancelRun")
+	if f.called != nil {
+		f.called <- struct{}{}
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
 	if f.onCancel != nil {
 		f.onCancel(id)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cancelled = append(f.cancelled, id)
-	return f.cancelErr
+	if slices.Contains(f.refused, id) {
+		return false, forge.ErrNetwork
+	}
+	return f.cancelErr == nil && !slices.Contains(f.ended, id), f.cancelErr
 }
 
-func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, _ string, ids []int64,
+func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, _ string, runs []forge.RunAttempt,
 	stop time.Time) (CIRerun, bool, error) {
 	offLoop("CIRuns.RerunCancelled")
 	f.mu.Lock()
@@ -87,7 +104,16 @@ func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, _ strin
 	if f.noneLeft {
 		return CIRerun{}, true, nil
 	}
-	f.reruns = append(f.reruns, slices.Clone(ids))
+	var ids []int64
+	for _, r := range runs {
+		if r.Attempt == max(f.attempt, 1) {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return CIRerun{}, true, nil
+	}
+	f.reruns = append(f.reruns, ids)
 	if f.onRerun != nil {
 		f.onRerun()
 	}
@@ -312,7 +338,7 @@ func TestCIOfAHeadThatNeedsNoCommitRunsOn(t *testing.T) {
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskGating))
 		r.onLoop(func(ctx context.Context) {
-			if err := r.s.cancelRuns(ctx, r.alpha(), run, "h2", []int64{9}); err != nil {
+			if err := r.s.cancelRuns(ctx, r.alpha(), run, "h2", []forge.RunAttempt{{ID: 9, Attempt: 1}}); err != nil {
 				t.Errorf("cancelRuns = %v", err)
 			}
 		})
@@ -613,6 +639,101 @@ func TestTimeoutBeforeTheStopIsRed(t *testing.T) {
 		}
 		if got := r.rt.sent(run.Worker.Agent); len(got) != 2 || !strings.Contains(got[1], "failed: ci cancelled") {
 			t.Errorf("nudges = %q, want a second one with the timed out check", got)
+		}
+	})
+}
+
+// timeoutLater answers a ready review of h1 whose CI check, of run id, ended cancelled 30 minutes after the stop.
+func (r *mergeRig) timeoutLater(rv *fakeReviewer, live *livePR, id int64) {
+	r.t.Helper()
+	late := func(pr forge.PR) forge.PR {
+		pr = ciOfRun(pr, forge.CheckCancelled)
+		pr.Checks[0].RunID, pr.Checks[0].UpdatedAt = id, epoch.Add(30*time.Minute)
+		return pr
+	}
+	rv.mu.Lock()
+	rv.readyFrom, rv.posts = 2, append(rv.posts, late(greenAt("h1")))
+	rv.mu.Unlock()
+	r.f.answer(late(headed(reviewRedPR(), "h1")))
+	live.set(titleAfter)
+}
+
+// redOnCI waits for the worker's second nudge and checks that it names the cancelled CI check and nothing merged.
+func (r *mergeRig) redOnCI(ci *fakeCIRuns, run model.Run) {
+	r.t.Helper()
+	if text := r.nudgedWith(run, 2); !strings.Contains(text, "failed: ci cancelled") {
+		r.t.Errorf("nudge = %q, want the cancelled check", text)
+	}
+	r.noBackground()
+	r.noMerge()
+	if _, _, reruns := ci.calls(); len(reruns) != 0 {
+		r.t.Errorf("reruns = %v, want none", reruns)
+	}
+}
+
+// see SCENARIOS GH-124
+func TestOnlyAnAcceptedCancelIsHeld(t *testing.T) {
+	parallel(t)
+	for _, tc := range []struct {
+		name string
+		set  func(*fakeCIRuns)
+		// late is the run whose job times out after the stop; accepted the runs the ci_cancel_accepted names.
+		late     int64
+		accepted []string
+	}{
+		{"GH-124_a_job_that_times_out_after_a_cancel_that_failed_is_red", func(ci *fakeCIRuns) { ci.refused = []int64{ciRunID} },
+			ciRunID, nil},
+		{"GH-124_a_run_that_had_ended_before_the_cancel_is_not_held", func(ci *fakeCIRuns) { ci.ended = []int64{ciRunID} },
+			ciRunID, nil},
+		{"GH-124_of_two_runs_the_one_whose_cancel_failed_is_red", func(ci *fakeCIRuns) {
+			ci.active, ci.refused = []int64{ciRunID, 8}, []int64{8}
+		}, 8, []string{"h1 7"}},
+		{"GH-124_a_later_attempt_of_the_stopped_run_that_times_out_is_red", func(ci *fakeCIRuns) { ci.attempt = 2 },
+			ciRunID, []string{"h1 7"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, rv, ci, live := stopRig(t, stopConfig(), mustFix())
+			tc.set(ci)
+			r.start()
+			run := r.startPR("a1", "")
+			r.redRound(run, 1)
+			r.cancelledRuns(ci, len(ci.active))
+			if diff := cmp.Diff(tc.accepted, r.ciEvents(model.EventCICancelAccepted)); diff != "" {
+				t.Errorf("ci_cancel_accepted events (-want +got):\n%s", diff)
+			}
+			r.timeoutLater(rv, live, tc.late)
+			r.report(run, donePR)
+			if ci.attempt > 1 {
+				r.until(r.hasEvent("a1", model.EventCIRerun))
+				r.noBackground()
+				r.advance(gate.WatchInterval)
+			}
+			r.redOnCI(ci, run)
+		})
+	}
+
+	t.Run("GH-124_a_restart_before_the_cancel_was_answered_holds_nothing", func(t *testing.T) {
+		r, rv, ci, live := stopRig(t, stopConfig(), mustFix())
+		ci.called = make(chan struct{}, 1)
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.await(ci.called)
+		r.restart()
+		if stops, accepted := r.ciStops(), r.ciEvents(model.EventCICancelAccepted); len(stops) != 1 || len(accepted) != 0 {
+			t.Errorf("ci_cancelled = %v, ci_cancel_accepted = %v; want one stop and no accepted run", stops, accepted)
+		}
+		r.timeoutLater(rv, live, ciRunID)
+		r.report(r.run(run.ID), donePR)
+		r.until(func() bool { return len(r.eventsOf("a1", model.EventGateVerdict)) > 1 })
+		red, ok := earlierCIRed(r.eventsOf("a1", model.EventGateVerdict), "h1")
+		if !ok || !slices.Equal(red.Red, []string{"ci"}) {
+			t.Errorf("recorded CI red of h1 = %+v, %v; want ci", red, ok)
+		}
+		r.noBackground()
+		r.noMerge()
+		if got := ci.rerunTries(); got != 0 {
+			t.Errorf("rerun tries = %d, want none", got)
 		}
 	})
 }

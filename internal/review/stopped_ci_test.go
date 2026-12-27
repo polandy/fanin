@@ -29,7 +29,7 @@ func TestReviewEvidenceOfStoppedCI(t *testing.T) {
 			f := newForge(nil, []forge.Comment{comment(9, readyBody)})
 			f.ci = []forge.Check{{Name: "e2e", State: forge.CheckCancelled, RunID: tc.run, UpdatedAt: start}}
 			req := request()
-			req.Stopped = gate.StoppedCI{Head: headSHA, Runs: []int64{stoppedRun}, At: start.Add(-time.Minute)}
+			req.Stopped = gate.StoppedCI{Head: headSHA, Runs: []forge.RunAttempt{{ID: stoppedRun, Attempt: 1}}, At: start.Add(-time.Minute)}
 			if _, err := newSetup(rr, f).reviewer().Review(context.Background(), req); err != nil {
 				t.Fatalf("Review: %v", err)
 			}

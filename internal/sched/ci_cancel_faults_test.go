@@ -28,7 +28,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		h.addTask(ownerTask("a1"))
 		ci := &fakeCIRuns{}
 		h.fault(tableEvents, sqlInsert)
-		if err := bare(h, ci).cancelRuns(t.Context(), h.cfg.Projects[0], run, "h1", []int64{ciRunID}); err == nil {
+		if err := bare(h, ci).cancelRuns(t.Context(), h.cfg.Projects[0], run, "h1", []forge.RunAttempt{{ID: ciRunID, Attempt: 1}}); err == nil {
 			t.Error("cancelRuns with a failing event write = nil, want an error")
 		}
 		if _, cancelled, _ := ci.calls(); len(cancelled) != 0 {
@@ -65,17 +65,20 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 	})
 
 	t.Run("GH-123_an_unreadable_run_id_is_an_error", func(t *testing.T) {
-		for _, bad := range []model.EventType{model.EventCICancelled, model.EventCIRerun} {
+		for _, bad := range []model.EventType{model.EventCICancelAccepted, model.EventCIRerun} {
 			h := newHarness(t, stopConfig())
 			h.addTask(ownerTask("a1"))
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
-				for _, typ := range []model.EventType{model.EventCICancelled, model.EventCIRerun} {
+				for _, typ := range []model.EventType{model.EventCICancelled, model.EventCICancelAccepted, model.EventCIRerun} {
 					runs := "7"
 					if typ == bad {
 						runs = "seven"
 					}
-					if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "a1",
-						Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: runs}}); err != nil {
+					attrs := model.Attrs{model.AttrHead: "h1", model.AttrRuns: runs}
+					if typ == model.EventCICancelAccepted {
+						attrs[model.AttrAttempts] = "1"
+					}
+					if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "a1", Attrs: attrs}); err != nil {
 						return err
 					}
 				}
@@ -87,6 +90,41 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-124_an_accepted_cancel_without_a_readable_attempt_is_an_error", func(t *testing.T) {
+		for _, attempts := range []string{"one", "1,2"} {
+			h := newHarness(t, stopConfig())
+			h.addTask(ownerTask("a1"))
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelled, Project: projAlpha, TaskID: "a1",
+					Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: "7"}}); err != nil {
+					return err
+				}
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelAccepted, Project: projAlpha, TaskID: "a1",
+					Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: "7", model.AttrAttempts: attempts}})
+				return err
+			})
+			if st, err := bare(h, nil).d.stoppedCI(t.Context(), "a1"); err == nil {
+				t.Errorf("stoppedCI with attempts %q = %+v, nil; want an error", attempts, st)
+			}
+		}
+	})
+
+	t.Run("GH-124_an_accepted_cancel_that_cannot_be_recorded_is_logged_and_holds_nothing", func(t *testing.T) {
+		r, _, ci, _ := stopRig(t, stopConfig(), mustFix())
+		r.start()
+		run := r.startPR("a1", "")
+		r.sql(`CREATE TRIGGER fault_accept BEFORE INSERT ON events WHEN NEW.detail LIKE 'cancel of runs %' ` +
+			`BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		r.redRound(run, 1)
+		r.cancelledRuns(ci, 1)
+		if log := r.logs.String(); !strings.Contains(log, CIAcceptUnstored) {
+			t.Errorf("log lacks %q", CIAcceptUnstored)
+		}
+		if st, err := r.s.d.stoppedCI(t.Context(), "a1"); err != nil || st.Head != "h1" || len(st.Runs) != 0 {
+			t.Errorf("stoppedCI = %+v, %v; want the stop of h1 without a run", st, err)
+		}
+	})
+
 	t.Run("GH-123_a_rerun_without_a_readable_end_is_an_error", func(t *testing.T) {
 		for _, attrs := range []model.Attrs{{model.AttrHead: "h1", model.AttrRuns: "7"},
 			{model.AttrHead: "h1", model.AttrRuns: "7", model.AttrStoppedEnd: "noon"}} {
@@ -95,6 +133,10 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelled, Project: projAlpha, TaskID: "a1",
 					Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: "7"}}); err != nil {
+					return err
+				}
+				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelAccepted, Project: projAlpha, TaskID: "a1",
+					Attrs: model.Attrs{model.AttrHead: "h1", model.AttrRuns: "7", model.AttrAttempts: "1"}}); err != nil {
 					return err
 				}
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCIRerun, Project: projAlpha, TaskID: "a1", Attrs: attrs})

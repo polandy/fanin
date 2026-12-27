@@ -22,7 +22,7 @@ const (
 // stoppedTarget is a target whose run stoppedRun fanind cancelled on headSHA at stopMinute.
 func stoppedTarget() gate.Target {
 	tg := githubTarget()
-	tg.Stopped = gate.StoppedCI{Head: headSHA, Runs: []int64{stoppedRun}, At: start.Add(stopMinute * time.Minute)}
+	tg.Stopped = gate.StoppedCI{Head: headSHA, Runs: []forge.RunAttempt{{ID: stoppedRun, Attempt: 1}}, At: start.Add(stopMinute * time.Minute)}
 	return tg
 }
 
@@ -53,6 +53,8 @@ func TestGateStoppedCI(t *testing.T) {
 	}
 	moved := stoppedTarget()
 	moved.Stopped.Head = "older"
+	refused := stoppedTarget()
+	refused.Stopped.Runs = nil
 	stale := stoppedTarget()
 	stale.EarlierReds = []gate.EarlierRed{{Head: headSHA, At: start.Add(9 * time.Minute)}}
 	greenRes := gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}
@@ -93,6 +95,8 @@ func TestGateStoppedCI(t *testing.T) {
 			redFor(gate.CauseCI, "failed: ci cancelled")},
 		{"GH-124_a_check_of_a_run_fanind_did_not_stop_is_red", stoppedTarget(),
 			openPR(ofRun(otherRun, check("ci", forge.CheckCancelled, 11)), ready),
+			redFor(gate.CauseCI, "failed: ci cancelled")},
+		{"GH-124_a_stop_without_an_accepted_cancel_holds_nothing", refused, openPR(job(forge.CheckCancelled, 11), ready),
 			redFor(gate.CauseCI, "failed: ci cancelled")},
 		{"GH-124_a_cancelled_check_on_another_head_is_red", moved, openPR(job(forge.CheckCancelled, 11), ready),
 			redFor(gate.CauseCI, "failed: ci cancelled")},
