@@ -22,7 +22,8 @@ const (
 // AttrRuns is the workflow run ids of a ci_cancelled, ci_cancel_accepted or ci_rerun, written by JoinRunIDs.
 const AttrRuns = "runs"
 
-// AttrAttempts is the stopped attempt of each of the runs of a ci_cancelled or ci_cancel_accepted, in their order, by JoinRunIDs.
+// AttrAttempts is the stopped attempt of each of the runs of a ci_cancelled or ci_cancel_accepted, in their order,
+// written by JoinRunIDs.
 const AttrAttempts = "attempts"
 
 // AttrLost is the runs of a ci_rerun that ended cancelled and were not started again, written by JoinRunIDs.

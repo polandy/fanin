@@ -107,19 +107,11 @@ func endedByCancel(ctx context.Context, rl forge.RunLister, repo string, runs []
 	st gate.StoppedCI) (cut sched.CIRerun, done bool, err error) {
 	var cancelled []forge.RunAttempt
 	for _, s := range st.All {
-		i := slices.IndexFunc(runs, func(r forge.WorkflowRun) bool { return r.ID == s.ID })
-		if i < 0 {
-			return sched.CIRerun{}, false, fmt.Errorf("%w: run %d of %s is not among the runs on %s", forge.ErrNotFound, s.ID,
-				repo, st.Head)
+		run, err := listed(runs, s, repo, st.Head)
+		if err != nil || !run.Done {
+			return sched.CIRerun{}, false, err
 		}
-		if runs[i].Attempt < s.Attempt {
-			return sched.CIRerun{}, false, fmt.Errorf("%w: run %d of %s is listed at attempt %d, stopped at %d",
-				forge.ErrUnreadable, s.ID, repo, runs[i].Attempt, s.Attempt)
-		}
-		if !runs[i].Done {
-			return sched.CIRerun{}, false, nil
-		}
-		if runs[i].Cancelled || runs[i].Failed {
+		if run.Cancelled || run.Failed {
 			cancelled = append(cancelled, s)
 		}
 	}
@@ -143,4 +135,18 @@ func endedByCancel(ctx context.Context, rl forge.RunLister, repo string, runs []
 		return sched.CIRerun{Lost: cut.Lost}, true, nil
 	}
 	return cut, true, nil
+}
+
+// listed is run s among the runs on head; a missing one, or one at an attempt before s, is an error.
+func listed(runs []forge.WorkflowRun, s forge.RunAttempt, repo, head string) (forge.WorkflowRun, error) {
+	i := slices.IndexFunc(runs, func(r forge.WorkflowRun) bool { return r.ID == s.ID })
+	if i < 0 {
+		return forge.WorkflowRun{}, fmt.Errorf("%w: run %d of %s is not among the runs on %s", forge.ErrNotFound, s.ID,
+			repo, head)
+	}
+	if runs[i].Attempt < s.Attempt {
+		return forge.WorkflowRun{}, fmt.Errorf("%w: run %d of %s is listed at attempt %d, stopped at %d",
+			forge.ErrUnreadable, s.ID, repo, runs[i].Attempt, s.Attempt)
+	}
+	return runs[i], nil
 }
