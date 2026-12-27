@@ -1,0 +1,16 @@
+cd '/tmp/fanin-run-550/fanin-1802-run-4/TestRP59FailedRemoteKillKeepsTheCall1345159477/001' && 'env' 'FANIN_PROJECT=alpha' 'sh' '-c' 'p=$(git rev-parse --git-path "$1" 2>/dev/null) && c=$(git rev-parse --git-path "$2" 2>/dev/null) ||
+exec sh -c "$3"
+g=$(cut -d '\'' '\'' -f 5 /proc/$$/stat 2>/dev/null || ps -o pgid= -p $$ 2>/dev/null | tr -d '\'' '\'')
+printf '\''%s'\'n'\'' "${g:-none}" > "$p"
+if [ -e "$c" ]; then rm -f "$p" "$c"; exit 125; fi
+sh -c "$3"; s=$?
+rm -f "$p"
+exit $s' 'sh' 'fanin-verify-p3axlhnzicxehppnrtomdvzjzq.pgid' 'fanin-verify-p3axlhnzicxehppnrtomdvzjzq.cancel' 'cat /tmp/fanin-run-550/fanin-1802-run-4/TestRP59FailedRemoteKillKeepsTheCall1345159477/001/gate > /tmp/fanin-run-550/fanin-1802-run-4/TestRP59FailedRemoteKillKeepsTheCall1345159477/001/hold'
+cd '/tmp/fanin-run-550/fanin-1802-run-4/TestRP59FailedRemoteKillKeepsTheCall1345159477/001' && 'env' 'FANIN_PROJECT=alpha' 'sh' '-c' 'p=$(git rev-parse --git-path "$1") && c=$(git rev-parse --git-path "$2") || exit 1
+: > "$c" || exit 1
+[ -e "$p" ] || exit 0
+g=$(cat "$p")
+case $g in '\'''\''|*[!0-9]*) echo "no process group in $p: $g" >&2; exit 1;; esac
+[ "$g" -gt 1 ] || { echo "refused process group $g" >&2; exit 1; }
+kill -KILL -- "-$g" 2>/dev/null || [ ! -e "$p" ] || { echo "cannot signal process group $g" >&2; exit 1; }
+rm -f "$p" "$c"' 'sh' 'fanin-verify-p3axlhnzicxehppnrtomdvzjzq.pgid' 'fanin-verify-p3axlhnzicxehppnrtomdvzjzq.cancel'

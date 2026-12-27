@@ -309,7 +309,18 @@ self_deploy:
   command: systemctl start --no-block fanin-self-deploy.service
   retry_after: 20m                     # optional; wait after a failed deploy before the next try
   min_interval: 2h                     # optional; merges deploy together at most this often (default 0, off)
+  verify_hold_max: 5m                  # optional; then the drain asks the hosts to end the verify steps running (default 5m)
 ```
+
+A drain first holds new verify runs while verify runs are in flight. In that hold no verify step starts. A
+`fanin_verify` or push that waits for the host lease, or stands between two steps, answers `draining` at once. A step
+that is running ends by itself and keeps its verdict. `verify_hold_max` bounds the wait, for every drain (`fanin
+drain` or a self-deploy). When it passes, fanind runs the kill script on each running step's host, as it does for the
+step of an ended run. The call then answers `draining` with no verdict: it is no failed verify and no fix round. The
+lease, the drain's count and `fanin deploy ready` change only when the step's command has returned, so a kill that
+fails leaves the hold as it was until the step ends or reaches `verify_timeout`. fanind stores nothing about a
+refused call. The worker's `fanin_verify` and `fanin_push` wait and send again every 30 s, for up to an hour, and
+answer once fanind is back.
 
 The fanin project's events show each step: `deploy_waiting` names what the deploy waits on (`merge`,
 `post_merge`, `activity`, `spawn`, `build`, `retry` or `interval`, the last when `min_interval` holds the deploy

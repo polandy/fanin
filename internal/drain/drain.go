@@ -3,10 +3,15 @@
 package drain
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
+	"time"
+
+	"github.com/polandy/fanin/internal/clock"
 )
 
 // Stage is how far a drain is.
@@ -26,10 +31,18 @@ const (
 	HoldLog = "drain: holding new verify runs"
 	// HoldEndedLog is logged when the last verify run ended and the hold became the full drain.
 	HoldEndedLog = "drain: verify runs ended, draining"
+	// HoldCutLog is logged with the runs in flight when the hold reached its limit and fanind asked their hosts to end
+	// their steps.
+	HoldCutLog = "drain: verify hold reached verify_hold_max; asking the hosts to end the verify steps in flight"
 )
 
 // ErrDraining refuses work that would start while fanind drains for a restart.
 var ErrDraining = errors.New("fanind is draining for a restart; retry once it is back")
+
+// ErrInterrupted is a verify run whose step ended after the hold reached its limit: no verdict, no failure, no fix
+// round (SCENARIOS RP-59).
+var ErrInterrupted = fmt.Errorf("%w: the verify hold reached self_deploy.verify_hold_max and ended this verify run "+
+	"before its verdict", ErrDraining)
 
 // ErrStopping refuses to cancel a drain that is part of a stop: the daemon exits once it ends.
 var ErrStopping = errors.New("fanind is stopping, not only draining; a stop cannot be canceled")
@@ -46,6 +59,12 @@ type State struct {
 	idle      chan struct{}
 	// held closes when the hold begins: no verify step starts; a cancel replaces a closed one.
 	held chan struct{}
+	// cut closes when the hold reached its limit: the steps in flight are asked to end; a cancel replaces a closed one.
+	cut chan struct{}
+	// clk and holdMax bound the hold; a nil clk leaves it unbounded.
+	clk       clock.Clock
+	holdMax   func() time.Duration
+	holdUntil time.Time
 }
 
 // New returns a State that does not drain yet.
@@ -53,7 +72,8 @@ func New() *State {
 	idle := make(chan struct{})
 	close(idle)
 	return &State{log: slog.New(slog.DiscardHandler), started: make(chan struct{}), changed: make(chan struct{}),
-		stopping: make(chan struct{}), verifying: map[string]int{}, idle: idle, held: make(chan struct{})}
+		stopping: make(chan struct{}), verifying: map[string]int{}, idle: idle, held: make(chan struct{}),
+		cut: make(chan struct{})}
 }
 
 // WithLog makes s log its verify hold to log and returns s; call it before s is shared.
@@ -80,6 +100,9 @@ func (s *State) Start() bool {
 	}
 	s.hold = true
 	close(s.held)
+	if s.clk != nil {
+		s.holdUntil = s.clk.Now().Add(s.holdMax())
+	}
 	s.changedLocked()
 	s.log.Info(HoldLog, "count", len(s.verifying))
 	return true
@@ -115,6 +138,9 @@ func (s *State) Cancel() (bool, error) {
 	}
 	if isClosed(s.held) {
 		s.held = make(chan struct{})
+	}
+	if isClosed(s.cut) {
+		s.cut = make(chan struct{})
 	}
 	if s.hold {
 		s.hold = false
@@ -167,12 +193,16 @@ func (s *State) Status() (stage Stage, verifying []string) {
 	case s.onLocked():
 		stage = StageDraining
 	}
-	verifying = make([]string, 0, len(s.verifying))
+	return stage, s.verifyingLocked()
+}
+
+func (s *State) verifyingLocked() []string {
+	verifying := make([]string, 0, len(s.verifying))
 	for run := range s.verifying {
 		verifying = append(verifying, run)
 	}
 	slices.Sort(verifying)
-	return stage, verifying
+	return verifying
 }
 
 // On reports whether the full drain is on; it is false in the verify hold.
@@ -297,4 +327,63 @@ func isClosed(c chan struct{}) bool {
 	default:
 		return false
 	}
+}
+
+// WithHoldLimit bounds each verify hold to max on clk, read when the hold begins, and returns s; call it before s is
+// shared.
+func (s *State) WithHoldLimit(clk clock.Clock, max func() time.Duration) *State {
+	if s != nil {
+		s.clk, s.holdMax = clk, max
+	}
+	return s
+}
+
+// CutHold closes the cut of the verify runs in flight once the hold's limit has passed at now and reports whether it
+// did. It only asks: the stage, the count and the leases stay until the steps' commands returned (SCENARIOS RP-59).
+// Without a limit, a hold or with the cut closed already it does nothing.
+func (s *State) CutHold(now time.Time) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.hold || s.clk == nil || isClosed(s.cut) || now.Before(s.holdUntil) {
+		return false
+	}
+	close(s.cut)
+	s.log.Warn(HoldCutLog, "runs", s.verifyingLocked())
+	return true
+}
+
+// WatchHold cuts each hold at its limit until ctx ends; without a limit it returns at once.
+func (s *State) WatchHold(ctx context.Context) {
+	if s == nil || s.clk == nil {
+		return
+	}
+	for {
+		s.mu.Lock()
+		changed, due := s.changed, (<-chan time.Time)(nil)
+		if s.hold && !isClosed(s.cut) {
+			due = s.clk.At(s.holdUntil)
+		}
+		s.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-due:
+			s.CutHold(s.clk.Now())
+		}
+	}
+}
+
+// Cut is closed once the hold reached its limit and the steps in flight are asked to end; a verify tier reads it right
+// after BeginVerify. Nil on a nil State.
+func (s *State) Cut() <-chan struct{} {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cut
 }

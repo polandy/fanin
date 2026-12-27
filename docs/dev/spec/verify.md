@@ -125,8 +125,9 @@ the drain and `fanin deploy ready` waiting for a result nobody reads. fanind can
   host's runner, so exactly that step's processes end and nothing is matched by name. A cancel before the wrapper wrote
   the file leaves a marker, and the wrapper then exits without starting the step. A step that has not started yet does not
   start. The lease is released and the drain's count ends only when the step's command has returned, so the next heavy
-  step never overlaps it. The wrapper reads its group from `/proc/$$/stat` and falls back to `ps` where there is no
-  `/proc`. A process a step moves into a group of its own (`setsid`, job control) is outside that group and is not
+  step never overlaps it. The drain's cut at `self_deploy.verify_hold_max` (RP-59) ends a step the same way: every
+  tier the drain can cut runs under the wrapper, also a push's, and the cut never cancels the step's own context. The wrapper reads its group from
+  `/proc/$$/stat` and falls back to `ps` where there is no `/proc`. A process a step moves into a group of its own (`setsid`, job control) is outside that group and is not
   killed; the lease still waits for the step's command. A step stopped by its `verify_timeout` or fanind's stop, which
   its wrapper cannot clean up after, has its group file and marker removed by a separate call; a failed removal is
   logged (`verify: cannot remove the group file of a stopped step`) and changes no answer.
@@ -138,8 +139,10 @@ the drain and `fanin deploy ready` waiting for a result nobody reads. fanind can
   the run ended; its verify goes on`) and the tier finishes. A kill that fails (no `git` on the host, neither `/proc`
   nor `ps`, a refused signal while the step still runs) is logged with its cause (`verify: cannot end the step of an
   ended run`); the step runs to its end or `verify_timeout`, its host lease is released only then, and the tier still
-  ends cancelled. Once the step has returned, its group file and cancel marker are removed by the same separate call
-  as after a timeout.
+  ends cancelled. The hold's limit (RP-59) uses the same kill path: a cut asks the step's host to end it, and a
+  failed kill is logged (`verify: cannot end the step the drain cut`); the step keeps its lease and its place in the
+  drain until its command returned, then the call answers `drain.ErrInterrupted`. Once the step has returned, its group file
+  and cancel marker are removed by the same separate call as after a timeout.
 
 ## Runner
 

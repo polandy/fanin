@@ -1271,14 +1271,22 @@ A stop drains `fanind` instead of cutting the work it owns:
 `fanin_verify` or push answers `draining`, and reviews, gate reads, merges and new workers go on. It then prints
 `Holding new verify runs; other work goes on. Waiting for:` with one line per verify run. When the last of them ends,
 `fanind` goes into the full drain by itself; run `fanin drain` again to see what that waits for. Without a verify run in
-flight the full drain starts at once. The time in which either stage refuses verify runs and pushes does not count
-against the `worker_max_wall` of a live run, so waiting for the restart uses up no wall time.
+flight the full drain starts at once. In the hold no verify step starts: a tier that waits for the host lease or stands
+between two steps answers `draining` at once, and a running step ends by itself with its verdict. After
+`self_deploy.verify_hold_max` (default 5m, see [install](install.md)) `fanind` asks each running step's host to end it
+and logs `drain: verify hold reached verify_hold_max`. The call then answers `draining` with no verdict. The hold
+becomes the full drain only once the steps' commands have returned; a kill that fails is logged (`verify: cannot end
+the step the drain cut`) and changes nothing else. The worker's `fanin_verify` and `fanin_push` wait out `draining`
+and send the call again every 30 s for up to an hour. The time in which either stage refuses verify runs and pushes
+does not count against the
+`worker_max_wall` of a live run, so waiting for the restart uses up no wall time.
 A `fanin_verify` whose run has ended (a final run state, or its task merged, done, failed or canceled) is cancelled at
 once, also when the run ends during the drain: a wait for the host's lease gives up its place and a running step's
 process group is killed on its host, so neither the drain nor `fanin deploy ready` waits for it. The kill reads the
 group from `/proc` and falls back to `ps` where there is no `/proc` (macOS). A step `fanind` cannot kill is logged
 (`verify: cannot end the step of an ended run`) and keeps its host's lease until it ends or reaches `verify_timeout`.
-The verify of a push in progress (`fanin_push` or the push hook) is never cancelled.
+The verify of a push in progress (`fanin_push` or the push hook) is never cancelled by the end of its run; only the
+hold's limit asks its step to end.
 
 The full drain keeps what a restart cannot leave half-done going: gate reads and the
 merge of a PR whose gate is green go on (a gate read is read-only, a merge is one forge call). It starts no worker

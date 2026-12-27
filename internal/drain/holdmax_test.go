@@ -145,4 +145,3 @@ func TestRP59NoLimitNoCut(t *testing.T) {
 		t.Error("ErrInterrupted is no ErrDraining")
 	}
 }
-

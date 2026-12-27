@@ -166,12 +166,12 @@ func TestRP59CutOfALocalStepLogsNoFailedKill(t *testing.T) {
 }
 
 // refusingKillSSH is cutFakeSSH that refuses the kill script with ssh's exit 255, after it wrote a line into the fifo
-// named by $FANIN_TEST_KILLED, so the test sees the kill tried.
+// that replaces KILLED, so the test sees the kill tried.
 const refusingKillSSH = `#!/bin/sh
 while [ "$1" = -o ]; do shift 2; done
 shift
 [ "$1" = -- ] && shift
-case $1 in *"kill -KILL"*) echo refused > "$FANIN_TEST_KILLED"; exit 255;; esac
+case $1 in *"kill -KILL"*) echo refused > KILLED; exit 255;; esac
 setsid sh -c "$1" </dev/null >/dev/null 2>&1 &
 wait $!
 `
@@ -186,12 +186,11 @@ func TestRP59FailedRemoteKillKeepsTheCall(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("FANIN_TEST_KILLED", killed)
 	// the step writes into hold until gate is closed by the test
 	step := config.VerifyStep{Name: stepTest, Run: "cat " + gate + " > " + hold, Heavy: true}
 	clk := clock.NewManual(time.Unix(0, 0))
 	ds := drain.New().WithHoldLimit(clk, func() time.Duration { return time.Minute })
-	s := sshService(t, clk, tree, step, refusingKillSSH)
+	s := sshService(t, clk, tree, step, strings.Replace(refusingKillSSH, "KILLED", sshexec.Quote(killed), 1))
 	logs := &lockedBuffer{}
 	s.d.Log, s.d.InFlight = slog.New(slog.NewTextHandler(logs, nil)), ds
 	done := make(chan error, 1)
@@ -243,4 +242,3 @@ func TestRP59FailedRemoteKillKeepsTheCall(t *testing.T) {
 	}
 	next()
 }
-

@@ -399,8 +399,9 @@ again, no second worker is started, no second run exists.
 - Then: when the last verify run in flight ends (pass, fail, timeout, busy, or its caller hung up and its process ended),
   the hold becomes the full drain with no gap a verify run could start in: one `drain_started`, a new lease is refused
   with `sched: draining, background work not started` (RP-16), `drain.stage` is `draining`, and `fanin deploy ready`
-  passes once nothing is in flight.
+  passes once nothing is in flight. A tier refused in the hold (RP-53) ends at once, so it never keeps the hold.
 - Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`,
+  `internal/verify/hold_test.go`,
   `internal/api/drain_hold_test.go`, `internal/sched/drain_hold_test.go`. Mark: NEW.
 
 **RP-55**
@@ -425,3 +426,27 @@ again, no second worker is started, no second run exists.
 - Given: a terminal blocked on a dialog page whose task has no open question when fanind stops.
 - Then: after the start the page the screen shows is asked exactly once, with one note.
 - Source: owner task fanin-1750. Test: `internal/sched/dialog_pages_test.go`. Mark: NEW.
+
+**RP-59**
+- Given: the verify hold (RP-53) with one or several verify steps running, and `self_deploy.verify_hold_max`. It
+  defaults to 5m, also without `self_deploy`, and is read live when a hold begins. A value that is no duration above
+  zero fails validation.
+- Then: once the hold has lasted that long on the injected clock, fanind logs `drain: verify hold reached
+  verify_hold_max` with the runs. It asks each step's host to end the step: the same kill script as for an ended run
+  (VF-66) runs where the step runs, over ssh on a worker host. Nothing else changes then. The stage stays
+  `verify_hold`, the runs stay counted, and each heavy step keeps its host lease until the step's command returned.
+  Then the call answers `drain.ErrInterrupted` (503 `draining`, AW-73). No outcome is recorded or booked, so it is
+  never a failed verify or a fix round. The hold becomes the full drain when the last command returned.
+  - Working kill: the step's process group is gone before the call returns, and the lease is free after.
+  - Failed kill (ssh error, its 30 s limit, no readable process group): it is logged once (`verify: cannot end the
+    step the drain cut`), and nothing else happens. The call stays in flight, the lease stays held and `fanin deploy
+    ready` stays red until the step ends by itself or by `verify_timeout`. Then the call answers
+    `drain.ErrInterrupted`.
+  - A step that is just starting: a kill before the wrapper wrote its group file leaves the cancel marker, and the
+    wrapper exits 125 without running the step (VF-65).
+  - With the run's end at the same time, the kill runs once and the ended run wins (`ErrRunEnded`). A `fanin drain
+    --cancel` inside the hold keeps the runs; a verify after a cancel gets a fresh cut.
+- Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold); design A, ADR-0040. Test:
+  `internal/drain/holdmax_test.go`, `internal/verify/cut_test.go`, `internal/verify/ends_test.go`,
+  `internal/verify/cutkill_integration_test.go`, `internal/config/config_test.go`, `cmd/fanind/verifyhold_test.go`.
+  Mark: NEW.

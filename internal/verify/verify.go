@@ -92,6 +92,8 @@ type InFlight interface {
 	BeginVerify(run string) (end func(), err error)
 	// Held closes once the drain holds verify runs: no further step starts; nil never closes.
 	Held() <-chan struct{}
+	// Cut closes once the hold reached its limit: the running step is asked to end; nil never closes.
+	Cut() <-chan struct{}
 }
 
 // Service runs verify tiers.
@@ -163,14 +165,14 @@ func notConfigured(project string) error {
 func (s *Service) checks(ctx context.Context, id model.RunID, token string, r runtime.Runner, p config.Project,
 	tree string, log *slog.Logger) (faninmcp.VerifyResult, error) {
 	steps := tierOf(p)
-	var held <-chan struct{}
+	var held, cut <-chan struct{}
 	if len(steps) > 0 && s.d.InFlight != nil {
 		end, err := s.d.InFlight.BeginVerify(string(id))
 		if err != nil {
 			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
 		}
 		defer end()
-		held = s.d.InFlight.Held()
+		held, cut = s.d.InFlight.Held(), s.d.InFlight.Cut()
 	}
 	te, unwatch := s.d.Ends.begin(id)
 	defer unwatch()
@@ -189,7 +191,8 @@ func (s *Service) checks(ctx context.Context, id model.RunID, token string, r ru
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured(p.Name)
 	}
-	res, err := s.steps(ctx, id, token, &tier{r: r, p: p, tree: tree, owner: string(id), end: te, log: log, held: held})
+	res, err := s.steps(ctx, id, token, &tier{r: r, p: p, tree: tree, owner: string(id), end: te, log: log, held: held,
+		cut: cut})
 	if errors.Is(err, ErrRunEnded) {
 		reason, _ := te.ended()
 		log.InfoContext(ctx, CanceledLog, "reason", reason)
@@ -293,8 +296,8 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 		}
 	}
 	res, err := s.runStep(run, c, step, limit)
-	if errors.Is(err, ErrRunEnded) {
-		return faninmcp.VerifyResult{}, err
+	if cause := c.stopped(); cause != nil {
+		return faninmcp.VerifyResult{}, cause
 	}
 	var exit *runtime.ExitError
 	out := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
@@ -314,12 +317,13 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 	return out, nil
 }
 
-// runStep runs step's command, under the kill wrapper when the tier is watched; a run that ended meanwhile answers
-// ErrRunEnded. A step its wrapper could not clean up after has its files removed.
+// runStep runs step's command, under the kill wrapper when the tier is watched or can be cut; a run that ended or a cut
+// meanwhile answers its stopped error once the command returned. A step its wrapper could not clean up after has its
+// files removed.
 func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, limit time.Duration) (runtime.Result,
 	error) {
 	cmd := runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree, Env: c.env, Timeout: limit}
-	if c.end == nil {
+	if c.end == nil && c.cut == nil {
 		return c.r.Run(run, cmd)
 	}
 	files := newStepFiles()
@@ -327,13 +331,13 @@ func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, 
 	stopKill := s.killOnEnd(run, c, files)
 	res, err := c.r.Run(run, cmd)
 	killFailed := stopKill()
-	_, ended := c.end.ended()
+	stopped := c.stopped()
 	var exit *runtime.ExitError
-	if killFailed || !ended && err != nil && !errors.As(err, &exit) {
+	if killFailed || stopped == nil && err != nil && !errors.As(err, &exit) {
 		s.removeStepFiles(run, c, files)
 	}
-	if ended {
-		return runtime.Result{}, c.end.err()
+	if stopped != nil {
+		return runtime.Result{}, stopped
 	}
 	return res, err
 }

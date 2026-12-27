@@ -43,6 +43,10 @@ const cleanScript = `p=$(git rev-parse --git-path "$1") && c=$(git rev-parse --g
 // CannotCleanLog is a step whose group file could not be removed after its timeout or fanind's stop.
 const CannotCleanLog = "verify: cannot remove the group file of a stopped step"
 
+// CannotCutLog is a step the hold's limit asked to end whose processes could not be ended; it keeps its lease and its
+// place in the drain until its command returned (SCENARIOS RP-59).
+const CannotCutLog = "verify: cannot end the step the drain cut"
+
 // stepFiles names the group file and cancel marker of one step run.
 type stepFiles struct{ group, cancel string }
 
@@ -57,9 +61,9 @@ func (f stepFiles) wrapped(step string) []string {
 	return []string{hook.Shell, hook.ShellFlag, wrapScript, hook.Shell, f.group, f.cancel, step}
 }
 
-// killOnEnd ends the step's process group on its host once the tier's run ended; the returned stop waits for a kill
-// in progress and reports whether a kill failed. A failed kill is logged and the step runs on to its end or its limit
-// (SCENARIOS VF-66).
+// killOnEnd ends the step's process group on its host once the tier's run ended or the hold's limit cut it; the
+// returned stop waits for a kill in progress and reports whether a kill failed. A failed kill is logged and the step
+// runs on to its end or its limit (SCENARIOS VF-66, RP-59).
 func (s *Service) killOnEnd(ctx context.Context, c *tier, f stepFiles) func() bool {
 	done, finished := make(chan struct{}), make(chan struct{})
 	failed := false
@@ -69,12 +73,17 @@ func (s *Service) killOnEnd(ctx context.Context, c *tier, f stepFiles) func() bo
 		case <-done:
 			return
 		case <-c.end.Done():
+		case <-c.cut:
 		}
 		_, err := c.r.Run(ctx, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, killScript, hook.Shell, f.group,
 			f.cancel}, Dir: c.tree, Env: c.env, Timeout: killTimeout})
 		if err != nil {
 			failed = true
-			c.log.WarnContext(ctx, CannotEndLog, "err", err)
+			if _, ended := c.end.ended(); ended {
+				c.log.WarnContext(ctx, CannotEndLog, "err", err)
+			} else {
+				c.log.WarnContext(ctx, CannotCutLog, "err", err)
+			}
 		}
 	})
 	return func() bool {
