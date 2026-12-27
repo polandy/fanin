@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -306,4 +307,69 @@ func TestHeldBlockerIsNoFollowUpOC85(t *testing.T) {
 			t.Errorf("ledger = %+v, %v; want the held must-fix as a new open blocker", l, err)
 		}
 	})
+}
+
+// see SCENARIOS OC-85, OC-82, OC-50
+func TestFinishedReviewKeepsAnUntrustedBlockerOC85(t *testing.T) {
+	parallel(t)
+	const (
+		block    = "## PR quality review\n\n```fanin-findings\n[]\n```\n\n```fanin-blockers\n[%s]\n```\n\nMerge readiness: Not ready"
+		followUp = `{"id":"B1","class":"follow-up","summary":"s","evidence":"x.go:1","acceptance":"a","status":"open"}`
+	)
+	noBlocker := []string{fmt.Sprintf(block, "")}
+	accepted := func(id string) model.Blocker {
+		b := openBlocker(id, model.BlockerMustFix)
+		b.Status = model.BlockerAccepted
+		return b
+	}
+	for name, tc := range map[string]struct {
+		tries  []heldTry
+		ledger []model.Blocker
+	}{
+		"an_unmarked_comment": {tries: []heldTry{{unmarked: []string{heldNot}, marked: noBlocker}},
+			ledger: []model.Blocker{accepted("B1")}},
+		"an_unmarked_comment_of_the_first_try": {tries: []heldTry{{unmarked: []string{heldNot}}, {marked: noBlocker}},
+			ledger: []model.Blocker{accepted("B1")}},
+		"a_remembered_comment": {tries: []heldTry{{unmarked: []string{heldNot}, err: runtime.ErrTimeout}, {marked: noBlocker}},
+			ledger: []model.Blocker{accepted("B1")}},
+		"one_of_two_marked_comments": {tries: []heldTry{{marked: []string{heldNot, noBlocker[0]}}, {marked: noBlocker}},
+			ledger: []model.Blocker{accepted("B1")}},
+		"an_unmarked_comment_with_the_ID_of_a_follow_up": {
+			tries:  []heldTry{{unmarked: []string{heldNot}, marked: []string{fmt.Sprintf(block, followUp)}}},
+			ledger: []model.Blocker{accepted("A1"), openBlocker("B1", model.BlockerFollowUp)}},
+	} {
+		t.Run("OC-85_no_acceptance_covers_the_blocker_of_"+name+"_in_a_finished_review", func(t *testing.T) {
+			r := prRig(t, mergeConfig(), noReviewPR(heldHead))
+			rv := newRealReviewer(t, r, tc.tries, 0)
+			r.start()
+			run, task := r.startPR("a1", ""), r.task("a1")
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SaveBlockers(ctx, task, prNumber, tc.ledger, nil, model.BlockerProgress{Rounds: 1})
+				return err
+			})
+			r.report(run, donePR)
+			if tc.tries[0].err != nil {
+				r.until(func() bool { return r.failures()() == 1 })
+				r.advance(gate.RetryInterval)
+			}
+			r.until(func() bool {
+				return len(r.events("a1", model.EventWorkerNudged)) > 0 || len(rv.accepted()) > 0 || r.taskIn("a1", model.TaskDone)()
+			})
+			if got := rv.accepted(); len(got) != 0 {
+				t.Errorf("accepted heads = %v, want none: the acceptance is older than the not ready", got)
+			}
+			if got := rv.posted(); len(got) != 1 || got[0] != forge.StatusFailure {
+				t.Errorf("posted statuses = %v, want one failure", got)
+			}
+			evs, err := r.st.TaskEventsOfType(t.Context(), "a1", model.EventReviewResult)
+			if err != nil || len(evs) == 0 || strings.HasSuffix(evs[len(evs)-1].Detail, HeldDetail) {
+				t.Errorf("review results = %+v, %v; want the last of a finished review", evs, err)
+			}
+			l, _, err := r.st.BlockerLedger(t.Context(), projAlpha, prNumber)
+			n := len(tc.ledger)
+			if err != nil || len(l) != n+1 || !l[n].Open() || l[n].Class != model.BlockerMustFix {
+				t.Errorf("ledger = %+v, %v; want the must-fix as a new open blocker", l, err)
+			}
+		})
+	}
 }
