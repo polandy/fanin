@@ -134,7 +134,101 @@ func TestReviewNewPartOC86(t *testing.T) {
 			t.Errorf("prompt lacks the text of the review that ran:\n%s", p)
 		}
 	})
+
+	t.Run("OC-86_after_a_carried_base_merge_the_finished_review_that_ran_keeps_the_delta_rules", func(t *testing.T) {
+		got, p := reviewKept(t, keptTexts(t, newSHA, readyBody), carriedLedger(nil))
+		if got.Kind != model.ReviewNewPart || got.Since != parentSHA {
+			t.Fatalf("Result kind %q since %q fallback %q, want a review of the new part", got.Kind, got.Since, got.Fallback)
+		}
+		for _, want := range []string{review.NewPartHeader, lateRule} {
+			if !strings.Contains(p, want) {
+				t.Errorf("prompt lacks %q:\n%s", want, p)
+			}
+		}
+		if strings.Contains(p, unfinishedNote) || strings.Contains(p, diffOnly) {
+			t.Errorf("prompt reads as after an unfinished review or orders the diff only:\n%s", p)
+		}
+		for _, b := range got.Blockers {
+			if b.InFixDiff {
+				t.Errorf("blocker %s is marked in the fix diff, want it as the reviewer set it", b.ID)
+			}
+		}
+	})
 }
+
+// carriedLedger is a ready review of newSHA, a carried base merge on parentSHA and an open follow-up in the ledger,
+// then edit.
+func carriedLedger(edit func(*npGit)) func(*fakeForge, *review.Request, *npGit, *review.Config) {
+	return func(f *fakeForge, req *review.Request, g *npGit, _ *review.Config) {
+		f.comments[1][1] = comment(10, withBlockers("["+followUpJSON+"]", kindReady))
+		req.Ledger = []model.Blocker{{ID: "B2", Class: model.BlockerFollowUp, Summary: "rename",
+			Evidence: "CLAUDE.md: names", Acceptance: "renamed", Status: model.BlockerOpen}}
+		req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Decisions: review.DecisionsKey("")},
+			{Head: parentSHA, Kind: model.ReviewCarried, Decisions: review.DecisionsKey("")}}
+		if edit != nil {
+			edit(g)
+		}
+	}
+}
+
+// see SCENARIOS OC-85 and OC-87
+func TestReviewScopeAfterCarryOC87(t *testing.T) {
+	large := func(g *npGit) {
+		g.replies[npStat] = npReply{out: "301\t100\tinternal/x.go\x00"}
+		g.replies[npOwn] = npReply{out: "5000\t0\tinternal/x.go\x00"}
+	}
+	t.Run("OC-87_a_fallback_after_a_carry_is_not_told_to_read_the_diff_only", func(t *testing.T) {
+		got, p := reviewKept(t, keptTexts(t, newSHA, readyBody), carriedLedger(large))
+		if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackLarge {
+			t.Fatalf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
+				review.FallbackLarge)
+		}
+		if strings.Contains(p, diffOnly) {
+			t.Errorf("prompt orders the diff since the last review only:\n%s", p)
+		}
+	})
+	t.Run("OC-87_a_fallback_after_a_ready_review_is_not_told_to_read_the_diff_only", func(t *testing.T) {
+		got, p := reviewKept(t, keptTexts(t, parentSHA, readyBody), func(f *fakeForge, req *review.Request, g *npGit,
+			cfg *review.Config) {
+			carriedLedger(large)(f, req, g, cfg)
+			req.History = req.History[:1]
+			req.History[0].Head = parentSHA
+		})
+		if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackLarge {
+			t.Fatalf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
+				review.FallbackLarge)
+		}
+		if strings.Contains(p, diffOnly) || strings.Contains(p, unfinishedNote) {
+			t.Errorf("prompt orders the diff only or reads as after an unfinished review:\n%s", p)
+		}
+	})
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"OC-85_a_held_kept_review_is_unfinished", `{"head":"` + newSHA + `","body":"x","held":true}`},
+		{"OC-85_an_unreadable_kept_review_is_unfinished", `{broken`},
+		{"OC-85_a_kept_review_of_another_head_is_unfinished", `{"head":"` + midSHA + `","body":"x"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			captureLog(t)
+			got, p := reviewKept(t, rawTexts(t, []byte(tc.raw)), carriedLedger(nil))
+			if got.Kind != model.ReviewWhole {
+				t.Errorf("Result kind %q, want a whole review", got.Kind)
+			}
+			if !strings.Contains(p, unfinishedNote) || strings.Contains(p, lateRule) {
+				t.Errorf("prompt does not read as after an unfinished review:\n%s", p)
+			}
+		})
+	}
+}
+
+// unfinishedNote and lateRule tell a run after an unfinished review from one after a finished one (OC-85).
+const (
+	unfinishedNote = "The last review did not finish"
+	lateRule       = "A new blocker is allowed only if"
+	diffOnly       = "not the whole PR"
+)
 
 // earlierNote marks the kept text of the ready review a base merge carried.
 const earlierNote = "the review that ran before the carry"
