@@ -1,7 +1,7 @@
-# ADR-0040: After a ready review only the new part is reviewed
+# ADR-0041: After a ready review only the new part is reviewed
 
 Status: accepted (owner task fanin-1885, 2026-12-27). It adds to [ADR-0002](0002-carry-review-over-base-merge.md), whose
-carry of a pure base merge stays as it is. Spec: [review.md](../spec/review.md#after-a-ready-review-only-the-new-part-is-reviewed-scenarios-oc-86-to-oc-88-adr-0040).
+carry of a pure base merge stays as it is. Spec: [review.md](../spec/review.md#after-a-ready-review-only-the-new-part-is-reviewed-scenarios-oc-86-to-oc-88-adr-0041).
 
 ## Context
 
