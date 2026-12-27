@@ -23,6 +23,7 @@ func TestRunEndpoint(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		argv := slices.Clone(wantArgv)
 		argv[slices.Index(argv, model)] = ep.Model
+		argv = slices.Insert(argv, slices.Index(argv, ep.Model)+1, "--permission-mode", "default")
 		rr.Expect(ep.Wrap(argv), testutil.Reply{Stdout: okJSON})
 		s := spec()
 		s.Env, s.Endpoint = []string{extraEnv}, ep

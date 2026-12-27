@@ -74,7 +74,10 @@ func (r *launchRig) logger() *slog.Logger { return slog.New(slog.NewTextHandler(
 
 // launch runs a command line for real, with env on top of what fanind and an owner's shell would pass on.
 func (r *launchRig) launch(ctx context.Context, argv, env []string) (runtime.Result, error) {
-	owner := []string{"ANTHROPIC_API_KEY=" + ownerKey, "CLAUDE_CODE_OAUTH_TOKEN=" + ownerKey, "CLAUDE_CODE_USE_BEDROCK=1"}
+	var owner []string
+	for _, name := range ownerVars {
+		owner = append(owner, name+"="+ownerKey)
+	}
 	return exec.Runner{}.Run(ctx, runtime.Cmd{Argv: argv, Env: append(owner, env...), Timeout: dumpLimit})
 }
 
@@ -220,12 +223,15 @@ func TestEndpointReachesClaude(t *testing.T) {
 						t.Errorf("claude's environment lacks %s", strings.SplitN(kv, "=", 2)[0])
 					}
 				}
-				if strings.Contains(string(data), ownerKey) || strings.Contains(string(data), "CLAUDE_CODE_USE_BEDROCK") {
+				if strings.Contains(string(data), ownerKey) {
 					t.Error("claude's environment holds the owner's own credentials or provider")
 				}
 				args, err := os.ReadFile(r.dump + ".argv")
 				if err != nil || !strings.Contains(string(args), "--model\n"+endpointModel+"\n") {
 					t.Errorf("claude's argv = %q (%v), want the endpoint's model", args, err)
+				}
+				if !strings.Contains(string(args), "--permission-mode\ndefault\n") {
+					t.Errorf("claude's argv = %q, want permission mode default", args)
 				}
 				r.mustNotLeak()
 			})

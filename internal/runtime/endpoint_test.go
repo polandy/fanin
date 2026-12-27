@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +20,14 @@ const (
 	endpointKey   = "sk-endpoint-0123456789"
 	keyEmpty      = "empty"
 )
+
+// ownerVars send claude past the endpoint or carry the owner's credentials (read from claude 2.1.354).
+var ownerVars = []string{
+	"ANTHROPIC_API_KEY", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_UNIX_SOCKET", "CLAUDE_CODE_OAUTH_TOKEN",
+	"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_USE_BEDROCK",
+	"CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_GATEWAY", "CLAUDE_CODE_USE_GATEWAY_AUTH", "CLAUDE_CODE_USE_MANTLE",
+	"CLAUDE_CODE_USE_VERTEX",
+}
 
 func endpointWith(keyFile string) *runtime.Endpoint {
 	return &runtime.Endpoint{BaseURL: endpointURL, Model: endpointModel, ConfigDir: endpointDir, KeyFile: keyFile}
@@ -70,6 +79,25 @@ func TestEndpointEnv(t *testing.T) {
 			t.Errorf("model %q, permission mode %q; want %s and default", s.ModelArg(), s.PermissionMode(), endpointModel)
 		}
 	})
+}
+
+// see SCENARIOS MC-18
+func TestEndpointWrapperDropsTheOwnersAccount(t *testing.T) {
+	script := strings.Join(endpointWith("").Wrap(nil), " ")
+	for _, name := range ownerVars {
+		t.Run("MC-18_"+name, func(t *testing.T) {
+			for text, got := range map[string]string{"wrapper": script, "shim": runtime.EndpointShim} {
+				unset := false
+				for line := range strings.Lines(got) {
+					f := strings.Fields(line[strings.LastIndex(line, "unset ")+1:])
+					unset = unset || strings.Contains(line, "unset ") && slices.Contains(f, name)
+				}
+				if !unset {
+					t.Errorf("the %s does not unset %s", text, name)
+				}
+			}
+		})
+	}
 }
 
 // see SCENARIOS MC-19
