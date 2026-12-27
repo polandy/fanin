@@ -1015,7 +1015,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   the pick starts no run and the next step picks again. The key defaults to `false` and an unknown key under `chain`
   is a load error.
 - Source: owner task fanin-1193. Test: `internal/config/chain_test.go`, `internal/sched/stack_test.go`,
-  `internal/sched/stack_faults_test.go`, `internal/sched/stack_git_test.go`. Mark: CHANGES (new).
+  `internal/sched/stack_faults_test.go`, `internal/sched/realgit/stack_files_integration_test.go`. Mark: CHANGES (new).
 
 **CH-119**
 - Given: the project of CH-118.

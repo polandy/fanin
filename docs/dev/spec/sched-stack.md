@@ -38,5 +38,14 @@ is there the prompt gets a section with the predecessor task, its PR, branch and
 where its own work needs it, never reverts or reworks that change and never pushes to that branch; it takes newer
 commits of the branch over by merge, opens no PR and reports `pushed`. Holding the PR back is not built yet (NEW-12):
 a `pushed` report takes the normal path, so the worker is nudged to open the PR (Gitea: fanind opens it) and the PR
-carries the predecessor's commits; this is why the key stays off. An unreadable file list does not stop the
+carries the predecessor's commits; this is why config validation refuses `chain.stack: true`, under `defaults` and per project, at load, start and reload
+(`config.ErrChainStack`); the sched tests set it below the config layer. An unreadable file list does not stop the
 start: it is logged and the prompt names the git command instead.
+
+The hold-back piece (NEW-12 to NEW-14) must cover, before the refusal is lifted:
+
+- no merge of a stacked PR before its predecessor merged;
+- end the relation and tell the worker and the owner when the predecessor is cancelled, failed or rewritten;
+- a second run after the predecessor is done must not start at its old head;
+- switching the key off ends queued stacks;
+- `max_active_prs` is exceeded by one while a stack runs.

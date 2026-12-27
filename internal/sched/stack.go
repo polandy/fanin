@@ -250,6 +250,9 @@ func createStackedRun(ctx context.Context, tx *store.Tx, next model.Run) error {
 // prepareStacked is prepareTree for a run that may be stacked: its worktree starts at the synced head of the
 // predecessor's branch, and its prompt ends with the stack rules (SCENARIOS CH-118).
 func (s *Scheduler) prepareStacked(ctx context.Context, p config.Project, run model.Run, spec *runtime.RunSpec) error {
+	if !p.Chain.Stack {
+		return s.prepareTree(ctx, p, spec)
+	}
 	st, ok, err := s.d.Store.RunStack(ctx, run.ID)
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
