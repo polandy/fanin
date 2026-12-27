@@ -737,7 +737,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: a read of an open GitHub PR takes each posted status with its description from the head commit, as `gh pr view`
   gives none. A failed or unreadable read of them, or a status missing there, is an error, never a review that counts.
 - Source: owner task fanin-1783. Test: `internal/gate/own_status_test.go`, `internal/sched/review_unmarked_test.go`,
-  `internal/review/basemerge_test.go`, `internal/forge/github/statuses_test.go`. Mark: CHANGES (new).
+  `internal/review/basemerge_test.go`, `internal/forge/github/read_statuses_test.go`. Mark: CHANGES (new).
 
 **OC-85**
 - Given: a review call that ends in an error (no marked comment, an unreadable or second marked one, a timeout) while a
