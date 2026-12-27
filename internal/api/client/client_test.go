@@ -3,6 +3,7 @@ package client_test
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/api/client"
@@ -172,5 +175,32 @@ func TestAC19ClientSkipsHeartbeats(t *testing.T) {
 	})
 	if !errors.Is(err, stop) || len(got) != 1 || got[0].Seq != 7 {
 		t.Errorf("Events = %v with %+v, want only the task_created event", err, got)
+	}
+}
+
+// see SCENARIOS UT-6
+func TestUT6RequestGoAndCancelKeepOriginAPI(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read body: %v", err)
+		}
+		got = append(got, string(b))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"id":"cf-1","action":"go","task":"a1"}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := client.New(srv.URL, token, nil)
+	if _, err := c.RequestGo(context.Background(), "a1"); err != nil {
+		t.Fatalf("RequestGo: %v", err)
+	}
+	if _, err := c.RequestCancel(context.Background(), "a1", "a2", "why", true); err != nil {
+		t.Fatalf("RequestCancel: %v", err)
+	}
+	want := []string{`{"origin":"api"}`, `{"reason":"why","replacement":"a2","cascade":true,"origin":"api"}`}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("bodies (-want +got):\n%s", d)
 	}
 }
