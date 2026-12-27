@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/sched"
 )
 
@@ -67,10 +67,10 @@ func (f *forges) CancelRun(ctx context.Context, p config.Project, id int64) (boo
 	return rc.CancelRun(ctx, repo, id)
 }
 
-// RerunCancelled reruns those of stopped that only the cancel sent at stop ended on head and returns them; done is
-// false, and nothing is rerun, while one of them has not ended (SCENARIOS GH-123).
-func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head string, stopped []forge.RunAttempt,
-	stop time.Time) (rerun sched.CIRerun, done bool, err error) {
+// RerunCancelled reads every run of st again and reruns those that only an accepted cancel ended; done is false, and
+// nothing is rerun, while one of them has not ended (SCENARIOS GH-123, GH-124).
+func (f *forges) RerunCancelled(ctx context.Context, p config.Project, st gate.StoppedCI) (rerun sched.CIRerun,
+	done bool, err error) {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
 		return sched.CIRerun{}, false, err
@@ -85,11 +85,11 @@ func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head stri
 	if err != nil {
 		return sched.CIRerun{}, false, err
 	}
-	runs, err := rl.HeadRuns(ctx, repo, head)
+	runs, err := rl.HeadRuns(ctx, repo, st.Head)
 	if err != nil {
 		return sched.CIRerun{}, false, err
 	}
-	if rerun, done, err = endedByCancel(ctx, rl, repo, head, runs, stopped, stop); err != nil || !done {
+	if rerun, done, err = endedByCancel(ctx, rl, repo, runs, st); err != nil || !done {
 		return sched.CIRerun{}, false, err
 	}
 	for _, id := range rerun.Runs {
@@ -100,17 +100,21 @@ func (f *forges) RerunCancelled(ctx context.Context, p config.Project, head stri
 	return rerun, true, nil
 }
 
-// endedByCancel returns those of stopped among the runs on head that only the cancel sent at stop ended, and when the
-// last of them ended; done is false while one of them has not ended. A run with a job that ended by itself, failed or
-// cancelled, or with a later attempt is none (SCENARIOS GH-123, GH-124).
-func endedByCancel(ctx context.Context, rl forge.RunLister, repo, head string, runs []forge.WorkflowRun,
-	stopped []forge.RunAttempt, stop time.Time) (cut sched.CIRerun, done bool, err error) {
+// endedByCancel sorts the runs of st among the runs on its head: to run again are those that only an accepted cancel
+// ended, Lost every other one that ended cancelled, and with a Lost one nothing runs again. A run in neither ended by
+// itself. done is false while one has not ended (SCENARIOS GH-123, GH-124).
+func endedByCancel(ctx context.Context, rl forge.RunLister, repo string, runs []forge.WorkflowRun,
+	st gate.StoppedCI) (cut sched.CIRerun, done bool, err error) {
 	var cancelled []forge.RunAttempt
-	for _, s := range stopped {
+	for _, s := range st.All {
 		i := slices.IndexFunc(runs, func(r forge.WorkflowRun) bool { return r.ID == s.ID })
 		if i < 0 {
 			return sched.CIRerun{}, false, fmt.Errorf("%w: run %d of %s is not among the runs on %s", forge.ErrNotFound, s.ID,
-				repo, head)
+				repo, st.Head)
+		}
+		if runs[i].Attempt < s.Attempt {
+			return sched.CIRerun{}, false, fmt.Errorf("%w: run %d of %s is listed at attempt %d, stopped at %d",
+				forge.ErrUnreadable, s.ID, repo, runs[i].Attempt, s.Attempt)
 		}
 		if !runs[i].Done {
 			return sched.CIRerun{}, false, nil
@@ -120,17 +124,23 @@ func endedByCancel(ctx context.Context, rl forge.RunLister, repo, head string, r
 		}
 	}
 	for _, s := range cancelled {
-		byCancel, ended, err := rl.RunCutShort(ctx, repo, s, stop)
+		end, err := rl.RunEnd(ctx, repo, s, st.At)
 		if err != nil {
 			return sched.CIRerun{}, false, err
 		}
-		if !byCancel {
+		if !end.Cut || !slices.Contains(st.Runs, s) {
+			if end.Cancelled {
+				cut.Lost = append(cut.Lost, s.ID)
+			}
 			continue
 		}
 		cut.Runs = append(cut.Runs, s.ID)
-		if ended.After(cut.Ended) {
-			cut.Ended = ended
+		if end.Ended.After(cut.Ended) {
+			cut.Ended = end.Ended
 		}
+	}
+	if len(cut.Lost) > 0 {
+		return sched.CIRerun{Lost: cut.Lost}, true, nil
 	}
 	return cut, true, nil
 }

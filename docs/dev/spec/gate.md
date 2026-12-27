@@ -729,10 +729,23 @@ forge outage (`startup_failure`) is no red and is rerun as GH-56 says.
 
 The scheduler cancels the CI runs of a head its review sent back ([sched](sched-merge.md#the-ci-of-a-sent-back-head-gh-121-to-gh-123)).
 `Target.Stopped` (`gate.StoppedCI`) carries what the task's newest `ci_cancelled` and the `ci_cancel_accepted` and
-`ci_rerun` after it say: the head, the time of the stop, the runs whose cancel the forge accepted with the attempt it
-stopped, the runs started again and when their stopped attempt ended. A recorded run is one the `ci_cancel_accepted`
-names. Without that event (every cancel failed or came after the run's end, fanind stopped before it was stored) the
-head reads as if fanind had stopped nothing (GH-124). The rules on that head:
+`ci_rerun` after it on the same head say: the head, the time of the stop, all runs fanind set out to cancel with their
+attempt, those whose cancel the forge accepted, the runs started again and when their stopped attempt ended, and the
+lost runs. Two questions are kept apart (GH-124):
+
+- **May a red check be excused?** Only one of a recorded run, which is one the `ci_cancel_accepted` names.
+- **May the head be green?** Not before a `ci_rerun` answers the `ci_cancelled`, whether or not a cancel is known to be
+  accepted: a cancel whose answer was lost may have worked, and its skipped jobs read as passed.
+
+| Run of the `ci_cancelled`, read again | Accepted | Not accepted, or not known |
+| --- | --- | --- |
+| still going, or not readable | PENDING | PENDING; a failed or cancelled check is red |
+| ended by itself, no job cancelled | counts as without a stop | counts as without a stop |
+| only the cancel ended it | rerun once, PENDING until then | lost: RED, no rerun |
+| ended cancelled in any other way | lost: RED, no rerun | lost: RED, no rerun |
+
+A lost run turns the head RED ("CI run 7 ended cancelled …", cause CI) also when its checks read success or skipped, and
+then no run of the head is started again: it needs a new commit. The rules on that head:
 
 - A check of a recorded run (by `forge.Check.RunID`) that ended cancelled or failed after the stop reads as pending,
   never red. A failed one is a job with `if: always()` that fails because the jobs it needs were cancelled. A check
@@ -742,9 +755,9 @@ head reads as if fanind had stopped nothing (GH-124). The rules on that head:
   recorded is held only until the `ci_rerun`: its run is not started again, so the check is red, and the verdict records
   it like any CI red (GH-83).
 - A check does not name its attempt. So a check of a later attempt of a recorded run (a rerun by hand, or one whose
-  `ci_rerun` was not stored) can read as pending until every recorded run has ended; then the attempt is compared, the
-  run is not started again, and its check is red (GH-124).
-- Until a `ci_rerun` answers the cancel, the head is never green: what would be GREEN is PENDING with `Wait` "rerun of
+  `ci_rerun` was not stored) can read as pending until every recorded run has ended; then the attempt is compared and the
+  run is not started again; when it ended cancelled, it is lost (GH-124).
+- Until a `ci_rerun` answers the `ci_cancelled`, the head is never green: what would be GREEN is PENDING with `Wait` "rerun of
   the CI fanind stopped pending" (`gate.WaitStopped`), also when no check reads cancelled, since a job that needs a
   cancelled one can be reported as skipped, which passes. The step tells the scheduler (`Step.Stopped`), which reruns
   the runs. The wait counts like any GitHub PENDING (`max_waits`).

@@ -17,9 +17,9 @@ import (
 const (
 	CIStopped        = "sched: review sent the head back, its CI runs are cancelled"
 	CIStopSkipped    = "sched: CI runs of the sent back head not cancelled"
-	CIAcceptUnstored = "sched: accepted cancel of CI runs not recorded, the gate reads them as not cancelled"
-	CICancelFailed   = "sched: CI run not cancelled, it runs on"
-	CIRerunStarted   = "sched: CI runs fanind cancelled run again"
+	CIAcceptUnstored = "sched: accepted cancel of CI runs not recorded, a run that ended cancelled turns the head red"
+	CICancelFailed   = "sched: cancel of a CI run not confirmed, the gate reads the run again"
+	CIRerunStarted   = "sched: the stop of the CI runs is answered"
 	CIRerunFailed    = "sched: CI runs fanind cancelled not started again, the next gate read tries again"
 	CIRerunNotEnded  = "sched: a CI run fanind cancelled has not ended, the next gate read tries again"
 )
@@ -31,17 +31,18 @@ type CIRuns interface {
 	ActiveRuns(ctx context.Context, p config.Project, pr int, head string) ([]forge.RunAttempt, error)
 	// CancelRun cancels one run and reports whether the forge accepted it; a run that has ended is no error.
 	CancelRun(ctx context.Context, p config.Project, id int64) (accepted bool, err error)
-	// RerunCancelled reruns those of stopped that only the cancel sent at stop ended on head and returns them; done is
-	// false, and nothing is rerun, while one of them has not ended.
-	RerunCancelled(ctx context.Context, p config.Project, head string, stopped []forge.RunAttempt,
-		stop time.Time) (rerun CIRerun, done bool, err error)
+	// RerunCancelled reads every run of st again and reruns those that only an accepted cancel ended; done is false, and
+	// nothing is rerun, while one of them has not ended.
+	RerunCancelled(ctx context.Context, p config.Project, st gate.StoppedCI) (rerun CIRerun, done bool, err error)
 }
 
 // CIRerun is the runs started again after a cancel and when the last of their stopped attempts ended by the forge's
-// clock: a check of the new attempt started after it.
+// clock: a check of the new attempt started after it. Lost are the runs that ended cancelled and are not started
+// again; with one of them no run is (SCENARIOS GH-124).
 type CIRerun struct {
 	Runs  []int64
 	Ended time.Time
+	Lost  []int64
 }
 
 // stopsCI is the nudge option that stops the CI of the head res was read on once the worker has its review nudge.
@@ -111,7 +112,7 @@ func needsCommit(b model.Blocker) bool {
 // cancelRuns records the cancel of active, then cancels them off the loop, unless the task has left its worker.
 func (s *Scheduler) cancelRuns(ctx context.Context, p config.Project, run model.Run, head string,
 	active []forge.RunAttempt) error {
-	ids, _ := splitRuns(active)
+	ids, attempts := splitRuns(active)
 	stored := false
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		task, err := tx.Task(ctx, run.TaskID)
@@ -122,7 +123,7 @@ func (s *Scheduler) cancelRuns(ctx context.Context, p config.Project, run model.
 		runs := model.JoinRunIDs(ids)
 		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventCICancelled, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, At: s.d.Clock.Now(), Detail: "runs " + runs + " on " + head,
-			Attrs: model.Attrs{model.AttrHead: head, model.AttrRuns: runs}})
+			Attrs: model.Attrs{model.AttrHead: head, model.AttrRuns: runs, model.AttrAttempts: model.JoinRunIDs(attempts)}})
 		return err
 	})
 	if err != nil || !stored {
@@ -130,6 +131,7 @@ func (s *Scheduler) cancelRuns(ctx context.Context, p config.Project, run model.
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, CIStopped, "head", head, "runs", ids)
+	s.ciRerunning[run.TaskID] = true // the gate does not judge the runs before their cancels are answered
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		var accepted []forge.RunAttempt
 		for _, r := range active {
@@ -141,14 +143,18 @@ func (s *Scheduler) cancelRuns(ctx context.Context, p config.Project, run model.
 				accepted = append(accepted, r)
 			}
 		}
-		if len(accepted) > 0 {
-			s.post(ctx, func(ctx context.Context) { s.recordAccepted(ctx, p, run, head, accepted) })
-		}
+		s.post(ctx, func(ctx context.Context) {
+			delete(s.ciRerunning, run.TaskID)
+			if len(accepted) > 0 {
+				s.recordAccepted(ctx, p, run, head, accepted)
+			}
+		})
 	})
 	return nil
 }
 
-// recordAccepted stores the runs whose cancel the forge accepted: only these does the gate hold (SCENARIOS GH-124).
+// recordAccepted stores the runs whose cancel the forge accepted: only their cancelled checks does the gate hold, and
+// only they are run again (SCENARIOS GH-124).
 func (s *Scheduler) recordAccepted(ctx context.Context, p config.Project, run model.Run, head string,
 	accepted []forge.RunAttempt) {
 	ids, attempts := splitRuns(accepted)
@@ -172,8 +178,8 @@ func splitRuns(runs []forge.RunAttempt) (ids, attempts []int64) {
 	return ids, attempts
 }
 
-// acceptedRuns are the runs ev, a ci_cancel_accepted, names; an unequal number of attempts is an error.
-func acceptedRuns(ev model.Event) ([]forge.RunAttempt, error) {
+// stoppedRuns are the runs ev, a ci_cancelled or ci_cancel_accepted, names; an unequal number of attempts is an error.
+func stoppedRuns(ev model.Event) ([]forge.RunAttempt, error) {
 	ids, err := model.ParseRunIDs(ev.Attrs[model.AttrRuns])
 	if err != nil {
 		return nil, err
@@ -205,19 +211,26 @@ func StoppedCI(ctx context.Context, s *store.Store, id model.TaskID) (gate.Stopp
 	}
 	last := cancels[len(cancels)-1]
 	st.Head, st.At = last.Attrs[model.AttrHead], last.At
-	accepts, err := s.TaskEventsOfType(ctx, id, model.EventCICancelAccepted)
-	if err != nil || len(accepts) == 0 || accepts[len(accepts)-1].Seq < last.Seq {
-		return st, err
-	}
-	if st.Runs, err = acceptedRuns(accepts[len(accepts)-1]); err != nil {
+	if st.All, err = stoppedRuns(last); err != nil {
 		return st, fmt.Errorf("sched: read the stopped CI of %s: %w", id, err)
 	}
-	reruns, err := s.TaskEventsOfType(ctx, id, model.EventCIRerun)
-	if err != nil || len(reruns) == 0 || reruns[len(reruns)-1].Seq < last.Seq {
+	accept, ok, err := answerTo(ctx, s, id, last, model.EventCICancelAccepted)
+	if err != nil {
 		return st, err
 	}
-	again := reruns[len(reruns)-1]
+	if ok {
+		if st.Runs, err = stoppedRuns(accept); err != nil {
+			return st, fmt.Errorf("sched: read the accepted cancel of %s: %w", id, err)
+		}
+	}
+	again, ok, err := answerTo(ctx, s, id, last, model.EventCIRerun)
+	if err != nil || !ok {
+		return st, err
+	}
 	st.Answered = true
+	if st.Lost, err = model.ParseRunIDs(again.Attrs[model.AttrLost]); err != nil {
+		return st, fmt.Errorf("sched: read the lost CI of %s: %w", id, err)
+	}
 	if st.Rerun, err = model.ParseRunIDs(again.Attrs[model.AttrRuns]); err != nil {
 		return st, fmt.Errorf("sched: read the rerun CI of %s: %w", id, err)
 	}
@@ -228,6 +241,21 @@ func StoppedCI(ctx context.Context, s *store.Store, id model.TaskID) (gate.Stopp
 		return st, fmt.Errorf("sched: read the end of the stopped CI of %s: attr %s: %w", id, model.AttrStoppedEnd, err)
 	}
 	return st, nil
+}
+
+// answerTo is the newest event of type typ of task id after stop that names the head of stop; ok is false for none.
+func answerTo(ctx context.Context, s *store.Store, id model.TaskID, stop model.Event,
+	typ model.EventType) (ev model.Event, ok bool, err error) {
+	evs, err := s.TaskEventsOfType(ctx, id, typ)
+	if err != nil {
+		return ev, false, err
+	}
+	for _, ev := range slices.Backward(evs) {
+		if ev.Seq > stop.Seq && ev.Attrs[model.AttrHead] == stop.Attrs[model.AttrHead] {
+			return ev, true, nil
+		}
+	}
+	return ev, false, nil
 }
 
 // rerunStopped starts the runs fanind cancelled on the gated head again, once all of them have ended, and records it
@@ -243,15 +271,15 @@ func (s *Scheduler) rerunStopped(ctx context.Context, p config.Project, run mode
 	s.ciRerunning[run.TaskID] = true
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		rerun, done, err := s.d.CIRuns.RerunCancelled(ctx, p, st.Head, st.Runs, st.At)
+		rerun, done, err := s.d.CIRuns.RerunCancelled(ctx, p, st)
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.ciRerunning, run.TaskID)
 			switch {
 			case err != nil:
-				log.WarnContext(ctx, CIRerunFailed, "head", st.Head, "runs", st.Runs, "err", err)
+				log.WarnContext(ctx, CIRerunFailed, "head", st.Head, "runs", st.All, "err", err)
 				return
 			case !done:
-				log.InfoContext(ctx, CIRerunNotEnded, "head", st.Head, "runs", st.Runs)
+				log.InfoContext(ctx, CIRerunNotEnded, "head", st.Head, "runs", st.All)
 				return
 			}
 			ev := model.Event{Type: model.EventCIRerun, Project: p.Name, TaskID: run.TaskID, RunID: run.ID, At: s.d.Clock.Now(),
@@ -261,6 +289,10 @@ func (s *Scheduler) rerunStopped(ctx context.Context, p config.Project, run mode
 				ev.Attrs[model.AttrStoppedEnd] = rerun.Ended.UTC().Format(time.RFC3339Nano)
 				ev.Detail = "runs " + ev.Attrs[model.AttrRuns] + " on " + st.Head
 			}
+			if len(rerun.Lost) > 0 {
+				ev.Attrs[model.AttrLost] = model.JoinRunIDs(rerun.Lost)
+				ev.Detail = "runs " + ev.Attrs[model.AttrLost] + " on " + st.Head + " ended cancelled and do not run again"
+			}
 			err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AppendEvent(ctx, ev)
 				return err
@@ -269,7 +301,7 @@ func (s *Scheduler) rerunStopped(ctx context.Context, p config.Project, run mode
 				s.failWith(ctx, log, fmt.Errorf("sched: record the CI rerun of %s: %w", run.TaskID, err))
 				return
 			}
-			log.InfoContext(ctx, CIRerunStarted, "head", st.Head, "runs", rerun.Runs)
+			log.InfoContext(ctx, CIRerunStarted, "head", st.Head, "runs", rerun.Runs, "lost", rerun.Lost)
 		})
 	})
 	return nil

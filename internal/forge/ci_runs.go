@@ -26,10 +26,19 @@ type RunAttempt struct{ ID, Attempt int64 }
 type RunLister interface {
 	// HeadRuns returns every run on sha; a read that fails or may be cut short is an error, never a shorter list.
 	HeadRuns(ctx context.Context, repo, sha string) ([]WorkflowRun, error)
-	// RunCutShort reports whether only a cancel sent at stop ended run, and when its latest attempt ended by the forge's
-	// clock: that attempt is run's, every cancelled job ended after stop, and each job that failed started after one of
-	// them ended. An equal or unknown time counts against the cancel (see SCENARIOS GH-123, GH-124).
-	RunCutShort(ctx context.Context, repo string, run RunAttempt, stop time.Time) (cut bool, ended time.Time, err error)
+	// RunEnd reads how the newest attempt of run ended, a cancel having been sent at stop.
+	RunEnd(ctx context.Context, repo string, run RunAttempt, stop time.Time) (RunEnd, error)
+}
+
+// RunEnd is how a workflow run ended (see SCENARIOS GH-123, GH-124).
+type RunEnd struct {
+	// Cut says only the cancel ended it: its newest attempt is the asked one, every cancelled job ended after the stop,
+	// and each job that failed started after one of them ended. An equal or unknown time counts against the cancel.
+	Cut bool
+	// Cancelled says the run or one of its jobs ended cancelled, whoever did it.
+	Cancelled bool
+	// Ended is when it ended by the forge's clock.
+	Ended time.Time
 }
 
 // RunCanceler stops a workflow run (see SCENARIOS GH-121).

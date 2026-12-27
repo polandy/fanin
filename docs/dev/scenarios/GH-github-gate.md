@@ -1129,11 +1129,11 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-121**
 - Given: `gate.github.cancel_rejected_ci` (default on), a PR head whose review is not ready with an open blocker that
   needs a commit, CI runs of that head still queued or running, and the nudge with that review delivered.
-- Then: `ci_cancelled` is stored with the head and the run ids, then exactly the unfinished `pull_request` runs of that
+- Then: `ci_cancelled` is stored with the head, the run ids and their attempts, then exactly the unfinished `pull_request` runs of that
   head are cancelled, also one whose failed check is already in the nudge. A run that has ended is no error; any other
   failed cancel is logged with the run id, an unreadable run list or blocker ledger is logged and cancels nothing, and
   the worker goes on. A cancel that cannot be recorded is not sent. After the calls `ci_cancel_accepted` names the runs
-  whose cancel the forge accepted, each with its attempt.
+  whose cancel the forge accepted.
 - Source: owner task fanin-1407 (772 runner minutes in 12 hours ran on heads already sent back). Test:
   `internal/sched/ci_cancel_test.go`, `internal/sched/ci_cancel_faults_test.go`, `cmd/fanind/ci_cancel_test.go`,
   `internal/forge/github/workflows_test.go`. Mark: NEW.
@@ -1154,7 +1154,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   cancelled) are rerun once, `ci_rerun` is stored, and the gate waits for them: green merges, a failure after the rerun
   is red. A restart between cancel and rerun still reruns once; a failed rerun is tried again at the next gate read. A
   check that failed before the cancel stays red, and a review that is not ready is red without a rerun. The evidence of
-  a review shows a check the cancel ended as pending. An unreadable `ci_cancel_accepted` or `ci_rerun` is an error, never an
+  a review shows a check the cancel ended as pending. An unreadable `ci_cancelled`, `ci_cancel_accepted` or `ci_rerun` is an error, never an
   unstopped head.
 - A job that failed by itself, also after the stop was recorded and in a run GitHub concluded as `cancelled`, is a real
   red: its run is not rerun, the red is recorded and sticks to the head (GH-83).
@@ -1175,5 +1175,10 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   without an end time.
 - Then: CI red as before, with the check in the nudge; nothing is rerun, also when a body edit replaces another red of
   the head (GH-91), and also for the run of a job that failed after such a timeout.
+- A cancel whose acceptance is not known (it failed, its answer could not be stored, or fanind stopped in between) never
+  counts as one that did not happen: the head is not green until every run of the `ci_cancelled` was read again. A run
+  still going or unreadable is PENDING; one that ended by itself releases the head; one that ended cancelled is CI red
+  without a rerun, also when its checks read success or skipped. An accepted run that ended cancelled and is not rerun
+  is red the same way. An accept or a rerun of another head does not count.
 - Source: owner task fanin-1407. Test: `internal/gate/stopped_test.go`, `internal/sched/ci_cancel_test.go`,
   `internal/forge/github/workflows_test.go`, `cmd/fanind/ci_cancel_test.go`. Mark: NEW.

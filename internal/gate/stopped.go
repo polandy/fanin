@@ -1,7 +1,9 @@
 package gate
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,19 +14,22 @@ import (
 // stopped none.
 type StoppedCI struct {
 	Head string
-	// Runs are those of the runs stopped at At whose cancel the forge accepted, with the attempt it stopped (GH-124).
+	// All are the runs fanind set out to cancel at At; until Answered the head is not green, whatever became of them.
+	All []forge.RunAttempt
+	// Runs are those of All whose cancel the forge accepted (GH-124).
 	Runs []forge.RunAttempt
 	At   time.Time
-	// Answered is set once every run ended and those that only the cancel ended, Rerun, were started again.
-	Answered bool
-	Rerun    []int64
+	// Answered is set once every run of All was read as ended and those that only the cancel ended, Rerun, were started
+	// again. Lost are the runs that ended cancelled and were not: they turn the head red.
+	Answered    bool
+	Rerun, Lost []int64
 	// Ended is when the last stopped attempt of Rerun ended by the forge's clock.
 	Ended time.Time
 }
 
 // awaitsRerun reports whether fanind stopped runs on head that it has not answered with a rerun yet.
 func (s StoppedCI) awaitsRerun(head string) bool {
-	return s.Head != "" && s.Head == head && len(s.Runs) > 0 && !s.Answered
+	return s.Head != "" && s.Head == head && !s.Answered
 }
 
 // Hold returns the latest checks of head with every one that fanind's own cancel left turned into a pending check.
@@ -80,13 +85,33 @@ func (t Target) heldCI(head string, ci []forge.Check) (checks []forge.Check, adv
 	return checks, adv
 }
 
-// awaitStopped holds back a res that is not RED while runs fanind stopped on head wait for their rerun: skipped jobs
-// of a cancelled run read as passed. A red check fanind did not cause is never rerun.
+// LostNote ends the reason of a head whose stopped run ended cancelled and is not run again (SCENARIOS GH-124).
+const LostNote = " and is not run again; a new commit starts it"
+
+// awaitStopped holds back a res that is not RED while runs fanind stopped on head wait for their answer, and turns it
+// RED for a Lost one: skipped jobs of a cancelled run read as passed. A red check fanind did not cause is never rerun.
 func (t Target) awaitStopped(res Result, head string) Result {
-	if !t.Stopped.awaitsRerun(head) || res.Verdict == Red || res.Wait == WaitRerun {
+	if res.Verdict == Red {
+		return res
+	}
+	if s := t.Stopped; s.Head != "" && s.Head == head && len(s.Lost) > 0 {
+		lost := red(CauseCI, fmt.Sprintf("failed: CI run %s ended cancelled%s", joinIDs(s.Lost), LostNote))
+		lost.Head = head
+		return lost.keepFull(res)
+	}
+	if !t.Stopped.awaitsRerun(head) || res.Wait == WaitRerun {
 		return res
 	}
 	wait := pending(WaitStopped)
 	wait.Head, wait.Pending = head, res.Pending
 	return wait.keepFull(res)
+}
+
+// joinIDs lists run ids for a reason.
+func joinIDs(ids []int64) string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = strconv.FormatInt(id, 10)
+	}
+	return strings.Join(out, ", ")
 }

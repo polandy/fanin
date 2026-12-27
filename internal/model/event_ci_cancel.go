@@ -8,21 +8,25 @@ import (
 
 const (
 	// EventCICancelled records, before the cancel, that fanind stops the CI runs of a head its review sent back; its
-	// attrs carry head and runs (SCENARIOS GH-121).
+	// attrs carry head, runs and attempts (SCENARIOS GH-121).
 	EventCICancelled EventType = "ci_cancelled"
 	// EventCICancelAccepted records, after the cancel, the runs of a ci_cancelled whose cancel the forge accepted; its
 	// attrs carry head, runs and attempts (SCENARIOS GH-124).
 	EventCICancelAccepted EventType = "ci_cancel_accepted"
 	// EventCIRerun records that fanind started the runs it stopped on a head again; its attr runs names them and
-	// stopped_end when their stopped attempt ended; both are absent when no run was started (SCENARIOS GH-123).
+	// stopped_end when their stopped attempt ended; both are absent when no run was started (SCENARIOS GH-123). lost names
+	// the stopped runs that ended cancelled and were not started (SCENARIOS GH-124).
 	EventCIRerun EventType = "ci_rerun"
 )
 
 // AttrRuns is the workflow run ids of a ci_cancelled, ci_cancel_accepted or ci_rerun, written by JoinRunIDs.
 const AttrRuns = "runs"
 
-// AttrAttempts is the stopped attempt of each of the runs of a ci_cancel_accepted, in their order, by JoinRunIDs.
+// AttrAttempts is the stopped attempt of each of the runs of a ci_cancelled or ci_cancel_accepted, in their order, by JoinRunIDs.
 const AttrAttempts = "attempts"
+
+// AttrLost is the runs of a ci_rerun that ended cancelled and were not started again, written by JoinRunIDs.
+const AttrLost = "lost"
 
 // AttrStoppedEnd is when the last stopped attempt of the runs of a ci_rerun ended by the forge's clock, in RFC 3339.
 const AttrStoppedEnd = "stopped_end"
