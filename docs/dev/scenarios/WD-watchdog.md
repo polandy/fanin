@@ -75,7 +75,8 @@ These scenarios cover how a hung loop is detected and killed.
   withdrawn wake once it handed that wait over), `settle` posts a fresh wake.
   The harness's `quiet` returns once a wait shows its marker read, which can be before the loop handed that wait
   over; the next `settle` or `until` takes it, so a test that holds the loop at a handoff keys on the step that ran
-  its own post and takes every wait up to it, never on a wait number counted after `quiet`. Every runtime event a test feeds goes through `feedEvent`; an uncounted one drives the in-flight count below
+  its own post and takes every wait up to it, never on a wait number counted after `quiet`.
+  Every runtime event a test feeds goes through `feedEvent`; an uncounted one drives the in-flight count below
   zero, and `settle` then fails at once instead of never waking the loop again. `until` (and `onLoopUntil`, `quiet`) fails with the same message once 100 steps in a
   row that it had to wake wrote nothing and started nothing: the loop parked with nothing due. Its `quiet` fails
   the same way at once while a failed step holds the loop or a project past the test clock's now: no step reads the
