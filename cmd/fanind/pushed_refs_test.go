@@ -35,18 +35,18 @@ func (f *refsForge) CommitTree(_ context.Context, repo, sha string) (string, err
 	return "tree", nil
 }
 
-// see SCENARIOS MG-51
+// see SCENARIOS MG-57
 func TestSchedWiresThePushPRs(t *testing.T) {
 	sd, _, _, _ := mergeDeps(t)
 	bw, ok := sd.Branches.(sched.GitBranchWork)
 	if !ok || bw.Own == nil || bw.Own.PRs == nil {
-		t.Errorf("MG-51: Branches = %+v, want an own repo that reads the PRs of a push", sd.Branches)
+		t.Errorf("MG-57: Branches = %+v, want an own repo that reads the PRs of a push", sd.Branches)
 	}
 }
 
-// see SCENARIOS MG-51, MG-53
+// see SCENARIOS MG-57, MG-59
 func TestForgesPushedRefs(t *testing.T) {
-	t.Run("MG-51_the_pr_of_a_push_is_read_from_the_project's_repo", func(t *testing.T) {
+	t.Run("MG-57_the_pr_of_a_push_is_read_from_the_project's_repo", func(t *testing.T) {
 		f := &refsForge{}
 		fs, p := assetRig(t, f, 1)
 		pr, err := fs.PushPR(t.Context(), p, originURL, 7)
@@ -57,7 +57,7 @@ func TestForgesPushedRefs(t *testing.T) {
 	for _, remote := range []string{"git@github.com:worker/r.git", "nowhere", "https://other.example/" + prRepo + ".git",
 		"git@other.example:" + prRepo + ".git", "/srv/dir/" + prRepo, "file:///srv/dir/" + prRepo,
 		"ssh://other.example%2F" + "@github.com/" + prRepo, "[other.example]" + "@github.com:" + prRepo} {
-		t.Run("MG-51_a_push_to_"+remote+"_is_refused", func(t *testing.T) {
+		t.Run("MG-57_a_push_to_"+remote+"_is_refused", func(t *testing.T) {
 			f := &refsForge{}
 			fs, p := assetRig(t, f, 1)
 			if _, err := fs.PushPR(t.Context(), p, remote, 7); !errors.Is(err, forge.ErrInvalidRequest) || len(f.asked) != 0 {
@@ -65,7 +65,7 @@ func TestForgesPushedRefs(t *testing.T) {
 			}
 		})
 	}
-	t.Run("MG-51_an_origin_that_named_another_repo_pushes_nothing", func(t *testing.T) {
+	t.Run("MG-57_an_origin_that_named_another_repo_pushes_nothing", func(t *testing.T) {
 		f := &refsForge{}
 		fs, p := assetRig(t, f, 0)
 		r := testutil.NewRecordingRunner(t)
@@ -81,7 +81,7 @@ func TestForgesPushedRefs(t *testing.T) {
 		}
 		r.Done()
 	})
-	t.Run("MG-53_checks_and_tree_are_read_from_the_project's_repo", func(t *testing.T) {
+	t.Run("MG-59_checks_and_tree_are_read_from_the_project's_repo", func(t *testing.T) {
 		f := &refsForge{}
 		fs, p := assetRig(t, f, 2)
 		if got, err := fs.RefChecks(t.Context(), p, refsCommit); err != nil || len(got) != 1 {
@@ -96,7 +96,7 @@ func TestForgesPushedRefs(t *testing.T) {
 			}
 		}
 	})
-	t.Run("MG-53_a_forge_without_pushed_refs_supports_none_of_it", func(t *testing.T) {
+	t.Run("MG-59_a_forge_without_pushed_refs_supports_none_of_it", func(t *testing.T) {
 		fs, p := assetRig(t, &requiredForge{}, 0)
 		_, push := fs.PushPR(t.Context(), p, originURL, 7)
 		_, checks := fs.RefChecks(t.Context(), p, refsCommit)
@@ -107,7 +107,7 @@ func TestForgesPushedRefs(t *testing.T) {
 			}
 		}
 	})
-	t.Run("MG-53_only_the_github_client_has_pushed_refs", func(t *testing.T) {
+	t.Run("MG-59_only_the_github_client_has_pushed_refs", func(t *testing.T) {
 		if _, ok := any((*gitea.Client)(nil)).(forge.PushedRefs); ok {
 			t.Error("the Gitea client offers pushed refs, want none until its CI on them is proven (ADR-0039)")
 		}
@@ -115,14 +115,14 @@ func TestForgesPushedRefs(t *testing.T) {
 			t.Error("the GitHub client offers no pushed refs")
 		}
 	})
-	t.Run("MG-53_an_unknown_project_is_an_error", func(t *testing.T) {
+	t.Run("MG-59_an_unknown_project_is_an_error", func(t *testing.T) {
 		fs, p := assetRig(t, &refsForge{}, 0)
 		p.Name = "nobody"
 		if _, err := fs.RefChecks(t.Context(), p, refsCommit); !errors.Is(err, forge.ErrUnknownProject) {
 			t.Errorf("RefChecks = %v, want %v", err, forge.ErrUnknownProject)
 		}
 	})
-	t.Run("MG-53_an_unreadable_origin_is_an_error", func(t *testing.T) {
+	t.Run("MG-59_an_unreadable_origin_is_an_error", func(t *testing.T) {
 		fs, p := assetRig(t, &refsForge{}, 0)
 		r := testutil.NewRecordingRunner(t)
 		fs.runner = r

@@ -53,7 +53,7 @@ type refContextsJSON struct {
 	Nodes []checkJSON `json:"nodes"`
 }
 
-// RefChecks reads every check on commit sha with the branch its run was for (SCENARIOS MG-53).
+// RefChecks reads every check on commit sha with the branch its run was for (SCENARIOS MG-59).
 func (c *Client) RefChecks(ctx context.Context, repo, sha string) ([]forge.RefCheck, error) {
 	if err := checkCommit(repo, sha); err != nil {
 		return nil, err
@@ -135,7 +135,7 @@ type gitCommitJSON struct {
 	} `json:"tree"`
 }
 
-// CommitTree reads the tree id of commit sha (SCENARIOS MG-53).
+// CommitTree reads the tree id of commit sha (SCENARIOS MG-59).
 func (c *Client) CommitTree(ctx context.Context, repo, sha string) (string, error) {
 	if err := checkCommit(repo, sha); err != nil {
 		return "", err

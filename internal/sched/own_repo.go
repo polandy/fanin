@@ -47,7 +47,7 @@ type PRHead struct {
 	Head   string
 }
 
-// RefPush is a commit fanind pushes to a ref of its own (SCENARIOS MG-51).
+// RefPush is a commit fanind pushes to a ref of its own (SCENARIOS MG-57).
 type RefPush struct {
 	Ref    forge.OwnRef
 	Commit string
@@ -118,7 +118,7 @@ func (g GitBranchWork) PureMerge(ctx context.Context, p config.Project, commit s
 }
 
 // PredictTree returns the tree a squash merge of head into base gives, both full commit ids on origin (SCENARIOS
-// MG-52). ErrMergeConflicts is a merge that conflicts; any other error is no verdict.
+// MG-58). ErrMergeConflicts is a merge that conflicts; any other error is no verdict.
 func (g GitBranchWork) PredictTree(ctx context.Context, p config.Project, base, head string) (string, error) {
 	if !forge.IsCommitID(base) || !forge.IsCommitID(head) {
 		return "", fmt.Errorf("%w: tree of %q merged into %q; pass two full commit ids", forge.ErrInvalidRequest, head, base)
@@ -142,7 +142,7 @@ func (g GitBranchWork) PredictTree(ctx context.Context, p config.Project, base, 
 	return mergeTree(ctx, g.Own.isolated(repo), base, head)
 }
 
-// PushRef pushes a commit to one of fanind's refs on p's origin (SCENARIOS MG-51). Another commit than req.Expect on
+// PushRef pushes a commit to one of fanind's refs on p's origin (SCENARIOS MG-57). Another commit than req.Expect on
 // the ref is ErrPushRejected; a PR of a fork, or of unknown origin, is forge.ErrForkHead. A train's commit must be in
 // the own repo already.
 func (g GitBranchWork) PushRef(ctx context.Context, p config.Project, req RefPush) error {

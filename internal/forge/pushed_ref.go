@@ -20,7 +20,7 @@ const (
 )
 
 var (
-	// ErrNoPushedRefs is a forge that has no proven CI on a ref fanind pushes (SCENARIOS MG-53).
+	// ErrNoPushedRefs is a forge that has no proven CI on a ref fanind pushes (SCENARIOS MG-59).
 	ErrNoPushedRefs = errors.New("forge: CI on a ref fanind pushes is not supported")
 	// ErrForkHead is a PR whose head is in a fork, or in a repository the forge does not name.
 	ErrForkHead = errors.New("forge: PR head is not in the project's repository")
@@ -56,7 +56,7 @@ const (
 )
 
 // IsGitHubRemote reports whether a git remote is exactly repo (owner/name) on github.com, over https or ssh; a local
-// path, another host, an ssh alias and any unusual spelling are not (SCENARIOS MG-51).
+// path, another host, an ssh alias and any unusual spelling are not (SCENARIOS MG-57).
 func IsGitHubRemote(remote, repo string) bool {
 	for _, re := range gitHubRemotes {
 		if m := re.FindStringSubmatch(remote); m != nil {
@@ -81,7 +81,7 @@ type RefCheck struct {
 	Ref string
 }
 
-// PushedRefs reads what CI said about one commit on every ref it ran for (SCENARIOS MG-53). Both take a full commit id.
+// PushedRefs reads what CI said about one commit on every ref it ran for (SCENARIOS MG-59). Both take a full commit id.
 type PushedRefs interface {
 	// RefChecks returns all checks of commit sha, the newest run of each check per ref.
 	RefChecks(ctx context.Context, repo, sha string) ([]RefCheck, error)

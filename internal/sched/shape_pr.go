@@ -206,6 +206,9 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 	if err := s.host.noteQuality(ctx, run.TaskID, res); err != nil {
 		return err
 	}
+	if handled, err := s.gatedSentBack(ctx, p, run, v.PR, res); handled || err != nil {
+		return err
+	}
 	if res.Verdict == gate.Red && res.Cause != gate.CauseOwner {
 		return s.gatedRed(ctx, p, run, v, res, files, filesErr)
 	}
@@ -350,7 +353,7 @@ func (s *GateControl) nudgeRed(ctx context.Context, p config.Project, run model.
 		if err := s.endReviews(ctx, p, run.TaskID, ""); err != nil {
 			return err
 		}
-		return s.host.coldHandover(ctx, p, run, name, v, failLog != nil, count)
+		return s.host.coldHandover(ctx, p, run, name, v, failLog != nil, count, newPlan(opts).also)
 	}
 	if err := s.backToWork(ctx, p, run, v.Hint); err != nil {
 		return err

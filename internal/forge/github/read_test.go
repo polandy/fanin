@@ -201,7 +201,7 @@ func TestPRUnreadable(t *testing.T) {
 	}
 }
 
-// see SCENARIOS MG-51
+// see SCENARIOS MG-57
 func TestPRHeadRepo(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -213,7 +213,7 @@ func TestPRHeadRepo(t *testing.T) {
 		{"a_deleted_fork_has_no_name", nil, map[string]any{keyLogin: "worker"}, ""},
 		{"an_owner_the_forge_does_not_give_has_no_name", map[string]any{keyName: repoName}, nil, ""},
 	} {
-		t.Run("MG-51_"+tc.name, func(t *testing.T) {
+		t.Run("MG-57_"+tc.name, func(t *testing.T) {
 			c, r := newClient(t)
 			doc := prDoc()
 			doc["headRepository"], doc["headRepositoryOwner"] = tc.repo, tc.owner

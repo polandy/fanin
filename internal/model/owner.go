@@ -79,6 +79,10 @@ const QuestionMilestone QuestionKind = "milestone"
 // GatedGo is the label of the option of a gated question that gives the go for the question's Head (SCENARIOS MG-34).
 const GatedGo = "Go"
 
+// GatedSendBack is the label of the free-text option of a gated question that sends the PR back to its worker with
+// the owner's text as a finding; it never merges and is no go (SCENARIOS MG-51).
+const GatedSendBack = "Send it back"
+
 // ScopeWiden is the label of the option of a scope question that widens allowed_paths by the question's paths.
 const ScopeWiden = "Widen allowed_paths"
 

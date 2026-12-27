@@ -340,7 +340,7 @@ func (f *forges) pushedRefs(ctx context.Context, p config.Project) (forge.Pushed
 }
 
 // PushPR reads PR pr of p for a push to remote, which must be p's repo; a worker can rewrite the checkout's origin, so
-// an origin that ever named another repo gives no PR (SCENARIOS MG-51).
+// an origin that ever named another repo gives no PR (SCENARIOS MG-57).
 func (f *forges) PushPR(ctx context.Context, p config.Project, remote string, pr int) (forge.PR, error) {
 	_, client, repo, err := f.pushedRefs(ctx, p)
 	if err != nil {
@@ -356,7 +356,7 @@ func (f *forges) PushPR(ctx context.Context, p config.Project, remote string, pr
 	return client.PR(ctx, repo, pr)
 }
 
-// RefChecks reads every check of commit sha of p with the ref its run was for (SCENARIOS MG-53).
+// RefChecks reads every check of commit sha of p with the ref its run was for (SCENARIOS MG-59).
 func (f *forges) RefChecks(ctx context.Context, p config.Project, sha string) ([]forge.RefCheck, error) {
 	refs, _, repo, err := f.pushedRefs(ctx, p)
 	if err != nil {
@@ -365,7 +365,7 @@ func (f *forges) RefChecks(ctx context.Context, p config.Project, sha string) ([
 	return refs.RefChecks(ctx, repo, sha)
 }
 
-// CommitTree reads the tree of commit sha of p from the forge (SCENARIOS MG-53).
+// CommitTree reads the tree of commit sha of p from the forge (SCENARIOS MG-59).
 func (f *forges) CommitTree(ctx context.Context, p config.Project, sha string) (string, error) {
 	refs, _, repo, err := f.pushedRefs(ctx, p)
 	if err != nil {

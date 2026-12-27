@@ -73,7 +73,7 @@ func refPushArgv(p config.Project, ref forge.OwnRef, commit, expect string) []st
 		commit+":refs/heads/"+string(ref))
 }
 
-// see SCENARIOS MG-51
+// see SCENARIOS MG-57
 func TestPushRef(t *testing.T) {
 	p := testConfig().Projects[0]
 	full := RefPush{Ref: forge.RefFull, Commit: refHead, Expect: refOld, Heads: []PRHead{{Number: 7, Head: refHead}}}
@@ -83,7 +83,7 @@ func TestPushRef(t *testing.T) {
 	}
 
 	for name, expect := range map[string]string{"replaces_the_expected_commit": refOld, "creates_the_ref": ""} {
-		t.Run("MG-51_the_head_of_one_pr_"+name, func(t *testing.T) {
+		t.Run("MG-57_the_head_of_one_pr_"+name, func(t *testing.T) {
 			r, prs := testutil.NewRecordingRunner(t), &refPRs{prs: map[int]forge.PR{7: repoPR(refHead)}}
 			expectOwnRepo(r, p)
 			r.Expect(fetch, testutil.Reply{})
@@ -100,7 +100,7 @@ func TestPushRef(t *testing.T) {
 		})
 	}
 
-	t.Run("MG-51_a_train_tip_is_pushed_from_the_own_repo_when_every_member_is_the_repo's", func(t *testing.T) {
+	t.Run("MG-57_a_train_tip_is_pushed_from_the_own_repo_when_every_member_is_the_repo's", func(t *testing.T) {
 		r, prs := testutil.NewRecordingRunner(t), &refPRs{prs: map[int]forge.PR{7: repoPR(refHead), 8: repoPR(refOld)}}
 		expectOwnRepo(r, p)
 		r.Expect(refPushArgv(p, forge.RefTrain, refBase, ""), testutil.Reply{})
@@ -110,7 +110,7 @@ func TestPushRef(t *testing.T) {
 		r.Done()
 	})
 
-	t.Run("MG-51_the_own_repo_is_free_while_the_forge_answers", func(t *testing.T) {
+	t.Run("MG-57_the_own_repo_is_free_while_the_forge_answers", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		own := &OwnRepos{Runner: r, Dir: refState}
 		free := false
@@ -141,7 +141,7 @@ func TestPushRef(t *testing.T) {
 		"a_pr_without_a_number":         with(func(q *RefPush) { q.Heads = []PRHead{{0, refHead}} }),
 		"a_member_without_a_head":       {Ref: forge.RefTrain, Commit: refBase, Heads: []PRHead{{7, ""}}},
 	} {
-		t.Run("MG-51_"+name+"_is_refused_before_any_call", func(t *testing.T) {
+		t.Run("MG-57_"+name+"_is_refused_before_any_call", func(t *testing.T) {
 			prs := &refPRs{}
 			if err := push(testutil.NewRecordingRunner(t), prs, req); !errors.Is(err, forge.ErrInvalidRequest) || len(prs.asked) != 0 {
 				t.Errorf("PushRef = %v after %d forge calls, want %v before any", err, len(prs.asked), forge.ErrInvalidRequest)
@@ -163,7 +163,7 @@ func TestPushRef(t *testing.T) {
 		"an_unreadable_pr":          {pr: repoPR(refHead), err: forge.ErrUnreadable, want: forge.ErrUnreadable},
 		"a_forge_without_the_means": {err: forge.ErrNoPushedRefs, want: forge.ErrNoPushedRefs},
 	} {
-		t.Run("MG-51_"+name+"_pushes_nothing", func(t *testing.T) {
+		t.Run("MG-57_"+name+"_pushes_nothing", func(t *testing.T) {
 			r, prs := testutil.NewRecordingRunner(t), &refPRs{prs: map[int]forge.PR{7: tc.pr}, err: tc.err}
 			expectOrigin(r, p)
 			if err := push(r, prs, full); !errors.Is(err, tc.want) || len(prs.asked) != 1 {
@@ -172,7 +172,7 @@ func TestPushRef(t *testing.T) {
 			r.Done()
 		})
 	}
-	t.Run("MG-51_one_fork_among_the_members_stops_the_train", func(t *testing.T) {
+	t.Run("MG-57_one_fork_among_the_members_stops_the_train", func(t *testing.T) {
 		fork := repoPR(refOld)
 		fork.HeadRepo = "worker/b"
 		r, prs := testutil.NewRecordingRunner(t), &refPRs{prs: map[int]forge.PR{7: repoPR(refHead), 8: fork}}
@@ -212,7 +212,7 @@ func TestPushRef(t *testing.T) {
 			r.Expect(refOriginArgv(p), broken)
 		}},
 	} {
-		t.Run("MG-51_"+name+"_is_an_error", func(t *testing.T) {
+		t.Run("MG-57_"+name+"_is_an_error", func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
 			tc.script(r)
 			err := push(r, &refPRs{prs: map[int]forge.PR{7: repoPR(refHead)}}, full)
@@ -223,7 +223,7 @@ func TestPushRef(t *testing.T) {
 		})
 	}
 	for name, own := range map[string]*OwnRepos{"no_own_repo": nil, "no_dir": {PRs: &refPRs{}}, "no_forge": {Dir: refState}} {
-		t.Run("MG-51_"+name+"_of_its_own_pushes_nothing", func(t *testing.T) {
+		t.Run("MG-57_"+name+"_of_its_own_pushes_nothing", func(t *testing.T) {
 			if err := (GitBranchWork{Runner: testutil.NewRecordingRunner(t), Own: own}).PushRef(t.Context(), p, full); !errors.Is(err, errNoOwnRepo) {
 				t.Errorf("PushRef = %v, want %v", err, errNoOwnRepo)
 			}
@@ -231,7 +231,7 @@ func TestPushRef(t *testing.T) {
 	}
 }
 
-// see SCENARIOS MG-52
+// see SCENARIOS MG-58
 func TestPredictTree(t *testing.T) {
 	p := testConfig().Projects[0]
 	fetch := ownArgv(p, "fetch", "--quiet", "--no-tags", "--", refURL, "+"+refBase+":"+ownBaseRef, "+"+refHead+":"+ownCommitRef)
@@ -247,7 +247,7 @@ func TestPredictTree(t *testing.T) {
 		"an_unreadable_answer_is_an_error": {merge: testutil.Reply{Stdout: "no tree\n"}},
 		"a_failed_fetch_is_an_error":       {fetch: testutil.Reply{ExitCode: 128, Stderr: refOffline}},
 	} {
-		t.Run("MG-52_"+name, func(t *testing.T) {
+		t.Run("MG-58_"+name, func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
 			expectOwnRepo(r, p)
 			r.Expect(fetch, tc.fetch)
@@ -261,7 +261,7 @@ func TestPredictTree(t *testing.T) {
 			r.Done()
 		})
 	}
-	t.Run("MG-52_a_name_that_is_no_commit_id_is_refused_before_git", func(t *testing.T) {
+	t.Run("MG-58_a_name_that_is_no_commit_id_is_refused_before_git", func(t *testing.T) {
 		own := &OwnRepos{Runner: testutil.NewRecordingRunner(t), Dir: refState}
 		for _, pair := range [][2]string{{baseMain, refHead}, {refBase, "--stdin"}, {refBase, strings.ToUpper(refHead)}} {
 			got, err := GitBranchWork{Runner: testutil.NewRecordingRunner(t), Own: own}.PredictTree(t.Context(), p, pair[0], pair[1])
@@ -270,7 +270,7 @@ func TestPredictTree(t *testing.T) {
 			}
 		}
 	})
-	t.Run("MG-52_without_a_repo_of_its_own_there_is_no_tree", func(t *testing.T) {
+	t.Run("MG-58_without_a_repo_of_its_own_there_is_no_tree", func(t *testing.T) {
 		if got, err := (GitBranchWork{}).PredictTree(t.Context(), p, refBase, refHead); got != "" || !errors.Is(err, errNoOwnRepo) {
 			t.Errorf("PredictTree = %q, %v; want %v", got, err, errNoOwnRepo)
 		}

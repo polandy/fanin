@@ -59,12 +59,12 @@ func refArgv(after string) []string {
 	return argv
 }
 
-// see SCENARIOS MG-53
+// see SCENARIOS MG-59
 func TestRefChecks(t *testing.T) {
 	at := time.Date(2026, 11, 25, 9, 5, 0, 0, time.UTC)
 	red := onRef(checkRun(lintJob, completed, "FAILURE", doneAt, doneAt), headBranch)
 	skipped := onRef(checkRun(lintJob, completed, "SKIPPED", "2026-11-25T09:30:00Z", "2026-11-25T09:30:00Z"), fullRef)
-	t.Run("MG-53_every_page_is_read_and_each_check_names_the_ref_it_ran_for", func(t *testing.T) {
+	t.Run("MG-59_every_page_is_read_and_each_check_names_the_ref_it_ran_for", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(refArgv(""), testutil.Reply{Stdout: marshal(t, refPage(fullSHA, 4, "c2", red,
 			onRef(checkRun("full set", "IN_PROGRESS", "", doneAt, ""), fullRef)))})
@@ -82,7 +82,7 @@ func TestRefChecks(t *testing.T) {
 			t.Errorf("RefChecks err %v (-want +got):\n%s", err, diff)
 		}
 	})
-	t.Run("MG-53_a_run_without_a_branch_has_no_ref", func(t *testing.T) {
+	t.Run("MG-59_a_run_without_a_branch_has_no_ref", func(t *testing.T) {
 		c, r := newClient(t)
 		run := checkRun(lintJob, completed, success, doneAt, doneAt)
 		run["checkSuite"] = map[string]any{"branch": nil}
@@ -91,7 +91,7 @@ func TestRefChecks(t *testing.T) {
 			t.Errorf("RefChecks = %+v, %v; want one check without a ref", got, err)
 		}
 	})
-	t.Run("MG-53_no_rollup_is_no_checks", func(t *testing.T) {
+	t.Run("MG-59_no_rollup_is_no_checks", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(refArgv(""), testutil.Reply{Stdout: `{"data":{"repository":{"object":{"oid":"` + fullSHA +
 			`","statusCheckRollup":null}}}}`})
@@ -111,7 +111,7 @@ func TestRefChecks(t *testing.T) {
 		"an_unknown_commit": {testutil.Reply{Stdout: `{"data":{"repository":{"object":null}}}`}, forge.ErrNotFound},
 		"a_network_failure": {testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
 	} {
-		t.Run("MG-53_"+name+"_gives_no_checks", func(t *testing.T) {
+		t.Run("MG-59_"+name+"_gives_no_checks", func(t *testing.T) {
 			c, r := newClient(t)
 			r.Expect(refArgv(""), tc.reply)
 			if got, err := c.RefChecks(t.Context(), repo, fullSHA); !errors.Is(err, tc.want) || got != nil {
@@ -119,14 +119,14 @@ func TestRefChecks(t *testing.T) {
 			}
 		})
 	}
-	t.Run("MG-53_a_page_without_a_cursor_is_unreadable", func(t *testing.T) {
+	t.Run("MG-59_a_page_without_a_cursor_is_unreadable", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(refArgv(""), testutil.Reply{Stdout: strings.Replace(marshal(t, refPage(fullSHA, 2, "c2", red)), `"c2"`, `""`, 1)})
 		if got, err := c.RefChecks(t.Context(), repo, fullSHA); !errors.Is(err, forge.ErrUnreadable) || got != nil {
 			t.Errorf("RefChecks = %+v, %v; want ErrUnreadable", got, err)
 		}
 	})
-	t.Run("MG-53_more_pages_than_the_limit_is_unreadable", func(t *testing.T) {
+	t.Run("MG-59_more_pages_than_the_limit_is_unreadable", func(t *testing.T) {
 		c, r := newClient(t)
 		after := ""
 		for range github.RefChecksMaxPages {
@@ -138,7 +138,7 @@ func TestRefChecks(t *testing.T) {
 		}
 	})
 	for _, bad := range [][2]string{{repoName, fullSHA}, {repo, "abc1234"}, {repo, baseBranch}} {
-		t.Run("MG-53_"+bad[0]+"_at_"+bad[1]+"_is_refused_before_gh", func(t *testing.T) {
+		t.Run("MG-59_"+bad[0]+"_at_"+bad[1]+"_is_refused_before_gh", func(t *testing.T) {
 			c, _ := newClient(t)
 			if _, err := c.RefChecks(t.Context(), bad[0], bad[1]); !errors.Is(err, forge.ErrInvalidRequest) {
 				t.Errorf("RefChecks = %v, want ErrInvalidRequest", err)
@@ -150,7 +150,7 @@ func TestRefChecks(t *testing.T) {
 	}
 }
 
-// see SCENARIOS MG-53
+// see SCENARIOS MG-59
 func TestCommitTree(t *testing.T) {
 	argv := []string{"gh", api, "repos/acme/widget/git/commits/" + fullSHA}
 	for name, tc := range map[string]struct {
@@ -164,7 +164,7 @@ func TestCommitTree(t *testing.T) {
 		"broken_json":       {testutil.Reply{Stdout: `{`}, "", forge.ErrUnreadable},
 		"an_unknown_commit": {testutil.Reply{ExitCode: 1, Stderr: notFound}, "", forge.ErrNotFound},
 	} {
-		t.Run("MG-53_"+name, func(t *testing.T) {
+		t.Run("MG-59_"+name, func(t *testing.T) {
 			c, r := newClient(t)
 			r.Expect(argv, tc.reply)
 			if got, err := c.CommitTree(t.Context(), repo, fullSHA); got != tc.tree || !errors.Is(err, tc.want) {

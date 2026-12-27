@@ -265,7 +265,11 @@ func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) m
 	if end, stop := s.mergeBlocked(ctx, j); stop {
 		return end
 	}
+	if end, stop := s.sentBackStop(ctx, j, head); stop {
+		return end
+	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
+	s.mergeCallEnded(ctx, j, head, err)
 	if errors.Is(err, forge.ErrHeadMoved) {
 		return s.host.movedEnd(ctx, j, head)
 	}
@@ -279,27 +283,6 @@ func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) m
 		return mergeEnd{owner: detail}
 	}
 	return s.afterMerge(ctx, s.host.withDiffLines(ctx, j), fixFor, head)
-}
-
-// renewLock keeps the lease alive at half its length until the returned stop is called.
-func (s *MergeQueue) renewLock(ctx context.Context, j mergeJob, req store.LockRequest) (stop func()) {
-	done := make(chan struct{})
-	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
-	s.host.goCounted(ctx, log, func(ctx context.Context) {
-		for {
-			select {
-			case <-done:
-				return
-			case <-ctx.Done():
-				return
-			case <-s.d.Clock.After(req.Lease / 2):
-			}
-			if err := s.d.Store.RenewLock(ctx, req); err != nil && ctx.Err() == nil {
-				log.ErrorContext(ctx, "sched: merge lock not renewed; it frees when the lease ends", "err", err)
-			}
-		}
-	})
-	return func() { close(done) }
 }
 
 // mergeEnded applies a merge attempt on the loop.

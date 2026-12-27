@@ -653,38 +653,49 @@ These scenarios cover how merges are serialised and what happens after one.
   `internal/store/merge_turn_test.go`. Mark: NEW.
 
 **MG-51**
-- Given: fanind pushes a commit to a ref of its own, so that the project's CI runs on it (ADR-0039).
-- Then: only `fanin/full` and `fanin/train` are pushed, never another branch and never the project's base. The push names the
-  PRs the commit is made of; for `fanin/full` this is one PR, and the commit is its head. Any other request is refused
-  before a network call.
-- Each named PR is read from the forge first. A PR whose head is in a fork, or whose head repository cannot be read, a PR
-  that is not open, one that is at another head, and one whose own branch has the ref's name push nothing.
-- The push replaces only the commit fanind expects on the ref (a lease), or creates the ref when it expects none. Another
-  commit there is `ErrPushRejected` and stays. It goes to the project's repository on
-  github.com only, over https or ssh: another host, a local path and any other scheme push nothing, also with the same
-  owner/name. So does a URL whose text names github.com while git connects elsewhere (`%2F` or a bracket before the `@`).
-  A project whose `origin` named another
-  repo since fanind started pushes nothing.
-- Source: owner task fanin-1860. Test: `internal/sched/own_repo_test.go`, `internal/sched/realgit/own_ref_integration_test.go`,
-  `internal/forge/pushed_ref_test.go`, `internal/forge/github/read_test.go`,
-  `cmd/fanind/pushed_refs_test.go`. Mark: NEW.
+- Given: a green PR that waits for the owner's go with its `gated` question open for head H. The question offers
+  `Go`, `Leave it` and `Send it back` (`model.GatedSendBack`, a free-text option).
+- Then: `Send it back` with a text closes the question and appends `owner_sent_back` (attr `head` H, the trimmed
+  text as detail); it is no go and appends no `owner_go`. Without a text, or with a blank one, it is refused
+  (`ErrInvalidAnswer`, naming the option that takes text) and records nothing; a head that moved
+  (`ErrHeadMoved`), a task no longer in `gating` or not of shape `pr`, a go given for that head since the question was
+  asked (`ErrNotReady`) or a note for the next run (`ErrNoNextRun`) is refused too. fanind ends a go for H, sends the worker back to work with the review nudge naming H and the
+  owner's text (`OwnerFindingLead`), counting no review nudge, and hands a cold or gone worker over to a fresh run with
+  it. Nothing merges; the worker's new head is gated in the normal way, with a fresh review, and asks again. The
+  same answer works through the API (`answer` 3 with `text`), `fanin answer <task> 3 --text TEXT`, the owner MCP's
+  `fanin_answer` and the web UI, where the option opens a text field and sends nothing without a text, by mouse and
+  by touch, with no sideways scroll at 360, 390 and 1194 px. The opened field, its note, focus and caret survive a
+  changed snapshot in the drawer, on the task page and in review; the note survives a reload, keeps its option picked on
+  touch, and goes with its question.
+- Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`,
+  `cmd/fanin/cmd_answer_back_test.go`, `internal/ownermcp/ownermcp_test.go`, `scripts/render/sendback.test.js`.
+  Mark: NEW.
 
 **MG-52**
-- Given: a base head and a PR head.
-- Then: the tree their squash merge will give is `git merge-tree --write-tree <base head> <head>` in fanind's own bare repo.
-  A conflict is `ErrMergeConflicts`; a failed or unreadable git answer is another error. Neither gives a tree.
-- Source: owner task fanin-1860. Test: `internal/sched/own_repo_test.go`,
-  `internal/sched/realgit/own_ref_integration_test.go`. Mark: NEW.
+- Given: the owner sent head H back (MG-51).
+- Then: H never merges, nor does any older head the owner sent back. `fanin go` or a `Go` answer is refused
+  (`ErrNotReady`) while the task's gated head, else its newest verdict head, is a sent-back head or unknown, and the
+  approval of a go confirmation asked before the send back is refused whatever head waits by then; a go for the
+  worker's new head is taken. A merge of H that waited in line (a hold, the merge turn, the base CI) is dropped right
+  before the forge call (`sentBackStop`), and a send back once that call is recorded (`merge_called`) is refused until
+  the call failed (`merge_call_failed`), when the same question takes it again. A gate
+  turn asks for no go while the finding is undelivered: it sends the worker back with the owner's text on any head (as
+  after a restart, a slot wait or a head that moved meanwhile), also when the head turned red meanwhile (CI, review or a
+  base conflict, whose line follows `SentBackRedLead`), while a PR closed or merged meanwhile takes its own path and
+  nudges no worker (merged elsewhere ends merged, MG-8). A nudge whose record failed is delivered again; the delivery is
+  recorded (`sent_back_delivered`) only once the nudge is sent or the fresh run that carries it is created: a nudge a
+  quota backoff or a down host holds, or a cold handover a down host holds, records nothing, and after a restart the
+  finding still reaches the worker (or a fresh run) at the reset or once the host is up. Once delivered, a green sent-back head means the worker reported it again without a
+  push and the task goes to the owner (`needs_owner`, `SentBackUnmovedDetail`), a red one takes the normal red path.
+- Source: owner task fanin-1660. Test: `internal/owner/gated_back_test.go`, `internal/sched/gated_back_test.go`.
+  Mark: NEW.
 
 **MG-53**
-- Given: a commit with checks of more than one run, such as the PR's own run and the run of `fanin/full`.
-- Then: every check of that commit is read with its name, state and the ref its run was for, over all pages. The newest run of a
-  check wins only among the runs of one ref, so a skipped job on `fanin/full` never hides a red one of the PR's run. A
-  commit status, and a run whose branch the forge does not name, has no ref. An answer for another commit, a list that ends
-  early or one past the page limit is unreadable. The tree of a commit is read from the forge the same way.
-- A forge without this, such as Gitea, answers `ErrNoPushedRefs` to the push, the checks and the tree, before any call to it.
-- Source: owner task fanin-1860. Test: `internal/forge/pushed_ref_test.go`, `internal/forge/github/ref_checks_test.go`,
-  `cmd/fanind/pushed_refs_test.go`. Mark: NEW.
+- Given: a merge runs on its own goroutine while the loop works on.
+- Then: the merge's send-back check and its `merge_called` record (`sentBackStop`) and its `merge_call_failed` record
+  write through `Store.Transition`, never the loop-only `transition`. A loop-state write from a goroutine `goCounted`
+  started is refused with `ErrOffLoop` and runs nothing, so no merge reads or overwrites the loop's maps.
+- Source: guard checks of PR #1069. Test: `internal/sched/gated_back_test.go`. Mark: NEW.
 
 **MG-56**
 - Given: a task with a place in the merge line whose gate is carried (GH-105). fanind merges the base into its branch itself,
@@ -703,3 +714,37 @@ These scenarios cover how merges are serialised and what happens after one.
   ends there and is asked again.
 - Source: owner task fanin-1855 (a task with a go lost its place after more than three hours in line). Test:
   `internal/sched/merge_turn_keep_test.go`, `internal/forge/github/basesync_test.go`, `internal/sched/head_carry_test.go`. Mark: NEW.
+
+**MG-57**
+- Given: fanind pushes a commit to a ref of its own, so that the project's CI runs on it (ADR-0039).
+- Then: only `fanin/full` and `fanin/train` are pushed, never another branch and never the project's base. The push names the
+  PRs the commit is made of; for `fanin/full` this is one PR, and the commit is its head. Any other request is refused
+  before a network call.
+- Each named PR is read from the forge first. A PR whose head is in a fork, or whose head repository cannot be read, a PR
+  that is not open, one that is at another head, and one whose own branch has the ref's name push nothing.
+- The push replaces only the commit fanind expects on the ref (a lease), or creates the ref when it expects none. Another
+  commit there is `ErrPushRejected` and stays. It goes to the project's repository on
+  github.com only, over https or ssh: another host, a local path and any other scheme push nothing, also with the same
+  owner/name. So does a URL whose text names github.com while git connects elsewhere (`%2F` or a bracket before the `@`).
+  A project whose `origin` named another
+  repo since fanind started pushes nothing.
+- Source: owner task fanin-1860. Test: `internal/sched/own_repo_test.go`, `internal/sched/realgit/own_ref_integration_test.go`,
+  `internal/forge/pushed_ref_test.go`, `internal/forge/github/read_test.go`,
+  `cmd/fanind/pushed_refs_test.go`. Mark: NEW.
+
+**MG-58**
+- Given: a base head and a PR head.
+- Then: the tree their squash merge will give is `git merge-tree --write-tree <base head> <head>` in fanind's own bare repo.
+  A conflict is `ErrMergeConflicts`; a failed or unreadable git answer is another error. Neither gives a tree.
+- Source: owner task fanin-1860. Test: `internal/sched/own_repo_test.go`,
+  `internal/sched/realgit/own_ref_integration_test.go`. Mark: NEW.
+
+**MG-59**
+- Given: a commit with checks of more than one run, such as the PR's own run and the run of `fanin/full`.
+- Then: every check of that commit is read with its name, state and the ref its run was for, over all pages. The newest run of a
+  check wins only among the runs of one ref, so a skipped job on `fanin/full` never hides a red one of the PR's run. A
+  commit status, and a run whose branch the forge does not name, has no ref. An answer for another commit, a list that ends
+  early or one past the page limit is unreadable. The tree of a commit is read from the forge the same way.
+- A forge without this, such as Gitea, answers `ErrNoPushedRefs` to the push, the checks and the tree, before any call to it.
+- Source: owner task fanin-1860. Test: `internal/forge/pushed_ref_test.go`, `internal/forge/github/ref_checks_test.go`,
+  `cmd/fanind/pushed_refs_test.go`. Mark: NEW.
