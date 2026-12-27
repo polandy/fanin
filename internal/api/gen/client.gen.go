@@ -637,7 +637,7 @@ type BoardProject struct {
 	// Queue Queue lists the first five queued tasks in dispatch order, each with its position, rank and wait reason (SCENARIOS CH-42).
 	Queue []QueueTask `json:"queue"`
 
-	// Ready Ready are the gating tasks whose latest gate verdict says the PR is ready for the owner's go.
+	// Ready Ready are the gating tasks whose current gate verdict is ready for a go the owner still owes (SCENARIOS BR-21).
 	Ready []BoardReady `json:"ready"`
 
 	// Running Running are the running tasks that are not decisions, each with its latest run (SCENARIOS UI-7).
@@ -646,7 +646,7 @@ type BoardProject struct {
 	// Verify BoardVerify is a project's verify summary on the board.
 	Verify *BoardVerify `json:"verify,omitempty"`
 
-	// Waiting Waiting are the tasks that wait on the owner: needs_owner, paused or failed.
+	// Waiting Waiting are the tasks that wait on the owner: needs_owner, paused or failed, and a gating one whose next step is the owner's but not a plain go (SCENARIOS BR-21).
 	Waiting []BoardTask `json:"waiting"`
 }
 
