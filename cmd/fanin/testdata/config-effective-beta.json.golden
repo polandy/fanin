@@ -60,6 +60,7 @@
     "/settings/arbiter": "default",
     "/settings/arbiter_model": "default",
     "/settings/auto_answer_grace": "default",
+    "/settings/backlog_pull": "default",
     "/settings/base": "default",
     "/settings/budgets/cold_handover_tokens": "default",
     "/settings/budgets/fix_rounds_per_run": "default",
@@ -153,6 +154,7 @@
     "arbiter": "recommend",
     "arbiter_model": "opus",
     "auto_answer_grace": "5m0s",
+    "backlog_pull": "off",
     "base": "main",
     "budgets": {
       "cold_handover_tokens": 60000,
