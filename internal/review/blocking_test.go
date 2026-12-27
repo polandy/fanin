@@ -118,17 +118,22 @@ func TestBlockingKindOC73(t *testing.T) {
 			t.Errorf("Review = %+v, %v; want not ready with both", got, err)
 		}
 	})
-	for name, b := range map[string]string{
-		"an_owner_decision":            openOf("B1", model.BlockerOwnerDecision, ""),
-		"faninds_own_decision_blocker": openOf(model.BlockerDecisionSpec, model.BlockerMustFix, ""),
-	} {
-		t.Run("OC-73_"+name+"_needs_no_kind", func(t *testing.T) {
-			got, _, err := runReview(t, request(), withBlockers("["+b+"]", kindNotReady))
-			if err != nil || got.Verdict != review.NotReady {
-				t.Errorf("Review = %+v, %v; want not ready", got, err)
-			}
-		})
-	}
+	t.Run("OC-73_an_owner_decision_needs_no_kind", func(t *testing.T) {
+		got, _, err := runReview(t, request(), withBlockers("["+openOf("B1", model.BlockerOwnerDecision, "")+"]", kindNotReady))
+		if err != nil || got.Verdict != review.NotReady {
+			t.Errorf("Review = %+v, %v; want not ready", got, err)
+		}
+	})
+	t.Run("OC-73_faninds_own_decision_blocker_needs_no_kind", func(t *testing.T) {
+		body := withBlockers("["+openOf(model.BlockerDecisionSpec, model.BlockerMustFix, "")+"]", kindNotReady)
+		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil, []forge.Comment{comment(9, body)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.NotReady {
+			t.Errorf("Review = %+v, %v; want not ready", got, err)
+		}
+		r.rr.Done()
+	})
 	t.Run("OC-73_a_blocker_of_an_older_ledger_needs_no_kind", func(t *testing.T) {
 		old := wantMustFix
 		old.Impact = ""

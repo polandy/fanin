@@ -457,13 +457,13 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   raised in round 2 after the owner accepted an owner-decision blocker, it stays open and must-fix: no success is
   posted and nothing merges. An acceptance of it covers only that state of the map; a different invalid map on a
   later head is a new open blocker, also with the same load error (the same file plus a broken `zz.md`, 22 other
-  entries, or other content of the same length). An entry of that ID (or of `fanind-decision-spec`) the reviewer
-  wrote before fanind raised it, as a follow-up or an owner decision the owner accepted, is kept as `review-<12 hex
-  digits of its SHA-256>`, an ID that fits the blocker schema in the next review, and never holds back fanind's later
-  blocker, which stands open and must-fix; an owner acceptance of the blocker fanind itself raised stays for the same
-  map. A review that names one finding under that ID and under its renamed ID is unreadable and is asked again;
-  its retry keeps none of its blockers and cannot be ready. A reviewer cannot close `fanind-decision-spec` while fanind finds a decision without its spec. The arbiter
-  treats it, and `fanind-decision-spec`, like a critical blocker: a split never moves it into a
+  entries, or other content of the same length). A review that lists a blocker under a `fanind-` ID fanind never
+  raised for the PR (neither in the ledger nor raised or asked for on this review), beside a real must-fix or alone,
+  is unreadable and is asked again: no entry of it enters the ledger, an earlier open blocker stays open, and a
+  retry that names the ID again, or the same ID twice, leaves the review unreadable with no pass. The retry closes
+  nothing: a blocker of the unreadable answer it leaves out or sets done stays open, and after a strange entry that
+  blocked it cannot be ready. A `fanind-` ID fanind did raise is read as on main. The arbiter
+  treats the feature map blocker, and `fanind-decision-spec`, like a critical blocker: a split never moves it into a
   follow-up task, and `arbiter: decide` never downgrades it.
 - And: the verify run before the review ends `fail` without an agent, its reason the load error and its status
   failure `fail: invalid feature map`, so the worker is nudged and no stop hold is set; an invalid map the PR does not
@@ -471,5 +471,6 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-67).
   Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`,
   `internal/verify/featuremap_invalid_test.go`, `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`,
-  `internal/ledger/ledger_test.go`, `internal/sched/own_blocker_test.go`, `internal/review/decisions_test.go`.
+  `internal/ledger/ledger_test.go`, `internal/review/own_id_test.go`, `internal/review/decisions_test.go`,
+  `internal/review/blocking_test.go`.
   Mark: CHANGES (new).

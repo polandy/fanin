@@ -51,7 +51,6 @@ var weakerThan = map[string]func(got, given model.Blocker) bool{
 	"Acceptance": noStrength,
 	"Head":       noStrength,
 	"Round":      noStrength,
-	"Fanind":     noStrength,
 }
 
 // weakerFields returns the fields in which got is weaker than given.

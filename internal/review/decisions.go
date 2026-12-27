@@ -240,7 +240,6 @@ func decisionBlocker(missing []string) model.Blocker {
 			"the PR changes or says \"no spec impact: <reason>\"; a non-decision note moves out of Decisions (self)",
 		Status:    model.BlockerOpen,
 		RuleQuote: decisionRule,
-		Fanind:    true,
 	}
 }
 
@@ -250,22 +249,11 @@ const decisionRule = "each recorded decision is named under Decisions (self) and
 
 // raiseOwn adds fanind's own blockers to a parsed review: the decision blocker turns a ready verdict into not ready
 // (OC-52), the feature map blocker makes any verdict not ready (VF-67). Each replaces a blocker of its ID; the
-// result text ends with their lines and the status names their summaries. Only these carry model.Blocker.Fanind.
+// result text ends with their lines and the status names their summaries.
 func raiseOwn(res *Result, verdict Verdict, text string, ev evidence) (Verdict, string) {
-	for i := range res.Blockers {
-		res.Blockers[i].Fanind = false
-	}
 	if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
 		verdict, res.Blockers = v, bl
 		res.Own, res.OwnMissing = append(res.Own, bl[len(bl)-1]), ev.undocumented
-	}
-	for i, b := range res.Blockers {
-		if len(ev.undocumented) > 0 && b.ID == decisionBlockerID && !b.Fanind {
-			res.Blockers[i] = decisionBlocker(ev.undocumented)
-			if !b.Open() {
-				verdict, res.Own, res.OwnMissing = NotReady, append(res.Own, res.Blockers[i]), ev.undocumented
-			}
-		}
 	}
 	if ev.invalidMap != nil {
 		b := ev.invalidMap.blocker()
@@ -286,7 +274,7 @@ func raiseOwn(res *Result, verdict Verdict, text string, ev evidence) (Verdict, 
 	return verdict, oneLine(text, TextLimit-len([]rune(add))) + add
 }
 
-// ownIDs are the IDs of the blockers fanind raises itself on this review (see raiseOwn).
+// ownIDs are the IDs fanind raises or asks the reviewer for on this review (see raiseOwn and writeDecisionSpecs).
 func ownIDs(ev evidence) []string {
 	var ids []string
 	if len(ev.undocumented) > 0 {
@@ -298,30 +286,51 @@ func ownIDs(ev evidence) []string {
 	return ids
 }
 
-// doubled refuses a review that names one finding under a fanind ID the ledger renames and under its renamed ID
-// (ledger.ReviewerID): one ledger entry would stand for two blockers (VF-67).
-func doubled(blockers, prev []model.Blocker, own []string) error {
-	known := func(id string) bool {
-		return slices.Contains(own, id) || slices.ContainsFunc(prev, func(b model.Blocker) bool { return b.ID == id })
-	}
+// strangeOwn refuses a review that names a blocker under a ledger.OwnPrefix ID fanind never raised for the PR: one
+// neither in the ledger nor among own. Such an entry would pass for fanind's own (VF-67).
+func strangeOwn(blockers, prev []model.Blocker, own []string) error {
+	var ids []string
+	standing := false
 	for _, b := range blockers {
-		renamed := ledger.ReviewerID(b.ID)
-		if !ledger.Own(b) || known(b.ID) || !slices.ContainsFunc(blockers, func(x model.Blocker) bool {
-			return x.ID == renamed
-		}) {
+		if !ledger.Own(b) || slices.Contains(own, b.ID) ||
+			slices.ContainsFunc(prev, func(p model.Blocker) bool { return p.ID == b.ID }) {
 			continue
 		}
-		return doubledError{unreadableError{reason: fmt.Sprintf("names one finding as %s and as %s, the ID fanind "+
-			"files %s under; keep it under one of them", b.ID, renamed, b.ID)}}
+		ids, standing = append(ids, b.ID), standing || stands(b)
 	}
-	return nil
+	if len(ids) == 0 {
+		return nil
+	}
+	return strangeOwnError{ids: ids, standing: standing, ue: unreadableError{reason: fmt.Sprintf("names the blockers "+
+		"%v under IDs starting with %s, which only fanind gives and fanind never raised on this PR; list each under "+
+		"an ID of your own", ids, ledger.OwnPrefix)}}
 }
 
-// doubledError is the unreadable review of doubled; its retry carries none of its blockers.
-type doubledError struct{ ue unreadableError }
+// strangeOwnError is the unreadable review of strangeOwn.
+type strangeOwnError struct {
+	// ids are the IDs fanind never raised; standing is true when one of them blocks.
+	ids      []string
+	standing bool
+	ue       unreadableError
+}
 
-func (e doubledError) Error() string { return e.ue.Error() }
-func (e doubledError) Unwrap() error { return e.ue }
+func (e strangeOwnError) Error() string { return e.ue.Error() }
+func (e strangeOwnError) Unwrap() error { return e.ue }
+
+// retry is what the correction retry builds on: the first answer without the strange entries, which no answer
+// enters. When one of them blocked, the retry cannot be ready, so leaving it out closes nothing.
+func (e strangeOwnError) retry(first firstAnswer) (firstAnswer, string) {
+	first.blockers = slices.DeleteFunc(slices.Clone(first.blockers), func(b model.Blocker) bool {
+		return slices.Contains(e.ids, b.ID)
+	})
+	note := first.note()
+	if e.standing {
+		first.unparsed = true
+		note += fmt.Sprintf("\nYour first answer blocked under %v. List that finding again under an ID of your own "+
+			"and keep the verdict `%s`; a ready verdict now is unreadable.\n", e.ids, NotReady)
+	}
+	return first, note
+}
 
 // blockerLine is a fanind blocker as the worker reads it: ID, class, summary, evidence and acceptance, verbatim.
 func blockerLine(b model.Blocker) string {

@@ -352,26 +352,24 @@ any file below the skill's `features/` directory (the map is one unit: a duplica
 - fanind's own blockers are never demoted to a follow-up. They carry a `RuleQuote` that quotes fanind's rule (VF-67
   here, OC-52 for `fanind-decision-spec`), so the ledger admits them as late blockers in any round (OC-26). Without
   it, a blocker first raised in round 2 would become a follow-up, and an owner decision accepted earlier would then pass
-  the PR (OC-50). For the decision blocker, as long as fanind's own list of decisions without a spec change is not
-  empty, fanind replaces an entry the reviewer wrote under that ID with its own open one; one the reviewer set done
-  makes the verdict not ready and is posted as fanind's. An owner's or arbiter's acceptance
+  the PR (OC-50); `ledger.Pinned` admits them too, also an entry of `fanind-decision-spec` the reviewer wrote because
+  the prompt asked for it. An owner's or arbiter's acceptance
   stays on the ID it was given, so it covers only the state of the map it saw. A different invalid map on a later
   head is a new open blocker and blocks again.
-- Only a blocker fanind raised in this review carries the mark `fanind` (`model.Blocker.Fanind`, kept in the stored
-  ledger); `raiseOwn` clears it on every blocker the reviewer wrote, and the reviewer's schema has no such field. In
-  `ledger.Apply`, a marked blocker takes class, text, status and head over a known entry of its ID, so a follow-up,
-  an owner decision or a closed or accepted entry the reviewer wrote first is fanind's open must-fix again. An owner's
-  acceptance of an entry fanind itself raised stays: the same ID is the same map, so the next review does not reopen
-  it. A reviewer's entry whose ID starts with `fanind-` while fanind never raised that ID enters the ledger as
-  `review-` and the first 12 hex digits of the ID's SHA-256 (`ledger.ReviewerID`, 19 characters): it is the
-  reviewer's own blocker, not pinned, and it never holds back the blocker fanind raises later under the real ID. The
-  ID is the same for the same entry in every round and always fits the blocker schema's 32 characters, so the next
-  review can name it. A review that names one finding under both IDs, a `fanind-` ID the ledger would rename and
-  that renamed ID, is unreadable: one ledger entry would stand for two blockers, so closing one would close both. The
-  retry carries none of its blockers, as for an answer whose blocker block does not parse, so a ready retry is
-  unreadable too. A known `fanind-` ID (one in the ledger or one fanind raises on this review) is not renamed, and
-  the review may name it beside the renamed ID. A ledger stored before the mark has no marked entry, so fanind's
-  next raise of an ID reopens even an accepted entry of it.
+- Only fanind gives IDs that start with `fanind-` (`ledger.OwnPrefix`). A review that lists a blocker under such an
+  ID which fanind never raised for this PR, one neither in the ledger nor raised or asked for by fanind on this review
+  (`fanind-decision-spec` while decisions lack their spec, this review's `fanind-feature-map-<digest>`), is
+  unreadable (`review.strangeOwn`): none of its entries enters the ledger, no blocker is dropped, open ones stay open,
+  and the review is asked again through the correction retry like any unreadable answer; when the retry fails too,
+  the review is unreadable (GH-20) and nothing merges on it. A blocker of fanind's ID that the review names twice is
+  already unreadable as a doubled ID. An ID fanind did raise is read as any ledger blocker: the review sets it done or
+  open, and an owner's acceptance stays. So the ledger holds only fanind's own `fanind-` entries.
+- The unreadable round never closes or downgrades anything. Its retry builds on the first answer's blockers as for
+  every unreadable answer (the correction retry can only add, OC-73), without the entries of the strange IDs, which
+  no answer enters: a blocker of the first answer the retry leaves out, sets done or weakens stays open and as strong
+  as first given. When a strange entry blocked, the retry also cannot be ready: a ready retry is unreadable, as after
+  an answer whose blocker block does not parse, so leaving the finding out never passes the PR. The retry is told to
+  list it under an ID of its own. A strange entry that did not block (a follow-up) only costs the retry.
 - The arbiter treats fanind's own blockers like critical ones (`ledger.Pinned`: critical, or an ID with
   `ledger.OwnPrefix` `fanind-`): its prompt forbids downgrading them, `arbiter.Check` refuses a ruling that does
   (`ErrCriticalDowngrade`), `arbiter.Apply` never downgrades them under `arbiter: decide`, and the split rung never

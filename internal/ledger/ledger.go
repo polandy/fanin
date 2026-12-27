@@ -3,8 +3,6 @@
 package ledger
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"slices"
 	"strings"
 
@@ -47,26 +45,21 @@ type Outcome struct {
 }
 
 // Apply merges the blockers of a review round into prev. A known blocker takes only its status and evidence, with the
-// head it was given on, from the review, unless the owner accepted it; one the review leaves out stays open. A blocker
-// fanind raises itself replaces a known one of its ID, unless the owner accepted fanind's own; a reviewer's entry with
-// an OwnPrefix ID fanind never raised enters under ReviewerID. From
-// round 2 a new blocker is admitted only when it lies in the fix diff, is critical or quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a
+// head it was given on, from the review, unless the owner accepted it; one the review leaves out stays open. From
+// round 2 a new blocker is admitted only when it lies in the fix diff, is critical, is fanind's own (Pinned) or quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a
 // later round counts when blockers stand and their number did not shrink.
 func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Blocker) Outcome {
 	round := st.Rounds + 1
-	known := make(map[string]bool, len(prev))
-	for _, b := range prev {
-		known[b.ID] = true
-	}
-	reported = rename(reported, known)
 	byID := make(map[string]model.Blocker, len(reported))
-	for _, r := range reported {
-		byID[r.ID] = r
+	for _, b := range reported {
+		byID[b.ID] = b
 	}
 	out := Outcome{Ledger: slices.Clone(prev)}
+	known := make(map[string]bool, len(prev))
 	for i, b := range out.Ledger {
-		if r, ok := byID[b.ID]; ok {
-			out.Ledger[i] = refresh(b, r)
+		known[b.ID] = true
+		if r, ok := byID[b.ID]; ok && b.Status != model.BlockerAccepted {
+			out.Ledger[i].Status, out.Ledger[i].Evidence, out.Ledger[i].Head = r.Status, r.Evidence, r.Head
 		}
 	}
 	for _, r := range reported {
@@ -108,47 +101,11 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 	return out
 }
 
-// rename moves a reviewer's entry with an OwnPrefix ID that is neither fanind's nor known to ReviewerID.
-func rename(reported []model.Blocker, known map[string]bool) []model.Blocker {
-	out := slices.Clone(reported)
-	for i, b := range out {
-		if Own(b) && !b.Fanind && !known[b.ID] {
-			out[i].ID = ReviewerID(b.ID)
-		}
-	}
-	return out
-}
-
-// ReviewerID is the ledger ID of a reviewer's entry with OwnPrefix ID id: ReviewerPrefix and the first
-// reviewerHashLen hex digits of id's SHA-256, stable for id and short enough for the blocker schema.
-func ReviewerID(id string) string {
-	sum := sha256.Sum256([]byte(id))
-	return ReviewerPrefix + hex.EncodeToString(sum[:])[:reviewerHashLen]
-}
-
-// reviewerHashLen is the number of hex digits of a ReviewerID.
-const reviewerHashLen = 12
-
-// refresh is known blocker b after a review reported r of its ID: fanind's raise replaces it unless the owner accepted
-// fanind's own; otherwise it takes status, evidence and head unless the owner accepted it.
-func refresh(b, r model.Blocker) model.Blocker {
-	switch {
-	case r.Fanind && (!b.Fanind || b.Status != model.BlockerAccepted):
-		r.Round = b.Round
-		return r
-	case b.Status != model.BlockerAccepted:
-		b.Status, b.Evidence, b.Head = r.Status, r.Evidence, r.Head
-	}
-	return b
-}
-
-// OwnPrefix leads the ID of every blocker fanind raises itself, such as model.BlockerDecisionSpec.
+// OwnPrefix leads the ID of every blocker fanind raises itself, such as model.BlockerDecisionSpec. A review that
+// names an ID with it which fanind never raised for the PR is unreadable, so a ledger holds only fanind's own.
 const OwnPrefix = "fanind-"
 
-// ReviewerPrefix leads the ledger ID of a reviewer's entry whose ID has OwnPrefix although fanind never raised it.
-const ReviewerPrefix = "review-"
-
-// Own reports whether b has fanind's ID: in a ledger, fanind raised it itself (see Apply).
+// Own reports whether b has fanind's ID: in a ledger, fanind raised it itself.
 func Own(b model.Blocker) bool { return strings.HasPrefix(b.ID, OwnPrefix) }
 
 // Pinned reports whether b is never demoted, split off or downgraded: a critical blocker or one fanind raised
