@@ -11,6 +11,9 @@ const LabelLearn = "learn"
 // ReasonLearned is a learn task's PR whose body lacks its Learned section or trailer (SCENARIOS LR-8).
 const ReasonLearned GateReason = "learned_section"
 
+// ReasonLearnModifiesCode is a learn PR that edits, renames or deletes a file that is not Markdown (SCENARIOS LR-24).
+const ReasonLearnModifiesCode GateReason = "learn_modifies_code"
+
 // TrailerLearnedCause is the squash commit trailer that names the red cause a learn PR prevents (SCENARIOS LR-8).
 const TrailerLearnedCause = "Learned-Cause"
 
