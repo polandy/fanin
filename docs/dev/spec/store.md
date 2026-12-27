@@ -177,7 +177,7 @@ transaction appends. Each `Tx` write appends its event in the same transaction:
 |---|---|
 | `CreateTask` | `task_created` |
 | `SetTaskState` (checked by `model.TaskState.CanTransition`) | `task_state` with `From`, `To` and the detail |
-| `CreateRun` | `run_started` |
+| `CreateRun` (a run's `PermissionMode`, when set, goes into the attr `permission_mode`, one of `model.PermissionModes`; `Store.RunPermissionMode` reads it back, an event without it as `auto`, PM-18) | `run_started` |
 | `SetRunState` and `SetRunStateAttrs` (checked by `model.RunState.CanTransition`; a terminal state sets `ended_at`; the latter puts attrs such as the stall or rollover `reason` on the event) | `run_state` |
 | `SetRunResult` (normalised and validated) | `result_reported` |
 | `SetRunBudget` (the run's running total; it queues a budget check, `Store.BudgetChecks` / `ClearBudgetCheck`, UI-R09) | none |
@@ -208,8 +208,9 @@ driver connection that cannot report them fails `Open` with `ErrNoPageCount` (SQ
 
 `AppendEvent` charges each event to a budget per (type, project, task) before it inserts it. `model.EventClasses`,
 next to `model.AllEventTypes`, puts every type in one class: `state` types (`task_state`, `run_state`, `merged`,
-`question_*`, `hold_*`, every daemon type, `event_suppressed` itself and every type a decision reads) are never
-dropped; `observation` types (`progress`, `queue_waiting`, `gate_started`, `reconciled`, `worker_nudged`, `notified`,
+`question_*`, `hold_*`, every daemon type, `event_suppressed` itself, `permission_denied` (a run's denial count is
+its number of them, PM-15) and every type a decision reads) are never dropped; `observation` types (`progress`,
+`queue_waiting`, `gate_started`, `reconciled`, `worker_nudged`, `notified`,
 `notify_failed`, `permission_approved`, `forge_rate_limited`, `forge_hold_started`, `forge_hold_lifted`, `model_quota_limited`, and any type missing from the table) get
 `model.ObservationEventLimit` (120) appends per sliding `model.EventBudgetWindow` (1m) on the injected clock. A test
 fails when a type of `AllEventTypes` is in neither class or a daemon type is an observation.

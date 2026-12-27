@@ -58,8 +58,9 @@ a non-zero exit code. The adapter matches on `kind`, never on the message.
 | version | `--version` (doctor only) | `hc <semver>` |
 | machines | `machine ls --json` (doctor only) | machine names |
 
-`<launch>` is the claude command line of the herdr adapter: `claude --permission-mode auto --strict-mcp-config
---mcp-config <file> [--settings <file>] [--model <m>] --name <session> <prompt>`. The prompt goes in as claude's
+`<launch>` is the claude command line of the herdr adapter: `claude --permission-mode <mode> --strict-mcp-config
+--mcp-config <file> [--settings <file>] [--model <m>] --name <session> <prompt>`, where `<mode>` is the run spec's
+permission mode, `auto` when it names none (PM-17). The prompt goes in as claude's
 first argument, so no send can be dropped while claude boots. With a temp directory the launch starts with
 `env TMPDIR=<dir> CLAUDE_CODE_TMPDIR=<dir>` (SP-39). With a PATH directory the launch is
 `sh -c 'PATH="$0:$PATH" exec "$@"' <dir> claude ...`; the `exec` leaves claude as the terminal's own program, so its

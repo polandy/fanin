@@ -140,7 +140,7 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   the next feed is accepted. `pushed` stored as `done_pr` and every other kind are not checked.
 - `fanin_push` names the same missing items (SCENARIOS AW-73): once the PR is opened or reused, the answer carries
   `missing` with the list and the instruction of the refusal, and its text adds it after the note. The push is
-  never refused for it. A description that cannot be read or takes over 20 seconds adds nothing and logs a warning. A `fanin` below `faninmcp.Protocol` 9 shows no missing items (the field is ignored); no older host is broken.
+  never refused for it. A description that cannot be read or takes over 20 seconds adds nothing and logs a warning. A `fanin` below `faninmcp.Protocol` 10 shows no missing items (the field is ignored); no older host is broken.
 - Before a review run starts on a head, fanind computes the same list (SCENARIOS AW-74). When items are missing and the
   head was not sent back yet, the worker gets them as `nudge-decisions` and no review starts; it starts on the next gate
   turn once the description is corrected or the head moves. The nudge counts as a review nudge and records the head
@@ -444,6 +444,7 @@ GD-8):
 | `Stop` | `stop` | `worker_stopped` `stop: reported` or `stop: no result`; without a result and not `stop_hook_active`: `progress` `hook: stop refused, no result` and a block |
 | `PreToolUse` on `Bash` | `guard` | nothing for a command that passes, except a push with files that need the owner's go, which adds a context note (GD-17); a denial for a `git push` whose verify is not green (`verify.Service` in the run's worktree; timeout `push_verify_timeout`) for a `git commit` on the base branch, for a `git commit -m` whose subject is not a Conventional Commit title (GD-7) and for a `git commit` whose added lines match `scripts/check-private-data.sh --staged` (GD-8); both denials point to `git commit --amend` before the push |
 | `PermissionRequest` | `permission` | `permission_approved` for a call the allowlist covers, else a `permission` owner question (none for `AskUserQuestion`, which gets no verdict and no event, PM-9); the hook waits (timeout one day) and prints `hookSpecificOutput.decision` allow or deny (PM-4, [spec](permission.md)) |
+| `PreToolUse`, only in a `dontAsk` run | `unasked` | nothing for a call Claude decides itself; `permission_approved` and an allow for a scratch or move form; `permission_denied` and a deny with the form to use for a call of a tool that needs a rule which no allowlist entry covers (PM-20, [spec](permission.md#permission-mode-dontask)) |
 | `SessionStart` | `start` | nothing; the answer is additional context: task, base branch, branch, open PR |
 | `SessionEnd` | `end` | `worker_stopped` `session end: <reason>` |
 

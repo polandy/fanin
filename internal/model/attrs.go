@@ -60,6 +60,8 @@ const (
 	AttrReportDropped = "report_dropped"
 	// AttrInheritedFrom marks a task_expedited copied from the superseded task it names (SCENARIOS OA-103).
 	AttrInheritedFrom = "inherited_from"
+	// AttrPermissionMode is the permission mode a run_started run starts in; a run without it ran auto (SCENARIOS PM-18).
+	AttrPermissionMode = "permission_mode"
 	// AttrTaskRevision is the task revision a question_asked event was raised at.
 	AttrTaskRevision = "task_revision"
 	// AttrAnsweredBy is who answered a question.
@@ -279,6 +281,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventOwnerSentBack: {AttrHead: {}}, EventSentBackDelivered: {AttrHead: {}},
 	EventMergeCalled: {AttrHead: {}}, EventMergeCallFailed: {AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}, AttrHead: {}},
+	EventRunStarted:   {AttrPermissionMode: valueSet(PermissionModes)},
 	EventRunState: {AttrHead: {}, AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},
 	EventTaskState: {AttrStopCause: valueSet(AllStopCauses), AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}, AttrCause: {},

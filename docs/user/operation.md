@@ -1052,6 +1052,21 @@ Commands with `;`, `&`, `|`, redirects, substitution or a newline
 and paths with `..` never match a pattern, so they are always asked. To stop asking about a routine command, add
 an entry to the project's `permissions.allow`; see [configuration](configuration.md#projectsnameyaml).
 
+A worker of a kind in permission mode `dontAsk` (every endpoint kind, see
+[configuration](configuration.md#endpoint-kinds)) is never asked about. Claude Code calls no permission hook in that
+mode, so fanin checks each such worker's tool calls before they run instead: a single Bash command that no
+`permissions.allow` entry matches, and an `Edit`, `Write`, `NotebookEdit`, `WebFetch`, `WebSearch` or MCP call for
+whose tool no entry exists at all (an `Edit` entry also counts for `Write` and `NotebookEdit`), is denied at once, with
+the same hint which form to use, and no question reaches you; a single `rm` or `mv` inside the worktree or scratch
+directory is approved as above. Everything else is left to Claude, which applies your entries itself: read-only tools
+such as `Read` and `Grep`, read-only commands such as `cat`, `grep`, `find`, `du`, `cd` or `git log`, commands joined
+with `&&` or `|`, and calls an entry for their tool may cover. The deny list is the same. Each such denial records a
+`permission_denied` event with the exact call, so the denials per run are countable; many of them mean the project's
+`permissions.allow` misses a routine command. A call Claude denies on its own (for example a `Read` outside the
+working directory, or any call while fanind is unreachable) is denied too, but not counted. fanin keeps the mode a run
+started in, so a config change never changes how a running worker is decided; a handed-over run whose kind no longer
+runs `auto` fails instead of starting, and a retry starts it in the new mode.
+
 ## Stuck and spent workers
 
 A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. A worker idle

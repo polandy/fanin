@@ -99,6 +99,8 @@ type Run struct {
 	EndedAt   time.Time
 	// Worker names where the run's agent lives; Pane is empty until the start succeeded.
 	Worker Worker
+	// PermissionMode is the mode the run starts in, written to its run_started event; run reads leave it empty.
+	PermissionMode PermissionMode
 }
 
 // Worker is the stored handle of a run's agent: enough to observe it again after a restart.

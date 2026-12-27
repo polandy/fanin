@@ -8,7 +8,7 @@
     "kinds": {
       "type": "object",
       "propertyNames": {"$ref": "settings.schema.json#/$defs/name"},
-      "properties": {"opencode": {"$ref": "#/$defs/kind", "not": {"required": ["endpoint"]}}},
+      "properties": {"opencode": {"$ref": "#/$defs/kind", "not": {"anyOf": [{"required": ["endpoint"]}, {"required": ["permission_mode"]}]}}},
       "additionalProperties": {"$ref": "#/$defs/kind"}
     },
     "picker": {
@@ -46,6 +46,7 @@
         "cache_ttl": {"description": "prompt cache TTL the kind's runs ask for; 1h suits roles that wait long on the owner (SF-46)", "enum": ["5m", "1h"]},
         "default_model": {"description": "model when neither owner, project nor picker names one", "type": "string", "minLength": 1},
         "endpoint": {"$ref": "#/$defs/endpoint"},
+        "permission_mode": {"description": "claude --permission-mode of the kind's runs; default auto, dontAsk with an endpoint, which never takes auto (PM-16)", "enum": ["auto", "dontAsk"]},
         "weak": {"description": "intake checks a task of the kind strictly (IN-31); unset is true with endpoint, false without", "type": "boolean"},
         "usage": {
           "description": "quota-aware dispatch: read the kind's usage windows before each run and hold a run its runway does not cover (QD-1)",
@@ -65,7 +66,7 @@
       "dependentSchemas": {
         "default_model": {"anyOf": [{"required": ["models"]}, {"required": ["endpoint"]}]},
         "opt_in_models": {"anyOf": [{"required": ["models"]}, {"required": ["endpoint"]}]},
-        "endpoint": {"not": {"required": ["models"]}}
+        "endpoint": {"not": {"required": ["models"]}, "properties": {"permission_mode": {"not": {"const": "auto"}}}}
       }
     },
     "endpoint": {
