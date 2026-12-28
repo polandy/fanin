@@ -95,10 +95,20 @@ func TestStepKillScripts(t *testing.T) {
 		}
 	})
 
-	t.Run("VF-66_a_refused_signal_with_the_group_file_present_fails", func(t *testing.T) {
+	t.Run("VF-66_a_refused_signal_with_a_process_of_the_step_left_fails", func(t *testing.T) {
 		dir := gitTree(t)
+		fifo := filepath.Join(dir, "started")
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatal(err)
+		}
 		f := newStepFiles()
-		if err := os.WriteFile(filepath.Join(dir, ".git", f.group), []byte("4242\n"), 0o600); err != nil {
+		done := make(chan error, 1)
+		go func() {
+			_, err := (exec.Runner{}).Run(context.Background(), runtime.Cmd{Argv: f.wrapped("echo up > " + fifo +
+				"; exec sleep 600"), Dir: dir, Timeout: 10 * time.Minute})
+			done <- err
+		}()
+		if _, err := os.ReadFile(fifo); err != nil {
 			t.Fatal(err)
 		}
 		refused := "kill() { return 1; }\n" + killScript
@@ -107,6 +117,32 @@ func TestStepKillScripts(t *testing.T) {
 		var exit *runtime.ExitError
 		if !errors.As(err, &exit) || exit.Code == 0 {
 			t.Errorf("kill with a refused signal = %v, want a non-zero exit", err)
+		}
+		if err := killStep(t, dir, f); err != nil {
+			t.Fatalf("kill = %v", err)
+		}
+		if err := <-done; err == nil {
+			t.Fatal("step = nil, want it killed")
+		}
+	})
+
+	t.Run("VF-66_a_group_file_of_a_group_that_is_gone_ends_the_kill", func(t *testing.T) {
+		dir := gitTree(t)
+		f := newStepFiles()
+		// the runner puts the command into a group of its own, which is gone once it returned
+		res, err := (exec.Runner{}).Run(t.Context(), runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, "echo $$"},
+			Timeout: time.Minute})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".git", f.group), res.Stdout, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := killStep(t, dir, f); err != nil {
+			t.Errorf("kill = %v, want nil: no process of the step is left", err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".git", f.group)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("group file left: %v", err)
 		}
 	})
 

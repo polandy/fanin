@@ -46,7 +46,8 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-// hostRunner fakes a host: a wrapped step runs until the test releases it or the kill script ends its group.
+// hostRunner fakes a host: a wrapped step runs until the test releases it or the kill script ends its group. killErr
+// fails the kill of a running step; once the step returned, the kill finds nothing left and succeeds.
 type hostRunner struct {
 	mu       sync.Mutex
 	started  chan string
@@ -88,10 +89,13 @@ func (h *hostRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, er
 	switch cmd.Argv[2] {
 	case killScript:
 		h.mu.Lock()
-		err := h.killErr
-		if ch, ok := h.steps[cmd.Argv[4]]; ok && err == nil {
-			close(ch)
-			delete(h.steps, cmd.Argv[4])
+		var err error
+		if ch, ok := h.steps[cmd.Argv[4]]; ok {
+			err = h.killErr
+			if err == nil {
+				close(ch)
+				delete(h.steps, cmd.Argv[4])
+			}
 		}
 		h.mu.Unlock()
 		h.kills <- err
@@ -117,6 +121,9 @@ func (h *hostRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, er
 		h.started <- step
 		select {
 		case <-release:
+			h.mu.Lock()
+			delete(h.steps, cmd.Argv[4])
+			h.mu.Unlock()
 			return runtime.Result{}, nil
 		case <-killed:
 			return runtime.Result{}, &runtime.ExitError{Argv: cmd.Argv, Code: 137}
@@ -371,7 +378,7 @@ func TestVerifyStillNeeded(t *testing.T) {
 }
 
 // TestVerifyEndKillFails covers SCENARIOS VF-66: a step that cannot be ended keeps the lease until its process is
-// over; the cause is logged and the verify still ends cancelled.
+// over and a kill finds nothing of it left; the cause is logged and the verify still ends cancelled.
 func TestVerifyEndKillFails(t *testing.T) {
 	t.Run("VF-66_the_lease_waits_for_the_step_that_could_not_be_ended", testKillFails)
 }
@@ -394,13 +401,8 @@ func testKillFails(t *testing.T) {
 	}
 	close(e.h.releaseCh(heavyA.Run))
 	wantEnded(t, <-first)
-	select {
-	case err := <-e.h.cleans:
-		if err != nil {
-			t.Errorf("clean = %v, want nil", err)
-		}
-	default:
-		t.Error("the cancel marker of the step that could not be ended was not removed")
+	if err := <-e.h.kills; err != nil {
+		t.Errorf("kill after the step returned = %v, want nil: nothing of the step is left", err)
 	}
 	if !strings.Contains(e.log.String(), CannotEndLog) || !strings.Contains(e.log.String(), "operation not permitted") {
 		t.Errorf("log = %q, want %q with the cause", e.log.String(), CannotEndLog)

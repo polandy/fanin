@@ -439,16 +439,19 @@ again, no second worker is started, no second run exists.
   `verify_hold`, the runs stay counted, and each heavy step keeps its host lease until the step's command returned.
   Then the call answers `drain.ErrInterrupted` (503 `draining`, AW-75). No outcome is recorded or booked, so it is
   never a failed verify or a fix round. The hold becomes the full drain when the last command returned.
-  - Working kill: the step's process group is gone before the call returns, and the lease is free after.
-  - Failed kill (ssh error, its 30 s limit, no readable process group): it is logged once (`verify: cannot end the
-    step the drain cut`), and nothing else happens. The call stays in flight, the lease stays held and `fanin deploy
-    ready` stays red until the step ends by itself or by `verify_timeout`. Then the call answers
-    `drain.ErrInterrupted`.
+  - Working kill: no process of the step is alive before the call returns, whatever its group (also one `timeout`,
+    `setsid` or job control moved into a group or session of its own, on this host or over ssh, with the step's output
+    held or redirected), and the lease is free after; only then may the repeat (AW-75) start the next heavy step.
+  - Failed kill (ssh error, its 30 s limit, no readable process group, a process of the step still alive after it):
+    it is logged (`verify: cannot end the step the drain cut`), and nothing else happens. The call stays in flight, the
+    lease stays held and `fanin deploy ready` stays red until the step's command returned and a kill, repeated every
+    30 s, found no process of it left. Then the call answers `drain.ErrInterrupted`.
   - A step that is just starting: a kill before the wrapper wrote its group file leaves the cancel marker, and the
     wrapper exits 125 without running the step (VF-65).
   - With the run's end at the same time, the kill runs once and the ended run wins (`ErrRunEnded`). A `fanin drain
     --cancel` inside the hold keeps the runs; a verify after a cancel gets a fresh cut.
 - Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold); design A, ADR-0042. Test:
   `internal/drain/holdmax_test.go`, `internal/verify/cut_test.go`, `internal/verify/ends_test.go`,
-  `internal/verify/cutkill_integration_test.go`, `internal/config/config_test.go`, `cmd/fanind/verifyhold_test.go`.
+  `internal/verify/cutkill_integration_test.go`, `internal/verify/escape_integration_test.go`,
+  `internal/config/config_test.go`, `cmd/fanind/verifyhold_test.go`.
   Mark: NEW.

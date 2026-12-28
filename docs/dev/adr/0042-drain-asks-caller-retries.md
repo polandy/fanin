@@ -46,8 +46,14 @@ P and C are rejected for the reason in Context: P keeps the inferred state, and 
 
 - A step that ends in the hold keeps its verdict. A fail stays a fail, and the pass of a last step stays a pass. A
   pass with steps left is refused at the next step.
-- A kill that fails (ssh error, its 30 s limit, an unreadable process group) is logged once. The step keeps its lease and
-  its place in the drain until its command returned or hit `verify_timeout`. Until then the stage stays `verify_hold`, and
+- A kill counts as worked only when no process of the step is left, whatever its group: the kill script ends the
+  step's group, every process that carries the step's `FANIN_VERIFY_STEP` and every descendant of either, stopped
+  first so none forks unseen, and lists them again after the kill. A step that moved work into a group or session of
+  its own (`timeout`, `setsid`, job control) therefore cannot outlive a cut that answers `drain.ErrInterrupted`, and
+  the caller's repeat never starts a second heavy step beside it.
+- A kill that fails (ssh error, its 30 s limit, an unreadable process group, a process of the step still alive after
+  it) is logged and repeated every 30 s. The step keeps its lease and its place in the drain until its command returned
+  or hit `verify_timeout` and a kill found nothing of it left. Until then the stage stays `verify_hold`, and
   `deploy-self.sh` waits or gives up and cancels, as on main.
 - The wire format is unchanged (`faninmcp.Protocol` and `MinProtocol` stay, ADR-0032). An older `fanin` on a worker
   host shows the 503 as before.
@@ -57,7 +63,10 @@ P and C are rejected for the reason in Context: P keeps the inferred state, and 
 
 ## Deviations from the design
 
-- The kill script stays byte-equal to main. It exits 0 when it finds no group file and leaves the cancel marker, so the
-  wrapper does not start the step (VF-65). Only an unreadable group (an empty or non-numeric file) counts as a failed
-  kill, not a missing file.
+- The kill script is no longer byte-equal to main: killing the process group alone let a step's process in a group of
+  its own outlive a cut that counted as worked, and the repeat started a second heavy step in the same worktree. The
+  wrapper now marks every process of the step, and the kill fails while one is left (see Consequences). Without a group
+  file it still leaves the cancel marker, so the wrapper does not start the step (VF-65); a missing file is no failed
+  kill, an unreadable group (an empty or non-numeric file) is. A process that clears its environment and leaves both
+  the group and its parent is not found.
 - The worker's wait is scenario AW-75, the area of the worker's calls to fanind. The numbers RP-60 to RP-63 stay unused.

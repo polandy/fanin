@@ -315,8 +315,8 @@ func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (fa
 }
 
 // runStep runs step's command, under the kill wrapper when the tier is watched or can be cut; a run that ended or a cut
-// meanwhile answers its stopped error once the command returned. A step its wrapper could not clean up after has its
-// files removed.
+// meanwhile answers its stopped error once the command returned and a kill found no process of the step left. A step
+// its wrapper could not clean up after has its files removed.
 func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, limit time.Duration) (runtime.Result,
 	error) {
 	cmd := runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree, Env: c.env, Timeout: limit}
@@ -327,7 +327,7 @@ func (s *Service) runStep(run context.Context, c *tier, step config.VerifyStep, 
 	cmd.Argv = files.wrapped(step.Run)
 	stopKill := s.killOnEnd(run, c, files)
 	res, err := c.r.Run(run, cmd)
-	killFailed := stopKill()
+	killFailed := stopKill() && !s.untilStepGone(run, c, files)
 	stopped := c.stopped()
 	var exit *runtime.ExitError
 	if killFailed || stopped == nil && err != nil && !errors.As(err, &exit) {
