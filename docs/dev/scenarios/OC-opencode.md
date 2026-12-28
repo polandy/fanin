@@ -800,10 +800,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
   merge base is no longer an ancestor of the base (the base was rewritten under the same name); two reviews of a part
   (new part or fix diff) already followed the newest whole one (every third review is whole; a fix diff does not reset
   the count, a carry or skip does not count); a head skipped by `review_skip_paths` lies after the review that ran,
-  up to R (also with a carry between them); R is no ancestor of H (rewritten); the first-parent chain from H does not
-  reach R or holds an octopus merge; a merge's second parent is not on the base; a merge since R had a conflict,
-  whatever its size (its resolution can keep a 5000-line file or block the base deleted while the re-merge diff counts
-  a line or two); the new part is empty, touches a protected, workflow, guard, migration or owner path (or the
+  up to R (also with a carry between them); R is no ancestor of H, or the head W of the newest whole review is no ancestor of R
+  (rewritten); the first-parent chain from H does not reach W through R or holds an octopus merge; a merge since W
+  (also one under a fix diff or a carry before R) merged a branch that is not the base or had a conflict, whatever
+  its size (its resolution can keep a 5000-line file or block the base deleted while the re-merge diff counts a line
+  or two); the PR's own diff grew since W by more lines than the own changes of W..H count, or gained a binary file
+  (a `merge=union` merge keeps such a block without a conflict, carried or in one push with an own line), while a
+  clean base merge plus a few own lines stays a review of the new part; the new part is empty, touches a protected, workflow, guard, migration or owner path (or the
   owner list), has over 400 changed lines or over half of the PR's own diff, or holds a binary file (a `-` in
   numstat, also through a base `.gitattributes`); or a git call fails or answers unreadably. Such a run is not told to
   read only the diff since R.

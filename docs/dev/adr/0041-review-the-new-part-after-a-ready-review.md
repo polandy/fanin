@@ -34,9 +34,12 @@ the merge base it read the PR from, the same decisions and base branch as the PR
 the base (a base rewritten under the same name turns base commits into PR content nobody read). A head skipped by
 `review_skip_paths` since the review that ran has content of its own nobody read; a whole review after a skip or a
 carry builds on no finished review, so it gets no late-finding rule. git computes the new part from the ready head to
-the new one; an unreadable or odd answer, a rewritten branch, a merge of a branch other than the base, any merge with a
+the new one, and checks the merges from the newest whole review on, as a fix diff or carry between read none of them;
+an unreadable or odd answer, a rewritten branch, a merge of a branch other than the base, any merge with a
 conflict (its hand resolution can put any size into the PR that the re-merge diff hardly counts), a guarded, owner, migration or workflow path, a binary file (git
-counts no lines of it), more than 400 changed lines or more than half of the PR's own diff read the whole PR. So does
+counts no lines of it), more than 400 changed lines, more than half of the PR's own diff, or a PR's own diff that grew since the newest
+whole review by more than the reviews since counted (a merge driver can resolve without a conflict) read the whole
+PR. So does
 every third review after a whole one: a fix diff counts and does not reset the count. git runs with the submodule,
 textconv, external diff and replace settings of the config pinned, so no config hides a change. The limits are
 constants of `internal/review`.

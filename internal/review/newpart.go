@@ -229,18 +229,17 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	if why, err := r.unproven(ctx, dir, pr, since, chain); err != nil || why != "" {
 		return nil, why, err
 	}
-	out, err := r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "--first-parent", remergeDiff,
-		numstatFlag, "-z", "--format="}, pinnedDiff, []string{span})...)
+	out, err := r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects}, newPartStat, pinnedDiff, []string{span})...)
 	if err != nil {
 		return nil, "", err
 	}
-	files, lines, binary, err := numstat(out)
+	files, lines, binaries, err := numstat(out)
 	switch {
 	case err != nil:
 		return nil, "", err
 	case len(files) == 0:
 		return nil, FallbackEmpty, nil
-	case binary:
+	case binaries > 0:
 		return nil, FallbackBinary, nil
 	}
 	guards, err := r.guardGlobs(ctx, dir, base)
@@ -255,12 +254,7 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	if lines > NewPartMaxLines {
 		return nil, FallbackLarge, nil
 	}
-	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, gitDiffCmd, numstatFlag, "-z"}, pinnedDiff,
-		[]string{base + "..." + pr.HeadSHA})...)
-	if err != nil {
-		return nil, "", err
-	}
-	_, own, _, err := numstat(out)
+	own, ownBinaries, err := r.numstatOf(ctx, dir, ownDiff, base+"..."+pr.HeadSHA)
 	switch {
 	case err != nil:
 		return nil, "", err
@@ -270,6 +264,9 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	case lines*NewPartMaxShare > own:
 		return nil, FallbackShare, nil
 	}
+	if why, err := r.grown(ctx, dir, pr.HeadSHA, since, chain[0], lines, own, ownBinaries); err != nil || why != "" {
+		return nil, why, err
+	}
 	patch, err := r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "-p", "--first-parent",
 		remergeDiff, "--reverse", "--format=commit %H parents %P%n%s"}, pinnedDiff,
 		[]string{span})...)
@@ -277,6 +274,33 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 		return nil, "", err
 	}
 	return &newPart{since: since, patch: patch, lines: lines}, "", nil
+}
+
+// newPartStat and ownDiff are the numstat commands of the own changes in a span and of the PR's own diff.
+var (
+	newPartStat = []string{"log", "--first-parent", remergeDiff, numstatFlag, "-z", "--format="}
+	ownDiff     = []string{gitDiffCmd, numstatFlag, "-z"}
+)
+
+// grown says the PR's own diff, own lines with ownBinaries binary files at head, grew since the newest whole review
+// whole by more than the reviews since then counted (the own changes of whole..head; lines when whole is since), or
+// gained a binary file: PR content then entered that no review read, such as a merge driver's resolution.
+func (r *Reviewer) grown(ctx context.Context, dir, head, since string, whole PastReview, lines, own,
+	ownBinaries int) (string, error) {
+	before, beforeBinaries, err := r.numstatOf(ctx, dir, ownDiff, whole.MergeBase, whole.Head)
+	if err != nil {
+		return "", err
+	}
+	counted := lines
+	if whole.Head != since {
+		if counted, _, err = r.numstatOf(ctx, dir, newPartStat, whole.Head+".."+head); err != nil {
+			return "", err
+		}
+	}
+	if own-before > counted || ownBinaries > beforeBinaries {
+		return FallbackGrown, nil
+	}
+	return "", nil
 }
 
 // guardGlobs are the paths a new part may not touch: the fixed protected paths, quality.guard_paths, migrations and

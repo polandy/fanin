@@ -11,8 +11,8 @@ import (
 )
 
 // unproven says why what the new part since builds on is not proven: a review of chain read the PR from a merge base
-// no longer on the base (a rewritten base leaves PR content nobody read), the branch was rewritten, or a merge in the
-// span merged another branch or left a conflict no diff counts.
+// no longer on the base (a rewritten base leaves PR content nobody read), the branch was rewritten, or a merge from
+// the newest whole review chain[0] to the head merged another branch or had a conflict.
 func (r *Reviewer) unproven(ctx context.Context, dir string, pr forge.PR, since string, chain []PastReview) (string,
 	error) {
 	base := remote + "/" + pr.BaseBranch
@@ -25,15 +25,19 @@ func (r *Reviewer) unproven(ctx context.Context, dir string, pr forge.PR, since 
 			return FallbackMergeBase, err
 		}
 	}
+	whole := chain[0].Head
 	_, ancestor, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", since, pr.HeadSHA)
+	if err == nil && ancestor && whole != since {
+		_, ancestor, err = r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", whole, since)
+	}
 	if err != nil || !ancestor {
 		return FallbackRewritten, err
 	}
-	out, err := r.gitOut(ctx, dir, "rev-list", "--first-parent", "--parents", since+".."+pr.HeadSHA)
+	out, err := r.gitOut(ctx, dir, "rev-list", "--first-parent", "--parents", whole+".."+pr.HeadSHA)
 	if err != nil {
 		return "", err
 	}
-	merges, err := secondParents(out, since, pr.HeadSHA)
+	merges, err := secondParents(out, whole, since, pr.HeadSHA)
 	if err != nil {
 		return "", err
 	}
@@ -73,11 +77,11 @@ type merge struct {
 	first, second string
 }
 
-// secondParents reads `git rev-list --first-parent --parents since..head`: a first-parent chain from head down to a
-// commit on since, each a commit or a two-way merge. It returns the merges.
-func secondParents(out, since, head string) ([]merge, error) {
+// secondParents reads `git rev-list --first-parent --parents whole..head`: a first-parent chain from head down to a
+// commit on whole that passes since, each a commit or a two-way merge. It returns the merges.
+func secondParents(out, whole, since, head string) ([]merge, error) {
 	var merged []merge
-	next := head
+	next, passed := head, since == head || since == whole
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		f := strings.Fields(line)
 		if len(f) < 2 || len(f) > mergeParents+1 || f[0] != next || slices.ContainsFunc(f, func(s string) bool {
@@ -89,40 +93,53 @@ func secondParents(out, since, head string) ([]merge, error) {
 		if len(f) == mergeParents+1 {
 			merged = append(merged, merge{first: f[1], second: f[2]})
 		}
+		passed = passed || f[0] == since
 		next = f[1]
 	}
-	if next != since {
-		return nil, fmt.Errorf("%w: the first-parent chain of %s ends at %s, not at the reviewed head %s",
-			ErrUnreadable, head, next, since)
+	if next != whole || !passed {
+		return nil, fmt.Errorf("%w: the first-parent chain of %s ends at %s, not at the whole review's head %s, or "+
+			"misses the ready head %s", ErrUnreadable, head, next, whole, since)
 	}
 	return merged, nil
 }
 
-// numstat reads `git ... --numstat -z` records: the files, their changed lines and whether one is binary ("-", a
-// size git does not count).
-func numstat(out string) ([]string, int, bool, error) {
+// numstat reads `git ... --numstat -z` records: the files, their changed lines and how many are binary ("-", a size
+// git does not count).
+func numstat(out string) ([]string, int, int, error) {
 	var files []string
-	total, binary := 0, false
+	total, binaries := 0, 0
 	for _, rec := range strings.Split(out, "\x00") {
 		if rec = strings.Trim(rec, "\n"); rec == "" {
 			continue
 		}
 		f := strings.SplitN(rec, "\t", 3)
 		if len(f) != 3 || f[2] == "" {
-			return nil, 0, false, fmt.Errorf("%w: numstat record %q", ErrUnreadable, rec)
+			return nil, 0, 0, fmt.Errorf("%w: numstat record %q", ErrUnreadable, rec)
+		}
+		if f[0] == "-" || f[1] == "-" {
+			binaries++
 		}
 		for _, n := range f[:2] {
 			if n == "-" {
-				binary = true
 				continue
 			}
 			v, err := strconv.Atoi(n)
 			if err != nil {
-				return nil, 0, false, fmt.Errorf("%w: numstat record %q: %w", ErrUnreadable, rec, err)
+				return nil, 0, 0, fmt.Errorf("%w: numstat record %q: %w", ErrUnreadable, rec, err)
 			}
 			total += v
 		}
 		files = append(files, f[2])
 	}
-	return files, total, binary, nil
+	return files, total, binaries, nil
+}
+
+// numstatOf runs a numstat command of the new part, pinned so no config hides a change, over the given revisions.
+func (r *Reviewer) numstatOf(ctx context.Context, dir string, cmd []string, revs ...string) (int, int, error) {
+	out, err := r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects}, cmd, pinnedDiff, revs)...)
+	if err != nil {
+		return 0, 0, err
+	}
+	_, lines, binaries, err := numstat(out)
+	return lines, binaries, err
 }

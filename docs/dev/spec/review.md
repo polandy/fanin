@@ -321,11 +321,14 @@ fence it cannot close.
   5. `review.NewPartRun` (2) reviews that ran already follow the newest whole review: every third review is whole. A
      fix diff counts like a new part and does not reset the count; carried and skipped reviews read nothing and
      neither count nor break it;
-  6. `git merge-base --is-ancestor <since> <head>` exits 1: the branch was rewritten;
-  7. `git rev-list --first-parent --parents <since>..<head>` is no chain of commits and two-way merges from the head
-     down to `Since`, or a merge's second parent is not an ancestor of `origin/<base>` (a merge of another branch);
-  8. a merge in the span had a conflict (`git merge-tree --write-tree <p1> <p2>` exits 1, `review.FallbackConflict`),
-     whatever its size: a hand resolution can put any size of change into the PR while the re-merge diff counts a
+  6. `git merge-base --is-ancestor <since> <head>`, or `git merge-base --is-ancestor <whole> <since>` for the head
+     `<whole>` of the newest whole review, exits 1: the branch was rewritten;
+  7. `git rev-list --first-parent --parents <whole>..<head>` is no chain of commits and two-way merges from the head
+     down to `<whole>` that passes `Since`, or a merge's second parent is not an ancestor of `origin/<base>` (a merge
+     of another branch). The merges are checked from the newest whole review, not only since `Since`: a fix diff or
+     a carry between them read no merge's content as PR content either;
+  8. a merge from `<whole>` to the head had a conflict (`git merge-tree --write-tree <p1> <p2>` exits 1,
+     `review.FallbackConflict`), whatever its size: a hand resolution can put any size of change into the PR while the re-merge diff counts a
      line or two of it (the PR's side kept of a file or block the base deleted, a binary file resolved to one side),
      so no limit can be trusted for it;
   9. the new part (`git log --first-parent --remerge-diff --no-renames --numstat -z`) is empty, holds a binary file
@@ -335,7 +338,13 @@ fence it cannot close.
      (`gate.owner_paths_file`, read with `git show origin/<base>:<file>`) names, or that list itself;
   10. the new part has more than `review.NewPartMaxLines` (400) changed lines, or more than half
      (`review.NewPartMaxShare`) of the PR's own diff (`git diff --numstat origin/<base>...<head>`);
-  11. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
+  11. the PR's own diff grew since the newest whole review by more lines than the reviews since then counted, or
+     gained a binary file (`review.FallbackGrown`): its changed lines at the head (10 above) minus those of
+     `git diff --numstat <merge base> <whole>` with the merge base that review recorded, against the own changes of
+     `git log --first-parent --remerge-diff --numstat <whole>..<head>` (the new part's lines when `<whole>` is
+     `Since`). A clean merge leaves the own diff as it was, so growth past the counted lines is PR content no review
+     read, such as a resolution a merge driver (`merge=union`) made without a conflict;
+  12. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
      unreadable forge status is still an error that posts nothing.
 
   Such a run is not told to read only the diff since the last review: the ledger's delta note leaves that sentence out.
