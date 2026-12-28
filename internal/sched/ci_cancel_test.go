@@ -55,6 +55,8 @@ type fakeCIRuns struct {
 	reruns [][]int64
 	// stops are the stop times RerunCancelled was called with.
 	stops []time.Time
+	// on are the heads RerunCancelled was called for.
+	on []string
 }
 
 func (f *fakeCIRuns) ActiveRuns(_ context.Context, _ config.Project, _ int, head string) ([]forge.RunAttempt, error) {
@@ -95,7 +97,7 @@ func (f *fakeCIRuns) RerunCancelled(_ context.Context, _ config.Project, st gate
 	offLoop("CIRuns.RerunCancelled")
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.stops = append(f.stops, st.At)
+	f.stops, f.on = append(f.stops, st.At), append(f.on, st.Head)
 	f.tries++
 	if f.tries <= len(f.rerunErrs) {
 		return CIRerun{}, false, f.rerunErrs[f.tries-1]
@@ -129,6 +131,13 @@ func (f *fakeCIRuns) calls() (asked []string, cancelled []int64, reruns [][]int6
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.asked), slices.Clone(f.cancelled), slices.Clone(f.reruns)
+}
+
+// rerunHeads are the heads RerunCancelled was called for so far.
+func (f *fakeCIRuns) rerunHeads() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.on)
 }
 
 func (f *fakeCIRuns) rerunTries() int {
@@ -757,12 +766,12 @@ func (r *mergeRig) endedAs(rv *fakeReviewer, live *livePR, id int64, state forge
 	live.set(titleAfter)
 }
 
-// settle lets the gate read until the run's second nudge, the end of the task or three reads.
-func (r *mergeRig) settle(run model.Run) {
+// settle lets the gate read until the run has more than nudges nudges, the end of the task or three reads.
+func (r *mergeRig) settle(run model.Run, nudges int) {
 	r.t.Helper()
 	for range 3 {
 		r.noBackground()
-		if len(r.rt.sent(run.Worker.Agent)) > 1 || r.task("a1").State == model.TaskDone {
+		if len(r.rt.sent(run.Worker.Agent)) > nudges || r.task("a1").State == model.TaskDone {
 			break
 		}
 		r.advance(gate.WatchInterval)
@@ -819,7 +828,7 @@ func TestStoppedCIStateTable(t *testing.T) {
 				r.cancelledRuns(ci, 1)
 				r.endedAs(rv, live, ciRunID, state)
 				r.report(run, donePR)
-				r.settle(run)
+				r.settle(run, 1)
 				_, _, reruns := ci.calls()
 				got, nudges := endWaiting, r.rt.sent(run.Worker.Agent)
 				switch {
@@ -923,7 +932,7 @@ func TestAnUnconfirmedCancelNeverMergesOnSkippedChecks(t *testing.T) {
 // nudgedWith2 lets the gate settle and returns the run's second nudge, "" for none.
 func (r *mergeRig) nudgedWith2(run model.Run) string {
 	r.t.Helper()
-	r.settle(run)
+	r.settle(run, 1)
 	if sent := r.rt.sent(run.Worker.Agent); len(sent) > 1 {
 		return sent[1]
 	}
