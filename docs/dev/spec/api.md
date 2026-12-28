@@ -38,8 +38,9 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
 - A route with `Auth: api.AuthMetrics` (only `GET /metrics`) takes the metrics token (`metrics_token_env`) or anything
   `AuthOwner` takes. The metrics token is compared in constant time, never logged and carries no actor. An unset one
   matches nothing, not even an empty bearer. On any other owner, queue or confirm route it is a wrong token: 401; a
-  run or webhook route treats it as any unknown one. `New` refuses a metrics token equal to the owner, queue or confirm
-  token (`ErrMetricsTokenShared`) (SCENARIOS OB-47).
+  run or webhook route treats it as any unknown one. `New` refuses a metrics token below 32
+  characters (`config.ErrMetricsTokenShort`) and one equal to the owner, queue or confirm token or to any other secret
+  of the config, such as the trusted proxy's (`config.ErrMetricsTokenShared`) (SCENARIOS OB-47, OB-49).
 - A route with `Auth: api.AuthRun` takes a worker's run token instead: the middleware only requires a non-empty
   bearer, and the handler checks it against the run inside the store transaction (see
   [worker contract](worker-contract.md)). The webhook-header 403 and the body cap apply as above.

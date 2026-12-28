@@ -16,6 +16,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/metrics"
@@ -74,8 +75,8 @@ type Config struct {
 	// ConfirmToken approves or denies a go or cancel and nothing else; empty makes go and cancel answer 500. It must
 	// differ from OwnerToken and QueueToken. Never logged.
 	ConfirmToken string
-	// MetricsToken reads GET /metrics and nothing else; empty: only the owner does. No other token's value. Never logged.
-	MetricsToken string
+	// MetricsToken reads GET /metrics and nothing else; no value: only the owner does. New runs its Check. Never logged.
+	MetricsToken config.MetricsToken
 	Clock        clock.Clock
 	Logger       *slog.Logger
 	Registry     *Registry
@@ -290,7 +291,7 @@ func New(cfg Config) (http.Handler, error) {
 	s.confirmSet = cfg.ConfirmToken != ""
 	s.confirmHash = sha256.Sum256([]byte(cfg.ConfirmToken))
 	s.confirmKey = confirmKey(cfg.ConfirmToken)
-	s.metricsSet, s.metricsHash = cfg.MetricsToken != "", sha256.Sum256([]byte(cfg.MetricsToken))
+	s.metricsSet, s.metricsHash = cfg.MetricsToken.Value != "", sha256.Sum256([]byte(cfg.MetricsToken.Value))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,

@@ -31,8 +31,8 @@ Things to know:
   tailnet or other private network, and put an HTTPS reverse proxy in front for anything wider. The public routes carry no task data, but they are reachable by anyone
   who can reach the port.
 - The queue token is for a script or tool that only adds tasks: if it leaks, the damage is more queued tasks.
-- The metrics token is for Prometheus: it reads `GET /metrics` and opens no other route, reads included. It must differ
-  from the owner, queue and confirm token, or `fanind` refuses to start. Setup and a scrape example:
+- The metrics token is for Prometheus: it reads `GET /metrics` and opens no other route, reads included. It needs at
+  least 32 characters and must differ from every other secret of the config, or `fanind` refuses to start. Setup and a scrape example:
   [Metrics token and Prometheus](configuration.md#metrics-token-and-prometheus).
 
 ## Set the variables

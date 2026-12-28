@@ -3,22 +3,24 @@ package api
 import (
 	"crypto/sha256"
 	"crypto/subtle"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/polandy/fanin/internal/config"
 )
 
-// ErrMetricsTokenShared is returned by New when the metrics token equals the owner, the queue or the confirm token.
-var ErrMetricsTokenShared = errors.New("api: metrics token is shared")
-
-// checkMetricsToken refuses a metrics token that is also another token: the scraper could then do more than scrape.
+// checkMetricsToken refuses a metrics token that is too short or also another secret: the scraper could then do more
+// than scrape.
 func checkMetricsToken(cfg Config) error {
-	others := []string{cfg.OwnerToken, cfg.QueueToken, cfg.ConfirmToken}
-	if cfg.MetricsToken != "" && slices.Contains(others, cfg.MetricsToken) {
-		return fmt.Errorf("%w: it equals the owner, queue or confirm token; give metrics_token_env a token of its own",
-			ErrMetricsTokenShared)
+	m := cfg.MetricsToken
+	if m.Value != "" && slices.Contains([]string{cfg.OwnerToken, cfg.QueueToken, cfg.ConfirmToken}, m.Value) {
+		return fmt.Errorf("api: %w: it equals the owner, queue or confirm token; export a different value in $%s "+
+			"(metrics_token_env)", config.ErrMetricsTokenShared, m.Env)
+	}
+	if err := m.Check(); err != nil {
+		return fmt.Errorf("api: %w", err)
 	}
 	return nil
 }
