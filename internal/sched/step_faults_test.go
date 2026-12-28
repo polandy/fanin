@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -88,7 +89,7 @@ func pendingStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 // fullStepRig is a PR rig with an owner, a reviewer, a verifier, an arbiter and scope checks; a1's first run works.
 func fullStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 	cfg := widenConfig()
-	cfg.Projects[0].Arbiter = "recommend"
+	cfg.Projects[0].Arbiter = arbiterMode
 	cfg.Projects[0].ModelRules = config.ModelRules{Upgrade: modelOpus}
 	r, _, _ := verifyRigWith(t, cfg, greenPR())
 	r.arbiter, r.scopes = &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}, newFakeScopes()
@@ -270,4 +271,24 @@ func TestStepFaultSweep(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS MG-8
+func TestRenewCIFixUnreadableStore(t *testing.T) {
+	parallel(t)
+	t.Run("MG-8_an_unreadable_adoption_is_an_error_and_renews_nothing", func(t *testing.T) {
+		h := newHarness(t, mergeConfig())
+		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		s := &Scheduler{d: Deps{Store: h.st, Clock: h.clk, BaseCI: base}}
+		if err := h.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		out, readErr, err := s.renewCIFix(t.Context(), h.cfg.Projects[0], model.Hold{ID: "h1", FixTask: "a1"}, true)
+		if out != renewNone || readErr != nil || err == nil || !strings.Contains(err.Error(), "events of a1") {
+			t.Errorf("renewCIFix = %v, %v, %v; want the failed read of the events of a1", out, readErr, err)
+		}
+		if base.reads != 0 {
+			t.Errorf("base reads = %d, want none before the adoption is known", base.reads)
+		}
+	})
 }

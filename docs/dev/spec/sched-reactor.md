@@ -66,7 +66,7 @@ what nil does.
 | `Temp` | optional, nil leaves each worker fanind's `TMPDIR` | no run temp directories (SP-39, SW-22) |
 | `Planner`, `Worktrees`, `Skills`, `Legacy`, `Installer` | optional, nil is the stated behaviour | plan, Claude-spawn or verify-init tasks fail closed (PL-2, SP-12, VF-24); no skill cleanup (VF-58); a setup pauses (VF-59) |
 | `Merger` with `Hook` and `StateDir` | optional; set together | merges nothing; otherwise `ErrMergeDeps` |
-| `Gates`, `Unpushed`, `Busy`, `Cleaner`, `PreGo`, `BaseCI`, `Outages`, `Triage`, `CIFixes`, `Usage`, `FailLog`, `MainTests`, `ReviewText`, `Branches`, `Opener`, `PRs`, `Reviewer`, `Verifier`, `Arbiter`, `Scopes`, `Clashes`, `BaseSync`, `Hygiene`, `Owner`, `Milestones` | optional, nil is the stated behaviour | the feature is off or left to the owner (field comments in `deps.go`) |
+| `Gates`, `Unpushed`, `Busy`, `Cleaner`, `PreGo`, `BaseCI`, `CIRuns`, `Outages`, `Triage`, `CIFixes`, `Usage`, `FailLog`, `MainTests`, `ReviewText`, `Branches`, `Opener`, `PRs`, `Reviewer`, `Verifier`, `Arbiter`, `Scopes`, `Clashes`, `BaseSync`, `Hygiene`, `Owner`, `Milestones` | optional, nil is the stated behaviour | the feature is off or left to the owner (field comments in `deps.go`) |
 | `Stats`, `Timings`, `Drain`, `Reap`, `Quota` | optional | the type's own nil-safe methods; `Quota` defaults to a fresh backoff |
 | `ReloadWait` | optional | zero is the default wait |
 
