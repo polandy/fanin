@@ -60,6 +60,8 @@ type Request struct {
 	Evidence string
 	// Decisions are the worker's recorded decisions of the task, one line each; they are never owner-only (SCENARIOS TR-10).
 	Decisions []string
+	// Endpoint, when set, is the server the run talks to (SCENARIOS MC-18).
+	Endpoint *runtime.Endpoint
 }
 
 // Result is a class with its one-line diagnosis and what the run cost.
@@ -88,7 +90,7 @@ func (t *Triager) Triage(ctx context.Context, req Request) (Result, error) {
 			runtime.ErrInvalidSpec, req.Project)
 	}
 	out, err := t.rt.Run(ctx, headless.Spec{Model: cmp.Or(req.Model, t.model), Prompt: Prompt(req), Dir: req.Dir,
-		AllowedTools: Tools, MaxTurns: MaxTurns, Timeout: t.timeout})
+		AllowedTools: Tools, MaxTurns: MaxTurns, Timeout: t.timeout, Endpoint: req.Endpoint})
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: triage run for %q failed: %w", ErrBadTriage, req.Project, err)
 	}

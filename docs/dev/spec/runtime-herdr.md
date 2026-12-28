@@ -13,7 +13,7 @@ adapter. Every herdr call goes through `runtime.Runner`, every wait through the 
 | `Stop(ctx, RunHandle) error` | closes the run's pane, never its tab (FP-7, MG-7); asks `agent get` first: a gone agent, or one in another pane, counts as closed and an unknown status is an error (WD-23) |
 
 `RunSpec` carries the task and run IDs (for logs), the project label, host, worktree and its branch (empty for opencode, which starts in the checkout), agent name, short title, model, prompt and MCP config path, plus the worker kind (`claude` or
-`opencode`; empty is claude), the base branch and a directory to put first on the pane's PATH.
+`opencode`; empty is claude), the base branch, a directory to put first on the pane's PATH and the endpoint of the run's kind, if it has one.
 The session name is `<project> · <short title> · <agent>` (SP-1); the title is left out when empty. Agent names
 are slot names without a lane (C-SLOTS). `RunHandle` names host, agent, workspace, tab and pane, plus the task and run IDs and the project for logs.
 
@@ -187,6 +187,16 @@ opencode is `ErrInvalidSpec`. For an opencode spec, before any herdr call:
 
 A sudo password prompt is an error that names the missing NOPASSWD sudoers line. `fanind` always wraps the herdr
 runtime this way; the scheduler only sends opencode specs for GitHub PR tasks (see [`sched.md`](sched.md)).
+
+## Endpoint runs (MC-18, MC-24)
+
+A run with `RunSpec.Endpoint` ([launch](config.md#launch-of-an-endpoint-kind-mc-18-mc-21-to-mc-25)) needs `Config.ShimDir`
+(`<state dir>/claude-bin`) and a local host; else it is `ErrInvalidSpec`, an unusable key file is `ErrEndpointKey`
+and a config directory with credentials of its own `ErrEndpointConfig`, all before any herdr call. After the temp directory, `Start` writes the wrapper `<ShimDir>/claude` atomically (mode
+0755, the same for every run, without a key), puts `ShimDir`, quoted, first on the pane's PATH and exports `Endpoint.Env` with
+one `pane run`. `agent start` then finds the wrapper, which takes its own directory off PATH and execs the real
+`claude` with `--setting-sources user` first. The other flags are those of any claude run but `--permission-mode dontAsk`,
+the endpoint's model id and, with a skill directory, `--plugin-dir <dir>/.claude`.
 
 ## Not yet
 

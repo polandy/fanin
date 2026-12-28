@@ -160,7 +160,8 @@ forge, so `Secret.Replace` reaches every copy.
 
 An endpoint kind lists its models only in `endpoint.models`: the aliases are the kind's models for `default_model`,
 `opt_in_models`, `model_rules` and every other model key, and `models` beside `endpoint` is refused. `config_dir` is
-required so that its runs never use the owner's Claude login or allow rules. The `opencode` kind takes no endpoint,
+required so that its runs never use the owner's Claude login or allow rules; nothing else of `~/.claude` applies
+either, so the owner's own deny and ask rules, hooks and sandbox there do not bind them. The `opencode` kind takes no endpoint,
 since the design runs unmodified Claude Code. A bad block refuses the whole config, so a reload keeps the old one
 (MC-11). Since a key or a password may sit in the wrong place, neither a schema error of `worker-kinds.yaml`
 nor an error of an endpoint block repeats a value (MC-10); a reference error still names the model or kind it could not
@@ -175,15 +176,99 @@ config without repeating the value (PM-16). A run keeps the mode it started in, 
 (PM-18): a reload that changes `permission_mode` applies to runs started after it.
 
 The design of an endpoint kind: its runs are unmodified Claude Code, never in permission mode `auto`, with fanin's
-allowlist as their only allow rules, and they start only while the endpoint answers; reporting, hooks, gate, review
-and merge stay as they are.
+allowlist and the rules of `config_dir` as their only allow rules, and they start only while the endpoint answers;
+reporting, fanin's hooks, gate, review and merge stay as they are. The launch below is built, with the permission mode and
+without the allow rules of the repository. Not built yet: the check that the endpoint answers before a start.
 
 `endpoint.host` is `local` or a host of `hosts.yaml`; `key_file` and `config_dir` are paths on it. A loopback
 `base_url`, `http` or `https`, requires it: such a server is reachable from its own machine only. An unknown name is
 not a config error; the tasks [wait](placement.md#the-allowed-hosts).
 
-So far only the config and the placement are built: nothing else reads `endpoint` at a launch, so such a kind
-starts like any other, with the alias as its model.
+### Launch of an endpoint kind (MC-18, MC-21 to MC-25)
+
+`runtime.Endpoint` in `internal/runtime/endpoint.go` holds the base URL, the model id behind the alias, `config_dir`
+and the path of `key_file`. The scheduler sets it on the `RunSpec` of a worker and on the headless request of a plan
+run, both by the worker kind, and of a pick and a triage by `picker.kind`: a run talks to the server its model name
+belongs to. Reviews and verify runs keep their own models on the owner's account.
+
+- **Environment.** `Endpoint.Env` sets `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_ATTRIBUTION_HEADER=0`
+  (`runtime.EnvAttribution`; the attribution line at the start of the system prompt defeats a local server's prefix
+  cache) and the endpoint's model id in `ANTHROPIC_MODEL` (main), `ANTHROPIC_DEFAULT_HAIKU_MODEL` (small),
+  `CLAUDE_CODE_SUBAGENT_MODEL` and the `SONNET`, `OPUS` and `FABLE` variants of the default model, since a subagent
+  that names an alias would else ask for a model the endpoint does not know. `--model` carries the same id.
+- **Key.** Only the path of the key file is passed on (`FANIN_ENDPOINT_KEY_FILE`). A small `sh` wrapper reads the first
+  line of the file at each start, exports it as `ANTHROPIC_AUTH_TOKEN`, drops the path and execs `claude`. So the key is
+  in no argv, run settings, run directory or log. It is in the environment of `claude`, whose commands can read it.
+- **No key file.** The token is the placeholder `runtime.NoEndpointKey`, so claude asks for no login.
+- **The owner's credentials.** The wrapper unsets `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`,
+  `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` and every inherited variable that starts with
+  `ANTHROPIC_`, `CLAUDE_CODE_USE_` or `CLAUDE_CODE_EXTRA_`, except the base URL and the model variables above. So no key,
+  header or extra body reaches the endpoint, and no provider switch (Bedrock, Vertex, Mantle, ...) or
+  `ANTHROPIC_UNIX_SOCKET` makes claude ignore the base URL. It goes by prefix because a new claude version adds names. It
+  needs `env` and `sed`; when they list nothing, the run does not start.
+- **Repository settings (MC-21).** Claude applies the `env` and `apiKeyHelper` of its settings files after the wrapper
+  has cleaned the environment, so the wrapper puts `--setting-sources user` first in claude's arguments, for all three
+  runtimes. `.claude/settings.json` and `.claude/settings.local.json` of the worktree, and the `settings.local.json` of
+  the main checkout, are then not read by claude at all: neither their credentials nor their server, and also not their
+  allow rules or hooks. A repository that guards files or commands with a hook of its own (`PreToolUse`) loses that
+  guard in these runs. Its deny and ask rules are carried over (MC-23). The same flag leaves out the
+  repository's skills, agents and `CLAUDE.md`; the worker prompt tells the run to work by `CLAUDE.md`, so it reads the
+  file itself.
+- **User settings (MC-21).** `settings.json`, `.claude.json` and `.config.json` in `config_dir` cannot be switched off,
+  and their `env` wins over the process environment. If one has a key, at any depth, named `apiKeyHelper`, `primaryApiKey` (the key a
+  Console `/login` stores) or like a
+  variable the wrapper drops, or a key written with a `\u` escape, the run does not start: `runtime.ErrEndpointConfig`
+  from `Endpoint.Ready` on this host, and the wrapper itself on every host. So does a file that cannot be read or
+  checked (the wrapper needs `tr` and `grep`). The check runs at the start; a change during the run is not seen.
+  Managed settings of the machine (`/etc/claude-code`) are its administrator's and are not checked.
+- **The repository's deny and ask rules (MC-23).** `runtime.LocalRepoRules`, or `RemoteRepoRules` on a worker host,
+  reads `permissions.deny` and `permissions.ask` of the files claude would have loaded: `.claude/settings.json` and
+  `.claude/settings.local.json` of the run's directory, and `.claude/settings.local.json` of the main checkout. Nothing else
+  of them is carried over. A headless run (plan, pick, triage) gets them as `--settings` with every ask rule as a deny rule. A
+  worker gets them added to its run settings by `sched.Files.CarryRules`, once its worktree is there and before the
+  start; in `dontAsk` an ask rule denies there too.
+  - A path `/x` is relative to the run's directory in the repository's file only, so it becomes `//<directory>/x`;
+    `[`, `]` and `\` in the directory become `?`, which matches them.
+  - An exemption (`Read(!.env.example)`) is dropped, since in one list with fanin's rules it would lift those too. So
+    the run is denied more than on the owner's account, never less.
+  - A file that exists but cannot be read or parsed, or whose lists are no lists of strings, is
+    `runtime.ErrRepoRules` and the run does not start: the task of a worker or plan run fails with the reason, a pick or
+    triage takes its usual fallback. The files are read once, at the start.
+  - Any other key that can restrict a run refuses the start with `runtime.ErrRepoRules`, which names the file and the
+    key: `sandbox`, limits on MCP servers (`deniedMcpServers`, ...), plugins, skills, models and modes
+    (`permissions.disableBypassPermissionsMode`, a `permissions.defaultMode` of `plan` or `dontAsk`), `agent`, and `env`
+    variables that set claude itself (`CLAUDE...`, `DISABLE_...`, except those MC-21 drops). The code lists the keys
+    that cannot restrict (`harmlessSettings` in `internal/runtime/reporestrict.go`, from the settings reference and
+    schema of claude 2.1.354), so a key it does not know is refused too. A key with the value `null` counts as absent.
+    `hooks` and other `env` variables are lost without an error ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
+  - `permissions.allow` in the run's settings is a list even when it is empty: with `null` claude ignores the whole
+    block, denials included.
+- **fanin's own settings (MC-22).** The run's `--settings` file is no setting source: its allowlist, denials, hooks and
+  env apply as in any run and win over `config_dir`. A skill directory (`RunSpec.SkillDir`) is hidden by
+  `--setting-sources user`, so `RunSpec.SkillArgs` also passes its `.claude` as `--plugin-dir`; the skill is then
+  listed as `.claude:<name>`.
+- **How it is tested.** `internal/runtime/endpoint_settings_integration_test.go` plants fake keys in each file and
+  asserts the headers a stub server gets; `endpoint_rules_integration_test.go` has the server ask for a denied `.env`
+  and asserts that its text does not arrive, with a control without the rules, where it does. CI has no claude, so a fake there loads settings the way claude 2.1.354 was
+  measured to; `FANIN_TEST_REAL_CLAUDE=$(command -v claude) go test -tags integration -run Endpoint ./internal/runtime`
+  runs the headless cases with the real one too. Run it after a claude update.
+- **Where the wrapper sits.** hc and headless put it in front of `claude` in the command line. herdr starts the
+  `claude` it finds on the pane's PATH, so the same script is a shim there ([herdr](runtime-herdr.md#endpoint-runs-mc-18-mc-24)).
+- **Permission mode.** A worker runs `--permission-mode dontAsk` with the `unasked` hook in its settings
+  ([permission](permission.md#permission-mode-dontask), PM-20): a call no rule covers is denied at once.
+  `RunSpec.PermissionArg` never gives an endpoint run `auto`, whatever the spec says. Headless runs (plan, pick, triage)
+  have no run settings and no hook; they pass `--permission-mode default`, where a call that would ask is denied, since a `defaultMode` of `auto` in the config directory's `settings.json` would win.
+- **Fails closed (MC-24).** A key file that is missing, unreadable, no regular file or without a letter or digit on its first line is
+  `runtime.ErrEndpointKey` before anything starts; the task of a worker or plan run fails with that reason, which names the file and never its
+  content. For a worker on a remote host the wrapper refuses there, and its line is in the start error with the
+  terminal's last lines. A failed pick or triage takes its usual fallback. An endpoint
+  without base URL, model or config directory is `ErrInvalidSpec`.
+- **Remote projects.** A worker on a remote host uses `key_file`, `config_dir` and `base_url` as seen from that host.
+  Pick, plan and triage always run on the control host. With `endpoint.host` naming a worker host they are refused
+  before the start (`ErrInvalidSpec`, `Endpoint.Host`), since the same loopback URL is another server there: a plan
+  task fails with that reason, a pick or triage takes its usual fallback. Without `endpoint.host` they use the same
+  values, so the control host needs the key file and the config directory too.
+- A kind without an endpoint has the argv and environment it had before (MC-25).
 
 `Config.WorkerModel(project, owner, picked)` gives the worker model (PK-5): the owner's, else the project's
 `model`, else the picked one, else the kind's `default_model`; `""` for a kind without models. A model outside

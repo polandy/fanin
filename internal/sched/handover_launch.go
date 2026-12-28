@@ -51,6 +51,9 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		if err == nil {
 			spec.TempDir, err = s.makeTemp(sctx, p, spec)
 		}
+		if err == nil && spec.Endpoint != nil {
+			err = s.d.Files.CarryRules(sctx, p, run.ID, spec.Worktree)
+		}
 		if err != nil {
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })
 			return

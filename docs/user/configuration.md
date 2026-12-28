@@ -761,16 +761,58 @@ kinds:
       key_file: /srv/fanin/secrets/local-key # optional: a server without a key needs none
 ```
 
-**Do not use such a kind in a project yet:** fanin only checks and stores the block. A run of the kind still starts
-like any other Claude run, against your normal account, with the alias as `--model`, only in permission mode
-`dontAsk` (below).
+A run of the kind is a normal Claude Code session that talks to this server: the worker and plan runs of a project with
+this `worker_kind`, and picker and triage runs when `picker.kind` names it. Reviews and verify runs stay on your
+normal account.
+
+- **Key.** Put the key on the first line of `key_file`, readable by the user the run starts as. It is read at each start,
+  so a new key needs no restart, and it appears in no command line, run file or log. The session has it in its
+  environment, where the commands of the worker can read it: use a key of its own with a spending limit. A missing,
+  unreadable or empty file fails the task of a worker or plan run with the reason; a pick or triage that fails takes its
+  usual fallback.
+- **Permissions.** These workers never run in Claude's `auto` mode. They run in `dontAsk`: a call the
+  project's `permissions.allow` does not cover is denied at once, file edits and commits included (see below). Fill that
+  list first.
+- **Config directory.** `config_dir` replaces `~/.claude`, so nothing in `~/.claude` applies: not your login and
+  allow rules, and also not your own deny and ask rules, hooks and sandbox. Put those these runs must keep into
+  `settings.json` in `config_dir`. Trust the
+  worktree directory there once; else the first run stops at Claude's trust question.
+- **Project model.** Set the project's `model` to an alias of the endpoint. Without it the picker's choice (`sonnet` or
+  `opus`) is used, which the kind refuses.
+- **Remote hosts.** Workers read `key_file` and `config_dir` on the host they run on, but plan, pick and triage runs
+  always start on the control host, where fanind runs. If `endpoint.host` is a worker host, those runs are refused: a
+  plan task fails with the reason, so give it to a kind the control host can use, and do not name the kind in
+  `picker.kind`. Without `endpoint.host`, a project with remote workers needs the key file and `config_dir` at the same
+  paths on both hosts, and `base_url` must reach the server from both. A worker host also needs `worker_runtime: hc`.
+
+- **Repository settings.** These runs ignore the repository's `.claude/settings.json` and `.claude/settings.local.json`:
+  a key, header or server address in them cannot reach the run, and their allow rules and hooks do not apply. Put allow
+  rules into the project's `permissions.allow`. A hook that guards files or commands does not run here: write a deny rule instead.
+- **Repository deny and ask rules.** fanin passes `permissions.deny` and `permissions.ask` of these files on, so
+  they apply here too. An ask rule denies, since these runs never ask you. Exemptions
+  such as `Read(!.env.example)` are left out, so the exempted file is denied too. A run does not start while one of the
+  files cannot be read or is no valid JSON; the error names the file.
+- **Other limits of the repository.** A run also does not start while one of these files has a `sandbox` block or
+  another setting that can limit a run and that fanin does not pass on, such as `deniedMcpServers`, `enabledPlugins`,
+  `disableBypassPermissionsMode`, a `CLAUDE_...` or `DISABLE_...` variable, or a key fanin does not know. The error names
+  the file and the key: remove it, or use a kind without an endpoint. A sandbox can go into `settings.json` in
+  `config_dir`, with absolute paths: a relative one there does not mean the repository. Hooks and other variables are left out without an error.
+- **Repository instructions.** Claude does not load the repository's `CLAUDE.md`, skills and agents by itself either; the
+  worker's task tells it to work by `CLAUDE.md`.
+- **Settings in `config_dir`.** Keep `apiKeyHelper`, `primaryApiKey` (the key a Console
+  `/login` stores: do not log in with this directory, or `/logout` again) and `ANTHROPIC_...`, `CLAUDE_CODE_USE_...`,
+  `CLAUDE_CODE_EXTRA_...`, `CLAUDE_CODE_OAUTH_TOKEN...` and `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` variables out of its
+  `settings.json`, `.claude.json` and `.config.json`: a run does not start while one of them is there, and the error
+  names the file. Managed settings of the machine (`/etc/claude-code`) still apply and are not checked.
+
+fanin does not check yet that the server answers before it starts a run.
 
 The aliases under `endpoint.models` are the kind's models: name them in `default_model`, `model_rules` and the other
 model keys, and leave out `models`. `base_url` takes no user info, query or fragment, `key_file` and `config_dir` are
 absolute paths, and `key_file` is not read when the config loads. The `opencode` kind takes no endpoint. A bad block
 refuses the whole config; a reload then keeps the old one.
 
-An endpoint kind's runs start with `--permission-mode dontAsk`: Claude's `auto` mode needs a Claude model, so
+An endpoint kind's workers start with `--permission-mode dontAsk`: Claude's `auto` mode needs a Claude model, so
 `permission_mode: auto` beside `endpoint` refuses the config. In `dontAsk` the worker gets only what the project's
 `permissions.allow` and fanin's fixed forms cover; anything else is denied at once instead of asking you (see
 [operation](operation.md)). The deny list is the same as for any worker. `permission_mode` takes `auto` or `dontAsk`;

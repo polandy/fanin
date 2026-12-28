@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -189,4 +191,55 @@ func TestPickRL1_RequestModelOverridesConfig(t *testing.T) {
 		t.Fatalf("Pick: %v", err)
 	}
 	rr.Done()
+}
+
+const modelQwen = "qwen"
+
+// see SCENARIOS MC-18
+func TestPickRunsAgainstTheEndpoint(t *testing.T) {
+	ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: modelQwen, ConfigDir: "/srv/claude-local"}
+	rr := testutil.NewRecordingRunner(t)
+	rr.Expect(ep.Wrap([]string{"claude", "-p", "--output-format", "json", "--model", modelQwen,
+		"--permission-mode", "default", "--allowedTools", "Read,Glob,Grep"}),
+		reply("NOTHING: idle"))
+	r := req(pick.ForgeGitea)
+	r.Endpoint = ep
+	if _, err := picker(rr, clock.NewManual(time.Unix(0, 0))).Pick(context.Background(), r); err != nil {
+		t.Fatalf("Pick: %v", err)
+	}
+	rr.Done()
+}
+
+// see SCENARIOS MC-23
+func TestPickRefusesARepositorySandbox(t *testing.T) {
+	for _, tc := range []struct {
+		name, settings string
+		starts         int
+	}{
+		{"MC-23_a_repository_with_a_sandbox_is_refused", `{"sandbox":{"enabled":true}}`, 0},
+		{"MC-23_a_repository_without_one_starts", `{"model":"opus"}`, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, ".claude"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(tc.settings), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			rr := testutil.NewRecordingRunner(t)
+			ep := &runtime.Endpoint{BaseURL: "http://127.0.0.1:8080", Model: modelQwen, ConfigDir: "/srv/claude-local"}
+			if tc.starts > 0 {
+				argv := []string{"claude", "-p", "--output-format", "json", "--model", modelQwen,
+					"--permission-mode", "default", "--allowedTools", "Read,Glob,Grep"}
+				rr.Expect(ep.Wrap(argv), reply("NOTHING: idle"))
+			}
+			r := req(pick.ForgeGitea)
+			r.Dir, r.Endpoint = dir, ep
+			_, err := picker(rr, clock.NewManual(time.Unix(0, 0))).Pick(t.Context(), r)
+			if refused := errors.Is(err, runtime.ErrRepoRules); refused != (tc.starts == 0) || len(rr.Calls()) != tc.starts {
+				t.Errorf("Pick = %v with %d starts, want %d", err, len(rr.Calls()), tc.starts)
+			}
+		})
+	}
 }
