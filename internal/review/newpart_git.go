@@ -42,6 +42,11 @@ func (r *Reviewer) unproven(ctx context.Context, dir string, pr forge.PR, since 
 	if err != nil || len(merges) == 0 {
 		return "", err
 	}
+	return r.mergesWhy(ctx, dir, base, merges)
+}
+
+// mergesWhy says why merges are no proof: one merged a branch that is not on base, or had a conflict.
+func (r *Reviewer) mergesWhy(ctx context.Context, dir, base string, merges []merge) (string, error) {
 	pins, err := r.remergePins(ctx, dir)
 	if err != nil {
 		return "", err
