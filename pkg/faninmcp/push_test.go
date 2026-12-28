@@ -143,3 +143,19 @@ func TestRH37PushToolSchema(t *testing.T) {
 		t.Errorf("description %q does not say the push is never forced", res.Tools[i].Description)
 	}
 }
+
+// TestAW73PushAnswerText covers SCENARIOS AW-73: the answer text names the missing decisions after the note.
+func TestAW73PushAnswerText(t *testing.T) {
+	base := PushAnswer{Pushed: "c0ffee", PR: 12, URL: "https://example.test/pull/12", Note: "a note"}
+	if got := base.Text(); strings.Contains(got, "misses decisions") {
+		t.Errorf("AW-73: text = %q, want no decisions named", got)
+	}
+	base.Missing = MissingDecisionsText([]string{"Two policies or one?"})
+	got := base.Text()
+	for _, want := range []string{"a note\nthe PR description misses decisions: name each under ## Decisions (self)",
+		"- Two policies or one?", "call " + ToolPush + " with your branch and the whole new body"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("AW-73: text = %q, want %q", got, want)
+		}
+	}
+}

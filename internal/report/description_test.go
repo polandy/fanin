@@ -17,20 +17,21 @@ const missedItem = "Two policies or one?"
 // fakeDescriptions records the PRs it was asked about and answers missing and err.
 type fakeDescriptions struct {
 	missing []string
+	head    string
 	err     error
 	calls   []int
 	// entered, when set, is signalled and the call then waits for its context to end.
 	entered chan struct{}
 }
 
-func (f *fakeDescriptions) Missing(ctx context.Context, _ model.Run, pr int) ([]string, error) {
+func (f *fakeDescriptions) Missing(ctx context.Context, _ model.Run, pr int) (model.DescriptionRead, error) {
 	f.calls = append(f.calls, pr)
 	if f.entered != nil {
 		f.entered <- struct{}{}
 		<-ctx.Done()
-		return nil, ctx.Err()
+		return model.DescriptionRead{}, ctx.Err()
 	}
-	return f.missing, f.err
+	return model.DescriptionRead{Head: f.head, Missing: f.missing}, f.err
 }
 
 func donePR() model.Result { return model.Result{Kind: model.ResultDonePR, PR: 42} }
@@ -95,25 +96,36 @@ func TestReportDescriptionAW66(t *testing.T) {
 			t.Errorf("calls = %v, want PR 42", f.calls)
 		}
 	})
-	t.Run("AW-66_the_same_run_reports_again_and_is_accepted", func(t *testing.T) {
-		f := &fakeDescriptions{missing: []string{missedItem}}
+	t.Run("AW-66_the_same_head_reports_again_and_is_accepted", func(t *testing.T) {
+		f := &fakeDescriptions{missing: []string{missedItem}, head: "h1"}
 		e := checked(t, f)
 		e.wantRefused(t, e.report(donePR()))
 		e.wantAccepted(t, e.report(donePR()))
-		if len(f.calls) != 1 {
-			t.Errorf("calls = %v, want one", f.calls)
+		if len(f.calls) != 2 {
+			t.Errorf("calls = %v, want a read per done_pr", f.calls)
+		}
+	})
+	t.Run("AW-66_a_new_head_is_refused_again", func(t *testing.T) {
+		f := &fakeDescriptions{missing: []string{missedItem}, head: "h1"}
+		e := checked(t, f)
+		e.wantRefused(t, e.report(donePR()))
+		e.wantAccepted(t, e.report(donePR()))
+		f.head = "h2"
+		if err := e.report(donePR()); !errors.Is(err, ErrDescription) {
+			t.Errorf("err = %v, want ErrDescription for the new head", err)
+		}
+		f.missing = nil
+		if err := e.report(donePR()); !errors.Is(err, ErrUnchanged) {
+			t.Errorf("err = %v, want ErrUnchanged once nothing is missing", err)
 		}
 	})
 	t.Run("AW-66_the_refusal_survives_a_restart", func(t *testing.T) {
-		f := &fakeDescriptions{missing: []string{missedItem}}
+		f := &fakeDescriptions{missing: []string{missedItem}, head: "h1"}
 		e := checked(t, f)
 		e.wantRefused(t, e.report(donePR()))
 		e.svc = New(e.st, e.clk, slog.New(slog.DiscardHandler))
 		e.svc.CheckDescriptions(f)
 		e.wantAccepted(t, e.report(donePR()))
-		if len(f.calls) != 1 {
-			t.Errorf("calls = %v, want one", f.calls)
-		}
 	})
 	t.Run("AW-66_a_complete_description_is_accepted_at_once", func(t *testing.T) {
 		f := &fakeDescriptions{}
@@ -160,7 +172,7 @@ func TestReportDescriptionAW66(t *testing.T) {
 	})
 }
 
-// TestReportDescriptionNotCheckedAW66 covers SCENARIOS AW-66: only the first done_pr of the current run is checked.
+// TestReportDescriptionNotCheckedAW66 covers SCENARIOS AW-66: only a done_pr of the current run is checked.
 func TestReportDescriptionNotCheckedAW66(t *testing.T) {
 	for _, res := range []model.Result{
 		{Kind: model.ResultPushed, Branch: branchX},
@@ -182,16 +194,16 @@ func TestReportDescriptionNotCheckedAW66(t *testing.T) {
 			}
 		})
 	}
-	t.Run("AW-66_no_check_for_a_run_that_holds_a_result", func(t *testing.T) {
-		f := &fakeDescriptions{}
+	t.Run("AW-66_a_run_that_holds_a_result_is_checked_for_a_decision_recorded_later", func(t *testing.T) {
+		f := &fakeDescriptions{head: "h1"}
 		e := checked(t, f)
 		e.wantAccepted(t, e.report(donePR()))
 		f.missing = []string{missedItem}
-		if err := e.report(donePR()); !errors.Is(err, ErrUnchanged) {
-			t.Errorf("err = %v, want ErrUnchanged", err)
+		if err := e.report(donePR()); !errors.Is(err, ErrDescription) {
+			t.Errorf("err = %v, want ErrDescription", err)
 		}
-		if len(f.calls) != 1 {
-			t.Errorf("calls = %v, want one", f.calls)
+		if err := e.report(donePR()); !errors.Is(err, ErrUnchanged) {
+			t.Errorf("err = %v, want ErrUnchanged on the same head", err)
 		}
 	})
 	t.Run("AW-66_no_check_for_a_stale_run_or_a_wrong_token", func(t *testing.T) {
@@ -210,6 +222,29 @@ func TestReportDescriptionNotCheckedAW66(t *testing.T) {
 		}
 		if len(e.events(t, model.EventLateResult)) != 1 || len(f.calls) != 0 {
 			t.Errorf("late = %+v, calls = %v; want one late result and no check", e.events(t, model.EventLateResult), f.calls)
+		}
+	})
+}
+
+// TestBoundAW66 covers SCENARIOS AW-66, AW-73 and AW-74: a bound read ends after DescriptionTimeout.
+func TestBoundAW66(t *testing.T) {
+	t.Run("AW-73_a_read_over_the_timeout_ends_with_the_timeout", func(t *testing.T) {
+		f := &fakeDescriptions{entered: make(chan struct{})}
+		e := newEnv(t)
+		check := Bound(f, e.clk)
+		done := make(chan error, 1)
+		go func() { _, err := check.Missing(context.Background(), model.Run{}, 42); done <- err }()
+		<-f.entered
+		e.clk.Advance(DescriptionTimeout)
+		if err := <-done; !errors.Is(err, errDescriptionSlow) {
+			t.Errorf("err = %v, want the timeout", err)
+		}
+	})
+	t.Run("AW-73_a_read_in_time_answers", func(t *testing.T) {
+		f := &fakeDescriptions{missing: []string{missedItem}, head: "h1"}
+		got, err := Bound(f, newEnv(t).clk).Missing(context.Background(), model.Run{}, 42)
+		if err != nil || got.Head != "h1" || len(got.Missing) != 1 {
+			t.Errorf("Missing = %+v, %v; want h1 and one item", got, err)
 		}
 	})
 }

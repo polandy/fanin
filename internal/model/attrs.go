@@ -53,7 +53,8 @@ const (
 	AttrQuestion = "question"
 	// AttrRule is the widening rule that refused a worker's scope question (SCENARIOS SC-46).
 	AttrRule = "rule"
-	// AttrDescriptionRefused marks the progress event of a done_pr refused for its PR description (SCENARIOS AW-66).
+	// AttrDescriptionRefused marks the progress event of a done_pr refused for its PR description; its value is the
+	// PR head refused, or true without one (SCENARIOS AW-66).
 	AttrDescriptionRefused = "description_refused"
 	// AttrReportDropped marks the progress event of a report that was not stored (SCENARIOS SC-54).
 	AttrReportDropped = "report_dropped"
@@ -265,7 +266,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrBaseConflict: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrDescription: {}, AttrRedCause: valueSet(AllRedCauses)},
 	EventStackChanged: {AttrKind: valueSet(AllStackSteps), AttrHead: {}, AttrNote: {}}, EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}, AttrInheritedFrom: {}},
 	EventHoldSet: holdSpec, EventHoldLifted: holdSpec,
-	EventProgress: {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {values: []string{AttrTrue}},
+	EventProgress: {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {},
 		AttrReportDropped: {values: []string{AttrTrue}}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {}}, EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
 	EventTriaged:     {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
