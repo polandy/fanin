@@ -94,6 +94,9 @@ func (c Config) hostKey(project, p string) string {
 	return p
 }
 
+// daemonTokens are the keys of the effective daemon part that reference a token.
+var daemonTokens = []string{"owner_token", "queue_token", "owner_confirm_token", "metrics_token"}
+
 // origin says where the value at path of the effective config e comes from.
 func (c Config) origin(e Effective, path []string) string {
 	last := path[len(path)-1]
@@ -104,12 +107,14 @@ func (c Config) origin(e Effective, path []string) string {
 		return c.settingOrigin(e.Name, c.hostKey(e.Name, pointer("", path[1:]...)))
 	case "daemon":
 		switch {
-		case (path[1] == "owner_token" || path[1] == "queue_token" || path[1] == "owner_confirm_token") && last == secSet:
+		case last == secSet && slices.Contains(daemonTokens, path[1]):
 			return originEnv
 		case path[1] == "owner_token":
 			return c.orDefault(fileFanin, "/owner_token_env")
 		case path[1] == "owner_confirm_token":
 			return c.orDefault(fileFanin, "/owner_confirm_token_env")
+		case path[1] == "metrics_token":
+			return c.orDefault(fileFanin, "/metrics_token_env")
 		case path[1] == "queue_token":
 			return c.orDefault(fileFanin, "/queue_token_env")
 		}

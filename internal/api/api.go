@@ -16,6 +16,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/metrics"
@@ -74,6 +75,8 @@ type Config struct {
 	// ConfirmToken approves or denies a go or cancel and nothing else; empty makes go and cancel answer 500. It must
 	// differ from OwnerToken and QueueToken. Never logged.
 	ConfirmToken string
+	// MetricsToken reads GET /metrics and nothing else; no value: only the owner does. New runs its Check. Never logged.
+	MetricsToken config.MetricsToken
 	Clock        clock.Clock
 	Logger       *slog.Logger
 	Registry     *Registry
@@ -210,6 +213,9 @@ type Server struct {
 	confirmSet  bool
 	// confirmKey signs the confirm cookie; it derives from the confirm token, never from the owner token.
 	confirmKey []byte
+	// metricsHash is the hash of the metrics token; metricsSet is false for an empty one, which never matches.
+	metricsHash [sha256.Size]byte
+	metricsSet  bool
 	// sessionKey signs the session and sign-in cookies; oidc is nil when sign-in is off.
 	sessionKey []byte
 	oidc       *oidcClient
@@ -257,6 +263,9 @@ func New(cfg Config) (http.Handler, error) {
 		return nil, fmt.Errorf("%w: give owner_confirm_token_env a token of its own; one credential must not both ask "+
 			"for and approve a go or cancel", ErrConfirmTokenShared)
 	}
+	if err := checkMetricsToken(cfg); err != nil {
+		return nil, err
+	}
 	if cfg.TrustedProxy != nil {
 		if err := cfg.TrustedProxy.check(); err != nil {
 			return nil, err
@@ -282,6 +291,7 @@ func New(cfg Config) (http.Handler, error) {
 	s.confirmSet = cfg.ConfirmToken != ""
 	s.confirmHash = sha256.Sum256([]byte(cfg.ConfirmToken))
 	s.confirmKey = confirmKey(cfg.ConfirmToken)
+	s.metricsSet, s.metricsHash = cfg.MetricsToken.Value != "", sha256.Sum256([]byte(cfg.MetricsToken.Value))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,
@@ -297,7 +307,7 @@ func New(cfg Config) (http.Handler, error) {
 		case isCommand(rt.Pattern):
 			h = s.guard(rt.Auth, rt.bodyLimit(), h)
 		default:
-			h = s.readGuard(h)
+			h = s.readGuard(rt.Auth, h)
 		}
 		mux.Handle(rt.Pattern, h)
 	}

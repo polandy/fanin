@@ -97,9 +97,14 @@ func (s *Server) needOwner(command bool) string {
 	return what + "; send the owner token as 'Authorization: Bearer <token>'"
 }
 
-// readGuard lets a GET through for the owner only, whatever the handler does; an unreadable credential is a 401.
-func (s *Server) readGuard(next http.Handler) http.Handler {
+// readGuard lets a GET through for the owner, or on an AuthMetrics route for the metrics token, whatever the handler
+// does; an unreadable credential is a 401.
+func (s *Server) readGuard(auth Auth, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if auth == AuthMetrics && s.isMetricsToken(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		actor := s.ownerActor(w, r, false)
 		if actor == "" {
 			return

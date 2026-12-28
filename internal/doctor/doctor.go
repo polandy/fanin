@@ -151,6 +151,7 @@ func Run(ctx context.Context, d Deps) []Result {
 	dr.store()
 	dr.notify()
 	dr.queueToken()
+	dr.metricsToken()
 	dr.herdr(ctx)
 	dr.daemonPath(ctx)
 	dr.unitTmp(ctx)

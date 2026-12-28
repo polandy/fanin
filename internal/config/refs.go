@@ -27,6 +27,9 @@ func (t tree) checkRefs(c Config) error {
 	if err := t.checkConfirmToken(c); err != nil {
 		return err
 	}
+	if err := t.checkMetricsToken(c); err != nil {
+		return err
+	}
 	if err := t.checkTrustedProxy(c.TrustedProxy); err != nil {
 		return err
 	}
