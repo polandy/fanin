@@ -62,6 +62,8 @@ type readyRepo struct {
 	mergeBase string
 	// ran is the head whose review text is kept, when since is a carried base merge; empty is since.
 	ran string
+	// kept is that review text; empty is readyBody.
+	kept string
 }
 
 // numbered is n lines of word and a number.
@@ -184,7 +186,7 @@ func (r *readyRepo) review(edit func(*fakeForge, *review.Request, *promptRunner,
 	run := &promptRunner{forge: f}
 	s := newSetup(run, f)
 	s.runner = run
-	s.texts = keptTexts(r.t, cmp.Or(r.ran, r.since), readyBody)
+	s.texts = keptTexts(r.t, cmp.Or(r.ran, r.since), cmp.Or(r.kept, readyBody))
 	if edit != nil {
 		edit(f, &req, run, &s.cfg)
 	}
