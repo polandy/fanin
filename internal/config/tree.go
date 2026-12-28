@@ -235,6 +235,7 @@ type faninFile struct {
 	QueueTokenEnv string `yaml:"queue_token_env"`
 	// OwnerConfirmTokenEnv names the variable of the token that approves a go or cancel.
 	OwnerConfirmTokenEnv string            `yaml:"owner_confirm_token_env"`
+	MetricsTokenEnv      string            `yaml:"metrics_token_env"`
 	Notify               Notify            `yaml:"notify"`
 	Redaction            Redaction         `yaml:"redaction"`
 	LocalLabels          []string          `yaml:"local_labels"`
@@ -289,7 +290,7 @@ func (t tree) build() (Config, error) {
 			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout)),
 			LiveViewers:        cmp.Or(f.API.LiveViewers, DefaultAPILiveViewers)},
 		ForgeCalls:  f.ForgeCalls.withDefaults(),
-		LocalLabels: f.LocalLabels, LocalMaxWorkers: f.LocalMaxWorkers,
+		LocalLabels: f.LocalLabels, LocalMaxWorkers: f.LocalMaxWorkers, MetricsTokenEnv: f.MetricsTokenEnv,
 		Placement: Placement{Load: cmp.Or(f.Placement.Load, PlacementOff)},
 		Hosts:     map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	cfg.trimMidnights()
