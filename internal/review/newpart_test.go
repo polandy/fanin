@@ -29,6 +29,7 @@ const (
 	otherBase = "stack"
 	midSHA    = "5a5a5a5a5a5a5a5a"
 	npChange  = "+the fixed line"
+	ownStat   = "40\t10\tinternal/x.go\x00"
 	npWhole   = "merge-base --is-ancestor " + newSHA + " " + parentSHA
 	npChainW  = "--parents " + newSHA + ".."
 	npOwnW    = mbSHA + " " + parentSHA
@@ -76,9 +77,9 @@ func newPartGit(rr runtime.Runner) *npGit {
 		npChain:  {out: headSHA + " " + midSHA + "\n" + midSHA + " " + parentSHA + " " + baseSHA + "\n"},
 		npOnBase: {},
 		npStat:   {out: "3\t1\tinternal/x.go\x00"},
-		npOwn:    {out: "40\t10\tinternal/x.go\x00"},
-		npOwnW:   {out: "40\t10\tinternal/x.go\x00"},
-		npOwnWN:  {out: "40\t10\tinternal/x.go\x00"},
+		npOwn:    {out: ownStat},
+		npOwnW:   {out: ownStat},
+		npOwnWN:  {out: ownStat},
 		npChainW: {out: headSHA + " " + midSHA + "\n" + midSHA + " " + parentSHA + " " + baseSHA + "\n" + parentSHA + " " +
 			newSHA + "\n"},
 		npPatch: {out: "commit " + headSHA + "\n" + npChange + "\n"},
@@ -398,7 +399,7 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		{"OC-87_over_half_of_the_PR_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
 			_ *review.Config) {
 			g.replies[npStat] = npReply{out: "20\t6\tinternal/x.go\x00"}
-			g.replies[npOwn] = npReply{out: "40\t10\tinternal/x.go\x00"}
+			g.replies[npOwn] = npReply{out: ownStat}
 		}, review.FallbackShare},
 		{"OC-87_a_binary_file_of_unknown_size_reads_the_whole_PR", statFile("-\t-\tlogo.png"), review.FallbackBinary},
 		{"OC-87_another_base_branch_reads_the_whole_PR", func(_ *fakeForge, req *review.Request, _ *npGit,
@@ -632,7 +633,7 @@ func TestReviewNewPartWholeChainOC87(t *testing.T) {
 	t.Run("OC-86_growth_within_the_lines_counted_since_the_whole_review_is_read", func(t *testing.T) {
 		got, _ := reviewAfterReady(t, afterFix(func(g *npGit) {
 			g.replies[npOwn] = npReply{out: "45\t10\tinternal/x.go\x00"}
-			g.replies[npOwnWN] = npReply{out: "40\t10\tinternal/x.go\x00"}
+			g.replies[npOwnWN] = npReply{out: ownStat}
 			g.replies[npStatW] = npReply{out: "5\t0\tinternal/x.go\x00"}
 		}))
 		if got.Kind != model.ReviewNewPart {
