@@ -388,7 +388,7 @@ again, no second worker is started, no second run exists.
   and self-deploy triggers no second deploy. A tier in flight starts no further step: one that waits for the host
   lease or stands between two steps answers 503 `draining` at once and runs nothing; a step that runs ends by itself
   and keeps its verdict (a fail stays a fail, the pass of the last step stays a pass, a pass with steps left is
-  refused at the next step). The caller sends the call again (AW-73).
+  refused at the next step). The caller sends the call again (AW-75).
 - Source: owner hotfix, 2026-12-24; owner task fanin-1770 (a 21-minute hold for a queue of tiers on the lease). Test:
   `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`, `internal/verify/hold_test.go`,
   `internal/api/drain_hold_test.go`, `internal/sched/drain_hold_test.go`, `internal/selfdeploy/selfdeploy_test.go`,
@@ -437,7 +437,7 @@ again, no second worker is started, no second run exists.
   verify_hold_max` with the runs. It asks each step's host to end the step: the same kill script as for an ended run
   (VF-66) runs where the step runs, over ssh on a worker host. Nothing else changes then. The stage stays
   `verify_hold`, the runs stay counted, and each heavy step keeps its host lease until the step's command returned.
-  Then the call answers `drain.ErrInterrupted` (503 `draining`, AW-73). No outcome is recorded or booked, so it is
+  Then the call answers `drain.ErrInterrupted` (503 `draining`, AW-75). No outcome is recorded or booked, so it is
   never a failed verify or a fix round. The hold becomes the full drain when the last command returned.
   - Working kill: the step's process group is gone before the call returns, and the lease is free after.
   - Failed kill (ssh error, its 30 s limit, no readable process group): it is logged once (`verify: cannot end the

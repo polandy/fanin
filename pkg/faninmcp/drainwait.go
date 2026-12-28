@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The wait of fanin_verify and fanin_push while fanind drains for a deploy (SCENARIOS AW-73).
+// The wait of fanin_verify and fanin_push while fanind drains for a deploy (SCENARIOS AW-75).
 const (
 	// CodeDraining is the error code of fanind's 503 for a call that would start work while it drains; it is
 	// internal/api/wire.CodeDraining.

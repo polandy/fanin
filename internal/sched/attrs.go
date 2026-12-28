@@ -40,6 +40,7 @@ var nudgeKinds = map[prompt.Name]model.NudgeKind{
 	prompt.NudgeHygiene:      model.NudgeKindHygiene,
 	prompt.NudgeHeadMoved:    model.NudgeKindHeadMoved,
 	prompt.NudgeNoPush:       model.NudgeKindNoPush,
+	prompt.NudgeDecisions:    model.NudgeKindReview,
 }
 
 // nudgeKind is the kind of nudge name.

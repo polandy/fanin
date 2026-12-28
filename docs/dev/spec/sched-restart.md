@@ -71,7 +71,7 @@ end:
 - **Full drain** (`draining`): when the last verify run ends, the same lock turns the hold into the full drain, so no
   verify run slips in between; the rest of this section is about it (RP-54). In the hold no verify step starts: a tier
   that waits for the host lease or stands between two steps answers `drain.ErrDraining`, and the worker's `fanin` sends
-  the call again (AW-73); a step that runs ends by itself and keeps its verdict. The count, the lease and the stage
+  the call again (AW-75); a step that runs ends by itself and keeps its verdict. The count, the lease and the stage
   change only when the step's command returned. After `self_deploy.verify_hold_max` fanind asks each step's host to end
   it (RP-59), so a kill that fails leaves the hold as it was; a step still ends by its `verify_timeout`, and a deploy
   script that gives up cancels the drain.

@@ -60,4 +60,4 @@ P and C are rejected for the reason in Context: P keeps the inferred state, and 
 - The kill script stays byte-equal to main. It exits 0 when it finds no group file and leaves the cancel marker, so the
   wrapper does not start the step (VF-65). Only an unreadable group (an empty or non-numeric file) counts as a failed
   kill, not a missing file.
-- The worker's wait is scenario AW-73, the area of the worker's calls to fanind. The numbers RP-60 to RP-63 stay unused.
+- The worker's wait is scenario AW-75, the area of the worker's calls to fanind. The numbers RP-60 to RP-63 stay unused.

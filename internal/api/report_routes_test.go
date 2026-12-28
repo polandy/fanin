@@ -379,4 +379,6 @@ func TestReportRouteTakesTheAttachmentLimit(t *testing.T) {
 // missingCheck is a description check that always misses the same items.
 type missingCheck []string
 
-func (m missingCheck) Missing(context.Context, model.Run, int) ([]string, error) { return m, nil }
+func (m missingCheck) Missing(context.Context, model.Run, int) (model.DescriptionRead, error) {
+	return model.DescriptionRead{Head: "h1", Missing: m}, nil
+}

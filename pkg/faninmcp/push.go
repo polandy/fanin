@@ -37,6 +37,8 @@ type PushAnswer struct {
 	Updated bool `json:"updated"`
 	// Note names the changed files outside an advisory scope and those that need the owner's go (SCENARIOS SC-57, GD-17).
 	Note string `json:"note,omitempty"`
+	// Missing names the decisions the PR description misses, with the fix (SCENARIOS AW-73); the push went through.
+	Missing string `json:"missing,omitempty"`
 }
 
 // Text renders the answer for the worker.
@@ -48,8 +50,12 @@ func (a PushAnswer) Text() string {
 	case a.Updated:
 		how = "set the text of the open"
 	}
-	return withNote(fmt.Sprintf("fanind pushed %s and %s PR #%d: %s; report done_pr with pr %d once, later pushes need no report",
-		a.Pushed, how, a.PR, a.URL, a.PR), a.Note)
+	text := withNote(fmt.Sprintf("fanind pushed %s and %s PR #%d: %s; report done_pr with pr %d once, "+
+		"later pushes need no report", a.Pushed, how, a.PR, a.URL, a.PR), a.Note)
+	if a.Missing != "" {
+		text = withNote(text, "the PR description misses decisions: "+a.Missing)
+	}
+	return text
 }
 
 // Push sends the run's branch to fanind, which pushes it and opens or reuses its PR; an answer without a PR is

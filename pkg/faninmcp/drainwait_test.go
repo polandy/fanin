@@ -78,11 +78,11 @@ func drainClient(t *testing.T, dt *drainingTransport, clk Timer) *Client {
 	return c.WithTimer(clk)
 }
 
-// TestAW73VerifyAndPushWaitOutADrain covers SCENARIOS AW-73: fanin_verify and fanin_push send again every
+// TestAW75VerifyAndPushWaitOutADrain covers SCENARIOS AW-75: fanin_verify and fanin_push send again every
 // DrainRound while fanind answers 503 draining, until another answer, the caller's end or DrainBudget.
-func TestAW73VerifyAndPushWaitOutADrain(t *testing.T) {
+func TestAW75VerifyAndPushWaitOutADrain(t *testing.T) {
 	for _, dc := range drainCalls() {
-		t.Run("AW-73_"+dc.name+"_answers_once_fanind_is_back", func(t *testing.T) {
+		t.Run("AW-75_"+dc.name+"_answers_once_fanind_is_back", func(t *testing.T) {
 			dt := &drainingTransport{path: dc.path, drains: 2, code: CodeDraining, ok: dc.ok}
 			clk := &instantClock{}
 			if err := dc.call(t.Context(), drainClient(t, dt, clk)); err != nil {
@@ -95,7 +95,7 @@ func TestAW73VerifyAndPushWaitOutADrain(t *testing.T) {
 				t.Errorf("progress = %q, want none before the tenth round", dt.progress)
 			}
 		})
-		t.Run("AW-73_"+dc.name+"_gives_the_503_back_after_the_budget", func(t *testing.T) {
+		t.Run("AW-75_"+dc.name+"_gives_the_503_back_after_the_budget", func(t *testing.T) {
 			dt := &drainingTransport{path: dc.path, drains: 1 << 30, code: CodeDraining, ok: dc.ok}
 			clk := &instantClock{}
 			err := dc.call(t.Context(), drainClient(t, dt, clk))
@@ -115,7 +115,7 @@ func TestAW73VerifyAndPushWaitOutADrain(t *testing.T) {
 					DrainWaitText)
 			}
 		})
-		t.Run("AW-73_"+dc.name+"_other_503_or_no_timer_is_one_request", func(t *testing.T) {
+		t.Run("AW-75_"+dc.name+"_other_503_or_no_timer_is_one_request", func(t *testing.T) {
 			for _, tc := range []struct {
 				name string
 				code string
@@ -129,7 +129,7 @@ func TestAW73VerifyAndPushWaitOutADrain(t *testing.T) {
 				}
 			}
 		})
-		t.Run("AW-73_"+dc.name+"_the_caller_ends_in_a_wait", func(t *testing.T) {
+		t.Run("AW-75_"+dc.name+"_the_caller_ends_in_a_wait", func(t *testing.T) {
 			dt := &drainingTransport{path: dc.path, drains: 1 << 30, code: CodeDraining, ok: dc.ok}
 			ctx, cancel := context.WithCancel(t.Context())
 			clk := &cancelingTimer{cancel: cancel}
@@ -139,7 +139,7 @@ func TestAW73VerifyAndPushWaitOutADrain(t *testing.T) {
 			}
 		})
 	}
-	t.Run("AW-73_the_budget_is_the_deploy_drain_limit", func(t *testing.T) {
+	t.Run("AW-75_the_budget_is_the_deploy_drain_limit", func(t *testing.T) {
 		if DrainBudget != time.Hour || DrainRound != 30*time.Second || CodeDraining != "draining" {
 			t.Errorf("DrainBudget %v, DrainRound %v, CodeDraining %q; want 1h, 30s, draining", DrainBudget, DrainRound,
 				CodeDraining)
