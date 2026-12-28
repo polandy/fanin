@@ -804,10 +804,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
   (rewritten); the first-parent chain from H does not reach W through R or holds an octopus merge; a merge since W
   (also one under a fix diff or a carry before R) merged a branch that is not the base or had a conflict, whatever
   its size (its resolution can keep a 5000-line file or block the base deleted while the re-merge diff counts a line
-  or two); the PR's own diff grew since W by more lines than the own changes of W..H count, or gained a binary file
-  (a `merge=union` merge keeps such a block without a conflict, carried or in one push with an own line), while a
-  clean base merge plus a few own lines stays a review of the new part; the new part is empty, touches a protected, workflow, guard, migration or owner path (or the
-  owner list), has over 400 changed lines or over half of the PR's own diff, or holds a binary file (a `-` in
+  or two); the PR's own diff grew since W by more lines than the own changes of W..H count, or gained a binary file;
+  a merge counts as conflicted when git's re-merge conflicts without the merge attributes and with every merge driver
+  failing, so a merge that `merge=union` (also on a guarded file), a custom driver named in `$GIT_DIR/info/attributes`
+  or `merge.default` settled reads the whole PR, also when an own commit that rewrites PR lines hides the kept lines
+  from the growth check, while a clean base merge plus a few own lines stays a review of the new part, also with a
+  merge driver in the clone's config; the new part is empty, touches a protected, workflow, guard, migration or owner
+  path (or the owner list), has over 400 changed lines or over half of the PR's own diff, or holds a binary file (a `-` in
   numstat, also through a base `.gitattributes`); or a git call fails or answers unreadably. Such a run is not told to
   read only the diff since R.
 - Then: a submodule bump is in the new part even when `.gitmodules` or `diff.ignoreSubmodules` says `ignore = all`.

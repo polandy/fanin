@@ -479,7 +479,7 @@ func TestNewPartWholeChainRealGitOC87(t *testing.T) {
 			r.merge(baseBranch, nil)
 			small(r)
 			return []review.PastReview{chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")}
-		}, model.ReviewWhole, review.FallbackGrown},
+		}, model.ReviewWhole, review.FallbackConflict},
 		{"OC-87_a_carried_union_merge_then_an_own_line", func(r *readyRepo) []review.PastReview {
 			_, dropped := blockReviewed(r, bigPath, 5000, union)
 			whole := chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")
@@ -490,7 +490,7 @@ func TestNewPartWholeChainRealGitOC87(t *testing.T) {
 				strings.TrimSpace(repoGit(r.t, r.dir, "rev-parse", baseBranch)), whole.Head)
 			small(r)
 			return []review.PastReview{whole, carried}
-		}, model.ReviewWhole, review.FallbackGrown},
+		}, model.ReviewWhole, review.FallbackConflict},
 		{"OC-86_a_carried_clean_base_merge_then_a_few_own_lines", func(r *readyRepo) []review.PastReview {
 			whole := chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")
 			r.onBranch(baseBranch, map[string]string{"base.txt": baseLine + "\n"})

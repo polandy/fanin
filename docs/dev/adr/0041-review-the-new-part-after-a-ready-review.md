@@ -36,7 +36,7 @@ the base (a base rewritten under the same name turns base commits into PR conten
 carry builds on no finished review, so it gets no late-finding rule. git computes the new part from the ready head to
 the new one, and checks the merges from the newest whole review on, as a fix diff or carry between read none of them;
 an unreadable or odd answer, a rewritten branch, a merge of a branch other than the base, any merge with a
-conflict (its hand resolution can put any size into the PR that the re-merge diff hardly counts), a guarded, owner, migration or workflow path, a binary file (git
+conflict, asked with no merge attribute, merge driver or `merge.default` able to settle it (its hand resolution can put any size into the PR that the re-merge diff hardly counts), a guarded, owner, migration or workflow path, a binary file (git
 counts no lines of it), more than 400 changed lines, more than half of the PR's own diff, or a PR's own diff that grew since the newest
 whole review by more than the reviews since counted (a merge driver can resolve without a conflict) read the whole
 PR. So does

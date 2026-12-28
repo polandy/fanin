@@ -328,8 +328,13 @@ fence it cannot close.
      of another branch). The merges are checked from the newest whole review, not only since `Since`: a fix diff or
      a carry between them read no merge's content as PR content either;
   8. a merge from `<whole>` to the head had a conflict (`git merge-tree --write-tree <p1> <p2>` exits 1,
-     `review.FallbackConflict`), whatever its size: a hand resolution can put any size of change into the PR while the re-merge diff counts a
-     line or two of it (the PR's side kept of a file or block the base deleted, a binary file resolved to one side),
+     `review.FallbackConflict`), whatever its size. git is asked without the settings that settle a conflict:
+     `--attr-source=<empty tree>` (`git hash-object -t tree /dev/null`), so no `.gitattributes` names a merge driver,
+     `core.attributesFile=/dev/null`, `merge.default=text`, `merge.renormalize=false`, and the `union` driver and every
+     `merge.<name>.driver` of the clone's config (`git config --get-regexp`) replaced by `false`, so one that
+     `$GIT_DIR/info/attributes` still names fails. A merge that `merge=union` or a custom driver settled is thus a
+     conflict; an unreadable driver key or empty tree is item 12. A conflict reads the whole PR because a hand
+     resolution can put any size of change into the PR while the re-merge diff counts a line or two of it (the PR's side kept of a file or block the base deleted, a binary file resolved to one side),
      so no limit can be trusted for it;
   9. the new part (`git log --first-parent --remerge-diff --no-renames --numstat -z`) is empty, holds a binary file
      (a `-` record: an unknown size is no zero, `review.FallbackBinary`), or touches a guarded

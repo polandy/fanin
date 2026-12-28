@@ -3,6 +3,7 @@ package review
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,6 +39,10 @@ func (r *Reviewer) unproven(ctx context.Context, dir string, pr forge.PR, since 
 		return "", err
 	}
 	merges, err := secondParents(out, whole, since, pr.HeadSHA)
+	if err != nil || len(merges) == 0 {
+		return "", err
+	}
+	pins, err := r.remergePins(ctx, dir)
 	if err != nil {
 		return "", err
 	}
@@ -45,7 +50,7 @@ func (r *Reviewer) unproven(ctx context.Context, dir string, pr forge.PR, since 
 		if _, on, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", m.second, base); err != nil || !on {
 			return FallbackNotBase, err
 		}
-		if conflict, err := r.conflicted(ctx, dir, m); err != nil || conflict {
+		if conflict, err := r.conflicted(ctx, dir, pins, m); err != nil || conflict {
 			return FallbackConflict, err
 		}
 	}
@@ -63,13 +68,52 @@ const (
 // external diff.
 var pinnedDiff = []string{"--no-renames", "--ignore-submodules=none", "--no-textconv", "--no-ext-diff"}
 
-// conflicted reports whether git's own re-merge of merge m conflicts. Its hand resolution can put any size of change
-// into the PR, yet the re-merge diff may count a line or two of it (a kept side of a deleted file or block, a binary
-// file), so no limit can be trusted for it.
-func (r *Reviewer) conflicted(ctx context.Context, dir string, m merge) (bool, error) {
-	_, clean, err := r.gitAsk(ctx, dir, noReplaceObjects, "merge-tree", "--write-tree", "--no-messages", m.first,
-		m.second)
+// conflicted reports whether git's own re-merge of merge m, run with pins, conflicts. Its hand resolution can put any
+// size of change into the PR, yet the re-merge diff may count a line or two of it (a kept side of a deleted file or
+// block, a binary file), so no limit can be trusted for it.
+func (r *Reviewer) conflicted(ctx context.Context, dir string, pins []string, m merge) (bool, error) {
+	_, clean, err := r.gitAsk(ctx, dir, slices.Concat(pins, []string{noReplaceObjects, "merge-tree", "--write-tree",
+		"--no-messages", m.first, m.second})...)
 	return err == nil && !clean, err
+}
+
+// Merge driver settings the re-merge pins: the built-in text driver, and false for every driver a setting could name.
+const (
+	mergeDriverPrefix = "merge."
+	mergeDriverSuffix = ".driver"
+	failingDriver     = "=false"
+)
+
+// remergePins are git's global options for a re-merge that no merge setting settles: attributes from the empty tree,
+// none from a global file, the text driver as merge.default, no renormalizing, and the union driver and every merge
+// driver of the clone's config replaced by one that fails, so a conflict that only $GIT_DIR/info/attributes or a
+// driver resolved stays a conflict.
+func (r *Reviewer) remergePins(ctx context.Context, dir string) ([]string, error) {
+	out, found, err := r.gitAsk(ctx, dir, "config", "--null", "--name-only", "--get-regexp",
+		`^merge\..*\.driver$`)
+	if err != nil {
+		return nil, err
+	}
+	empty, err := r.gitOut(ctx, dir, "hash-object", "-t", "tree", os.DevNull)
+	if err != nil {
+		return nil, err
+	}
+	if empty = strings.TrimSpace(empty); !shaPattern.MatchString(empty) {
+		return nil, fmt.Errorf("%w: the empty tree of the clone is %q", ErrUnreadable, empty)
+	}
+	pins := []string{"-c", "core.attributesFile=" + os.DevNull, "-c", "merge.default=text", "-c",
+		"merge.renormalize=false", "-c", mergeDriverPrefix + "union" + mergeDriverSuffix + failingDriver}
+	for _, key := range strings.Split(out, "\x00") {
+		if !found || key == "" {
+			continue
+		}
+		if len(key) <= len(mergeDriverPrefix+mergeDriverSuffix) || !strings.HasPrefix(key, mergeDriverPrefix) ||
+			!strings.HasSuffix(key, mergeDriverSuffix) {
+			return nil, fmt.Errorf("%w: merge driver key %q", ErrUnreadable, key)
+		}
+		pins = append(pins, "-c", key+failingDriver)
+	}
+	return append(pins, "--attr-source="+empty), nil
 }
 
 // merge is a two-way merge commit of the first-parent chain with its parents.
