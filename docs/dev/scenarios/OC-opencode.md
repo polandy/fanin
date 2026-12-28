@@ -758,9 +758,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
   done ledger blocker opens that one again, also when the comment lists it as a follow-up.
 - Then: a held review is no round: the round counts of the ledger and of the blockers-only prompt (OC-48) stay, and its
   `review_result` detail says so (`sched.HeldDetail`). The next review covers the whole PR: it is no incremental one (OC-16), its prompt
-  has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24). The same holds when the kept
-  review is unreadable or of another head than the last reviewed one; after a carried base merge, the text of the
-  review that ran before the carry is the finished one.
+  has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24); its prompt says that no finished
+  review of the last reviewed head is kept (`review.UnfinishedNote`). The same holds when the kept review is
+  unreadable or of another head than the last reviewed one, and for every whole review after a skipped or carried
+  head. Only a review of the new part after a carried base merge (OC-86) builds on the text of the review that ran
+  before the carry.
 - Then: when even that was not possible (the first run timed out, the status or a read failed, a push cancelled the
   review, fanind stopped), the next call on the same head holds every comment of the review login that held the head back
   since the first call began. One that was read stays as it was read, also when it was edited or deleted since. It is
@@ -786,17 +788,22 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-87**
 - Given: as OC-86.
-- Then: the whole PR is reviewed instead, and the result names why, when: no finished ready review text is kept of R or, when R was carried, of the review that ran before it;
-  the review of R has no record with its decisions key, or the PR's `## Decisions (self)` items changed since the newest
-  review up to R that ran (a carry or skip never moves that baseline); the last two reviews that ran were new-part
-  reviews (every third one is whole; a carry or skip does not count); R is no ancestor of H (rewritten); the
-  first-parent chain from H does not reach R or holds an octopus merge; a merge's second parent is not on the base; the
-  new part is empty, touches a protected, workflow, guard, migration or owner path (or the owner list), has over 400
-  changed lines or over half of the PR's own diff, or holds a binary file (a `-` in numstat, also through a base
-  `.gitattributes`); a merge's re-merge leaves a guarded path conflicted (a hand resolution that shows in no diff); a
-  head skipped by `review_skip_paths` lies after the review that ran, up to R (also with a carry between them); the
-  review that ran recorded another base branch than the PR's, or none; or a git call fails or answers unreadably.
-  Such a run is not told to read only the diff since R.
+- Then: the new part is read only when everything it builds on is recorded and proven; anything missing or unproven
+  reads the whole PR instead, and the result names why. What it builds on is every review that ran from the newest
+  whole review up to R (fix diffs and new parts between them included). So the whole PR is read when: no finished
+  ready review text is kept of R or, when R was carried, of the review that ran before it; no whole review is on
+  record; one of those reviews has no decisions key, base branch or merge base recorded, saw another base branch or
+  other `## Decisions (self)` items than the PR has now (a fix diff or carry between them launders neither), or its
+  merge base is no longer an ancestor of the base (the base was rewritten under the same name); two reviews of a part
+  (new part or fix diff) already followed the newest whole one (every third review is whole; a fix diff does not reset
+  the count, a carry or skip does not count); a head skipped by `review_skip_paths` lies after the review that ran,
+  up to R (also with a carry between them); R is no ancestor of H (rewritten); the first-parent chain from H does not
+  reach R or holds an octopus merge; a merge's second parent is not on the base; a merge's re-merge leaves a path
+  conflicted that the merge's re-merge diff does not count (a modify/delete kept by the PR, a binary conflict
+  resolved to one side); the new part is empty, touches a protected, workflow, guard, migration or owner path (or the
+  owner list), has over 400 changed lines or over half of the PR's own diff, or holds a binary file (a `-` in
+  numstat, also through a base `.gitattributes`); or a git call fails or answers unreadably. Such a run is not told to
+  read only the diff since R.
 - Then: a submodule bump is in the new part even when `.gitmodules` or `diff.ignoreSubmodules` says `ignore = all`.
 - Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`.
   Mark: CHANGES (new).
@@ -804,7 +811,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-88**
 - Given: any posted review.
 - Then: its result names what it read (`whole`, `fix_diff`, `new_part`, `carried`, `skipped`), the earlier head, the
-  key of the PR's decisions, the PR's base branch and the fallback; the `review_result` event and the restart file keep them, fanind reads
+  key of the PR's decisions, the PR's base branch, the merge base it read the PR from and the fallback; a merge base
+  git cannot name is an error, never a review that records none. The `review_result` event and the restart file keep them, fanind reads
   them back as the task's review history (without held reviews, OC-85), and the review's token row names the kind in
   its label.
 - Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/sched/attrs_test.go`,

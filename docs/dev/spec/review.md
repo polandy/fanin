@@ -134,10 +134,11 @@ into a ready one, so what stands at the end of a call does not depend on whether
   Cost: when the retry already lists the findings of that answer, the next review has one blocker more to set `done`.
 - Such a held review did not finish, so nothing builds on it. The kept text carries `held`, and the ledger takes the
   blockers without counting a round, a stall or the cap. The next review covers the whole PR (`Texts.unfinished`): no
-  incremental note, no diff to look at, no late-finding rule, and its blockers count as `in_fix_diff`. This is also the
-  rule when the kept review is unreadable or of a head other than `Since` and the newest review up to `Since` that ran
-  (a carried base merge keeps no text, so the text of the review it carried counts as finished). Cost: one full
-  review more.
+  incremental note, no diff to look at, no late-finding rule, its blockers count as `in_fix_diff`, and the delta note
+  says so (`review.UnfinishedNote`). This is also the rule when the kept review is unreadable or of a head other than
+  `Since`, which holds for every whole review after a skipped or carried `Since`: it builds on no finished review. Only
+  a review of the new part (OC-86) builds on the newest review up to `Since` that ran, as a carried base merge keeps no
+  text. Cost: one full review more.
 - The call may fail before that: the first run times out after its comment, a comment read or the status post fails, a push
   cancels the review, or fanind stops. So each head has a memory in `state/reviews/<project>/<pr>.<head>.start.json`: the
   comments the first call on it started from, and each comment that holds the head back, written as soon as it is read. An
@@ -290,42 +291,58 @@ fence it cannot close.
   the note names what to read), open any file it touches or that calls it, check that it does not break what the
   earlier review relied on, and give a verdict that covers the PR at this head. The gate is unchanged: every head still
   needs its own `fanin/review`.
+- **One rule:** the new part is read only when everything it builds on is recorded and proven; anything missing or
+  unproven reads the whole PR. What it builds on is the chain of reviews that ran from the newest whole review up to
+  `Since`, fix diffs and new parts included (`historyWhy`); carried and skipped reviews read no PR and are left out.
 - **The whole PR is read instead** (`Result.Fallback`, one of the `review.Fallback*` constants) when:
   1. no finished ready review is kept (OC-83) of the head of the newest review up to `Since` that ran: `Since` itself,
      or after a carried base merge the ready head it carried, as a carry keeps no text. The kept text is not ready (an
      owner's acceptance, OC-50), of another head, held (OC-85), unreadable or missing;
   2. a skipped head (`review_skip_paths`, OC-17) lies after the newest review up to `Since` that ran, up to `Since`
-     (`review.FallbackSkipped`): unlike a carry it has content of its own that no review read; or that review
-     recorded a base branch other than the PR's, or none (`review.FallbackBase`, the `review_result` attr
+     (`review.FallbackSkipped`): unlike a carry it has content of its own that no review read; or a review of the
+     chain recorded a base branch other than the PR's, or none (`review.FallbackBase`, the `review_result` attr
      `base_branch`): a retarget makes the old base's commits PR content;
-  3. the task's history has no record of the review of `Since` with its decisions key, or the `## Decisions (self)`
-     items of the PR body changed since the newest review up to `Since` that ran (`review.DecisionsKey`: the
-     normalized items, sorted, hashed). A carried or skipped review read no body, so the key it records never moves
-     this baseline: decisions added before a carried base merge still read the whole PR;
-  4. the last `review.NewPartRun` (2) reviews that ran were new-part reviews: every third one is whole. Carried and
-     skipped reviews read nothing; they neither count nor break the run;
-  5. `git merge-base --is-ancestor <since> <head>` exits 1: the branch was rewritten;
-  6. `git rev-list --first-parent --parents <since>..<head>` is no chain of commits and two-way merges from the head
+  3. the history has no whole review up to `Since`, or a review of the chain has no decisions key recorded
+     (`review.FallbackNoRecord`), saw a base branch other than the PR's (2 above), or saw other `## Decisions (self)`
+     items than the PR body has now (`review.DecisionsKey`: the normalized items, sorted, hashed). Every review of the
+     chain is compared, so a fix diff or carry after a retarget or a decisions change launders neither. A carried or
+     skipped review read no body, so the key it records is no baseline: decisions added before a carried base merge
+     still read the whole PR;
+  4. a review of the chain has no merge base recorded, or its merge base is no longer an ancestor of `origin/<base>`
+     (`git merge-base --is-ancestor <merge base> origin/<base>`, `review.FallbackMergeBase`, the `review_result` attr
+     `merge_base`): the base was rewritten under the same name, so commits that were base content when that review
+     ran are PR content nobody read;
+  5. `review.NewPartRun` (2) reviews that ran already follow the newest whole review: every third review is whole. A
+     fix diff counts like a new part and does not reset the count; carried and skipped reviews read nothing and
+     neither count nor break it;
+  6. `git merge-base --is-ancestor <since> <head>` exits 1: the branch was rewritten;
+  7. `git rev-list --first-parent --parents <since>..<head>` is no chain of commits and two-way merges from the head
      down to `Since`, or a merge's second parent is not an ancestor of `origin/<base>` (a merge of another branch);
-  7. the new part (`git log --first-parent --remerge-diff --no-renames --numstat -z`) is empty, holds a binary file
+  8. git's own re-merge of a merge in the span leaves a path conflicted (`git merge-tree --write-tree --name-only -z
+     <p1> <p2>`, exit 1) that the merge's re-merge diff (`git show --numstat -z --remerge-diff <merge>`) does not
+     count (`review.FallbackConflict`): a hand resolution that keeps the PR's side of a modify/delete or one side of a
+     binary file shows in no diff, so it would count 0 lines for every limit. A conflicted path the diff counts is in
+     the new part and goes through the checks below;
+  9. the new part (`git log --first-parent --remerge-diff --no-renames --numstat -z`) is empty, holds a binary file
      (a `-` record: an unknown size is no zero, `review.FallbackBinary`), or touches a guarded
      path: `pathglob.ProtectedPaths` (forge, workflow, agent, build, lint and secret config), the CI guard and verify
      scripts, `quality.guard_paths`, any path below a directory named `migrations`, or a path the owner-path list
-     (`gate.owner_paths_file`, read with `git show origin/<base>:<file>`) names, or that list itself. A path git's own
-     re-merge of a merge in the span leaves conflicted (`git merge-tree --write-tree --name-only -z <p1> <p2>`, exit
-     1) counts as touched: a hand resolution that keeps one side of a modify/delete or a binary file shows in no diff;
-  8. the new part has more than `review.NewPartMaxLines` (400) changed lines, or more than half
+     (`gate.owner_paths_file`, read with `git show origin/<base>:<file>`) names, or that list itself;
+  10. the new part has more than `review.NewPartMaxLines` (400) changed lines, or more than half
      (`review.NewPartMaxShare`) of the PR's own diff (`git diff --numstat origin/<base>...<head>`);
-  9. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
+  11. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
      unreadable forge status is still an error that posts nothing.
 
   Such a run is not told to read only the diff since the last review: the ledger's delta note leaves that sentence out.
+  After a skipped or carried `Since` it builds on no finished review either (OC-85 above).
   Every diff and log call of the new part runs with `--no-replace-objects`, `--ignore-submodules=none`,
   `--no-textconv` and `--no-ext-diff`, so no config hides a submodule bump or rewrites a file's lines.
 - **The record** (`Result.Kind`, OC-88): every result names what it read, `whole`, `fix_diff`, `new_part`, `carried`
   or `skipped` (`model.ReviewKind`), with the earlier head (`Result.Since`, or `Result.ReviewedHead` of a carry), the
-  decisions key, the PR's base branch and the fallback. The scheduler stores them as the `review_result` attrs
-  `review_kind`, `earlier_head`, `decisions_key`, `base_branch` and `fallback` and in the restart file; fanind reads the task's `review_result`
+  decisions key, the PR's base branch, the merge base it read the PR from (`Result.MergeBase`, the one the instruction
+  step reads with `git merge-base origin/<base> <head>`; unreadable is an error) and the fallback. The scheduler stores
+  them as the `review_result` attrs `review_kind`, `earlier_head`, `decisions_key`, `base_branch`, `merge_base` and
+  `fallback` and in the restart file; fanind reads the task's `review_result`
   events, oldest first, as `Request.History`. The token usage row of a run names the kind in its label
   (`review of <repo>#<n> (<kind>)`), so the statistics can compare the kinds.
 

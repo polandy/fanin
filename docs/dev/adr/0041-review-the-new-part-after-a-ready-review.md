@@ -25,15 +25,19 @@ first group 78 % stayed ready: 22 % found something. Such a push needs a review,
 
 ## Decision
 
-Option 3. The new part is computed by git from the ready head to the new one; whatever makes it uncertain or risky
-reads the whole PR instead: an unreadable or odd git answer, a rewritten branch, a merge of a branch other than the
-base, a guarded, owner, migration or workflow path (also one a merge left conflicted and resolved by hand, which may
-show in no diff), a binary file (git counts no lines of it), more than 400 changed lines or more than half of the PR's
-own diff, decisions added or removed in the PR body, a head skipped by `review_skip_paths` since the review that ran
-(unlike a carried base merge it has content of its own), a base branch other than the one the review read, and every
-third review in a row. git runs with the submodule, textconv, external diff and replace settings of the config pinned,
-so no config hides a change. The limits are constants of
-`internal/review`.
+Option 3, under one rule: the new part is read only when everything it builds on is recorded and proven, and anything
+missing or unproven reads the whole PR. It builds on every review that ran from the newest whole review up to the
+ready head, fix diffs and new parts included; each of them must have recorded the decisions key, the base branch and
+the merge base it read the PR from, the same decisions and base branch as the PR has now, and a merge base still on
+the base (a base rewritten under the same name turns base commits into PR content nobody read). A head skipped by
+`review_skip_paths` since the review that ran has content of its own nobody read; a whole review after a skip or a
+carry builds on no finished review, so it gets no late-finding rule. git computes the new part from the ready head to
+the new one; an unreadable or odd answer, a rewritten branch, a merge of a branch other than the base, a conflicted
+path that the merge's re-merge diff does not count, a guarded, owner, migration or workflow path, a binary file (git
+counts no lines of it), more than 400 changed lines or more than half of the PR's own diff read the whole PR. So does
+every third review after a whole one: a fix diff counts and does not reset the count. git runs with the submodule,
+textconv, external diff and replace settings of the config pinned, so no config hides a change. The limits are
+constants of `internal/review`.
 
 The gate does not change: each head still needs its own `fanin/review` from a run or the existing carry. The blocking
 rule, the guard check, the owner's go and what a not-ready review does stay as they are.
@@ -47,5 +51,5 @@ rate of findings after new-part reviews. That rate tells whether the limits need
 - A push after a ready review costs a run over its new part, not over the whole PR.
 - A finding outside the new part that the earlier review missed stays missed until the next whole review, at the
   latest every third review.
-- The history of the review kinds and the decisions key live in event attrs; a head reviewed before this change has
+- The history of the review kinds, the decisions key, the base branch and the merge base live in event attrs; a head reviewed before this change has
   no record and gets a whole review once.
