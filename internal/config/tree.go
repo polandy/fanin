@@ -235,6 +235,7 @@ type faninFile struct {
 	QueueTokenEnv string `yaml:"queue_token_env"`
 	// OwnerConfirmTokenEnv names the variable of the token that approves a go or cancel.
 	OwnerConfirmTokenEnv string            `yaml:"owner_confirm_token_env"`
+	MetricsTokenEnv      string            `yaml:"metrics_token_env"`
 	Notify               Notify            `yaml:"notify"`
 	Redaction            Redaction         `yaml:"redaction"`
 	LocalLabels          []string          `yaml:"local_labels"`
@@ -277,7 +278,7 @@ func (t tree) build() (Config, error) {
 	if err := decodeStrict(t.path(fileFanin), t.root[fileFanin].m, &f); err != nil {
 		return Config{}, err
 	}
-	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, QueueTokenEnv: f.QueueTokenEnv, OwnerConfirmTokenEnv: f.OwnerConfirmTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
+	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, QueueTokenEnv: f.QueueTokenEnv, OwnerConfirmTokenEnv: f.OwnerConfirmTokenEnv, MetricsTokenEnv: f.MetricsTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
 		Models: f.Models, Prices: f.Prices, Subscription: f.Subscription, Stats: f.Stats, Metrics: f.Metrics, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
 		TelemetryRetention: cmp.Or(f.TelemetryRetention, Duration(model.DefaultTelemetryRetention)),
 		EventRate: EventRate{MaxPerType: cmp.Or(f.EventRate.MaxPerType, DefaultEventRateMax),

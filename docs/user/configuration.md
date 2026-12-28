@@ -27,6 +27,7 @@ log:
 owner_token_env: FANIN_OWNER_TOKEN  # the variable that holds the owner token
 owner_confirm_token_env: FANIN_CONFIRM_TOKEN  # the variable that holds the confirm token, which approves go and cancel; not the owner token
 queue_token_env: FANIN_QUEUE_TOKEN  # optional; a token that may only add tasks (fanin task add), nothing else
+metrics_token_env: FANIN_METRICS_TOKEN  # optional; a token that may only read GET /metrics, for Prometheus
 drain_timeout: 40m                  # optional; how long a stop waits for work in flight, below TimeoutStopSec
 self_deploy:                        # optional; deploy merges of fanin's own repo onto fanind
   project: fanin                    # a project of projects/
@@ -86,7 +87,7 @@ defaults:                           # project settings every project inherits
   review_skill: /pr-review
 metrics:                            # optional
   prometheus:
-    enabled: false                  # true serves GET /metrics; off answers 404; live-reloadable
+    enabled: false                  # true serves GET /metrics (see Metrics token and Prometheus); off answers 404; live-reloadable
 ```
 
 `stats` sets the targets and the regression rule the stats summary judges each figure by; the values shown are the
@@ -1141,8 +1142,8 @@ release:
 
 ## Secrets
 
-The files name secrets, never hold them: `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `token_env` and `secret_env` are upper-case variable
-names. `fanind` refuses to start while the owner token variable or a webhook's secret variable is empty.
+The files name secrets, never hold them: `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `metrics_token_env`, `token_env` and
+`secret_env` are upper-case variable names. `fanind` refuses to start while the owner token variable or a webhook's secret variable is empty.
 The confirm token (`owner_confirm_token_env`) approves what the owner token asks for: `go` and `cancel` with the owner token only
 store a confirmation (202), and the task changes when a holder of the confirm token approves it
 (`POST /api/v1/confirmations/{id}/approve`) within 15 minutes. Keep it where an agent that holds the owner token cannot read it.
@@ -1153,10 +1154,46 @@ Name a variable that differs from the owner token's, or the config is refused. W
 The queue token (`queue_token_env`) is optional: `fanin task add --token <queue token>` works with it, every other
 command needs the owner token. While its variable is unset or empty only the owner token adds tasks; `fanin doctor`
 reports an empty variable.
+The metrics token (`metrics_token_env`) is optional too: it reads `GET /metrics` and nothing else, see below.
 
 Under systemd the variables come from the unit's `EnvironmentFile` (`/etc/fanin/fanind.env`, mode 0600), see
 [Install](install.md#secrets). `fanind` reads nothing else from the environment but `FANIN_CONFIG` as the
 fallback of `--config`.
+
+### Metrics token and Prometheus
+
+`GET /metrics` takes the owner token, but a scraper should not hold it: whoever has it can command fanin. Give
+Prometheus a token of its own that opens `GET /metrics` and no other route:
+
+1. Make a token, for example with `openssl rand -hex 32`, and put it into the environment of `fanind`
+   (`/etc/fanin/fanind.env` under systemd): `FANIN_METRICS_TOKEN=...`
+2. In `fanin.yaml` name the variable and turn the endpoint on:
+
+   ```yaml
+   metrics_token_env: FANIN_METRICS_TOKEN
+   metrics:
+     prometheus:
+       enabled: true
+   ```
+
+3. Restart `fanind`; `metrics_token_env` is read at start only.
+4. Write the same token to a file only Prometheus can read, and add the scrape job to `prometheus.yml`:
+
+   ```yaml
+   scrape_configs:
+     - job_name: fanin
+       metrics_path: /metrics
+       authorization:
+         type: Bearer
+         credentials_file: /etc/prometheus/fanin-metrics-token
+       static_configs:
+         - targets: ["127.0.0.1:7420"]   # listen in fanin.yaml
+   ```
+
+The metrics token must differ from the owner, the queue and the confirm token, both the variable's name and its value,
+or `fanind` refuses to start. While `metrics_token_env` is absent or its variable is empty, `/metrics` takes only the
+owner token, a web session or a trusted proxy's user. A wrong token gives 401; 404 means `metrics.prometheus.enabled`
+is off. `fanin doctor` has a `metrics-token` row that reports an empty variable or one that holds another token.
 
 ## Reverse proxy login
 
@@ -1274,7 +1311,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `chain`, `backlog_pull`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer_grace`, `scope_mode`, `scope_auto_widen`, `scope_companions`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir` (a project without `host_paths`), `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `hosts`, `host_paths`, `worktree_dir` (with `host_paths`), `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `metrics_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `hosts`, `host_paths`, `worktree_dir` (with `host_paths`), `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -26,7 +27,7 @@ type MetricsData struct {
 	QuestionWaits []float64
 	// Capacity is the slots each host offers now; an unreachable host offers none.
 	Capacity map[string]int
-	// SlotsBusy counts the open runs per host.
+	// SlotsBusy counts the runs that hold a slot (model.HoldsSlot) per host; a run without a host counts on local.
 	SlotsBusy map[string]int
 	// SlotBusySeconds sums the busy slot-seconds per host over every stored hour.
 	SlotBusySeconds map[string]int64
@@ -176,13 +177,14 @@ func (s *Store) slotMetrics(ctx context.Context, d *MetricsData) error {
 			d.Capacity[c.Host] = c.Slots
 		}
 	}
-	busy, err := s.db.QueryContext(ctx, `SELECT CASE host WHEN '' THEN ? ELSE host END AS counted, COUNT(*) FROM run_facts
-		WHERE started_at > 0 AND ended_at = 0 GROUP BY counted`, model.LocalHost)
+	runs, err := s.HostRuns(ctx, s.clock.Now())
 	if err != nil {
 		return fmt.Errorf("store: read the busy slots for the metrics: %w", err)
 	}
-	if err := fillHostInts(busy, func(h string, n int64) { d.SlotsBusy[h] = int(n) }); err != nil {
-		return err
+	for _, r := range runs {
+		if r.Slot {
+			d.SlotsBusy[cmp.Or(r.Host, model.LocalHost)]++
+		}
 	}
 	sum, err := s.db.QueryContext(ctx, `SELECT host, SUM(busy_seconds) FROM slot_hourly GROUP BY host`)
 	if err != nil {

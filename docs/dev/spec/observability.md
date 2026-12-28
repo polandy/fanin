@@ -1,7 +1,7 @@
 # Observability
 
 Structured logs with IDs, Prometheus metrics, `fanin overview` and `fanin doctor` (concept: Observability;
-scenarios OB-1 to OB-4, ST-2).
+scenarios OB-1 to OB-4, OB-47, OB-48, ST-2).
 
 ## Metrics
 
@@ -44,8 +44,13 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_host_idle_places` | gauge | `host` | the free places of a host that has had them for 15 minutes while work that may run there waits, else 0; in every `placement.load` mode ([placement](placement.md#the-idle-watch), LD-22) |
 | `fanin_events_suppressed_total` | counter | `type` | events the store's write budget dropped, every observation type listed; counted in the process, so it restarts at 0 (SQ-22) |
 
-Without any task the series carry `project=""` and the value 0. `GET /metrics` is off by default (`metrics.prometheus.enabled`, live; 404 when off, OB-21) and needs no token, like the
-snapshot; bind `listen` to a trusted interface. A scrape token follows once UI-R06 lands.
+Without any task the series carry `project=""` and the value 0. `GET /metrics` is off by default (`metrics.prometheus.enabled`, live; 404 when off, OB-21).
+
+It needs the metrics token or the owner (OB-47). The metrics token (`metrics_token_env`, optional) is for the scraper:
+it opens `GET /metrics` and no other route, so a leaked one shows numbers and changes nothing. Without it, or with its
+variable empty, only the owner reads the metrics, anyone else gets 401. How the token is checked is in
+[api](api.md#owner-token). The dashboard over these metrics is in
+[grafana-dashboard](../concepts/grafana-dashboard.md).
 
 ### Fact series (scenarios OB-22, OB-23)
 
@@ -61,7 +66,7 @@ loses nothing (OB-23); retention that deletes old facts lowers them. Labels are 
 | `fanin_ci_runs_total{project,conclusion}`, `fanin_ci_flakes_total`, `fanin_reverts_total` | counter | stored CI data only: single runs plus the folded daily counts |
 | `fanin_nudges_by_kind_total{kind}`, `fanin_owner_questions_total{kind}`, `fanin_owner_question_wait_seconds` | counter, histogram | nudges, real owner questions and their wait |
 | `fanin_billable_tokens_total{project,phase}`, `fanin_model_billable_tokens_total{model}`, `fanin_cost_usd_total{project}` | counter | tokens, and USD-eq at list price |
-| `fanin_slots_busy`, `fanin_slots_capacity`, `fanin_slot_busy_seconds_total` | gauge, counter | per host |
+| `fanin_slots_busy`, `fanin_slots_capacity`, `fanin_slot_busy_seconds_total` | gauge, counter | per host; busy counts the runs that hold a slot now (`model.HoldsSlot`, OB-48): a run whose task gates, merges, is paused or waits for the owner holds none; a run without a host counts on `local` |
 | `fanin_last_merge_timestamp_seconds`, `fanin_oldest_queued_task_timestamp_seconds`, `fanin_oldest_gate_episode_timestamp_seconds`, `fanin_stats_rollup_last_success_timestamp_seconds` | gauge | staleness |
 
 ## Watchdog (scenario WD-12)

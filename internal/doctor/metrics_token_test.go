@@ -24,7 +24,7 @@ func TestOB47MetricsToken(t *testing.T) {
 		{"unconfigured_is_off", nil, "", doctor.Skip, "off"},
 		{"set_is_ok", configured, secret, doctor.OK, name},
 		{"an_empty_variable_fails", configured, "", doctor.Fail, name + " is empty"},
-		{"the_owner_token_fails", configured, env("FANIN_OWNER_TOKEN"), doctor.Fail, "owner_token_env"},
+		{"the_owner_token_fails", configured, "owner-doctor-secret", doctor.Fail, "owner_token_env"},
 		{"the_queue_token_fails", configured, "queue-doctor-secret", doctor.Fail, "queue_token_env"},
 		{"the_confirm_token_fails", configured, env("FANIN_CONFIRM_TOKEN"), doctor.Fail, "owner_confirm_token_env"},
 	} {
@@ -33,6 +33,8 @@ func TestOB47MetricsToken(t *testing.T) {
 				switch n {
 				case name:
 					return tc.value
+				case "FANIN_OWNER_TOKEN":
+					return "owner-doctor-secret"
 				case queue:
 					return "queue-doctor-secret"
 				}

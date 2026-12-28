@@ -6,13 +6,14 @@ how to set up MCP.
 
 ## Credentials
 
-Four credentials exist. Each opens only what is listed; the server compares them in constant time and never logs
+Five credentials exist. Each opens only what is listed; the server compares them in constant time and never logs
 them. The names of the variables that hold them are set in `fanin.yaml` ([Configuration](configuration.md)).
 
 | Tier | Credential | Opens | Config key |
 | --- | --- | --- | --- |
 | public | none | `GET /api/v1/health`, `GET /api/v1/whoami`, `GET /api/v1/openapi.yaml` | |
 | read | owner token, a signed-in web session or a trusted proxy's user header | every other `GET` | `owner_token_env` |
+| metrics | metrics token (or what the read tier takes) | `GET /metrics`, nothing else | `metrics_token_env` |
 | queue | queue token (or the owner token) | `POST /api/v1/tasks` and `PATCH /api/v1/tasks/{id}` (a queue token edits only tasks it queued) | `queue_token_env` |
 | owner | owner token | every other command: answer, release, resume, priority, hold, `go` and `cancel` (these two only ask) | `owner_token_env` |
 | confirm | confirm token | `POST /api/v1/confirmations/{id}/approve` and `/deny`, nothing else | `owner_confirm_token_env` |
@@ -26,10 +27,13 @@ Things to know:
   the owner token alone cannot approve a `go` or `cancel`, and the confirm token opens no other route. The confirm token must
   differ from the owner and the queue token, or `fanind` refuses to start.
 - A read needs a credential today: a `GET` other than the three public routes answers 401 without the owner token, a
-  session or a trusted proxy. Keep `listen` on loopback or a tailnet or other private network, and put an HTTPS
+  session or a trusted proxy (`GET /metrics` also takes the metrics token). Keep `listen` on loopback or a tailnet or other private network, and put an HTTPS
   reverse proxy in front for anything wider. The public routes carry no task data, but they are reachable by anyone
   who can reach the port.
 - The queue token is for a script or tool that only adds tasks: if it leaks, the damage is more queued tasks.
+- The metrics token is for Prometheus: it reads `GET /metrics` and opens no other route, reads included. It must differ
+  from the owner, queue and confirm token, or `fanind` refuses to start. Setup and a scrape example:
+  [Metrics token and Prometheus](configuration.md#metrics-token-and-prometheus).
 
 ## Set the variables
 
@@ -42,8 +46,8 @@ export FANIN_TOKEN=...                      # the owner token (or the queue toke
 export FANIN_CONFIRM_TOKEN=...              # the confirm token, only in the terminal where you approve
 ```
 
-`fanind` reads the three secrets from the variables that `owner_token_env`, `queue_token_env` and
-`owner_confirm_token_env` name (by default `FANIN_OWNER_TOKEN`, `FANIN_QUEUE_TOKEN` and `FANIN_CONFIRM_TOKEN`), so
+`fanind` reads these secrets from the variables that `owner_token_env`, `queue_token_env` and
+`owner_confirm_token_env` name (in the examples `FANIN_OWNER_TOKEN`, `FANIN_QUEUE_TOKEN` and `FANIN_CONFIRM_TOKEN`), so
 the CLI's `FANIN_TOKEN` holds the same value as the daemon's `FANIN_OWNER_TOKEN`. A client sends its token as
 `Authorization: Bearer <token>`.
 

@@ -104,12 +104,14 @@ func (c Config) origin(e Effective, path []string) string {
 		return c.settingOrigin(e.Name, c.hostKey(e.Name, pointer("", path[1:]...)))
 	case "daemon":
 		switch {
-		case (path[1] == "owner_token" || path[1] == "queue_token" || path[1] == "owner_confirm_token") && last == secSet:
+		case slices.Contains([]string{"owner_token", "queue_token", "owner_confirm_token", "metrics_token"}, path[1]) && last == secSet:
 			return originEnv
 		case path[1] == "owner_token":
 			return c.orDefault(fileFanin, "/owner_token_env")
 		case path[1] == "owner_confirm_token":
 			return c.orDefault(fileFanin, "/owner_confirm_token_env")
+		case path[1] == "metrics_token":
+			return c.orDefault(fileFanin, "/metrics_token_env")
 		case path[1] == "queue_token":
 			return c.orDefault(fileFanin, "/queue_token_env")
 		}
