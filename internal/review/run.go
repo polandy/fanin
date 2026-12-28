@@ -17,13 +17,28 @@ import (
 // result is not ready, so no later review of the head can pass it (SCENARIOS OC-85).
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence, rd reading) (Result, error) {
-	req.full = r.texts.unfinished(req, rd.kind == model.ReviewNewPart)
-	req.ownScope = rd.kind == model.ReviewNewPart || rd.fallback != ""
 	res, first, err := r.tries(ctx, req, pr, wt, before, ev, rd)
 	if err == nil || !first.holds() || ctx.Err() != nil {
 		return res, err
 	}
 	return r.hold(ctx, req, res, first, err)
+}
+
+// scope sets how the run builds on req.Since. A whole reading told to review only the diff since it is recorded as a
+// fix diff of it, so it counts toward NewPartRun and sets no new-part baseline (SCENARIOS OC-87, OC-88).
+func (r *Reviewer) scope(req Request, head string, rd reading) (Request, reading) {
+	req.full = r.texts.unfinished(req, rd.kind == model.ReviewNewPart)
+	req.ownScope = rd.kind == model.ReviewNewPart || rd.fallback != ""
+	if diffOnly(req, head) {
+		rd.kind, rd.since = model.ReviewFixDiff, req.Since
+	}
+	return req, rd
+}
+
+// diffOnly reports whether the run is told to review only `git diff <req.Since>..<head>` against the ledger (OC-24).
+func diffOnly(req Request, head string) bool {
+	return openLedger(req.Ledger) && !req.full && !req.ownScope && shaPattern.MatchString(req.Since) &&
+		req.Since != head
 }
 
 // tries runs the skill and reads its comment, once more with CorrectionNote and a new marker when there is no comment

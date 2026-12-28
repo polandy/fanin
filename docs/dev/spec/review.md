@@ -273,6 +273,12 @@ fixed and that the fix adds none (an unfixed minor finding does not block), with
 posted as for any run; `Result.Since` names the earlier head. Any other git exit or an unreadable status is an
 error and posts nothing.
 
+A run that misses one of the conditions above but keeps a delta note with an open ledger blocker (OC-24) is told to
+review only `git diff <since>..<head>`, not the whole PR. One condition (`diffOnly`) sets that sentence and the record:
+such a run is recorded as `fix_diff` with `Result.Since` the earlier head, never as `whole`, so it counts toward
+`review.NewPartRun` and is no baseline of a later new part (OC-87, OC-88). After a held or unreadable kept text, or
+without an open ledger blocker, the run reads the whole PR and is recorded as `whole`.
+
 ## After a ready review only the new part is reviewed (SCENARIOS OC-86 to OC-88, ADR-0041)
 
 A push after a ready review gets a run that reads what is new since that head, not the whole PR
@@ -319,7 +325,8 @@ fence it cannot close.
      `merge_base`): the base was rewritten under the same name, so commits that were base content when that review
      ran, or when a carried base merge took them in, are PR content nobody read;
   5. `review.NewPartRun` (2) reviews that ran already follow the newest whole review: every third review is whole. A
-     fix diff counts like a new part and does not reset the count; carried and skipped reviews read nothing and
+     fix diff, also a delta review told to read only the diff since a not-ready head, counts like a new part and does
+     not reset the count; carried and skipped reviews read nothing and
      neither count nor break it;
   6. `git merge-base --is-ancestor <since> <head>`, or `git merge-base --is-ancestor <whole> <since>` for the head
      `<whole>` of the newest whole review, exits 1: the branch was rewritten;

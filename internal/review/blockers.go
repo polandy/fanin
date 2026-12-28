@@ -214,7 +214,7 @@ func deltaNote(req Request, head string) string {
 	switch {
 	case req.full:
 		b.WriteString(UnfinishedNote)
-	case !req.ownScope && shaPattern.MatchString(since) && since != head:
+	case diffOnly(req, head):
 		fmt.Fprintf(&b, "Review the diff since the last review, `git diff %s..%s`, not the whole PR. ", since, head)
 	}
 	b.WriteString("List every ledger blocker in your `" + BlockersFence + "` block with the same id and set it done or " +

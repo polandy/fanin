@@ -279,6 +279,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	req, rd = r.scope(req, pr.HeadSHA, rd)
 	wt := Worktree(req.Dir, req.Number)
 	if err := r.registerWorktree(ctx, req, wt); err != nil {
 		return Result{}, err

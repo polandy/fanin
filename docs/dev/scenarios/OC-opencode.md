@@ -798,8 +798,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
   record; one of those reviews has no decisions key, base branch or merge base recorded, saw another base branch or
   other `## Decisions (self)` items than the PR has now (a fix diff or carry between them launders neither), or its
   merge base is no longer an ancestor of the base (the base was rewritten under the same name); two reviews of a part
-  (new part or fix diff) already followed the newest whole one (every third review is whole; a fix diff does not reset
-  the count, a carry or skip does not count); a head skipped by `review_skip_paths` lies after the review that ran,
+  (new part or fix diff) already followed the newest whole one (every third review is whole; a fix diff, also a run
+  told to read only the diff since a not-ready head, does not reset the count, a carry or skip does not count); a head skipped by `review_skip_paths` lies after the review that ran,
   up to R (also with a carry between them); R is no ancestor of H, or the head W of the newest whole review is no ancestor of R
   (rewritten); the first-parent chain from H does not reach W through R or holds an octopus merge; a merge since W
   (also one under a fix diff or a carry before R) merged a branch that is not the base or had a conflict, whatever
@@ -814,15 +814,20 @@ These scenarios cover sandboxed opencode workers and the PR review.
   numstat, also through a base `.gitattributes`); or a git call fails or answers unreadably. Such a run is not told to
   read only the diff since R.
 - Then: a submodule bump is in the new part even when `.gitmodules` or `diff.ignoreSubmodules` says `ignore = all`.
-- Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`.
+- Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`,
+  `internal/review/diffonly_integration_test.go`.
   Mark: CHANGES (new).
 
 **OC-88**
 - Given: any posted review.
-- Then: its result names what it read (`whole`, `fix_diff`, `new_part`, `carried`, `skipped`), the earlier head, the
+- Then: its result names what it read (`whole`, `fix_diff`, `new_part`, `carried`, `skipped`); a run told to review
+  only the diff since a not-ready head (a delta note with an open ledger blocker after a finished review) is
+  `fix_diff` with that head as the earlier one, never `whole`, so it counts toward the third review and sets no
+  baseline of a new part (OC-87). Its result also names the earlier head, the
   key of the PR's decisions, the PR's base branch, the merge base it read the PR from and the fallback; a merge base
   git cannot name is an error, never a review that records none. The `review_result` event and the restart file keep them, fanind reads
   them back as the task's review history (without held reviews, OC-85), and the review's token row names the kind in
   its label.
-- Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/sched/attrs_test.go`,
+- Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/review/diffonly_test.go`,
+  `internal/sched/attrs_test.go`,
   `cmd/fanind/review_round_test.go`. Mark: CHANGES (new).
