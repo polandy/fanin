@@ -45,7 +45,7 @@ type seqBranches struct {
 	n   int
 }
 
-func (b *seqBranches) OnlyMerges(_ context.Context, _, _, _ string) (bool, error) {
+func (b *seqBranches) OnlyMerges(_ context.Context, _ config.Project, _, _, _ string) (bool, error) {
 	offLoop("BaseMerges.OnlyMerges")
 	only := b.seq[min(b.n, len(b.seq)-1)]
 	b.n++
