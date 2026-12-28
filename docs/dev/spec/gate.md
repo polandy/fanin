@@ -717,12 +717,69 @@ A red build is never flaky and never merges on a rerun. Once a gate read recorde
 re-gate under the merge lock, is turned back into that red: the failed checks and red cause of the earlier verdict,
 and the reasons end with "red earlier on this head; a later green attempt of the same head never counts, only a new
 head can turn the gate green". A green attempt of a rerun job, whoever started it, therefore changes nothing; only a
-new head (a fix commit or a branch update) can turn the gate green. fanind itself never reruns a red job: a flaky
-triage queues a fix task instead ([sched](sched-gate.md#failure-triage)). A red whose failed checks all read only the PR title or body (`description`, `spec trailers`, `conventional title`,
-`title`) never pins the head (GH-93): a body edit re-runs those checks on the same head, and when they pass the same
+new head (a fix commit or a branch update) can turn the gate green. fanind itself never reruns a red job (it
+reruns only runs it [stopped itself](#ci-fanind-stopped-scenarios-gh-121-to-gh-124)): a flaky triage queues a fix task
+instead ([sched](sched-gate.md#failure-triage)). A red whose failed checks all read only the PR title or body
+(`description`, `spec trailers`, `conventional title`, `title`) never pins the head (GH-93): a body edit re-runs those checks on the same head, and when they pass the same
 head can go green. A red that names any other check sticks as above. Only CI reds stick: a review, conflict, behind,
 series, pending or verify red may turn green on the same head, as a new review or a new base can change them. A
 forge outage (`startup_failure`) is no red and is rerun as GH-56 says.
+
+## CI fanind stopped (SCENARIOS GH-121 to GH-124)
+
+The scheduler cancels the CI runs of a head its review sent back ([sched](sched-merge.md#the-ci-of-a-sent-back-head-gh-121-to-gh-123)).
+The stop belongs to the head: `Target.Stopped` (`gate.StoppedHeads`) has one `gate.StoppedCI` for every head of the task
+that was stopped, and the gate, the rerun and the review use the one of the head they read (`StoppedHeads.Of`). So a push
+back to a head stopped earlier finds its stop again, also when another head was stopped since and after a restart
+(GH-124). A `StoppedCI` carries what the newest `ci_cancelled` of its head and the `ci_cancel_accepted` and `ci_rerun`
+after it on the same head say: the head, the time of the stop, all runs fanind set out to cancel with their attempt,
+those whose cancel the forge accepted, the runs started again and when their stopped attempt ended, and the lost runs.
+Two questions are kept apart (GH-124):
+
+- **May a red check be excused?** Only one of a recorded run, which is one the `ci_cancel_accepted` names.
+- **May the head be green?** Not before a `ci_rerun` answers the `ci_cancelled`, whether or not a cancel is known to be
+  accepted: a cancel whose answer was lost may have worked, and its skipped jobs read as passed.
+
+| Run of the `ci_cancelled`, read again | Accepted | Not accepted, or not known |
+| --- | --- | --- |
+| still going, or not readable | PENDING | PENDING; a failed or cancelled check is red |
+| ended by itself, no job cancelled | counts as without a stop | counts as without a stop |
+| only the cancel ended it | rerun once, PENDING until then | lost: RED, no rerun |
+| ended cancelled in any other way | lost: RED, no rerun | lost: RED, no rerun |
+
+A lost run turns the head RED ("CI run 7 ended cancelled …", cause CI) also when its checks read success or skipped, and
+then no run of the head is started again: it needs a new commit. The rules on that head:
+
+- A check of a recorded run (by `forge.Check.RunID`) that ended cancelled or failed after the stop reads as pending,
+  never red. A failed one is a job with `if: always()` that fails because the jobs it needs were cancelled. A check
+  that failed or ended cancelled before the stop (its own `timeout-minutes`, a manual cancel) stays red, and its run is
+  not started again (GH-124). The stop time is fanind's clock and the end of a check the forge's, so doubt decides for
+  red: a check that ended at the very time of the stop, or without an end time, is red. A job that failed by itself after the cancel was
+  recorded is held only until the `ci_rerun`: its run is not started again, so the check is red, and the verdict records
+  it like any CI red (GH-83).
+- A check does not name its attempt. So a check of a later attempt of a recorded run (a rerun by hand, or one whose
+  `ci_rerun` was not stored) can read as pending until every recorded run has ended; then the attempt is compared and
+  the run is not started again; when it ended cancelled, it is lost (GH-124).
+- Until a `ci_rerun` answers the `ci_cancelled`, the head is never green: what would be GREEN is PENDING with `Wait`
+  "rerun of the CI fanind stopped pending" (`gate.WaitStopped`), also when no check reads cancelled, since a job that
+  needs a cancelled one can be reported as skipped, which passes. The step names the head to the scheduler (`Step.Stopped`),
+  which reruns the runs of that head. The wait counts like any GitHub PENDING (`max_waits`).
+- With [full checks](#quick-green-and-all-green-scenarios-gh-118-gh-119) such a head is not quick green either:
+  `Result.QuickGreen` stays false until the `ci_rerun`. A full check the cancel left counts as missing, not as failed.
+- A review that is not ready is red at once on such a head, also without `Target.ReviewParallel`: its CI does not run,
+  so there is nothing to wait for, and a rejected head is never rerun.
+- After the rerun, every ended check of a rerun run reads as pending, whatever its state (skipped and success too), until
+  it is proven to be of the new attempt: its `StartedAt` is after the end of the stopped attempt. Both times are the
+  forge's own. A check without a start time proves nothing and waits. A check of the new attempt counts as today, also
+  when it failed or was cancelled.
+- A held check is never advisory, also when `gate.required_checks` does not list it: it is not dropped after
+  `gate.github.advisory_wait`, and holds the head until the new attempt posts or the wait limits end it RED. A held
+  full check counts as missing. A pending check of the new attempt that is not required stays advisory.
+- A check run named like a status of fanind's own (`fanin/...`, GH-114) is never held: it is red on a stopped head too.
+- The evidence of a review of such a head shows the checks the same way, held ones as pending
+  ([review](review.md#evidence-and-claims-scenarios-oc-9)).
+- A cancelled check of any other run, one that ended before the stop, or one on a head without a
+  `ci_cancel_accepted`, is red as today (GH-124).
 
 ## A fix round that edits only the PR description (SCENARIOS GH-91)
 

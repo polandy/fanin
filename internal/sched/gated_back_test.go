@@ -445,8 +445,7 @@ func TestLoopTransitionStaysOnTheLoop(t *testing.T) {
 		r.start()
 		r.ready("a1", prNumber)
 		r.goMerge("a1")
-		r.until(func() bool { return len(r.m.boundHeads()) == 1 })
-		<-in
+		r.await(in)
 		r.armGateTimer("a1")
 		r.advance(time.Second)
 		close(release)

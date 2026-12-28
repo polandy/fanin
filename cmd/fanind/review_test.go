@@ -105,7 +105,7 @@ func TestDaemonReviewer(t *testing.T) {
 		if err := os.WriteFile(file, body, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		rv, cfg, _ := reviewSeam(t, dir, map[string]string{"TEST_GITEA_TOKEN": "x"})
+		rv, cfg, _ := reviewSeam(t, dir, map[string]string{giteaTokenEnv: "x"})
 		if _, err := rv.Review(t.Context(), betaOf(t, cfg), reviewRun, ghPRNumber, reviewHead, ""); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("Review = %v, want ErrInvalidRequest", err)
 		}
@@ -264,7 +264,7 @@ func TestDaemonFacts(t *testing.T) {
 		if err := os.WriteFile(file, body, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		rv, cfg, _ := reviewSeam(t, dir, map[string]string{"TEST_GITEA_TOKEN": "x"})
+		rv, cfg, _ := reviewSeam(t, dir, map[string]string{giteaTokenEnv: "x"})
 		if _, _, err := rv.Facts(t.Context(), betaOf(t, cfg), ghPRNumber); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("Facts = %v, want ErrInvalidRequest", err)
 		}

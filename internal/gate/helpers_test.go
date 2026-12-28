@@ -162,7 +162,7 @@ func limits() config.Gate {
 		GitHub: config.GitHubGate{WatchTimeout: config.Duration(30 * time.Minute),
 			Settle: config.Duration(20 * time.Second), AdvisoryWait: config.Duration(20 * time.Minute), RequiredWait: config.Duration(15 * time.Minute), MaxWaits: 12,
 			StatusURL: "https://www.githubstatus.com/api/v2/components.json", StatusComponent: "Actions",
-			StatusInterval: config.Duration(5 * time.Minute)},
+			StatusInterval: config.Duration(5 * time.Minute), CancelRejectedCI: true},
 		Gitea:           config.GiteaGate{PollInterval: config.Duration(60 * time.Second), NociAfterPolls: 5, MaxPolls: 40},
 		ReviewParallel:  true,
 		NetworkOutage:   config.Duration(2 * time.Hour),

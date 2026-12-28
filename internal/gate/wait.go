@@ -94,6 +94,8 @@ type Step struct {
 	Err error
 	// RateLimitedUntil is the reset of the forge rate limit this turn waits out; zero for any other turn.
 	RateLimitedUntil time.Time
+	// Stopped is the head whose runs fanind stopped while the gate waits for their rerun, else "" (SCENARIOS GH-123).
+	Stopped string
 	// Timer is the armed timer when the gate is not final.
 	Timer store.Timer
 	State State
@@ -161,7 +163,11 @@ func (w *Watcher) next(st State, res Result, err error) Step {
 	if res.Verdict == Pending && res.Wait == WaitRerun {
 		return w.awaitRerun(st, res, w.clock.Now())
 	}
-	return w.githubNext(st, res)
+	step := w.githubNext(st, res)
+	if !step.Final && res.Wait == WaitStopped {
+		step.Stopped = res.Head
+	}
+	return step
 }
 
 // readFailed retries a failed read with doubling backoff (see SCENARIOS GH-6); a network failure is an outage.

@@ -98,6 +98,7 @@ settings:
       status_url: https://www.githubstatus.com/api/v2/components.json # default
       status_component: Actions # default
       status_interval: 5m0s # default
+      cancel_rejected_ci: true # default
     gitea:
       poll_interval: 1m0s # default
       noci_after_polls: 5 # default

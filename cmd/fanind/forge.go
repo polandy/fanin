@@ -60,6 +60,7 @@ var (
 	_ sched.Merger       = (*forges)(nil)
 	_ sched.ReviewTexts  = (*forges)(nil)
 	_ sched.ForgeOutages = (*forges)(nil)
+	_ sched.CIRuns       = (*forges)(nil)
 	_ sched.PushPRs      = (*forges)(nil)
 	_ cleanup.Forge      = (*forges)(nil)
 )
