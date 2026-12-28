@@ -163,7 +163,7 @@ func (r *Reviewer) settle(ctx context.Context, req Request, head string) {
 }
 
 // hold turns res of a review that failed with cause into not ready with the blockers that stand in first, plus
-// fanind's own feature map blocker of ev (VF-67). A blocker that opens a done one of the ledger again keeps its ID.
+// fanind's own feature map blocker of ev (VF-67), each with the IDs heldIDs gives.
 func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firstAnswer, cause error,
 	ev evidence) (Result, error) {
 	first.blockers = reopened(first.blockers, req.Ledger)
@@ -173,11 +173,16 @@ func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firs
 	}
 	var own []model.Blocker
 	if ev.invalidMap != nil {
-		own = []model.Blocker{ev.invalidMap.blocker()}
-		blockers = slices.DeleteFunc(blockers, func(b model.Blocker) bool { return b.ID == own[0].ID })
+		blockers, own = withOwn(blockers, ev.invalidMap.blocker())
 	}
-	blockers = append(keepReopened(heldIDs(blockers, req.Ledger, res.HeadSHA, first.url, first.text), blockers,
-		req.Ledger), own...)
+	blockers = heldIDs(blockers, req.Ledger, res.HeadSHA, first.url, first.text)
+	if len(own) > 0 {
+		at := len(blockers) - 1
+		if !slices.ContainsFunc(req.Ledger, func(l model.Blocker) bool { return l.ID == own[0].ID }) {
+			blockers[at] = own[0]
+		}
+		own = blockers[at:]
+	}
 	lines := make([]string, len(blockers))
 	for i, b := range blockers {
 		lines[i] = "- " + blockerLine(b)
@@ -201,20 +206,27 @@ func (r *Reviewer) hold(ctx context.Context, req Request, res Result, first firs
 	return res, nil
 }
 
-// keepReopened gives back the ledger ID that heldIDs replaced in held for each of blockers that opens a done blocker of
-// ledger again, with no weaker class than the ledger has: the unreadable round never closes or downgrades it.
-func keepReopened(held, blockers, ledger []model.Blocker) []model.Blocker {
-	for i, b := range blockers {
-		at := slices.IndexFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID && reopens(l) })
-		if at < 0 || !b.Open() {
-			continue
+// withOwn returns blockers with fanind's own blocker in place of the entry of its ID, last, and own alone. own takes
+// the class of that entry when it is stronger: the unreadable round never downgrades anything.
+func withOwn(blockers []model.Blocker, own model.Blocker) ([]model.Blocker, []model.Blocker) {
+	out := slices.DeleteFunc(slices.Clone(blockers), func(b model.Blocker) bool {
+		if b.ID == own.ID && stronger(b.Class, own.Class) {
+			own.Class = b.Class
 		}
-		held[i] = b
-		if slices.Index(classStrength, ledger[at].Class) > slices.Index(classStrength, b.Class) {
-			held[i].Class = ledger[at].Class
-		}
-	}
-	return held
+		return b.ID == own.ID
+	})
+	return append(out, own), []model.Blocker{own}
+}
+
+// stronger reports whether class a settles harder than class b.
+func stronger(a, b model.BlockerClass) bool {
+	return slices.Index(classStrength, a) > slices.Index(classStrength, b)
+}
+
+// keeps reports whether the ledger blocker l may stand for the held blocker b under its ID: l stands or a review
+// opens it again, and its class is no weaker than b's, as the ledger takes only the status of a known blocker.
+func keeps(l, b model.Blocker) bool {
+	return (stands(l) || reopens(l)) && !stronger(b.Class, l.Class)
 }
 
 // noBlockerNamed is the must-fix that stands for the not ready comment at url that names no readable open blocker.
@@ -226,15 +238,15 @@ func noBlockerNamed(url string) model.Blocker {
 }
 
 // heldIDs gives each blocker of a held not ready on head an ID of its own, so that nothing the owner accepted before
-// covers it. One that stands in ledger keeps its ID; a follow-up there blocks nothing, and the ledger keeps its class.
-// So does one that coveredIDs renamed. text is what the comment says when it names no
+// covers it. One whose ledger blocker keeps it keeps its ID (see keeps); an accepted one, a follow-up or a weaker class
+// there would settle or weaken it. So does one that coveredIDs renamed. text is what the comment says when it names no
 // readable blocker that tells its objection from another.
 func heldIDs(blockers, ledger []model.Blocker, head, url, text string) []model.Blocker {
 	objection := fmt.Sprintf("%s\n%s\n%+v\n%s", head, url, blockers, text)
 	out := slices.Clone(blockers)
 	for i, b := range out {
 		at := slices.IndexFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID })
-		if at >= 0 && stands(ledger[at]) || at < 0 && strings.HasPrefix(b.ID, HeldPrefix) {
+		if at >= 0 && keeps(ledger[at], b) || at < 0 && strings.HasPrefix(b.ID, HeldPrefix) {
 			continue
 		}
 		out[i].ID = freeID(ledger, objection, i+1)
@@ -255,14 +267,13 @@ func freeID(ledger []model.Blocker, objection string, n int) string {
 	}
 }
 
-// coveredIDs gives those blockers of an untrusted comment whose ID the ledger knows an ID of their own, as heldIDs
-// does: the ledger would keep an accepted one accepted and a follow-up a follow-up. One new to the ledger keeps its ID,
-// and so does one the ledger reopens.
+// coveredIDs gives those blockers of an untrusted comment whose ID the ledger knows the IDs heldIDs gives: the ledger
+// would keep an accepted one accepted, a follow-up a follow-up and a weaker class weaker. One new to the ledger keeps
+// its ID.
 func coveredIDs(blockers, ledger []model.Blocker, head, url string) []model.Blocker {
 	out := heldIDs(blockers, ledger, head, url, "")
 	for i, b := range blockers {
-		at := slices.IndexFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID })
-		if at < 0 || reopens(ledger[at]) {
+		if !slices.ContainsFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID }) {
 			out[i] = b
 		}
 	}
