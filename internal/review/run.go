@@ -22,7 +22,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	if err == nil || !first.holds() || ctx.Err() != nil {
 		return res, err
 	}
-	return r.hold(ctx, req, res, first, err)
+	return r.hold(ctx, req, res, first, err, ev)
 }
 
 // tries runs the skill and reads its comment, once more with CorrectionNote and a new marker when there is no comment
@@ -75,13 +75,14 @@ func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt strin
 		if err == nil {
 			return res, first, nil
 		}
-		first = readFirsts(ctx, req, pr.HeadSHA, first, posted)
+		var retryNote string
+		first, retryNote = retryOf(readFirsts(ctx, req, pr.HeadSHA, first, posted), err)
 		var ue unreadableError
 		if try == MaxTries || !errors.As(err, &ue) {
 			return res, first, triesError(req, try, err)
 		}
 		unread = err
-		note = correction(ue.reason) + first.note()
+		note = correction(ue.reason) + retryNote
 	}
 }
 
@@ -107,6 +108,9 @@ func (r *Reviewer) accept(ctx context.Context, req Request, posted []forge.Comme
 	if res.Blockers, err = readBlockers(ctx, req, body, verdict, first); err != nil {
 		return err
 	}
+	if err := strangeOwn(res.Blockers, req.Ledger, append(ownIDs(ev), heldOf(first)...)); err != nil {
+		return err
+	}
 	if verdict == NotReady && first.unparsed {
 		own := heldIDs([]model.Blocker{noBlockerNamed(cmp.Or(first.url, posted[0].URL))}, req.Ledger, res.HeadSHA,
 			first.url, first.text)
@@ -121,14 +125,8 @@ func (r *Reviewer) accept(ctx context.Context, req Request, posted []forge.Comme
 	if err := unreported(body, ev.shots); err != nil {
 		return err
 	}
-	if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
-		verdict, res.Blockers = v, bl
-		own := bl[len(bl)-1]
-		res.Own, res.OwnMissing = &own, ev.undocumented
-		res.StatusText = oneLine(own.Summary, DescriptionLimit)
-		add := " " + oneLine(blockerLine(own), TextLimit/2)
-		text = oneLine(text, TextLimit-len([]rune(add))) + add
-		body = BlockerComment(own, ev.undocumented)
+	if verdict, text = raiseOwn(res, verdict, text, ev); len(res.Own) > 0 {
+		body = ownComment(res)
 	}
 	if err := r.texts.keep(req.Project, req.Number, kept{Head: res.HeadSHA, Body: body}); err != nil {
 		return err
