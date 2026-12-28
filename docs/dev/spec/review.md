@@ -122,13 +122,17 @@ into a ready one, so what stands at the end of a call does not depend on whether
   the blockers, and the summary names the reviewer's ID. For a not ready without a readable open blocker it also covers the
   comment's text, so an edit to another objection on the same head gives another ID. An ID the ledger holds as accepted,
   done or a follow-up is never given again, not even to the same text (`freeID` takes the next hash): the ledger never
-  reopens an accepted ID, so a reused one would pass a new objection. Cost: the owner accepts a repeated objection again. A blocker that stands in the ledger under its ID keeps it. One that is a
-  follow-up there does not: the ledger would keep that class, and the objection would block nothing.
+  reopens an accepted ID, so a reused one would pass a new objection. Cost: the owner accepts a repeated objection again.
+  A blocker keeps its ID only when the ledger blocker of that ID takes its place without settling or weakening it
+  (`keeps`): it stands there, or it is done there and opens again (an open follow-up of the comment first takes its
+  ledger class, `reopened`), and its ledger class is no weaker than the blocker's. The ledger takes only the status of a
+  known blocker, never its class. So one that is accepted or a follow-up there, or weaker there (an owner-decision
+  ledger blocker named must-fix, a must-fix one named critical), gets a `fanind-held-` ID.
 - A finished review needs the same for what it takes from a comment that may not be the run's own: without the marker,
   remembered from an earlier call, or one of several with the marker (`coveredIDs`). A standing blocker of it whose ID the
-  ledger knows as accepted or a follow-up gets a `fanind-held-` ID, which the retry prompt names. One that is new to
-  the ledger keeps its ID, as nothing covers it. One the ledger holds as done keeps it too and is open again in its old
-  class, also when the comment lists it as a follow-up (`reopened`).
+  ledger knows gets the ID a held review gives it, a `fanind-held-` one where the ledger would settle or weaken it; the
+  retry prompt names it. One that is new to the ledger keeps its ID, as nothing covers it. One the ledger holds as done
+  in no weaker class keeps it too and is open again, also when the comment lists it as a follow-up (`reopened`).
 - A finished not ready review also keeps an answer that was not ready and named no readable open blocker: it gets the
   must-fix blocker a held review gives it (`noBlockerNamed`). Else an acceptance of the other blockers would pass it.
   Cost: when the retry already lists the findings of that answer, the next review has one blocker more to set `done`.
@@ -441,7 +445,10 @@ any file below the skill's `features/` directory (the map is one unit: a duplica
   that ID the reviewer wrote, so its text is always fanind's: the summary is the load error, which names the file, the
   reason and the limit (for example `22 entries; give at most 20 paths or globs`). The reviewer's other blockers
   stay. A ready comment never overrides it, so nothing merges with an invalid feature map. It is no unreadable review
-  and opens no broken-gate hold; the gate sends it to the worker like any red verdict.
+  and opens no broken-gate hold; the gate sends it to the worker like any red verdict. A held review (OC-85) raises it
+  too, in place of the reviewer's entry of its ID and in that entry's class when it is stronger. Its ID follows the held
+  rule: where the ledger holds the ID as accepted or in a weaker class, it gets a `fanind-held-` ID, as no earlier
+  acceptance covers a held review.
 - fanind's own blockers are never demoted to a follow-up. They carry a `RuleQuote` that quotes fanind's rule (VF-67
   here, OC-52 for `fanind-decision-spec`), so the ledger admits them as late blockers in any round (OC-26). Without
   it, a blocker first raised in round 2 would become a follow-up, and an owner decision accepted earlier would then pass
