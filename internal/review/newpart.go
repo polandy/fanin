@@ -316,9 +316,9 @@ func newPartNote(np *newPart, at string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%s: fanin reviewed head %s as ready. Since then the PR changed only what is below: the "+
 		"task's own commits; each merge of the base since took every path from one side unchanged (`git log -p "+
-		"--first-parent --diff-merges=off --reverse %s..%s`, %d changed lines). Judge this new part with the same blocking rule and the "+
-		"same ledger; open any file it touches or that calls it, and check that it does not break what the earlier "+
-		"review relied on. Do not review the rest again. The verdict covers the PR at this head.\n"+
+		"--first-parent --diff-merges=off --reverse %s..%s`, %d changed lines). Judge this new part with the same "+
+		"blocking rule and the same ledger; open any file it touches or that calls it, and check that it does not "+
+		"break what the earlier review relied on. Do not review the rest again. The verdict covers the PR at this head.\n"+
 		"Earlier review of %s:\n%s\n",
 		NewPartHeader, np.since, np.since, at, np.lines, np.since, cut(np.body, EarlierLimit))
 	patch := head(np.patch, DiffMax)

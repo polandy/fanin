@@ -134,7 +134,7 @@ func TestReviewNewPartOC86(t *testing.T) {
 			got.Decisions, got.Base, got.MergeBase, baseBranch, baseSHA)
 	}
 	p := claudePrompt(t, rr)
-	for _, want := range []string{review.NewPartHeader, "Head " + headSHA, npChange, "--diff-merges=off",
+	for _, want := range []string{review.NewPartHeader, "Head " + headSHA, npChange, "--first-parent --diff-merges=off",
 		"does not break what the earlier review relied on"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, p)
