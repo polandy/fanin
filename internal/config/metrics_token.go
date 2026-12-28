@@ -53,8 +53,8 @@ func (m MetricsToken) Check() error {
 		}
 	}
 	if utf8.RuneCountInString(m.Value) < MinMetricsTokenLen {
-		return fmt.Errorf("%w: $%s needs at least %d characters; export a random value there, e.g. from openssl rand -hex 32 "+
-			"(metrics_token_env)", ErrMetricsTokenShort, m.Env, MinMetricsTokenLen)
+		return fmt.Errorf("%w: $%s needs at least %d characters; export a random value there, e.g. from "+
+			"openssl rand -hex 32 (metrics_token_env)", ErrMetricsTokenShort, m.Env, MinMetricsTokenLen)
 	}
 	return nil
 }

@@ -13,7 +13,8 @@ func (d *doctor) metricsToken() {
 		return
 	}
 	if token.Value == "" {
-		d.add(CheckMetricsToken, "", fmt.Errorf("$%s is empty; export the metrics token there (metrics_token_env)", token.Env))
+		d.add(CheckMetricsToken, "", fmt.Errorf("$%s is empty; export the metrics token there (metrics_token_env)",
+			token.Env))
 		return
 	}
 	d.secrets = append(d.secrets, token.Value)

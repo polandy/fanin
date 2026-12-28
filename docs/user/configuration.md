@@ -1165,7 +1165,8 @@ fallback of `--config`.
 `GET /metrics` takes the owner token, but a scraper should not hold it: whoever has it can command fanin. Give
 Prometheus a token of its own that opens `GET /metrics` and no other route:
 
-1. Make a random token of at least 32 characters, for example with `openssl rand -hex 32` (64 characters), and put it into the environment of `fanind`
+1. Make a random token of at least 32 characters, for example with `openssl rand -hex 32` (64 characters), and put it
+   into the environment of `fanind`
    (`/etc/fanin/fanind.env` under systemd): `FANIN_METRICS_TOKEN=...`
 2. In `fanin.yaml` name the variable and turn the endpoint on:
 
@@ -1192,7 +1193,9 @@ Prometheus a token of its own that opens `GET /metrics` and no other route:
 
 The metrics token must have at least 32 characters and be used for nothing else, or `fanind` refuses to start. That
 holds for the variable's name and its value, against every other secret variable the config names: the owner, queue and
-confirm token, the forge tokens (`token_env`), and the webhook, notify and trusted proxy secrets. While `metrics_token_env` is absent or its variable is empty, `/metrics` takes only the
+confirm token, the forge tokens (`token_env`), and the webhook, notify and trusted proxy secrets.
+
+While `metrics_token_env` is absent or its variable is empty, `/metrics` takes only the
 owner token, a web session or a trusted proxy's user. A wrong token gives 401; 404 means `metrics.prometheus.enabled`
 is off. `fanin doctor` has a `metrics-token` row that reports an empty variable, a token that is too short
 and one that another secret variable also holds.

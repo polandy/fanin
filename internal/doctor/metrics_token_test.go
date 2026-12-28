@@ -15,6 +15,7 @@ func TestOB47MetricsToken(t *testing.T) {
 	const queue, queueSecret = "FANIN_QUEUE_TOKEN", "queue-doctor-secret-0123456789abcdef"
 	const proxy, proxySecret = "PROXY_SECRET", "proxy-doctor-secret-0123456789abcdef"
 	const ownerSecret = "owner-doctor-secret-0123456789abcdef"
+	const ownerName, confirmName = "FANIN_OWNER_TOKEN", "FANIN_CONFIRM_TOKEN"
 	minimum := strings.Repeat("k", config.MinMetricsTokenLen)
 	configured := func(files map[string]string) {
 		files["fanin.yaml"] += "metrics_token_env: " + name + "\nqueue_token_env: " + queue + "\ntrusted_proxy:\n" +
@@ -30,9 +31,9 @@ func TestOB47MetricsToken(t *testing.T) {
 		{"unconfigured_is_off", nil, "", doctor.Skip, "off"},
 		{"set_is_ok", configured, secret, doctor.OK, name},
 		{"an_empty_variable_fails", configured, "", doctor.Fail, name + " is empty"},
-		{"the_owner_token_fails", configured, ownerSecret, doctor.Fail, "FANIN_OWNER_TOKEN"},
+		{"the_owner_token_fails", configured, ownerSecret, doctor.Fail, ownerName},
 		{"the_queue_token_fails", configured, queueSecret, doctor.Fail, queue},
-		{"the_confirm_token_fails", configured, env("FANIN_CONFIRM_TOKEN"), doctor.Fail, "FANIN_CONFIRM_TOKEN"},
+		{"the_confirm_token_fails", configured, env(confirmName), doctor.Fail, confirmName},
 		{"OB-49_the_proxy_secret_fails", configured, proxySecret, doctor.Fail, proxy},
 		{"OB-49_one_below_the_minimum_fails", configured, minimum[1:], doctor.Fail, strconv.Itoa(config.MinMetricsTokenLen)},
 		{"OB-49_exactly_the_minimum_is_ok", configured, minimum, doctor.OK, name},
@@ -42,7 +43,7 @@ func TestOB47MetricsToken(t *testing.T) {
 				switch n {
 				case name:
 					return tc.value
-				case "FANIN_OWNER_TOKEN":
+				case ownerName:
 					return ownerSecret
 				case proxy:
 					return proxySecret
