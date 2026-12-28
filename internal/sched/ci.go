@@ -16,6 +16,15 @@ type ciTap struct {
 	gate.Reader
 	pr forge.PR
 	ok bool
+	// stopped are the runs fanind cancelled on the PR's heads; the gate reads what they left as pending.
+	stopped gate.StoppedHeads
+}
+
+// held is the read PR with the checks as the gate judges them (SCENARIOS GH-123).
+func (c *ciTap) held() forge.PR {
+	pr := c.pr
+	pr.Checks = c.stopped.Hold(pr.HeadSHA, pr.Checks)
+	return pr
 }
 
 func (c *ciTap) PR(ctx context.Context, repo string, n int) (forge.PR, error) {
@@ -55,7 +64,7 @@ func (c *ciTap) observation(project string, task model.TaskID) (model.CIObservat
 		return model.CIObservation{}, false
 	}
 	obs := model.CIObservation{Project: project, TaskID: task, PR: c.pr.Number, Head: c.pr.HeadSHA, Title: c.pr.Title}
-	for _, ch := range c.pr.Checks {
+	for _, ch := range c.held().Checks {
 		if r, ok := ciRunOf(ch); ok {
 			obs.Runs = append(obs.Runs, r)
 		}
@@ -112,7 +121,7 @@ func (c *ciTap) stampRed(step gate.Step) gate.Result {
 		return res
 	}
 	res.Head = c.pr.HeadSHA
-	for _, ch := range gate.OwnChecks(forge.LatestPerCheck(c.pr.Checks)) {
+	for _, ch := range gate.OwnChecks(forge.LatestPerCheck(c.held().Checks)) {
 		if ch.Name != gate.ReviewContext && ch.Name != gate.ClashContext && (ch.State == forge.CheckFailure || ch.State == forge.CheckCancelled) {
 			res.Failed = append(res.Failed, ch.Name)
 		}
