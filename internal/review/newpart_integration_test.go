@@ -428,19 +428,19 @@ func TestNewPartFallbackRealGitOC87(t *testing.T) {
 // bigPath holds a 5000-line block of the base that the PR changed one line of.
 const bigPath = "internal/big.go"
 
-// blockReviewed commits the base's block with extra files, merges it and changes one line of it on the PR branch: the
-// head the newest whole review read. It returns the PR's version and the base without the block.
-func blockReviewed(r *readyRepo, extra map[string]string) (kept, dropped string) {
+// blockReviewed commits the base's block of n lines in path with extra files, merges it and changes one line of it on
+// the PR branch: the head the newest whole review read. It returns the PR's version and the base without the block.
+func blockReviewed(r *readyRepo, path string, n int, extra map[string]string) (kept, dropped string) {
 	r.t.Helper()
-	top, block, tail := "head\n", numbered(5000, "block"), "tail\n"
-	content := map[string]string{bigPath: top + block + tail}
+	top, block, tail := "head\n", numbered(n, "block"), "tail\n"
+	content := map[string]string{path: top + block + tail}
 	for k, v := range extra {
 		content[k] = v
 	}
 	r.onBranch(baseBranch, content)
 	r.merge(baseBranch, nil)
 	kept = top + "changed\n" + block[len("block 0\n"):] + tail
-	r.commit(map[string]string{bigPath: kept})
+	r.commit(map[string]string{path: kept})
 	r.since = r.head()
 	r.mergeBase = strings.TrimSpace(repoGit(r.t, r.dir, "rev-parse", baseBranch))
 	return kept, top + tail
@@ -464,7 +464,7 @@ func TestNewPartWholeChainRealGitOC87(t *testing.T) {
 		want     string
 	}{
 		{"OC-87_a_conflicted_merge_under_a_fix_diff_before_the_ready_head", func(r *readyRepo) []review.PastReview {
-			kept, dropped := blockReviewed(r, nil)
+			kept, dropped := blockReviewed(r, bigPath, 5000, nil)
 			whole := chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")
 			r.onBranch(baseBranch, map[string]string{bigPath: dropped})
 			r.merge(baseBranch, map[string]string{bigPath: kept, "internal/x.go": "fixed\n"})
@@ -474,14 +474,14 @@ func TestNewPartWholeChainRealGitOC87(t *testing.T) {
 			return []review.PastReview{whole, chainEntry(r.since, model.ReviewFixDiff, r.mergeBase, "")}
 		}, model.ReviewWhole, review.FallbackConflict},
 		{"OC-87_a_union_merge_and_an_own_line_in_one_push", func(r *readyRepo) []review.PastReview {
-			_, dropped := blockReviewed(r, union)
+			_, dropped := blockReviewed(r, bigPath, 5000, union)
 			r.onBranch(baseBranch, map[string]string{bigPath: dropped})
 			r.merge(baseBranch, nil)
 			small(r)
 			return []review.PastReview{chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")}
 		}, model.ReviewWhole, review.FallbackGrown},
 		{"OC-87_a_carried_union_merge_then_an_own_line", func(r *readyRepo) []review.PastReview {
-			_, dropped := blockReviewed(r, union)
+			_, dropped := blockReviewed(r, bigPath, 5000, union)
 			whole := chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")
 			r.onBranch(baseBranch, map[string]string{bigPath: dropped})
 			r.merge(baseBranch, nil)
@@ -516,4 +516,84 @@ func TestNewPartWholeChainRealGitOC87(t *testing.T) {
 			}
 		})
 	}
+}
+
+// keepDriver is a custom merge driver that keeps the PR's side of every conflict and exits 0.
+const keepDriver = "keep"
+
+// see SCENARIOS OC-87: a merge git settles through a merge attribute or driver counts as clean only by those
+// settings, so the conflict question is asked without them and such a merge reads the whole PR.
+func TestNewPartMergeDriverRealGitOC87(t *testing.T) {
+	// rewrite changes the first n of the PR's own lines: counted lines that leave the own diff as large as it was
+	rewrite := func(r *readyRepo, total, n int) {
+		own := numbered(total, "own")
+		r.commit(map[string]string{"internal/own.go": numbered(n, "rewritten") + own[len(numbered(n, "own")):]})
+	}
+	unionOf := func(path string) map[string]string {
+		return map[string]string{".gitattributes": path + " merge=union\n"}
+	}
+	keepAll := func(r *readyRepo) {
+		repoGit(t, r.dir, "config", "merge."+keepDriver+".driver", "true")
+	}
+	for _, tc := range []struct {
+		name  string
+		own   int
+		build func(r *readyRepo)
+	}{
+		{"OC-87_a_union_merge_hidden_behind_a_rewrite_of_own_lines", 600, func(r *readyRepo) {
+			const path = "internal/union.go"
+			_, dropped := blockReviewed(r, path, 180, unionOf(path))
+			r.onBranch(baseBranch, map[string]string{path: dropped})
+			r.merge(baseBranch, nil)
+			rewrite(r, 600, 190)
+		}},
+		{"OC-87_a_union_merge_of_a_guarded_file", 100, func(r *readyRepo) {
+			const path = "scripts/check-allow.txt"
+			_, dropped := blockReviewed(r, path, 3, unionOf(path))
+			r.onBranch(baseBranch, map[string]string{path: dropped})
+			r.merge(baseBranch, nil)
+			rewrite(r, 100, 3)
+		}},
+		{"OC-87_a_custom_merge_driver_of_the_clone", 600, func(r *readyRepo) {
+			_, dropped := blockReviewed(r, bigPath, 180, nil)
+			keepAll(r)
+			writeFiles(t, filepath.Join(r.dir, ".git", "info"), map[string]string{"attributes": bigPath + " merge=" +
+				keepDriver + "\n"})
+			r.onBranch(baseBranch, map[string]string{bigPath: dropped})
+			r.merge(baseBranch, nil)
+			rewrite(r, 600, 190)
+		}},
+		{"OC-87_a_custom_merge_default_of_the_clone", 600, func(r *readyRepo) {
+			_, dropped := blockReviewed(r, bigPath, 180, nil)
+			keepAll(r)
+			repoGit(t, r.dir, "config", "merge.default", keepDriver)
+			r.onBranch(baseBranch, map[string]string{bigPath: dropped})
+			r.merge(baseBranch, nil)
+			rewrite(r, 600, 190)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newReadyRepo(t, tc.own)
+			tc.build(r)
+			got, p := r.review(nil)
+			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackConflict {
+				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
+					review.FallbackConflict)
+			}
+			if strings.Contains(p, review.NewPartHeader) {
+				t.Errorf("prompt is of the new part:\n%s", p)
+			}
+		})
+	}
+	t.Run("OC-86_a_clean_base_merge_plus_a_few_own_lines_with_a_configured_driver", func(t *testing.T) {
+		r := newReadyRepo(t, 100)
+		keepAll(r)
+		r.onBranch(baseBranch, map[string]string{"base.txt": baseLine + "\n"})
+		r.merge(baseBranch, nil)
+		r.commit(map[string]string{"internal/fix.go": ownLine + "\nsecond\n"})
+		got, _ := r.review(nil)
+		if got.Kind != model.ReviewNewPart || got.Fallback != "" {
+			t.Errorf("Result kind %q fallback %q, want a review of the new part", got.Kind, got.Fallback)
+		}
+	})
 }

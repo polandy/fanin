@@ -30,6 +30,9 @@ const (
 	midSHA    = "5a5a5a5a5a5a5a5a"
 	npChange  = "+the fixed line"
 	ownStat   = "40\t10\tinternal/x.go\x00"
+	npDrivers = "config --null --name-only --get-regexp"
+	npEmpty   = "hash-object -t tree"
+	emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	npWhole   = "merge-base --is-ancestor " + newSHA + " " + parentSHA
 	npChainW  = "--parents " + newSHA + ".."
 	npOwnW    = mbSHA + " " + parentSHA
@@ -38,7 +41,7 @@ const (
 	ownersTx  = "OWNERS.txt"
 )
 
-var npSteps = []string{npWhole, npChainW, npOwnW, npOwnWN, npStatW, npMBOnBas, npCarried, npSince, npOnBase, npChain, npRemerge, npStat, npOwner, npOwn, npPatch}
+var npSteps = []string{npDrivers, npEmpty, npWhole, npChainW, npOwnW, npOwnWN, npStatW, npMBOnBas, npCarried, npSince, npOnBase, npChain, npRemerge, npStat, npOwner, npOwn, npPatch}
 
 // npReply is a scripted git answer; a non-zero code is an exit error.
 type npReply struct {
@@ -51,6 +54,7 @@ type npGit struct {
 	runtime.Runner
 	replies map[string]npReply
 	seen    []string
+	calls   []string
 }
 
 func (g *npGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
@@ -59,7 +63,7 @@ func (g *npGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error
 		if cmd.Argv[0] != gitBin || !strings.Contains(call, step) {
 			continue
 		}
-		g.seen = append(g.seen, step)
+		g.seen, g.calls = append(g.seen, step), append(g.calls, call)
 		r := g.replies[step]
 		if r.code != 0 {
 			return runtime.Result{Stdout: []byte(r.out)}, &runtime.ExitError{Argv: cmd.Argv, Code: r.code,
@@ -73,13 +77,15 @@ func (g *npGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error
 // newPartGit is a ready head followed by a clean merge of the base and one own commit of four lines.
 func newPartGit(rr runtime.Runner) *npGit {
 	return &npGit{Runner: rr, replies: map[string]npReply{
-		npSince:  {},
-		npChain:  {out: headSHA + " " + midSHA + "\n" + midSHA + " " + parentSHA + " " + baseSHA + "\n"},
-		npOnBase: {},
-		npStat:   {out: "3\t1\tinternal/x.go\x00"},
-		npOwn:    {out: ownStat},
-		npOwnW:   {out: ownStat},
-		npOwnWN:  {out: ownStat},
+		npSince:   {},
+		npChain:   {out: headSHA + " " + midSHA + "\n" + midSHA + " " + parentSHA + " " + baseSHA + "\n"},
+		npOnBase:  {},
+		npStat:    {out: "3\t1\tinternal/x.go\x00"},
+		npOwn:     {out: ownStat},
+		npOwnW:    {out: ownStat},
+		npOwnWN:   {out: ownStat},
+		npDrivers: {code: 1},
+		npEmpty:   {out: emptyTree + "\n"},
 		npChainW: {out: headSHA + " " + midSHA + "\n" + midSHA + " " + parentSHA + " " + baseSHA + "\n" + parentSHA + " " +
 			newSHA + "\n"},
 		npPatch: {out: "commit " + headSHA + "\n" + npChange + "\n"},
@@ -649,6 +655,53 @@ func TestReviewNewPartWholeChainOC87(t *testing.T) {
 						recorded(parentSHA, model.ReviewFixDiff)}
 				}
 				g.replies[step] = npReply{code: 128}
+			})
+			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackGit {
+				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
+					review.FallbackGit)
+			}
+		})
+	}
+}
+
+// see SCENARIOS OC-87: the conflict question is asked without the merge attributes and with every merge driver of the
+// clone's config failing, so no attribute, driver or merge.default settles a conflict.
+func TestReviewNewPartMergeSettingsOC87(t *testing.T) {
+	t.Run("OC-87_the_re-merge_runs_without_attributes_and_with_failing_drivers", func(t *testing.T) {
+		var g *npGit
+		got, _ := reviewAfterReady(t, func(_ *fakeForge, _ *review.Request, gg *npGit, _ *review.Config) {
+			g = gg
+			g.replies[npDrivers] = npReply{out: "merge.mine.driver\x00merge.a.b.driver\x00"}
+		})
+		if got.Kind != model.ReviewNewPart {
+			t.Fatalf("Result kind %q fallback %q, want a review of the new part", got.Kind, got.Fallback)
+		}
+		var remerge string
+		for _, c := range g.calls {
+			if strings.Contains(c, npRemerge) {
+				remerge = c
+			}
+		}
+		for _, want := range []string{"--attr-source=" + emptyTree, "merge.default=text", "merge.union.driver=false",
+			"merge.mine.driver=false", "merge.a.b.driver=false", "merge.renormalize=false"} {
+			if !strings.Contains(remerge, want) {
+				t.Errorf("re-merge %q lacks %q", remerge, want)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name  string
+		step  string
+		reply npReply
+	}{
+		{"OC-87_a_failing_driver_list_reads_the_whole_PR", npDrivers, npReply{code: 128}},
+		{"OC-87_an_unreadable_driver_name_reads_the_whole_PR", npDrivers, npReply{out: "merge.driver\x00"}},
+		{"OC-87_a_failing_empty_tree_reads_the_whole_PR", npEmpty, npReply{code: 128}},
+		{"OC-87_an_unreadable_empty_tree_reads_the_whole_PR", npEmpty, npReply{out: "not a tree\n"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := reviewAfterReady(t, func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
+				g.replies[tc.step] = tc.reply
 			})
 			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackGit {
 				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
