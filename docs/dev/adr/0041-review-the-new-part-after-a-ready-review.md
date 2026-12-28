@@ -19,8 +19,8 @@ first group 78 % stayed ready: 22 % found something. Such a push needs a review,
    already judged, at the cost of a full run.
 2. **Carry small pushes unread**, as ADR-0002 does for a base merge. Rejected: 22 % of the reviews after own commits
    found something, so a push without a run would merge those findings.
-3. **Review the new part.** The run reads only what the task changed since the ready head: its own commits and, for a
-   merge of the base, what the merge resolved by hand (`git log -p --first-parent --remerge-diff`). It judges that part
+3. **Review the new part.** The run reads only what the task changed since the ready head: its own commits, when every
+   merge of the base between them is clean (`git log -p --first-parent --diff-merges=off`). It judges that part
    with the same blocking rule and ledger and checks that it breaks nothing the earlier review relied on.
 
 ## Decision
@@ -35,11 +35,13 @@ the base (a base rewritten under the same name turns base commits into PR conten
 `review_skip_paths` since the review that ran has content of its own nobody read; a whole review after a skip or a
 carry builds on no finished review, so it gets no late-finding rule. git computes the new part from the ready head to
 the new one, and checks the merges from the newest whole review on, as a fix diff or carry between read none of them;
-an unreadable or odd answer, a rewritten branch, a merge of a branch other than the base, any merge with a
-conflict, asked with no merge attribute, merge driver or `merge.default` able to settle it (its hand resolution can put any size into the PR that the re-merge diff hardly counts), a guarded, owner, migration or workflow path, a binary file (git
-counts no lines of it), more than 400 changed lines, more than half of the PR's own diff, or a PR's own diff that grew since the newest
-whole review by more than the reviews since counted (a merge driver can resolve without a conflict) read the whole
-PR. So does
+an unreadable or odd answer, a rewritten branch, a merge of a branch other than the base, a merge that is not clean, a
+guarded, owner, migration or workflow path, a binary file (git counts no lines of it), more than 400 changed lines or
+more than half of the PR's own diff read the whole PR. A merge is clean only by its trees and blob ids: one merge
+base, no path changed on both sides since it, and each path of the merge commit as the side that changed it has it.
+An earlier form asked git to re-merge with every merge attribute and driver disabled; each guard round found another
+setting that settled a merge unseen, so the rule now reads nothing a clone's config can change. A file both sides
+changed, such as the scenario index, thus reads the whole PR, which is accepted. So does
 every third review after a whole one: a fix diff counts and does not reset the count. git runs with the submodule,
 textconv, external diff and replace settings of the config pinned, so no config hides a change. The limits are
 constants of `internal/review`.

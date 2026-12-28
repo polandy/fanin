@@ -288,10 +288,9 @@ other than the head and its newest `fanin/review` is a success; a head that only
 carries the earlier review's text as fanind kept it from that run (cut to `review.EarlierLimit`) and the new part, cut at `review.DiffMax` bytes in a
 fence it cannot close.
 
-- **The new part** is the task's own change since `Since`: its own commits, and for each merge of the base only what
-  the merge changed by hand. git reads it with `git log -p --first-parent --remerge-diff --no-renames --reverse
-  <since>..<head>`: `--remerge-diff` shows a merge as the diff between git's own re-merge and the commit, so a clean
-  merge shows nothing. A merge with a conflict reads the whole PR (item 8).
+- **The new part** is the task's own commits since `Since`, read with `git log -p --first-parent --diff-merges=off
+  --no-renames --reverse <since>..<head>`. Every merge of the base between them must be clean (item 8), so it adds
+  nothing to read.
 - **What the run is told:** judge the new part with the same blocking rule and the same ledger (the delta note of the
   ledger is added as for any run, with the late-finding rule, but without its "diff since the last review" sentence, as
   the note names what to read), open any file it touches or that calls it, check that it does not break what the
@@ -334,29 +333,25 @@ fence it cannot close.
      down to `<whole>` that passes `Since`, or a merge's second parent is not an ancestor of `origin/<base>` (a merge
      of another branch). The merges are checked from the newest whole review, not only since `Since`: a fix diff or
      a carry between them read no merge's content as PR content either;
-  8. a merge from `<whole>` to the head had a conflict (`git merge-tree --write-tree <p1> <p2>` exits 1,
-     `review.FallbackConflict`), whatever its size. git is asked without the settings that settle a conflict:
-     `--attr-source=<empty tree>` (`git hash-object -t tree /dev/null`), so no `.gitattributes` names a merge driver,
-     `core.attributesFile=/dev/null`, `merge.default=text`, `merge.renormalize=false`, and the `union` driver and every
-     `merge.<name>.driver` of the clone's config (`git config --get-regexp`) replaced by `false`, so one that
-     `$GIT_DIR/info/attributes` still names fails. A merge that `merge=union` or a custom driver settled is thus a
-     conflict; an unreadable driver key or empty tree is item 12. A conflict reads the whole PR because a hand
-     resolution can put any size of change into the PR while the re-merge diff counts a line or two of it (the PR's side kept of a file or block the base deleted, a binary file resolved to one side),
-     so no limit can be trusted for it;
-  9. the new part (`git log --first-parent --remerge-diff --no-renames --numstat -z`) is empty, holds a binary file
+  8. a merge X from `<whole>` to the head, with PR side P (first parent) and base side B (second parent), is not
+     clean. It is read from trees and blob ids only (`git diff-tree --no-renames --ignore-submodules=none -r -z`,
+     a rename counts with both names), so no setting, attribute or merge driver of the clone counts:
+     a. `git merge-base --all P B` names more than one merge base M (`review.FallbackMergeBases`);
+     b. a path changed in both M..P and M..B (`review.FallbackConflict`), wherever in the file: a file such as
+        `docs/dev/SCENARIOS.md` that the base and the PR both changed reads the whole PR, also when a `merge=union`
+        or other driver merged it;
+     c. X differs from P in anything but the paths M..B changed, each with B's mode and blob (`diff-tree P X` equals
+        `diff-tree M B`, `review.FallbackMergeEdit`): a hand edit in the merge, or a path git moved, such as a base
+        file added to a directory the PR renamed;
+     an octopus merge is item 7 and an unreadable answer item 12;
+  9. the new part (`git log --first-parent --diff-merges=off --no-renames --numstat -z`) is empty, holds a binary file
      (a `-` record: an unknown size is no zero, `review.FallbackBinary`), or touches a guarded
      path: `pathglob.ProtectedPaths` (forge, workflow, agent, build, lint and secret config), the CI guard and verify
      scripts, `quality.guard_paths`, any path below a directory named `migrations`, or a path the owner-path list
      (`gate.owner_paths_file`, read with `git show origin/<base>:<file>`) names, or that list itself;
   10. the new part has more than `review.NewPartMaxLines` (400) changed lines, or more than half
      (`review.NewPartMaxShare`) of the PR's own diff (`git diff --numstat origin/<base>...<head>`);
-  11. the PR's own diff grew since the newest whole review by more lines than the reviews since then counted, or
-     gained a binary file (`review.FallbackGrown`): its changed lines at the head (10 above) minus those of
-     `git diff --numstat <merge base> <whole>` with the merge base that review recorded, against the own changes of
-     `git log --first-parent --remerge-diff --numstat <whole>..<head>` (the new part's lines when `<whole>` is
-     `Since`). A clean merge leaves the own diff as it was, so growth past the counted lines is PR content no review
-     read, such as a resolution a merge driver (`merge=union`) made without a conflict;
-  12. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
+  11. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
      unreadable forge status is still an error that posts nothing.
 
   Such a run is not told to read only the diff since the last review: the ledger's delta note leaves that sentence out.

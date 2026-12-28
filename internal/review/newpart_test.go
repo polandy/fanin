@@ -22,7 +22,6 @@ const (
 	npOwner   = "show origin/main:"
 	npOwn     = "diff --numstat"
 	npPatch   = "log -p"
-	npRemerge = "merge-tree --write-tree"
 	npMBOnBas = "merge-base --is-ancestor " + mbSHA + " origin/main"
 	carriedMB = "6c6c6c6c6c6c6c6c"
 	npCarried = "merge-base --is-ancestor " + carriedMB + " origin/main"
@@ -30,18 +29,25 @@ const (
 	midSHA    = "5a5a5a5a5a5a5a5a"
 	npChange  = "+the fixed line"
 	ownStat   = "40\t10\tinternal/x.go\x00"
-	npDrivers = "config --null --name-only --get-regexp"
-	npEmpty   = "hash-object -t tree"
-	emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	npBases   = "merge-base --all"
+	treeBase  = "7c7c7c7c7c7c7c7c"
+	npOurs    = "-r -z " + treeBase + " " + parentSHA
+	npOursW   = "-r -z " + treeBase + " " + midSHA
+	npTheirs  = "-r -z " + treeBase + " " + baseSHA
+	npMerged  = "-r -z " + parentSHA + " " + midSHA
+	npMergedW = "-r -z " + midSHA + " " + parentSHA
 	npWhole   = "merge-base --is-ancestor " + newSHA + " " + parentSHA
 	npChainW  = "--parents " + newSHA + ".."
-	npOwnW    = mbSHA + " " + parentSHA
-	npOwnWN   = mbSHA + " " + newSHA
-	npStatW   = "--no-ext-diff " + newSHA + ".."
 	ownersTx  = "OWNERS.txt"
 )
 
-var npSteps = []string{npDrivers, npEmpty, npWhole, npChainW, npOwnW, npOwnWN, npStatW, npMBOnBas, npCarried, npSince, npOnBase, npChain, npRemerge, npStat, npOwner, npOwn, npPatch}
+var npSteps = []string{npBases, npOurs, npOursW, npTheirs, npMerged, npMergedW, npWhole, npChainW, npMBOnBas, npCarried,
+	npSince, npOnBase, npChain, npStat, npOwner, npOwn, npPatch}
+
+// treeRec is a diff-tree -z record of path changed to blob.
+func treeRec(path, blob string) string {
+	return ":100644 100644 1111111111111111 " + blob + " M\x00" + path + "\x00"
+}
 
 // npReply is a scripted git answer; a non-zero code is an exit error.
 type npReply struct {
@@ -82,10 +88,12 @@ func newPartGit(rr runtime.Runner) *npGit {
 		npOnBase:  {},
 		npStat:    {out: "3\t1\tinternal/x.go\x00"},
 		npOwn:     {out: ownStat},
-		npOwnW:    {out: ownStat},
-		npOwnWN:   {out: ownStat},
-		npDrivers: {code: 1},
-		npEmpty:   {out: emptyTree + "\n"},
+		npBases:   {out: treeBase + "\n"},
+		npOurs:    {out: treeRec("internal/x.go", "2222222222222222")},
+		npOursW:   {out: treeRec("internal/x.go", "2222222222222222")},
+		npTheirs:  {out: treeRec("base.txt", "3333333333333333")},
+		npMerged:  {out: treeRec("base.txt", "3333333333333333")},
+		npMergedW: {out: treeRec("base.txt", "3333333333333333")},
 		npChainW: {out: headSHA + " " + midSHA + "\n" + midSHA + " " + parentSHA + " " + baseSHA + "\n" + parentSHA + " " +
 			newSHA + "\n"},
 		npPatch: {out: "commit " + headSHA + "\n" + npChange + "\n"},
@@ -126,7 +134,7 @@ func TestReviewNewPartOC86(t *testing.T) {
 			got.Decisions, got.Base, got.MergeBase, baseBranch, baseSHA)
 	}
 	p := claudePrompt(t, rr)
-	for _, want := range []string{review.NewPartHeader, "Head " + headSHA, npChange, "--remerge-diff",
+	for _, want := range []string{review.NewPartHeader, "Head " + headSHA, npChange, "--diff-merges=off",
 		"does not break what the earlier review relied on"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, p)
@@ -365,15 +373,18 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 			_ *npGit, _ *review.Config) {
 			req.History[0].MergeBase = "--all"
 		}, review.FallbackMergeBase},
-		{"OC-87_a_merge_with_a_conflict_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
-			_ *review.Config) {
-			g.replies[npRemerge] = npReply{out: baseSHA + "\x00internal/x.go\x00", code: 1}
-		}, review.FallbackConflict},
-		{"OC-87_a_conflict_whatever_the_diff_counts_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
-			_ *review.Config) {
-			g.replies[npRemerge] = npReply{out: "not a tree\x00", code: 1}
-			g.replies[npStat] = npReply{out: "1\t1\tinternal/x.go\x00"}
-		}, review.FallbackConflict},
+		{"OC-87_a_merge_of_a_path_both_sides_changed_reads_the_whole_PR", tree(npTheirs,
+			treeRec("internal/x.go", "3333333333333333")), review.FallbackConflict},
+		{"OC-87_a_merge_with_another_blob_than_the_base_side_reads_the_whole_PR", tree(npMerged,
+			treeRec("base.txt", "4444444444444444")), review.FallbackMergeEdit},
+		{"OC-87_a_merge_with_a_path_of_neither_side_reads_the_whole_PR", tree(npMerged,
+			treeRec("base.txt", "3333333333333333")+treeRec("added.go", "5555555555555555")), review.FallbackMergeEdit},
+		{"OC-87_a_merge_with_two_merge_bases_reads_the_whole_PR", tree(npBases, treeBase+"\n"+mbSHA+"\n"),
+			review.FallbackMergeBases},
+		{"OC-87_an_unreadable_merge_base_reads_the_whole_PR", tree(npBases, "not a sha\n"), review.FallbackGit},
+		{"OC-87_an_unreadable_tree_record_reads_the_whole_PR", tree(npOurs, "garbage\x00internal/x.go\x00"),
+			review.FallbackGit},
+		{"OC-87_a_cut_tree_record_reads_the_whole_PR", tree(npTheirs, ":100644 100644 1 3 M\x00"), review.FallbackGit},
 		{"OC-87_a_rewritten_branch_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
 			g.replies[npSince] = npReply{code: 1}
 		}, review.FallbackRewritten},
@@ -557,8 +568,10 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		}
 	})
 
-	for _, step := range []string{npMBOnBas, npSince, npChain, npOnBase, npRemerge, npStat, npOwner, npOwn, npPatch} {
-		t.Run("OC-87_a_failing_git_call_reads_the_whole_PR_"+strings.Fields(step)[0], func(t *testing.T) {
+	for label, step := range map[string]string{"merge_base": npMBOnBas, "since": npSince, "chain": npChain,
+		"on_base": npOnBase, "bases": npBases, "ours": npOurs, "theirs": npTheirs, "merged": npMerged, "stat": npStat,
+		"owner": npOwner, "own": npOwn, "patch": npPatch} {
+		t.Run("OC-87_a_failing_git_call_reads_the_whole_PR_"+label, func(t *testing.T) {
 			got, _ := reviewAfterReady(t, func(_ *fakeForge, _ *review.Request, g *npGit, cfg *review.Config) {
 				cfg.OwnerPathsFile = ownersTx
 				g.replies[npOwner] = npReply{out: "docs/owner/**\n"}
@@ -572,8 +585,8 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 	}
 }
 
-// see SCENARIOS OC-87: the merges and the growth of the PR's own diff are proven from the newest whole review to the
-// head, so PR content that entered unread before the ready head reads the whole PR.
+// see SCENARIOS OC-87: the merges are proven from the newest whole review to the head, so PR content that entered
+// unread before the ready head reads the whole PR.
 func TestReviewNewPartWholeChainOC87(t *testing.T) {
 	// the only merge lies between the whole review and the ready head
 	mergeBeforeReady := func(g *npGit) {
@@ -594,7 +607,7 @@ func TestReviewNewPartWholeChainOC87(t *testing.T) {
 	}{
 		{"OC-87_a_conflicted_merge_before_the_ready_head_reads_the_whole_PR", afterFix(func(g *npGit) {
 			mergeBeforeReady(g)
-			g.replies[npRemerge] = npReply{code: 1}
+			g.replies[npTheirs] = npReply{out: treeRec("internal/x.go", "3333333333333333")}
 		}), review.FallbackConflict},
 		{"OC-87_a_merge_of_another_branch_before_the_ready_head_reads_the_whole_PR", afterFix(func(g *npGit) {
 			mergeBeforeReady(g)
@@ -605,25 +618,6 @@ func TestReviewNewPartWholeChainOC87(t *testing.T) {
 		}), review.FallbackRewritten},
 		{"OC-87_a_ready_head_off_the_chain_from_the_whole_review_reads_the_whole_PR", afterFix(func(g *npGit) {
 			g.replies[npChainW] = npReply{out: headSHA + " " + midSHA + "\n" + midSHA + " " + newSHA + "\n"}
-		}), review.FallbackGit},
-		{"OC-87_an_own_diff_grown_past_what_the_reviews_counted_reads_the_whole_PR", func(_ *fakeForge,
-			_ *review.Request, g *npGit, _ *review.Config) {
-			g.replies[npOwnW] = npReply{out: "35\t10\tinternal/x.go\x00"}
-		}, review.FallbackGrown},
-		{"OC-87_a_binary_file_new_in_the_own_diff_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
-			_ *review.Config) {
-			g.replies[npOwn] = npReply{out: "40\t10\tinternal/x.go\x00-\t-\tlogo.bin\x00"}
-		}, review.FallbackGrown},
-		{"OC-87_growth_past_the_lines_counted_since_the_whole_review_reads_the_whole_PR", afterFix(func(g *npGit) {
-			g.replies[npOwn] = npReply{out: "45\t20\tinternal/x.go\x00"}
-			g.replies[npStatW] = npReply{out: "5\t0\tinternal/x.go\x00"}
-		}), review.FallbackGrown},
-		{"OC-87_an_unreadable_own_diff_of_the_whole_review_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request,
-			g *npGit, _ *review.Config) {
-			g.replies[npOwnW] = npReply{out: "x\ty\tinternal/x.go\x00"}
-		}, review.FallbackGit},
-		{"OC-87_unreadable_lines_since_the_whole_review_read_the_whole_PR", afterFix(func(g *npGit) {
-			g.replies[npStatW] = npReply{out: "x\ty\tinternal/x.go\x00"}
 		}), review.FallbackGit},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -636,72 +630,12 @@ func TestReviewNewPartWholeChainOC87(t *testing.T) {
 			}
 		})
 	}
-	t.Run("OC-86_growth_within_the_lines_counted_since_the_whole_review_is_read", func(t *testing.T) {
-		got, _ := reviewAfterReady(t, afterFix(func(g *npGit) {
-			g.replies[npOwn] = npReply{out: "45\t10\tinternal/x.go\x00"}
-			g.replies[npOwnWN] = npReply{out: ownStat}
-			g.replies[npStatW] = npReply{out: "5\t0\tinternal/x.go\x00"}
-		}))
-		if got.Kind != model.ReviewNewPart {
-			t.Errorf("Result kind %q fallback %q, want a review of the new part", got.Kind, got.Fallback)
-		}
-	})
-	for label, step := range map[string]string{"ancestor": npWhole, "chain": npChainW, "own_diff": npOwnW,
-		"lines": npStatW} {
+	for label, step := range map[string]string{"ancestor": npWhole, "chain": npChainW} {
 		t.Run("OC-87_a_failing_git_call_from_the_whole_review_reads_the_whole_PR_"+label, func(t *testing.T) {
 			got, _ := reviewAfterReady(t, func(_ *fakeForge, req *review.Request, g *npGit, _ *review.Config) {
-				if step != npOwnW {
-					req.History = []review.PastReview{recorded(newSHA, model.ReviewWhole),
-						recorded(parentSHA, model.ReviewFixDiff)}
-				}
+				req.History = []review.PastReview{recorded(newSHA, model.ReviewWhole),
+					recorded(parentSHA, model.ReviewFixDiff)}
 				g.replies[step] = npReply{code: 128}
-			})
-			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackGit {
-				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
-					review.FallbackGit)
-			}
-		})
-	}
-}
-
-// see SCENARIOS OC-87: the conflict question is asked without the merge attributes and with every merge driver of the
-// clone's config failing, so no attribute, driver or merge.default settles a conflict.
-func TestReviewNewPartMergeSettingsOC87(t *testing.T) {
-	t.Run("OC-87_the_re-merge_runs_without_attributes_and_with_failing_drivers", func(t *testing.T) {
-		var g *npGit
-		got, _ := reviewAfterReady(t, func(_ *fakeForge, _ *review.Request, gg *npGit, _ *review.Config) {
-			g = gg
-			g.replies[npDrivers] = npReply{out: "merge.mine.driver\x00merge.a.b.driver\x00"}
-		})
-		if got.Kind != model.ReviewNewPart {
-			t.Fatalf("Result kind %q fallback %q, want a review of the new part", got.Kind, got.Fallback)
-		}
-		var remerge string
-		for _, c := range g.calls {
-			if strings.Contains(c, npRemerge) {
-				remerge = c
-			}
-		}
-		for _, want := range []string{"--attr-source=" + emptyTree, "merge.default=text", "merge.union.driver=false",
-			"merge.mine.driver=false", "merge.a.b.driver=false", "merge.renormalize=false"} {
-			if !strings.Contains(remerge, want) {
-				t.Errorf("re-merge %q lacks %q", remerge, want)
-			}
-		}
-	})
-	for _, tc := range []struct {
-		name  string
-		step  string
-		reply npReply
-	}{
-		{"OC-87_a_failing_driver_list_reads_the_whole_PR", npDrivers, npReply{code: 128}},
-		{"OC-87_an_unreadable_driver_name_reads_the_whole_PR", npDrivers, npReply{out: "merge.driver\x00"}},
-		{"OC-87_a_failing_empty_tree_reads_the_whole_PR", npEmpty, npReply{code: 128}},
-		{"OC-87_an_unreadable_empty_tree_reads_the_whole_PR", npEmpty, npReply{out: "not a tree\n"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, _ := reviewAfterReady(t, func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
-				g.replies[tc.step] = tc.reply
 			})
 			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackGit {
 				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
@@ -726,6 +660,13 @@ func carriedFrom(head, earlier string) review.PastReview {
 func statFile(record string) func(*fakeForge, *review.Request, *npGit, *review.Config) {
 	return func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
 		g.replies[npStat] = npReply{out: record + "\x00"}
+	}
+}
+
+// tree is the answer out to the git step.
+func tree(step, out string) func(*fakeForge, *review.Request, *npGit, *review.Config) {
+	return func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
+		g.replies[step] = npReply{out: out}
 	}
 }
 

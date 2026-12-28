@@ -34,23 +34,24 @@ const NewPartGitLog = "review: git could not read the new part since the ready r
 
 // Why a review after a ready review reads the whole PR (Result.Fallback, SCENARIOS OC-87).
 const (
-	FallbackNoComment = "no finished ready review text of that head is kept"
-	FallbackNoRecord  = "no record of the ready review"
-	FallbackDecisions = "decisions added or removed"
-	FallbackThird     = "every third review is whole"
-	FallbackRewritten = "the branch was rewritten"
-	FallbackNotBase   = "a merge of a branch that is not the base"
-	FallbackGuarded   = "a guard, owner, migration or workflow path"
-	FallbackLarge     = "over the line limit"
-	FallbackShare     = "over half of the PR"
-	FallbackEmpty     = "nothing new"
-	FallbackGit       = "a git answer is unreadable"
-	FallbackSkipped   = "a skipped head since the ready review"
-	FallbackBase      = "another or no recorded base branch"
-	FallbackBinary    = "a binary file of unknown size"
-	FallbackMergeBase = "no recorded merge base on the base branch"
-	FallbackConflict  = "a merge with a conflict"
-	FallbackGrown     = "the PR's own diff grew past what the reviews read"
+	FallbackNoComment  = "no finished ready review text of that head is kept"
+	FallbackNoRecord   = "no record of the ready review"
+	FallbackDecisions  = "decisions added or removed"
+	FallbackThird      = "every third review is whole"
+	FallbackRewritten  = "the branch was rewritten"
+	FallbackNotBase    = "a merge of a branch that is not the base"
+	FallbackGuarded    = "a guard, owner, migration or workflow path"
+	FallbackLarge      = "over the line limit"
+	FallbackShare      = "over half of the PR"
+	FallbackEmpty      = "nothing new"
+	FallbackGit        = "a git answer is unreadable"
+	FallbackSkipped    = "a skipped head since the ready review"
+	FallbackBase       = "another or no recorded base branch"
+	FallbackBinary     = "a binary file of unknown size"
+	FallbackMergeBase  = "no recorded merge base on the base branch"
+	FallbackConflict   = "a merge of a path both sides changed"
+	FallbackMergeEdit  = "a merge with content of neither side"
+	FallbackMergeBases = "a merge with more than one merge base"
 )
 
 // migrationGlob is every path below a directory named migrations.
@@ -254,7 +255,7 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	if lines > NewPartMaxLines {
 		return nil, FallbackLarge, nil
 	}
-	own, ownBinaries, err := r.numstatOf(ctx, dir, ownDiff, base+"..."+pr.HeadSHA)
+	own, _, err := r.numstatOf(ctx, dir, ownDiff, base+"..."+pr.HeadSHA)
 	switch {
 	case err != nil:
 		return nil, "", err
@@ -264,11 +265,8 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	case lines*NewPartMaxShare > own:
 		return nil, FallbackShare, nil
 	}
-	if why, err := r.grown(ctx, dir, pr.HeadSHA, since, chain[0], lines, own, ownBinaries); err != nil || why != "" {
-		return nil, why, err
-	}
 	patch, err := r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "-p", "--first-parent",
-		remergeDiff, "--reverse", "--format=commit %H parents %P%n%s"}, pinnedDiff,
+		noMergeDiff, "--reverse", "--format=commit %H parents %P%n%s"}, pinnedDiff,
 		[]string{span})...)
 	if err != nil {
 		return nil, "", err
@@ -278,30 +276,9 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 
 // newPartStat and ownDiff are the numstat commands of the own changes in a span and of the PR's own diff.
 var (
-	newPartStat = []string{"log", "--first-parent", remergeDiff, numstatFlag, "-z", "--format="}
+	newPartStat = []string{"log", "--first-parent", noMergeDiff, numstatFlag, "-z", "--format="}
 	ownDiff     = []string{gitDiffCmd, numstatFlag, "-z"}
 )
-
-// grown says the PR's own diff, own lines with ownBinaries binary files at head, grew since the newest whole review
-// whole by more than the reviews since then counted (the own changes of whole..head; lines when whole is since), or
-// gained a binary file: PR content then entered that no review read, such as a merge driver's resolution.
-func (r *Reviewer) grown(ctx context.Context, dir, head, since string, whole PastReview, lines, own,
-	ownBinaries int) (string, error) {
-	before, beforeBinaries, err := r.numstatOf(ctx, dir, ownDiff, whole.MergeBase, whole.Head)
-	if err != nil {
-		return "", err
-	}
-	counted := lines
-	if whole.Head != since {
-		if counted, _, err = r.numstatOf(ctx, dir, newPartStat, whole.Head+".."+head); err != nil {
-			return "", err
-		}
-	}
-	if own-before > counted || ownBinaries > beforeBinaries {
-		return FallbackGrown, nil
-	}
-	return "", nil
-}
 
 // guardGlobs are the paths a new part may not touch: the fixed protected paths, quality.guard_paths, migrations and
 // the base's owner-path list with the list itself.
@@ -338,8 +315,8 @@ func DecisionsKey(body string) string {
 func newPartNote(np *newPart, at string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%s: fanin reviewed head %s as ready. Since then the PR changed only what is below: the "+
-		"task's own commits and, for each clean merge of the base, what it changed by hand (`git log -p --first-parent "+
-		"--remerge-diff --reverse %s..%s`, %d changed lines). Judge this new part with the same blocking rule and the "+
+		"task's own commits; each merge of the base since took every path from one side unchanged (`git log -p "+
+		"--first-parent --diff-merges=off --reverse %s..%s`, %d changed lines). Judge this new part with the same blocking rule and the "+
 		"same ledger; open any file it touches or that calls it, and check that it does not break what the earlier "+
 		"review relied on. Do not review the rest again. The verdict covers the PR at this head.\n"+
 		"Earlier review of %s:\n%s\n",

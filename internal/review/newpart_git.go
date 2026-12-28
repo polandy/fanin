@@ -3,7 +3,7 @@ package review
 import (
 	"context"
 	"fmt"
-	"os"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,7 +13,7 @@ import (
 
 // unproven says why what the new part since builds on is not proven: a review of chain read the PR from a merge base
 // no longer on the base (a rewritten base leaves PR content nobody read), the branch was rewritten, or a merge from
-// the newest whole review chain[0] to the head merged another branch or had a conflict.
+// the newest whole review chain[0] to the head merged another branch or is not clean.
 func (r *Reviewer) unproven(ctx context.Context, dir string, pr forge.PR, since string, chain []PastReview) (string,
 	error) {
 	base := remote + "/" + pr.BaseBranch
@@ -45,27 +45,23 @@ func (r *Reviewer) unproven(ctx context.Context, dir string, pr forge.PR, since 
 	return r.mergesWhy(ctx, dir, base, merges)
 }
 
-// mergesWhy says why merges are no proof: one merged a branch that is not on base, or had a conflict.
+// mergesWhy says why merges are no proof: one merged a branch that is not on base, or is not clean.
 func (r *Reviewer) mergesWhy(ctx context.Context, dir, base string, merges []merge) (string, error) {
-	pins, err := r.remergePins(ctx, dir)
-	if err != nil {
-		return "", err
-	}
 	for _, m := range merges {
 		if _, on, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", m.second, base); err != nil || !on {
 			return FallbackNotBase, err
 		}
-		if conflict, err := r.conflicted(ctx, dir, pins, m); err != nil || conflict {
-			return FallbackConflict, err
+		if why, err := r.mergeWhy(ctx, dir, m); err != nil || why != "" {
+			return why, err
 		}
 	}
 	return "", nil
 }
 
-// gitDiffCmd is git's diff command; remergeDiff and numstatFlag are its flags the new part reads with.
+// gitDiffCmd is git's diff command; noMergeDiff and numstatFlag are its flags the new part reads with.
 const (
 	gitDiffCmd  = "diff"
-	remergeDiff = "--remerge-diff"
+	noMergeDiff = "--diff-merges=off"
 	numstatFlag = "--numstat"
 )
 
@@ -73,57 +69,68 @@ const (
 // external diff.
 var pinnedDiff = []string{"--no-renames", "--ignore-submodules=none", "--no-textconv", "--no-ext-diff"}
 
-// conflicted reports whether git's own re-merge of merge m, run with pins, conflicts. Its hand resolution can put any
-// size of change into the PR, yet the re-merge diff may count a line or two of it (a kept side of a deleted file or
-// block, a binary file), so no limit can be trusted for it.
-func (r *Reviewer) conflicted(ctx context.Context, dir string, pins []string, m merge) (bool, error) {
-	_, clean, err := r.gitAsk(ctx, dir, slices.Concat(pins, []string{noReplaceObjects, "merge-tree", "--write-tree",
-		"--no-messages", m.first, m.second})...)
-	return err == nil && !clean, err
+// mergeWhy says why merge m is not clean, from trees and blob ids only, so no setting, attribute or merge driver of
+// the clone counts: it has more than one merge base M, both sides changed a path since M, or a path of m is not the
+// base side's where that side changed it and the PR side's elsewhere.
+func (r *Reviewer) mergeWhy(ctx context.Context, dir string, m merge) (string, error) {
+	out, err := r.gitOut(ctx, dir, noReplaceObjects, "merge-base", "--all", m.first, m.second)
+	if err != nil {
+		return "", err
+	}
+	bases := strings.Fields(out)
+	if len(bases) == 0 || slices.ContainsFunc(bases, func(s string) bool { return !shaPattern.MatchString(s) }) {
+		return "", fmt.Errorf("%w: merge base of %s and %s is %q", ErrUnreadable, m.first, m.second, out)
+	}
+	if len(bases) > 1 {
+		return FallbackMergeBases, nil
+	}
+	ours, err := r.treeDiff(ctx, dir, bases[0], m.first)
+	if err != nil {
+		return "", err
+	}
+	theirs, err := r.treeDiff(ctx, dir, bases[0], m.second)
+	if err != nil {
+		return "", err
+	}
+	for path := range theirs {
+		if _, both := ours[path]; both {
+			return FallbackConflict, nil
+		}
+	}
+	// with no path changed on both sides, m equals its PR side but where the base side changed a path
+	got, err := r.treeDiff(ctx, dir, m.first, m.commit)
+	if err != nil || !maps.Equal(got, theirs) {
+		return FallbackMergeEdit, err
+	}
+	return "", nil
 }
 
-// Merge driver settings the re-merge pins: the built-in text driver, and false for every driver a setting could name.
-const (
-	mergeDriverPrefix = "merge."
-	mergeDriverSuffix = ".driver"
-	failingDriver     = "=false"
-)
-
-// remergePins are git's global options for a re-merge that no merge setting settles: attributes from the empty tree,
-// none from a global file, the text driver as merge.default, no renormalizing, and the union driver and every merge
-// driver of the clone's config replaced by one that fails, so a conflict that only $GIT_DIR/info/attributes or a
-// driver resolved stays a conflict.
-func (r *Reviewer) remergePins(ctx context.Context, dir string) ([]string, error) {
-	out, found, err := r.gitAsk(ctx, dir, "config", "--null", "--name-only", "--get-regexp",
-		`^merge\..*\.driver$`)
+// treeDiff is each path that differs between the trees of a and b, with its mode and blob id in b; a rename counts
+// with both names.
+func (r *Reviewer) treeDiff(ctx context.Context, dir, a, b string) (map[string]string, error) {
+	out, err := r.gitOut(ctx, dir, noReplaceObjects, "diff-tree", "--no-renames", "--ignore-submodules=none", "-r",
+		"-z", a, b)
 	if err != nil {
 		return nil, err
 	}
-	empty, err := r.gitOut(ctx, dir, "hash-object", "-t", "tree", os.DevNull)
-	if err != nil {
-		return nil, err
-	}
-	if empty = strings.TrimSpace(empty); !shaPattern.MatchString(empty) {
-		return nil, fmt.Errorf("%w: the empty tree of the clone is %q", ErrUnreadable, empty)
-	}
-	pins := []string{"-c", "core.attributesFile=" + os.DevNull, "-c", "merge.default=text", "-c",
-		"merge.renormalize=false", "-c", mergeDriverPrefix + "union" + mergeDriverSuffix + failingDriver}
-	for _, key := range strings.Split(out, "\x00") {
-		if !found || key == "" {
-			continue
+	recs := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+	paths := map[string]string{}
+	for i := 0; i+1 < len(recs); i += 2 {
+		f := strings.Fields(recs[i])
+		if len(f) != 5 || !strings.HasPrefix(f[0], ":") || recs[i+1] == "" {
+			return nil, fmt.Errorf("%w: diff-tree record %q of %s..%s", ErrUnreadable, recs[i], a, b)
 		}
-		if len(key) <= len(mergeDriverPrefix+mergeDriverSuffix) || !strings.HasPrefix(key, mergeDriverPrefix) ||
-			!strings.HasSuffix(key, mergeDriverSuffix) {
-			return nil, fmt.Errorf("%w: merge driver key %q", ErrUnreadable, key)
-		}
-		pins = append(pins, "-c", key+failingDriver)
+		paths[recs[i+1]] = f[1] + " " + f[3]
 	}
-	return append(pins, "--attr-source="+empty), nil
+	if out != "" && len(recs)%2 != 0 {
+		return nil, fmt.Errorf("%w: diff-tree of %s..%s ends in %q", ErrUnreadable, a, b, recs[len(recs)-1])
+	}
+	return paths, nil
 }
 
 // merge is a two-way merge commit of the first-parent chain with its parents.
 type merge struct {
-	first, second string
+	commit, first, second string
 }
 
 // secondParents reads `git rev-list --first-parent --parents whole..head`: a first-parent chain from head down to a
@@ -140,7 +147,7 @@ func secondParents(out, whole, since, head string) ([]merge, error) {
 				line, next)
 		}
 		if len(f) == mergeParents+1 {
-			merged = append(merged, merge{first: f[1], second: f[2]})
+			merged = append(merged, merge{commit: f[0], first: f[1], second: f[2]})
 		}
 		passed = passed || f[0] == since
 		next = f[1]

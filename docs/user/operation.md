@@ -724,11 +724,10 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 - `gating`: the worker reported a PR and fanin checks it, but does not merge. The gate wants CI green,
   a `fanin/verify` verdict when the PR changes a file matching the project's `verify_run.required_for`, a
   `fanin/review` verdict on the PR head and a mergeable PR, in that order. After a ready review, a new head is
-  reviewed on what is new since that head (its own commits and what a clean base merge changed by hand). The whole PR is
+  reviewed on what is new since that head: its own commits. The whole PR is
   read instead when anything it builds on is not recorded or not proven: that part is large or over half of the PR,
-  holds a binary file, touches guarded or owner paths, a merge since the last whole review had a conflict (also one a
-  merge attribute or merge driver settled), the PR's own
-  diff grew since that review by more than the reviews since then read, it comes
+  holds a binary file, touches guarded or owner paths, a merge since the last whole review is not clean (a file both
+  the base and the PR changed, an edit in the merge itself, or more than one merge base), it comes
   third after a whole review (a fix diff in between counts), the `## Decisions (self)` items or the PR's base branch
   changed since the last whole review, the base branch was rewritten under the same name, a head skipped by
   `review_skip_paths` lies in between, the branch was rewritten or merged another branch, or git's answer is

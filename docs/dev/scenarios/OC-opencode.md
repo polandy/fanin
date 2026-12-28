@@ -775,8 +775,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-86**
 - Given: fanin's review of head R was ready, and the PR moved on to head H, which R is an ancestor of, with commits of
   its own and merges of the base.
-- Then: the run reads only the new part: the task's own commits and, for each clean merge of the base, what it changed
-  by hand (`git log -p --first-parent --remerge-diff --reverse R..H`); a clean merge adds nothing to it. The prompt carries
+- Then: the run reads only the new part: the task's own commits (`git log -p --first-parent --diff-merges=off
+  --reverse R..H`); every merge of the base between them is clean (OC-87) and adds nothing to it. The prompt carries
   R's review text as fanind kept it (OC-83; when R is a carried base merge, the text of the ready review it carried)
   and the new part, and asks for a verdict on the PR at H under the same
   blocking rule and ledger, checking that the new part does not break what the earlier review relied on. With an open
@@ -802,14 +802,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
   told to read only the diff since a not-ready head, does not reset the count, a carry or skip does not count); a head skipped by `review_skip_paths` lies after the review that ran,
   up to R (also with a carry between them); R is no ancestor of H, or the head W of the newest whole review is no ancestor of R
   (rewritten); the first-parent chain from H does not reach W through R or holds an octopus merge; a merge since W
-  (also one under a fix diff or a carry before R) merged a branch that is not the base or had a conflict, whatever
-  its size (its resolution can keep a 5000-line file or block the base deleted while the re-merge diff counts a line
-  or two); the PR's own diff grew since W by more lines than the own changes of W..H count, or gained a binary file;
-  a merge counts as conflicted when git's re-merge conflicts without the merge attributes and with every merge driver
-  failing, so a merge that `merge=union` (also on a guarded file), a custom driver named in `$GIT_DIR/info/attributes`
-  or `merge.default` settled reads the whole PR, also when an own commit that rewrites PR lines hides the kept lines
-  from the growth check, while a clean base merge plus a few own lines stays a review of the new part, also with a
-  merge driver in the clone's config; the new part is empty, touches a protected, workflow, guard, migration or owner
+  (also one under a fix diff or a carry before R) merged a branch that is not the base or is not clean. A merge of PR
+  side P and base side B is clean only when, read from trees and blob ids with renames as both names, it has one
+  merge base M, no path changed in both M..P and M..B, and the merge commit holds B's mode and blob where M..B
+  changed a path and P's everywhere else; so a file both sides changed (also far apart, binary, `-merge`, or merged
+  by `merge=union` or a custom driver), a hand edit in the merge, a base file git moved into a directory the PR
+  renamed, or two merge bases read the whole PR, while a merge of disjoint files stays a review of the new part, and
+  no setting, attribute or driver of the clone changes that; the new part is empty, touches a protected, workflow, guard, migration or owner
   path (or the owner list), has over 400 changed lines or over half of the PR's own diff, or holds a binary file (a `-` in
   numstat, also through a base `.gitattributes`); or a git call fails or answers unreadably. Such a run is not told to
   read only the diff since R.
