@@ -36,7 +36,7 @@ type pureBranches struct {
 	asked   []string
 }
 
-func (b *pureBranches) OnlyMerges(context.Context, string, string, string) (bool, error) {
+func (b *pureBranches) OnlyMerges(context.Context, config.Project, string, string, string) (bool, error) {
 	return true, nil
 }
 

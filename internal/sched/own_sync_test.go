@@ -255,7 +255,7 @@ type flakyBranches struct {
 	asked bool
 }
 
-func (b *flakyBranches) OnlyMerges(context.Context, string, string, string) (bool, error) {
+func (b *flakyBranches) OnlyMerges(context.Context, config.Project, string, string, string) (bool, error) {
 	offLoop("BaseMerges.OnlyMerges")
 	if !b.asked {
 		b.asked = true

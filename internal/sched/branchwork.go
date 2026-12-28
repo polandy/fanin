@@ -63,10 +63,10 @@ type BaseContainers interface {
 	ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error)
 }
 
-// BaseMerges tells whether a branch moved from one head to another only by merge commits; an optional part of a
-// BranchWork.
+// BaseMerges tells whether a branch moved from one head to another only by merge commits of the base; an optional part
+// of a BranchWork.
 type BaseMerges interface {
-	OnlyMerges(ctx context.Context, tree, from, to string) (bool, error)
+	OnlyMerges(ctx context.Context, p config.Project, tree, from, to string) (bool, error)
 }
 
 // PureMerges tells whether a commit is a merge of the base that adds nothing of its own; an optional part of a
@@ -239,24 +239,42 @@ func (g GitBranchWork) ContainsBase(ctx context.Context, p config.Project, tree,
 	return n == 0, nil
 }
 
-// OnlyMerges fetches origin in tree and reports whether to descends from from with merge commits alone on its
-// first-parent line: the push only brought the base in.
-func (g GitBranchWork) OnlyMerges(ctx context.Context, tree, from, to string) (bool, error) {
+// OnlyMerges fetches origin in tree and reports whether to descends from from by merge commits of the base only.
+func (g GitBranchWork) OnlyMerges(ctx context.Context, p config.Project, tree, from, to string) (bool, error) {
 	if _, err := g.git(ctx, tree, "fetch", "origin"); err != nil {
 		return false, err
 	}
-	behind, err := g.git(ctx, tree, "rev-list", "--count", to+".."+from)
+	behind, err := g.count(ctx, tree, "--count", to+".."+from)
+	if err != nil || behind != 0 {
+		return false, err
+	}
+	own, err := g.count(ctx, tree, "--first-parent", "--no-merges", "--count", from+".."+to)
+	if err != nil || own != 0 {
+		return false, err
+	}
+	merges, err := g.count(ctx, tree, "--first-parent", "--count", from+".."+to)
 	if err != nil {
 		return false, err
 	}
-	if strings.TrimSpace(behind) != "0" {
-		return false, nil
-	}
-	own, err := g.git(ctx, tree, "rev-list", "--first-parent", "--no-merges", "--count", from+".."+to)
+	// A merged branch other than the base brings more new commits than the merges themselves.
+	brought, err := g.count(ctx, tree, "--count", to, "--not", from, "origin/"+p.Base)
 	if err != nil {
 		return false, err
 	}
-	return strings.TrimSpace(own) == "0", nil
+	return merges == brought, nil
+}
+
+// count reads the number git rev-list answers to args, which hold --count.
+func (g GitBranchWork) count(ctx context.Context, tree string, args ...string) (int, error) {
+	out, err := g.git(ctx, tree, append([]string{"rev-list"}, args...)...)
+	if err != nil {
+		return 0, err
+	}
+	n, convErr := strconv.Atoi(strings.TrimSpace(out))
+	if convErr != nil {
+		return 0, fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
+	}
+	return n, nil
 }
 
 // Tracked reports whether git tracks path in tree; a path git excludes or does not know is not tracked.

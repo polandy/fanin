@@ -214,20 +214,59 @@ func TestGitBranchWork(t *testing.T) {
 		}
 	})
 
+	counts := [][]string{
+		git("rev-list", "--count", "new..old"),
+		git("rev-list", "--first-parent", "--no-merges", "--count", "old..new"),
+		git("rev-list", "--first-parent", "--count", "old..new"),
+		git("rev-list", "--count", "new", "--not", "old", "origin/"+p.Base),
+	}
+	onlyMerges := func(t *testing.T, replies ...testutil.Reply) (bool, error) {
+		t.Helper()
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(git("fetch", "origin"), testutil.Reply{})
+		for i, reply := range replies {
+			r.Expect(counts[i], reply)
+		}
+		got, err := GitBranchWork{Runner: r}.OnlyMerges(t.Context(), p, treeA1, "old", "new")
+		r.Done()
+		return got, err
+	}
+	answers := func(out ...string) (replies []testutil.Reply) {
+		for _, o := range out {
+			replies = append(replies, testutil.Reply{Stdout: o + "\n"})
+		}
+		return replies
+	}
+
 	t.Run("MG-33_only_merge_commits_past_the_approved_head_count_as_a_base_merge", func(t *testing.T) {
 		for _, tc := range []struct {
-			behind, own string
-			want        bool
-		}{{"0\n", "0\n", true}, {"0\n", "2\n", false}, {"1\n", "0\n", false}, {"x\n", "0\n", false}} {
-			r := testutil.NewRecordingRunner(t)
-			r.Expect(git("fetch", "origin"), testutil.Reply{})
-			r.Expect(git("rev-list", "--count", "new..old"), testutil.Reply{Stdout: tc.behind})
-			if tc.behind == "0\n" {
-				r.Expect(git("rev-list", "--first-parent", "--no-merges", "--count", "old..new"), testutil.Reply{Stdout: tc.own})
-			}
-			got, err := GitBranchWork{Runner: r}.OnlyMerges(t.Context(), treeA1, "old", "new")
+			out  []string
+			want bool
+		}{
+			{[]string{"0", "0", "1", "1"}, true}, {[]string{"0", "0", "2", "2"}, true},
+			{[]string{"0", "2"}, false}, {[]string{"1"}, false},
+		} {
+			got, err := onlyMerges(t, answers(tc.out...)...)
 			if got != tc.want || err != nil {
-				t.Errorf("OnlyMerges(behind %q, own %q) = %v, %v; want %v", tc.behind, tc.own, got, err, tc.want)
+				t.Errorf("OnlyMerges(counts %q) = %v, %v; want %v", tc.out, got, err, tc.want)
+			}
+		}
+	})
+
+	t.Run("MG-37_a_merge_of_a_branch_that_is_not_the_base_is_no_own_sync", func(t *testing.T) {
+		if got, err := onlyMerges(t, answers("0", "0", "1", "3")...); got || err != nil {
+			t.Errorf("OnlyMerges = %v, %v; want false, no error", got, err)
+		}
+	})
+
+	t.Run("MG-37_an_unreadable_count_is_an_error", func(t *testing.T) {
+		good := []string{"0", "0", "1", "1"}
+		for i := range counts {
+			for name, bad := range map[string]testutil.Reply{"x": {Stdout: "x\n"}, "exit_128": {ExitCode: 128}} {
+				got, err := onlyMerges(t, append(answers(good[:i]...), bad)...)
+				if got || err == nil || (name == "x" && !strings.Contains(err.Error(), "want a number")) {
+					t.Errorf("count %d answering %s: OnlyMerges = %v, %v; want false and an error", i+1, name, got, err)
+				}
 			}
 		}
 	})
