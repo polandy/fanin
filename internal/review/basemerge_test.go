@@ -64,7 +64,7 @@ func TestReviewOC3BaseMerge(t *testing.T) {
 		rr.Done()
 		want := review.Result{HeadSHA: headSHA, Verdict: review.Ready, ReviewedHead: parentSHA,
 			Text: review.BaseMergeText(parentSHA), Kind: model.ReviewCarried, Decisions: review.DecisionsKey(""),
-			Base: baseBranch}
+			Base: baseBranch, MergeBase: baseSHA}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("Result (-want +got):\n%s", diff)
 		}

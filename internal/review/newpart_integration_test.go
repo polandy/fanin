@@ -3,6 +3,7 @@
 package review_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -59,6 +60,8 @@ type readyRepo struct {
 	since string
 	// mergeBase is the merge base of since with the base that its review recorded.
 	mergeBase string
+	// ran is the head whose review text is kept, when since is a carried base merge; empty is since.
+	ran string
 }
 
 // numbered is n lines of word and a number.
@@ -181,7 +184,7 @@ func (r *readyRepo) review(edit func(*fakeForge, *review.Request, *promptRunner,
 	run := &promptRunner{forge: f}
 	s := newSetup(run, f)
 	s.runner = run
-	s.texts = keptTexts(r.t, r.since, readyBody)
+	s.texts = keptTexts(r.t, cmp.Or(r.ran, r.since), readyBody)
 	if edit != nil {
 		edit(f, &req, run, &s.cfg)
 	}
@@ -281,6 +284,33 @@ func TestNewPartRewrittenBaseRealGitOC87(t *testing.T) {
 	r.commit(map[string]string{"internal/fix.go": ownLine + "\n"})
 	got, p := r.review(func(f *fakeForge, req *review.Request, _ *promptRunner, _ *review.Config) {
 		f.pr.BaseBranch, req.History[0].Base = otherBase, otherBase
+	})
+	if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackMergeBase {
+		t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
+			review.FallbackMergeBase)
+	}
+	if strings.Contains(p, review.NewPartHeader) {
+		t.Errorf("prompt is of the new part:\n%s", p)
+	}
+}
+
+// see SCENARIOS OC-87: a base rewritten after a carried base merge drops commits the carry took as base content, so
+// they are PR content nobody read and the whole PR is reviewed.
+func TestNewPartBaseRewrittenAfterCarryRealGitOC87(t *testing.T) {
+	r := newReadyRepo(t, 100)
+	whole, oldBase := r.since, r.mergeBase
+	r.onBranch(baseBranch, map[string]string{"internal/base.go": numbered(300, "base")})
+	newBase := strings.TrimSpace(repoGit(t, r.dir, "rev-parse", baseBranch))
+	r.merge(baseBranch, nil)
+	r.since, r.ran = r.head(), whole
+	repoGit(t, r.dir, "branch", "-f", baseBranch, oldBase)
+	r.commit(map[string]string{"internal/fix.go": ownLine + "\n"})
+	got, p := r.review(func(_ *fakeForge, req *review.Request, _ *promptRunner, _ *review.Config) {
+		ran := req.History[0]
+		ran.Head, ran.MergeBase = whole, oldBase
+		carried := ran
+		carried.Head, carried.Kind, carried.MergeBase = r.since, model.ReviewCarried, newBase
+		req.History = []review.PastReview{ran, carried}
 	})
 	if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackMergeBase {
 		t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,

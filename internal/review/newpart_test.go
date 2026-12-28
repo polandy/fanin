@@ -25,13 +25,15 @@ const (
 	npRemerge = "merge-tree --write-tree"
 	npMerged  = "show --numstat"
 	npMBOnBas = "merge-base --is-ancestor " + mbSHA + " origin/main"
+	carriedMB = "6c6c6c6c6c6c6c6c"
+	npCarried = "merge-base --is-ancestor " + carriedMB + " origin/main"
 	otherBase = "stack"
 	midSHA    = "5a5a5a5a5a5a5a5a"
 	npChange  = "+the fixed line"
 	ownersTx  = "OWNERS.txt"
 )
 
-var npSteps = []string{npMBOnBas, npSince, npOnBase, npChain, npRemerge, npMerged, npStat, npOwner, npOwn, npPatch}
+var npSteps = []string{npMBOnBas, npCarried, npSince, npOnBase, npChain, npRemerge, npMerged, npStat, npOwner, npOwn, npPatch}
 
 // npReply is a scripted git answer; a non-zero code is an exit error.
 type npReply struct {
@@ -483,6 +485,37 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 				review.FallbackDecisions)
 		}
 	})
+
+	// A carried base merge reads no PR, yet its merge base and base branch are what the new part builds on.
+	for _, tc := range []struct {
+		name string
+		edit func(carried *review.PastReview, g *npGit)
+		want string
+	}{
+		{"OC-87_a_base_rewritten_after_a_carried_base_merge_reads_the_whole_PR", func(_ *review.PastReview, g *npGit) {
+			g.replies[npCarried] = npReply{code: 1}
+		}, review.FallbackMergeBase},
+		{"OC-87_a_carried_base_merge_without_a_recorded_merge_base_reads_the_whole_PR", func(c *review.PastReview,
+			_ *npGit) {
+			c.MergeBase = ""
+		}, review.FallbackMergeBase},
+		{"OC-87_a_carried_base_merge_of_another_base_branch_reads_the_whole_PR", func(c *review.PastReview, _ *npGit) {
+			c.Base = otherBase
+		}, review.FallbackBase},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := reviewKept(t, keptTexts(t, newSHA, readyBody), func(_ *fakeForge, req *review.Request, g *npGit,
+				_ *review.Config) {
+				carried := recorded(parentSHA, model.ReviewCarried)
+				carried.MergeBase = carriedMB
+				tc.edit(&carried, g)
+				req.History = []review.PastReview{recorded(newSHA, model.ReviewWhole), carried}
+			})
+			if got.Kind != model.ReviewWhole || got.Fallback != tc.want {
+				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback, tc.want)
+			}
+		})
+	}
 
 	t.Run("OC-87_a_carried_review_breaks_no_run_of_new_part_reviews", func(t *testing.T) {
 		got, _ := reviewAfterReady(t, func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
