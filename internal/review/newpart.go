@@ -196,43 +196,15 @@ func notRun(k model.ReviewKind) bool {
 	return k == model.ReviewCarried || k == model.ReviewSkipped
 }
 
-// readNewPart reads the new part since from git; an error is a git answer that is unreadable or odd. Each review of
-// chain read the PR from its merge base, which must still be on the base: a rewritten base leaves PR content nobody
-// read.
+// readNewPart reads the new part since from git; an error is a git answer that is unreadable or odd.
 func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, since string,
 	chain []PastReview) (*newPart, string, error) {
 	span, base := since+".."+pr.HeadSHA, remote+"/"+pr.BaseBranch
-	for i, p := range chain {
-		if slices.ContainsFunc(chain[:i], func(q PastReview) bool { return q.MergeBase == p.MergeBase }) {
-			continue
-		}
-		if _, on, err := r.gitAsk(ctx, dir, noReplaceObjects, "merge-base", "--is-ancestor", p.MergeBase,
-			base); err != nil || !on {
-			return nil, FallbackMergeBase, err
-		}
+	if why, err := r.unproven(ctx, dir, pr, since, chain); err != nil || why != "" {
+		return nil, why, err
 	}
-	_, ancestor, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", since, pr.HeadSHA)
-	if err != nil || !ancestor {
-		return nil, FallbackRewritten, err
-	}
-	out, err := r.gitOut(ctx, dir, "rev-list", "--first-parent", "--parents", span)
-	if err != nil {
-		return nil, "", err
-	}
-	merges, err := secondParents(out, since, pr.HeadSHA)
-	if err != nil {
-		return nil, "", err
-	}
-	for _, m := range merges {
-		if _, on, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", m.second, base); err != nil || !on {
-			return nil, FallbackNotBase, err
-		}
-		if uncounted, err := r.uncounted(ctx, dir, m); err != nil || uncounted {
-			return nil, FallbackConflict, err
-		}
-	}
-	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "--first-parent", "--remerge-diff",
-		"--numstat", "-z", "--format="}, pinnedDiff, []string{span})...)
+	out, err := r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "--first-parent", remergeDiff,
+		numstatFlag, "-z", "--format="}, pinnedDiff, []string{span})...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -257,7 +229,7 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	if lines > NewPartMaxLines {
 		return nil, FallbackLarge, nil
 	}
-	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, gitDiffCmd, "--numstat", "-z"}, pinnedDiff,
+	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, gitDiffCmd, numstatFlag, "-z"}, pinnedDiff,
 		[]string{base + "..." + pr.HeadSHA})...)
 	if err != nil {
 		return nil, "", err
@@ -273,7 +245,7 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 		return nil, FallbackShare, nil
 	}
 	patch, err := r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "-p", "--first-parent",
-		"--remerge-diff", "--reverse", "--format=commit %H parents %P%n%s"}, pinnedDiff,
+		remergeDiff, "--reverse", "--format=commit %H parents %P%n%s"}, pinnedDiff,
 		[]string{span})...)
 	if err != nil {
 		return nil, "", err
@@ -281,8 +253,50 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	return &newPart{since: since, patch: patch, lines: lines}, "", nil
 }
 
-// gitDiffCmd is git's diff command.
-const gitDiffCmd = "diff"
+// unproven says why what the new part since builds on is not proven: a review of chain read the PR from a merge base
+// no longer on the base (a rewritten base leaves PR content nobody read), the branch was rewritten, or a merge in the
+// span merged another branch or left a conflict no diff counts.
+func (r *Reviewer) unproven(ctx context.Context, dir string, pr forge.PR, since string, chain []PastReview) (string,
+	error) {
+	base := remote + "/" + pr.BaseBranch
+	for i, p := range chain {
+		if slices.ContainsFunc(chain[:i], func(q PastReview) bool { return q.MergeBase == p.MergeBase }) {
+			continue
+		}
+		if _, on, err := r.gitAsk(ctx, dir, noReplaceObjects, "merge-base", "--is-ancestor", p.MergeBase,
+			base); err != nil || !on {
+			return FallbackMergeBase, err
+		}
+	}
+	_, ancestor, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", since, pr.HeadSHA)
+	if err != nil || !ancestor {
+		return FallbackRewritten, err
+	}
+	out, err := r.gitOut(ctx, dir, "rev-list", "--first-parent", "--parents", since+".."+pr.HeadSHA)
+	if err != nil {
+		return "", err
+	}
+	merges, err := secondParents(out, since, pr.HeadSHA)
+	if err != nil {
+		return "", err
+	}
+	for _, m := range merges {
+		if _, on, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", m.second, base); err != nil || !on {
+			return FallbackNotBase, err
+		}
+		if uncounted, err := r.uncounted(ctx, dir, m); err != nil || uncounted {
+			return FallbackConflict, err
+		}
+	}
+	return "", nil
+}
+
+// gitDiffCmd is git's diff command; remergeDiff and numstatFlag are its flags the new part reads with.
+const (
+	gitDiffCmd  = "diff"
+	remergeDiff = "--remerge-diff"
+	numstatFlag = "--numstat"
+)
 
 // pinnedDiff keeps the config from hiding a change of the new part: no rename pairing, submodule ignore, filter or
 // external diff.
@@ -302,7 +316,7 @@ func (r *Reviewer) uncounted(ctx context.Context, dir string, m merge) (bool, er
 		return false, fmt.Errorf("%w: merge-tree of %s and %s names no conflicted path: %q", ErrUnreadable, m.first,
 			m.second, out)
 	}
-	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "show", "--numstat", "-z", "--remerge-diff",
+	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "show", numstatFlag, "-z", remergeDiff,
 		"--format="}, pinnedDiff, []string{m.commit})...)
 	if err != nil {
 		return false, err
