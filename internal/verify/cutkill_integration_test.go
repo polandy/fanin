@@ -165,17 +165,6 @@ func TestRP59CutOfALocalStepLogsNoFailedKill(t *testing.T) {
 	next()
 }
 
-// refusingKillSSH is cutFakeSSH that refuses the kill script with ssh's exit 255, after it wrote a line into the fifo
-// that replaces KILLED, so the test sees the kill tried.
-const refusingKillSSH = `#!/bin/sh
-while [ "$1" = -o ]; do shift 2; done
-shift
-[ "$1" = -- ] && shift
-case $1 in *"kill -KILL"*) echo refused > KILLED; exit 255;; esac
-setsid sh -c "$1" </dev/null >/dev/null 2>&1 &
-wait $!
-`
-
 // TestRP59FailedRemoteKillKeepsTheCall covers SCENARIOS RP-59 with real processes on a fake worker host whose kill
 // fails: the call stays in flight and the lease held until the step's command returned by itself.
 func TestRP59FailedRemoteKillKeepsTheCall(t *testing.T) {
@@ -190,7 +179,12 @@ func TestRP59FailedRemoteKillKeepsTheCall(t *testing.T) {
 	step := config.VerifyStep{Name: stepTest, Run: "cat " + gate + " > " + hold, Heavy: true}
 	clk := clock.NewManual(time.Unix(0, 0))
 	ds := drain.New().WithHoldLimit(clk, func() time.Duration { return time.Minute })
-	s := sshService(t, clk, tree, step, strings.Replace(refusingKillSSH, "KILLED", sshexec.Quote(killed), 1))
+	flag := filepath.Join(tree, "refuse")
+	if err := os.WriteFile(flag, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fake := strings.NewReplacer("KILLED", sshexec.Quote(killed), "FLAG", sshexec.Quote(flag)).Replace(flaggedKillSSH)
+	s := sshService(t, clk, tree, step, fake)
 	logs := &lockedBuffer{}
 	s.d.Log, s.d.InFlight = slog.New(slog.NewTextHandler(logs, nil)), ds
 	done := make(chan error, 1)
@@ -219,6 +213,10 @@ func TestRP59FailedRemoteKillKeepsTheCall(t *testing.T) {
 	var busy *BusyError
 	if _, err := s.d.Leases.Take(t.Context(), clk, cutHost, "other", 0); !errors.As(err, &busy) {
 		t.Errorf("Take for another owner = %v, want busy", err)
+	}
+	// the step returns by itself; the kill that follows finds nothing left
+	if err := os.Remove(flag); err != nil {
+		t.Fatal(err)
 	}
 	w, err := os.OpenFile(gate, os.O_WRONLY, 0)
 	if err != nil {
