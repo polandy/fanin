@@ -21,6 +21,8 @@ const (
 	AuthRun
 	// AuthWebhook needs no token: the handler checks the delivery's HMAC signature.
 	AuthWebhook
+	// AuthMetrics needs the metrics token or anything AuthOwner accepts; the metrics token opens no other route.
+	AuthMetrics
 	// AuthPublic needs nothing: the page's own files, the health check and the sign-in routes. Any route that
 	// answers data to the owner uses another value; a GET is guarded by default.
 	AuthPublic

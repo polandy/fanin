@@ -38,6 +38,8 @@ type EffectiveDaemon struct {
 	QueueToken SecretRef `yaml:"queue_token"`
 	// ConfirmToken is unset and unnamed when owner_confirm_token_env is absent.
 	ConfirmToken SecretRef `yaml:"owner_confirm_token"`
+	// MetricsToken is unset and unnamed when metrics_token_env is absent.
+	MetricsToken SecretRef `yaml:"metrics_token"`
 	// TelemetryRetention is fanin.yaml's telemetry_retention or its default.
 	TelemetryRetention Duration `yaml:"telemetry_retention"`
 }
@@ -61,6 +63,7 @@ func (c Config) Effective(name string, sec Secrets) (Effective, error) {
 	return Effective{
 		Daemon: EffectiveDaemon{Listen: c.Listen, Store: c.Store, Log: c.Log, OwnerToken: ref(sec, c.OwnerTokenEnv),
 			QueueToken: ref(sec, c.QueueTokenEnv), ConfirmToken: ref(sec, c.OwnerConfirmTokenEnv),
+			MetricsToken:       ref(sec, c.MetricsTokenEnv),
 			TelemetryRetention: c.TelemetryRetention},
 		Name: name, Project: p, Host: c.HostOf(p),
 		Forge: EffectiveForge{Name: p.Forge, Kind: f.Kind, URL: f.URL, Token: ref(sec, f.TokenEnv)},

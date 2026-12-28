@@ -3,9 +3,9 @@
 Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 
 **OB-1**
-- `GET /metrics` (no token) serves the Prometheus text format: tasks and runs per project and state, and the
-  counters of runs started, nudges, merges and adapter errors. A store that cannot be read is a 500, never partial
-  numbers.
+- `GET /metrics` (metrics or owner token, OB-47) serves the Prometheus text format: tasks and runs per project and
+  state, and the counters of runs started, nudges, merges and adapter errors. A store that cannot be read is
+  a 500, never partial numbers.
 - Source: —. Test: `internal/metrics/metrics_test.go`, `internal/api/metrics_route_test.go`. Mark: CHANGES (C-STORE).
 
 **OB-2**
@@ -355,3 +355,31 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   asked for meanwhile begins before the next one. Each result is timed on its own (OB-24).
 - Source: owner task fanin-1798 (2026-12-26). Test: `internal/sched/post_test.go` (`TestPostsOfOneTurn`,
   `TestPostsAndTheEndOfTheLoop`). Mark: NEW.
+
+**OB-47**
+- Given: `metrics_token_env` in `fanin.yaml`, optional.
+- Then: its token answers `GET /metrics` with 200 and is refused on every other registered route, reads included: 401
+  on an owner, queue or confirm route, elsewhere the answer an unknown token gets. A wrong token is 401, the owner
+  token keeps working. Unset or empty, only the owner reads `/metrics`. The config refuses a variable that is also the
+  owner's, the queue's or the confirm token's, and `api.New` an equal value (`config.ErrMetricsTokenShared`), so fanind does
+  not start. The token is compared in constant time and never logged; no child process gets the variable; a reload
+  keeps the old one. `fanin doctor` skips it when unconfigured and fails on an empty variable or another token's value.
+- Source: owner task fanin-1843 (2026-12-28). Test: `internal/api/metrics_token_test.go`,
+  `internal/config/metrics_token_test.go`, `internal/doctor/metrics_token_test.go`,
+  `cmd/fanind/metrics_token_test.go`. Mark: NEW.
+
+**OB-48**
+- Given: live runs in every task state.
+- Then: `fanin_slots_busy` counts per host the runs for which `model.HoldsSlot` is true: starting, working or stalled,
+  and the task does not gate, merge, pause or wait for the owner. A runs table that cannot be read is a 500.
+- Source: owner task fanin-1843 (2026-12-28). Test: `internal/store/metricsdata_test.go`. Mark: NEW.
+
+**OB-49**
+- Given: `metrics_token_env` and the other secrets of the config.
+- Then: the config refuses a variable that any other secret uses (`SecretEnvNames`, the trusted proxy's secret
+  included). `api.New` and the `metrics-token` row of `fanin doctor` refuse a token whose value another of these
+  variables holds, and one shorter than 32 characters (`MinMetricsTokenLen`); exactly 32 is accepted. The refusal names
+  the variables and the minimum, never a value.
+- Source: guard checks of PR #1095 (2026-12-28). Test: `internal/config/metrics_token_test.go`,
+  `internal/api/metrics_token_test.go`, `internal/doctor/metrics_token_test.go`, `cmd/fanind/metrics_token_test.go`.
+  Mark: NEW.
