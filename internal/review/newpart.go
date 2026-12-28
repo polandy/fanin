@@ -49,7 +49,7 @@ const (
 	FallbackBase      = "another or no recorded base branch"
 	FallbackBinary    = "a binary file of unknown size"
 	FallbackMergeBase = "no recorded merge base on the base branch"
-	FallbackConflict  = "a conflicted path that no diff counts"
+	FallbackConflict  = "a merge with a conflict"
 )
 
 // migrationGlob is every path below a directory named migrations.
@@ -139,6 +139,9 @@ func historyWhy(h []PastReview, since, decisions, base string) ([]PastReview, st
 	for h[s].Head != since {
 		s--
 	}
+	if why := carriedWhy(h[w : s+1]); why != "" {
+		return nil, why
+	}
 	// a carried base merge read no PR, so it sets no decisions baseline, but its merge base and base branch count
 	chain := slices.DeleteFunc(slices.Clone(h[w:s+1]), func(p PastReview) bool { return p.Kind == model.ReviewSkipped })
 	for _, p := range chain {
@@ -158,6 +161,22 @@ func historyWhy(h []PastReview, since, decisions, base string) ([]PastReview, st
 		return nil, FallbackThird
 	}
 	return chain, ""
+}
+
+// carriedWhy says why a carried base merge in h, after its first entry, is no proof: it recorded no earlier head, or
+// it carried a ready head other than the one just before it (the branch was reset to an older reviewed head), whose
+// base, merge base, decisions and count the chain never compared.
+func carriedWhy(h []PastReview) string {
+	for j := 1; j < len(h); j++ {
+		switch {
+		case h[j].Kind != model.ReviewCarried:
+		case h[j].Earlier == "":
+			return FallbackNoRecord
+		case h[j].Earlier != h[j-1].Head:
+			return FallbackRewritten
+		}
+	}
+	return ""
 }
 
 // ran is the reviews of h that read the PR.
@@ -294,7 +313,7 @@ func DecisionsKey(body string) string {
 func newPartNote(np *newPart, at string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%s: fanin reviewed head %s as ready. Since then the PR changed only what is below: the "+
-		"task's own commits and, for each merge of the base, what it resolved by hand (`git log -p --first-parent "+
+		"task's own commits and, for each clean merge of the base, what it changed by hand (`git log -p --first-parent "+
 		"--remerge-diff --reverse %s..%s`, %d changed lines). Judge this new part with the same blocking rule and the "+
 		"same ledger; open any file it touches or that calls it, and check that it does not break what the earlier "+
 		"review relied on. Do not review the rest again. The verdict covers the PR at this head.\n"+

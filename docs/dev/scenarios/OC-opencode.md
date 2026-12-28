@@ -775,8 +775,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-86**
 - Given: fanin's review of head R was ready, and the PR moved on to head H, which R is an ancestor of, with commits of
   its own and merges of the base.
-- Then: the run reads only the new part: the task's own commits and, for each merge of the base, what it resolved by
-  hand (`git log -p --first-parent --remerge-diff --reverse R..H`); a clean merge adds nothing to it. The prompt carries
+- Then: the run reads only the new part: the task's own commits and, for each clean merge of the base, what it changed
+  by hand (`git log -p --first-parent --remerge-diff --reverse R..H`); a clean merge adds nothing to it. The prompt carries
   R's review text as fanind kept it (OC-83; when R is a carried base merge, the text of the ready review it carried)
   and the new part, and asks for a verdict on the PR at H under the same
   blocking rule and ledger, checking that the new part does not break what the earlier review relied on. With an open
@@ -792,7 +792,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
   reads the whole PR instead, and the result names why. What it builds on is every review that ran from the newest
   whole review up to R (fix diffs and new parts between them included), and the carried base merges among them: a
   carry sets no decisions baseline and does not count, but it records the merged base commit as its merge base and
-  its base branch, and both are checked. So the whole PR is read when: no finished
+  its base branch, and both are checked; a carry must stand on the head of the review or carry just before it. So the
+  whole PR is read when: a carry recorded no earlier head or carried an older ready head (the branch was reset to it); no finished
   ready review text is kept of R or, when R was carried, of the review that ran before it; no whole review is on
   record; one of those reviews has no decisions key, base branch or merge base recorded, saw another base branch or
   other `## Decisions (self)` items than the PR has now (a fix diff or carry between them launders neither), or its
@@ -800,9 +801,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   (new part or fix diff) already followed the newest whole one (every third review is whole; a fix diff does not reset
   the count, a carry or skip does not count); a head skipped by `review_skip_paths` lies after the review that ran,
   up to R (also with a carry between them); R is no ancestor of H (rewritten); the first-parent chain from H does not
-  reach R or holds an octopus merge; a merge's second parent is not on the base; a merge's re-merge leaves a path
-  conflicted that the merge's re-merge diff does not count (a modify/delete kept by the PR, a binary conflict
-  resolved to one side); the new part is empty, touches a protected, workflow, guard, migration or owner path (or the
+  reach R or holds an octopus merge; a merge's second parent is not on the base; a merge since R had a conflict,
+  whatever its size (its resolution can keep a 5000-line file or block the base deleted while the re-merge diff counts
+  a line or two); the new part is empty, touches a protected, workflow, guard, migration or owner path (or the
   owner list), has over 400 changed lines or over half of the PR's own diff, or holds a binary file (a `-` in
   numstat, also through a base `.gitattributes`); or a git call fails or answers unreadably. Such a run is not told to
   read only the diff since R.

@@ -41,7 +41,7 @@ func (r *Reviewer) unproven(ctx context.Context, dir string, pr forge.PR, since 
 		if _, on, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", m.second, base); err != nil || !on {
 			return FallbackNotBase, err
 		}
-		if uncounted, err := r.uncounted(ctx, dir, m); err != nil || uncounted {
+		if conflict, err := r.conflicted(ctx, dir, m); err != nil || conflict {
 			return FallbackConflict, err
 		}
 	}
@@ -59,35 +59,18 @@ const (
 // external diff.
 var pinnedDiff = []string{"--no-renames", "--ignore-submodules=none", "--no-textconv", "--no-ext-diff"}
 
-// uncounted reports a path git's own re-merge of merge m leaves conflicted that the merge's re-merge diff does not
-// count: a hand resolution that shows in no diff (a kept side of a modify/delete, a binary file resolved to one side)
-// is new, yet would count 0 lines for every limit.
-func (r *Reviewer) uncounted(ctx context.Context, dir string, m merge) (bool, error) {
-	out, clean, err := r.gitAsk(ctx, dir, noReplaceObjects, "merge-tree", "--write-tree", "--name-only",
-		"--no-messages", "-z", m.first, m.second)
-	if err != nil || clean {
-		return false, err
-	}
-	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
-	if len(f) < 2 || !shaPattern.MatchString(f[0]) || slices.Contains(f[1:], "") {
-		return false, fmt.Errorf("%w: merge-tree of %s and %s names no conflicted path: %q", ErrUnreadable, m.first,
-			m.second, out)
-	}
-	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "show", numstatFlag, "-z", remergeDiff,
-		"--format="}, pinnedDiff, []string{m.commit})...)
-	if err != nil {
-		return false, err
-	}
-	counted, _, _, err := numstat(out)
-	if err != nil {
-		return false, err
-	}
-	return slices.ContainsFunc(f[1:], func(p string) bool { return !slices.Contains(counted, p) }), nil
+// conflicted reports whether git's own re-merge of merge m conflicts. Its hand resolution can put any size of change
+// into the PR, yet the re-merge diff may count a line or two of it (a kept side of a deleted file or block, a binary
+// file), so no limit can be trusted for it.
+func (r *Reviewer) conflicted(ctx context.Context, dir string, m merge) (bool, error) {
+	_, clean, err := r.gitAsk(ctx, dir, noReplaceObjects, "merge-tree", "--write-tree", "--no-messages", m.first,
+		m.second)
+	return err == nil && !clean, err
 }
 
 // merge is a two-way merge commit of the first-parent chain with its parents.
 type merge struct {
-	commit, first, second string
+	first, second string
 }
 
 // secondParents reads `git rev-list --first-parent --parents since..head`: a first-parent chain from head down to a
@@ -104,7 +87,7 @@ func secondParents(out, since, head string) ([]merge, error) {
 				line, next)
 		}
 		if len(f) == mergeParents+1 {
-			merged = append(merged, merge{commit: f[0], first: f[1], second: f[2]})
+			merged = append(merged, merge{first: f[1], second: f[2]})
 		}
 		next = f[1]
 	}

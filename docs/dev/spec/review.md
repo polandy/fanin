@@ -283,9 +283,9 @@ carries the earlier review's text as fanind kept it from that run (cut to `revie
 fence it cannot close.
 
 - **The new part** is the task's own change since `Since`: its own commits, and for each merge of the base only what
-  the merge resolved by hand. git reads it with `git log -p --first-parent --remerge-diff --no-renames --reverse
-  <since>..<head>`: `--remerge-diff` shows a merge as the diff between git's own re-merge (with its conflict markers)
-  and the commit, so a clean merge shows nothing and a hand resolution shows only the resolution.
+  the merge changed by hand. git reads it with `git log -p --first-parent --remerge-diff --no-renames --reverse
+  <since>..<head>`: `--remerge-diff` shows a merge as the diff between git's own re-merge and the commit, so a clean
+  merge shows nothing. A merge with a conflict reads the whole PR (item 8).
 - **What the run is told:** judge the new part with the same blocking rule and the same ledger (the delta note of the
   ledger is added as for any run, with the late-finding rule, but without its "diff since the last review" sentence, as
   the note names what to read), open any file it touches or that calls it, check that it does not break what the
@@ -296,7 +296,10 @@ fence it cannot close.
   the reviews that ran, fix diffs and new parts included, and the carried base merges among them. A carry read no PR,
   so it sets no decisions baseline and does not count toward the third review, but its merge took base commits as
   base content: it records the merged base commit as its merge base (`Result.MergeBase`) and its base branch, and
-  both are checked like those of a review that ran. Skipped reviews are left out.
+  both are checked like those of a review that ran. A carry must stand on the head of the review or carry just before
+  it (`PastReview.Earlier`, the `earlier_head` attr): a carry of an older ready head, after the branch was reset to
+  it, reads the whole PR (`review.FallbackRewritten`; without a recorded earlier head `review.FallbackNoRecord`), as
+  that head's base, merge base, decisions and count were never compared. Skipped reviews are left out.
 - **The whole PR is read instead** (`Result.Fallback`, one of the `review.Fallback*` constants) when:
   1. no finished ready review is kept (OC-83) of the head of the newest review up to `Since` that ran: `Since` itself,
      or after a carried base merge the ready head it carried, as a carry keeps no text. The kept text is not ready (an
@@ -321,11 +324,10 @@ fence it cannot close.
   6. `git merge-base --is-ancestor <since> <head>` exits 1: the branch was rewritten;
   7. `git rev-list --first-parent --parents <since>..<head>` is no chain of commits and two-way merges from the head
      down to `Since`, or a merge's second parent is not an ancestor of `origin/<base>` (a merge of another branch);
-  8. git's own re-merge of a merge in the span leaves a path conflicted (`git merge-tree --write-tree --name-only -z
-     <p1> <p2>`, exit 1) that the merge's re-merge diff (`git show --numstat -z --remerge-diff <merge>`) does not
-     count (`review.FallbackConflict`): a hand resolution that keeps the PR's side of a modify/delete or one side of a
-     binary file shows in no diff, so it would count 0 lines for every limit. A conflicted path the diff counts is in
-     the new part and goes through the checks below;
+  8. a merge in the span had a conflict (`git merge-tree --write-tree <p1> <p2>` exits 1, `review.FallbackConflict`),
+     whatever its size: a hand resolution can put any size of change into the PR while the re-merge diff counts a
+     line or two of it (the PR's side kept of a file or block the base deleted, a binary file resolved to one side),
+     so no limit can be trusted for it;
   9. the new part (`git log --first-parent --remerge-diff --no-renames --numstat -z`) is empty, holds a binary file
      (a `-` record: an unknown size is no zero, `review.FallbackBinary`), or touches a guarded
      path: `pathglob.ProtectedPaths` (forge, workflow, agent, build, lint and secret config), the CI guard and verify

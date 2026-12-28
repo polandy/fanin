@@ -122,6 +122,8 @@ type PastReview struct {
 	Base string
 	// MergeBase is the merge base of the head with the base at the review; empty when none was recorded.
 	MergeBase string
+	// Earlier is the head a fix-diff, new-part or carried review built on; a carry stands on it.
+	Earlier string
 }
 
 // Request is the review of one PR of one project.

@@ -347,7 +347,8 @@ func reviewRound(ctx context.Context, st *store.Store, id model.TaskID) (int, []
 			!strings.HasSuffix(ev.Detail, sched.HeldDetail) {
 			history = append(history, review.PastReview{Head: ev.Attrs[model.AttrHead],
 				Kind: model.ReviewKind(ev.Attrs[model.AttrReviewKind]), Decisions: ev.Attrs[model.AttrDecisionsKey],
-				Base: ev.Attrs[model.AttrBaseBranch], MergeBase: ev.Attrs[model.AttrMergeBase]})
+				Base: ev.Attrs[model.AttrBaseBranch], MergeBase: ev.Attrs[model.AttrMergeBase],
+				Earlier: ev.Attrs[model.AttrEarlierHead]})
 		}
 	}
 	return len(history) + 1, history, nil

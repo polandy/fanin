@@ -28,13 +28,14 @@ first group 78 % stayed ready: 22 % found something. Such a push needs a review,
 Option 3, under one rule: the new part is read only when everything it builds on is recorded and proven, and anything
 missing or unproven reads the whole PR. It builds on every review that ran from the newest whole review up to the
 ready head, fix diffs and new parts included, and on the carried base merges among them, which record the merged
-base commit as their merge base; each of them must have recorded the decisions key, the base branch and
+base commit as their merge base and must stand on the head just before them (a carry of an older ready head reads
+the whole PR); each of them must have recorded the decisions key, the base branch and
 the merge base it read the PR from, the same decisions and base branch as the PR has now, and a merge base still on
 the base (a base rewritten under the same name turns base commits into PR content nobody read). A head skipped by
 `review_skip_paths` since the review that ran has content of its own nobody read; a whole review after a skip or a
 carry builds on no finished review, so it gets no late-finding rule. git computes the new part from the ready head to
-the new one; an unreadable or odd answer, a rewritten branch, a merge of a branch other than the base, a conflicted
-path that the merge's re-merge diff does not count, a guarded, owner, migration or workflow path, a binary file (git
+the new one; an unreadable or odd answer, a rewritten branch, a merge of a branch other than the base, any merge with a
+conflict (its hand resolution can put any size into the PR that the re-merge diff hardly counts), a guarded, owner, migration or workflow path, a binary file (git
 counts no lines of it), more than 400 changed lines or more than half of the PR's own diff read the whole PR. So does
 every third review after a whole one: a fix diff counts and does not reset the count. git runs with the submodule,
 textconv, external diff and replace settings of the config pinned, so no config hides a change. The limits are
