@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pathglob"
 	"github.com/polandy/fanin/internal/review"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/verify/featuremap"
 )
@@ -400,6 +402,66 @@ func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 			t.Errorf("statuses = %+v, want one naming the first blocker within the limit", st)
 		}
 	})
+	// heldMap is a review of the PR with the invalid map whose first call posts the marked comment without a findings
+	// block and whose second call fails as second says; it ends held.
+	heldMap := func(t *testing.T, marked, second string) (review.Result, error) {
+		t.Helper()
+		again := []forge.Comment{comment(9, marked)}
+		reply := testutil.Reply{Stdout: okJSON}
+		switch second {
+		case "again_unreadable":
+			again = []forge.Comment{comment(9, marked+"\n")}
+		case "timeout":
+			reply = testutil.Reply{Err: runtime.ErrTimeout}
+		}
+		r := newRenderSetup(t, nil, []forge.Comment{comment(9, marked)}, again)
+		r.s.cfg.Render = nil
+		r.parents = true
+		r.s.cfg.VerifySkill = verifySkill
+		r.f.prFiles = changed
+		r.onAdd = func() {
+			dir := filepath.Join(r.wt, featureDir)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				panic(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, uiName), []byte(tooManyPaths()), 0o644); err != nil {
+				panic(err)
+			}
+		}
+		r.script(testutil.Reply{Stdout: okJSON}, reply)
+		req := request()
+		req.Dir = r.dir
+		accepted := fm
+		accepted.Status = model.BlockerAccepted
+		req.Ledger = []model.Blocker{accepted}
+		got, err := r.s.reviewer().Review(context.Background(), req)
+		r.rr.Done()
+		return got, err
+	}
+	for _, class := range []model.BlockerClass{model.BlockerMustFix, model.BlockerCritical} {
+		for _, second := range []string{"again_unreadable", "timeout", "no_comment"} {
+			t.Run(fmt.Sprintf("VF-67_an_accepted_map_blocker_does_not_cover_a_held_review_%s_%s", class, second),
+				func(t *testing.T) {
+					entry := strings.Replace(strings.Replace(mustFixJSON, `"B1"`, `"`+fm.ID+`"`, 1), `"must-fix"`,
+						`"`+string(class)+`"`, 1)
+					marked := "## PR quality review\n\n- the map.\n\n" + blockerBlock("["+entry+"]") +
+						"\n\nMerge readiness: Not ready"
+					got, err := heldMap(t, marked, second)
+					if err != nil || got.Verdict != review.NotReady || !got.Held {
+						t.Fatalf("Review = %+v, %v; want held not ready", got, err)
+					}
+					accepted := fm
+					accepted.Status = model.BlockerAccepted
+					out := ledger.Apply([]model.Blocker{accepted}, model.BlockerProgress{Rounds: 1}, got.Blockers)
+					if !openAtLeast(out.Ledger, class) {
+						t.Errorf("ledger = %+v, want an open %s: the acceptance covers no held review", out.Ledger, class)
+					}
+					if len(got.Own) != 1 || !got.Own[0].Open() || got.Own[0].ID == fm.ID {
+						t.Errorf("own = %+v, want fanind's open blocker under an ID of its own", got.Own)
+					}
+				})
+		}
+	}
 	t.Run("VF-67_a_held_review_keeps_faninds_blocker", func(t *testing.T) {
 		owner := strings.Replace(mustFixJSON, `"must-fix"`, `"owner-decision"`, 1)
 		marked := "## PR quality review\n\n- needs the owner.\n\n" + blockerBlock("["+owner+"]") +

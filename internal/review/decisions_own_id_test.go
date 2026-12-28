@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +26,15 @@ func statusOf(blockers []model.Blocker, id string) model.BlockerStatus {
 		return blockers[i].Status
 	}
 	return ""
+}
+
+// openAtLeast reports whether ledger holds an open blocker of class or a stronger one, so that nothing merges unasked.
+func openAtLeast(ledger []model.Blocker, class model.BlockerClass) bool {
+	order := []model.BlockerClass{model.BlockerFollowUp, model.BlockerOwnerDecision, model.BlockerDescription,
+		model.BlockerMustFix, model.BlockerCritical}
+	return slices.ContainsFunc(ledger, func(b model.Blocker) bool {
+		return b.Open() && slices.Index(order, b.Class) >= slices.Index(order, class)
+	})
 }
 
 // wantHeld fails unless the review ended through the path for unreadable reviews: held not ready (OC-85), never
@@ -119,6 +129,38 @@ func TestUnknownOwnIDVF67(t *testing.T) {
 					t.Errorf("ledger = %+v, want B1 open again as must-fix", out.Ledger)
 				}
 			})
+	}
+	weakToStrong := []model.BlockerClass{model.BlockerOwnerDecision, model.BlockerDescription, model.BlockerMustFix,
+		model.BlockerCritical}
+	for li, held := range weakToStrong {
+		for _, class := range weakToStrong[li+1:] {
+			for _, status := range []model.BlockerStatus{model.BlockerDone, model.BlockerOpen} {
+				entry := strings.Replace(mustFixJSON, `"must-fix"`, `"`+string(class)+`"`, 1)
+				for name, entries := range map[string]string{
+					"alone": entry,
+					"beside_an_owner-decision": entry + "," + strings.Replace(asID(mustFixJSON, "B2"), `"must-fix"`,
+						`"owner-decision"`, 1),
+				} {
+					t.Run(fmt.Sprintf("VF-67_a_%s_%s_named_as_%s_%s_in_a_held_review_stays_%s", status, held, class, name,
+						class), func(t *testing.T) {
+						req := request()
+						l := wantMustFix
+						l.Class, l.Status = held, status
+						req.Ledger = []model.Blocker{l}
+						spec := strings.Replace(followUpJSON, `"B2"`, `"`+model.BlockerDecisionSpec+`"`, 1)
+						body := withBlockers(list(entries, spec), "Not ready")
+						got, _, err := runReview(t, req, body, body)
+						if err != nil || got.Verdict != review.NotReady || !got.Held {
+							t.Fatalf("Review = %+v, %v; want held not ready", got, err)
+						}
+						out := ledger.Apply(req.Ledger, model.BlockerProgress{Rounds: 1}, got.Blockers)
+						if !openAtLeast(out.Ledger, class) {
+							t.Errorf("ledger = %+v, want an open %s", out.Ledger, class)
+						}
+					})
+				}
+			}
+		}
 	}
 	t.Run("VF-67_a_known_fanind_id_is_read_as_on_main", func(t *testing.T) {
 		req := request()
