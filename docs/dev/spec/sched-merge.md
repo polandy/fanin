@@ -86,6 +86,11 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)), i
   and the update may be sent again. An update refused as `forge.ErrHeadMoved` is judged the same way. The remembered
   sync is in memory only: after a restart the update may be sent once more, and its answer is judged by comparing the
   PR's head with the gated one, where a head that has not changed counts.
+  A head counts as moved by merge commits of the base only (`OnlyMerges`, MG-37) when it descends from the old one, its
+  first-parent line holds no commit but merges, and it brings no other commit the base lacks: the first-parent commits
+  since the old head are as many as all commits reachable from the new head but from neither the old head nor
+  `origin/<base>`. A merge of any other branch brings more, so it is not the base's. A count that cannot be read is an
+  error, never a yes. What a merge commit itself changes is not compared here; the new head is gated and reviewed anyway.
   Every merge fanind gives up, whether for the moved heads, a refused or failed merge, an unreadable re-gate, the last
   conflict run or a spent merge lease, asks the owner with the attr `merge_given_up` on the `task_state` event, which
   frees the task's lane (CH-77). A failed pre-go check, a wait for the go and a failed post-merge hook do not carry it.
@@ -396,12 +401,6 @@ check fetches the commit from the URL of `origin`. That URL only delivers object
 proves them. The repo shares no objects, refs, config or attributes with a worktree. Git runs there without the user's and the system's config and attributes and with replace refs off, so only
 its built-in merge decides: a merge that needs another driver differs or conflicts, and ends the go. The first check of
 a project fetches its whole history.
-
-A head counts as moved by merge commits of the base only (`OnlyMerges`, MG-37) when it descends from the old one, its
-first-parent line holds no commit but merges, and it brings no other commit the base lacks: the first-parent commits
-since the old head are as many as all commits reachable from the new head but from neither the old head nor
-`origin/<base>`. A merge of any other branch brings more, so it is not the base's. A count that cannot be read is an
-error, never a yes. What a merge commit itself changes is not compared here; the new head is gated and reviewed anyway.
 
 Then the go moves to the new head with a `go_carried` event (`go carried from <old> to <new>: pure merge of <base>`,
 attrs `from` and `head`) and merges it under the lock as a go for that head; CI and the review of the new head count as

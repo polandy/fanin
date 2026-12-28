@@ -253,13 +253,13 @@ func TestGitBranchWork(t *testing.T) {
 		}
 	})
 
-	t.Run("MG-33_a_merge_of_a_branch_that_is_not_the_base_drops_the_go", func(t *testing.T) {
+	t.Run("MG-37_a_merge_of_a_branch_that_is_not_the_base_is_no_own_sync", func(t *testing.T) {
 		if got, err := onlyMerges(t, answers("0", "0", "1", "3")...); got || err != nil {
 			t.Errorf("OnlyMerges = %v, %v; want false, no error", got, err)
 		}
 	})
 
-	t.Run("MG-33_an_unreadable_count_is_an_error", func(t *testing.T) {
+	t.Run("MG-37_an_unreadable_count_is_an_error", func(t *testing.T) {
 		good := []string{"0", "0", "1", "1"}
 		for i := range counts {
 			for name, bad := range map[string]testutil.Reply{"x": {Stdout: "x\n"}, "exit_128": {ExitCode: 128}} {

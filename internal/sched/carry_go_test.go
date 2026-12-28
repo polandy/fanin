@@ -158,9 +158,9 @@ func TestBaseMergedHead(t *testing.T) {
 	}
 }
 
-func TestUnreadableWorktreeCarriesNoGo(t *testing.T) {
+func TestUnreadableWorktreeIsNoOwnSync(t *testing.T) {
 	parallel(t)
-	t.Run("MG-33_an_unreadable_worktree_carries_no_go", func(t *testing.T) {
+	t.Run("MG-37_an_unreadable_worktree_is_no_own_sync", func(t *testing.T) {
 		for _, tc := range []struct {
 			broken        bool
 			want, wantLog string

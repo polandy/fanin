@@ -3,7 +3,6 @@ package owner
 import (
 	"context"
 	"fmt"
-	"runtime/debug"
 	"slices"
 
 	"github.com/polandy/fanin/internal/model"
@@ -31,7 +30,6 @@ func (s *Service) AskNote(ctx context.Context, q model.OwnerQuestion) (string, e
 
 // CloseNote closes the open stalled-loop questions of a task whose project runs again.
 func (s *Service) CloseNote(ctx context.Context, id model.TaskID) error {
-	println("DBG CloseNote", string(id), string(debug.Stack()))
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return tx.CloseTaskQuestions(ctx, id, model.QuestionStalled, MovedOnAnswer)
 	})
