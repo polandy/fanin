@@ -75,12 +75,12 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)), i
   NOCI, ready for the go. A merge that started on its own leaves no standing go, so a PR that needs the go after a
   pending re-gate waits for it (`dropUngivenGo`).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the task gets a new gate turn, as for a moved re-gate, and the go is judged on the new green head (MG-43). The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
+  nothing: the task gets a new gate turn, as for a moved re-gate, and the go is judged on the new green head (MG-43). The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits of the base only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
   The forge applies an accepted branch update asynchronously, so fanind remembers per task the head it asked the
   update for and when (`MergeQueue.syncs`). While the PR still answers that head within `SyncGrace` (2 min on the
   scheduler's clock), the gate reads it again every 20 s; that turn records no verdict, sends no second update and
   counts nothing. The go for the old head stands until the new head is green and is judged then (MG-43). Once the head changed, `OnlyMerges`
-  from the remembered head decides: only merge commits is fanind's own sync, anything else counts; a comparison that
+  from the remembered head decides: merge commits of the base only is fanind's own sync, anything else counts; a comparison that
   cannot be read counts nothing yet and is made again on the next gate turn, but a head that is itself behind the
   base and still cannot be compared counts. A head unchanged after the grace is an update without effect: it counts
   and the update may be sent again. An update refused as `forge.ErrHeadMoved` is judged the same way. The remembered
@@ -396,6 +396,12 @@ check fetches the commit from the URL of `origin`. That URL only delivers object
 proves them. The repo shares no objects, refs, config or attributes with a worktree. Git runs there without the user's and the system's config and attributes and with replace refs off, so only
 its built-in merge decides: a merge that needs another driver differs or conflicts, and ends the go. The first check of
 a project fetches its whole history.
+
+A head counts as moved by merge commits of the base only (`OnlyMerges`, MG-37) when it descends from the old one, its
+first-parent line holds no commit but merges, and it brings no other commit the base lacks: the first-parent commits
+since the old head are as many as all commits reachable from the new head but from neither the old head nor
+`origin/<base>`. A merge of any other branch brings more, so it is not the base's. A count that cannot be read is an
+error, never a yes. What a merge commit itself changes is not compared here; the new head is gated and reviewed anyway.
 
 Then the go moves to the new head with a `go_carried` event (`go carried from <old> to <new>: pure merge of <base>`,
 attrs `from` and `head`) and merges it under the lock as a go for that head; CI and the review of the new head count as

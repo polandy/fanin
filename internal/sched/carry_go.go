@@ -208,13 +208,13 @@ func (s *MergeQueue) standGo(id model.TaskID) {
 }
 
 // movedEnd ends a merge the forge refused for a moved head: own when the new head differs from head only by merge
-// commits (MG-37). Whether the owner's go covers the new head is judged once its gate is green (MG-43).
+// commits of the base (MG-37). Whether the owner's go covers the new head is judged once its gate is green (MG-43).
 func (s *Scheduler) movedEnd(ctx context.Context, j mergeJob, head string) mergeEnd {
 	return mergeEnd{moved: true, own: s.baseMergedHead(ctx, j, head) != ""}
 }
 
-// baseMergedHead returns the PR's current head when it differs from approved only by merge commits (fanind's own
-// base sync); "" for any other move or anything unreadable.
+// baseMergedHead returns the PR's current head when it differs from approved only by merge commits of the base
+// (fanind's own base sync); "" for any other move or anything unreadable.
 func (s *Scheduler) baseMergedHead(ctx context.Context, j mergeJob, approved string) string {
 	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
 	cur, err := s.openHead(ctx, j)
@@ -253,8 +253,8 @@ func (s *Scheduler) openHead(ctx context.Context, j mergeJob) (string, error) {
 	return pr.HeadSHA, nil
 }
 
-// onlyMerges reports whether to adds only merge commits to from in the worktree of run's task; false when the branch
-// work cannot compare or the task has no worktree.
+// onlyMerges reports whether to adds only merge commits of the base to from in the worktree of run's task; false when
+// the branch work cannot compare or the task has no worktree.
 func (s *Scheduler) onlyMerges(ctx context.Context, p config.Project, run model.Run, from, to string) (bool, error) {
 	bm, ok := s.d.Branches.(BaseMerges)
 	if !ok {
@@ -264,7 +264,7 @@ func (s *Scheduler) onlyMerges(ctx context.Context, p config.Project, run model.
 	if err != nil || !has {
 		return false, err
 	}
-	return bm.OnlyMerges(ctx, tree, from, to)
+	return bm.OnlyMerges(ctx, p, tree, from, to)
 }
 
 // taskTree is the worktree path of run's task; has is false when the task has none.

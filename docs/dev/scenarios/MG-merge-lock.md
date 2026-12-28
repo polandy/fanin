@@ -427,7 +427,10 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: the refusal is never an owner question. fanind gates the new head and merges it once it is green and
   reviewed. The go stands only when the new head holds nothing but fanind's own pure base merges on top of H
   (MG-43); a base merge by anyone else, any other new commit, or a history that cannot be read ends the go and asks again. An open, mergeable PR's stuck
-  question never recommends cancel.
+  question never recommends cancel. A move counts as fanind's own sync only by merge commits of the base only: a
+  merged branch that is not the base, or an unreadable count or worktree, is not one (tests
+  `MG-33_a_merge_of_a_branch_that_is_not_the_base_drops_the_go`, `MG-33_an_unreadable_count_is_an_error`,
+  `MG-33_an_unreadable_worktree_carries_no_go`).
 - Source: owner task fanin-900. Test: `internal/forge/github/write_test.go`, `internal/sched/carry_go_test.go`,
   `internal/sched/branchwork_test.go`, `internal/owner/stuck_test.go`. Mark: CHANGES (MG-43).
 
@@ -471,7 +474,8 @@ These scenarios cover how merges are serialised and what happens after one.
 
 **MG-37**
 - Given: the PR head moves only because fanind updated the branch with the base (the stale-head backstop of MG-29,
-  or a refused merge whose new head differs from the gated one by merge commits only).
+  or a refused merge whose new head differs from the gated one by merge commits of the base only; test
+  `MG-33_only_merge_commits_past_the_approved_head_count_as_a_base_merge`).
 - Then: the new head is gated again and the move does not count toward `merge.moved_rounds`; a head with a worker
   commit counts as in MG-36. Three own syncs ask no owner; two own syncs and a worker push count 1; three worker
   pushes ask the owner.
