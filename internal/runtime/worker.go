@@ -87,7 +87,7 @@ type RunSpec struct {
 	Kind string
 	// Base is the project's base branch; the opencode sandbox clone is synced to it.
 	Base string
-	// SkillDir, when set, is a directory with .claude/skills/ outside the worktree; claude gets it as --add-dir.
+	// SkillDir, when set, is a directory with .claude/skills/ outside the worktree; claude gets it as SkillArgs.
 	SkillDir string
 	// PathDir, when set, goes first on the pane's PATH before the agent starts.
 	PathDir string
@@ -95,13 +95,19 @@ type RunSpec struct {
 	TempDir string
 	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.
 	Runtime string
+	// Endpoint, when set, is the server a claude run talks to in place of the owner's account (SCENARIOS MC-18).
+	Endpoint *Endpoint
 	// PermissionMode is claude's --permission-mode; empty is model.PermissionAuto (SCENARIOS PM-17).
 	PermissionMode model.PermissionMode
 }
 
-// PermissionArg is the value of claude's --permission-mode for the run.
+// PermissionArg is the value of claude's --permission-mode for the run; one against an endpoint never gets auto
+// (SCENARIOS MC-18).
 func (s RunSpec) PermissionArg() string {
-	if s.PermissionMode == "" {
+	switch {
+	case s.Endpoint != nil && (s.PermissionMode == "" || s.PermissionMode == model.PermissionAuto):
+		return string(model.PermissionDontAsk)
+	case s.PermissionMode == "":
 		return string(model.PermissionAuto)
 	}
 	return string(s.PermissionMode)

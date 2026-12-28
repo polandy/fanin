@@ -118,6 +118,9 @@ const StateDir = config.StateDirName
 // OCShimDir is the directory next to the store that holds the opencode launcher shim.
 const OCShimDir = "oc-bin"
 
+// ClaudeShimDir is the directory next to the store that holds the claude wrapper of endpoint kinds.
+const ClaudeShimDir = "claude-bin"
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	hup := make(chan os.Signal, 1)
@@ -281,7 +284,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		usePermissions(ctx, live, reports, st, svc, parts.forges, log, d)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	workers, err := workerServices(live, reports, svc, st, parts.forges, runnerOf(d), verifier, log)
+	workers, err := workerServices(live, reports, svc, st, parts.forges, runnerOf(d), verifier,
+		report.Bound(prDescriptions{cfg: live, st: st, forges: parts.forges}, d.clock), log)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}

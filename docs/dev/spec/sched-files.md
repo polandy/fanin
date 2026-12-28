@@ -39,6 +39,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `review_nudge.go` | Skips repeated review nudges and waits for a ruling arbiter | - |
 | `review_record.go` | Appends review results, findings and blocker rounds in a transaction | - |
 | `review_hold.go` | Keeps a review run, a fresh one included, that met the forge rate hold from starting or counting as failed | `review_hold_test.go` |
+| `review_decisions.go` | Holds a review start while the PR description misses decisions and sends the worker back once per head (AW-74) | `review_decisions_test.go` |
 | `shape_pr.go` | Ends or gates a running PR task by its reported result | `shape_pr_test.go` |
 | `shape_pr_read.go` | Hands the gate the head already read and counts nudges | `loopfacts_test.go` |
 | `shape_pr_red.go` | Answers a red gate with a review, fix, conflict or verify nudge | - |
@@ -163,6 +164,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `basefeed.go` | Makes the base and branches current in a remote project's clone | `basefeed_test.go` |
 | `edit_guard.go` | Refuses a spawn when the task was edited since it was read | - |
 | `files.go` | Writes a run's MCP config and settings and marks closed workers | `files_test.go` |
+| `files_rules.go` | Adds the repository's deny and ask rules to the settings of an endpoint run (MC-23) | `files_rules_test.go` |
 | `host_gate.go` | Holds spawns, handovers and nudges while a worker host is down | `host_gate_test.go` |
 | `maintainenv.go` | Runs a project's maintain setup command in a run's worktree | `maintainenv_test.go` |
 | `modelchoice.go` | Applies the project's model rules to a task | - |
@@ -178,7 +180,8 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `branchwork.go` | Saves a spent run's work and reads its branch for the handover | `branchwork_test.go` |
 | `branchwork_base.go` | Reads the merge base of a worktree's branch and the base branch | `branchwork_base_argv_test.go` |
 | `continuation.go` | Reads whether a queued task continues its last run | `eventsguard_test.go` |
-| `handover.go` | Hands a spent run over to a fresh one, with provisioned skills | `handover_facts_test.go` |
+| `handover.go` | Hands a spent run over to a fresh one and launches a run | `handover_facts_test.go` |
+| `run_skills.go` | Provisions the skills a run's labels call for and clears old in-worktree copies | - |
 | `handover_facts.go` | Saves uncommitted work and reads branch facts for the handover | `handover_facts_test.go` |
 | `handover_answers.go` | Lists the owner's answers to earlier worker questions for the handover | `handover_answers_test.go` |
 | `handover_opts.go` | Options of a handover: upgrade model, open items and counters | - |

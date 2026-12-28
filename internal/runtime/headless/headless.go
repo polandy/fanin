@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,13 +37,15 @@ type Spec struct {
 	DisallowedTools []string
 	// AddDirs are working directories besides Dir the tools may read and write.
 	AddDirs []string
-	// PermissionMode is claude's --permission-mode; empty keeps claude's default.
+	// PermissionMode is claude's --permission-mode; empty keeps claude's default. An Endpoint run is always default.
 	PermissionMode string
 	// MaxTurns caps the agentic turns of the run (--max-turns); 0 leaves claude's default.
 	MaxTurns int
 	Timeout  time.Duration
 	// Env entries (KEY=value) are added to the process environment.
 	Env []string
+	// Endpoint, when set, is the server the run talks to, with its model in place of Model (SCENARIOS MC-18).
+	Endpoint *runtime.Endpoint
 }
 
 // Usage is the token count of one run.
@@ -138,13 +141,18 @@ func (s Spec) validate() error {
 	return nil
 }
 
-func (s Spec) argv() []string {
-	argv := []string{Command, "-p", "--output-format", "json", "--model", s.Model}
+// argv is claude's command line; rules are those of the repository, for an Endpoint run only (SCENARIOS MC-23).
+func (s Spec) argv(rules runtime.RepoRules) []string {
+	model, mode := s.Model, s.PermissionMode
+	if s.Endpoint != nil {
+		model, mode = s.Endpoint.Model, runtime.PermissionDefault
+	}
+	argv := []string{Command, "-p", "--output-format", "json", "--model", model}
 	if s.MaxTurns > 0 {
 		argv = append(argv, "--max-turns", strconv.Itoa(s.MaxTurns))
 	}
-	if s.PermissionMode != "" {
-		argv = append(argv, "--permission-mode", s.PermissionMode)
+	if mode != "" {
+		argv = append(argv, "--permission-mode", mode)
 	}
 	for _, d := range s.AddDirs {
 		argv = append(argv, "--add-dir", d)
@@ -155,7 +163,7 @@ func (s Spec) argv() []string {
 	if len(s.DisallowedTools) > 0 {
 		argv = append(argv, "--disallowedTools", strings.Join(s.DisallowedTools, ","))
 	}
-	return argv
+	return s.Endpoint.Wrap(append(argv, rules.HeadlessArgs()...))
 }
 
 // Run starts claude with the prompt on stdin and waits for its answer; a run past Timeout is killed (ErrTimeout). A
@@ -167,7 +175,19 @@ func (r *Runtime) Run(ctx context.Context, spec Spec) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
 	}
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(), Stdin: []byte(spec.Prompt), Dir: spec.Dir, Env: spec.Env, Timeout: spec.Timeout})
+	if err := spec.Endpoint.Ready(true); err != nil {
+		return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
+	}
+	var rules runtime.RepoRules
+	if spec.Endpoint != nil {
+		var err error
+		if rules, err = runtime.LocalRepoRules(spec.Dir); err != nil {
+			return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
+		}
+	}
+	env := slices.Concat(spec.Env, spec.Endpoint.Env())
+	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(rules), Stdin: []byte(spec.Prompt), Dir: spec.Dir,
+		Env: env, Timeout: spec.Timeout})
 	if err != nil {
 		return Result{Usage: failedUsage(res.Stdout, err)}, runError(spec, res, err)
 	}

@@ -521,8 +521,9 @@ decision and links the spec section it changed.
   outside, read by fanind from the forge, and the task text; the prompt lists the names quoted, as data, before the owner's
   waivers and the worker's claims. A file is a blocker only when it clearly has nothing to do with the task. The opencode review
   gets the same part ([gate](gate.md#scope-as-a-hint-scenarios-sc-57-to-sc-64)).
-- The missing list is `review.MissingDecisions`, which the answer of a worker's `done_pr` report uses too, so the
-  report and the review never disagree (SCENARIOS AW-66, [worker contract](worker-contract.md#report-fields)).
+- The missing list is `review.MissingDecisions`, which the answer of a worker's `done_pr` report, the answer of
+  `fanin_push` and the check before a review starts use too, so none of them disagrees with the review (SCENARIOS
+  AW-66, AW-73, AW-74; a head sent back for it is still reviewed afterwards, and OC-52 stays the backstop, [worker contract](worker-contract.md#report-fields)).
 - A decision is reflected when its text names the repo path of a spec document the PR changes (a relative link or a
   forge URL both do). fanind reads the PR's files only when the section has decisions; an unreadable file list is an
   error and posts nothing.

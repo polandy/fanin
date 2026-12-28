@@ -117,6 +117,8 @@ type Deps struct {
 	OCReview  OCReviewer
 	// Reviewer reviews a green PR head without fanin/review; nil leaves it to the worker's nudge (SCENARIOS OC-3, D5).
 	Reviewer PRReviewer
+	// Decisions reads the missing decisions of a PR before its review starts (SCENARIOS AW-74); nil starts it at once.
+	Decisions DecisionReader
 	// Verifier runs the verify of a green-CI head without fanin/verify; nil leaves a required verify to the owner (SCENARIOS VF-10).
 	Verifier PRVerifier
 	Arbiter  Arbiter // rules on a stalled or disputed review; nil leaves it to the owner (SCENARIOS OC-31 to OC-37)
