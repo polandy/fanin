@@ -11,7 +11,7 @@ import (
 )
 
 // metricsTables are the tables MetricsData reads; dropping one must fail the read.
-var metricsTables = []string{"run_facts", metricsEvents, ciRunsTable, ciRevertsTable, "slot_hourly", metricsStatsState, "runs"}
+var metricsTables = []string{"run_facts", metricsEvents, ciRunsTable, ciRevertsTable, "slot_hourly", metricsStatsState, tableRuns}
 
 const (
 	metricsEvents     = "events"

@@ -3,7 +3,6 @@ package api
 import (
 	"bytes"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -22,7 +21,7 @@ func newMetricsEnv(t *testing.T, token string, set ...func(*Config)) *env {
 	t.Helper()
 	return newEnvConfig(t, func(c *Config) {
 		c.QueueToken, c.ConfirmToken, c.MetricsToken = queueToken, confirmToken, token
-		c.Metrics = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, metricsBody) })
+		c.Metrics = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(metricsBody)) })
 		for _, f := range set {
 			f(c)
 		}
@@ -41,9 +40,9 @@ func TestOB47MetricsTokenOnMetrics(t *testing.T) {
 		{"a_prefix_of_the_token", metricsToken, metricsToken[:4], http.StatusUnauthorized},
 		{"the_queue_token", metricsToken, queueToken, http.StatusUnauthorized},
 		{"the_confirm_token", metricsToken, confirmToken, http.StatusUnauthorized},
-		{"no_token", metricsToken, "", http.StatusUnauthorized},
+		{"without_a_token", metricsToken, "", http.StatusUnauthorized},
 		{"unconfigured_a_token", "", metricsToken, http.StatusUnauthorized},
-		{"unconfigured_no_token", "", "", http.StatusUnauthorized},
+		{"unconfigured_without_a_token", "", "", http.StatusUnauthorized},
 		{"unconfigured_the_owner_token", "", ownerToken, http.StatusOK},
 	} {
 		t.Run("OB-47_"+tc.name, func(t *testing.T) {
@@ -58,7 +57,7 @@ func TestOB47MetricsTokenOnMetrics(t *testing.T) {
 	}
 	t.Run("OB-47_an_empty_bearer_never_matches_an_unset_token", func(t *testing.T) {
 		e := newMetricsEnv(t, "")
-		for _, hdr := range []string{"Bearer ", "Bearer"} {
+		for _, hdr := range []string{bearerPrefix, strings.TrimSpace(bearerPrefix)} {
 			got := e.do(t, http.MethodGet, metricsPath, "", map[string]string{headerAuthorization: hdr})
 			if got.StatusCode != http.StatusUnauthorized {
 				t.Errorf("Authorization %q = %d, want 401", hdr, got.StatusCode)
@@ -139,9 +138,9 @@ func TestOB47MetricsTokenIsNeverLogged(t *testing.T) {
 	var logs bytes.Buffer
 	e := newMetricsEnv(t, metricsToken, func(c *Config) {
 		c.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-		c.Metrics = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			c.Logger.Info("scraped")
-			_, _ = io.WriteString(w, metricsBody)
+		c.Metrics = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c.Logger.InfoContext(r.Context(), "scraped")
+			_, _ = w.Write([]byte(metricsBody))
 		})
 	})
 	served := e.do(t, http.MethodGet, metricsPath, metricsToken, nil)

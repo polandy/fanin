@@ -10,7 +10,7 @@ import (
 // see SCENARIOS OB-47: unconfigured is off; an empty variable or the value of another token fails.
 func TestOB47MetricsToken(t *testing.T) {
 	const name, secret = "FANIN_METRICS_TOKEN", "metrics-doctor-secret"
-	const queue = "FANIN_QUEUE_TOKEN"
+	const queue, queueSecret = "FANIN_QUEUE_TOKEN", "metrics-test-queue-secret"
 	configured := func(files map[string]string) {
 		files["fanin.yaml"] += "metrics_token_env: " + name + "\nqueue_token_env: " + queue + "\n"
 	}
@@ -25,7 +25,7 @@ func TestOB47MetricsToken(t *testing.T) {
 		{"set_is_ok", configured, secret, doctor.OK, name},
 		{"an_empty_variable_fails", configured, "", doctor.Fail, name + " is empty"},
 		{"the_owner_token_fails", configured, "owner-doctor-secret", doctor.Fail, "owner_token_env"},
-		{"the_queue_token_fails", configured, "queue-doctor-secret", doctor.Fail, "queue_token_env"},
+		{"the_queue_token_fails", configured, queueSecret, doctor.Fail, "queue_token_env"},
 		{"the_confirm_token_fails", configured, env("FANIN_CONFIRM_TOKEN"), doctor.Fail, "owner_confirm_token_env"},
 	} {
 		t.Run("OB-47_"+tc.name, func(t *testing.T) {
@@ -36,7 +36,7 @@ func TestOB47MetricsToken(t *testing.T) {
 				case "FANIN_OWNER_TOKEN":
 					return "owner-doctor-secret"
 				case queue:
-					return "queue-doctor-secret"
+					return queueSecret
 				}
 				return env(n)
 			}
