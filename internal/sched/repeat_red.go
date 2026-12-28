@@ -148,13 +148,16 @@ func (s *Scheduler) earlierReds(ctx context.Context, id model.TaskID) ([]gate.Ea
 	return out, nil
 }
 
-// gateTarget is the gate reader and target of PR pr of task id, with the task's earlier reds set.
+// gateTarget is the gate reader and target of PR pr of task id, with the task's earlier reds and stopped CI set.
 func (s *Scheduler) gateTarget(ctx context.Context, p config.Project, id model.TaskID, pr int) (gate.Reader, gate.Target,
 	error) {
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
 		return nil, target, err
 	}
-	target.EarlierReds, err = s.earlierReds(ctx, id)
+	if target.EarlierReds, err = s.earlierReds(ctx, id); err != nil {
+		return nil, target, err
+	}
+	target.Stopped, err = s.d.stoppedCI(ctx, id)
 	return r, target, err
 }
