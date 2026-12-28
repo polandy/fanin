@@ -46,8 +46,7 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-// hostRunner fakes a host: a wrapped step runs until the test releases it or the kill script ends its group. killErr
-// fails the kill of a running step; once the step returned, the kill finds nothing left and succeeds.
+// hostRunner fakes a host: a wrapped step runs until the test releases it or the kill script ends its group.
 type hostRunner struct {
 	mu       sync.Mutex
 	started  chan string
@@ -89,13 +88,10 @@ func (h *hostRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, er
 	switch cmd.Argv[2] {
 	case killScript:
 		h.mu.Lock()
-		var err error
-		if ch, ok := h.steps[cmd.Argv[4]]; ok {
-			err = h.killErr
-			if err == nil {
-				close(ch)
-				delete(h.steps, cmd.Argv[4])
-			}
+		err := h.killErr
+		if ch, ok := h.steps[cmd.Argv[4]]; ok && err == nil {
+			close(ch)
+			delete(h.steps, cmd.Argv[4])
 		}
 		h.mu.Unlock()
 		h.kills <- err
@@ -121,9 +117,6 @@ func (h *hostRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, er
 		h.started <- step
 		select {
 		case <-release:
-			h.mu.Lock()
-			delete(h.steps, cmd.Argv[4])
-			h.mu.Unlock()
 			return runtime.Result{}, nil
 		case <-killed:
 			return runtime.Result{}, &runtime.ExitError{Argv: cmd.Argv, Code: 137}
@@ -378,7 +371,7 @@ func TestVerifyStillNeeded(t *testing.T) {
 }
 
 // TestVerifyEndKillFails covers SCENARIOS VF-66: a step that cannot be ended keeps the lease until its process is
-// over and a kill finds nothing of it left; the cause is logged and the verify still ends cancelled.
+// over; the cause is logged and the verify still ends cancelled.
 func TestVerifyEndKillFails(t *testing.T) {
 	t.Run("VF-66_the_lease_waits_for_the_step_that_could_not_be_ended", testKillFails)
 }
@@ -401,8 +394,13 @@ func testKillFails(t *testing.T) {
 	}
 	close(e.h.releaseCh(heavyA.Run))
 	wantEnded(t, <-first)
-	if err := <-e.h.kills; err != nil {
-		t.Errorf("kill after the step returned = %v, want nil: nothing of the step is left", err)
+	select {
+	case err := <-e.h.cleans:
+		if err != nil {
+			t.Errorf("clean = %v, want nil", err)
+		}
+	default:
+		t.Error("the cancel marker of the step that could not be ended was not removed")
 	}
 	if !strings.Contains(e.log.String(), CannotEndLog) || !strings.Contains(e.log.String(), "operation not permitted") {
 		t.Errorf("log = %q, want %q with the cause", e.log.String(), CannotEndLog)
@@ -457,10 +455,9 @@ func TestVerifyStepFilesRemoved(t *testing.T) {
 	}
 }
 
-// TestVerifyEndAndCutInTheLeaseWait covers SCENARIOS VF-64, RP-53 and RP-59: a verify waiting for the host lease tells
-// the end of its run from the drain's cut and from its hold: the ended run wins over the cut, the cut over the hold,
-// whichever came first.
-func TestVerifyEndAndCutInTheLeaseWait(t *testing.T) {
+// TestVerifyEndAndHoldInTheLeaseWait covers SCENARIOS VF-64 and RP-53: a verify waiting for the host lease tells the
+// end of its run from the drain's hold: the ended run wins, whichever came first.
+func TestVerifyEndAndHoldInTheLeaseWait(t *testing.T) {
 	end := func(t *testing.T, e *endEnv) {
 		e.s.d.Ends.mu.Lock()
 		defer e.s.d.Ends.mu.Unlock()
@@ -472,29 +469,20 @@ func TestVerifyEndAndCutInTheLeaseWait(t *testing.T) {
 		}
 	}
 	held := func(_ *testing.T, e *endEnv) { e.drain.Start() }
-	cut := func(t *testing.T, e *endEnv) {
-		e.drain.Start()
-		if !e.drain.CutHold(e.clk.Now().Add(time.Minute)) {
-			t.Error("the hold was not cut")
-		}
-	}
 	type stop = func(*testing.T, *endEnv)
 	for _, tc := range []struct {
 		name  string
 		stops []stop
 		want  error
-		not   []error
+		not   error
 	}{
-		{"VF-64_the_run_ended", []stop{end}, ErrRunEnded, []error{drain.ErrDraining}},
-		{"RP-59_the_drain_cut_it", []stop{cut}, drain.ErrInterrupted, []error{ErrRunEnded}},
-		{"RP-53_the_drain_holds", []stop{held}, drain.ErrDraining, []error{ErrRunEnded, drain.ErrInterrupted}},
-		{"VF-64_the_run_ended_then_the_cut", []stop{end, cut}, ErrRunEnded, []error{drain.ErrDraining}},
-		{"VF-64_the_cut_then_the_run_ended", []stop{cut, end}, ErrRunEnded, []error{drain.ErrDraining}},
-		{"VF-64_the_hold_then_the_run_ended", []stop{held, end}, ErrRunEnded, []error{drain.ErrDraining}},
+		{"VF-64_the_run_ended", []stop{end}, ErrRunEnded, drain.ErrDraining},
+		{"RP-53_the_drain_holds", []stop{held}, drain.ErrDraining, ErrRunEnded},
+		{"VF-64_the_hold_then_the_run_ended", []stop{held, end}, ErrRunEnded, drain.ErrDraining},
+		{"VF-64_the_run_ended_then_the_hold", []stop{end, held}, ErrRunEnded, drain.ErrDraining},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEndEnv(t)
-			e.drain.WithHoldLimit(e.clk.Manual, func() time.Duration { return time.Minute })
 			release, err := e.s.d.Leases.Take(t.Context(), e.clk, "", "holder", testTimeout)
 			if err != nil {
 				t.Fatal(err)
@@ -510,10 +498,8 @@ func TestVerifyEndAndCutInTheLeaseWait(t *testing.T) {
 			if !errors.Is(a.err, tc.want) || a.res.Outcome != "" {
 				t.Errorf("Run = %+v, %v; want %v and no outcome", a.res, a.err, tc.want)
 			}
-			for _, not := range tc.not {
-				if errors.Is(a.err, not) {
-					t.Errorf("Run = %v, want not %v", a.err, not)
-				}
+			if errors.Is(a.err, tc.not) {
+				t.Errorf("Run = %v, want not %v", a.err, tc.not)
 			}
 			if logged := strings.Contains(e.log.String(), CanceledLog); logged != errors.Is(tc.want, ErrRunEnded) {
 				t.Errorf("log = %q; want %q only for an ended run", e.log.String(), CanceledLog)

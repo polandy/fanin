@@ -7,23 +7,12 @@ import (
 	"github.com/polandy/fanin/internal/safego"
 )
 
-// stopped is why the tier must stop at once: ErrRunEnded once its run ended, else drain.ErrInterrupted once the hold
-// reached its limit. A step that ended is asked only this, so its verdict stands in a hold that was not cut.
-func (c *tier) stopped() error {
+// refused is why no further step of the tier may start: ErrRunEnded once its run ended, else drain.ErrDraining once
+// the drain holds verify runs (SCENARIOS RP-53). A step that runs is never asked this, so it ends by itself and keeps
+// its verdict.
+func (c *tier) refused() error {
 	if _, ended := c.end.ended(); ended {
 		return c.end.err()
-	}
-	if isClosed(c.cut) {
-		return drain.ErrInterrupted
-	}
-	return nil
-}
-
-// refused is why no further step of the tier may start: stopped first, then drain.ErrDraining once the drain holds
-// verify runs (SCENARIOS RP-53).
-func (c *tier) refused() error {
-	if err := c.stopped(); err != nil {
-		return err
 	}
 	if isClosed(c.held) {
 		return drain.ErrDraining
@@ -31,20 +20,15 @@ func (c *tier) refused() error {
 	return nil
 }
 
-// untilStopped is ctx that also ends when the tier's run ended, the drain holds verify runs or cuts them; stop
-// releases it.
+// untilStopped is ctx that also ends when the tier's run ended or the drain holds verify runs; stop releases it.
 func (s *Service) untilStopped(ctx context.Context, c *tier) (context.Context, context.CancelFunc) {
-	wait, stop := context.WithCancel(ctx)
-	if c.end == nil && c.held == nil && c.cut == nil {
+	wait, stop := s.untilEnd(ctx, c)
+	if c.held == nil {
 		return wait, stop
 	}
 	safego.Go(wait, s.d.Log, func(wait context.Context) {
 		select {
-		case <-c.end.Done():
-			stop()
 		case <-c.held:
-			stop()
-		case <-c.cut:
 			stop()
 		case <-wait.Done():
 		}

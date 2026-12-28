@@ -36,8 +36,6 @@ func (c *countingFlight) BeginVerify(run string) (func(), error) {
 
 func (c *countingFlight) Held() <-chan struct{} { return nil }
 
-func (c *countingFlight) Cut() <-chan struct{} { return nil }
-
 // lateRunner is a step whose process runs until the test releases it, whatever its caller does.
 type lateRunner struct{ started, release chan struct{} }
 

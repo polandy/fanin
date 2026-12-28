@@ -98,9 +98,6 @@ func Diff(old, next Config) []Change {
 			out = append(out, Change{Key: k.key, Class: k.class})
 		}
 	}
-	if old.VerifyHold != next.VerifyHold {
-		out = append(out, Change{Key: KeyVerifyHoldMax, Class: ClassLive})
-	}
 	out = append(out, diffHosts(old.Hosts, next.Hosts)...)
 	for _, p := range old.Projects {
 		if _, ok := next.Project(p.Name); !ok {

@@ -129,8 +129,6 @@ type tier struct {
 	log   *slog.Logger
 	// held closes when the drain holds verify runs: no further step starts (SCENARIOS RP-53).
 	held <-chan struct{}
-	// cut closes when the hold reached its limit: the running step is asked to end (SCENARIOS RP-59).
-	cut <-chan struct{}
 }
 
 // key is step's pass on the state the tier read last.

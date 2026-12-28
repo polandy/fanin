@@ -1,6 +1,6 @@
-# ADR-0042: A drain asks a verify step to end; it never decides that the step ended
+# ADR-0042: The verify hold starts no step and the caller retries; it never ends a step
 
-Status: accepted (owner task fanin-1770, design A, 2026-12-27).
+Status: accepted (owner task fanin-1770, design A cut down to its first two changes, 2026-12-28).
 
 ## Context
 
@@ -10,51 +10,44 @@ on the host lease. The hold waited for a queue of tiers, most of them not runnin
 `fanin_push` behind it.
 
 On main one fact ends a verify step: its command returned. That frees the host lease, ends the drain's count and
-answers the caller. A first fix (PR #1068 up to 39bbcbea) added a second source of truth: the cut canceled the local
-call, then a kill script's exit code, a group file and an in-memory retry inferred whether the step was gone. It also
-moved the caller's retry into fanind (a `drain_repeats` table and a replay after the restart). Each review round
-found one more case where that inferred state and the real process or the real caller disagreed.
+answers the caller. Earlier rounds of PR #1068 also ended running steps from the drain: first by canceling the call
+and inferring from a kill script whether the step was gone, then by a bounded hold (`self_deploy.verify_hold_max`)
+whose cut ran the kill script on the step's host. Each review round found one more case where the kill's answer and
+the real processes disagreed: a process in a group of its own outlived a cut that counted as worked, and a failed kill
+in a gone worktree never released the lease.
 
 ## Options
 
-- **P. Patch on.** Store the group file with the repeat row and kill before the replay. It closes one finding and adds
-  a third copy of "is the step gone".
-- **A. The drain only asks, release is observed, the caller retries.** About 260 lines.
-- **L. A without the kill.** The hold lasts the rest of the longest step that runs (7 to 10 minutes that day).
+- **P. Patch the kill on.** Close each finding as it comes. Every round added state that infers whether a step is gone.
+- **A. The drain only asks, the caller retries, plus a bounded hold** that asks the step's host to end the step.
+- **L. A without the bounded hold.** The hold starts no step and ends lease waits; a running step ends by itself. The
+  hold lasts the rest of the longest step that runs (about 2 minutes that day, at most its `verify_timeout`).
 - **D. Only the worker's `fanin` waits out a 503 `draining`.** Pushes are still held for the whole queue.
-- **C. Steps outlive the restart and the new fanind adopts them.** Leases, counts, output and exit codes would have to
-  survive a restart. The unit has `KillMode=mixed`. Well over 1000 lines.
+- **C. Steps outlive the restart and the new fanind adopts them.** Well over 1000 lines.
 
 ## Decision
 
-Option A, with three invariants:
+Option L, with three invariants:
 
 - **I1.** A tier's drain count and a heavy step's host lease end only when `runner.Run` of the step returned. No drain
-  path cancels the step's context; `detached` ends only with fanind's stop, as on main.
-- **I2.** The drain makes two requests and nothing else. Held: no step starts and no lease wait goes on, so a tier that
-  waits for the lease or stands between two steps answers `drain.ErrDraining`. Cut, at
-  `self_deploy.verify_hold_max`: the kill script runs on the step's host, the same path as the end of a run (VF-66).
-  Neither touches the count, the lease or the stage. The hold becomes the full drain only when the last command
-  returned.
-- **I3.** fanind stores nothing about a refused or stopped call. The caller owns the retry: `fanin_verify` and
-  `fanin_push` send again every 30 s while fanind answers 503 `draining`, for up to an hour (`selfdeploy.DrainLimit`).
-  A progress note goes out every tenth round.
+  path cancels the step's context or kills its processes; `detached` ends only with fanind's stop, as on main.
+- **I2.** The drain makes one request: held. No step starts and no lease wait goes on, so a tier that waits for the
+  lease or stands between two steps answers `drain.ErrDraining`. It touches neither the count, the lease nor the
+  stage. The hold becomes the full drain only when the last command returned.
+- **I3.** fanind stores nothing about a refused call. The caller owns the retry: `fanin_verify` and `fanin_push` send
+  again every 30 s while fanind answers 503 `draining`, for up to an hour (`selfdeploy.DrainLimit`). A progress note
+  goes out every tenth round.
 
-P and C are rejected for the reason in Context: P keeps the inferred state, and C makes it larger.
+A bounded hold was left out on purpose: a kill from the drain could not prove that no process of the step lives on
+beside the caller's repeat, and the hold alone already cuts the 21 minutes to about 2.
 
 ## Consequences
 
+- If the hold has to wait for a running step, it waits. The step's own `verify_timeout` is the bound, and
+  `deploy-self.sh` waits or gives up and cancels, as on main.
 - A step that ends in the hold keeps its verdict. A fail stays a fail, and the pass of a last step stays a pass. A
   pass with steps left is refused at the next step.
-- A kill counts as worked only when no process of the step is left, whatever its group: the kill script ends the
-  step's group, every process that carries the step's `FANIN_VERIFY_STEP` and every descendant of either, stopped
-  first so none forks unseen, and lists them again after the kill. A step that moved work into a group or session of
-  its own (`timeout`, `setsid`, job control) therefore cannot outlive a cut that answers `drain.ErrInterrupted`, and
-  the caller's repeat never starts a second heavy step beside it.
-- A kill that fails (ssh error, its 30 s limit, an unreadable process group, a process of the step still alive after
-  it) is logged and repeated every 30 s. The step keeps its lease and its place in the drain until its command returned
-  or hit `verify_timeout` and a kill found nothing of it left. Until then the stage stays `verify_hold`, and
-  `deploy-self.sh` waits or gives up and cancels, as on main.
+- The kill of an ended run's step (VF-64 to VF-66) is as on main, byte for byte.
 - The wire format is unchanged (`faninmcp.Protocol` and `MinProtocol` stay, ADR-0032). An older `fanin` on a worker
   host shows the 503 as before.
 - Left as on main: a step past `verify_timeout`, or one stopped by fanind's own stop, survives on a remote host with
@@ -63,10 +56,5 @@ P and C are rejected for the reason in Context: P keeps the inferred state, and 
 
 ## Deviations from the design
 
-- The kill script is no longer byte-equal to main: killing the process group alone let a step's process in a group of
-  its own outlive a cut that counted as worked, and the repeat started a second heavy step in the same worktree. The
-  wrapper now marks every process of the step, and the kill fails while one is left (see Consequences). Without a group
-  file it still leaves the cancel marker, so the wrapper does not start the step (VF-65); a missing file is no failed
-  kill, an unreadable group (an empty or non-numeric file) is. A process that clears its environment and leaves both
-  the group and its parent is not found.
-- The worker's wait is scenario AW-75, the area of the worker's calls to fanind. The numbers RP-60 to RP-63 stay unused.
+- The bounded hold of design A (`self_deploy.verify_hold_max` and its cut) is not built; see Decision.
+- The worker's wait is scenario AW-75, the area of the worker's calls to fanind. The numbers RP-59 to RP-63 stay unused.

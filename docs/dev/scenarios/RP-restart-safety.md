@@ -388,10 +388,13 @@ again, no second worker is started, no second run exists.
   and self-deploy triggers no second deploy. A tier in flight starts no further step: one that waits for the host
   lease or stands between two steps answers 503 `draining` at once and runs nothing; a step that runs ends by itself
   and keeps its verdict (a fail stays a fail, the pass of the last step stays a pass, a pass with steps left is
-  refused at the next step). The caller sends the call again (AW-75).
+  refused at the next step). The caller sends the call again (AW-75). The hold waits for a step that runs: its own
+  `verify_timeout` bounds it; the hold has no limit of its own (ADR-0042). An ended run wins over the hold in a lease
+  wait (`ErrRunEnded`).
 - Source: owner hotfix, 2026-12-24; owner task fanin-1770 (a 21-minute hold for a queue of tiers on the lease). Test:
   `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`, `internal/verify/hold_test.go`,
-  `internal/api/drain_hold_test.go`, `internal/sched/drain_hold_test.go`, `internal/selfdeploy/selfdeploy_test.go`,
+  `internal/verify/ends_test.go`, `internal/api/drain_hold_test.go`, `internal/sched/drain_hold_test.go`,
+  `internal/selfdeploy/selfdeploy_test.go`,
   `cmd/fanin/cmd_drain_test.go`, `cmd/fanind/verifydrain_test.go`, `scripts/render/freshness.test.js`. Mark: NEW.
 
 **RP-54**
@@ -426,32 +429,3 @@ again, no second worker is started, no second run exists.
 - Given: a terminal blocked on a dialog page whose task has no open question when fanind stops.
 - Then: after the start the page the screen shows is asked exactly once, with one note.
 - Source: owner task fanin-1750. Test: `internal/sched/dialog_pages_test.go`. Mark: NEW.
-
-**RP-59**
-- Given: the verify hold (RP-53) with one or several verify steps running, and `self_deploy.verify_hold_max`. It
-  defaults to 5m, also without `self_deploy`, and is read when a hold begins. It is the one live key of
-  `self_deploy`: `fanin config reload` applies it and reports it as applied, while the rest of the block stays
-  restart-only. A value that is no duration above
-  zero fails validation.
-- Then: once the hold has lasted that long on the injected clock, fanind logs `drain: verify hold reached
-  verify_hold_max` with the runs. It asks each step's host to end the step: the same kill script as for an ended run
-  (VF-66) runs where the step runs, over ssh on a worker host. Nothing else changes then. The stage stays
-  `verify_hold`, the runs stay counted, and each heavy step keeps its host lease until the step's command returned.
-  Then the call answers `drain.ErrInterrupted` (503 `draining`, AW-75). No outcome is recorded or booked, so it is
-  never a failed verify or a fix round. The hold becomes the full drain when the last command returned.
-  - Working kill: no process of the step is alive before the call returns, whatever its group (also one `timeout`,
-    `setsid` or job control moved into a group or session of its own, on this host or over ssh, with the step's output
-    held or redirected), and the lease is free after; only then may the repeat (AW-75) start the next heavy step.
-  - Failed kill (ssh error, its 30 s limit, no readable process group, a process of the step still alive after it):
-    it is logged (`verify: cannot end the step the drain cut`), and nothing else happens. The call stays in flight, the
-    lease stays held and `fanin deploy ready` stays red until the step's command returned and a kill, repeated every
-    30 s, found no process of it left. Then the call answers `drain.ErrInterrupted`.
-  - A step that is just starting: a kill before the wrapper wrote its group file leaves the cancel marker, and the
-    wrapper exits 125 without running the step (VF-65).
-  - With the run's end at the same time, the kill runs once and the ended run wins (`ErrRunEnded`). A `fanin drain
-    --cancel` inside the hold keeps the runs; a verify after a cancel gets a fresh cut.
-- Source: owner task fanin-1770 (live 2026-12-26: a 21-minute hold); design A, ADR-0042. Test:
-  `internal/drain/holdmax_test.go`, `internal/verify/cut_test.go`, `internal/verify/ends_test.go`,
-  `internal/verify/cutkill_integration_test.go`, `internal/verify/escape_integration_test.go`,
-  `internal/config/config_test.go`, `cmd/fanind/verifyhold_test.go`.
-  Mark: NEW.

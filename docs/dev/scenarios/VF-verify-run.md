@@ -437,9 +437,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Given: an ended run's running step whose process group cannot be killed on its host (also a refused signal); a
   watched step stopped by its `verify_timeout`.
 - Then: the cause is logged (`verify: cannot end the step of an ended run`); the step runs on and the host's lease
-  stays held until its command has returned and a kill, repeated every 30 s, found no process of it left, then goes to
-  the next waiting run; the tier still ends cancelled, and its cancel marker is removed. A kill whose signal is refused
-  while a process of the step is alive fails; a group file whose group is gone ends the kill. The timed-out step's
+  stays held until its command has returned, then goes to the next waiting run; the tier still ends cancelled, and its
+  cancel marker is removed. A kill whose signal is refused while the group file is there fails. The timed-out step's
   group file is removed afterwards; a removal that fails is logged (`verify: cannot remove the group
   file of a stopped step`) and the answer stays the timeout.
 - Source: owner task fanin-1779. Test: `internal/verify/ends_test.go`. Mark: CHANGES (new).

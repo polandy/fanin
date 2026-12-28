@@ -72,9 +72,9 @@ end:
   verify run slips in between; the rest of this section is about it (RP-54). In the hold no verify step starts: a tier
   that waits for the host lease or stands between two steps answers `drain.ErrDraining`, and the worker's `fanin` sends
   the call again (AW-75); a step that runs ends by itself and keeps its verdict. The count, the lease and the stage
-  change only when the step's command returned. After `self_deploy.verify_hold_max` fanind asks each step's host to end
-  it (RP-59), so a kill that fails leaves the hold as it was; a step still ends by its `verify_timeout`, and a deploy
-  script that gives up cancels the drain.
+  change only when the step's command returned. The hold waits for a running step: its own `verify_timeout` is the
+  bound, and a deploy script that gives up cancels the drain. A bounded hold was left out on purpose: ending a step
+  from the drain could not prove that none of its processes lives on (ADR-0042).
 - The loop wakes on `Changed()` and records the start of the hold as one `verify_hold_started` daemon event; a cancel or
   a restart out of the hold as `drain_ended` (`verify hold ended`). They bound the
   [wall credit](sched-timers.md) of the live runs (WD-39).

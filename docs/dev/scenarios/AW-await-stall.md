@@ -664,8 +664,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: owner task fanin-1886. Test: `internal/sched/review_decisions_test.go`. Mark: NEW.
 
 **AW-75**
-- Given: a worker's `fanin_verify` or `fanin_push` that fanind answers 503 `draining` (the verify hold, the full drain, or
-  a verify the hold's limit stopped, RP-53, RP-59).
+- Given: a worker's `fanin_verify` or `fanin_push` that fanind answers 503 `draining` (the verify hold or the full drain,
+  RP-53, RP-54).
 - Then: the worker's `fanin` waits and sends the same call again every 30 s until another answer, the caller's end or one
   hour (`selfdeploy.DrainLimit`), then gives the 503 back; every tenth round it sends the progress note `waiting: fanind
   drains for a deploy`, best effort. Another 503 code or a client without a timer sends once. fanind stores nothing; the

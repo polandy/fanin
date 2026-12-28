@@ -164,7 +164,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	live := config.NewLive(cfg)
 	log := cfg.Logger(d.logOut)
-	d.secrets, d.drain, d.quota = childSecrets(cfg), newDrainState(live, log, d.clock), &quota.Backoff{}
+	d.secrets, d.drain, d.quota = childSecrets(cfg), drain.New().WithLog(log), &quota.Backoff{}
 	d.reap, d.book, d.forgeLimiter = sched.NewReapTrigger(), verify.NewBook(), newForgeLimiter(cfg, d.clock)
 	d.verifyStop = make(chan struct{})
 	d.loops, d.checks = newLoops(cancel, log), hostChecksOf(live, log, &d)
@@ -321,7 +321,6 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	d.hosts.Start(ctx, tunnels)
 	defer d.hosts.Stop()
 	defer startHostLoops(ctx, d)()
-	startVerifyHold(ctx, d)
 	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); close(d.verifyStop); d.hosts.Stop(); tunnels.Stop() })
 }
 

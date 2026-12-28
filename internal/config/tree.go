@@ -324,7 +324,6 @@ func (t tree) build() (Config, error) {
 		cfg.SelfDeploy = &SelfDeploy{Project: sd.Project, Command: sd.Command,
 			RetryAfter:  cmp.Or(sd.RetryAfter, Duration(DefaultSelfDeployRetry)),
 			MinInterval: sd.MinInterval}
-		cfg.VerifyHold = sd.VerifyHoldMax
 	}
 	var hosts hostsFile
 	var forges forgesFile
