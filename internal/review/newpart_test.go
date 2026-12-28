@@ -277,7 +277,7 @@ func TestReviewScopeAfterCarryOC87(t *testing.T) {
 
 // unfinishedNote and lateRule tell a run after an unfinished review from one after a finished one (OC-85).
 const (
-	unfinishedNote = "The last review did not finish"
+	unfinishedNote = review.UnfinishedNote
 	lateRule       = "A new blocker is allowed only if"
 	diffOnly       = "not the whole PR"
 )
@@ -402,6 +402,7 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 			_ *review.Config) {
 			g.replies[npRemerge] = npReply{out: baseSHA + "\x00internal/store/migrations/0001_x.sql\x00", code: 1}
 			g.replies[npMerged] = npReply{out: "1\t1\tinternal/store/migrations/0001_x.sql\x00"}
+			g.replies[npStat] = npReply{out: "3\t1\tinternal/x.go\x001\t1\tinternal/store/migrations/0001_x.sql\x00"}
 		}, review.FallbackGuarded},
 		{"OC-87_a_conflict_that_names_no_path_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
 			_ *review.Config) {

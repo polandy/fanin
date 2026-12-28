@@ -24,12 +24,15 @@ type ReviewReading struct {
 	Fallback string `json:"fallback,omitempty"`
 	// Base is the PR's base branch the review saw.
 	Base string `json:"base,omitempty"`
+	// MergeBase is the merge base of the head with the base the review read the PR from.
+	MergeBase string `json:"merge_base,omitempty"`
 }
 
 // attrs adds the reading's set fields to a.
 func (r ReviewReading) attrs(a model.Attrs) {
 	for k, v := range map[string]string{model.AttrReviewKind: string(r.Kind), model.AttrEarlierHead: r.Earlier,
-		model.AttrDecisionsKey: r.Decisions, model.AttrFallback: r.Fallback, model.AttrBaseBranch: r.Base} {
+		model.AttrDecisionsKey: r.Decisions, model.AttrFallback: r.Fallback, model.AttrBaseBranch: r.Base,
+		model.AttrMergeBase: r.MergeBase} {
 		if v != "" {
 			a[k] = v
 		}

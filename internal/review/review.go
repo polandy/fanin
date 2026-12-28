@@ -120,6 +120,8 @@ type PastReview struct {
 	Decisions string
 	// Base is the PR's base branch at the review; empty when none was recorded.
 	Base string
+	// MergeBase is the merge base of the head with the base at the review; empty when none was recorded.
+	MergeBase string
 }
 
 // Request is the review of one PR of one project.
@@ -152,7 +154,8 @@ type Request struct {
 	// Scope is what the review judges files outside an advisory allowed_paths by; the zero value adds nothing.
 	Scope     OutsideScope
 	KnownKeys []RuleKey // the rule keys a finding should reuse (SCENARIOS LR-21)
-	// full is set when the last review did not finish: this one covers the whole PR as a first one does (SCENARIOS OC-85).
+	// full is set when no finished review of Since is kept, or a whole reading follows a skip or a carry: this one
+	// covers the whole PR as a first one does (SCENARIOS OC-85).
 	full bool
 	// ownScope is set when the reading names what the run reads: the new part (OC-86) or the whole PR (OC-87).
 	ownScope bool
@@ -177,6 +180,8 @@ type Result struct {
 	Decisions string
 	// Base is the PR's base branch the review saw.
 	Base string
+	// MergeBase is the merge base of the head with the base the review read the PR from; empty for a run-less review.
+	MergeBase string
 	// Text is the canonical review on one line, cut to TextLimit characters.
 	Text string
 	// Findings are the findings of the comment's FindingsFence block; nil for a carried or skipped review.

@@ -193,23 +193,25 @@ func (r *Reviewer) prepare(ctx context.Context, req Request, pr forge.PR, wt str
 	if err != nil {
 		return evidence{}, err
 	}
-	note, err := r.placeInstructions(ctx, req.Dir, wt, pr)
+	note, base, err := r.placeInstructions(ctx, req.Dir, wt, pr)
 	ev.text += note
+	ev.mergeBase = base
 	return ev, err
 }
 
-// placeInstructions gives the review worktree wt the merge base's instruction files and returns the prompt's note.
-func (r *Reviewer) placeInstructions(ctx context.Context, dir, wt string, pr forge.PR) (string, error) {
+// placeInstructions gives the review worktree wt the merge base's instruction files and returns the prompt's note
+// and the merge base.
+func (r *Reviewer) placeInstructions(ctx context.Context, dir, wt string, pr forge.PR) (string, string, error) {
 	in, err := readInstructions(ctx, gitIn(r.runner, dir), pr)
 	if err != nil || len(in.files) == 0 {
-		return "", err
+		return "", in.base, err
 	}
 	git := gitIn(r.runner, wt)
 	bare, placed, err := in.trees(ctx, git)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return in.note(), in.place(ctx, git, bare, placed)
+	return in.note(), in.base, in.place(ctx, git, bare, placed)
 }
 
 // fetch fetches the PR's base and head branch into the clone dir.

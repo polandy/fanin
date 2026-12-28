@@ -22,7 +22,8 @@ const (
 	NewPartMaxLines = 400
 	// NewPartMaxShare is the divisor of the PR's own changed lines a new part may reach: 2 is half.
 	NewPartMaxShare = 2
-	// NewPartRun is the most new-part reviews in a row; the next review that runs reads the whole PR.
+	// NewPartRun is the most reviews of a part (new part or fix diff) since the newest whole review; the next review
+	// after a ready one reads the whole PR. A fix diff does not reset the count.
 	NewPartRun = 2
 )
 
@@ -48,6 +49,8 @@ const (
 	FallbackSkipped   = "a skipped head since the ready review"
 	FallbackBase      = "another or no recorded base branch"
 	FallbackBinary    = "a binary file of unknown size"
+	FallbackMergeBase = "no recorded merge base on the base branch"
+	FallbackConflict  = "a conflicted path that no diff counts"
 )
 
 // migrationGlob is every path below a directory named migrations.
@@ -100,10 +103,11 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR) (*n
 	if !ok {
 		return nil, FallbackNoComment, nil
 	}
-	if why := historyWhy(req.History, since, DecisionsKey(pr.Body), pr.BaseBranch); why != "" {
+	chain, why := historyWhy(req.History, since, DecisionsKey(pr.Body), pr.BaseBranch)
+	if why != "" {
 		return nil, why, nil
 	}
-	np, why, err := r.readNewPart(ctx, req.Dir, pr, since)
+	np, why, err := r.readNewPart(ctx, req.Dir, pr, since, chain)
 	if err != nil {
 		slog.WarnContext(ctx, NewPartGitLog, "task_id", req.TaskID, "run_id", req.RunID, "project", req.Project,
 			"pr", req.Number, "err", err)
@@ -115,35 +119,44 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR) (*n
 	return np, why, nil
 }
 
-// historyWhy says why the task's reviews ask for a whole review: no record of the review of since with its decisions,
-// other decisions now than the newest review up to since that read the PR saw, or NewPartRun new-part reviews in a
-// row. Carried and skipped reviews read no PR, so they neither set the decisions baseline nor count in the run.
-func historyWhy(h []PastReview, since, decisions, base string) string {
+// historyWhy returns the reviews the new part since builds on, from the newest whole review to the newest one up to
+// since that ran, or why the whole PR is read: one of them lacks a record or saw another base branch or other
+// decisions, a head since was skipped, or NewPartRun reviews of a part follow the whole one. Carried and skipped
+// reviews read no PR, so they neither set a baseline nor count.
+func historyWhy(h []PastReview, since, decisions, base string) ([]PastReview, string) {
 	i := ranReview(h, since)
-	switch {
-	case i < 0 || h[i].Decisions == "":
-		return FallbackNoRecord
-	case skippedSince(h, i, since):
-		return FallbackSkipped
-	case h[i].Base == "" || h[i].Base != base:
-		return FallbackBase
-	case h[i].Decisions != decisions:
-		return FallbackDecisions
+	w := i
+	for w >= 0 && h[w].Kind != model.ReviewWhole {
+		w--
 	}
-	run := 0
-	for j := len(h) - 1; j >= 0 && run < NewPartRun; j-- {
+	if w < 0 {
+		return nil, FallbackNoRecord
+	}
+	if skippedSince(h, i, since) {
+		return nil, FallbackSkipped
+	}
+	chain := ran(h[w : i+1])
+	for _, p := range chain {
 		switch {
-		case notRun(h[j].Kind):
-		case h[j].Kind == model.ReviewNewPart:
-			run++
-		default:
-			return ""
+		case p.Decisions == "":
+			return nil, FallbackNoRecord
+		case p.Base == "" || p.Base != base:
+			return nil, FallbackBase
+		case p.Decisions != decisions:
+			return nil, FallbackDecisions
+		case !shaPattern.MatchString(p.MergeBase):
+			return nil, FallbackMergeBase
 		}
 	}
-	if run >= NewPartRun {
-		return FallbackThird
+	if len(ran(h[w+1:])) >= NewPartRun {
+		return nil, FallbackThird
 	}
-	return ""
+	return chain, ""
+}
+
+// ran is the reviews of h that read the PR.
+func ran(h []PastReview) []PastReview {
+	return slices.DeleteFunc(slices.Clone(h), func(p PastReview) bool { return notRun(p.Kind) })
 }
 
 // ranReview is the index in h of the newest review up to the last one of since that ran, skipping carried and
@@ -183,13 +196,25 @@ func notRun(k model.ReviewKind) bool {
 	return k == model.ReviewCarried || k == model.ReviewSkipped
 }
 
-// readNewPart reads the new part since from git; an error is a git answer that is unreadable or odd.
-func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, since string) (*newPart, string, error) {
+// readNewPart reads the new part since from git; an error is a git answer that is unreadable or odd. Each review of
+// chain read the PR from its merge base, which must still be on the base: a rewritten base leaves PR content nobody
+// read.
+func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, since string,
+	chain []PastReview) (*newPart, string, error) {
+	span, base := since+".."+pr.HeadSHA, remote+"/"+pr.BaseBranch
+	for i, p := range chain {
+		if slices.ContainsFunc(chain[:i], func(q PastReview) bool { return q.MergeBase == p.MergeBase }) {
+			continue
+		}
+		if _, on, err := r.gitAsk(ctx, dir, noReplaceObjects, "merge-base", "--is-ancestor", p.MergeBase,
+			base); err != nil || !on {
+			return nil, FallbackMergeBase, err
+		}
+	}
 	_, ancestor, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", since, pr.HeadSHA)
 	if err != nil || !ancestor {
 		return nil, FallbackRewritten, err
 	}
-	span, base := since+".."+pr.HeadSHA, remote+"/"+pr.BaseBranch
 	out, err := r.gitOut(ctx, dir, "rev-list", "--first-parent", "--parents", span)
 	if err != nil {
 		return nil, "", err
@@ -198,16 +223,13 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	if err != nil {
 		return nil, "", err
 	}
-	var conflicted []string
 	for _, m := range merges {
-		if _, on, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", m[1], base); err != nil || !on {
+		if _, on, err := r.gitAsk(ctx, dir, "merge-base", "--is-ancestor", m.second, base); err != nil || !on {
 			return nil, FallbackNotBase, err
 		}
-		paths, err := r.conflicts(ctx, dir, m)
-		if err != nil {
-			return nil, "", err
+		if uncounted, err := r.uncounted(ctx, dir, m); err != nil || uncounted {
+			return nil, FallbackConflict, err
 		}
-		conflicted = append(conflicted, paths...)
 	}
 	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "log", "--first-parent", "--remerge-diff",
 		"--numstat", "-z", "--format="}, pinnedDiff, []string{span})...)
@@ -218,12 +240,11 @@ func (r *Reviewer) readNewPart(ctx context.Context, dir string, pr forge.PR, sin
 	switch {
 	case err != nil:
 		return nil, "", err
-	case len(files) == 0 && len(conflicted) == 0:
+	case len(files) == 0:
 		return nil, FallbackEmpty, nil
 	case binary:
 		return nil, FallbackBinary, nil
 	}
-	files = append(files, conflicted...)
 	guards, err := r.guardGlobs(ctx, dir, base)
 	if err != nil {
 		return nil, "", err
@@ -267,26 +288,41 @@ const gitDiffCmd = "diff"
 // external diff.
 var pinnedDiff = []string{"--no-renames", "--ignore-submodules=none", "--no-textconv", "--no-ext-diff"}
 
-// conflicts returns the paths git's own re-merge of merge m (first and second parent) leaves conflicted: a hand
-// resolution of one may show in no diff (a kept side of a modify/delete or a binary file), yet it is new.
-func (r *Reviewer) conflicts(ctx context.Context, dir string, m [2]string) ([]string, error) {
+// uncounted reports a path git's own re-merge of merge m leaves conflicted that the merge's re-merge diff does not
+// count: a hand resolution that shows in no diff (a kept side of a modify/delete, a binary file resolved to one side)
+// is new, yet would count 0 lines for every limit.
+func (r *Reviewer) uncounted(ctx context.Context, dir string, m merge) (bool, error) {
 	out, clean, err := r.gitAsk(ctx, dir, noReplaceObjects, "merge-tree", "--write-tree", "--name-only",
-		"--no-messages", "-z", m[0], m[1])
+		"--no-messages", "-z", m.first, m.second)
 	if err != nil || clean {
-		return nil, err
+		return false, err
 	}
 	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 	if len(f) < 2 || !shaPattern.MatchString(f[0]) || slices.Contains(f[1:], "") {
-		return nil, fmt.Errorf("%w: merge-tree of %s and %s names no conflicted path: %q", ErrUnreadable, m[0], m[1],
-			out)
+		return false, fmt.Errorf("%w: merge-tree of %s and %s names no conflicted path: %q", ErrUnreadable, m.first,
+			m.second, out)
 	}
-	return f[1:], nil
+	out, err = r.gitOut(ctx, dir, slices.Concat([]string{noReplaceObjects, "show", "--numstat", "-z", "--remerge-diff",
+		"--format="}, pinnedDiff, []string{m.commit})...)
+	if err != nil {
+		return false, err
+	}
+	counted, _, _, err := numstat(out)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(f[1:], func(p string) bool { return !slices.Contains(counted, p) }), nil
+}
+
+// merge is a two-way merge commit of the first-parent chain with its parents.
+type merge struct {
+	commit, first, second string
 }
 
 // secondParents reads `git rev-list --first-parent --parents since..head`: a first-parent chain from head down to a
-// commit on since, each a commit or a two-way merge. It returns the merges as their first and second parent.
-func secondParents(out, since, head string) ([][2]string, error) {
-	var merged [][2]string
+// commit on since, each a commit or a two-way merge. It returns the merges.
+func secondParents(out, since, head string) ([]merge, error) {
+	var merged []merge
 	next := head
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		f := strings.Fields(line)
@@ -297,7 +333,7 @@ func secondParents(out, since, head string) ([][2]string, error) {
 				line, next)
 		}
 		if len(f) == mergeParents+1 {
-			merged = append(merged, [2]string{f[1], f[2]})
+			merged = append(merged, merge{commit: f[0], first: f[1], second: f[2]})
 		}
 		next = f[1]
 	}

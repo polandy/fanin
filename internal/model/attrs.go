@@ -36,6 +36,8 @@ const (
 	AttrFallback = "fallback"
 	// AttrBaseBranch is the PR's base branch a review_result's review saw.
 	AttrBaseBranch = "base_branch"
+	// AttrMergeBase is the merge base of the head with the base a review_result's review read the PR from.
+	AttrMergeBase = "merge_base"
 	// AttrSource is who queued a fix_queued task: ci, owner or expedite.
 	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
@@ -299,7 +301,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 		AttrReportDropped: {values: []string{AttrTrue}}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {},
 		AttrReviewKind: valueSet(AllReviewKinds), AttrEarlierHead: {}, AttrDecisionsKey: {}, AttrFallback: {},
-		AttrBaseBranch: {}},
+		AttrBaseBranch: {}, AttrMergeBase: {}},
 	EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
 	EventTriaged:         {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
 	EventSuspectTest:     {AttrHoldID: {}},

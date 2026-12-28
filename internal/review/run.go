@@ -17,7 +17,7 @@ import (
 // result is not ready, so no later review of the head can pass it (SCENARIOS OC-85).
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence, rd reading) (Result, error) {
-	req.full = r.texts.unfinished(req)
+	req.full = r.texts.unfinished(req, rd.kind == model.ReviewNewPart)
 	req.ownScope = rd.kind == model.ReviewNewPart || rd.fallback != ""
 	res, first, err := r.tries(ctx, req, pr, wt, before, ev, rd)
 	if err == nil || !first.holds() || ctx.Err() != nil {
@@ -32,7 +32,7 @@ func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt strin
 	ev evidence, rd reading) (Result, firstAnswer, error) {
 	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
 		Facts: ev.facts, Kind: rd.kind, Since: rd.since, Fallback: rd.fallback, Decisions: DecisionsKey(pr.Body),
-		Base: pr.BaseBranch}
+		Base: pr.BaseBranch, MergeBase: ev.mergeBase}
 	base := Prompt(r.cfg.Skill, pr) + ev.text + rd.note
 	base += deltaNote(req, pr.HeadSHA) + blockersOnly(req.Round)
 	login, first, err := r.recall(ctx, req, pr.HeadSHA, before)
