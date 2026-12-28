@@ -88,26 +88,26 @@ func TestMetricsData(t *testing.T) {
 		s, _ := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			for _, r := range []struct {
-				id   string
 				task model.TaskState
 				run  model.RunState
 				host string
 			}{
-				{"working", model.TaskRunning, model.RunWorking, hostA},
-				{"starting", model.TaskRunning, model.RunStarting, hostA},
-				{"stalled", model.TaskRunning, model.RunStalled, hostB},
-				{"gating", model.TaskGating, model.RunWorking, hostA},
-				{"merging", model.TaskPostMerge, model.RunWorking, hostA},
-				{"paused", model.TaskPaused, model.RunWorking, hostA},
-				{"waiting", model.TaskNeedsOwner, model.RunWorking, hostB},
-				{"reported", model.TaskRunning, model.RunReported, hostA},
+				{model.TaskRunning, model.RunWorking, hostA},
+				{model.TaskRunning, model.RunStarting, hostA},
+				{model.TaskRunning, model.RunStalled, hostB},
+				{model.TaskGating, model.RunWorking, hostA},
+				{model.TaskPostMerge, model.RunWorking, hostA},
+				{model.TaskPaused, model.RunWorking, hostA},
+				{model.TaskNeedsOwner, model.RunWorking, hostB},
+				{model.TaskRunning, model.RunReported, hostA},
 			} {
-				k := task(r.id)
+				id := string(r.task) + "-" + string(r.run)
+				k := task(id)
 				k.State = r.task
 				if err := tx.CreateTask(ctx, k); err != nil {
 					return err
 				}
-				if err := tx.CreateRun(ctx, model.Run{ID: model.RunID(r.id + "-1"), TaskID: k.ID, Number: 1, State: r.run,
+				if err := tx.CreateRun(ctx, model.Run{ID: model.RunID(id + "-1"), TaskID: k.ID, Number: 1, State: r.run,
 					StartedAt: t0, Worker: model.Worker{Host: r.host}}); err != nil {
 					return err
 				}
