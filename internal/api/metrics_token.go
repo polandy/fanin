@@ -15,7 +15,8 @@ var ErrMetricsTokenShared = errors.New("api: metrics token is shared")
 
 // checkMetricsToken refuses a metrics token that is also another token: the scraper could then do more than scrape.
 func checkMetricsToken(cfg Config) error {
-	if cfg.MetricsToken != "" && slices.Contains([]string{cfg.OwnerToken, cfg.QueueToken, cfg.ConfirmToken}, cfg.MetricsToken) {
+	others := []string{cfg.OwnerToken, cfg.QueueToken, cfg.ConfirmToken}
+	if cfg.MetricsToken != "" && slices.Contains(others, cfg.MetricsToken) {
 		return fmt.Errorf("%w: it equals the owner, queue or confirm token; give metrics_token_env a token of its own",
 			ErrMetricsTokenShared)
 	}

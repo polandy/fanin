@@ -3,8 +3,8 @@
 Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 
 **OB-1**
-- `GET /metrics` (metrics or owner token, OB-47) serves the Prometheus text format: tasks and runs per project and state, and the
-  counters of runs started, nudges, merges and adapter errors. A store that cannot be read is a 500, never partial
+- `GET /metrics` (metrics or owner token, OB-47) serves the Prometheus text format: tasks and runs per project and
+  state, and the counters of runs started, nudges, merges and adapter errors. A store that cannot be read is a 500, never partial
   numbers.
 - Source: —. Test: `internal/metrics/metrics_test.go`, `internal/api/metrics_route_test.go`. Mark: CHANGES (C-STORE).
 

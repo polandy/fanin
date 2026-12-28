@@ -62,7 +62,8 @@ func (c Config) Effective(name string, sec Secrets) (Effective, error) {
 	f := c.Forges[p.Forge]
 	return Effective{
 		Daemon: EffectiveDaemon{Listen: c.Listen, Store: c.Store, Log: c.Log, OwnerToken: ref(sec, c.OwnerTokenEnv),
-			QueueToken: ref(sec, c.QueueTokenEnv), ConfirmToken: ref(sec, c.OwnerConfirmTokenEnv), MetricsToken: ref(sec, c.MetricsTokenEnv),
+			QueueToken: ref(sec, c.QueueTokenEnv), ConfirmToken: ref(sec, c.OwnerConfirmTokenEnv),
+			MetricsToken:       ref(sec, c.MetricsTokenEnv),
 			TelemetryRetention: c.TelemetryRetention},
 		Name: name, Project: p, Host: c.HostOf(p),
 		Forge: EffectiveForge{Name: p.Forge, Kind: f.Kind, URL: f.URL, Token: ref(sec, f.TokenEnv)},
