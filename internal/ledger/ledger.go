@@ -4,6 +4,7 @@ package ledger
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -45,8 +46,9 @@ type Outcome struct {
 
 // Apply merges the blockers of a review round into prev. A known blocker takes only its status and evidence, with the
 // head it was given on, from the review, unless the owner accepted it; one the review leaves out stays open. From
-// round 2 a new blocker is admitted only when it lies in the fix diff, is critical or quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a
-// later round counts when blockers stand and their number did not shrink.
+// round 2 a new blocker is admitted only when it lies in the fix diff, is critical, is fanind's own (Pinned) or
+// quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a later round
+// counts when blockers stand and their number did not shrink.
 func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Blocker) Outcome {
 	round := st.Rounds + 1
 	byID := make(map[string]model.Blocker, len(reported))
@@ -100,9 +102,20 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 	return out
 }
 
+// OwnPrefix leads the ID of every blocker fanind raises itself, such as model.BlockerDecisionSpec. A review that
+// names an ID with it which fanind never raised for the PR is unreadable, so a ledger holds only fanind's own.
+const OwnPrefix = "fanind-"
+
+// Own reports whether b has fanind's ID: in a ledger, fanind raised it itself.
+func Own(b model.Blocker) bool { return strings.HasPrefix(b.ID, OwnPrefix) }
+
+// Pinned reports whether b is never demoted, split off or downgraded: a critical blocker or one fanind raised
+// itself. Only a fixed head or the owner's acceptance ends it.
+func Pinned(b model.Blocker) bool { return b.Class == model.BlockerCritical || Own(b) }
+
 // admitted reports whether a late blocker passes the owner's rule on late findings.
 func admitted(b model.Blocker) bool {
-	return b.InFixDiff || b.Class == model.BlockerCritical || b.RuleQuote != ""
+	return b.InFixDiff || Pinned(b) || b.RuleQuote != ""
 }
 
 func openBlocking(l []model.Blocker) int {

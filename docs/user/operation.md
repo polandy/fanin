@@ -1262,16 +1262,18 @@ the skill by hand first. A file these only point to, such as an `@import` or a h
 When a PR's review makes no progress for two rounds, hits the round cap, or the worker disputes a blocker with a line
 `<id>: disputed: <reason>` in its report, fanind starts a fresh `arbiter_model` agent (no worker slot). It rules per
 blocker: confirmed with a precise acceptance test, downgraded to a follow-up, or an owner decision. It never
-downgrades a critical blocker and never marks the PR ready.
+downgrades a critical blocker or one of fanind's own must-fix blockers (ID `fanind-…`, such as
+`fanind-feature-map-…` or `fanind-decision-spec`), and never marks the PR ready.
 
 - `arbiter: recommend` (default): the ruling reaches you as a `blocker` question with a recommendation; nothing
   changes until you answer.
-- `arbiter: decide`: the arbiter itself downgrades non-critical blockers. One whose impact the review named (wrong
+- `arbiter: decide`: the arbiter itself downgrades non-critical blockers other than fanind's own. One whose impact the review named (wrong
   behaviour, data loss, security) becomes a `follow-up:` task; any other is dropped. The ruling is logged in the
   `arbiter_ruled` event. Set it only after you decided to trust it.
 
 After the ruling: a fresh worker takes the task with the ledger (on `model_rules.upgrade` where set, within
-`max_runs_per_task`); a second stall with independent parts splits the parts with a named impact into follow-up tasks; the last step pauses
+`max_runs_per_task`); a second stall with independent parts splits the parts with a named impact into follow-up tasks (never a critical blocker or one of fanind's own,
+which stay on the PR); the last step pauses
 the PR with a question that names the concrete point. If the arbiter fails, the task goes to `needs_owner` with its
 error, as before.
 
@@ -1522,8 +1524,9 @@ that path and allow an idle read of at least a minute. An idle stream carries a 
 missed the header shows "reconnecting" and the page opens the stream again, so a proxy that holds the stream back
 shows as such instead of a quiet "live".
 
-Migration: an unauthenticated `GET` now answers 401. Give Prometheus a bearer token for `/metrics`
-(`authorization: {credentials_file: ...}`), and send the token from any script that read `snapshot` or `events`.
+Migration: an unauthenticated `GET` now answers 401. Give Prometheus the metrics token for `/metrics`
+([Metrics token and Prometheus](configuration.md#metrics-token-and-prometheus)), and send the owner token from any
+script that read `snapshot` or `events`.
 Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplies the user; it then shows a notice.
 
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
@@ -1800,8 +1803,9 @@ that model. With `--worker claude`, or for a model the picker chose, the task do
 ## Metrics, overview and doctor
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text once `metrics.prometheus.enabled` is true
-  (default false: 404; reloads live; a scrape secret is a follow-up after UI-R06). It lists `fanin_tasks` and `fanin_runs` per
-  project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
+  (default false: 404; reloads live). It takes the metrics token or the owner token
+  ([Metrics token and Prometheus](configuration.md#metrics-token-and-prometheus)). It lists `fanin_tasks` and
+  `fanin_runs` per project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
   `fanin_adapter_errors_total`. It also lists `fanin_reconcile_repairs_total`, `fanin_late_reports_total`,
   `fanin_pick_fallbacks_total` (picks the model made because the todo file did not parse),
   `fanin_reconcile_loops_total{reason}` (a repair that failed three times went to the owner; restarts at 0 with the daemon),
@@ -1813,8 +1817,7 @@ that model. With `--worker claude`, or for a model the picker chose, the task do
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment
   carries them in a `fanin-findings` JSON block, fanind stores each as a `review_finding` event, and a comment
   without a readable block is retried once and then fails like a comment without a verdict.
-  `fanin_build_info` carries `version` and `commit`. It needs the owner token as a bearer (a Prometheus `authorization` block). An
-  unreadable store is a 500.
+  `fanin_build_info` carries `version` and `commit`. An unreadable store is a 500.
 - The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step and applies no
   finished result for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above

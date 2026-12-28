@@ -746,7 +746,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   head, the ledger takes the blockers and the worker is nudged. A not ready without a readable open blocker, marked ones
   included, counts as a must-fix blocker too. The cause is logged (`review.HeldPosted`).
 - Then: each blocker of such a held review has an ID of its own, `fanind-held-<hash>-<n>`, so nothing the owner accepted
-  before covers it. Only one that stands in the ledger under its ID keeps it; an open follow-up there does not stand.
+  before covers it. Only one that the ledger blocker of its ID neither settles nor weakens keeps it: that one stands or
+  is done there, and its class there is no weaker. An accepted one, an open follow-up or a weaker class there gets a
+  `fanind-held-` ID; the ledger never raises a class.
 - Then: a comment that names no readable blocker and is edited to another objection on the same head gets another ID, and
   no held blocker gets an ID that is accepted or done in the ledger. So the new objection blocks.
 - Then: a finished review gives such an ID to a standing blocker it takes from a comment without the marker, a remembered
@@ -754,7 +756,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   than that comment covers none of them either.
 - Then: a finished not ready review drops no not ready answer read before it that names no readable open blocker: a
   must-fix blocker with such an ID stands for it, as in a held review. An open blocker of such a comment under the ID of a
-  done ledger blocker opens that one again, also when the comment lists it as a follow-up.
+  done ledger blocker of no weaker class opens that one again, also when the comment lists it as a follow-up.
 - Then: a held review is no round: the round counts of the ledger and of the blockers-only prompt (OC-48) stay, and its
   `review_result` detail says so (`sched.HeldDetail`). The next review covers the whole PR: it is no incremental one (OC-16), its prompt
   has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24). The same holds when the kept

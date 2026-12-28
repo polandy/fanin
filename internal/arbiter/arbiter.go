@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime/headless"
@@ -49,7 +50,7 @@ var (
 	ErrUnruled = errors.New("arbiter: blocker without a ruling")
 	// ErrUnknownBlocker is a ruling on an ID the ledger does not hold.
 	ErrUnknownBlocker = errors.New("arbiter: ruling on an unknown blocker")
-	// ErrCriticalDowngrade is a ruling that downgrades a critical blocker.
+	// ErrCriticalDowngrade is a ruling that downgrades a critical blocker or one fanind raised itself.
 	ErrCriticalDowngrade = errors.New("arbiter: critical blocker downgraded")
 	// ErrNoAcceptance is a confirmed ruling without an acceptance test.
 	ErrNoAcceptance = errors.New("arbiter: confirmed ruling without an acceptance test")
@@ -138,7 +139,8 @@ func Prompt(in Input) string {
 		"- Judge by the blocking rule below: confirm what it calls blocking, and downgrade what it calls minor.\n" +
 		"- A downgraded blocker becomes a task only when the ledger names its impact as " + followUpImpacts() + "; any " +
 		"other is dropped, so confirm it when it is a real defect that must be fixed.\n" +
-		"- You never downgrade a critical blocker and you never declare the PR ready.\n" +
+		"- You never downgrade a critical blocker or one whose id starts with `" + ledger.OwnPrefix + "` (fanind " +
+		"raised it itself), and you never declare the PR ready.\n" +
 		"- Set `independent` to true only when the open blockers can be fixed in separate PRs without each other.\n\n" +
 		prompt.BlockingRule + "\n\n")
 	fmt.Fprintf(&b, "## Answer\nEnd with one block:\n```%s\n"+
@@ -182,10 +184,10 @@ func Parse(text string) (Result, error) {
 }
 
 // Check holds r to the ledger: every open blocking blocker is ruled once, no ID is unknown, a confirmed ruling
-// names its acceptance test and no critical blocker is downgraded.
-func Check(r Result, ledger []model.Blocker) error {
-	byID := make(map[string]model.Blocker, len(ledger))
-	for _, b := range ledger {
+// names its acceptance test and no critical blocker or one fanind raised itself is downgraded.
+func Check(r Result, list []model.Blocker) error {
+	byID := make(map[string]model.Blocker, len(list))
+	for _, b := range list {
 		byID[b.ID] = b
 	}
 	ruled := make(map[string]bool, len(r.Rulings))
@@ -196,14 +198,15 @@ func Check(r Result, ledger []model.Blocker) error {
 			return fmt.Errorf("%w: %q; rule only the ledger's blockers", ErrUnknownBlocker, ru.ID)
 		case ruled[ru.ID]:
 			return fmt.Errorf("%w: blocker %s is ruled twice", ErrUnreadable, ru.ID)
-		case b.Class == model.BlockerCritical && ru.Verdict == VerdictDowngraded:
-			return fmt.Errorf("%w: %s; a critical blocker is confirmed or goes to the owner", ErrCriticalDowngrade, ru.ID)
+		case ledger.Pinned(b) && ru.Verdict == VerdictDowngraded:
+			return fmt.Errorf("%w: %s; a critical blocker or one fanind raised itself is confirmed or goes to "+
+				"the owner", ErrCriticalDowngrade, ru.ID)
 		case ru.Verdict == VerdictConfirmed && strings.TrimSpace(ru.Acceptance) == "":
 			return fmt.Errorf("%w: %s; name the test that proves it fixed", ErrNoAcceptance, ru.ID)
 		}
 		ruled[ru.ID] = true
 	}
-	for _, b := range ledger {
+	for _, b := range list {
 		if b.Open() && b.Class.Blocking() && !ruled[b.ID] {
 			return fmt.Errorf("%w: %s; rule every open blocker", ErrUnruled, b.ID)
 		}
@@ -221,10 +224,10 @@ type Applied struct {
 	Ask []Ruling
 }
 
-// Apply applies r to ledger and returns a new ledger; ledger itself is not changed. A ruling never sets a blocker
-// done and never downgrades a critical one.
-func Apply(a Authority, ledger []model.Blocker, r Result) Applied {
-	out := Applied{Ledger: slices.Clone(ledger)}
+// Apply applies r to list and returns a new ledger; list itself is not changed. A ruling never sets a blocker
+// done and never downgrades a critical one or one fanind raised itself (ledger.Pinned).
+func Apply(a Authority, list []model.Blocker, r Result) Applied {
+	out := Applied{Ledger: slices.Clone(list)}
 	for _, ru := range r.Rulings {
 		i := slices.IndexFunc(out.Ledger, func(b model.Blocker) bool { return b.ID == ru.ID })
 		if i < 0 {
@@ -238,7 +241,7 @@ func Apply(a Authority, ledger []model.Blocker, r Result) Applied {
 			}
 		case VerdictDowngraded:
 			switch {
-			case b.Class == model.BlockerCritical:
+			case ledger.Pinned(*b):
 			case a == AuthorityDecide:
 				b.Class = model.BlockerFollowUp
 				out.Downgraded = append(out.Downgraded, *b)

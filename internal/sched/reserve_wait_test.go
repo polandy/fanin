@@ -313,6 +313,7 @@ func TestReserveWaitContinuationRechecks(t *testing.T) {
 		var cont continued
 		var err error
 		var scans int
+		var again bool
 		r.onLoop(func(ctx context.Context) {
 			p := r.alpha()
 			if _, err = r.s.gapHeld(ctx, p); err != nil {
@@ -323,14 +324,20 @@ func TestReserveWaitContinuationRechecks(t *testing.T) {
 			}); err != nil {
 				return
 			}
-			cont, err = r.s.continuation(ctx, p, r.task("a2"))
+			if cont, err = r.s.continuation(ctx, p, r.task("a2")); err != nil {
+				return
+			}
 			scans = r.s.gaps.scans[p.Name]
+			again, err = r.s.gapHeld(ctx, p)
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !cont.held || cont.ok || scans != 1 {
 			t.Errorf("continuation = held %v ok %v with %d scans, want held behind one gap scan", cont.held, cont.ok, scans)
+		}
+		if !again {
+			t.Errorf("gapHeld while the scan is in flight = false, want held")
 		}
 		r.until(func() bool { return slices.Equal(r.reservedOf("a2"), []int{105}) })
 	})

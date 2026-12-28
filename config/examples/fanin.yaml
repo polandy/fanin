@@ -7,6 +7,7 @@ log:
 owner_token_env: FANIN_OWNER_TOKEN
 owner_confirm_token_env: FANIN_CONFIRM_TOKEN
 queue_token_env: FANIN_QUEUE_TOKEN
+metrics_token_env: FANIN_METRICS_TOKEN
 defaults:
   review_skill: /pr-review
   budgets:
