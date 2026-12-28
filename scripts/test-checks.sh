@@ -74,6 +74,16 @@ expect pass "QL-23 ratchet accepts an unchanged scenario_open" scripts/check-rat
 measured() { [ -s "$tmp/measure.json" ] || scripts/ratchet-measure.sh > "$tmp/measure.json" || { rm -f "$tmp/measure.json"; return 2; }; cat "$tmp/measure.json"; }
 measure_has_open() { measured | jq -e '.scenario_open | type == "number"'; }
 expect pass "QL-23 ratchet-measure reports scenario_open" measure_has_open
+mkdir -p "$tmp/lintlock"
+cat > "$tmp/lintlock/golangci-lint" <<'EOF'
+#!/usr/bin/env bash
+# Another run holds the lock: only a run that waits for it writes its report.
+[[ " $* " == *" --allow-serial-runners "* ]] || exit 3
+while [ "$1" != --output.json.path ]; do shift; done
+echo '{"Issues":[]}' > "$2"
+EOF
+chmod +x "$tmp/lintlock/golangci-lint"
+expect pass "QL-23 ratchet-measure waits for another golangci-lint run" env PATH="$tmp/lintlock:$PATH" scripts/ratchet-measure.sh
 baseline_open_matches() { [ "$(jq .scenario_open quality/baseline.json)" = "$(grep -cvE '^[[:space:]]*(#|$)' scripts/scenario-open.txt)" ]; }
 expect pass "QL-23 baseline holds the open-scenario count" baseline_open_matches
 echo '{"lint":{"revive":2,"gocognit":5},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/cog-base.json"

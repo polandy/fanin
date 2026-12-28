@@ -16,9 +16,12 @@ func (s *GateControl) readGate(ctx context.Context, j mergeJob) (res gate.Result
 	if err != nil {
 		return gate.Result{}, "", err
 	}
+	if target.Stopped, err = s.d.stoppedCI(ctx, j.run.TaskID); err != nil {
+		return gate.Result{}, "", err
+	}
 	// An analysis PR's go covers no owner finding: its question names none.
 	target.GuardGo = j.goHead != "" && j.shape != model.ShapeAnalysis
-	tap := &ciTap{Reader: r}
+	tap := &ciTap{Reader: r, stopped: target.Stopped}
 	r = tap
 	res, err = gate.Read(ctx, r, target)
 	if err == nil && res.Wait == gate.WaitAdvisory {

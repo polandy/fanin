@@ -13,6 +13,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
@@ -155,7 +156,8 @@ type Request struct {
 	Decisions []string
 	// Scope is what the review judges files outside an advisory allowed_paths by; the zero value adds nothing.
 	Scope     OutsideScope
-	KnownKeys []RuleKey // the rule keys a finding should reuse (SCENARIOS LR-21)
+	Stopped   gate.StoppedHeads // the CI fanind stopped itself, read as pending (SCENARIOS GH-123)
+	KnownKeys []RuleKey         // the rule keys a finding should reuse (SCENARIOS LR-21)
 	// full is set when no finished review of Since is kept, or a whole reading follows a skip or a carry: this one
 	// covers the whole PR as a first one does (SCENARIOS OC-85).
 	full bool

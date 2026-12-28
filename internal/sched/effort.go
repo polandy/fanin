@@ -30,6 +30,8 @@ type nudgePlan struct {
 	goneHandover bool
 	// head is the PR head the nudge is about, kept on its event; empty names none.
 	head string
+	// sent runs on the loop once the worker has the nudge; nil does nothing.
+	sent func(ctx context.Context)
 	// also writes in the transaction that records the nudge as sent; nil writes nothing.
 	also func(ctx context.Context, tx *store.Tx) error
 }
@@ -41,6 +43,21 @@ func newPlan(opts []nudgeOpt) nudgePlan {
 		f(&o)
 	}
 	return o
+}
+
+// delivered runs the plan's sent hook, if it has one.
+func (o nudgePlan) delivered(ctx context.Context) {
+	if o.sent != nil {
+		o.sent(ctx)
+	}
+}
+
+// handedOver runs the sent hook after a cold handover that returned no err, and returns err.
+func (o nudgePlan) handedOver(ctx context.Context, err error) error {
+	if err == nil {
+		o.delivered(ctx)
+	}
+	return err
 }
 
 // record writes also and appends the worker_nudged event of the effort step, if the plan has them.
@@ -78,6 +95,9 @@ func withGoneHandover() nudgeOpt { return func(o *nudgePlan) { o.goneHandover = 
 
 // withHead records the PR head the nudge is about.
 func withHead(sha string) nudgeOpt { return func(o *nudgePlan) { o.head = sha } }
+
+// withSent runs fn on the loop once the nudge was sent.
+func withSent(fn func(ctx context.Context)) nudgeOpt { return func(o *nudgePlan) { o.sent = fn } }
 
 // withRecord writes fn in the transaction that records the nudge as sent, never while it is held.
 func withRecord(fn func(ctx context.Context, tx *store.Tx) error) nudgeOpt {

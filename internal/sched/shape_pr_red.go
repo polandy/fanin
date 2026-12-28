@@ -45,7 +45,8 @@ func (s *GateControl) reviewRed(ctx context.Context, p config.Project, run, cur 
 		return s.repoll(ctx, p, run, pr, res.Head, paused+"; review nudged on this head")
 	}
 	s.nudgedReview[run.ID] = reviewNudged{key: key}
-	return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
+	return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil,
+		func(b *model.Budget) { b.ReviewNudges++ }, s.host.stopsCI(p, run, pr, res))
 }
 
 // fixRed sends the worker back with a fix, conflict or verify nudge unless a hold parks it, a spent conflict
@@ -90,11 +91,21 @@ func (s *GateControl) fixRed(ctx context.Context, p config.Project, run, cur mod
 		v.RedCauses = s.host.redCauses(ctx, p)
 		v.Memory = s.host.memory(ctx, p)
 	}
-	opts, err := s.host.effortOpts(ctx, p, cur)
+	opts, err := s.fixOpts(ctx, p, run, cur, pr, res)
 	if err != nil {
 		return err
 	}
 	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ }, opts...)
+}
+
+// fixOpts are the options of a fix round's nudge; one that carries a not-ready review too stops the CI (GH-121).
+func (s *GateControl) fixOpts(ctx context.Context, p config.Project, run, cur model.Run, pr int,
+	res gate.Result) ([]nudgeOpt, error) {
+	opts, err := s.host.effortOpts(ctx, p, cur)
+	if err != nil || !slices.Contains(res.Also, gate.CauseReview) {
+		return opts, err
+	}
+	return append(opts, s.host.stopsCI(p, run, pr, res)), nil
 }
 
 // parkedRed parks a CI or verify red on a reserved number wait, records a shared red and parks the run on a hold;

@@ -133,8 +133,15 @@ func (r *reviews) request(ctx context.Context, p config.Project, run model.Run, 
 	if err != nil {
 		return review.Request{}, fmt.Errorf("fanind: review round of %s for PR #%d: %w", run.TaskID, pr, err)
 	}
+	var stopped gate.StoppedHeads
+	if r.st != nil {
+		if stopped, err = sched.StoppedCI(ctx, r.st, run.TaskID); err != nil {
+			return review.Request{}, fmt.Errorf("fanind: stopped CI of %s for the review of PR #%d: %w", run.TaskID, pr, err)
+		}
+	}
 	return review.Request{Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Number: pr, Dir: p.Path,
 		Claim: run.Result, Ledger: ledger, Round: round, History: history, Waivers: waivers, Decisions: decisions,
+		Stopped:   stopped,
 		KnownKeys: r.knownKeys(ctx, p.Name, run)}, nil
 }
 
