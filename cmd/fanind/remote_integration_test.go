@@ -580,7 +580,7 @@ func TestRH39GitWorkInARemoteWorktree(t *testing.T) {
 	if ok, err := work.ContainsBase(t.Context(), p, tree, branch); err != nil || !ok {
 		t.Errorf("ContainsBase = %t %v, want true", ok, err)
 	}
-	if ok, err := work.OnlyMerges(t.Context(), tree, "origin/main", head); err != nil || ok {
+	if ok, err := work.OnlyMerges(t.Context(), p, tree, "origin/main", head); err != nil || ok {
 		t.Errorf("OnlyMerges = %t %v, want false for a commit of the branch's own", ok, err)
 	}
 

@@ -1270,16 +1270,18 @@ the skill by hand first. A file these only point to, such as an `@import` or a h
 When a PR's review makes no progress for two rounds, hits the round cap, or the worker disputes a blocker with a line
 `<id>: disputed: <reason>` in its report, fanind starts a fresh `arbiter_model` agent (no worker slot). It rules per
 blocker: confirmed with a precise acceptance test, downgraded to a follow-up, or an owner decision. It never
-downgrades a critical blocker and never marks the PR ready.
+downgrades a critical blocker or one of fanind's own must-fix blockers (ID `fanind-…`, such as
+`fanind-feature-map-…` or `fanind-decision-spec`), and never marks the PR ready.
 
 - `arbiter: recommend` (default): the ruling reaches you as a `blocker` question with a recommendation; nothing
   changes until you answer.
-- `arbiter: decide`: the arbiter itself downgrades non-critical blockers. One whose impact the review named (wrong
+- `arbiter: decide`: the arbiter itself downgrades non-critical blockers other than fanind's own. One whose impact the review named (wrong
   behaviour, data loss, security) becomes a `follow-up:` task; any other is dropped. The ruling is logged in the
   `arbiter_ruled` event. Set it only after you decided to trust it.
 
 After the ruling: a fresh worker takes the task with the ledger (on `model_rules.upgrade` where set, within
-`max_runs_per_task`); a second stall with independent parts splits the parts with a named impact into follow-up tasks; the last step pauses
+`max_runs_per_task`); a second stall with independent parts splits the parts with a named impact into follow-up tasks (never a critical blocker or one of fanind's own,
+which stay on the PR); the last step pauses
 the PR with a question that names the concrete point. If the arbiter fails, the task goes to `needs_owner` with its
 error, as before.
 

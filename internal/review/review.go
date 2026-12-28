@@ -201,8 +201,8 @@ type Result struct {
 	Files []File
 	// Screenshots are the image URLs of the PR body's screenshots section and what their fetch gave (OC-51).
 	Screenshots []Screenshot
-	// Own is the blocker fanind raised itself on a ready comment, with the decisions it names.
-	Own        *model.Blocker
+	// Own are the blockers fanind raised itself on the comment (OC-52, VF-67); OwnMissing the decisions they name.
+	Own        []model.Blocker
 	OwnMissing []string
 	// Held is set when the review did not finish and only a not ready answer it read stands: it is no round and no later
 	// review builds on it (SCENARIOS OC-85).

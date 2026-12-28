@@ -471,7 +471,11 @@ These scenarios cover how merges are serialised and what happens after one.
 
 **MG-37**
 - Given: the PR head moves only because fanind updated the branch with the base (the stale-head backstop of MG-29,
-  or a refused merge whose new head differs from the gated one by merge commits only).
+  or a refused merge whose new head differs from the gated one by merge commits of the base only). A merged branch
+  that is not the base, or an unreadable count or worktree, is not fanind's own sync (tests
+  `MG-33_only_merge_commits_past_the_approved_head_count_as_a_base_merge`,
+  `MG-37_a_merge_of_a_branch_that_is_not_the_base_is_no_own_sync`, `MG-37_an_unreadable_count_is_an_error`,
+  `MG-37_an_unreadable_worktree_is_no_own_sync`).
 - Then: the new head is gated again and the move does not count toward `merge.moved_rounds`; a head with a worker
   commit counts as in MG-36. Three own syncs ask no owner; two own syncs and a worker push count 1; three worker
   pushes ask the owner.

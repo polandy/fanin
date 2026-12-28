@@ -122,13 +122,17 @@ into a ready one, so what stands at the end of a call does not depend on whether
   the blockers, and the summary names the reviewer's ID. For a not ready without a readable open blocker it also covers the
   comment's text, so an edit to another objection on the same head gives another ID. An ID the ledger holds as accepted,
   done or a follow-up is never given again, not even to the same text (`freeID` takes the next hash): the ledger never
-  reopens an accepted ID, so a reused one would pass a new objection. Cost: the owner accepts a repeated objection again. A blocker that stands in the ledger under its ID keeps it. One that is a
-  follow-up there does not: the ledger would keep that class, and the objection would block nothing.
+  reopens an accepted ID, so a reused one would pass a new objection. Cost: the owner accepts a repeated objection again.
+  A blocker keeps its ID only when the ledger blocker of that ID takes its place without settling or weakening it
+  (`keeps`): it stands there, or it is done there and opens again (an open follow-up of the comment first takes its
+  ledger class, `reopened`), and its ledger class is no weaker than the blocker's. The ledger takes only the status of a
+  known blocker, never its class. So one that is accepted or a follow-up there, or weaker there (an owner-decision
+  ledger blocker named must-fix, a must-fix one named critical), gets a `fanind-held-` ID.
 - A finished review needs the same for what it takes from a comment that may not be the run's own: without the marker,
   remembered from an earlier call, or one of several with the marker (`coveredIDs`). A standing blocker of it whose ID the
-  ledger knows as accepted or a follow-up gets a `fanind-held-` ID, which the retry prompt names. One that is new to
-  the ledger keeps its ID, as nothing covers it. One the ledger holds as done keeps it too and is open again in its old
-  class, also when the comment lists it as a follow-up (`reopened`).
+  ledger knows gets the ID a held review gives it, a `fanind-held-` one where the ledger would settle or weaken it; the
+  retry prompt names it. One that is new to the ledger keeps its ID, as nothing covers it. One the ledger holds as done
+  in no weaker class keeps it too and is open again, also when the comment lists it as a follow-up (`reopened`).
 - A finished not ready review also keeps an answer that was not ready and named no readable open blocker: it gets the
   must-fix blocker a held review gives it (`noBlockerNamed`). Else an acceptance of the other blockers would pass it.
   Cost: when the retry already lists the findings of that answer, the next review has one blocker more to set `done`.
@@ -510,8 +514,75 @@ The prompt keeps what fanind read itself apart from what the worker says:
   name a claim the evidence contradicts as a finding.
 
 A forge without `forge.CILogs` while a check failed, or an unreadable log answer, is an error and posts nothing. So
-is a feature map that cannot be read or parsed (`ErrEvidence` wrapping the `featuremap` sentinel) or an unreadable PR
-file list: never an empty list (VF-43).
+is a feature map that cannot be read (`ErrEvidence` wrapping `featuremap.ErrUnreadable`), one that does not parse or
+is invalid (`featuremap.ErrInvalid`, `featuremap.ErrDuplicate`) while the PR changes no file of it, or an unreadable PR
+file list: never an empty list (VF-43). With an invalid map the file list decides the case, so an unreadable list
+there is `ErrEvidence` too.
+
+### An invalid feature map the PR changes (SCENARIOS VF-67)
+
+The mistake belongs to that one PR, so it goes back to its worker instead of failing the review (which would break
+the gate and set a stop hold on the whole project). When the map on the head is invalid and the PR's files include
+any file below the skill's `features/` directory (the map is one unit: a duplicate spans two files):
+
+- The verify run, which comes before the review in the gate (owner answer of task fanin-1769), ends `fail` without
+  an agent: its reason is the load error plus "fix the feature file this PR changes", its status failure with the
+  description `fail: invalid feature map` (`verify.DescriptionFeatureMap`), recorded in `verify_runs`. The worker is
+  nudged with that reason as for any failed verify; no attempt is counted and no broken gate stops the project. An
+  unreadable map, an invalid one the PR does not change, or an unreadable file list beside an invalid map stays a
+  verify error. The review steps below cover a head that `required_for` exempts from verify.
+
+- The prompt gets the part **Invalid feature map (computed by fanind, verified)** with the changed files and the load
+  error, and the order to name it as the open must-fix blocker with fanind's ID (below) and the impact
+  `wrong-behaviour` and mark the PR not ready; the review of the rest runs as usual. The upkeep list is left out.
+- Whatever the comment says, fanind adds its own open must-fix blocker (`review.FeatureMapBlocker`) and makes the
+  verdict not ready. Its ID is `fanind-feature-map-` and the first 12 hex digits of `review.FeatureMapDigest`, the
+  SHA-256 over the name and content of every file in `features/`, so the same map keeps one ID across heads and rounds,
+  and any change to it gets a new ID, also when the load error reads the same. A file that cannot be read for the
+  digest is `ErrEvidence`. It replaces a blocker of
+  that ID the reviewer wrote, so its text is always fanind's: the summary is the load error, which names the file, the
+  reason and the limit (for example `22 entries; give at most 20 paths or globs`). The reviewer's other blockers
+  stay. A ready comment never overrides it, so nothing merges with an invalid feature map. It is no unreadable review
+  and opens no broken-gate hold; the gate sends it to the worker like any red verdict. A held review (OC-85) raises it
+  too, in place of the reviewer's entry of its ID and in that entry's class when it is stronger. Its ID follows the held
+  rule: where the ledger holds the ID as accepted or in a weaker class, it gets a `fanind-held-` ID, as no earlier
+  acceptance covers a held review.
+- fanind's own blockers are never demoted to a follow-up. They carry a `RuleQuote` that quotes fanind's rule (VF-67
+  here, OC-52 for `fanind-decision-spec`), so the ledger admits them as late blockers in any round (OC-26). Without
+  it, a blocker first raised in round 2 would become a follow-up, and an owner decision accepted earlier would then pass
+  the PR (OC-50); `ledger.Pinned` admits them too, also an entry of `fanind-decision-spec` the reviewer wrote because
+  the prompt asked for it. An owner's or arbiter's acceptance
+  stays on the ID it was given, so it covers only the state of the map it saw. A different invalid map on a later
+  head is a new open blocker and blocks again.
+- Only fanind gives IDs that start with `fanind-` (`ledger.OwnPrefix`). A review that lists a blocker under such an
+  ID which fanind never raised for this PR, one neither in the ledger nor raised or asked for by fanind on this review
+  (`fanind-decision-spec` while decisions lack their spec, this review's `fanind-feature-map-<digest>`, a
+  `fanind-held-` ID of the answer the retry builds on), is unreadable (`review.strangeOwn`, on the reviewer's entries
+  before fanind adds its own): none of its entries enters the ledger, no blocker is dropped, open ones stay open, and
+  the review is asked again through the correction retry like any unreadable answer. When the retry fails too, the
+  review ends as any unreadable one: a not ready answer is held (OC-85), otherwise the review fails (GH-20); nothing
+  merges on it. A blocker of fanind's ID that the review names twice is
+  already unreadable as a doubled ID. An ID fanind did raise is read as any ledger blocker: the review sets it done or
+  open, and an owner's acceptance stays. So the ledger holds only fanind's own `fanind-` entries.
+- The unreadable round never closes or downgrades anything. Its retry builds on the first answer's blockers as for
+  every unreadable answer (the correction retry can only add, OC-73), without the entries of the strange IDs, which
+  no answer enters: a blocker of the first answer the retry leaves out, sets done or weakens stays open and as strong
+  as first given. When a strange entry blocked, the retry also cannot be ready: a ready retry is unreadable, as after
+  an answer whose blocker block does not parse, so leaving the finding out never passes the PR; a held not ready
+  stands for it with the must-fix "names no readable open blocker". The retry is told to
+  list it under an ID of its own. A strange entry that did not block (a follow-up) only costs the retry.
+- The arbiter treats fanind's own blockers like critical ones (`ledger.Pinned`: critical, or an ID with
+  `ledger.OwnPrefix` `fanind-`): its prompt forbids downgrading them, `arbiter.Check` refuses a ruling that does
+  (`ErrCriticalDowngrade`), `arbiter.Apply` never downgrades them under `arbiter: decide`, and the split rung never
+  moves them into a follow-up task. Only a fixed head or the owner's acceptance ends them.
+- fanind's own blockers of one review (this one and `fanind-decision-spec`, OC-52) travel together in `Result.Own`:
+  one follow-up comment carries them and the review's other open blockers except follow-ups, so the worker's nudge,
+  which reads the newest review comment, has all of them. The status names their summaries joined, cut to 140
+  characters. The follow-up is posted whenever fanind raised a blocker, also on a comment that was already not ready.
+- A skipped review (`review_skip_paths`) and a carried one (a base merge into a ready head) run before the
+  evidence, as before. A head with fanind's open blocker is not ready and is never carried. A head whose blocker the
+  owner accepted has a green review (OC-50), so a clean base merge into it carries that review as for any ready head;
+  the merge adds only the base's own changes, which passed their own gate.
 
 ## The render check (SCENARIOS OC-10)
 
@@ -639,8 +710,9 @@ decision and links the spec section it changed.
   a blocker. Workers need not repeat the path in every item.
 - fanind's own blocker is visible where the worker and owner look, not only in the verdict text: fanind posts a
   follow-up comment headed `## PR quality review: fanind blocker` with the blocker's ID, class, summary, evidence and
-  acceptance, the decisions it names and `Merge readiness: Not ready`. fanind keeps this text as the PR's
-  newest review, so the worker's review nudge carries it (blockers first, verbatim). The `fanin/review` status describes the blocker summary
+  acceptance (with the feature map blocker of VF-67 and the review's other open blockers, when there are any), the
+  decisions it names and `Merge readiness: Not ready`. fanind keeps this text as the PR's newest review, so the
+  worker's review nudge carries it (blockers first, verbatim). The `fanin/review` status describes the blocker summary
   (`not ready: <summary>`, cut to 140 characters) and links the follow-up. A forge that cannot post the comment, or a
   failed post, is logged: the status still names the blocker and links the original comment, the gate stays red with
   that reason, and it is no unreadable review and no hold. The result text ends with the blocker's line, so it is
@@ -677,6 +749,8 @@ outside the PR, a `follow-up` with its impact.
   ledger and queues no task (OC-28). A ledger stored without the field stays readable.
 - A new blocker after round 1 may carry `in_fix_diff` or `rule_quote`; the late-findings rule admits a new blocker
   only if it lies in the fix diff, is critical or quotes a project rule, else it becomes a follow-up and keeps its impact.
+  fanind's own blockers (`fanind-decision-spec`, `fanind-feature-map-*`) always carry fanind's `rule_quote`, so the
+  rule never demotes them (VF-67).
 - **Delta review.** `Request.Ledger` (the ledger fanind stored for the PR) makes the prompt a delta review: the
   ledger, the worker's report with its per-blocker answers and `git diff <since>..<head>`; the reviewer sets each
   open blocker `done` or `open` and must name all of them, keeping ID, class, summary and acceptance but giving the

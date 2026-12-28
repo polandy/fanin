@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -23,7 +24,7 @@ type mergeOnlyBranches struct {
 	asks [][2]string
 }
 
-func (b *mergeOnlyBranches) OnlyMerges(_ context.Context, _, from, to string) (bool, error) {
+func (b *mergeOnlyBranches) OnlyMerges(_ context.Context, _ config.Project, _, from, to string) (bool, error) {
 	offLoop("BaseMerges.OnlyMerges")
 	b.asks = append(b.asks, [2]string{from, to})
 	return b.only, b.err
@@ -155,4 +156,44 @@ func TestBaseMergedHead(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUnreadableWorktreeIsNoOwnSync(t *testing.T) {
+	parallel(t)
+	t.Run("MG-37_an_unreadable_worktree_is_no_own_sync", func(t *testing.T) {
+		for _, tc := range []struct {
+			broken        bool
+			want, wantLog string
+		}{{false, movedHead, ""}, {true, "", "read the open worktrees"}} {
+			path := storetest.Path(t)
+			st := storetest.OpenFile(t, path, clock.NewManual(epoch), nil)
+			if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+				return tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Shape: model.ShapePR, Title: "carry"})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.broken {
+				db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=synchronous(OFF)")
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = db.ExecContext(t.Context(), "ALTER TABLE resources RENAME TO resources_aside")
+				if cerr := db.Close(); err != nil || cerr != nil {
+					t.Fatal(err, cerr)
+				}
+			}
+			var log strings.Builder
+			s := &Scheduler{d: Deps{Store: st, Branches: &mergeOnlyBranches{only: true},
+				Gates: &fakeGates{forge: &fakeForge{prs: []forge.PR{movedPR()}, errs: []error{nil}}},
+				Log:   slog.New(slog.NewTextHandler(&log, nil))}}
+			j := mergeJob{p: config.Project{Name: projAlpha, Path: pathAlpha}, run: model.Run{ID: "r1", TaskID: "a1"},
+				pr: prNumber}
+			if got := s.baseMergedHead(t.Context(), j, greenPR().HeadSHA); got != tc.want {
+				t.Errorf("broken %t: baseMergedHead = %q, want %q", tc.broken, got, tc.want)
+			}
+			if !strings.Contains(log.String(), tc.wantLog) {
+				t.Errorf("broken %t: log = %q, want %q", tc.broken, log.String(), tc.wantLog)
+			}
+		}
+	})
 }

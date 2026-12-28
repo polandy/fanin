@@ -2,12 +2,14 @@ package review
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -223,7 +225,12 @@ func unspecified(verdict Verdict, blockers []model.Blocker, missing []string) (V
 		return verdict, blockers
 	}
 	blockers = slices.DeleteFunc(slices.Clone(blockers), func(b model.Blocker) bool { return b.ID == decisionBlockerID })
-	return NotReady, append(blockers, model.Blocker{
+	return NotReady, append(blockers, decisionBlocker(missing))
+}
+
+// decisionBlocker is fanind's own blocker for the decisions missing without a spec change.
+func decisionBlocker(missing []string) model.Blocker {
+	return model.Blocker{
 		ID:    decisionBlockerID,
 		Class: model.BlockerMustFix,
 		Summary: fmt.Sprintf("%d decisions without a spec change in this PR: %s", len(missing),
@@ -232,8 +239,117 @@ func unspecified(verdict Verdict, blockers []model.Blocker, missing []string) (V
 			"names fewer decisions than the run recorded with fanin_decide",
 		Acceptance: "each recorded decision is named under Decisions (self) and links a spec or concept document " +
 			"the PR changes or says \"no spec impact: <reason>\"; a non-decision note moves out of Decisions (self)",
-		Status: model.BlockerOpen,
+		Status:    model.BlockerOpen,
+		RuleQuote: decisionRule,
+	}
+}
+
+// decisionRule is the rule quote of fanind's decision blocker, so the ledger admits it in any round.
+const decisionRule = "each recorded decision is named under Decisions (self) and links a spec change of the PR " +
+	"(SCENARIOS OC-52)"
+
+// raiseOwn adds fanind's own blockers to a parsed review: the decision blocker turns a ready verdict into not ready
+// (OC-52), the feature map blocker makes any verdict not ready (VF-67). Each replaces a blocker of its ID; the
+// result text ends with their lines and the status names their summaries.
+func raiseOwn(res *Result, verdict Verdict, text string, ev evidence) (Verdict, string) {
+	if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
+		verdict, res.Blockers = v, bl
+		res.Own, res.OwnMissing = append(res.Own, bl[len(bl)-1]), ev.undocumented
+	}
+	if ev.invalidMap != nil {
+		b := ev.invalidMap.blocker()
+		res.Blockers = append(slices.DeleteFunc(slices.Clone(res.Blockers), func(x model.Blocker) bool {
+			return x.ID == b.ID
+		}), b)
+		verdict, res.Own = NotReady, append(res.Own, b)
+	}
+	if len(res.Own) == 0 {
+		return verdict, text
+	}
+	lines, summaries := make([]string, 0, len(res.Own)), make([]string, 0, len(res.Own))
+	for _, b := range res.Own {
+		lines, summaries = append(lines, blockerLine(b)), append(summaries, b.Summary)
+	}
+	res.StatusText = oneLine(strings.Join(summaries, "; "), DescriptionLimit)
+	add := " " + oneLine(strings.Join(lines, " "), TextLimit/2)
+	return verdict, oneLine(text, TextLimit-len([]rune(add))) + add
+}
+
+// ownIDs are the IDs fanind raises or asks the reviewer for on this review (see raiseOwn and writeDecisionSpecs).
+func ownIDs(ev evidence) []string {
+	var ids []string
+	if len(ev.undocumented) > 0 {
+		ids = append(ids, decisionBlockerID)
+	}
+	if ev.invalidMap != nil {
+		ids = append(ids, ev.invalidMap.blocker().ID)
+	}
+	return ids
+}
+
+// strangeOwn refuses a review that names a blocker under a ledger.OwnPrefix ID fanind never raised for the PR: one
+// neither in the ledger nor among own. Such an entry would pass for fanind's own (VF-67).
+func strangeOwn(blockers, prev []model.Blocker, own []string) error {
+	var ids []string
+	standing := false
+	for _, b := range blockers {
+		if !ledger.Own(b) || slices.Contains(own, b.ID) ||
+			slices.ContainsFunc(prev, func(p model.Blocker) bool { return p.ID == b.ID }) {
+			continue
+		}
+		ids, standing = append(ids, b.ID), standing || stands(b)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return strangeOwnError{ids: ids, standing: standing, ue: unreadableError{reason: fmt.Sprintf("names the blockers "+
+		"%v under IDs starting with %s, which only fanind gives and fanind never raised on this PR; list each under "+
+		"an ID of your own", ids, ledger.OwnPrefix)}}
+}
+
+// heldOf are the IDs of first's blockers that fanind gave itself (HeldPrefix): the retry may list them again.
+func heldOf(first firstAnswer) []string {
+	var ids []string
+	for _, b := range first.blockers {
+		if strings.HasPrefix(b.ID, HeldPrefix) {
+			ids = append(ids, b.ID)
+		}
+	}
+	return ids
+}
+
+// retryOf is what the correction retry after err builds on and the note it gets (see strangeOwnError.retry).
+func retryOf(first firstAnswer, err error) (firstAnswer, string) {
+	if se := (strangeOwnError{}); errors.As(err, &se) {
+		return se.retry(first)
+	}
+	return first, first.note()
+}
+
+// strangeOwnError is the unreadable review of strangeOwn.
+type strangeOwnError struct {
+	// ids are the IDs fanind never raised; standing is true when one of them blocks.
+	ids      []string
+	standing bool
+	ue       unreadableError
+}
+
+func (e strangeOwnError) Error() string { return e.ue.Error() }
+func (e strangeOwnError) Unwrap() error { return e.ue }
+
+// retry is what the correction retry builds on: the first answer without the strange entries, which no answer
+// enters. When one of them blocked, the retry cannot be ready, so leaving it out closes nothing.
+func (e strangeOwnError) retry(first firstAnswer) (firstAnswer, string) {
+	first.blockers = slices.DeleteFunc(slices.Clone(first.blockers), func(b model.Blocker) bool {
+		return slices.Contains(e.ids, b.ID)
 	})
+	note := first.note()
+	if e.standing {
+		first.unparsed = true
+		note += fmt.Sprintf("\nYour first answer blocked under %v. List that finding again under an ID of your own "+
+			"and keep the verdict `%s`; a ready verdict now is unreadable.\n", e.ids, NotReady)
+	}
+	return first, note
 }
 
 // blockerLine is a fanind blocker as the worker reads it: ID, class, summary, evidence and acceptance, verbatim.
@@ -241,13 +357,17 @@ func blockerLine(b model.Blocker) string {
 	return fmt.Sprintf("%s (%s): %s. Evidence: %s. Done when: %s", b.ID, b.Class, b.Summary, b.Evidence, b.Acceptance)
 }
 
-// BlockerComment is the follow-up comment that carries fanind's own blocker; it reads as a not-ready review, so the
-// worker's nudge and the owner see it as the newest review comment (SCENARIOS OC-52).
-func BlockerComment(b model.Blocker, missing []string) string {
+// BlockerComment is the follow-up comment that carries fanind's own blockers and the review's other open ones; it
+// reads as a not-ready review, so the worker's nudge and the owner see it as the newest review comment (SCENARIOS
+// OC-52, VF-67).
+func BlockerComment(own, others []model.Blocker, missing []string) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "## %s: fanind blocker\n\nfanind turned a ready review into not ready.\n\n### Blockers\n\n", CommentMark)
-	fmt.Fprintf(&sb, "- `%s` (%s): %s\n  - Evidence: %s\n  - Done when: %s\n", b.ID, b.Class, b.Summary, b.Evidence,
-		b.Acceptance)
+	fmt.Fprintf(&sb, "## %s: fanind blocker\n\nfanind added its own blockers; the review is not ready.\n\n"+
+		"### Blockers\n\n", CommentMark)
+	for _, b := range append(slices.Clone(own), others...) {
+		fmt.Fprintf(&sb, "- `%s` (%s): %s\n  - Evidence: %s\n  - Done when: %s\n", b.ID, b.Class, b.Summary, b.Evidence,
+			b.Acceptance)
+	}
 	if len(missing) > 0 {
 		sb.WriteString("\nDecisions without a spec change:\n")
 		for _, d := range missing {

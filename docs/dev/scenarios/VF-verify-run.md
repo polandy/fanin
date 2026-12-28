@@ -238,8 +238,9 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 
 **VF-43**
 - Given: a project with `verify_run` whose feature map or PR file list cannot be read, or whose feature files are
-  invalid or duplicate.
+  invalid or duplicate while the PR changes none of them.
 - Then: the review fails with an error that names the file and the fix and posts no status; it is never an empty list.
+  An invalid map the PR changes is VF-67, unless the PR's file list cannot be read: then it is `ErrEvidence` too.
 - Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
 
 **VF-44**
@@ -442,3 +443,35 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   group file is removed afterwards; a removal that fails is logged (`verify: cannot remove the group
   file of a stopped step`) and the answer stays the timeout.
 - Source: owner task fanin-1779. Test: `internal/verify/ends_test.go`. Mark: CHANGES (new).
+
+**VF-67**
+- Given: a project with `verify_run` and a PR that changes a file of the verify skill's `features/` directory, while
+  the feature map on its head does not parse or is invalid (for example 22 entries under `paths`, the limit is 20,
+  or a duplicate name).
+- Then: the review runs and ends not ready with fanind's own open must-fix blocker `fanind-feature-map-<digest of
+  every feature file>`, which the ledger never demotes in any round (its rule quote), and whose summary
+  names the file, the reason and the limit, also when the reviewer's comment is ready; the reviewer's own blockers
+  stay, and an entry of that ID the reviewer wrote is replaced by fanind's. A follow-up comment carries fanind's
+  blockers and the review's other open ones, so the worker gets it like every other blocker. The gate is red, no
+  broken gate is counted and no stop hold is set; a review that fails every attempt still sets one (GH-20). First
+  raised in round 2 after the owner accepted an owner-decision blocker, it stays open and must-fix: no success is
+  posted and nothing merges. An acceptance of it covers only that state of the map; a different invalid map on a
+  later head is a new open blocker, also with the same load error (the same file plus a broken `zz.md`, 22 other
+  entries, or other content of the same length). A review that lists a blocker under a `fanind-` ID fanind never
+  raised for the PR (neither in the ledger nor raised or asked for on this review), beside a real must-fix or alone,
+  is unreadable and is asked again: no entry of it enters the ledger, an earlier open blocker stays open, and a
+  retry that names the ID again, or the same ID twice, ends the review as an unreadable one (held not ready, OC-85)
+  with no pass. The retry closes
+  nothing: a blocker of the unreadable answer it leaves out or sets done stays open, and after a strange entry that
+  blocked it cannot be ready. A `fanind-` ID fanind did raise is read as on main. The arbiter
+  treats the feature map blocker, and `fanind-decision-spec`, like a critical blocker: a split never moves it into a
+  follow-up task, and `arbiter: decide` never downgrades it.
+- And: the verify run before the review ends `fail` without an agent, its reason the load error and its status
+  failure `fail: invalid feature map`, so the worker is nudged and no stop hold is set; an invalid map the PR does not
+  change, or an unreadable file list beside it, stays an error.
+- Source: task fanin-1769, [review spec](../spec/review.md#an-invalid-feature-map-the-pr-changes-scenarios-vf-67).
+  Test: `internal/review/featuremap_test.go`, `internal/sched/broken_gate_test.go`,
+  `internal/verify/featuremap_invalid_test.go`, `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`,
+  `internal/ledger/ledger_test.go`, `internal/review/decisions_own_id_test.go`, `internal/review/decisions_test.go`,
+  `internal/review/blocking_test.go`.
+  Mark: CHANGES (new).
