@@ -424,3 +424,96 @@ func TestNewPartFallbackRealGitOC87(t *testing.T) {
 		})
 	}
 }
+
+// bigPath holds a 5000-line block of the base that the PR changed one line of.
+const bigPath = "internal/big.go"
+
+// blockReviewed commits the base's block with extra files, merges it and changes one line of it on the PR branch: the
+// head the newest whole review read. It returns the PR's version and the base without the block.
+func blockReviewed(r *readyRepo, extra map[string]string) (kept, dropped string) {
+	r.t.Helper()
+	top, block, tail := "head\n", numbered(5000, "block"), "tail\n"
+	content := map[string]string{bigPath: top + block + tail}
+	for k, v := range extra {
+		content[k] = v
+	}
+	r.onBranch(baseBranch, content)
+	r.merge(baseBranch, nil)
+	kept = top + "changed\n" + block[len("block 0\n"):] + tail
+	r.commit(map[string]string{bigPath: kept})
+	r.since = r.head()
+	r.mergeBase = strings.TrimSpace(repoGit(r.t, r.dir, "rev-parse", baseBranch))
+	return kept, top + tail
+}
+
+// chainEntry is a recorded review of head of kind k from mergeBase.
+func chainEntry(head string, k model.ReviewKind, mergeBase, earlier string) review.PastReview {
+	return review.PastReview{Head: head, Kind: k, Base: baseBranch, MergeBase: mergeBase, Earlier: earlier,
+		Decisions: review.DecisionsKey("")}
+}
+
+// see SCENARIOS OC-87: what the new part builds on is proven from the newest whole review to the head, not only since
+// the ready head, so PR content that entered between them unread reads the whole PR.
+func TestNewPartWholeChainRealGitOC87(t *testing.T) {
+	union := map[string]string{".gitattributes": bigPath + " merge=union\n"}
+	small := func(r *readyRepo) { r.commit(map[string]string{"internal/fix.go": ownLine + "\n"}) }
+	for _, tc := range []struct {
+		name     string
+		build    func(r *readyRepo) []review.PastReview
+		wantKind model.ReviewKind
+		want     string
+	}{
+		{"OC-87_a_conflicted_merge_under_a_fix_diff_before_the_ready_head", func(r *readyRepo) []review.PastReview {
+			kept, dropped := blockReviewed(r, nil)
+			whole := chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")
+			r.onBranch(baseBranch, map[string]string{bigPath: dropped})
+			r.merge(baseBranch, map[string]string{bigPath: kept, "internal/x.go": "fixed\n"})
+			r.since = r.head()
+			r.mergeBase = strings.TrimSpace(repoGit(r.t, r.dir, "rev-parse", baseBranch))
+			small(r)
+			return []review.PastReview{whole, chainEntry(r.since, model.ReviewFixDiff, r.mergeBase, "")}
+		}, model.ReviewWhole, review.FallbackConflict},
+		{"OC-87_a_union_merge_and_an_own_line_in_one_push", func(r *readyRepo) []review.PastReview {
+			_, dropped := blockReviewed(r, union)
+			r.onBranch(baseBranch, map[string]string{bigPath: dropped})
+			r.merge(baseBranch, nil)
+			small(r)
+			return []review.PastReview{chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")}
+		}, model.ReviewWhole, review.FallbackGrown},
+		{"OC-87_a_carried_union_merge_then_an_own_line", func(r *readyRepo) []review.PastReview {
+			_, dropped := blockReviewed(r, union)
+			whole := chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")
+			r.onBranch(baseBranch, map[string]string{bigPath: dropped})
+			r.merge(baseBranch, nil)
+			r.since, r.ran = r.head(), whole.Head
+			carried := chainEntry(r.since, model.ReviewCarried,
+				strings.TrimSpace(repoGit(r.t, r.dir, "rev-parse", baseBranch)), whole.Head)
+			small(r)
+			return []review.PastReview{whole, carried}
+		}, model.ReviewWhole, review.FallbackGrown},
+		{"OC-86_a_carried_clean_base_merge_then_a_few_own_lines", func(r *readyRepo) []review.PastReview {
+			whole := chainEntry(r.since, model.ReviewWhole, r.mergeBase, "")
+			r.onBranch(baseBranch, map[string]string{"base.txt": baseLine + "\n"})
+			r.merge(baseBranch, nil)
+			r.since, r.ran = r.head(), whole.Head
+			carried := chainEntry(r.since, model.ReviewCarried,
+				strings.TrimSpace(repoGit(r.t, r.dir, "rev-parse", baseBranch)), whole.Head)
+			r.commit(map[string]string{"internal/fix.go": ownLine + "\nsecond\nthird\n"})
+			return []review.PastReview{whole, carried}
+		}, model.ReviewNewPart, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newReadyRepo(t, 100)
+			h := tc.build(r)
+			got, p := r.review(func(_ *fakeForge, req *review.Request, _ *promptRunner, _ *review.Config) {
+				req.History = h
+			})
+			if got.Kind != tc.wantKind || got.Fallback != tc.want {
+				t.Errorf("Result kind %q fallback %q, want %s for %q", got.Kind, got.Fallback, tc.wantKind, tc.want)
+			}
+			if isNew := strings.Contains(p, review.NewPartHeader); isNew != (tc.wantKind == model.ReviewNewPart) {
+				t.Errorf("prompt of the new part = %t, want %t:\n%s", isNew, tc.wantKind == model.ReviewNewPart, p)
+			}
+		})
+	}
+}

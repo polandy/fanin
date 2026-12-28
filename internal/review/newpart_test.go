@@ -29,10 +29,15 @@ const (
 	otherBase = "stack"
 	midSHA    = "5a5a5a5a5a5a5a5a"
 	npChange  = "+the fixed line"
+	npWhole   = "merge-base --is-ancestor " + newSHA + " " + parentSHA
+	npChainW  = "--parents " + newSHA + ".."
+	npOwnW    = mbSHA + " " + parentSHA
+	npOwnWN   = mbSHA + " " + newSHA
+	npStatW   = "--no-ext-diff " + newSHA + ".."
 	ownersTx  = "OWNERS.txt"
 )
 
-var npSteps = []string{npMBOnBas, npCarried, npSince, npOnBase, npChain, npRemerge, npStat, npOwner, npOwn, npPatch}
+var npSteps = []string{npWhole, npChainW, npOwnW, npOwnWN, npStatW, npMBOnBas, npCarried, npSince, npOnBase, npChain, npRemerge, npStat, npOwner, npOwn, npPatch}
 
 // npReply is a scripted git answer; a non-zero code is an exit error.
 type npReply struct {
@@ -72,7 +77,11 @@ func newPartGit(rr runtime.Runner) *npGit {
 		npOnBase: {},
 		npStat:   {out: "3\t1\tinternal/x.go\x00"},
 		npOwn:    {out: "40\t10\tinternal/x.go\x00"},
-		npPatch:  {out: "commit " + headSHA + "\n" + npChange + "\n"},
+		npOwnW:   {out: "40\t10\tinternal/x.go\x00"},
+		npOwnWN:  {out: "40\t10\tinternal/x.go\x00"},
+		npChainW: {out: headSHA + " " + midSHA + "\n" + midSHA + " " + parentSHA + " " + baseSHA + "\n" + parentSHA + " " +
+			newSHA + "\n"},
+		npPatch: {out: "commit " + headSHA + "\n" + npChange + "\n"},
 	}}
 }
 
@@ -546,6 +555,98 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 			got, _ := reviewAfterReady(t, func(_ *fakeForge, _ *review.Request, g *npGit, cfg *review.Config) {
 				cfg.OwnerPathsFile = ownersTx
 				g.replies[npOwner] = npReply{out: "docs/owner/**\n"}
+				g.replies[step] = npReply{code: 128}
+			})
+			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackGit {
+				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
+					review.FallbackGit)
+			}
+		})
+	}
+}
+
+// see SCENARIOS OC-87: the merges and the growth of the PR's own diff are proven from the newest whole review to the
+// head, so PR content that entered unread before the ready head reads the whole PR.
+func TestReviewNewPartWholeChainOC87(t *testing.T) {
+	// the only merge lies between the whole review and the ready head
+	mergeBeforeReady := func(g *npGit) {
+		g.replies[npChain] = npReply{out: headSHA + " " + parentSHA + "\n"}
+		g.replies[npChainW] = npReply{out: headSHA + " " + parentSHA + "\n" + parentSHA + " " + midSHA + " " + baseSHA +
+			"\n" + midSHA + " " + newSHA + "\n"}
+	}
+	afterFix := func(f func(g *npGit)) func(*fakeForge, *review.Request, *npGit, *review.Config) {
+		return func(_ *fakeForge, req *review.Request, g *npGit, _ *review.Config) {
+			req.History = []review.PastReview{recorded(newSHA, model.ReviewWhole), recorded(parentSHA, model.ReviewFixDiff)}
+			f(g)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(*fakeForge, *review.Request, *npGit, *review.Config)
+		want string
+	}{
+		{"OC-87_a_conflicted_merge_before_the_ready_head_reads_the_whole_PR", afterFix(func(g *npGit) {
+			mergeBeforeReady(g)
+			g.replies[npRemerge] = npReply{code: 1}
+		}), review.FallbackConflict},
+		{"OC-87_a_merge_of_another_branch_before_the_ready_head_reads_the_whole_PR", afterFix(func(g *npGit) {
+			mergeBeforeReady(g)
+			g.replies[npOnBase] = npReply{code: 1}
+		}), review.FallbackNotBase},
+		{"OC-87_a_whole_review_head_rewritten_away_reads_the_whole_PR", afterFix(func(g *npGit) {
+			g.replies[npWhole] = npReply{code: 1}
+		}), review.FallbackRewritten},
+		{"OC-87_a_ready_head_off_the_chain_from_the_whole_review_reads_the_whole_PR", afterFix(func(g *npGit) {
+			g.replies[npChainW] = npReply{out: headSHA + " " + midSHA + "\n" + midSHA + " " + newSHA + "\n"}
+		}), review.FallbackGit},
+		{"OC-87_an_own_diff_grown_past_what_the_reviews_counted_reads_the_whole_PR", func(_ *fakeForge,
+			_ *review.Request, g *npGit, _ *review.Config) {
+			g.replies[npOwnW] = npReply{out: "35\t10\tinternal/x.go\x00"}
+		}, review.FallbackGrown},
+		{"OC-87_a_binary_file_new_in_the_own_diff_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
+			_ *review.Config) {
+			g.replies[npOwn] = npReply{out: "40\t10\tinternal/x.go\x00-\t-\tlogo.bin\x00"}
+		}, review.FallbackGrown},
+		{"OC-87_growth_past_the_lines_counted_since_the_whole_review_reads_the_whole_PR", afterFix(func(g *npGit) {
+			g.replies[npOwn] = npReply{out: "45\t20\tinternal/x.go\x00"}
+			g.replies[npStatW] = npReply{out: "5\t0\tinternal/x.go\x00"}
+		}), review.FallbackGrown},
+		{"OC-87_an_unreadable_own_diff_of_the_whole_review_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request,
+			g *npGit, _ *review.Config) {
+			g.replies[npOwnW] = npReply{out: "x\ty\tinternal/x.go\x00"}
+		}, review.FallbackGit},
+		{"OC-87_unreadable_lines_since_the_whole_review_read_the_whole_PR", afterFix(func(g *npGit) {
+			g.replies[npStatW] = npReply{out: "x\ty\tinternal/x.go\x00"}
+		}), review.FallbackGit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, p := reviewAfterReady(t, tc.edit)
+			if got.Kind != model.ReviewWhole || got.Fallback != tc.want {
+				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback, tc.want)
+			}
+			if strings.Contains(p, review.NewPartHeader) {
+				t.Errorf("prompt is of the new part:\n%s", p)
+			}
+		})
+	}
+	t.Run("OC-86_growth_within_the_lines_counted_since_the_whole_review_is_read", func(t *testing.T) {
+		got, _ := reviewAfterReady(t, afterFix(func(g *npGit) {
+			g.replies[npOwn] = npReply{out: "45\t10\tinternal/x.go\x00"}
+			g.replies[npOwnWN] = npReply{out: "40\t10\tinternal/x.go\x00"}
+			g.replies[npStatW] = npReply{out: "5\t0\tinternal/x.go\x00"}
+		}))
+		if got.Kind != model.ReviewNewPart {
+			t.Errorf("Result kind %q fallback %q, want a review of the new part", got.Kind, got.Fallback)
+		}
+	})
+	for label, step := range map[string]string{"ancestor": npWhole, "chain": npChainW, "own_diff": npOwnW,
+		"lines": npStatW} {
+		t.Run("OC-87_a_failing_git_call_from_the_whole_review_reads_the_whole_PR_"+label, func(t *testing.T) {
+			got, _ := reviewAfterReady(t, func(_ *fakeForge, req *review.Request, g *npGit, _ *review.Config) {
+				if step != npOwnW {
+					req.History = []review.PastReview{recorded(newSHA, model.ReviewWhole),
+						recorded(parentSHA, model.ReviewFixDiff)}
+				}
 				g.replies[step] = npReply{code: 128}
 			})
 			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackGit {

@@ -50,6 +50,7 @@ const (
 	FallbackBinary    = "a binary file of unknown size"
 	FallbackMergeBase = "no recorded merge base on the base branch"
 	FallbackConflict  = "a merge with a conflict"
+	FallbackGrown     = "the PR's own diff grew past what the reviews read"
 )
 
 // migrationGlob is every path below a directory named migrations.
