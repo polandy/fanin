@@ -31,6 +31,12 @@ const (
 	uiFeature   = "---\nname: ui\npaths:\n  - internal/ui/**\n---\nDrive the UI.\n"
 )
 
+// How the second call of a held review fails: an unreadable comment again, or a timeout.
+const (
+	heldAgain   = "again_unreadable"
+	heldTimeout = "timeout"
+)
+
 // featureSetup is a render setup without render checks whose worktree checkout holds the given feature files.
 func featureSetup(t *testing.T, skill string, features map[string]string, prFiles ...string) *renderSetup {
 	t.Helper()
@@ -409,9 +415,9 @@ func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 		again := []forge.Comment{comment(9, marked)}
 		reply := testutil.Reply{Stdout: okJSON}
 		switch second {
-		case "again_unreadable":
+		case heldAgain:
 			again = []forge.Comment{comment(9, marked+"\n")}
-		case "timeout":
+		case heldTimeout:
 			reply = testutil.Reply{Err: runtime.ErrTimeout}
 		}
 		r := newRenderSetup(t, nil, []forge.Comment{comment(9, marked)}, again)
@@ -439,7 +445,7 @@ func TestReviewInvalidFeatureMapVF67(t *testing.T) {
 		return got, err
 	}
 	for _, class := range []model.BlockerClass{model.BlockerMustFix, model.BlockerCritical} {
-		for _, second := range []string{"again_unreadable", "timeout", "no_comment"} {
+		for _, second := range []string{heldAgain, heldTimeout, "no_comment"} {
 			t.Run(fmt.Sprintf("VF-67_an_accepted_map_blocker_does_not_cover_a_held_review_%s_%s", class, second),
 				func(t *testing.T) {
 					entry := strings.Replace(strings.Replace(mustFixJSON, `"B1"`, `"`+fm.ID+`"`, 1), `"must-fix"`,
