@@ -27,8 +27,8 @@ Things to know:
   the owner token alone cannot approve a `go` or `cancel`, and the confirm token opens no other route. The confirm token must
   differ from the owner and the queue token, or `fanind` refuses to start.
 - A read needs a credential today: a `GET` other than the three public routes answers 401 without the owner token, a
-  session or a trusted proxy (`GET /metrics` also takes the metrics token). Keep `listen` on loopback or a tailnet or other private network, and put an HTTPS
-  reverse proxy in front for anything wider. The public routes carry no task data, but they are reachable by anyone
+  session or a trusted proxy (`GET /metrics` also takes the metrics token). Keep `listen` on loopback or a
+  tailnet or other private network, and put an HTTPS reverse proxy in front for anything wider. The public routes carry no task data, but they are reachable by anyone
   who can reach the port.
 - The queue token is for a script or tool that only adds tasks: if it leaks, the damage is more queued tasks.
 - The metrics token is for Prometheus: it reads `GET /metrics` and opens no other route, reads included. It must differ

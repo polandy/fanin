@@ -20,9 +20,11 @@ A panel whose heading says "not built yet" stays empty until a later task adds w
 | `fanin_gate_phase_seconds{project,phase}` (histogram) | 14b, 14c, 14d, 14e |
 | `fanin_tasks_created_total{project}` | 16, "Added per day" |
 
+The `project` variable filters panel 16 as well; the approved text below names 6 and 8 to 15 only.
+
 ## Dashboard
 
-- **Every text in Grafana is English** : titles, legends, value mappings, alerts.
+- **Every text in Grafana is English**: titles, legends, value mappings, alerts.
 - Default range 30 days, refresh 1 min. Panel 7 has a fixed relative time of 24 h; the tiles are instant.
 - Variables: `project` = `label_values(fanin_tasks, project)`, `host` = `label_values(fanin_slots_capacity, host)`;
   both multi-value with All = `.*`.

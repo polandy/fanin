@@ -1794,8 +1794,8 @@ that model. With `--worker claude`, or for a model the picker chose, the task do
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text once `metrics.prometheus.enabled` is true
   (default false: 404; reloads live). It takes the metrics token or the owner token
-  ([Metrics token and Prometheus](configuration.md#metrics-token-and-prometheus)). It lists `fanin_tasks` and `fanin_runs` per
-  project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
+  ([Metrics token and Prometheus](configuration.md#metrics-token-and-prometheus)). It lists `fanin_tasks` and
+  `fanin_runs` per project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
   `fanin_adapter_errors_total`. It also lists `fanin_reconcile_repairs_total`, `fanin_late_reports_total`,
   `fanin_pick_fallbacks_total` (picks the model made because the todo file did not parse),
   `fanin_reconcile_loops_total{reason}` (a repair that failed three times went to the owner; restarts at 0 with the daemon),
@@ -1807,8 +1807,7 @@ that model. With `--worker claude`, or for a model the picker chose, the task do
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment
   carries them in a `fanin-findings` JSON block, fanind stores each as a `review_finding` event, and a comment
   without a readable block is retried once and then fails like a comment without a verdict.
-  `fanin_build_info` carries `version` and `commit`. It needs the owner token as a bearer (a Prometheus `authorization` block). An
-  unreadable store is a 500.
+  `fanin_build_info` carries `version` and `commit`. An unreadable store is a 500.
 - The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step and applies no
   finished result for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
