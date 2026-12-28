@@ -23,13 +23,15 @@ const (
 	npOwn     = "diff --numstat"
 	npPatch   = "log -p"
 	npRemerge = "merge-tree --write-tree"
+	npMerged  = "show --numstat"
+	npMBOnBas = "merge-base --is-ancestor " + mbSHA + " origin/main"
 	otherBase = "stack"
 	midSHA    = "5a5a5a5a5a5a5a5a"
 	npChange  = "+the fixed line"
 	ownersTx  = "OWNERS.txt"
 )
 
-var npSteps = []string{npSince, npOnBase, npChain, npRemerge, npStat, npOwner, npOwn, npPatch}
+var npSteps = []string{npMBOnBas, npSince, npOnBase, npChain, npRemerge, npMerged, npStat, npOwner, npOwn, npPatch}
 
 // npReply is a scripted git answer; a non-zero code is an exit error.
 type npReply struct {
@@ -83,7 +85,7 @@ func readyParent() *fakeForge {
 // afterReady is a request whose earlier review of parentSHA was a whole one of a PR without decisions.
 func afterReady() review.Request {
 	req := sinceRequest()
-	req.History = []review.PastReview{{Head: parentSHA, Kind: model.ReviewWhole, Base: baseBranch, Decisions: review.DecisionsKey("")}}
+	req.History = []review.PastReview{{Head: parentSHA, Kind: model.ReviewWhole, Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey("")}}
 	return req
 }
 
@@ -102,9 +104,9 @@ func TestReviewNewPartOC86(t *testing.T) {
 	if got.Kind != model.ReviewNewPart || got.Since != parentSHA || got.Fallback != "" {
 		t.Errorf("Result = %+v, want a review of the new part since %s", got, parentSHA)
 	}
-	if got.Decisions != review.DecisionsKey("") || got.Base != baseBranch {
-		t.Errorf("Decisions = %q, base %q; want the key of the PR body and base %s", got.Decisions, got.Base,
-			baseBranch)
+	if got.Decisions != review.DecisionsKey("") || got.Base != baseBranch || got.MergeBase != baseSHA {
+		t.Errorf("Decisions = %q, base %q, merge base %q; want the key of the PR body, base %s and merge base %s",
+			got.Decisions, got.Base, got.MergeBase, baseBranch, baseSHA)
 	}
 	p := claudePrompt(t, rr)
 	for _, want := range []string{review.NewPartHeader, "Head " + headSHA, npChange, "--remerge-diff",
@@ -127,8 +129,8 @@ func TestReviewNewPartOC86(t *testing.T) {
 		earlier := strings.Replace(readyBody, "- No findings.", "- "+earlierNote, 1)
 		got, p := reviewKept(t, keptTexts(t, newSHA, earlier), func(_ *fakeForge, req *review.Request, _ *npGit,
 			_ *review.Config) {
-			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Base: baseBranch, Decisions: review.DecisionsKey("")},
-				{Head: parentSHA, Kind: model.ReviewCarried, Base: baseBranch, Decisions: review.DecisionsKey("")}}
+			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey("")},
+				{Head: parentSHA, Kind: model.ReviewCarried, Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey("")}}
 		})
 		if got.Kind != model.ReviewNewPart || got.Since != parentSHA || got.Fallback != "" {
 			t.Errorf("Result kind %q since %q fallback %q, want a review of the new part since the carried %s",
@@ -167,8 +169,8 @@ func carriedLedger(edit func(*npGit)) func(*fakeForge, *review.Request, *npGit, 
 		f.comments[1][1] = comment(10, withBlockers("["+followUpJSON+"]", kindReady))
 		req.Ledger = []model.Blocker{{ID: "B2", Class: model.BlockerFollowUp, Summary: "rename",
 			Evidence: "CLAUDE.md: names", Acceptance: "renamed", Status: model.BlockerOpen}}
-		req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Base: baseBranch, Decisions: review.DecisionsKey("")},
-			{Head: parentSHA, Kind: model.ReviewCarried, Base: baseBranch, Decisions: review.DecisionsKey("")}}
+		req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey("")},
+			{Head: parentSHA, Kind: model.ReviewCarried, Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey("")}}
 		if edit != nil {
 			edit(g)
 		}
@@ -177,10 +179,10 @@ func carriedLedger(edit func(*npGit)) func(*fakeForge, *review.Request, *npGit, 
 
 // see SCENARIOS OC-87: a skipped head has content of its own that no review read.
 func TestReviewNewPartAfterSkipOC87(t *testing.T) {
-	ran := review.PastReview{Head: newSHA, Kind: model.ReviewWhole, Base: baseBranch,
+	ran := review.PastReview{Head: newSHA, Kind: model.ReviewWhole, Base: baseBranch, MergeBase: mbSHA,
 		Decisions: review.DecisionsKey("")}
 	entry := func(head string, k model.ReviewKind) review.PastReview {
-		return review.PastReview{Head: head, Kind: k, Base: baseBranch, Decisions: review.DecisionsKey("")}
+		return review.PastReview{Head: head, Kind: k, Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey("")}
 	}
 	for name, h := range map[string][]review.PastReview{
 		"OC-87_a_skipped_since_reads_the_whole_PR": {ran, entry(parentSHA, model.ReviewSkipped)},
@@ -190,13 +192,24 @@ func TestReviewNewPartAfterSkipOC87(t *testing.T) {
 			entry(parentSHA, model.ReviewSkipped)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, _ := reviewKept(t, keptTexts(t, newSHA, readyBody), func(_ *fakeForge, req *review.Request,
-				_ *npGit, _ *review.Config) {
+			got, p := reviewKept(t, keptTexts(t, newSHA, readyBody), func(f *fakeForge, req *review.Request,
+				g *npGit, cfg *review.Config) {
+				carriedLedger(nil)(f, req, g, cfg)
+				f.comments[1][1] = comment(10, withBlockers("["+mustFixJSON+","+followUpJSON+"]", kindNotReady))
 				req.History = h
 			})
 			if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackSkipped {
 				t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
 					review.FallbackSkipped)
+			}
+			// a whole review after a skip or a carry builds on no review: no late-finding rule (OC-85)
+			if strings.Contains(p, lateRule) {
+				t.Errorf("prompt carries the late-finding rule:\n%s", p)
+			}
+			for _, b := range got.Blockers {
+				if b.ID == "B1" && !b.InFixDiff {
+					t.Errorf("must-fix %s is not in the fix diff, so it could end as a follow-up", b.ID)
+				}
 			}
 		})
 	}
@@ -222,8 +235,8 @@ func TestReviewScopeAfterCarryOC87(t *testing.T) {
 			t.Fatalf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
 				review.FallbackLarge)
 		}
-		if strings.Contains(p, diffOnly) {
-			t.Errorf("prompt orders the diff since the last review only:\n%s", p)
+		if strings.Contains(p, diffOnly) || strings.Contains(p, lateRule) {
+			t.Errorf("prompt orders the diff since the last review only or keeps the late-finding rule:\n%s", p)
 		}
 	})
 	t.Run("OC-87_a_fallback_after_a_ready_review_is_not_told_to_read_the_diff_only", func(t *testing.T) {
@@ -294,13 +307,55 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		{"OC-87_a_carried_head_without_a_review_that_ran_reads_the_whole_PR", func(_ *fakeForge, req *review.Request,
 			_ *npGit, _ *review.Config) {
 			req.History = []review.PastReview{{Head: parentSHA, Kind: model.ReviewSkipped,
-				Base: baseBranch, Decisions: review.DecisionsKey("")}}
+				Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey("")}}
 		}, review.FallbackNoRecord},
 		{"OC-87_the_third_review_in_a_row_is_whole", func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
-			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewNewPart},
-				{Head: midSHA, Kind: model.ReviewCarried}, {Head: parentSHA, Kind: model.ReviewNewPart,
-					Base: baseBranch, Decisions: review.DecisionsKey("")}}
+			req.History = []review.PastReview{recorded(baseSHA, model.ReviewWhole), recorded(newSHA, model.ReviewNewPart),
+				{Head: midSHA, Kind: model.ReviewCarried}, recorded(parentSHA, model.ReviewNewPart)}
 		}, review.FallbackThird},
+		{"OC-87_a_fix_diff_does_not_reset_the_count_to_the_third_review", func(_ *fakeForge, req *review.Request,
+			_ *npGit, _ *review.Config) {
+			req.History = []review.PastReview{recorded(baseSHA, model.ReviewWhole), recorded(newSHA, model.ReviewNewPart),
+				recorded(parentSHA, model.ReviewFixDiff)}
+		}, review.FallbackThird},
+		{"OC-87_no_whole_review_on_record_reads_the_whole_PR", func(_ *fakeForge, req *review.Request, _ *npGit,
+			_ *review.Config) {
+			req.History = []review.PastReview{recorded(parentSHA, model.ReviewNewPart)}
+		}, review.FallbackNoRecord},
+		{"OC-87_a_fix_diff_does_not_launder_another_base_branch", func(_ *fakeForge, req *review.Request, _ *npGit,
+			_ *review.Config) {
+			whole := recorded(newSHA, model.ReviewWhole)
+			whole.Base = otherBase
+			req.History = []review.PastReview{whole, recorded(parentSHA, model.ReviewFixDiff)}
+		}, review.FallbackBase},
+		{"OC-87_a_fix_diff_does_not_launder_other_decisions", func(_ *fakeForge, req *review.Request, _ *npGit,
+			_ *review.Config) {
+			whole := recorded(newSHA, model.ReviewWhole)
+			whole.Decisions = review.DecisionsKey("## Decisions (self)\n\n- took option B\n")
+			req.History = []review.PastReview{whole, recorded(parentSHA, model.ReviewFixDiff)}
+		}, review.FallbackDecisions},
+		{"OC-87_a_merge_base_no_longer_on_the_base_branch_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request,
+			g *npGit, _ *review.Config) {
+			g.replies[npMBOnBas] = npReply{code: 1}
+		}, review.FallbackMergeBase},
+		{"OC-87_a_review_without_a_recorded_merge_base_reads_the_whole_PR", func(_ *fakeForge, req *review.Request,
+			_ *npGit, _ *review.Config) {
+			req.History[0].MergeBase = ""
+		}, review.FallbackMergeBase},
+		{"OC-87_an_unreadable_merge_base_record_reads_the_whole_PR", func(_ *fakeForge, req *review.Request,
+			_ *npGit, _ *review.Config) {
+			req.History[0].MergeBase = "--all"
+		}, review.FallbackMergeBase},
+		{"OC-87_a_conflicted_path_that_no_diff_counts_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request,
+			g *npGit, _ *review.Config) {
+			g.replies[npRemerge] = npReply{out: baseSHA + "\x00internal/kept.go\x00", code: 1}
+			g.replies[npMerged] = npReply{out: "1\t1\tinternal/x.go\x00"}
+		}, review.FallbackConflict},
+		{"OC-87_an_unreadable_diff_of_a_conflicted_merge_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request,
+			g *npGit, _ *review.Config) {
+			g.replies[npRemerge] = npReply{out: baseSHA + "\x00internal/x.go\x00", code: 1}
+			g.replies[npMerged] = npReply{code: 128}
+		}, review.FallbackGit},
 		{"OC-87_a_rewritten_branch_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit, _ *review.Config) {
 			g.replies[npSince] = npReply{code: 1}
 		}, review.FallbackRewritten},
@@ -346,6 +401,7 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		{"OC-87_a_conflicted_guarded_path_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
 			_ *review.Config) {
 			g.replies[npRemerge] = npReply{out: baseSHA + "\x00internal/store/migrations/0001_x.sql\x00", code: 1}
+			g.replies[npMerged] = npReply{out: "1\t1\tinternal/store/migrations/0001_x.sql\x00"}
 		}, review.FallbackGuarded},
 		{"OC-87_a_conflict_that_names_no_path_reads_the_whole_PR", func(_ *fakeForge, _ *review.Request, g *npGit,
 			_ *review.Config) {
@@ -418,8 +474,8 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		got, _ := reviewKept(t, keptTexts(t, newSHA, readyBody), func(f *fakeForge, req *review.Request, _ *npGit,
 			_ *review.Config) {
 			f.pr.Body = decided
-			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Base: baseBranch, Decisions: review.DecisionsKey("")},
-				{Head: parentSHA, Kind: model.ReviewCarried, Base: baseBranch, Decisions: review.DecisionsKey(decided)}}
+			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole, Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey("")},
+				{Head: parentSHA, Kind: model.ReviewCarried, Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey(decided)}}
 		})
 		if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackDecisions {
 			t.Errorf("Result kind %q fallback %q, want a whole review for %q", got.Kind, got.Fallback,
@@ -429,16 +485,15 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 
 	t.Run("OC-87_a_carried_review_breaks_no_run_of_new_part_reviews", func(t *testing.T) {
 		got, _ := reviewAfterReady(t, func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
-			req.History = []review.PastReview{{Head: newSHA, Kind: model.ReviewWhole},
-				{Head: midSHA, Kind: model.ReviewCarried}, {Head: parentSHA, Kind: model.ReviewNewPart,
-					Base: baseBranch, Decisions: review.DecisionsKey("")}}
+			req.History = []review.PastReview{recorded(newSHA, model.ReviewWhole),
+				{Head: midSHA, Kind: model.ReviewCarried}, recorded(parentSHA, model.ReviewNewPart)}
 		})
 		if got.Kind != model.ReviewNewPart {
 			t.Errorf("Result kind %q fallback %q, want a review of the new part", got.Kind, got.Fallback)
 		}
 	})
 
-	for _, step := range []string{npSince, npChain, npOnBase, npRemerge, npStat, npOwner, npOwn, npPatch} {
+	for _, step := range []string{npMBOnBas, npSince, npChain, npOnBase, npRemerge, npStat, npOwner, npOwn, npPatch} {
 		t.Run("OC-87_a_failing_git_call_reads_the_whole_PR_"+strings.Fields(step)[0], func(t *testing.T) {
 			got, _ := reviewAfterReady(t, func(_ *fakeForge, _ *review.Request, g *npGit, cfg *review.Config) {
 				cfg.OwnerPathsFile = ownersTx
@@ -451,6 +506,11 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 			}
 		})
 	}
+}
+
+// recorded is a review of head of kind k with every record a new part builds on: base, merge base and decisions.
+func recorded(head string, k model.ReviewKind) review.PastReview {
+	return review.PastReview{Head: head, Kind: k, Base: baseBranch, MergeBase: mbSHA, Decisions: review.DecisionsKey("")}
 }
 
 func statFile(record string) func(*fakeForge, *review.Request, *npGit, *review.Config) {
@@ -503,8 +563,9 @@ func TestReviewKindOC88(t *testing.T) {
 			t.Fatalf("Review: %v", err)
 		}
 		rr.Done()
-		if got.Kind != model.ReviewWhole || got.Since != "" || got.Fallback != "" {
-			t.Errorf("Result = %+v, want a whole review without an earlier head", got)
+		if got.Kind != model.ReviewWhole || got.Since != "" || got.Fallback != "" || got.MergeBase != baseSHA {
+			t.Errorf("Result = %+v, want a whole review without an earlier head that records merge base %s", got,
+				baseSHA)
 		}
 		if ev := s.events.all(); len(ev) != 1 || ev[0].Label != "review of acme/widget#42 (whole)" {
 			t.Errorf("usage = %+v, want the kind in the label", ev)

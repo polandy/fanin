@@ -123,14 +123,16 @@ func TestReviewResultAttrs(t *testing.T) {
 
 	t.Run("OC-88_a_posted_review_records_what_it_read", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
-		rv.reading = ReviewReading{Kind: model.ReviewNewPart, Earlier: headPushed, Decisions: "k1", Base: baseMain}
+		rv.reading = ReviewReading{Kind: model.ReviewNewPart, Earlier: headPushed, Decisions: "k1", Base: baseMain,
+			MergeBase: headPushed}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
 		want := []model.Attrs{{model.AttrVerdict: string(model.ReviewReady), model.AttrRound: "1",
 			model.AttrHead: headFirst, model.AttrReviewKind: string(model.ReviewNewPart),
-			model.AttrEarlierHead: headPushed, model.AttrDecisionsKey: "k1", model.AttrBaseBranch: baseMain}}
+			model.AttrEarlierHead: headPushed, model.AttrDecisionsKey: "k1", model.AttrBaseBranch: baseMain,
+			model.AttrMergeBase: headPushed}}
 		if diff := cmp.Diff(want, r.attrs("a1", model.EventReviewResult)); diff != "" {
 			t.Errorf("review_result attrs (-want +got):\n%s", diff)
 		}

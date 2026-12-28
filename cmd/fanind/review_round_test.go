@@ -28,8 +28,9 @@ func TestReviewReadingOC88(t *testing.T) {
 			res  review.Result
 			want sched.ReviewReading
 		}{
-			{review.Result{Kind: model.ReviewNewPart, Since: pastHead, Decisions: "k1", Base: baseBranch},
-				sched.ReviewReading{Kind: model.ReviewNewPart, Earlier: pastHead, Decisions: "k1", Base: baseBranch}},
+			{review.Result{Kind: model.ReviewNewPart, Since: pastHead, Decisions: "k1", Base: baseBranch,
+				MergeBase: failedHead}, sched.ReviewReading{Kind: model.ReviewNewPart, Earlier: pastHead, Decisions: "k1",
+				Base: baseBranch, MergeBase: failedHead}},
 			{review.Result{Kind: model.ReviewCarried, ReviewedHead: carriedHead},
 				sched.ReviewReading{Kind: model.ReviewCarried, Earlier: carriedHead}},
 			{review.Result{Kind: model.ReviewWhole, Fallback: review.FallbackShare},
@@ -105,7 +106,7 @@ func TestReviewRound(t *testing.T) {
 				{model.AttrVerdict: string(model.ReviewFailed), model.AttrHead: failedHead},
 				{model.AttrVerdict: string(model.ReviewReady), model.AttrHead: carriedHead,
 					model.AttrReviewKind: string(model.ReviewNewPart), model.AttrDecisionsKey: "k1",
-					model.AttrBaseBranch: baseBranch},
+					model.AttrBaseBranch: baseBranch, model.AttrMergeBase: failedHead},
 			} {
 				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: project, TaskID: "t1",
 					Attrs: a}); err != nil {
@@ -119,7 +120,7 @@ func TestReviewRound(t *testing.T) {
 		}
 		_, got, err := reviewRound(t.Context(), st, "t1")
 		want := []review.PastReview{{Head: pastHead}, {Head: carriedHead, Kind: model.ReviewNewPart, Decisions: "k1",
-			Base: baseBranch}}
+			Base: baseBranch, MergeBase: failedHead}}
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("history = %+v, %v; want %+v", got, err, want)
 		}
