@@ -66,7 +66,7 @@ loses nothing (OB-23); retention that deletes old facts lowers them. Labels are 
 | `fanin_ci_runs_total{project,conclusion}`, `fanin_ci_flakes_total`, `fanin_reverts_total` | counter | stored CI data only: single runs plus the folded daily counts |
 | `fanin_nudges_by_kind_total{kind}`, `fanin_owner_questions_total{kind}`, `fanin_owner_question_wait_seconds` | counter, histogram | nudges, real owner questions and their wait |
 | `fanin_billable_tokens_total{project,phase}`, `fanin_model_billable_tokens_total{model}`, `fanin_cost_usd_total{project}` | counter | tokens, and USD-eq at list price |
-| `fanin_slots_busy`, `fanin_slots_capacity`, `fanin_slot_busy_seconds_total` | gauge, counter | per host; busy counts the runs that hold a slot now (`model.HoldsSlot`, OB-48): a run whose task gates, merges, is paused or waits for the owner holds none; a run without a host counts on `local` |
+| `fanin_slots_busy`, `fanin_slots_capacity`, `fanin_slot_busy_seconds_total` | gauge, counter | per host; busy counts, from the live runs and not the facts (`Store.HostRuns`), those that hold a slot at the scrape (`model.HoldsSlot`, OB-48): a run whose task gates, merges, is paused or waits for the owner holds none; a run without a host counts on `local` |
 | `fanin_last_merge_timestamp_seconds`, `fanin_oldest_queued_task_timestamp_seconds`, `fanin_oldest_gate_episode_timestamp_seconds`, `fanin_stats_rollup_last_success_timestamp_seconds` | gauge | staleness |
 
 ## Watchdog (scenario WD-12)
