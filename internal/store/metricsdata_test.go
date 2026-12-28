@@ -11,7 +11,7 @@ import (
 )
 
 // metricsTables are the tables MetricsData reads; dropping one must fail the read.
-var metricsTables = []string{"run_facts", metricsEvents, ciRunsTable, ciRevertsTable, "slot_hourly", metricsStatsState}
+var metricsTables = []string{"run_facts", metricsEvents, ciRunsTable, ciRevertsTable, "slot_hourly", metricsStatsState, "runs"}
 
 const (
 	metricsEvents     = "events"
@@ -80,6 +80,48 @@ func TestMetricsData(t *testing.T) {
 			t.Fatalf("MetricsData: %v", err)
 		}
 		if diff := cmp.Diff(map[string]int{model.LocalHost: 1}, d.SlotsBusy); diff != "" {
+			t.Errorf("busy slots (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("OB-48_only_a_run_that_holds_a_slot_is_busy", func(t *testing.T) {
+		ctx := context.Background()
+		s, _ := newStore(t)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			for _, r := range []struct {
+				id   string
+				task model.TaskState
+				run  model.RunState
+				host string
+			}{
+				{"working", model.TaskRunning, model.RunWorking, hostA},
+				{"starting", model.TaskRunning, model.RunStarting, hostA},
+				{"stalled", model.TaskRunning, model.RunStalled, hostB},
+				{"gating", model.TaskGating, model.RunWorking, hostA},
+				{"merging", model.TaskPostMerge, model.RunWorking, hostA},
+				{"paused", model.TaskPaused, model.RunWorking, hostA},
+				{"waiting", model.TaskNeedsOwner, model.RunWorking, hostB},
+				{"reported", model.TaskRunning, model.RunReported, hostA},
+			} {
+				k := task(r.id)
+				k.State = r.task
+				if err := tx.CreateTask(ctx, k); err != nil {
+					return err
+				}
+				if err := tx.CreateRun(ctx, model.Run{ID: model.RunID(r.id + "-1"), TaskID: k.ID, Number: 1, State: r.run,
+					StartedAt: t0, Worker: model.Worker{Host: r.host}}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatalf("UpdateStats: %v", err)
+		}
+		d, err := s.MetricsData(ctx)
+		if err != nil {
+			t.Fatalf("MetricsData: %v", err)
+		}
+		if diff := cmp.Diff(map[string]int{hostA: 2, hostB: 1}, d.SlotsBusy); diff != "" {
 			t.Errorf("busy slots (-want +got):\n%s", diff)
 		}
 	})
