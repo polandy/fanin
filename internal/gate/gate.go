@@ -234,7 +234,7 @@ type Target struct {
 	// before the one on its head is a result the fix round has not replaced yet (SCENARIOS GH-91).
 	EarlierReds []EarlierRed
 	// Stopped are the workflow runs fanind cancelled itself; what they left on their head is never red (GH-123).
-	Stopped StoppedCI
+	Stopped StoppedHeads
 	// Learned is the red cause of the PR's learn task; its body must carry the Learned section and trailer (LR-8).
 	Learned string
 	// LearnPR is set when the open task of the PR is labelled learn: its PR adds files and edits only Markdown.

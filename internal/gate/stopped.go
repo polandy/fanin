@@ -10,6 +10,23 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 )
 
+// StoppedHeads is the stopped CI of a PR's heads, one for each head: a push back to an earlier head finds its stop
+// again (SCENARIOS GH-124).
+type StoppedHeads []StoppedCI
+
+// Of is the stop of head; the zero value for a head fanind never stopped.
+func (s StoppedHeads) Of(head string) StoppedCI {
+	if i := slices.IndexFunc(s, func(c StoppedCI) bool { return c.Head == head }); i >= 0 {
+		return s[i]
+	}
+	return StoppedCI{}
+}
+
+// Hold is StoppedCI.Hold with the stop of head.
+func (s StoppedHeads) Hold(head string, checks []forge.Check) []forge.Check {
+	return s.Of(head).Hold(head, checks)
+}
+
 // StoppedCI is the workflow runs fanind cancelled on a head its review sent back (SCENARIOS GH-123). The zero value
 // stopped none.
 type StoppedCI struct {
@@ -79,7 +96,7 @@ func (s StoppedCI) left(c forge.Check) bool {
 // waiting never is (SCENARIOS GH-123).
 func (t Target) heldCI(head string, ci []forge.Check) (checks []forge.Check, adv []string) {
 	latest := forge.LatestPerCheck(ci)
-	held := t.Stopped.heldNames(head, latest)
+	held := t.Stopped.Of(head).heldNames(head, latest)
 	checks = slices.DeleteFunc(t.Stopped.Hold(head, latest), func(c forge.Check) bool { return setAside(t.FullChecks, c) })
 	adv = slices.DeleteFunc(advisory(checks, t.Required), func(n string) bool { return slices.Contains(held, n) })
 	return checks, adv
@@ -94,12 +111,13 @@ func (t Target) awaitStopped(res Result, head string) Result {
 	if res.Verdict == Red {
 		return res
 	}
-	if s := t.Stopped; s.Head != "" && s.Head == head && len(s.Lost) > 0 {
-		lost := red(CauseCI, fmt.Sprintf("failed: CI run %s ended cancelled%s", joinIDs(s.Lost), LostNote))
+	stop := t.Stopped.Of(head)
+	if len(stop.Lost) > 0 {
+		lost := red(CauseCI, fmt.Sprintf("failed: CI run %s ended cancelled%s", joinIDs(stop.Lost), LostNote))
 		lost.Head = head
 		return lost.keepFull(res)
 	}
-	if !t.Stopped.awaitsRerun(head) || res.Wait == WaitRerun {
+	if !stop.awaitsRerun(head) || res.Wait == WaitRerun {
 		return res
 	}
 	wait := pending(WaitStopped)

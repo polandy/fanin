@@ -728,10 +728,13 @@ forge outage (`startup_failure`) is no red and is rerun as GH-56 says.
 ## CI fanind stopped (SCENARIOS GH-121 to GH-124)
 
 The scheduler cancels the CI runs of a head its review sent back ([sched](sched-merge.md#the-ci-of-a-sent-back-head-gh-121-to-gh-123)).
-`Target.Stopped` (`gate.StoppedCI`) carries what the task's newest `ci_cancelled` and the `ci_cancel_accepted` and
-`ci_rerun` after it on the same head say: the head, the time of the stop, all runs fanind set out to cancel with their
-attempt, those whose cancel the forge accepted, the runs started again and when their stopped attempt ended, and the
-lost runs. Two questions are kept apart (GH-124):
+The stop belongs to the head: `Target.Stopped` (`gate.StoppedHeads`) has one `gate.StoppedCI` for every head of the task
+that was stopped, and the gate, the rerun and the review use the one of the head they read (`StoppedHeads.Of`). So a push
+back to a head stopped earlier finds its stop again, also when another head was stopped since and after a restart
+(GH-124). A `StoppedCI` carries what the newest `ci_cancelled` of its head and the `ci_cancel_accepted` and `ci_rerun`
+after it on the same head say: the head, the time of the stop, all runs fanind set out to cancel with their attempt,
+those whose cancel the forge accepted, the runs started again and when their stopped attempt ended, and the lost runs.
+Two questions are kept apart (GH-124):
 
 - **May a red check be excused?** Only one of a recorded run, which is one the `ci_cancel_accepted` names.
 - **May the head be green?** Not before a `ci_rerun` answers the `ci_cancelled`, whether or not a cancel is known to be
@@ -759,8 +762,8 @@ then no run of the head is started again: it needs a new commit. The rules on th
   the run is not started again; when it ended cancelled, it is lost (GH-124).
 - Until a `ci_rerun` answers the `ci_cancelled`, the head is never green: what would be GREEN is PENDING with `Wait`
   "rerun of the CI fanind stopped pending" (`gate.WaitStopped`), also when no check reads cancelled, since a job that
-  needs a cancelled one can be reported as skipped, which passes. The step tells the scheduler (`Step.Stopped`), which
-  reruns the runs. The wait counts like any GitHub PENDING (`max_waits`).
+  needs a cancelled one can be reported as skipped, which passes. The step names the head to the scheduler (`Step.Stopped`),
+  which reruns the runs of that head. The wait counts like any GitHub PENDING (`max_waits`).
 - With [full checks](#quick-green-and-all-green-scenarios-gh-118-gh-119) such a head is not quick green either:
   `Result.QuickGreen` stays false until the `ci_rerun`. A full check the cancel left counts as missing, not as failed.
 - A review that is not ready is red at once on such a head, also without `Target.ReviewParallel`: its CI does not run,

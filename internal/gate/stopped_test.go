@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 )
@@ -23,15 +24,15 @@ const (
 func stoppedTarget() gate.Target {
 	tg := githubTarget()
 	runs := []forge.RunAttempt{{ID: stoppedRun, Attempt: 1}}
-	tg.Stopped = gate.StoppedCI{Head: headSHA, All: runs, Runs: runs, At: start.Add(stopMinute * time.Minute)}
+	tg.Stopped = gate.StoppedHeads{{Head: headSHA, All: runs, Runs: runs, At: start.Add(stopMinute * time.Minute)}}
 	return tg
 }
 
 // answeredTarget is stoppedTarget whose run ended at endAt and was started again.
 func answeredTarget() gate.Target {
 	tg := stoppedTarget()
-	tg.Stopped.Answered, tg.Stopped.Rerun = true, []int64{stoppedRun}
-	tg.Stopped.Ended = start.Add(endAt * time.Minute)
+	tg.Stopped[0].Answered, tg.Stopped[0].Rerun = true, []int64{stoppedRun}
+	tg.Stopped[0].Ended = start.Add(endAt * time.Minute)
 	return tg
 }
 
@@ -53,12 +54,12 @@ func TestGateStoppedCI(t *testing.T) {
 		return res
 	}
 	moved := stoppedTarget()
-	moved.Stopped.Head = "older"
+	moved.Stopped[0].Head = "older"
 	refused := stoppedTarget()
-	refused.Stopped.Runs = nil
+	refused.Stopped[0].Runs = nil
 	lost, released := stoppedTarget(), stoppedTarget()
-	lost.Stopped.Runs, lost.Stopped.Answered, lost.Stopped.Lost = nil, true, []int64{stoppedRun}
-	released.Stopped.Runs, released.Stopped.Answered = nil, true
+	lost.Stopped[0].Runs, lost.Stopped[0].Answered, lost.Stopped[0].Lost = nil, true, []int64{stoppedRun}
+	released.Stopped[0].Runs, released.Stopped[0].Answered = nil, true
 	lostRed := redAt(gate.CauseCI, "failed: CI run 7 ended cancelled"+gate.LostNote)
 	stale := stoppedTarget()
 	stale.EarlierReds = []gate.EarlierRed{{Head: headSHA, At: start.Add(9 * time.Minute)}}
@@ -136,11 +137,62 @@ func TestGateStoppedCI(t *testing.T) {
 	t.Run("GH-123_the_wait_for_the_rerun_is_told_to_the_scheduler_and_ends_at_the_wait_limits", func(t *testing.T) {
 		pr := openPR(job(forge.CheckCancelled, 11), ready)
 		step, armed := drive(t, &fakeForge{reads: []read{{pr: pr}}}, limits(), stoppedTarget())
-		if !step.Final || step.Stopped || step.Result.Cause != gate.CauseTimeout {
+		if !step.Final || step.Stopped != "" || step.Result.Cause != gate.CauseTimeout {
 			t.Errorf("last step = %+v, want a timeout RED that asks for no rerun", step)
 		}
 		if len(armed) == 0 || armed[0].Kind != gate.TimerWait {
 			t.Errorf("timers = %v, want gate_wait timers", kinds(armed))
+		}
+	})
+}
+
+// see SCENARIOS GH-124
+func TestGateStopBelongsToTheHead(t *testing.T) {
+	const older, newer = "older", "newer"
+	other := func(head string) gate.StoppedCI {
+		runs := []forge.RunAttempt{{ID: otherRun, Attempt: 1}}
+		return gate.StoppedCI{Head: head, All: runs, Runs: runs, At: start.Add(2 * stopMinute * time.Minute)}
+	}
+	own, answered := stoppedTarget().Stopped[0], answeredTarget().Stopped[0]
+	lost := own
+	lost.Runs, lost.Answered, lost.Lost = nil, true, []int64{stoppedRun}
+	for _, tc := range []struct {
+		name    string
+		stops   gate.StoppedHeads
+		state   forge.CheckState
+		verdict gate.Verdict
+		wait    gate.Wait
+	}{
+		{"GH-124_the_stop_of_a_newer_head_keeps_a_skipped_check_waiting", gate.StoppedHeads{other(newer), own},
+			forge.CheckSkipped, gate.Pending, gate.WaitStopped},
+		{"GH-124_the_stop_of_a_newer_head_keeps_a_cancelled_check_waiting", gate.StoppedHeads{other(newer), own},
+			forge.CheckCancelled, gate.Pending, gate.WaitStopped},
+		{"GH-124_the_stop_of_an_older_head_changes_nothing", gate.StoppedHeads{own, other(older)}, forge.CheckSuccess,
+			gate.Pending, gate.WaitStopped},
+		{"GH-124_the_answer_of_the_head_holds_its_old_attempt", gate.StoppedHeads{other(newer), answered}, forge.CheckSuccess,
+			gate.Pending, gate.WaitChecks},
+		{"GH-124_a_lost_run_of_the_head_is_red", gate.StoppedHeads{other(newer), lost}, forge.CheckSuccess, gate.Red, ""},
+		{"GH-124_a_head_never_stopped_is_judged_as_it_is", gate.StoppedHeads{other(newer), other(older)}, forge.CheckSuccess,
+			gate.Green, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tg := githubTarget()
+			tg.Stopped = tc.stops
+			pr := openPR(ofRun(stoppedRun, run("ci", tc.state, 11, 11)), review(forge.CheckSuccess, 5, ""))
+			got := mustRead(t, &fakeForge{reads: []read{{pr: pr}}}, tg)
+			if got.Verdict != tc.verdict || got.Wait != tc.wait {
+				t.Errorf("Read = %s, wait %q; want %s, wait %q: %+v", got.Verdict, got.Wait, tc.verdict, tc.wait, got)
+			}
+		})
+	}
+
+	t.Run("GH-124_the_step_names_the_gated_head", func(t *testing.T) {
+		tg := githubTarget()
+		tg.Stopped = gate.StoppedHeads{other(newer), own}
+		pr := openPR(ofRun(stoppedRun, run("ci", forge.CheckSkipped, 11, 11)), review(forge.CheckSuccess, 5, ""))
+		w := gate.NewWatcher(answer(pr), clock.NewManual(start), limits(), "p", "t-1", tg)
+		if step, err := w.Turn(t.Context(), &fakeTimers{}, gate.State{}); err != nil || step.Stopped != headSHA {
+			t.Errorf("step.Stopped = %q, %v; want the gated head %q", step.Stopped, err, headSHA)
 		}
 	})
 }
@@ -229,7 +281,7 @@ func TestGateStoppedAttemptNeverCounts(t *testing.T) {
 	})
 	t.Run("GH-123_a_run_that_was_not_rerun_keeps_its_red", func(t *testing.T) {
 		tg := answeredTarget()
-		tg.Stopped.Rerun, tg.Stopped.Ended = nil, time.Time{}
+		tg.Stopped[0].Rerun, tg.Stopped[0].Ended = nil, time.Time{}
 		got := mustRead(t, answer(openPR(ofRun(stoppedRun, run("ci", forge.CheckFailure, 8, 12)), ready)), tg)
 		if got.Verdict != gate.Red || got.Cause != gate.CauseCI {
 			t.Errorf("Read = %+v, want the CI red", got)

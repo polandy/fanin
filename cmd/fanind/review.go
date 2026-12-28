@@ -121,7 +121,7 @@ func (r *reviews) request(ctx context.Context, p config.Project, run model.Run, 
 	if err != nil {
 		return review.Request{}, fmt.Errorf("fanind: review round of %s for PR #%d: %w", run.TaskID, pr, err)
 	}
-	var stopped gate.StoppedCI
+	var stopped gate.StoppedHeads
 	if r.st != nil {
 		if stopped, err = sched.StoppedCI(ctx, r.st, run.TaskID); err != nil {
 			return review.Request{}, fmt.Errorf("fanind: stopped CI of %s for the review of PR #%d: %w", run.TaskID, pr, err)

@@ -99,8 +99,8 @@ func (s *Scheduler) gateWaiting(ctx context.Context, p config.Project, run model
 			return err
 		}
 	}
-	if step.Stopped {
-		if err := s.rerunStopped(ctx, p, run); err != nil {
+	if step.Stopped != "" {
+		if err := s.rerunStopped(ctx, p, run, step.Stopped); err != nil {
 			return err
 		}
 	}

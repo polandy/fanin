@@ -16,8 +16,8 @@ type ciTap struct {
 	gate.Reader
 	pr forge.PR
 	ok bool
-	// stopped are the runs fanind cancelled on the head; the gate reads what they left as pending.
-	stopped gate.StoppedCI
+	// stopped are the runs fanind cancelled on the PR's heads; the gate reads what they left as pending.
+	stopped gate.StoppedHeads
 }
 
 // held is the read PR with the checks as the gate judges them (SCENARIOS GH-123).

@@ -97,7 +97,7 @@ func (s *Scheduler) rejectedHead(ctx context.Context, p config.Project, id model
 		return "", nil
 	}
 	stopped, err := s.d.stoppedCI(ctx, id)
-	if err != nil || stopped.Head == head {
+	if err != nil || stopped.Of(head).Head != "" {
 		return "", err
 	}
 	return head, nil
@@ -109,12 +109,17 @@ func needsCommit(b model.Blocker) bool {
 	return b.Open() && b.Class != model.BlockerDescription && b.Class != model.BlockerFollowUp
 }
 
-// cancelRuns records the cancel of active, then cancels them off the loop, unless the task has left its worker.
+// cancelRuns records the cancel of active, then cancels them off the loop, unless the task has left its worker or head
+// was stopped since: a second stop would hide the runs of the first (SCENARIOS GH-122).
 func (s *Scheduler) cancelRuns(ctx context.Context, p config.Project, run model.Run, head string,
 	active []forge.RunAttempt) error {
+	stopped, err := s.d.stoppedCI(ctx, run.TaskID)
+	if err != nil || stopped.Of(head).Head != "" {
+		return err
+	}
 	ids, attempts := splitRuns(active)
 	stored := false
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		task, err := tx.Task(ctx, run.TaskID)
 		if err != nil || task.State != model.TaskRunning && task.State != model.TaskQueued {
 			return err
@@ -198,75 +203,97 @@ func stoppedRuns(ev model.Event) ([]forge.RunAttempt, error) {
 	return runs, nil
 }
 
-func (d *Deps) stoppedCI(ctx context.Context, id model.TaskID) (gate.StoppedCI, error) {
+func (d *Deps) stoppedCI(ctx context.Context, id model.TaskID) (gate.StoppedHeads, error) {
 	return StoppedCI(ctx, d.Store, id)
 }
 
-// StoppedCI is what the events of task id in s say about the CI fanind stopped last; the zero value for none.
-func StoppedCI(ctx context.Context, s *store.Store, id model.TaskID) (gate.StoppedCI, error) {
-	var st gate.StoppedCI
+// StoppedCI is what the events of task id in s say about the CI fanind stopped: for each head its newest stop with the
+// answers of that head.
+func StoppedCI(ctx context.Context, s *store.Store, id model.TaskID) (gate.StoppedHeads, error) {
 	cancels, err := s.TaskEventsOfType(ctx, id, model.EventCICancelled)
 	if err != nil || len(cancels) == 0 {
-		return st, err
+		return nil, err
 	}
-	last := cancels[len(cancels)-1]
-	st.Head, st.At = last.Attrs[model.AttrHead], last.At
-	if st.All, err = stoppedRuns(last); err != nil {
-		return st, fmt.Errorf("sched: read the stopped CI of %s: %w", id, err)
-	}
-	accept, ok, err := answerTo(ctx, s, id, last, model.EventCICancelAccepted)
+	accepts, err := s.TaskEventsOfType(ctx, id, model.EventCICancelAccepted)
 	if err != nil {
+		return nil, err
+	}
+	reruns, err := s.TaskEventsOfType(ctx, id, model.EventCIRerun)
+	if err != nil {
+		return nil, err
+	}
+	var heads gate.StoppedHeads
+	for _, stop := range slices.Backward(cancels) {
+		head := stop.Attrs[model.AttrHead]
+		if heads.Of(head).Head != "" {
+			continue
+		}
+		st, err := stopOf(stop, accepts, reruns)
+		if err != nil {
+			return nil, fmt.Errorf("sched: read the stopped CI of %s on %s: %w", id, head, err)
+		}
+		heads = append(heads, st)
+	}
+	return heads, nil
+}
+
+// stopOf is the stop a ci_cancelled records with its answers among the task's accepts and reruns.
+func stopOf(stop model.Event, accepts, reruns []model.Event) (st gate.StoppedCI, err error) {
+	st.Head, st.At = stop.Attrs[model.AttrHead], stop.At
+	if st.Head == "" {
+		return st, fmt.Errorf("attr %s of %s is missing", model.AttrHead, stop.Type)
+	}
+	if st.All, err = stoppedRuns(stop); err != nil {
 		return st, err
 	}
-	if ok {
+	if accept, ok := answerTo(stop, accepts); ok {
 		if st.Runs, err = stoppedRuns(accept); err != nil {
-			return st, fmt.Errorf("sched: read the accepted cancel of %s: %w", id, err)
+			return st, fmt.Errorf("accepted cancel: %w", err)
 		}
 	}
-	again, ok, err := answerTo(ctx, s, id, last, model.EventCIRerun)
-	if err != nil || !ok {
-		return st, err
+	again, ok := answerTo(stop, reruns)
+	if !ok {
+		return st, nil
 	}
 	st.Answered = true
 	if st.Lost, err = model.ParseRunIDs(again.Attrs[model.AttrLost]); err != nil {
-		return st, fmt.Errorf("sched: read the lost CI of %s: %w", id, err)
+		return st, fmt.Errorf("lost runs: %w", err)
 	}
 	if st.Rerun, err = model.ParseRunIDs(again.Attrs[model.AttrRuns]); err != nil {
-		return st, fmt.Errorf("sched: read the rerun CI of %s: %w", id, err)
+		return st, fmt.Errorf("rerun: %w", err)
 	}
 	if len(st.Rerun) == 0 {
 		return st, nil
 	}
 	if st.Ended, err = time.Parse(time.RFC3339Nano, again.Attrs[model.AttrStoppedEnd]); err != nil {
-		return st, fmt.Errorf("sched: read the end of the stopped CI of %s: attr %s: %w", id, model.AttrStoppedEnd, err)
+		return st, fmt.Errorf("attr %s: %w", model.AttrStoppedEnd, err)
 	}
 	return st, nil
 }
 
-// answerTo is the newest event of type typ of task id after stop that names the head of stop; ok is false for none.
-func answerTo(ctx context.Context, s *store.Store, id model.TaskID, stop model.Event,
-	typ model.EventType) (ev model.Event, ok bool, err error) {
-	evs, err := s.TaskEventsOfType(ctx, id, typ)
-	if err != nil {
-		return ev, false, err
-	}
+// answerTo is the newest of evs after stop that names the head of stop; ok is false for none.
+func answerTo(stop model.Event, evs []model.Event) (ev model.Event, ok bool) {
 	for _, ev := range slices.Backward(evs) {
 		if ev.Seq > stop.Seq && ev.Attrs[model.AttrHead] == stop.Attrs[model.AttrHead] {
-			return ev, true, nil
+			return ev, true
 		}
 	}
-	return ev, false, nil
+	return ev, false
 }
 
-// rerunStopped starts the runs fanind cancelled on the gated head again, once all of them have ended, and records it
-// once. A failure leaves the gate pending, whose next read tries again (SCENARIOS GH-123).
-func (s *Scheduler) rerunStopped(ctx context.Context, p config.Project, run model.Run) error {
+// rerunStopped starts the runs fanind cancelled on head, the gated one, again, once all of them have ended, and
+// records it once. A failure leaves the gate pending, whose next read tries again (SCENARIOS GH-123).
+func (s *Scheduler) rerunStopped(ctx context.Context, p config.Project, run model.Run, head string) error {
 	if s.d.CIRuns == nil || s.ciRerunning[run.TaskID] {
 		return nil
 	}
-	st, err := s.d.stoppedCI(ctx, run.TaskID)
-	if err != nil || st.Answered {
+	stopped, err := s.d.stoppedCI(ctx, run.TaskID)
+	if err != nil {
 		return err
+	}
+	st := stopped.Of(head)
+	if st.Head == "" || st.Answered {
+		return nil
 	}
 	s.ciRerunning[run.TaskID] = true
 	log := s.logFor(p.Name, run.TaskID, run.ID)

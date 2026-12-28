@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
@@ -48,7 +49,7 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		if head, err := s.rejectedHead(t.Context(), h.cfg.Projects[0], "a1", prNumber, "h1"); err == nil {
 			t.Errorf("rejectedHead = %q, nil; want an error", head)
 		}
-		if err := s.rerunStopped(t.Context(), h.cfg.Projects[0], run); err == nil {
+		if err := s.rerunStopped(t.Context(), h.cfg.Projects[0], run, "h1"); err == nil {
 			t.Error("rerunStopped = nil, want an error")
 		}
 		s.d.Gates = &fakeGates{forge: &fakeForge{}, kind: forge.KindGitHub}
@@ -120,23 +121,31 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 		if log := r.logs.String(); !strings.Contains(log, CIAcceptUnstored) {
 			t.Errorf("log lacks %q", CIAcceptUnstored)
 		}
-		if st, err := r.s.d.stoppedCI(t.Context(), "a1"); err != nil || st.Head != "h1" || len(st.All) != 1 || len(st.Runs) != 0 {
+		if st, err := r.s.d.stoppedCI(t.Context(), "a1"); err != nil || len(st.Of("h1").All) != 1 || len(st.Of("h1").Runs) != 0 {
 			t.Errorf("stoppedCI = %+v, %v; want the stop of h1 without a run", st, err)
 		}
 	})
 
-	t.Run("GH-124_a_late_accept_or_rerun_of_another_head_is_not_taken_for_the_stopped_one", func(t *testing.T) {
+	// stored records evs, each naming a type, a head ("" leaves it out) and a run, and returns what they say about the stops of a1.
+	type stop struct {
+		typ  model.EventType
+		head string
+		run  string
+	}
+	stored := func(t *testing.T, evs ...stop) (gate.StoppedHeads, error) {
+		t.Helper()
 		h := newHarness(t, stopConfig())
 		h.addTask(ownerTask("a1"))
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			for _, ev := range []struct {
-				typ  model.EventType
-				head string
-			}{{model.EventCICancelled, "h1"}, {model.EventCICancelled, "h2"}, {model.EventCICancelAccepted, "h1"},
-				{model.EventCIRerun, "h1"}} {
-				attrs := model.Attrs{model.AttrHead: ev.head}
-				if ev.typ != model.EventCIRerun {
-					attrs[model.AttrRuns], attrs[model.AttrAttempts] = "7", "1"
+			for _, ev := range evs {
+				attrs := model.Attrs{model.AttrRuns: ev.run}
+				if ev.head != "" {
+					attrs[model.AttrHead] = ev.head
+				}
+				if ev.typ == model.EventCIRerun {
+					attrs[model.AttrStoppedEnd] = stoppedEnd.Format(time.RFC3339Nano)
+				} else {
+					attrs[model.AttrAttempts] = "1"
 				}
 				if _, err := tx.AppendEvent(ctx, model.Event{Type: ev.typ, Project: projAlpha, TaskID: "a1", Attrs: attrs}); err != nil {
 					return err
@@ -144,9 +153,39 @@ func TestStoppedCIStoreFaults(t *testing.T) {
 			}
 			return nil
 		})
-		st, err := bare(h, nil).d.stoppedCI(t.Context(), "a1")
-		if err != nil || st.Head != "h2" || len(st.All) != 1 || len(st.Runs) != 0 || st.Answered {
-			t.Errorf("stoppedCI = %+v, %v; want an unanswered stop of h2 without an accepted run", st, err)
+		return bare(h, nil).d.stoppedCI(t.Context(), "a1")
+	}
+
+	t.Run("GH-124_each_head_has_its_own_stop_accept_and_rerun", func(t *testing.T) {
+		st, err := stored(t, stop{model.EventCICancelled, "h1", "7"}, stop{model.EventCICancelled, "h2", "8"},
+			stop{model.EventCICancelAccepted, "h1", "7"}, stop{model.EventCIRerun, "h1", "7"})
+		if err != nil || len(st) != 2 {
+			t.Fatalf("stoppedCI = %+v, %v; want two heads", st, err)
+		}
+		if h1 := st.Of("h1"); len(h1.All) != 1 || h1.All[0].ID != 7 || len(h1.Runs) != 1 || !h1.Answered {
+			t.Errorf("stop of h1 = %+v, want run 7 accepted and answered", h1)
+		}
+		if h2 := st.Of("h2"); len(h2.All) != 1 || h2.All[0].ID != 8 || len(h2.Runs) != 0 || h2.Answered {
+			t.Errorf("stop of h2 = %+v, want run 8 neither accepted nor answered", h2)
+		}
+		if h3 := st.Of("h3"); h3.Head != "" {
+			t.Errorf("stop of h3 = %+v, want none", h3)
+		}
+	})
+
+	t.Run("GH-124_the_newest_stop_of_a_head_is_not_answered_by_what_came_before_it", func(t *testing.T) {
+		st, err := stored(t, stop{model.EventCICancelled, "h1", "7"}, stop{model.EventCICancelAccepted, "h1", "7"},
+			stop{model.EventCIRerun, "h1", "7"}, stop{model.EventCICancelled, "h1", "9"}, stop{model.EventCICancelled, "h2", "8"})
+		if h1 := st.Of("h1"); err != nil || len(st) != 2 || len(h1.All) != 1 || h1.All[0].ID != 9 || len(h1.Runs) != 0 || h1.Answered {
+			t.Errorf("stop of h1 = %+v, %v; want run 9 neither accepted nor answered", h1, err)
+		}
+	})
+
+	t.Run("GH-124_a_broken_stop_of_any_head_is_an_error", func(t *testing.T) {
+		for _, bad := range []stop{{model.EventCICancelled, "h1", "seven"}, {model.EventCICancelled, "", "7"}} {
+			if st, err := stored(t, bad, stop{model.EventCICancelled, "h2", "8"}); err == nil {
+				t.Errorf("stoppedCI after %+v = %+v, nil; want an error", bad, st)
+			}
 		}
 	})
 
@@ -249,11 +288,11 @@ func TestStoppedCIGuards(t *testing.T) {
 		r, _, ci, _, run := stoppedRound(t)
 		r.onLoop(func(ctx context.Context) {
 			r.s.ciRerunning["a1"] = true
-			if err := r.s.rerunStopped(ctx, r.alpha(), run); err != nil {
+			if err := r.s.rerunStopped(ctx, r.alpha(), run, "h1"); err != nil {
 				t.Errorf("rerunStopped = %v", err)
 			}
 			delete(r.s.ciRerunning, "a1")
-			if err := r.s.rerunStopped(ctx, r.alpha(), run); err != nil {
+			if err := r.s.rerunStopped(ctx, r.alpha(), run, "h1"); err != nil {
 				t.Errorf("rerunStopped = %v", err)
 			}
 		})

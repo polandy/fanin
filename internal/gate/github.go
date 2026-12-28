@@ -37,7 +37,7 @@ func (t Target) quick(pr forge.PR) Result {
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, clashReason(clash), review != nil, verdict); ok {
 		return t.awaitRerun(clashHead(res, pr.HeadSHA), pr.HeadSHA, held)
 	}
-	reviewFirst := t.ReviewParallel || t.Stopped.awaitsRerun(pr.HeadSHA)
+	reviewFirst := t.ReviewParallel || t.Stopped.Of(pr.HeadSHA).awaitsRerun(pr.HeadSHA)
 	if reviewFirst && review != nil && reviewDone(review.State) && verdict != "" {
 		res := red(CauseReview, verdict)
 		res.Head, res.Advisory = pr.HeadSHA, adv

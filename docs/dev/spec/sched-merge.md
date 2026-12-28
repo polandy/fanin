@@ -591,7 +591,8 @@ too, or the first prompt of the fresh run that takes over a cold worker or one w
 
 - It cancels only when the gated head is the newest reviewed one, that review is not ready and not accepted, no arbiter
   rules on the task, and an open blocker needs a commit: one that is neither of class `description` (an edit of the PR
-  text resolves it) nor `follow_up` (it has its own task). A head is stopped at most once.
+  text resolves it) nor `follow_up` (it has its own task). A head is stopped at most once, whichever heads were
+  stopped since: a second stop would hide the runs of the first.
 - `CIRuns.ActiveRuns` lists the runs off the loop: `pull_request` runs of the head that have not ended, none on the base
   branch, and none at all when the PR has moved to another head. A forge without `forge.RunCanceler` (Gitea) has none.
 - The event `ci_cancelled` (attrs `head`, `runs`, `attempts`) is stored first, and only while the task is still running
@@ -602,11 +603,12 @@ too, or the first prompt of the fresh run that takes over a cold worker or one w
   accepted. Only their cancelled checks are held and only they are rerun. A run whose cancel failed or that had already
   ended is not among them; when none is, or fanind stops before the event is stored, there is no event. That a cancel
   is not known to be accepted never means that it did not happen: `ci_cancelled` alone keeps the head from green, and
-  its runs are read again (GH-124). An accept or a `ci_rerun` of another head is ignored.
+  its runs are read again (GH-124). The events are read per head (`StoppedCI`): each stopped head keeps its own
+  newest `ci_cancelled` with its accept and `ci_rerun`, and those of another head are ignored.
 - A known CI failure of the head stays in the nudge that was sent.
 
 A fresh review can find the same head ready without a new commit. The gate then reads PENDING
-([gate](gate.md#ci-fanind-stopped-scenarios-gh-121-to-gh-124)) and `rerunStopped` answers the cancel: it waits until
+([gate](gate.md#ci-fanind-stopped-scenarios-gh-121-to-gh-124)) and `rerunStopped` answers the cancel of the gated head: it waits until
 every run of the `ci_cancelled` has ended and its cancel was answered, reruns those that only an accepted cancel ended,
 and stores `ci_rerun` with the runs it started and `stopped_end`, when the last of their stopped attempts ended by the
 forge's clock (neither attr when it started none). A run that ended cancelled and is not rerun is lost: `ci_rerun` names

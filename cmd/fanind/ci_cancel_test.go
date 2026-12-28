@@ -345,7 +345,7 @@ func TestReviewRequestStoppedCI(t *testing.T) {
 		rv, _, _ := keyedReviewer(t, "")
 		stop(t, rv.st, "7")
 		req, err := rv.request(t.Context(), config.Project{Name: projectBeta}, reviewRun, ghPRNumber)
-		if err != nil || req.Stopped.Head != outageHead || !slices.Equal(req.Stopped.Runs, []forge.RunAttempt{{ID: 7, Attempt: 1}}) {
+		if err != nil || len(req.Stopped) != 1 || !slices.Equal(req.Stopped.Of(outageHead).Runs, []forge.RunAttempt{{ID: 7, Attempt: 1}}) {
 			t.Errorf("request stopped CI = %+v, %v; want run 7 of %s", req.Stopped, err, outageHead)
 		}
 	})

@@ -1140,12 +1140,13 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 
 **GH-122**
 - Given: a gating PR with CI runs going, and one of: only `description` or `follow_up` blockers are open, the owner
-  accepted the review, the arbiter rules, the PR moved to another head, the head was stopped before, the task left its
-  worker before the cancel, the setting is off, or the forge cannot cancel runs (Gitea).
+  accepted the review, the arbiter rules, the PR moved to another head, the head was stopped before (also when another
+  head was stopped since, or by a stop still under way), the task left its worker before the cancel, the setting is off,
+  or the forge cannot cancel runs (Gitea).
 - Then: nothing is cancelled and no `ci_cancelled` is stored; the nudge goes out as before. A run of another event than
   `pull_request` or on the base branch is never cancelled.
-- Source: owner task fanin-1407. Test: `internal/sched/ci_cancel_test.go`, `internal/sched/ci_cancel_faults_test.go`,
-  `cmd/fanind/ci_cancel_test.go`. Mark: NEW.
+- Source: owner task fanin-1407. Test: `internal/sched/ci_cancel_test.go`, `internal/sched/ci_cancel_heads_test.go`,
+  `internal/sched/ci_cancel_faults_test.go`, `cmd/fanind/ci_cancel_test.go`. Mark: NEW.
 
 **GH-123**
 - Given: a head whose runs fanind cancelled (GH-121), and a fresh review that finds the unchanged head ready.
@@ -1180,5 +1181,9 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   still going or unreadable is PENDING; one that ended by itself releases the head; one that ended cancelled is CI red
   without a rerun, also when its checks read success or skipped. An accepted run that ended cancelled and is not rerun
   is red the same way. An accept or a rerun of another head does not count.
+- The stop belongs to the head. After h1 and then h2 were stopped, a push back to h1 with a ready review is held by the
+  stop of h1, also after a restart and when h1 was sent back once more: whether its check reads skipped, success,
+  cancelled or pending, nothing merges before the runs of h1 were read again and rerun.
 - Source: owner task fanin-1407. Test: `internal/gate/stopped_test.go`, `internal/sched/ci_cancel_test.go`,
+  `internal/sched/ci_cancel_heads_test.go`, `internal/sched/ci_cancel_faults_test.go`,
   `internal/forge/github/workflows_test.go`, `cmd/fanind/ci_cancel_test.go`. Mark: NEW.

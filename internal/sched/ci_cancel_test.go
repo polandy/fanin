@@ -919,7 +919,7 @@ func TestAnUnconfirmedCancelNeverMergesOnSkippedChecks(t *testing.T) {
 		r.redRound(run, 1)
 		r.await(ci.called)
 		r.onLoop(func(ctx context.Context) {
-			if err := r.s.rerunStopped(ctx, r.alpha(), run); err != nil {
+			if err := r.s.rerunStopped(ctx, r.alpha(), run, "h1"); err != nil {
 				t.Errorf("rerunStopped = %v", err)
 			}
 		})

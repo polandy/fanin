@@ -94,8 +94,8 @@ type Step struct {
 	Err error
 	// RateLimitedUntil is the reset of the forge rate limit this turn waits out; zero for any other turn.
 	RateLimitedUntil time.Time
-	// Stopped is set while the gate waits for the rerun of the runs fanind stopped (SCENARIOS GH-123).
-	Stopped bool
+	// Stopped is the head whose runs fanind stopped while the gate waits for their rerun, else "" (SCENARIOS GH-123).
+	Stopped string
 	// Timer is the armed timer when the gate is not final.
 	Timer store.Timer
 	State State
@@ -164,7 +164,9 @@ func (w *Watcher) next(st State, res Result, err error) Step {
 		return w.awaitRerun(st, res, w.clock.Now())
 	}
 	step := w.githubNext(st, res)
-	step.Stopped = !step.Final && res.Wait == WaitStopped
+	if !step.Final && res.Wait == WaitStopped {
+		step.Stopped = res.Head
+	}
 	return step
 }
 
