@@ -73,12 +73,6 @@ func (s *GateControl) reviewOutran(id model.TaskID, reviewed string, res gate.Re
 		s.reviewed[id] == res.Head && reviewed != res.Head
 }
 
-// reviewFails counts the failed review runs on one head of a task.
-type reviewFails struct {
-	head string
-	n    int
-}
-
 // review runs fanin's review of head in the background under a lease, outside the worker slots, one per task at a
 // time. A posted verdict gates the PR again at once, a failed run after gate.RetryInterval; the ReviewAttempts-th
 // failed run on one head asks the owner. A run that outlives its lease counts as failed (SCENARIOS WD-9).
@@ -93,6 +87,9 @@ func (s *GateControl) review(ctx context.Context, p config.Project, run model.Ru
 		return err
 	}
 	if held, err := s.host.rateHeld(ctx, p, run, gate.TimerRetry); err != nil || held {
+		return err
+	}
+	if held, err := s.decisionsHold(ctx, p, run, pr, head); err != nil || held {
 		return err
 	}
 	// A re-gate armed up front starts the review again after a restart; one that fires mid-run starts nothing.

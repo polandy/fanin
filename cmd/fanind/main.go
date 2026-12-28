@@ -284,7 +284,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		usePermissions(ctx, live, reports, st, svc, parts.forges, log, d)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	workers, err := workerServices(live, reports, svc, st, parts.forges, runnerOf(d), verifier, log)
+	workers, err := workerServices(live, reports, svc, st, parts.forges, runnerOf(d), verifier,
+		report.Bound(prDescriptions{cfg: live, st: st, forges: parts.forges}, d.clock), log)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}

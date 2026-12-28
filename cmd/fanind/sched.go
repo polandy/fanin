@@ -21,6 +21,7 @@ import (
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/plan"
 	"github.com/polandy/fanin/internal/prclose"
+	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/runtime"
@@ -175,6 +176,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 		Loads: loadWatch(d.loads), Skills: sk, Legacy: sk, Installer: sched.CommandInstaller{Runner: hg},
 		Branches: sched.GitBranchWork{Runner: hg, Own: own}, PRs: fg,
 		Reviewer:    reviewer,
+		Decisions:   report.Bound(prDescriptions{cfg: live, st: st, forges: fg}, d.clock),
 		Temp:        temp,
 		Verifier:    verifier,
 		Arbiter:     newArbiters(runner, st, dirs),

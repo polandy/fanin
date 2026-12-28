@@ -29,6 +29,12 @@ type reviewNudged struct {
 	skips int
 }
 
+// reviewFails counts the failed review runs on one head of a task.
+type reviewFails struct {
+	head string
+	n    int
+}
+
 // reviewKey names a review text on a PR head.
 func reviewKey(head, text string) string {
 	sum := sha256.Sum256([]byte(text))
