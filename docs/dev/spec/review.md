@@ -292,8 +292,11 @@ fence it cannot close.
   earlier review relied on, and give a verdict that covers the PR at this head. The gate is unchanged: every head still
   needs its own `fanin/review`.
 - **One rule:** the new part is read only when everything it builds on is recorded and proven; anything missing or
-  unproven reads the whole PR. What it builds on is the chain of reviews that ran from the newest whole review up to
-  `Since`, fix diffs and new parts included (`historyWhy`); carried and skipped reviews read no PR and are left out.
+  unproven reads the whole PR. What it builds on is the chain from the newest whole review up to `Since` (`historyWhy`):
+  the reviews that ran, fix diffs and new parts included, and the carried base merges among them. A carry read no PR,
+  so it sets no decisions baseline and does not count toward the third review, but its merge took base commits as
+  base content: it records the merged base commit as its merge base (`Result.MergeBase`) and its base branch, and
+  both are checked like those of a review that ran. Skipped reviews are left out.
 - **The whole PR is read instead** (`Result.Fallback`, one of the `review.Fallback*` constants) when:
   1. no finished ready review is kept (OC-83) of the head of the newest review up to `Since` that ran: `Since` itself,
      or after a carried base merge the ready head it carried, as a carry keeps no text. The kept text is not ready (an
@@ -311,7 +314,7 @@ fence it cannot close.
   4. a review of the chain has no merge base recorded, or its merge base is no longer an ancestor of `origin/<base>`
      (`git merge-base --is-ancestor <merge base> origin/<base>`, `review.FallbackMergeBase`, the `review_result` attr
      `merge_base`): the base was rewritten under the same name, so commits that were base content when that review
-     ran are PR content nobody read;
+     ran, or when a carried base merge took them in, are PR content nobody read;
   5. `review.NewPartRun` (2) reviews that ran already follow the newest whole review: every third review is whole. A
      fix diff counts like a new part and does not reset the count; carried and skipped reviews read nothing and
      neither count nor break it;

@@ -27,7 +27,8 @@ first group 78 % stayed ready: 22 % found something. Such a push needs a review,
 
 Option 3, under one rule: the new part is read only when everything it builds on is recorded and proven, and anything
 missing or unproven reads the whole PR. It builds on every review that ran from the newest whole review up to the
-ready head, fix diffs and new parts included; each of them must have recorded the decisions key, the base branch and
+ready head, fix diffs and new parts included, and on the carried base merges among them, which record the merged
+base commit as their merge base; each of them must have recorded the decisions key, the base branch and
 the merge base it read the PR from, the same decisions and base branch as the PR has now, and a merge base still on
 the base (a base rewritten under the same name turns base commits into PR content nobody read). A head skipped by
 `review_skip_paths` since the review that ran has content of its own nobody read; a whole review after a skip or a

@@ -790,7 +790,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: as OC-86.
 - Then: the new part is read only when everything it builds on is recorded and proven; anything missing or unproven
   reads the whole PR instead, and the result names why. What it builds on is every review that ran from the newest
-  whole review up to R (fix diffs and new parts between them included). So the whole PR is read when: no finished
+  whole review up to R (fix diffs and new parts between them included), and the carried base merges among them: a
+  carry sets no decisions baseline and does not count, but it records the merged base commit as its merge base and
+  its base branch, and both are checked. So the whole PR is read when: no finished
   ready review text is kept of R or, when R was carried, of the review that ran before it; no whole review is on
   record; one of those reviews has no decisions key, base branch or merge base recorded, saw another base branch or
   other `## Decisions (self)` items than the PR has now (a fix diff or carry between them launders neither), or its

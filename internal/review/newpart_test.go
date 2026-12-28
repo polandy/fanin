@@ -313,7 +313,7 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 		}, review.FallbackNoRecord},
 		{"OC-87_the_third_review_in_a_row_is_whole", func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
 			req.History = []review.PastReview{recorded(baseSHA, model.ReviewWhole), recorded(newSHA, model.ReviewNewPart),
-				{Head: midSHA, Kind: model.ReviewCarried}, recorded(parentSHA, model.ReviewNewPart)}
+				recorded(midSHA, model.ReviewCarried), recorded(parentSHA, model.ReviewNewPart)}
 		}, review.FallbackThird},
 		{"OC-87_a_fix_diff_does_not_reset_the_count_to_the_third_review", func(_ *fakeForge, req *review.Request,
 			_ *npGit, _ *review.Config) {
@@ -520,7 +520,7 @@ func TestReviewNewPartFallbackOC87(t *testing.T) {
 	t.Run("OC-87_a_carried_review_breaks_no_run_of_new_part_reviews", func(t *testing.T) {
 		got, _ := reviewAfterReady(t, func(_ *fakeForge, req *review.Request, _ *npGit, _ *review.Config) {
 			req.History = []review.PastReview{recorded(newSHA, model.ReviewWhole),
-				{Head: midSHA, Kind: model.ReviewCarried}, recorded(parentSHA, model.ReviewNewPart)}
+				recorded(midSHA, model.ReviewCarried), recorded(parentSHA, model.ReviewNewPart)}
 		})
 		if got.Kind != model.ReviewNewPart {
 			t.Errorf("Result kind %q fallback %q, want a review of the new part", got.Kind, got.Fallback)

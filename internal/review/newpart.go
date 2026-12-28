@@ -118,10 +118,11 @@ func (r *Reviewer) afterReady(ctx context.Context, req Request, pr forge.PR) (*n
 	return np, why, nil
 }
 
-// historyWhy returns the reviews the new part since builds on, from the newest whole review to the newest one up to
-// since that ran, or why the whole PR is read: one of them lacks a record or saw another base branch or other
-// decisions, a head since was skipped, or NewPartRun reviews of a part follow the whole one. Carried and skipped
-// reviews read no PR, so they neither set a baseline nor count.
+// historyWhy returns the reviews the new part since builds on, from the newest whole review up to since with the
+// carried base merges among them, or why the whole PR is read: one of them lacks a record or saw another base branch,
+// one that ran saw other decisions, a head since was skipped, or NewPartRun reviews of a part follow the whole one.
+// Carried and skipped reviews read no PR, so they set no decisions baseline and do not count; a carry's merge base
+// and base branch still count, as its merge took base commits as base content.
 func historyWhy(h []PastReview, since, decisions, base string) ([]PastReview, string) {
 	i := ranReview(h, since)
 	w := i
@@ -134,14 +135,20 @@ func historyWhy(h []PastReview, since, decisions, base string) ([]PastReview, st
 	if skippedSince(h, i, since) {
 		return nil, FallbackSkipped
 	}
-	chain := ran(h[w : i+1])
+	s := len(h) - 1
+	for h[s].Head != since {
+		s--
+	}
+	// a carried base merge read no PR, so it sets no decisions baseline, but its merge base and base branch count
+	chain := slices.DeleteFunc(slices.Clone(h[w:s+1]), func(p PastReview) bool { return p.Kind == model.ReviewSkipped })
 	for _, p := range chain {
+		read := p.Kind != model.ReviewCarried
 		switch {
-		case p.Decisions == "":
+		case read && p.Decisions == "":
 			return nil, FallbackNoRecord
 		case p.Base == "" || p.Base != base:
 			return nil, FallbackBase
-		case p.Decisions != decisions:
+		case read && p.Decisions != decisions:
 			return nil, FallbackDecisions
 		case !shaPattern.MatchString(p.MergeBase):
 			return nil, FallbackMergeBase

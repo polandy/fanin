@@ -265,12 +265,12 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	if len(r.cfg.Render) == 0 {
-		reviewed, err := r.carriedReview(ctx, req, pr)
+		reviewed, merged, err := r.carriedReview(ctx, req, pr)
 		if err != nil {
 			return Result{}, err
 		}
 		if reviewed != "" {
-			return r.carry(ctx, req, pr, reviewed)
+			return r.carry(ctx, req, pr, reviewed, merged)
 		}
 	}
 	rd, err := r.reading(ctx, req, pr)
