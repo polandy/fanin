@@ -1,14 +1,17 @@
 package review_test
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
+	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
 // strangeID is an ID with fanind's prefix that fanind never raised for the PR of request().
@@ -160,6 +163,34 @@ func TestUnknownOwnIDVF67(t *testing.T) {
 					})
 				}
 			}
+		}
+	}
+	for li, done := range weakToStrong {
+		for _, class := range weakToStrong[li+1:] {
+			t.Run(fmt.Sprintf("OC-85_a_done_%s_named_as_%s_without_the_marker_in_a_finished_review_stays_%s", done,
+				class, class), func(t *testing.T) {
+				req := request()
+				l := wantMustFix
+				l.Class, l.Status = done, model.BlockerDone
+				req.Ledger = []model.Blocker{l}
+				late := withBlockers(list(strings.Replace(mustFixJSON, `"must-fix"`, `"`+string(class)+`"`, 1)),
+					"Not ready")
+				own := withBlockers(list(strings.Replace(asID(mustFixJSON, "B9"), `"must-fix"`, `"owner-decision"`, 1)),
+					"Not ready")
+				rr := testutil.NewRecordingRunner(t)
+				scriptOK(rr, testutil.Reply{Stdout: okJSON})
+				f := newForge(nil, []forge.Comment{comment(9, own)})
+				unmarked := func(string) []forge.Comment { return []forge.Comment{comment(20, late)} }
+				got, err := newSetup(rr, f).reviewerOn(markedLate{f, unmarked}).Review(context.Background(), req)
+				if err != nil || got.Verdict != review.NotReady || got.Held {
+					t.Fatalf("Review = %+v, %v; want a finished not ready", got, err)
+				}
+				rr.Done()
+				out := ledger.Apply(req.Ledger, model.BlockerProgress{Rounds: 1}, got.Blockers)
+				if !openAtLeast(out.Ledger, class) {
+					t.Errorf("ledger = %+v, want an open %s", out.Ledger, class)
+				}
+			})
 		}
 	}
 	t.Run("VF-67_a_known_fanind_id_is_read_as_on_main", func(t *testing.T) {
