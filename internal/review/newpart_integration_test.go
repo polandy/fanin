@@ -212,12 +212,6 @@ func TestNewPartRealGitOC86(t *testing.T) {
 			r.merge(baseBranch, nil)
 			r.commit(map[string]string{"internal/fix.go": ownLine + "\n"})
 		}, []string{"+" + ownLine}, []string{baseLine}, model.ReviewNewPart},
-		{"OC-86_a_merge_resolved_by_hand_shows_the_resolution", func(r *readyRepo) {
-			r.onBranch(baseBranch, map[string]string{"shared.txt": "first of the base\nsecond\n",
-				"base.txt": baseLine + "\n"})
-			r.commit(map[string]string{"shared.txt": "first of the PR\nsecond\n"})
-			r.merge(baseBranch, map[string]string{"shared.txt": resolveLine + "\nsecond\n"})
-		}, []string{"+" + resolveLine, "+first of the PR"}, []string{baseLine}, model.ReviewNewPart},
 		{"OC-86_a_submodule_bump_hidden_by_the_git_config_is_read", func(r *readyRepo) {
 			repoGit(t, r.dir, "config", "diff.ignoreSubmodules", "all")
 			r.gitlink(nil)
@@ -248,21 +242,21 @@ func TestNewPartRealGitOC86(t *testing.T) {
 	}
 }
 
-// keptAgainstDelete is a ready head that changed path, a base that deletes it and a merge that keeps the PR's side:
-// no diff of the new part counts the path.
-func keptAgainstDelete(path string) func(r *readyRepo) {
+// keptAgainstDelete is a ready head that changed path from before to after, a base that deletes it and a merge that
+// keeps the PR's side: the conflict puts the whole file into the PR, yet the re-merge diff counts a line or two.
+func keptAgainstDelete(path, before, after string) func(r *readyRepo) {
 	return func(r *readyRepo) {
 		r.t.Helper()
-		r.onBranch(baseBranch, map[string]string{path: "one\n"})
+		r.onBranch(baseBranch, map[string]string{path: before})
 		r.merge(baseBranch, nil)
-		r.commit(map[string]string{path: "two\n"})
+		r.commit(map[string]string{path: after})
 		r.since = r.head()
 		r.mergeBase = strings.TrimSpace(repoGit(r.t, r.dir, "rev-parse", baseBranch))
 		repoGit(r.t, r.dir, "checkout", "-q", baseBranch)
 		repoGit(r.t, r.dir, "rm", "-q", path)
 		repoGit(r.t, r.dir, "commit", "-q", "-m", "drop")
 		repoGit(r.t, r.dir, "checkout", "-q", headBranch)
-		r.merge(baseBranch, map[string]string{path: "two\n"})
+		r.merge(baseBranch, map[string]string{path: after})
 		r.commit(map[string]string{"internal/fix.go": ownLine + "\n"})
 	}
 }
@@ -309,7 +303,7 @@ func TestNewPartBaseRewrittenAfterCarryRealGitOC87(t *testing.T) {
 		ran := req.History[0]
 		ran.Head, ran.MergeBase = whole, oldBase
 		carried := ran
-		carried.Head, carried.Kind, carried.MergeBase = r.since, model.ReviewCarried, newBase
+		carried.Head, carried.Kind, carried.MergeBase, carried.Earlier = r.since, model.ReviewCarried, newBase, whole
 		req.History = []review.PastReview{ran, carried}
 	})
 	if got.Kind != model.ReviewWhole || got.Fallback != review.FallbackMergeBase {
@@ -378,10 +372,30 @@ func TestNewPartFallbackRealGitOC87(t *testing.T) {
 			r.merge(baseBranch, nil)
 			r.commit(map[string]string{"internal/x.dat": ownLine + "\n"})
 		}, nil, review.FallbackBinary},
-		{"OC-87_a_hand_resolved_conflict_on_a_migration", 100, keptAgainstDelete(migration), nil,
+		{"OC-87_a_merge_resolved_by_hand", 100, func(r *readyRepo) {
+			r.onBranch(baseBranch, map[string]string{"shared.txt": "first of the base\nsecond\n",
+				"base.txt": baseLine + "\n"})
+			r.commit(map[string]string{"shared.txt": "first of the PR\nsecond\n"})
+			r.merge(baseBranch, map[string]string{"shared.txt": resolveLine + "\nsecond\n"})
+		}, nil, review.FallbackConflict},
+		{"OC-87_a_hand_resolved_conflict_on_a_migration", 100, keptAgainstDelete(migration, "one\n", "two\n"), nil,
 			review.FallbackConflict},
-		{"OC-87_a_modify_delete_conflict_kept_by_the_PR", 100, keptAgainstDelete("internal/kept.go"), nil,
-			review.FallbackConflict},
+		{"OC-87_a_modify_delete_conflict_kept_by_the_PR", 100, keptAgainstDelete("internal/kept.go", "one\n", "two\n"),
+			nil, review.FallbackConflict},
+		{"OC-87_a_5000_line_file_the_base_deletes_kept_by_the_PR", 100, keptAgainstDelete("internal/big.go",
+			numbered(5000, "big"), "changed\n"+numbered(5000, "big")[len("big 0\n"):]), nil, review.FallbackConflict},
+		{"OC-87_a_5000_line_block_the_base_deletes_kept_by_the_PR", 100, func(r *readyRepo) {
+			head, block, tail := "head\n", numbered(5000, "block"), "tail\n"
+			r.onBranch(baseBranch, map[string]string{"internal/big.go": head + block + tail})
+			r.merge(baseBranch, nil)
+			kept := head + "changed\n" + block[len("block 0\n"):] + tail
+			r.commit(map[string]string{"internal/big.go": kept})
+			r.since = r.head()
+			r.mergeBase = strings.TrimSpace(repoGit(t, r.dir, "rev-parse", baseBranch))
+			r.onBranch(baseBranch, map[string]string{"internal/big.go": head + tail})
+			r.merge(baseBranch, map[string]string{"internal/big.go": kept})
+			small(r)
+		}, nil, review.FallbackConflict},
 		{"OC-87_a_binary_conflict_resolved_to_the_PR_side", 100, func(r *readyRepo) {
 			r.onBranch(baseBranch, map[string]string{"internal/logo.bin": "\x00base"})
 			r.merge(baseBranch, nil)

@@ -106,7 +106,7 @@ func TestReviewRound(t *testing.T) {
 				{model.AttrVerdict: string(model.ReviewFailed), model.AttrHead: failedHead},
 				{model.AttrVerdict: string(model.ReviewReady), model.AttrHead: carriedHead,
 					model.AttrReviewKind: string(model.ReviewNewPart), model.AttrDecisionsKey: "k1",
-					model.AttrBaseBranch: baseBranch, model.AttrMergeBase: failedHead},
+					model.AttrBaseBranch: baseBranch, model.AttrMergeBase: failedHead, model.AttrEarlierHead: pastHead},
 			} {
 				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: project, TaskID: "t1",
 					Attrs: a}); err != nil {
@@ -120,7 +120,7 @@ func TestReviewRound(t *testing.T) {
 		}
 		_, got, err := reviewRound(t.Context(), st, "t1")
 		want := []review.PastReview{{Head: pastHead}, {Head: carriedHead, Kind: model.ReviewNewPart, Decisions: "k1",
-			Base: baseBranch, MergeBase: failedHead}}
+			Base: baseBranch, MergeBase: failedHead, Earlier: pastHead}}
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("history = %+v, %v; want %+v", got, err, want)
 		}
