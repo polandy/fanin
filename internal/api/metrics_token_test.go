@@ -5,12 +5,17 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/polandy/fanin/internal/config"
 )
 
 const (
-	metricsToken   = "metrics-secret"
+	metricsToken   = "metrics-token-0123456789-abcdefghijk"
+	metricsEnvName = "FANIN_METRICS_TOKEN"
 	metricsPattern = "GET /metrics"
 	metricsPath    = "/metrics"
 	metricsBody    = "fanin_tasks 1\n"
@@ -20,7 +25,8 @@ const (
 func newMetricsEnv(t *testing.T, token string, set ...func(*Config)) *env {
 	t.Helper()
 	return newEnvConfig(t, func(c *Config) {
-		c.QueueToken, c.ConfirmToken, c.MetricsToken = queueToken, confirmToken, token
+		c.QueueToken, c.ConfirmToken = queueToken, confirmToken
+		c.MetricsToken = config.MetricsToken{Env: metricsEnvName, Value: token}
 		c.Metrics = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(metricsBody)) })
 		for _, f := range set {
 			f(c)
@@ -113,21 +119,26 @@ func TestOB47MetricsTokenOpensNoOtherRoute(t *testing.T) {
 // see SCENARIOS OB-47: a metrics token that is also another token stops the start, and the error does not hold it.
 func TestOB47NewRefusesASharedMetricsToken(t *testing.T) {
 	for name, set := range map[string]func(*Config){
-		tierOwner:   func(c *Config) { c.MetricsToken = ownerToken },
-		tierQueue:   func(c *Config) { c.MetricsToken, c.QueueToken = queueToken, queueToken },
-		tierConfirm: func(c *Config) { c.MetricsToken, c.ConfirmToken = confirmToken, confirmToken },
+		tierOwner:   func(c *Config) { c.MetricsToken.Value = ownerToken },
+		tierQueue:   func(c *Config) { c.MetricsToken.Value, c.QueueToken = queueToken, queueToken },
+		tierConfirm: func(c *Config) { c.MetricsToken.Value, c.ConfirmToken = confirmToken, confirmToken },
+		"proxy": func(c *Config) {
+			c.TrustedProxy = &TrustedProxy{Prefixes: []netip.Prefix{netip.MustParsePrefix("192.0.2.10/32")},
+				UserHeader: "X-User", SecretHeader: "X-Proxy-Secret", Secret: metricsToken}
+			c.MetricsToken.Value, c.MetricsToken.Others = metricsToken, map[string]string{"PROXY_SECRET": metricsToken}
+		},
 	} {
 		t.Run("OB-47_the_"+name+"_token", func(t *testing.T) {
 			reg := NewRegistry()
 			RegisterBuiltins(reg)
-			cfg := Config{OwnerToken: ownerToken, Registry: reg}
+			cfg := Config{OwnerToken: ownerToken, Registry: reg, MetricsToken: config.MetricsToken{Env: metricsEnvName}}
 			set(&cfg)
 			_, err := New(cfg)
-			if !errors.Is(err, ErrMetricsTokenShared) {
-				t.Fatalf("New = %v, want ErrMetricsTokenShared", err)
+			if !errors.Is(err, config.ErrMetricsTokenShared) {
+				t.Fatalf("New = %v, want config.ErrMetricsTokenShared", err)
 			}
-			if !strings.Contains(err.Error(), "metrics_token_env") || strings.Contains(err.Error(), cfg.MetricsToken) {
-				t.Errorf("New = %q, want it to name metrics_token_env and not the token", err)
+			if !strings.Contains(err.Error(), metricsEnvName) || strings.Contains(err.Error(), cfg.MetricsToken.Value) {
+				t.Errorf("New = %q, want it to name the variable and not the token", err)
 			}
 		})
 	}
@@ -154,5 +165,29 @@ func TestOB47MetricsTokenIsNeverLogged(t *testing.T) {
 	}
 	if strings.Contains(logs.String()+string(refused.Body), metricsToken) {
 		t.Errorf("the log or the refusal holds the metrics token: %s %s", logs.String(), refused.Body)
+	}
+}
+
+// see SCENARIOS OB-49: New refuses a metrics token one character too short and takes one of exactly the minimum.
+func TestOB49NewRefusesAShortMetricsToken(t *testing.T) {
+	build := func(token string) error {
+		reg := NewRegistry()
+		RegisterBuiltins(reg)
+		_, err := New(Config{OwnerToken: ownerToken, Registry: reg,
+			MetricsToken: config.MetricsToken{Env: metricsEnvName, Value: token}})
+		return err
+	}
+	minimum := strings.Repeat("k", config.MinMetricsTokenLen)
+	if err := build(minimum); err != nil {
+		t.Errorf("New with the minimum length = %v, want nil", err)
+	}
+	short := minimum[1:]
+	err := build(short)
+	if !errors.Is(err, config.ErrMetricsTokenShort) {
+		t.Fatalf("New one below the minimum = %v, want ErrMetricsTokenShort", err)
+	}
+	if !strings.Contains(err.Error(), metricsEnvName) || !strings.Contains(err.Error(), strconv.Itoa(config.MinMetricsTokenLen)) ||
+		strings.Contains(err.Error(), short) {
+		t.Errorf("New = %q, want the variable and the minimum, not the token", err)
 	}
 }

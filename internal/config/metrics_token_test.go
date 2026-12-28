@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -46,6 +47,8 @@ func TestOB47MetricsTokenEnv(t *testing.T) {
 		"owner":   "metrics_token_env: FANIN_OWNER_TOKEN\n",
 		"queue":   metricsLine + "queue_token_env: " + metricsEnv + "\n",
 		"confirm": metricsLine + "owner_confirm_token_env: " + metricsEnv + "\n",
+		"proxy": metricsLine + "trusted_proxy:\n  cidrs: [192.0.2.10/32]\n  user_header: X-User\n" +
+			"  secret_header: X-Proxy-Secret\n  secret_env: " + metricsEnv + "\n",
 	} {
 		t.Run("OB-47_the_"+name+"_token_variable_is_refused", func(t *testing.T) {
 			_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + yaml})))
@@ -65,4 +68,78 @@ func TestOB47MetricsTokenEnv(t *testing.T) {
 			t.Errorf("Load = %v, want ErrInvalid", err)
 		}
 	})
+}
+
+// fillEnvNames sets every string field of v whose name ends in Env to a name of its own and returns the names.
+func fillEnvNames(v reflect.Value, prefix string) []string {
+	var names []string
+	switch v.Kind() {
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+		return fillEnvNames(v.Elem(), prefix)
+	case reflect.Map:
+		elem := reflect.New(v.Type().Elem()).Elem()
+		if names = fillEnvNames(elem, prefix); len(names) > 0 {
+			v.Set(reflect.MakeMap(v.Type()))
+			v.SetMapIndex(reflect.ValueOf("x").Convert(v.Type().Key()), elem)
+		}
+	case reflect.Slice:
+		elem := reflect.New(v.Type().Elem()).Elem()
+		if names = fillEnvNames(elem, prefix); len(names) > 0 {
+			v.Set(reflect.Append(v, elem))
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			f, name := v.Type().Field(i), prefix+"_"+strings.ToUpper(v.Type().Field(i).Name)
+			switch {
+			case !f.IsExported():
+			case f.Type.Kind() == reflect.String && strings.HasSuffix(f.Name, "Env"):
+				v.Field(i).SetString(name)
+				names = append(names, name)
+			default:
+				names = append(names, fillEnvNames(v.Field(i), name)...)
+			}
+		}
+	default:
+	}
+	return names
+}
+
+// see SCENARIOS OB-49: whatever variable the config calls a secret, the metrics token shares neither its name nor value.
+func TestOB49MetricsTokenIsNoOtherSecret(t *testing.T) {
+	var cfg Config
+	filled := fillEnvNames(reflect.ValueOf(&cfg).Elem(), "X")
+	cfg.MetricsTokenEnv = metricsEnv
+	names := cfg.SecretEnvNames()
+	if len(names) < 8 || len(names) != len(filled) {
+		t.Fatalf("SecretEnvNames has %d of the %d Env fields; add the missing secret to it: %q of %q", len(names), len(filled), names, filled)
+	}
+	value := strings.Repeat("v", MinMetricsTokenLen)
+	for _, name := range names {
+		if name == metricsEnv {
+			continue
+		}
+		t.Run("OB-49_"+name, func(t *testing.T) {
+			same := cfg
+			same.MetricsTokenEnv = name
+			if err := (tree{}).checkMetricsToken(same); !errors.Is(err, ErrInvalid) {
+				t.Errorf("the variable %s for both = %v, want ErrInvalid", name, err)
+			}
+			err := cfg.MetricsToken(func(n string) string {
+				if n == name || n == metricsEnv {
+					return value
+				}
+				return ""
+			}).Check()
+			if !errors.Is(err, ErrMetricsTokenShared) || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), value) {
+				t.Errorf("the value of %s = %v, want ErrMetricsTokenShared naming the variable and not the value", name, err)
+			}
+		})
+	}
+	if err := (tree{}).checkMetricsToken(cfg); err != nil {
+		t.Errorf("a variable of its own = %v, want nil", err)
+	}
+	if err := cfg.MetricsToken(func(n string) string { return value + n }).Check(); err != nil {
+		t.Errorf("a value of its own = %v, want nil", err)
+	}
 }
