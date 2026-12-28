@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -57,6 +56,7 @@ const (
 	WaitChecksUnreadable Wait = "statuses unreadable"
 	WaitFilesUnreadable  Wait = "files unreadable"
 	WaitRerun            Wait = "re-run of the red check pending"
+	WaitStopped          Wait = "rerun of the CI fanind stopped pending"
 	WaitFull             Wait = "full checks not green"
 )
 
@@ -233,6 +233,8 @@ type Target struct {
 	// EarlierReds are the red CI verdicts already recorded for the PR's task; a red check whose newest run ended
 	// before the one on its head is a result the fix round has not replaced yet (SCENARIOS GH-91).
 	EarlierReds []EarlierRed
+	// Stopped are the workflow runs fanind cancelled itself; what they left on their head is never red (GH-123).
+	Stopped StoppedHeads
 	// Learned is the red cause of the PR's learn task; its body must carry the Learned section and trailer (LR-8).
 	Learned string
 	// LearnPR is set when the open task of the PR is labelled learn: its PR adds files and edits only Markdown.
@@ -300,7 +302,7 @@ func read(ctx context.Context, r Reader, t Target) (Result, string, error) {
 				res = outage(pr.HeadSHA, res.Runs.StartupFailed).keepFull(res)
 			}
 		}
-		return res, pr.HeadSHA, nil
+		return t.awaitStopped(res, pr.HeadSHA), pr.HeadSHA, nil
 	case forge.KindGitea:
 		if t.Mirror != nil {
 			return readGiteaMirror(ctx, r, t)
@@ -310,32 +312,6 @@ func read(ctx context.Context, r Reader, t Target) (Result, string, error) {
 		return Result{}, "", fmt.Errorf("%w: forge kind %q of %s; use one of %v", forge.ErrInvalidRequest, t.Kind,
 			t.Repo, forge.AllKinds)
 	}
-}
-
-// The docs-only rule's paths (see SCENARIOS GH-12).
-const (
-	docsDir   = "docs"
-	docExt    = ".md"
-	agentFile = "CLAUDE.md"
-	agentDir  = ".claude"
-)
-
-// DocsOnly reports whether files is non-empty and every path is under docs/ or ends in .md, where any CLAUDE.md
-// and anything under .claude/ count as code (see SCENARIOS GH-12).
-func DocsOnly(files []string) bool {
-	if len(files) == 0 {
-		return false
-	}
-	for _, f := range files {
-		if path.Base(f) == agentFile || f == agentDir || strings.HasPrefix(f, agentDir+"/") ||
-			strings.Contains(f, "/"+agentDir+"/") {
-			return false
-		}
-		if !strings.HasPrefix(f, docsDir+"/") && !strings.HasSuffix(f, docExt) {
-			return false
-		}
-	}
-	return true
 }
 
 // failed reports whether a CI check counts against the PR; an unknown state counts as failed (fail closed).

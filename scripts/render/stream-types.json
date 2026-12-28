@@ -131,6 +131,9 @@
     "merge_call_failed",
     "autonomy_set",
     "auto_answer_rejected",
+    "ci_cancelled",
+    "ci_cancel_accepted",
+    "ci_rerun",
     "owner_note",
     "verify_hold_started",
     "host_idle"
@@ -267,6 +270,9 @@
     "merge_call_failed",
     "autonomy_set",
     "auto_answer_rejected",
+    "ci_cancelled",
+    "ci_cancel_accepted",
+    "ci_rerun",
     "owner_note",
     "verify_hold_started",
     "host_idle"

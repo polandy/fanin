@@ -119,7 +119,7 @@ func disputeRig(t *testing.T, ar *fakeArbiter, parallel bool) (*mergeRig, *fakeR
 	cfg := mergeConfig()
 	p := &cfg.Projects[0]
 	p.Gate.ReviewParallel = parallel
-	p.Arbiter = "recommend"
+	p.Arbiter = arbiterMode
 	p.Budgets.MaxRunsPerTask = 4
 	p.Budgets.FixRoundsPerRun = 6
 	p.ModelRules = config.ModelRules{Upgrade: modelOpus}

@@ -274,3 +274,145 @@ func TestRerun(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS GH-121
+func TestHeadRuns(t *testing.T) {
+	argv := []string{"gh", verbRun, verbList, flagRepo, repo, flagCommit, headSHA, flagLimit, "100", flagJSON,
+		"databaseId,attempt,event,headBranch,status,conclusion"}
+	t.Run("GH-121_every_run_is_named_with_its_event_and_end", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: `[{"databaseId":7,"attempt":1,"event":"pull_request","headBranch":"feat/x","status":"queued","conclusion":""},` +
+			`{"databaseId":8,"attempt":2,"event":"push","headBranch":"main","status":"completed","conclusion":"cancelled"},` +
+			`{"databaseId":9,"attempt":1,"event":"pull_request","headBranch":"feat/x","status":"completed","conclusion":"failure"}]`})
+		got, err := c.HeadRuns(context.Background(), repo, headSHA)
+		want := []forge.WorkflowRun{{ID: 7, Attempt: 1, Event: forge.EventPullRequest, Branch: "feat/x"},
+			{ID: 8, Attempt: 2, Event: "push", Branch: "main", Done: true, Cancelled: true},
+			{ID: 9, Attempt: 1, Event: forge.EventPullRequest, Branch: "feat/x", Done: true, Failed: true}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Errorf("HeadRuns err %v (-want +got):\n%s", err, diff)
+		}
+	})
+	full := strings.Repeat(`{"databaseId":7,"attempt":1,"event":"push","status":"queued"},`, 100)
+	for _, tc := range []struct {
+		name  string
+		reply testutil.Reply
+		want  error
+	}{
+		{"GH-121_a_list_the_forge_fails_is_an_error", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
+		{"GH-121_an_unreadable_list_is_an_error", testutil.Reply{Stdout: notJSON}, forge.ErrUnreadable},
+		{"GH-121_a_run_without_an_event_is_an_error", testutil.Reply{Stdout: `[{"databaseId":7,"attempt":1,"status":"queued"}]`},
+			forge.ErrUnreadable},
+		{"GH-124_an_ended_run_without_a_conclusion_is_an_error", testutil.Reply{
+			Stdout: `[{"databaseId":7,"attempt":1,"event":"push","status":"completed"}]`}, forge.ErrUnreadable},
+		{"GH-124_a_run_without_an_attempt_is_an_error", testutil.Reply{Stdout: `[{"databaseId":7,"event":"push","status":"queued"}]`},
+			forge.ErrUnreadable},
+		{"GH-121_a_full_page_is_an_error", testutil.Reply{Stdout: "[" + strings.TrimSuffix(full, ",") + "]"},
+			forge.ErrUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect(argv, tc.reply)
+			if got, err := c.HeadRuns(context.Background(), repo, headSHA); !errors.Is(err, tc.want) {
+				t.Errorf("HeadRuns = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS GH-121
+func TestCancelRun(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		reply    testutil.Reply
+		accepted bool
+		want     error
+	}{
+		{"GH-121_a_run_is_cancelled", testutil.Reply{}, true, nil},
+		{"GH-124_a_run_that_has_ended_is_no_error_and_no_accepted_cancel", testutil.Reply{ExitCode: 1,
+			Stderr: "Cannot cancel a workflow run that is completed"}, false, nil},
+		{"GH-121_a_cancel_the_network_fails_is_an_error", testutil.Reply{ExitCode: 1, Stderr: netStderr}, false,
+			forge.ErrNetwork},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect([]string{"gh", verbRun, "cancel", "4711", flagRepo, repo}, tc.reply)
+			if got, err := c.CancelRun(context.Background(), repo, runID); got != tc.accepted || !errors.Is(err, tc.want) {
+				t.Errorf("CancelRun = %v, %v; want %v, %v", got, err, tc.accepted, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS GH-123
+func TestRunEnd(t *testing.T) {
+	job := func(conclusion, start, end string) string {
+		return fmt.Sprintf(`{"name":"j","conclusion":%q,"startedAt":"2026-07-01T10:%s:00Z","completedAt":"2026-07-01T10:%s:00Z"}`,
+			conclusion, start, end)
+	}
+	ran := func(conclusion string, js ...string) testutil.Reply {
+		return testutil.Reply{Stdout: fmt.Sprintf(`{"attempt":2,"conclusion":%q,"updatedAt":"2026-07-01T10:08:00Z","jobs":[%s]}`, conclusion,
+			strings.Join(js, ","))}
+	}
+	ended := time.Date(2026, 7, 1, 10, 8, 0, 0, time.UTC)
+	stop := time.Date(2026, 7, 1, 10, 4, 0, 0, time.UTC)
+	byNeeds := []string{job("success", "00", "01"), job("cancelled", "00", "05"), job("cancelled", "00", "06"),
+		job("failure", "06", "07")}
+	byItself := []string{job("failure", "00", "04"), job("cancelled", "00", "05"), job("failure", "05", "06")}
+	for _, tc := range []struct {
+		name  string
+		reply testutil.Reply
+		cut   bool
+		// cancelled says the run or one of its jobs ended cancelled.
+		cancelled bool
+		end       time.Time
+		err       error
+	}{
+		{"GH-123_a_job_that_failed_because_its_needs_were_cancelled", ran("failure", byNeeds...), true, true, ended, nil},
+		{"GH-123_a_cancelled_run_with_such_a_job", ran("cancelled", byNeeds...), true, true, ended, nil},
+		{"GH-123_a_job_that_failed_first_and_cancelled_its_siblings", ran("failure", byItself...), false, true, ended, nil},
+		{"GH-123_a_cancelled_run_with_a_job_that_failed_by_itself", ran("cancelled", byItself...), false, true, ended, nil},
+		{"GH-123_a_cancelled_run_whose_only_job_result_is_a_failure", ran("cancelled", job("failure", "00", "04")),
+			false, true, ended, nil},
+		{"GH-123_a_cancelled_run_without_a_failed_job", ran("cancelled", job("success", "00", "01"),
+			job("skipped", "05", "05")), true, true, ended, nil},
+		{"GH-123_a_cancelled_run_that_never_had_a_job", ran("cancelled"), true, true, ended, nil},
+		{"GH-123_a_job_with_an_unknown_conclusion_counts_as_failed", ran("cancelled", job("new_word", "00", "05"),
+			job("cancelled", "00", "05")), false, true, ended, nil},
+		{"GH-123_a_job_that_did_not_start_beside_a_cancelled_one", ran("failure", job("startup_failure", "00", "05"),
+			job("cancelled", "00", "05")), false, true, ended, nil},
+		{"GH-124_a_job_cancelled_before_the_stop", ran("cancelled", job("cancelled", "00", "03"), job("cancelled", "00", "05")),
+			false, true, ended, nil},
+		{"GH-124_a_job_cancelled_at_the_time_of_the_stop", ran("cancelled", job("cancelled", "00", "04")), false, true, ended, nil},
+		{"GH-124_a_cancelled_run_whose_cancelled_job_has_no_end", ran("cancelled", `{"name":"j","conclusion":"cancelled"}`),
+			false, true, ended, nil},
+		{"GH-124_a_job_that_failed_after_another_one_timed_out_before_the_stop", ran("cancelled", job("cancelled", "00", "02"),
+			job("failure", "03", "05"), job("cancelled", "00", "05")), false, true, ended, nil},
+		{"GH-124_a_job_that_started_as_the_cancelled_one_ended", ran("failure", job("cancelled", "00", "05"),
+			job("failure", "05", "06")), false, true, ended, nil},
+		{"GH-123_a_failure_without_a_cancelled_job", ran("failure", job("failure", "00", "04")), false, false, ended, nil},
+		{"GH-123_a_failed_run_without_a_failed_or_cancelled_job", ran("failure"), false, false, ended, nil},
+		{"GH-123_a_cancelled_job_without_an_end", ran("failure", `{"name":"j","conclusion":"cancelled"}`,
+			job("failure", "05", "06")), false, true, ended, nil},
+		{"GH-123_a_job_that_ends_after_the_run_was_updated_moves_the_end", ran("cancelled", job("cancelled", "00", "09")),
+			true, true, ended.Add(time.Minute), nil},
+		{"GH-124_a_later_attempt_than_the_stopped_one", testutil.Reply{Stdout: `{"attempt":3,"conclusion":"cancelled",` +
+			`"updatedAt":"2026-07-01T10:08:00Z","jobs":[]}`}, false, true, ended, nil},
+		{"GH-124_an_unknown_attempt", testutil.Reply{Stdout: `{"conclusion":"cancelled","updatedAt":"2026-07-01T10:08:00Z","jobs":[]}`},
+			false, true, ended, nil},
+		{"GH-123_a_run_without_an_end_is_unreadable", testutil.Reply{Stdout: `{"conclusion":"cancelled","jobs":[]}`}, false, false,
+			time.Time{}, forge.ErrUnreadable},
+		{"GH-123_unreadable_jobs", testutil.Reply{Stdout: notJSON}, false, false, time.Time{}, forge.ErrUnreadable},
+		{"GH-123_a_read_the_network_fails", testutil.Reply{ExitCode: 1, Stderr: netStderr}, false, false, time.Time{},
+			forge.ErrNetwork},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect([]string{"gh", verbRun, verbView, "4711", flagRepo, repo, flagJSON, "attempt,conclusion,updatedAt,jobs"}, tc.reply)
+			got, err := c.RunEnd(context.Background(), repo, forge.RunAttempt{ID: runID, Attempt: 2}, stop)
+			want := forge.RunEnd{Cut: tc.cut, Cancelled: tc.cancelled, Ended: tc.end}
+			if diff := cmp.Diff(want, got); !errors.Is(err, tc.err) || diff != "" {
+				t.Errorf("RunEnd err %v, want %v (-want +got):\n%s", err, tc.err, diff)
+			}
+		})
+	}
+}

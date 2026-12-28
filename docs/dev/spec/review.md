@@ -292,7 +292,8 @@ posts nothing, as for a run.
 The prompt keeps what fanind read itself apart from what the worker says:
 
 - **Evidence collected by fanind (verified)**: every check on the head from `forge.PR` except `fanin/review`,
-  with its state. When a check failed or was cancelled, the failed-step logs of the head's CI runs
+  with its state; one that fanind's own CI cancel left reads as pending
+  ([gate](gate.md#ci-fanind-stopped-scenarios-gh-121-to-gh-124)). When a check failed or was cancelled, the failed-step logs of the head's CI runs
   (`forge.CILogs`, `gh run view <id> --log-failed`): at most `review.MaxLogs` runs, each cut to its last
   `review.LogMax` bytes on a character boundary. Then the render files (below). Then, only for a project with
   `verify_run`, the **feature map upkeep** list (VF-41): `featuremap.TouchedWithoutUpdate` over the PR's files and the

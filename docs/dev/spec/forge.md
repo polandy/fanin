@@ -31,6 +31,9 @@ with `net/http` (see Gitea below).
 | `CommitTree(repo, sha)` | `gh api repos/R/git/commits/SHA`, the `tree.sha` of that commit |
 | `BranchChecks(repo, b)` | the head SHA and checks of branch b: `gh api graphql` with the `oid` and `statusCheckRollup` of `refs/heads/b` (at most 100 checks, more is unreadable; a missing branch is `ErrNotFound`); Gitea reads `commits/b/status` and its `sha`. Optional interface `forge.BranchChecks`, for the CI hold (MG-8) |
 | `RunWorkflow(repo, id)` | `gh api repos/R/actions/runs/ID --jq .path`, without an `@ref` suffix; an empty path is unreadable. GitHub only; optional interface `runWorkflows` of `cmd/fanind`, for the fix a ci hold adopts (MG-8) |
+| `HeadRuns(repo, sha)` | the workflow runs of a commit with id, attempt, event, branch and end: `gh run list --repo R --commit SHA --limit 100 --json …`; a full page or a run without id, attempt, event or status, or an ended one without a conclusion, is unreadable. GitHub only; optional interface `forge.RunLister` (GH-121) |
+| `RunEnd(repo, run, stop)` | `gh run view ID --repo R --json attempt,conclusion,updatedAt,jobs`: whether only a cancel sent at `stop` ended a cancelled or failed run (its newest attempt is the one of `run`, no job failed, or ended cancelled, by itself, see [sched](sched-merge.md#the-ci-of-a-sent-back-head-gh-121-to-gh-123)), whether the run or one of its jobs ended cancelled at all, and when it ended; a run without `updatedAt` is unreadable. GitHub only; part of `forge.RunLister` (GH-123) |
+| `CancelRun(repo, id)` | `gh run cancel ID --repo R` and whether the forge accepted it; a run that has already ended is no error and not accepted (GH-124). GitHub only; optional interface `forge.RunCanceler` (GH-121) |
 
 Checks are normalised to `pending`, `success`, `failure`, `cancelled` and `skipped`. A check run that is not
 `COMPLETED` is pending; `NEUTRAL` counts as success; `TIMED_OUT`, `ACTION_REQUIRED`, `STARTUP_FAILURE` and

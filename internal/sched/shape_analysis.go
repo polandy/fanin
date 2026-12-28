@@ -189,7 +189,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	if head != nil {
 		r = &headReader{Reader: r, head: head}
 	}
-	tap := &ciTap{Reader: r}
+	tap := &ciTap{Reader: r, stopped: target.Stopped}
 	w := gate.NewWatcher(tap, s.d.Clock, p.Gate, p.Name, run.TaskID, target)
 	st := s.gates[run.TaskID]
 	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseGate, ref, func(ctx context.Context) error {
