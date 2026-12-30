@@ -26,6 +26,18 @@ const (
 	AttrRound = "round"
 	// AttrHead is the PR head commit a review_result is for, the head a merged event merged or an owner_go binds to.
 	AttrHead = "head"
+	// AttrReviewKind is what a review_result's review read, a ReviewKind (SCENARIOS OC-88).
+	AttrReviewKind = "review_kind"
+	// AttrEarlierHead is the head a review_result's fix-diff, new-part or carried review built on.
+	AttrEarlierHead = "earlier_head"
+	// AttrDecisionsKey is the key of the PR's decisions a review_result's review saw (review.DecisionsKey).
+	AttrDecisionsKey = "decisions_key"
+	// AttrFallback says why a review after a ready one read the whole PR.
+	AttrFallback = "fallback"
+	// AttrBaseBranch is the PR's base branch a review_result's review saw.
+	AttrBaseBranch = "base_branch"
+	// AttrMergeBase is the merge base of the head with the base a review_result's review read the PR from.
+	AttrMergeBase = "merge_base"
 	// AttrSource is who queued a fix_queued task: ci, owner or expedite.
 	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
@@ -268,10 +280,13 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventHoldSet: holdSpec, EventHoldLifted: holdSpec,
 	EventProgress: {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {},
 		AttrReportDropped: {values: []string{AttrTrue}}},
-	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {}}, EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
-	EventTriaged:     {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
-	EventSuspectTest: {AttrHoldID: {}},
-	EventFixOrigin:   {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
+	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {},
+		AttrReviewKind: valueSet(AllReviewKinds), AttrEarlierHead: {}, AttrDecisionsKey: {}, AttrFallback: {},
+		AttrBaseBranch: {}, AttrMergeBase: {}},
+	EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
+	EventTriaged:         {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
+	EventSuspectTest:     {AttrHoldID: {}},
+	EventFixOrigin:       {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
 	EventSharedRedLifted: {AttrHoldID: {}, AttrReason: {}}, EventSharedRedUnreadable: {AttrPR: {integer: true}, AttrHead: {}},
 	EventLateResult: {AttrPR: {integer: true}}, EventForgeRateLimited: {AttrPR: {integer: true}, AttrCutMerge: {values: []string{"own", "outside"}}},
 	EventFixQueued: {AttrSource: valueSet(AllFixSources)}, EventFixBlocked: {AttrReason: valueSet(AllFixBlockReasons)},

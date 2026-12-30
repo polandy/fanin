@@ -10,6 +10,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -65,7 +66,7 @@ func TestReviewIncremental(t *testing.T) {
 			t.Fatalf("Review: %v", err)
 		}
 		rr.Done()
-		if got.Since != parentSHA || got.Verdict != review.Ready {
+		if got.Since != parentSHA || got.Verdict != review.Ready || got.Kind != model.ReviewFixDiff {
 			t.Errorf("Result = %+v, want a ready incremental review since %s", got, parentSHA)
 		}
 		p := claudePrompt(t, rr)
@@ -97,7 +98,7 @@ func TestReviewIncremental(t *testing.T) {
 			sinceRequest(), func(rr *testutil.RecordingRunner) {
 				rr.Expect(sinceAncestorArgv, testutil.Reply{ExitCode: 1})
 			}},
-		{"OC-16_after_a_ready_review_the_new_head_gets_a_full_review", forge.StatusSuccess, sinceRequest(),
+		{"OC-16_after_a_ready_review_the_fix_diff_rule_does_not_apply", forge.StatusSuccess, sinceRequest(),
 			func(*testutil.RecordingRunner) {}},
 		{"OC-16_without_a_reviewed_head_the_review_is_full", forge.StatusFailure, request(),
 			func(*testutil.RecordingRunner) {}},
@@ -160,7 +161,8 @@ func TestReviewSkipPaths(t *testing.T) {
 			t.Fatalf("Review: %v", err)
 		}
 		rr.Done()
-		want := review.Result{HeadSHA: headSHA, Verdict: review.Ready, Text: review.SkipText}
+		want := review.Result{HeadSHA: headSHA, Verdict: review.Ready, Text: review.SkipText, Kind: model.ReviewSkipped,
+			Decisions: review.DecisionsKey(""), Base: baseBranch}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("Result (-want +got):\n%s", diff)
 		}

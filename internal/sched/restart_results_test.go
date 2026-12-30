@@ -83,14 +83,16 @@ func TestRestartReviewResult(t *testing.T) {
 	})
 
 	t.Run("RP-21_a_posted_review_leaves_its_verdict_in_the_result_file", func(t *testing.T) {
-		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		rv.reading = ReviewReading{Kind: model.ReviewNewPart, Earlier: headPushed, Decisions: "k1", Base: baseMain,
+			MergeBase: headPushed}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
 		out, err := readReviewResult(filepath.Join(r.files.RunDir(run.ID), "review-"+headFirst+".json"), run, prNumber, headFirst)
-		if err != nil || out.Verdict != model.ReviewReady || out.Head != headFirst {
-			t.Errorf("result file = %+v, %v; want ready on %s", out, err, headFirst)
+		if err != nil || out.Verdict != model.ReviewReady || out.Head != headFirst || out.Reading != rv.reading {
+			t.Errorf("result file = %+v, %v; want ready on %s with reading %+v (OC-88)", out, err, headFirst, rv.reading)
 		}
 	})
 

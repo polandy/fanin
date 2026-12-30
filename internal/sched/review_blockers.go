@@ -45,7 +45,7 @@ type blockerRound struct {
 // (SCENARIOS OC-26 to OC-29).
 func (s *GateControl) reviewPosted(ctx context.Context, p config.Project, run model.Run, pr int, out ReviewOutcome) error {
 	res := reviewResult{verdict: out.Verdict, head: out.Head, pr: pr, note: reviewResultDetail(pr, nil),
-		facts: out.Facts}
+		facts: out.Facts, reading: out.Reading}
 	if out.Held {
 		res.note += HeldDetail
 	}

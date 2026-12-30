@@ -106,6 +106,25 @@ type Config struct {
 	ScreenshotHosts []string
 	// ScreenshotCheck is review_screenshot_check: a check green on the head proves the PR body's image URLs (OC-53).
 	ScreenshotCheck string
+	// GuardPaths are quality.guard_paths; a new part that touches one gets a whole review (SCENARIOS OC-87).
+	GuardPaths []string
+	// OwnerPathsFile is gate.owner_paths_file, read from the base; a new part on a path it names gets a whole review.
+	OwnerPathsFile string
+}
+
+// PastReview is one posted review of the task, as its review_result recorded it.
+type PastReview struct {
+	Head string
+	Kind model.ReviewKind
+	// Decisions is the DecisionsKey of the PR body at the review; empty when none was recorded. Only a review that
+	// ran sets the baseline the next new-part review compares with.
+	Decisions string
+	// Base is the PR's base branch at the review; empty when none was recorded.
+	Base string
+	// MergeBase is the merge base of the head with the base at the review; empty when none was recorded.
+	MergeBase string
+	// Earlier is the head a fix-diff, new-part or carried review built on; a carry stands on it.
+	Earlier string
 }
 
 // Request is the review of one PR of one project.
@@ -119,6 +138,8 @@ type Request struct {
 	Head string
 	// Since is the head fanin reviewed last on this PR, "" for none; a fix on it may get an incremental review.
 	Since string
+	// History are the task's posted reviews, oldest first; they decide whether a new part may be reviewed alone.
+	History []PastReview
 	// Dir is the project's clone; the review's worktree goes below it.
 	Dir string
 	// TempDir is the run's temp directory, the review process's TMPDIR; empty inherits fanind's.
@@ -137,8 +158,11 @@ type Request struct {
 	Scope     OutsideScope
 	Stopped   gate.StoppedHeads // the CI fanind stopped itself, read as pending (SCENARIOS GH-123)
 	KnownKeys []RuleKey         // the rule keys a finding should reuse (SCENARIOS LR-21)
-	// full is set when the last review did not finish: this one covers the whole PR as a first one does (SCENARIOS OC-85).
+	// full is set when no finished review of Since is kept, or a whole reading follows a skip or a carry: this one
+	// covers the whole PR as a first one does (SCENARIOS OC-85).
 	full bool
+	// ownScope is set when the reading names what the run reads: the new part (OC-86) or the whole PR (OC-87).
+	ownScope bool
 }
 
 // Result is a posted verdict.
@@ -150,8 +174,18 @@ type Result struct {
 	// run of its own.
 	ReviewedHead string
 	CommentURL   string
-	// Since is the earlier head an incremental review reviewed the diff from; empty for a review of the whole PR.
+	// Since is the earlier head a fix-diff or new-part review reviewed the diff from; empty for a whole review.
 	Since string
+	// Kind is what the review read (SCENARIOS OC-88).
+	Kind model.ReviewKind
+	// Fallback says why a review after a ready one read the whole PR; empty otherwise.
+	Fallback string
+	// Decisions is the DecisionsKey of the PR body the review saw.
+	Decisions string
+	// Base is the PR's base branch the review saw.
+	Base string
+	// MergeBase is the merge base of the head with the base the review read the PR from; empty for a run-less review.
+	MergeBase string
 	// Text is the canonical review on one line, cut to TextLimit characters.
 	Text string
 	// Findings are the findings of the comment's FindingsFence block; nil for a carried or skipped review.
@@ -207,8 +241,9 @@ func Worktree(dir string, number int) string {
 
 // Review reviews the PR head in a detached worktree and posts the verdict on that head; a PR of low-risk paths only
 // is ready and a head that only merges the base into a ready head carries that review, both without a run; a fix
-// in the files of a not-ready review is reviewed on its diff since. An error posts nothing; a run that fails while a
-// not ready answer stands is not ready and no error (SCENARIOS OC-85).
+// in the files of a not-ready review is reviewed on its diff since, and a head after a ready review on its new part
+// unless a fallback reads the whole PR. An error posts nothing; a run that fails while a not ready answer stands is
+// not ready and no error (SCENARIOS OC-85).
 func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err := r.validate(req); err != nil {
 		return Result{}, err
@@ -234,18 +269,19 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	if len(r.cfg.Render) == 0 {
-		reviewed, err := r.carriedReview(ctx, req, pr)
+		reviewed, merged, err := r.carriedReview(ctx, req, pr)
 		if err != nil {
 			return Result{}, err
 		}
 		if reviewed != "" {
-			return r.carry(ctx, req, pr, reviewed)
+			return r.carry(ctx, req, pr, reviewed, merged)
 		}
 	}
-	inc, err := r.incremental(ctx, req, pr)
+	rd, err := r.reading(ctx, req, pr)
 	if err != nil {
 		return Result{}, err
 	}
+	req, rd = r.scope(req, pr.HeadSHA, rd)
 	wt := Worktree(req.Dir, req.Number)
 	if err := r.registerWorktree(ctx, req, wt); err != nil {
 		return Result{}, err
@@ -256,12 +292,12 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	var res Result
 	ev, err := r.prepare(ctx, req, pr, wt)
 	if err == nil {
-		res, err = r.run(ctx, req, pr, wt, before, ev, inc)
+		res, err = r.run(ctx, req, pr, wt, before, ev, rd)
 	}
 	if err == nil {
 		err = r.post(ctx, req, pr, &res)
 	}
-	err = errors.Join(err, r.releaseWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, res.Usage))
+	err = errors.Join(err, r.releaseWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, rd.kind, res.Usage))
 	if err != nil {
 		return Result{}, err
 	}
@@ -284,34 +320,6 @@ func (r *Reviewer) validate(req Request) error {
 		return err
 	}
 	return validateRender(req.Project, r.cfg.Render)
-}
-
-// prReader reads a PR.
-type prReader interface {
-	PR(ctx context.Context, repo string, number int) (forge.PR, error)
-}
-
-// readHead reads the PR and refuses a head fanin cannot pass to git safely.
-func readHead(ctx context.Context, f prReader, repo string, number int) (forge.PR, error) {
-	pr, err := f.PR(ctx, repo, number)
-	if err != nil {
-		return forge.PR{}, fmt.Errorf("review: read %s#%d: %w", repo, number, err)
-	}
-	switch {
-	case pr.State != forge.StateOpen:
-		return forge.PR{}, fmt.Errorf("%w: %s#%d is %s; only an open PR is reviewed", forge.ErrNotOpen, repo,
-			number, pr.State)
-	case !shaPattern.MatchString(pr.HeadSHA):
-		return forge.PR{}, fmt.Errorf("%w: %s#%d head SHA %q is no hex SHA; re-read the PR", ErrUnreadable,
-			repo, number, pr.HeadSHA)
-	case pr.HeadBranch == "" || strings.HasPrefix(pr.HeadBranch, "-"):
-		return forge.PR{}, fmt.Errorf("%w: %s#%d head branch %q; re-read the PR", ErrUnreadable, repo,
-			number, pr.HeadBranch)
-	case pr.BaseBranch == "" || strings.HasPrefix(pr.BaseBranch, "-"):
-		return forge.PR{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, repo,
-			number, pr.BaseBranch)
-	}
-	return pr, nil
 }
 
 func (r *Reviewer) git(ctx context.Context, dir string, env []string, args ...string) error {

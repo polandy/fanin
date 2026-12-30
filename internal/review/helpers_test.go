@@ -26,16 +26,18 @@ import (
 )
 
 const (
-	nameOnly     = "--name-only"
-	project      = "alpha"
-	repo         = "acme/widget"
-	number       = 42
-	repoDir      = "/path/to/repo"
-	headBranch   = "feat/widget"
-	headSHA      = "abc123def4567890"
-	newSHA       = "fed987cba6543210"
-	parentSHA    = "0123456789abcdef"
-	baseSHA      = "9876543210fedcba"
+	nameOnly   = "--name-only"
+	project    = "alpha"
+	repo       = "acme/widget"
+	number     = 42
+	repoDir    = "/path/to/repo"
+	headBranch = "feat/widget"
+	headSHA    = "abc123def4567890"
+	newSHA     = "fed987cba6543210"
+	parentSHA  = "0123456789abcdef"
+	baseSHA    = "9876543210fedcba"
+	// mbSHA is the merge base a past review recorded (OC-87).
+	mbSHA        = "4b4b4b4b4b4b4b4b"
 	reviewModel  = "sonnet"
 	reqTask      = "t-1"
 	reqRun       = "r-1"

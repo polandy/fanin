@@ -16,25 +16,39 @@ import (
 // run is the review of pr's head by the skill. When its tries end in an error while a not ready answer stands, the
 // result is not ready, so no later review of the head can pass it (SCENARIOS OC-85).
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
-	ev evidence, inc *earlier) (Result, error) {
-	req.full = r.texts.unfinished(req)
-	res, first, err := r.tries(ctx, req, pr, wt, before, ev, inc)
+	ev evidence, rd reading) (Result, error) {
+	res, first, err := r.tries(ctx, req, pr, wt, before, ev, rd)
 	if err == nil || !first.holds() || ctx.Err() != nil {
 		return res, err
 	}
 	return r.hold(ctx, req, res, first, err, ev)
 }
 
+// scope sets how the run builds on req.Since. A whole reading told to review only the diff since it is recorded as a
+// fix diff of it, so it counts toward NewPartRun and sets no new-part baseline (SCENARIOS OC-87, OC-88).
+func (r *Reviewer) scope(req Request, head string, rd reading) (Request, reading) {
+	req.full = r.texts.unfinished(req, rd.kind == model.ReviewNewPart)
+	req.ownScope = rd.kind == model.ReviewNewPart || rd.fallback != ""
+	if diffOnly(req, head) {
+		rd.kind, rd.since = model.ReviewFixDiff, req.Since
+	}
+	return req, rd
+}
+
+// diffOnly reports whether the run is told to review only `git diff <req.Since>..<head>` against the ledger (OC-24).
+func diffOnly(req Request, head string) bool {
+	return openLedger(req.Ledger) && !req.full && !req.ownScope && shaPattern.MatchString(req.Since) &&
+		req.Since != head
+}
+
 // tries runs the skill and reads its comment, once more with CorrectionNote and a new marker when there is no comment
 // of its own or it has no verdict (SCENARIOS OC-82).
 func (r *Reviewer) tries(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
-	ev evidence, inc *earlier) (Result, firstAnswer, error) {
+	ev evidence, rd reading) (Result, firstAnswer, error) {
 	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
-		Facts: ev.facts}
-	base := Prompt(r.cfg.Skill, pr) + ev.text
-	if inc != nil {
-		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
-	}
+		Facts: ev.facts, Kind: rd.kind, Since: rd.since, Fallback: rd.fallback, Decisions: DecisionsKey(pr.Body),
+		Base: pr.BaseBranch, MergeBase: ev.mergeBase}
+	base := Prompt(r.cfg.Skill, pr) + ev.text + rd.note
 	base += deltaNote(req, pr.HeadSHA) + blockersOnly(req.Round)
 	login, first, err := r.recall(ctx, req, pr.HeadSHA, before)
 	if err != nil {

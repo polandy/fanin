@@ -45,6 +45,8 @@ type evidence struct {
 	invalidMap *invalidMap
 	// facts are the verdicts fanind computed and stated as facts (OC-63).
 	facts []model.Fact
+	// mergeBase is the merge base of the head with the base the review reads the PR from (OC-87).
+	mergeBase string
 }
 
 // collect reads the head's checks, the failed-step logs, the render files, the PR body's screenshots and its decisions

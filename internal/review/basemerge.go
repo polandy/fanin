@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -27,47 +28,48 @@ func BaseMergeText(reviewed string) string {
 	return fmt.Sprintf(baseMergeFormat, reviewed[:min(len(reviewed), shortSHA)])
 }
 
-// carriedReview returns the first parent of the PR head when the head is a merge of a commit on the base into that
-// parent, without conflicts and without changes of its own, and the parent's fanin/review is ready; otherwise ""
-// and the head gets a run of its own (SCENARIOS OC-3). The head branch is fetched already.
-func (r *Reviewer) carriedReview(ctx context.Context, req Request, pr forge.PR) (string, error) {
+// carriedReview returns the first parent of the PR head and the merged base commit when the head is a merge of a
+// commit on the base into that parent, without conflicts and without changes of its own, and the parent's
+// fanin/review is ready; otherwise "" and the head gets a run of its own (SCENARIOS OC-3). The head branch is fetched
+// already.
+func (r *Reviewer) carriedReview(ctx context.Context, req Request, pr forge.PR) (string, string, error) {
 	out, err := r.gitOut(ctx, req.Dir, "rev-list", "--parents", "-n", "1", pr.HeadSHA)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	ids := strings.Fields(out)
 	if len(ids) == 0 || ids[0] != pr.HeadSHA {
-		return "", fmt.Errorf("%w: git rev-list --parents of %s#%d head %s answered %q; fetch the branch again",
+		return "", "", fmt.Errorf("%w: git rev-list --parents of %s#%d head %s answered %q; fetch the branch again",
 			ErrUnreadable, req.Repo, req.Number, pr.HeadSHA, out)
 	}
 	if len(ids)-1 != mergeParents {
-		return "", nil
+		return "", "", nil
 	}
 	reviewed, merged := ids[1], ids[2]
 	if ready, err := r.ready(ctx, req.Repo, reviewed); err != nil || !ready {
-		return "", err
+		return "", "", err
 	}
 	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.BaseBranch); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if _, onBase, err := r.gitAsk(ctx, req.Dir, "merge-base", "--is-ancestor", merged,
 		remote+"/"+pr.BaseBranch); err != nil || !onBase {
-		return "", err
+		return "", "", err
 	}
 	out, clean, err := r.gitAsk(ctx, req.Dir, "merge-tree", "--write-tree", reviewed, merged)
 	if err != nil || !clean {
-		return "", err
+		return "", "", err
 	}
 	tree, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
 	if !shaPattern.MatchString(tree) {
-		return "", fmt.Errorf("%w: git merge-tree of %s and %s answered %q; check the git version (2.38 or newer)",
+		return "", "", fmt.Errorf("%w: git merge-tree of %s and %s answered %q; check the git version (2.38 or newer)",
 			ErrUnreadable, reviewed, merged, out)
 	}
 	headTree, err := r.gitOut(ctx, req.Dir, "rev-parse", pr.HeadSHA+"^{tree}")
 	if err != nil || strings.TrimSpace(headTree) != tree {
-		return "", err
+		return "", "", err
 	}
-	return reviewed, nil
+	return reviewed, merged, nil
 }
 
 // ready reports whether the newest fanin/review status on sha is a success that is not gate.Unmarked.
@@ -76,15 +78,17 @@ func (r *Reviewer) ready(ctx context.Context, repo, sha string) (bool, error) {
 	return newest != nil && newest.State == forge.CheckSuccess && !gate.Unmarked(*newest), err
 }
 
-// carry posts fanin/review ready on the PR head for the ready review of its first parent reviewed.
-func (r *Reviewer) carry(ctx context.Context, req Request, pr forge.PR, reviewed string) (Result, error) {
+// carry posts fanin/review ready on the PR head for the ready review of its first parent reviewed; the merged base
+// commit is the merge base it records, which a later new part checks is still on the base (OC-87).
+func (r *Reviewer) carry(ctx context.Context, req Request, pr forge.PR, reviewed, merged string) (Result, error) {
 	text := BaseMergeText(reviewed)
 	st := forge.Status{Repo: req.Repo, SHA: pr.HeadSHA, Context: gate.ReviewContext, State: forge.StatusSuccess,
 		Description: text}
 	if err := r.forge.PostStatus(ctx, st); err != nil {
 		return Result{}, fmt.Errorf("review: post %s on %s@%s: %w", gate.ReviewContext, req.Repo, pr.HeadSHA, err)
 	}
-	return Result{HeadSHA: pr.HeadSHA, Verdict: Ready, ReviewedHead: reviewed, Text: text}, nil
+	return Result{HeadSHA: pr.HeadSHA, Verdict: Ready, ReviewedHead: reviewed, Text: text, Kind: model.ReviewCarried,
+		Decisions: DecisionsKey(pr.Body), Base: pr.BaseBranch, MergeBase: merged}, nil
 }
 
 // gitOut runs git and returns its stdout.

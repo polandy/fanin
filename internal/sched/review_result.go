@@ -36,6 +36,8 @@ type ReviewOutcome struct {
 	Facts []model.Fact
 	// Held is set when the review did not finish and only a not ready answer stands: it is no round (SCENARIOS OC-85).
 	Held bool
+	// Reading is what the review read; the zero value records nothing.
+	Reading ReviewReading
 }
 
 // reviewFile is the verdict a review leaves in its run directory before it reports to the loop (SCENARIOS RP-21).
@@ -49,6 +51,7 @@ type reviewFile struct {
 	Blockers    []model.Blocker `json:"blockers"`
 	Description string          `json:"description,omitempty"`
 	Held        bool            `json:"held,omitempty"`
+	Reading     ReviewReading   `json:"reading,omitzero"`
 }
 
 // reviewResultPath is the result file of the review of head in run; "" without run files.
@@ -66,7 +69,7 @@ func (s *Scheduler) writeReviewResult(ctx context.Context, p config.Project, pat
 	}
 	data, err := json.Marshal(reviewFile{RunID: run.ID, PR: pr, Head: out.Head, Verdict: out.Verdict,
 		Findings: out.Findings, Blockers: out.Blockers, Description: out.Description,
-		Held: out.Held})
+		Held: out.Held, Reading: out.Reading})
 	if err == nil {
 		err = atomicfile.Write(path, data, reviewResultPerm)
 	}
@@ -95,7 +98,7 @@ func readReviewResult(path string, run model.Run, pr int, head string) (ReviewOu
 			model.ReviewReady, model.ReviewNotReady)
 	}
 	return ReviewOutcome{Head: f.Head, Verdict: f.Verdict, Findings: f.Findings, Blockers: f.Blockers,
-		Description: f.Description, Held: f.Held}, nil
+		Description: f.Description, Held: f.Held, Reading: f.Reading}, nil
 }
 
 // resumeReviews ends each review a stop cut off: its result applies once, as a live one would; with none or an

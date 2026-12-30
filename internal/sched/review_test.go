@@ -51,8 +51,10 @@ type fakeReviewer struct {
 	blockers [][]model.Blocker
 	// desc is the description fingerprint every review returns.
 	desc string
-	hold chan struct{}
-	held chan struct{}
+	// reading is what every review that posts says it read.
+	reading ReviewReading
+	hold    chan struct{}
+	held    chan struct{}
 	// late makes the held review wait for its cancel, signal cancelled, and return its outcome after hold anyway.
 	late      bool
 	cancelled chan struct{}
@@ -117,7 +119,7 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 		blockers = r.blockers[i]
 	}
 	return ReviewOutcome{Head: head.HeadSHA, Verdict: verdict, Findings: r.findings, Blockers: blockers, Description: r.desc,
-		Facts: facts}, nil
+		Facts: facts, Reading: r.reading}, nil
 }
 
 func (r *fakeReviewer) Clear(_ context.Context, _ config.Project, pr int) error {

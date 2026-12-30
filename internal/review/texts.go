@@ -96,18 +96,29 @@ func (t Texts) Latest(project string, number int) (string, error) {
 	return blockersFirst(text), nil
 }
 
-// unfinished reports whether no finished review of req.Since is kept: the newest did not finish, is of another head or
-// cannot be read. The next review then builds on none (SCENARIOS OC-85).
-func (t Texts) unfinished(req Request) bool {
+// unfinished reports whether no finished review of req.Since is kept: the newest did not finish, is of a head other
+// than Since, or cannot be read. The next review then builds on none (OC-85). Only a review of the new part builds on
+// the newest review up to Since that ran: a whole review after a skip or a carry builds on none.
+func (t Texts) unfinished(req Request, newPart bool) bool {
 	k, err := t.read(req.Project, req.Number)
 	if err != nil {
 		return !errors.Is(err, os.ErrNotExist)
 	}
-	return k.Held || req.Since != "" && k.Head != req.Since
+	return k.Held || req.Since != "" && k.Head != req.Since && (!newPart || k.Head != ranHead(req.History, req.Since))
 }
 
 // notReady returns the kept review of the request's PR when it finished, reviewed head since and was not ready.
 func (t Texts) notReady(ctx context.Context, req Request, since string) (string, bool) {
+	return t.finished(ctx, req, since, NotReady)
+}
+
+// ready returns the kept review of the request's PR when it finished, reviewed head since and was ready (OC-86).
+func (t Texts) ready(ctx context.Context, req Request, since string) (string, bool) {
+	return t.finished(ctx, req, since, Ready)
+}
+
+// finished returns the kept review of the request's PR when it finished, reviewed head since and has verdict want.
+func (t Texts) finished(ctx context.Context, req Request, since string, want Verdict) (string, bool) {
 	k, err := t.read(req.Project, req.Number)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -117,5 +128,5 @@ func (t Texts) notReady(ctx context.Context, req Request, since string) (string,
 		return "", false
 	}
 	v, _, err := Parse(k.Body)
-	return k.Body, err == nil && v == NotReady && k.Head == since && !k.Held
+	return k.Body, err == nil && v == want && k.Head == since && !k.Held
 }

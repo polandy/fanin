@@ -36,7 +36,7 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 2. With `review_skip_paths` set, read the PR's files (`forge.Files`); when every file matches, post the skip
    below and stop. Then read the PR's comments as the baseline.
 3. `git -C <dir> fetch -q origin <base> <branch>`, then check for a base merge (see below); a carried review ends here.
-   Otherwise check for an incremental review (see below), then
+   Otherwise check for an incremental review or a review of the new part (see below), then
    `git -C <dir> worktree add -q --detach <dir>/.claude/worktrees/fanin-review-<n> <head sha>` with
    `GIT_LFS_SKIP_SMUDGE=1`. A directory already at that path is a restart's leftover: before registering its own worktree the review
    releases a registered one through the reaper's removal function (`Events.RemoveResource`, `sched.Remover`;
@@ -138,8 +138,11 @@ into a ready one, so what stands at the end of a call does not depend on whether
   Cost: when the retry already lists the findings of that answer, the next review has one blocker more to set `done`.
 - Such a held review did not finish, so nothing builds on it. The kept text carries `held`, and the ledger takes the
   blockers without counting a round, a stall or the cap. The next review covers the whole PR (`Texts.unfinished`): no
-  incremental note, no diff to look at, no late-finding rule, and its blockers count as `in_fix_diff`. This is also the
-  rule when the kept review is unreadable or not the one of the head fanin reviewed last. Cost: one full review more.
+  incremental note, no diff to look at, no late-finding rule, its blockers count as `in_fix_diff`, and the delta note
+  says so (`review.UnfinishedNote`). This is also the rule when the kept review is unreadable or of a head other than
+  `Since`, which holds for every whole review after a skipped or carried `Since`: it builds on no finished review. Only
+  a review of the new part (OC-86) builds on the newest review up to `Since` that ran, as a carried base merge keeps no
+  text. Cost: one full review more.
 - The call may fail before that: the first run times out after its comment, a comment read or the status post fails, a push
   cancels the review, or fanind stops. So each head has a memory in `state/reviews/<project>/<pr>.<head>.start.json`: the
   comments the first call on it started from, and each comment that holds the head back, written as soon as it is read. An
@@ -273,6 +276,100 @@ The prompt then adds a note: review only `git diff <since>..<head>`, check that 
 fixed and that the fix adds none (an unfixed minor finding does not block), with the earlier comment cut to `review.EarlierLimit` characters. The verdict is
 posted as for any run; `Result.Since` names the earlier head. Any other git exit or an unreadable status is an
 error and posts nothing.
+
+A run that misses one of the conditions above but keeps a delta note with an open ledger blocker (OC-24) is told to
+review only `git diff <since>..<head>`, not the whole PR. One condition (`diffOnly`) sets that sentence and the record:
+such a run is recorded as `fix_diff` with `Result.Since` the earlier head, never as `whole`, so it counts toward
+`review.NewPartRun` and is no baseline of a later new part (OC-87, OC-88). After a held or unreadable kept text, or
+without an open ledger blocker, the run reads the whole PR and is recorded as `whole`.
+
+## After a ready review only the new part is reviewed (SCENARIOS OC-86 to OC-88, ADR-0041)
+
+A push after a ready review gets a run that reads what is new since that head, not the whole PR
+([ADR-0041](../adr/0041-review-the-new-part-after-a-ready-review.md)). It applies when `Request.Since` is a hex SHA
+other than the head and its newest `fanin/review` is a success; a head that only merges the base is carried before
+(ADR-0002) and a not-ready `Since` takes the fix-diff path above. The note under the heading `review.NewPartHeader`
+carries the earlier review's text as fanind kept it from that run (cut to `review.EarlierLimit`) and the new part, cut at `review.DiffMax` bytes in a
+fence it cannot close.
+
+- **The new part** is the task's own commits since `Since`, read with `git log -p --first-parent --diff-merges=off
+  --no-renames --reverse <since>..<head>`. Every merge of the base between them must be clean (item 8), so it adds
+  nothing to read.
+- **What the run is told:** judge the new part with the same blocking rule and the same ledger (the delta note of the
+  ledger is added as for any run, with the late-finding rule, but without its "diff since the last review" sentence, as
+  the note names what to read), open any file it touches or that calls it, check that it does not break what the
+  earlier review relied on, and give a verdict that covers the PR at this head. The gate is unchanged: every head still
+  needs its own `fanin/review`.
+- **One rule:** the new part is read only when everything it builds on is recorded and proven; anything missing or
+  unproven reads the whole PR. What it builds on is the chain from the newest whole review up to `Since` (`historyWhy`):
+  the reviews that ran, fix diffs and new parts included, and the carried base merges among them. A carry read no PR,
+  so it sets no decisions baseline and does not count toward the third review, but its merge took base commits as
+  base content: it records the merged base commit as its merge base (`Result.MergeBase`) and its base branch, and
+  both are checked like those of a review that ran. A carry must stand on the head of the review or carry just before
+  it (`PastReview.Earlier`, the `earlier_head` attr): a carry of an older ready head, after the branch was reset to
+  it, reads the whole PR (`review.FallbackRewritten`; without a recorded earlier head `review.FallbackNoRecord`), as
+  that head's base, merge base, decisions and count were never compared. Skipped reviews are left out.
+- **The whole PR is read instead** (`Result.Fallback`, one of the `review.Fallback*` constants) when:
+  1. no finished ready review is kept (OC-83) of the head of the newest review up to `Since` that ran: `Since` itself,
+     or after a carried base merge the ready head it carried, as a carry keeps no text. The kept text is not ready (an
+     owner's acceptance, OC-50), of another head, held (OC-85), unreadable or missing;
+  2. a skipped head (`review_skip_paths`, OC-17) lies after the newest review up to `Since` that ran, up to `Since`
+     (`review.FallbackSkipped`): unlike a carry it has content of its own that no review read; or a review of the
+     chain recorded a base branch other than the PR's, or none (`review.FallbackBase`, the `review_result` attr
+     `base_branch`): a retarget makes the old base's commits PR content;
+  3. the history has no whole review up to `Since`, or a review of the chain has no decisions key recorded
+     (`review.FallbackNoRecord`), saw a base branch other than the PR's (2 above), or saw other `## Decisions (self)`
+     items than the PR body has now (`review.DecisionsKey`: the normalized items, sorted, hashed). Every review of the
+     chain is compared, so a fix diff or carry after a retarget or a decisions change launders neither. A carried or
+     skipped review read no body, so the key it records is no baseline: decisions added before a carried base merge
+     still read the whole PR;
+  4. a review of the chain has no merge base recorded, or its merge base is no longer an ancestor of `origin/<base>`
+     (`git merge-base --is-ancestor <merge base> origin/<base>`, `review.FallbackMergeBase`, the `review_result` attr
+     `merge_base`): the base was rewritten under the same name, so commits that were base content when that review
+     ran, or when a carried base merge took them in, are PR content nobody read;
+  5. `review.NewPartRun` (2) reviews that ran already follow the newest whole review: every third review is whole. A
+     fix diff, also a delta review told to read only the diff since a not-ready head, counts like a new part and does
+     not reset the count; carried and skipped reviews read nothing and
+     neither count nor break it;
+  6. `git merge-base --is-ancestor <since> <head>`, or `git merge-base --is-ancestor <whole> <since>` for the head
+     `<whole>` of the newest whole review, exits 1: the branch was rewritten;
+  7. `git rev-list --first-parent --parents <whole>..<head>` is no chain of commits and two-way merges from the head
+     down to `<whole>` that passes `Since`, or a merge's second parent is not an ancestor of `origin/<base>` (a merge
+     of another branch). The merges are checked from the newest whole review, not only since `Since`: a fix diff or
+     a carry between them read no merge's content as PR content either;
+  8. a merge X from `<whole>` to the head, with PR side P (first parent) and base side B (second parent), is not
+     clean. It is read from trees and blob ids only (`git diff-tree --no-renames --ignore-submodules=none -r -z`,
+     a rename counts with both names), so no setting, attribute or merge driver of the clone counts:
+     a. `git merge-base --all P B` names more than one merge base M (`review.FallbackMergeBases`);
+     b. a path changed in both M..P and M..B (`review.FallbackConflict`), wherever in the file: a file such as
+        `docs/dev/SCENARIOS.md` that the base and the PR both changed reads the whole PR, also when a `merge=union`
+        or other driver merged it;
+     c. X differs from P in anything but the paths M..B changed, each with B's mode and blob (`diff-tree P X` equals
+        `diff-tree M B`, `review.FallbackMergeEdit`): a hand edit in the merge, or a path git moved, such as a base
+        file added to a directory the PR renamed;
+     an octopus merge is item 7 and an unreadable answer item 12;
+  9. the new part (`git log --first-parent --diff-merges=off --no-renames --numstat -z`) is empty, holds a binary file
+     (a `-` record: an unknown size is no zero, `review.FallbackBinary`), or touches a guarded
+     path: `pathglob.ProtectedPaths` (forge, workflow, agent, build, lint and secret config), the CI guard and verify
+     scripts, `quality.guard_paths`, any path below a directory named `migrations`, or a path the owner-path list
+     (`gate.owner_paths_file`, read with `git show origin/<base>:<file>`) names, or that list itself;
+  10. the new part has more than `review.NewPartMaxLines` (400) changed lines, or more than half
+     (`review.NewPartMaxShare`) of the PR's own diff (`git diff --numstat origin/<base>...<head>`);
+  11. any of these git calls fails or answers unreadably (`review.FallbackGit`, logged as `review.NewPartGitLog`). An
+     unreadable forge status is still an error that posts nothing.
+
+  Such a run is not told to read only the diff since the last review: the ledger's delta note leaves that sentence out.
+  After a skipped or carried `Since` it builds on no finished review either (OC-85 above).
+  Every diff and log call of the new part runs with `--no-replace-objects`, `--ignore-submodules=none`,
+  `--no-textconv` and `--no-ext-diff`, so no config hides a submodule bump or rewrites a file's lines.
+- **The record** (`Result.Kind`, OC-88): every result names what it read, `whole`, `fix_diff`, `new_part`, `carried`
+  or `skipped` (`model.ReviewKind`), with the earlier head (`Result.Since`, or `Result.ReviewedHead` of a carry), the
+  decisions key, the PR's base branch, the merge base it read the PR from (`Result.MergeBase`, the one the instruction
+  step reads with `git merge-base origin/<base> <head>`; unreadable is an error) and the fallback. The scheduler stores
+  them as the `review_result` attrs `review_kind`, `earlier_head`, `decisions_key`, `base_branch`, `merge_base` and
+  `fallback` and in the restart file; fanind reads the task's `review_result`
+  events, oldest first, as `Request.History`. The token usage row of a run names the kind in its label
+  (`review of <repo>#<n> (<kind>)`), so the statistics can compare the kinds.
 
 ## A base merge carries the review (SCENARIOS OC-3, ADR-0002)
 

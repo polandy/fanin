@@ -273,6 +273,8 @@ type reviewResult struct {
 	pr int
 	// facts are the facts the review saw; the failed ones are recorded with its result (SCENARIOS OC-63).
 	facts []model.Fact
+	// reading is what the review read (SCENARIOS OC-88).
+	reading ReviewReading
 }
 
 // reviewEnd records how a review run ended, its review_result and its findings, each as a review_finding event,

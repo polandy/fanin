@@ -13,6 +13,32 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// ReviewReading is what a posted review read, recorded with its review_result (SCENARIOS OC-88).
+type ReviewReading struct {
+	Kind model.ReviewKind `json:"kind,omitempty"`
+	// Earlier is the head a fix-diff, new-part or carried review built on.
+	Earlier string `json:"earlier,omitempty"`
+	// Decisions is the key of the PR's decisions the review saw.
+	Decisions string `json:"decisions,omitempty"`
+	// Fallback says why a review after a ready one read the whole PR.
+	Fallback string `json:"fallback,omitempty"`
+	// Base is the PR's base branch the review saw.
+	Base string `json:"base,omitempty"`
+	// MergeBase is the merge base of the head with the base the review read the PR from.
+	MergeBase string `json:"merge_base,omitempty"`
+}
+
+// attrs adds the reading's set fields to a.
+func (r ReviewReading) attrs(a model.Attrs) {
+	for k, v := range map[string]string{model.AttrReviewKind: string(r.Kind), model.AttrEarlierHead: r.Earlier,
+		model.AttrDecisionsKey: r.Decisions, model.AttrFallback: r.Fallback, model.AttrBaseBranch: r.Base,
+		model.AttrMergeBase: r.MergeBase} {
+		if v != "" {
+			a[k] = v
+		}
+	}
+}
+
 // appendReviewResult appends the review_result event of res in tx, when res has a verdict; its detail is res.note,
 // else detail.
 func appendReviewResult(ctx context.Context, tx *store.Tx, p config.Project, run model.Run, round int, detail string,
@@ -25,6 +51,7 @@ func appendReviewResult(ctx context.Context, tx *store.Tx, p config.Project, run
 	if res.facts != nil {
 		attrs[model.AttrFailedFacts] = model.JoinFacts(model.FailedFacts(res.facts))
 	}
+	res.reading.attrs(attrs)
 	resultDetail := detail
 	if res.note != "" {
 		resultDetail = res.note

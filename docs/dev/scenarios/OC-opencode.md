@@ -119,7 +119,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: fanin's review of head R was not ready, and the worker pushed head H on top of R.
 - Then: when R is an ancestor of H and every file `git diff R H` changes is named in R's review text (OC-83), the
   review covers only `git diff R..H`: its prompt carries R's comment and asks that each earlier
-  blocking finding is fixed and that the fix adds none; an unfixed minor finding does not block (OC-73). Any other new head gets a review of the whole PR.
+  blocking finding is fixed and that the fix adds none; an unfixed minor finding does not block (OC-73). Any other new
+  head gets a review of the whole PR, or of its new part after a ready review (OC-86).
 - An unreadable ancestry, diff or status answer is an error and posts nothing.
 - Source: the journal (a full review after a one-line fix). Test: `internal/review/incremental_test.go`,
   `internal/sched/review_test.go`. Mark: CHANGES.
@@ -759,8 +760,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
   done ledger blocker of no weaker class opens that one again, also when the comment lists it as a follow-up.
 - Then: a held review is no round: the round counts of the ledger and of the blockers-only prompt (OC-48) stay, and its
   `review_result` detail says so (`sched.HeldDetail`). The next review covers the whole PR: it is no incremental one (OC-16), its prompt
-  has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24). The same holds when the kept
-  review is unreadable or of another head than the last reviewed one.
+  has no late-finding rule, and none of its blockers is demoted to a follow-up (OC-24); its prompt says that no finished
+  review of the last reviewed head is kept (`review.UnfinishedNote`). The same holds when the kept review is
+  unreadable or of another head than the last reviewed one, and for every whole review after a skipped or carried
+  head. Only a review of the new part after a carried base merge (OC-86) builds on the text of the review that ran
+  before the carry.
 - Then: when even that was not possible (the first run timed out, the status or a read failed, a push cancelled the
   review, fanind stopped), the next call on the same head holds every comment of the review login that held the head back
   since the first call began. One that was read stays as it was read, also when it was edited or deleted since. It is
@@ -769,3 +773,62 @@ These scenarios cover sandboxed opencode workers and the PR review.
   its head. From then on the ledger holds the blockers (OC-24).
 - Source: six guard checks of PR #1053. Test: `internal/sched/review_held_test.go`, `internal/review/hold_test.go`,
   `internal/review/hold_edit_test.go`, `internal/review/marker_held_test.go`. Mark: CHANGES (new).
+
+**OC-86**
+- Given: fanin's review of head R was ready, and the PR moved on to head H, which R is an ancestor of, with commits of
+  its own and merges of the base.
+- Then: the run reads only the new part: the task's own commits (`git log -p --first-parent --diff-merges=off
+  --reverse R..H`); every merge of the base between them is clean (OC-87) and adds nothing to it. The prompt carries
+  R's review text as fanind kept it (OC-83; when R is a carried base merge, the text of the ready review it carried)
+  and the new part, and asks for a verdict on the PR at H under the same
+  blocking rule and ledger, checking that the new part does not break what the earlier review relied on. With an open
+  ledger blocker the prompt keeps the late-finding rule and neither says that the last review did not finish nor
+  orders the diff since R; the run's blockers keep their own `in_fix_diff`. H still gets its own `fanin/review`.
+- Source: owner task fanin-1885 (about 400 whole reviews after ready ones in three days, 22 % of those after own
+  commits found something). Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`.
+  Mark: CHANGES (new).
+
+**OC-87**
+- Given: as OC-86.
+- Then: the new part is read only when everything it builds on is recorded and proven; anything missing or unproven
+  reads the whole PR instead, and the result names why. What it builds on is every review that ran from the newest
+  whole review up to R (fix diffs and new parts between them included), and the carried base merges among them: a
+  carry sets no decisions baseline and does not count, but it records the merged base commit as its merge base and
+  its base branch, and both are checked; a carry must stand on the head of the review or carry just before it. So the
+  whole PR is read when: a carry recorded no earlier head or carried an older ready head (the branch was reset to it); no finished
+  ready review text is kept of R or, when R was carried, of the review that ran before it; no whole review is on
+  record; one of those reviews has no decisions key, base branch or merge base recorded, saw another base branch or
+  other `## Decisions (self)` items than the PR has now (a fix diff or carry between them launders neither), or its
+  merge base is no longer an ancestor of the base (the base was rewritten under the same name); two reviews of a part
+  (new part or fix diff) already followed the newest whole one (every third review is whole; a fix diff, also a run
+  told to read only the diff since a not-ready head, does not reset the count, a carry or skip does not count); a head skipped by `review_skip_paths` lies after the review that ran,
+  up to R (also with a carry between them); R is no ancestor of H, or the head W of the newest whole review is no ancestor of R
+  (rewritten); the first-parent chain from H does not reach W through R or holds an octopus merge; a merge since W
+  (also one under a fix diff or a carry before R) merged a branch that is not the base or is not clean. A merge of PR
+  side P and base side B is clean only when, read from trees and blob ids with renames as both names, it has one
+  merge base M, no path changed in both M..P and M..B, and the merge commit holds B's mode and blob where M..B
+  changed a path and P's everywhere else; so a file both sides changed (also far apart, binary, `-merge`, or merged
+  by `merge=union` or a custom driver), a hand edit in the merge, a base file git moved into a directory the PR
+  renamed, or two merge bases read the whole PR, while a merge of disjoint files stays a review of the new part, and
+  no setting, attribute or driver of the clone changes that; the new part is empty, touches a protected, workflow, guard, migration or owner
+  path (or the owner list), has over 400 changed lines or over half of the PR's own diff, or holds a binary file (a `-` in
+  numstat, also through a base `.gitattributes`); or a git call fails or answers unreadably. Such a run is not told to
+  read only the diff since R.
+- Then: a submodule bump is in the new part even when `.gitmodules` or `diff.ignoreSubmodules` says `ignore = all`.
+- Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/review/newpart_integration_test.go`,
+  `internal/review/diffonly_integration_test.go`.
+  Mark: CHANGES (new).
+
+**OC-88**
+- Given: any posted review.
+- Then: its result names what it read (`whole`, `fix_diff`, `new_part`, `carried`, `skipped`); a run told to review
+  only the diff since a not-ready head (a delta note with an open ledger blocker after a finished review) is
+  `fix_diff` with that head as the earlier one, never `whole`, so it counts toward the third review and sets no
+  baseline of a new part (OC-87). Its result also names the earlier head, the
+  key of the PR's decisions, the PR's base branch, the merge base it read the PR from and the fallback; a merge base
+  git cannot name is an error, never a review that records none. The `review_result` event and the restart file keep them, fanind reads
+  them back as the task's review history (without held reviews, OC-85), and the review's token row names the kind in
+  its label.
+- Source: as OC-86. Test: `internal/review/newpart_test.go`, `internal/review/diffonly_test.go`,
+  `internal/sched/attrs_test.go`,
+  `cmd/fanind/review_round_test.go`. Mark: CHANGES (new).
