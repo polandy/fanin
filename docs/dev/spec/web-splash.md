@@ -209,8 +209,11 @@ the tests check states, frames and the end image.
    - **Gated, not timed:** the stub daemon holds `/api/v1/snapshot` on a promise the test resolves itself. The test
      checks `#splash[data-phase=wait]`, resolves, then awaits `fanin:splash` with `phase: "done"` through
      `page.evaluate`: a signal, no polling.
-   - **Clock:** `page.clock.install()` and `pauseAt` drive the controller timers and its frames (`requestAnimationFrame`
-     is faked too); settle and the handoff run on the controller's frames only, so only the test's clock moves them. `document.getAnimations().forEach(a => a.finish())` ends the caption animations.
+   - **Clock:** `page.clock.pauseAt` before the page loads holds the controller timers and its frames
+     (`requestAnimationFrame` is faked too); only the test's steps move them. The CSS timeline is held too (CDP
+     `Animation.setPlaybackRate 0`), and each step sets every CSS animation to the page clock and renders a frame while
+     one is in motion, so the fuse, the fades and any layout shift an animation causes follow the test's clock. On that
+     clock a fast snapshot lands at `SPLASH_SHOW_MS` − 1 (no splash) and + 1 (fade), and the flyers start opaque.
    - **Asserts, not pixel baselines:** the end frame's mark attributes equal the static logo's, and the lockup in the
      end frame equals the reduced-motion static logo pixel for pixel, in light and dark; `done` comes within 1200 ms
      of settle; the wait frame at 1.5 s shows the labels, a worker

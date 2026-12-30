@@ -18,6 +18,8 @@ const HANDOFF_MS = 600;
 const FLIGHT_FROM_MS = 400;
 const XFADE_MS = 200;
 const STEP_MS = 4;
+const PAINT_MS = 50;
+const DRAIN_STEPS = 40;
 const SHOTS_MS = [0, 150, 300, 450, 600];
 const VIEWS = { desktop: { width: 1440, height: 900 }, ipad: { width: 1194, height: 834 }, phone: PHONE };
 const WAIT_MS = 1500;
@@ -27,6 +29,7 @@ const COLORS = {
   dark: { mark: 'rgb(236, 238, 242)', amber: 'rgb(255, 176, 32)' },
 };
 const IDENTITY = ['none', 'matrix(1, 0, 0, 1, 0, 0)'];
+const CLOCK_AT = new Date(H.at());
 
 // cspOf is the daemon's real content security policy (internal/api/api.go), so a splash that needs inline script or style fails here.
 const cspOf = () => /const contentSecurityPolicy = ((?:"[^"]*"\s*\+?\s*)+)/.exec(
@@ -35,21 +38,29 @@ const cspOf = () => /const contentSecurityPolicy = ((?:"[^"]*"\s*\+?\s*)+)/.exec
 // probes record the splash events, the layout shifts and the policy violations from before the first script runs.
 const probes = () => {
   window.__splash = { phases: [], waiters: {}, at: {} };
+  // __tag notes the page-clock start of each new CSS animation; __css moves them all to the page clock (the CSS timeline is held).
+  window.__tag = () => document.getAnimations().forEach((a) => { if (a.__t0 === undefined) a.__t0 = performance.now() - (a.currentTime || 0); });
+  window.__css = () => {
+    window.__tag();
+    return document.getAnimations().map((a) => { a.currentTime = performance.now() - a.__t0; const c = a.effect.getComputedTiming(); return a.playState === 'running' && c.progress !== null && Number.isFinite(c.endTime); }).some(Boolean);
+  };
   document.addEventListener('fanin:splash', (e) => {
+    window.__tag();
     window.__splash.phases.push(e.detail.phase);
     window.__splash.at[e.detail.phase] = performance.now();
-    // the overlay fade runs on the real timeline; held here, the test's clock alone moves the outro
-    if (e.detail.phase === 'settle') e.target.getAnimations().forEach((a) => a.pause());
     (window.__splash.waiters[e.detail.phase] || []).forEach((r) => r());
   });
   window.__reached = (p) => (window.__splash.phases.includes(p) ? Promise.resolve() : new Promise((r) => { (window.__splash.waiters[p] = window.__splash.waiters[p] || []).push(r); }));
   window.__cls = 0;
-  new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__cls += e.value; (window.__shifts = window.__shifts || []).push(e.sources.map((s) => (s.node && (s.node.id || s.node.nodeName)) + JSON.stringify(s.previousRect) + JSON.stringify(s.currentRect))); } }).observe({ type: 'layout-shift', buffered: true });
+  const shifted = (es) => { for (const e of es) if (!e.hadRecentInput) { window.__cls += e.value; (window.__shifts = window.__shifts || []).push(e.sources.map((s) => (s.node && (s.node.id || s.node.nodeName)) + JSON.stringify(s.previousRect) + JSON.stringify(s.currentRect))); } };
+  const lso = new PerformanceObserver((l) => shifted(l.getEntries()));
+  lso.observe({ type: 'layout-shift', buffered: true });
+  window.__lsFlush = () => shifted(lso.takeRecords());
   window.__csp = [];
   document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
 };
 
-// open loads the page with the snapshot held until release() (or answered with status), a fake clock and the real CSP.
+// open loads the page with the snapshot held until release() (or answered with status), the real CSP, and clock and CSS timeline held.
 async function open(browser, daemon, { hash = '', scheme = 'light', reduced = false, viewport = DESKTOP, status = 200, blockJS = false, hold = true } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: scheme, reducedMotion: reduced ? 'reduce' : 'no-preference' });
   const page = await context.newPage();
@@ -70,7 +81,10 @@ async function open(browser, daemon, { hash = '', scheme = 'light', reduced = fa
   });
   if (blockJS) await context.route('**/app.js', (route) => route.abort());
   await page.addInitScript(probes);
-  await page.clock.install();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Animation.enable');
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
+  await page.clock.pauseAt(CLOCK_AT);
   await page.goto(daemon.base + '/' + hash);
   return { page, context, release, requests, errors };
 }
@@ -98,18 +112,32 @@ async function pixelAt(context, png, x, y) {
 
 const centerOf = (page, sel) => page.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; });
 
-// paused stops the page's fake clock in wait, so only runFor moves the controller and its frames.
+// paused waits for wait at the clock's start: open holds the clock, so only runFor moves the controller and its frames.
 async function paused(o) {
   await o.page.locator('#splash[data-phase="wait"]').waitFor();
-  // The clock ticks until it is paused: a slow runner can pass the target between the read and pauseAt, so read again.
-  for (let i = 0; ; i++) {
-    try {
-      await o.page.clock.pauseAt(await o.page.evaluate(() => Date.now() + 1));
-      return;
-    } catch (err) {
-      if (i >= 4 || !/fast-forward to the past/.test(err.message)) throw err;
-    }
+  assert.strictEqual(await o.page.evaluate(() => performance.now() - window.__splash.at.wait), 0, 'no time passed since wait');
+}
+
+// runFor moves the page clock and the CSS animations with it in PAINT_MS steps, rendering a frame while one is in motion,
+// so a layout shift an animation causes is painted and counted.
+async function runFor(page, ms) {
+  await page.evaluate(() => window.__tag());
+  for (let left = ms; left > 0; left -= PAINT_MS) {
+    await page.clock.runFor(Math.min(PAINT_MS, left));
+    if (await page.evaluate(() => window.__css())) await page.screenshot();
   }
+}
+
+// drain runs the clock until no finite CSS animation is in motion.
+async function drain(page) {
+  for (let i = 0; i < DRAIN_STEPS && await page.evaluate(() => window.__css()); i++) await runFor(page, PAINT_MS);
+  assert.strictEqual(await page.evaluate(() => window.__css()), false, 'every finite CSS animation has ended');
+}
+
+// cls renders a frame and returns the layout shifts recorded up to it.
+async function cls(page) {
+  await page.screenshot();
+  return page.evaluate(() => { window.__lsFlush(); return { cls: window.__cls, shifts: window.__shifts || [] }; });
 }
 
 // stepUntil moves the fake clock STEP_MS at a time until cond holds in the page (at most limit steps); the frames fall on
@@ -117,7 +145,7 @@ async function paused(o) {
 async function stepUntil(page, cond, arg, limit = 40) {
   for (let i = 0; i < limit; i++) {
     if (await page.evaluate(cond, arg)) return true;
-    await page.clock.runFor(STEP_MS);
+    await runFor(page, STEP_MS);
   }
   return page.evaluate(cond, arg);
 }
@@ -126,11 +154,11 @@ async function stepUntil(page, cond, arg, limit = 40) {
 // (it stands one frame before the flight), finishes the caption fade and returns the screenshot of that end frame.
 async function endFrame(o, name) {
   await paused(o);
-  await o.page.clock.runFor(FLIGHT_FROM_MS + 100);
+  await runFor(o.page, FLIGHT_FROM_MS + 100);
   o.release();
   await o.page.waitForSelector('#main > *');
   assert.strictEqual(await phaseOf(o.page), 'settle');
-  await o.page.clock.runFor(OUTRO_MS - FRAME_MS);
+  await runFor(o.page, OUTRO_MS - FRAME_MS);
   const end = () => { const q = (sel, a) => document.querySelector('#splash ' + sel).getAttribute(a); return document.getElementById('splash').dataset.phase === 'settle' && q('.wm', 'opacity') === '1' && q('.wm', 'y') === '118' && q('.hole', 'r') === '23'; };
   assert.ok(await stepUntil(o.page, end), 'the end frame stands before the flight');
   await o.page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.closest('#splash') && a.effect.target.id !== 'splash').forEach((a) => a.finish()));
@@ -215,7 +243,7 @@ test('UI-R25 UI-R50 the end frame in light and dark is the static mark: amber do
     assert.strictEqual(await style(o.page, '#splash .cap', 'opacity'), '0', 'the caption has faded');
     assert.strictEqual(await style(o.page, '#splash', 'backgroundColor'), await style(o.page, 'body', 'backgroundColor'), 'no colour jump to the app');
     assert.strictEqual(await style(o.page, '#splash', 'position'), 'fixed');
-    await o.page.clock.runFor(OUTRO_MAX_MS);
+    await runFor(o.page, OUTRO_MAX_MS);
     await o.page.evaluate(() => window.__reached('done'));
     const at = await o.page.evaluate(() => window.__splash.at);
     assert.deepStrictEqual(await o.page.evaluate(() => window.__splash.phases), ['wait', 'settle', 'handoff', 'done']);
@@ -233,7 +261,7 @@ test('UI-R25 the wait phase: queue, slots, gate and main with workers under way,
   for (const scheme of ['light', 'dark']) {
     const o = await open(browser, daemon, { scheme });
     await paused(o);
-    await o.page.clock.runFor(WAIT_MS);
+    await runFor(o.page, WAIT_MS);
     await o.page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.closest('#splash') && a.effect.target.id !== 'splash').forEach((a) => a.finish()));
     fs.mkdirSync(OUT, { recursive: true });
     await o.page.screenshot({ path: path.join(OUT, `splash-wait-${scheme}.png`) });
@@ -291,13 +319,13 @@ test('UI-R25 UI-R50 reduced motion: the static logo with the dot and the caption
     assert.strictEqual(await style(o.page, '#splash .stage', 'opacity'), '1');
     assert.match(await o.page.locator('#splash .cap').innerText(), /Loading the snapshot/);
     await paused(o);
-    await o.page.clock.runFor(FLIGHT_FROM_MS + 100);
+    await runFor(o.page, FLIGHT_FROM_MS + 100);
     o.release();
     await o.page.evaluate(() => window.__reached('fade'));
     assert.strictEqual(await o.page.locator('#splash .flyers > *').count(), 0, 'no flight');
     assert.deepStrictEqual(await o.page.evaluate(() => document.getElementById('splash').getAnimations().map((a) => [a.animationName, a.effect.getTiming().duration])), [['spFade', XFADE_MS]], 'only the cross-fade');
     assert.doesNotMatch(await o.page.locator('header .brand').getAttribute('class'), /handoff/, 'the header logo stands under the fade');
-    await o.page.clock.runFor(XFADE_MS);
+    await runFor(o.page, XFADE_MS);
     await o.page.evaluate(() => window.__reached('done'));
     assert.deepStrictEqual(await o.page.evaluate(() => window.__splash.phases), ['wait', 'fade', 'done'], 'no outro under reduced motion');
     await o.context.close();
@@ -312,16 +340,18 @@ test('UI-R25 no layout shift, no foreign request, no policy violation; the app s
   await o.page.locator('#splash[data-phase="wait"]').waitFor();
   const rect = () => o.page.locator('main').evaluate((n) => { const r = n.getBoundingClientRect(); return { top: r.top, left: r.left, width: r.width }; });
   const before = await rect();
-  await o.page.clock.runFor(SHOW_MS + 80);
+  await runFor(o.page, SHOW_MS + 80);
+  await cls(o.page);
   await o.page.evaluate(() => { window.__cls = 0; window.__shifts = []; });
   o.release();
   await o.page.waitForSelector('#main > *');
   assert.deepStrictEqual(await rect(), before, 'main keeps its place');
   assert.strictEqual(await o.page.locator('#splash').evaluate((n) => getComputedStyle(n).pointerEvents), 'none', 'a click already reaches the app in settle');
-  await o.page.evaluate(() => document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* infinite */ } }));
-  await o.page.clock.runFor(OUTRO_MAX_MS);
+  await runFor(o.page, OUTRO_MAX_MS);
   await o.page.evaluate(() => window.__reached('done'));
-  assert.strictEqual(await o.page.evaluate(() => window.__cls), 0, 'CLS is 0: ' + JSON.stringify(await o.page.evaluate(() => window.__shifts)));
+  await drain(o.page);
+  const shift = await cls(o.page);
+  assert.strictEqual(shift.cls, 0, 'CLS is 0: ' + JSON.stringify(shift.shifts));
   assert.deepStrictEqual(await o.page.evaluate(() => window.__csp), [], 'no securitypolicyviolation');
   assert.ok(o.requests.every((u) => u.startsWith(daemon.base)), 'every request goes to the stub origin: ' + o.requests);
   await o.context.close();
@@ -331,11 +361,17 @@ test('UI-R25 a fast snapshot shows no splash; a later refresh never brings one b
   const daemon = await H.startDaemon();
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await daemon.close(); });
-  const o = await open(browser, daemon, { hold: false });
-  await o.page.waitForSelector('#main > *');
-  await o.page.evaluate(() => window.__reached('done'));
-  assert.deepStrictEqual(await o.page.evaluate(() => window.__splash.phases), ['wait', 'done']);
-  await o.context.close();
+  // the snapshot lands just below and just above SPLASH_SHOW_MS on the held clock
+  for (const [ms, phases] of [[SHOW_MS - 1, ['wait', 'done']], [SHOW_MS + 1, ['wait', 'fade']]]) {
+    const o = await open(browser, daemon);
+    await paused(o);
+    await runFor(o.page, ms);
+    o.release();
+    await o.page.waitForSelector('#main > *');
+    await o.page.evaluate(() => window.__splash.phases.length > 1 || new Promise((r) => document.addEventListener('fanin:splash', r, { once: true })));
+    assert.deepStrictEqual(await o.page.evaluate(() => window.__splash.phases), phases, `snapshot at ${ms} ms`);
+    await o.context.close();
+  }
 });
 
 test('UI-R25 a key in wait ends the splash in the same tick', async (t) => {
@@ -381,7 +417,7 @@ test('UI-R25 a hanging snapshot hands over to the plain loading state after SPLA
   t.after(async () => { await browser.close(); await daemon.close(); });
   const o = await open(browser, daemon);
   await o.page.locator('#splash[data-phase="wait"]').waitFor();
-  await o.page.clock.runFor(3000);
+  await runFor(o.page, 3000);
   await o.page.evaluate(() => window.__reached('done'));
   assert.strictEqual(await o.page.locator('main').getAttribute('aria-busy'), 'true');
   assert.match(await o.page.locator('main').evaluate((n) => getComputedStyle(n, '::after').content), /Loading the snapshot/);
@@ -400,9 +436,9 @@ test('UI-R25 without app.js the CSS fuse hides the splash after 4 s', async (t) 
     const a = document.getAnimations().find((x) => x.animationName === 'splash-fuse');
     if (!a) return null;
     a.currentTime = ms;
-    return a.animationName;
+    return [a.animationName, a.effect.getTiming().delay];
   }, FUSE_MS);
-  assert.strictEqual(fuse, 'splash-fuse', 'the fuse animation runs on #splash');
+  assert.deepStrictEqual(fuse, ['splash-fuse', FUSE_MS], 'the fuse animation runs on #splash after 4 s');
   assert.strictEqual(await style(o.page, '#splash', 'visibility'), 'hidden');
   await o.context.close();
 });
@@ -433,27 +469,31 @@ test('UI-R50 the handoff flies the end frame into the header logo: CLS 0, the he
         await endFrame(o, `splash-handoff-${view}-${scheme}-end.png`);
         assert.ok(await stepUntil(o.page, () => window.__splash.phases.includes('handoff')), 'the flight starts a frame after the end frame');
         assert.strictEqual(await o.page.locator('#splash .flyers > svg:not(.merged)').count(), 5, 'three wedges, the dot and the wordmark fly');
+        const opaque = (ns) => ns.map((n) => { let v = 1; for (let e = n; e; e = e.parentElement) v *= Number(getComputedStyle(e).opacity); return v; });
+        assert.deepStrictEqual(await o.page.locator('#splash .flyers > svg:not(.merged)').evaluateAll(opaque), [1, 1, 1, 1, 1], 'the flight starts opaque from the end frame');
         assert.deepStrictEqual(await o.page.locator('#splash .flyers > svg.merged').evaluateAll((ns) => ns.map((n) => n.style.opacity)), view === 'phone' ? ['0'] : ['0', '0'], 'the whole clones wait for the landing');
         assert.strictEqual(await style(o.page, 'header .brand', 'opacity'), '0', 'the header logo waits for the flight');
         assert.strictEqual(await style(o.page, 'header .brand', 'display'), 'flex', 'hidden by opacity, never display none');
         const t0 = await o.page.evaluate(() => window.__splash.at.handoff);
         for (const ms of SHOTS_MS.slice(0, -1)) {
           const now = await o.page.evaluate(() => performance.now());
-          if (t0 + ms > now) await o.page.clock.runFor(t0 + ms - now);
+          if (t0 + ms > now) await runFor(o.page, t0 + ms - now);
           await o.page.screenshot({ path: path.join(OUT, `splash-handoff-${view}-${scheme}-${ms}.png`) });
         }
-        await o.page.clock.runFor(t0 + HANDOFF_MS - FRAME_MS - (await o.page.evaluate(() => performance.now())));
+        await runFor(o.page, t0 + HANDOFF_MS - FRAME_MS - (await o.page.evaluate(() => performance.now())));
         assert.ok(await stepUntil(o.page, landed), 'the landed frame stands before done');
         const slot = await headerSlot(o.page);
         const flown = await o.page.screenshot({ clip: slot, path: path.join(OUT, `splash-handoff-${view}-${scheme}-slot-landed.png`) });
         await o.page.screenshot({ path: path.join(OUT, `splash-handoff-${view}-${scheme}-${HANDOFF_MS}.png`) });
         assert.ok(await stepUntil(o.page, () => window.__splash.phases.includes('done')), 'done a frame after the landing');
+        await drain(o.page);
         assert.strictEqual(await style(o.page, 'header .brand', 'opacity'), '1', 'the header logo shows after the flight');
         const still = await o.page.screenshot({ clip: slot, path: path.join(OUT, `splash-handoff-${view}-${scheme}-slot-rest.png`) });
         await o.page.screenshot({ path: path.join(OUT, `splash-handoff-${view}-${scheme}-rest.png`) });
         assert.strictEqual(await diffPixels(o.context, flown, still), 0, 'the last flyer frame is the static header logo');
         assert.deepStrictEqual(await headerRect(o.page), before, 'the header keeps its place and size');
-        assert.strictEqual(await o.page.evaluate(() => window.__cls), 0, 'CLS is 0 from load to done: ' + JSON.stringify(await o.page.evaluate(() => window.__shifts)));
+        const shift = await cls(o.page);
+        assert.strictEqual(shift.cls, 0, 'CLS is 0 from load to done: ' + JSON.stringify(shift.shifts));
         assert.deepStrictEqual(await o.page.evaluate(() => window.__csp), [], 'the flyers are styled through the CSSOM, no policy violation');
         assert.deepStrictEqual(o.errors, []);
         await o.context.close();
@@ -468,14 +508,14 @@ test('UI-R50 a snapshot between 120 and 400 ms: no morph, no flight, the overlay
   t.after(async () => { await browser.close(); await daemon.close(); });
   const o = await open(browser, daemon);
   await paused(o);
-  await o.page.clock.runFor(SHOW_MS + 130);
+  await runFor(o.page, SHOW_MS + 130);
   o.release();
   await o.page.evaluate(() => window.__reached('fade'));
   assert.strictEqual(await o.page.locator('#splash .flyers > *').count(), 0, 'no flight');
   assert.strictEqual(await o.page.locator('#splash .hole').getAttribute('r'), '0', 'no morph');
   assert.strictEqual(await style(o.page, 'header .brand', 'opacity'), '1', 'the header logo stands under the fade');
   assert.deepStrictEqual(await o.page.evaluate(() => document.getElementById('splash').getAnimations().map((a) => [a.animationName, a.effect.getTiming().duration])), [['spFade', XFADE_MS]]);
-  await o.page.clock.runFor(XFADE_MS);
+  await runFor(o.page, XFADE_MS);
   await o.page.evaluate(() => window.__reached('done'));
   assert.deepStrictEqual(await o.page.evaluate(() => window.__splash.phases), ['wait', 'fade', 'done']);
   await o.context.close();
@@ -488,7 +528,7 @@ test('UI-R50 a key during the handoff ends it in the same tick with the header l
   const o = await open(browser, daemon);
   await endFrame(o, 'splash-skip-end.png');
   assert.ok(await stepUntil(o.page, () => window.__splash.phases.includes('handoff')), 'the flight runs');
-  await o.page.clock.runFor(FRAME_MS * 4);
+  await runFor(o.page, FRAME_MS * 4);
   assert.strictEqual(await phaseOf(o.page), 'handoff');
   const after = await o.page.evaluate(() => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
