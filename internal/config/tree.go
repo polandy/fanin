@@ -350,9 +350,6 @@ func (t tree) build() (Config, error) {
 	if v, ok := daemonDefaults[keyAutoAnswer]; ok {
 		cfg.DefaultAutoAnswer = &MovedKey{Value: v}
 	}
-	if err := refuseGuardDefaults(t.root[fileFanin]); err != nil {
-		return Config{}, err
-	}
 	for _, d := range t.projects {
 		m, err := withReviewCheckDefaults(d.m)
 		if err != nil {

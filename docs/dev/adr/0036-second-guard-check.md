@@ -1,8 +1,12 @@
 # ADR-0036: A second guard check by a fresh reviewer
 
-Status: proposed; only the prompt, the run and the answer parser are built. Narrows
-[ADR-0018](0018-automatic-owner-answers-and-workers-never-ask.md) (fixed rules in code, never a model's judgement). Spec:
-[guard-check](../spec/guard-check.md).
+Status: withdrawn 2027-01-01, nothing of it is built and nothing reads a guard check any more. The prompt, the run and
+the answer parser stood unused in `internal/guardcheck`, the config key `gate.guard_check` in
+`internal/config`, and `gate.Target.GuardCleared` in `internal/gate`; all of them are gone. What stays is the part the
+gate uses on its own: the owner-path list with its `[checkable]` part and the rules of QL-55 and QL-56 in
+[gate](../spec/gate.md#what-the-guard-settings-may-hold-scenarios-ql-55-ql-56). A guard verdict is the owner's own, and
+no model is asked about a guarded diff. Narrows
+[ADR-0018](0018-automatic-owner-answers-and-workers-never-ask.md) (fixed rules in code, never a model's judgement).
 
 ## Context
 
@@ -37,8 +41,8 @@ Owner additions of 2026-12-25:
 - The checker gets the diff as untrusted data: no PR text, no commit messages, no worker reasons, and a prompt that
   never comes from the PR. Its only tools are `Read`, `Grep` and `Glob`, which cannot leave a clean copy of the base; it
   has no shell and loads no user or project settings, hooks, `CLAUDE.md` or MCP servers. The host's managed settings
-  still apply. What the CLI does with the flags that ensure this is
-  [probed](../spec/guard-check.md#the-checker-run), not assumed. Anything but a strict, structured verdict is no verdict.
+  still apply. What the CLI does with the flags that ensure this was to be probed on the host, not assumed. Anything
+  but a strict, structured verdict is no verdict.
 - A not-clear verdict goes back to the worker once; a second one is the owner's item.
 - Before mode `on`, a fixture set of loosening diffs, prompt injection included, must all be caught.
 - The normal review reads its instructions from the base (fanin-1702).

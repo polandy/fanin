@@ -429,7 +429,6 @@ Settings, in a project file or under `defaults`:
 | `gate.required_checks` | list of names | none | checks a PR head must post; a missing one is pending, then RED `unposted` (GH-22) |
 | `gate.full_checks` | list of names | none | GitHub: the costly checks; without them a head is [quick green](gate.md#quick-green-and-all-green-scenarios-gh-118-gh-119) at most, and a merge needs the state success of each on that head (GH-118). A name that starts with `fanin/` and a project on another forge are load errors (rule `full-checks`); `[]` turns a value of `defaults` off |
 | `gate.review_parallel` | bool | `true` | GitHub: the review of a head starts with its gate turn, in parallel with CI; green needs both on the same head; `false` reviews only after green CI (GH-44 to GH-48) |
-| `gate.guard_check` | `{mode, model, timeout}` | mode `off`, model `opus`, timeout `15m` | `mode` is `off`, `shadow` or `on`; nothing reads the key yet. A project key only: under `defaults` it is a load error, as is `shadow` or `on` without `gate.owner_paths_file` and without `quality.guard_paths` (`config.ErrGuardCheck`). The schema holds no `default` for it: the values of a missing key live in `internal/config/guard_check.go`, so a schema change cannot turn the check on. `config effective` prints a set block with every key filled and omits an unset one (QL-49, QL-50) |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 

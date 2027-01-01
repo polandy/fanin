@@ -86,7 +86,7 @@ func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result,
 	if t.TimingCheck && listed {
 		unjudged = timingNotJudged(patches)
 	}
-	return fixed.join(owned).join(loosened).join(unjudged).result(res, t.GuardCleared), nil
+	return fixed.join(owned).join(loosened).join(unjudged).result(res), nil
 }
 
 // notRegular says why list cannot be judged by its content, empty when it can: a forge read follows a symlink to a

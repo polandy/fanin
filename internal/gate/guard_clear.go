@@ -19,7 +19,7 @@ type hold struct {
 	reasons []string
 	// files are the guarded files the reasons name.
 	files []string
-	// ownerOnly says a guarded file of the PR is the owner's alone, so the second check may not clear any.
+	// ownerOnly says a guarded file of the PR is the owner's alone, so nothing but the owner's go releases any.
 	ownerOnly bool
 }
 
@@ -29,9 +29,9 @@ func (h hold) join(o hold) hold {
 		ownerOnly: h.ownerOnly || o.ownerOnly}
 }
 
-// result is res when h does not hold the PR or cleared is the head of a checkable one, else a RED with CauseOwner.
-func (h hold) result(res Result, cleared string) Result {
-	if len(h.reasons) == 0 || (!h.ownerOnly && cleared != "" && cleared == res.Head) {
+// result is res when h does not hold the PR, else a RED with CauseOwner.
+func (h hold) result(res Result) Result {
+	if len(h.reasons) == 0 {
 		return res
 	}
 	out := red(CauseOwner, h.reasons...)
@@ -65,7 +65,7 @@ func guardHold(changed, gone []string, found []loosen.Finding, patches []forge.F
 // ownerOnlyKind reports whether one of the guarded files is of a kind only the owner releases.
 func ownerOnlyKind(files []string) bool { return len(scope.Inside(ownerOnlyPaths, files)) > 0 }
 
-// definite reports whether f is a loosening no second check may clear: every kind but an ambiguous change whose diff
+// definite reports whether f is a loosening only the owner releases: every kind but an ambiguous change whose diff
 // the forge gave.
 func definite(f loosen.Finding, patches []forge.FilePatch) bool {
 	if f.Kind != loosen.Ambiguous {

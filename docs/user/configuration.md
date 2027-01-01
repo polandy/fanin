@@ -691,10 +691,9 @@ internal/guard/
 internal/gate/
 ```
 
-The entries above the line are yours alone to release; a path matching only entries below it counts as checkable, one a
-second check may release. A path both parts match, and the list file itself, stay yours. Nothing releases a checkable path
-yet: a PR on either part waits for your go. The line may stand once, and any other line in square brackets without a
-slash is invalid.
+The entries above the line are yours alone to release; a path matching only entries below it counts as checkable. A
+path both parts match, and the list file itself, stay yours. A PR on either part waits for your go. The line may stand
+once, and any other line in square brackets without a slash is invalid.
 
 Lessons: each review finding counts a hit on its rule as a lesson of the project (with the reviewer's one-line
 `lesson`, if it gave one), and a milestone close counts one more for each rule found on two or more of its tasks. A
@@ -1064,7 +1063,6 @@ Settings, in a project file or under `defaults`:
 | `gate.full_checks` | list of check names | none | GitHub only: your costly checks, for example `[e2e, render]`. A PR whose other checks and review are green is *quick green*: the gate says which of these checks is missing and does not merge. It merges only once each of them has passed on that very commit; skipped, cancelled, neutral or missing is not passed. `fanind` does not start these checks itself, so set the key only when your workflow runs them on the PR head; otherwise the gate ends RED with a timeout after `gate.github.max_waits` waits. Keep at least one check out of the list. A name that starts with `fanin/` or a project on Gitea is refused. Without the key every check counts alike |
 | `gate.review_parallel` | bool | `true` | GitHub: fanin's review of a new head starts at once, in parallel with CI, instead of after green CI; the PR is green only when CI and the review are green on the same head. Review blockers reach the worker while CI still runs; `false` keeps the old order |
 | `gate.owner_paths_file` | repo-relative path | none | a file in the project's repo listing the paths whose change needs your go: one glob per line (`allowed_paths` syntax), `#` comments, and an optional `[checkable]` part (see below). The gate reads it from the base branch; a green PR that changes a listed path or the file itself turns RED with cause `owner`, names the matched paths and waits in ready for go until `fanin go`. An exact `scope_shared_paths` file that the PR only tightens does not count, unless its patch is unreadable, truncated, binary, or of a moved, new or deleted file; the list file itself is never exempt. A file missing on the base or with an invalid line holds every PR the same way until fixed. fanin's own repo ships `.fanin/owner-paths` |
-| `gate.guard_check` | block | off | the guard check of this project, see [below](#guard-check). A project key only |
 
 A learn task a limit forbids is logged once a day with `limit_open`, `limit_week`, `limit_tokens` or `breaker`. The
 breaker opens when the last two learn fixes failed, were canceled or did not help: nothing is queued for 4 windows and
@@ -1073,30 +1071,6 @@ you get one note. A revert task is never refused.
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 
 A project value overrides `defaults` in `fanin.yaml`, which overrides the built-in default.
-
-### Guard check
-
-`gate.guard_check` says whether fanin runs a guard check on a project's PRs. Nothing reads the key yet: setting it
-changes no gate, review or merge today.
-
-```yaml
-gate:
-  owner_paths_file: .fanin/owner-paths
-  guard_check:
-    mode: shadow    # off (default), shadow or on
-    model: opus     # default
-    timeout: 15m    # default
-```
-
-| `mode` | meaning |
-|---|---|
-| `off` | no check runs; also what a project without the block has |
-| `shadow` | the check runs beside the gate and its answer is only recorded |
-| `on` | the check's answer counts for the gate |
-
-`shadow` and `on` need `gate.owner_paths_file` or `quality.guard_paths`, else there is nothing to check and the config
-does not load. The block is not allowed under `defaults` in `fanin.yaml`: set it in each project file. To stop the
-check, write `mode: off` and reload.
 
 ## triggers.yaml
 
