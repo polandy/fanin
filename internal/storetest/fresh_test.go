@@ -50,7 +50,6 @@ var freshOpenBaseline = map[string]bool{
 	"internal/sched/reconfigure_test.go":             true,
 	"internal/sched/resume_test.go":                  true,
 	"internal/sched/slots_gating_test.go":            true,
-	"internal/shadow/apply_test.go":                  true,
 	"internal/verifyinit/verifyinit_test.go":         true,
 	"internal/verifymaintain/verifymaintain_test.go": true,
 }

@@ -165,7 +165,7 @@ func TestAnalysisEndToEnd(t *testing.T) {
 		ready, done := make(chan string, 1), make(chan error, 1)
 		logs := &lockedBuffer{}
 		d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token}[k] },
-			logOut: logs, clock: clock.NewManual(t0), probe: freeLocks{},
+			logOut: logs, clock: clock.NewManual(t0),
 			ready: func(addr string) { ready <- addr },
 			workers: func(_ config.Config, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 				rt.WorkerRuntime = herdr.New(exec.Runner{}, clock.NewManual(t0), log, fastHerdr())

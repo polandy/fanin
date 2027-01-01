@@ -76,7 +76,7 @@ func startEnv(t *testing.T, cfgPath string, env map[string]string, extra ...stri
 	d := &daemon{done: make(chan error, 1), cancel: cancel, logs: &lockedBuffer{}}
 	ready := make(chan string, 1)
 	deps := deps{getenv: func(k string) string { return env[k] }, logOut: d.logs, clock: clock.NewManual(t0),
-		ready: func(addr string) { ready <- addr }, probe: freeLocks{}}
+		ready: func(addr string) { ready <- addr }}
 	safego.Go(ctx, slog.New(slog.DiscardHandler), func(ctx context.Context) {
 		d.done <- run(ctx, append([]string{flagConfig, cfgPath}, extra...), deps)
 	})

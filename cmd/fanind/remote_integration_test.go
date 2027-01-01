@@ -354,7 +354,7 @@ func TestRH9RemoteTaskFromStartToMergedPR(t *testing.T) {
 	logs, local := &lockedBuffer{}, &localCalls{pruned: make(chan struct{})}
 	clk := &probeClock{Manual: clock.NewManual(t0), armed: make(chan struct{}, 8)}
 	d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token, rhForgeEnv: rhForgeAuth}[k] },
-		logOut: logs, clock: clk, probe: freeLocks{}, ready: func(addr string) { ready <- addr }, runner: local,
+		logOut: logs, clock: clk, ready: func(addr string) { ready <- addr }, runner: local,
 		workers: func(_ config.Config, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 			rt.WorkerRuntime = hc.New(exec.Runner{}, exec.Streamer{}, clock.NewManual(t0), log, hc.DefaultConfig())
 			return rt, idleWorkers{}

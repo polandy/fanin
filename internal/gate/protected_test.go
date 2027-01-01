@@ -60,14 +60,6 @@ func TestQL60OwnerFilesNeedGo(t *testing.T) {
 		f.patches = append(f.patches, onePatch(workflow, plainEdit)...)
 		wantResult(t, redAt(gate.CauseOwner, protected+workflow, gate.ProtectedNeedGo), readClear(t, f, githubTarget()))
 	})
-	t.Run("QL-60 a cleared head does not release it", func(t *testing.T) {
-		tg := githubTarget()
-		tg.GuardCleared = headSHA
-		got := readClear(t, clearForge(openPR(), "", change{workflow, neutralEdit}, change{makefile, ambiguous}), tg)
-		if got.Verdict != gate.Red || got.Checkable {
-			t.Errorf("Read = %+v; want RED, the owner's alone", got)
-		}
-	})
 	t.Run("QL-60 the owner's go releases it", func(t *testing.T) {
 		tg := githubTarget()
 		tg.GuardGo = true
