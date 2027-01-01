@@ -4,8 +4,8 @@ Status: implemented in `internal/sched` and wired into `cmd/fanind` for every pr
 Direction: [concept](../concept.md) D1, C-LOOP, C-SLOTS and C-BUDGET. Scenarios: PK-3 to PK-6, SP-8, SP-32, SP-10, SP-11,
 LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, WD-10, WD-11, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, GH-20, GH-117, MG-1 to MG-5, MG-8, FP-21 to FP-24.
 
-`fanind` is the event loop. The owner session only answers. The bash orchestrator keeps every project with
-`loop: bash` (the default), and `fanind --shadow` keeps importing the bash state of those projects only.
+`fanind` is the event loop. The owner session only answers. A project with `loop: bash` is left to the bash
+orchestrator, which runs outside fanin; fanind schedules the projects with `loop: fanin`.
 
 The spec is one file per scheduler component, each under 300 lines (the file table, one row per file, is longer). A non-testable gap sits in the owning file's
 "Open" section; a testable one is a scenario (`docs/dev/scenarios/`).

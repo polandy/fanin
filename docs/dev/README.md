@@ -17,7 +17,6 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - [formal](spec/formal.md): Formal verification, mostly design
 - [gate](spec/gate.md): How a PR head turns green, pending or red
 - [guard](spec/guard.md): What the push guard hook refuses
-- [guard-check](spec/guard-check.md): The second check of guarded PRs (prompt and parser built, nothing calls it)
 - [handover](spec/handover.md): Follow-up run after a spent budget
 - [hc-program-status](spec/hc-program-status.md): Spike record on the hc program status
 - [headless-picker](spec/headless-picker.md): Headless runs and the next-task picker
@@ -56,7 +55,6 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - [sched-tasks](spec/sched-tasks.md): Analysis, plan and learn task kinds
 - [sched-timers](spec/sched-timers.md): Watchdog timers, dialogs and nudges
 - [sched](spec/sched.md): Scheduler overview and index
-- [shadow](spec/shadow.md): Importer of the bash orchestrator's state
 - [stats](spec/stats.md): Fact tables behind the stats
 - [store](spec/store.md): SQLite store and migrations
 - [sweep](spec/sweep.md): Removal of worktrees, branches and run directories
@@ -97,7 +95,6 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - `internal/forge`: Seam to a code forge
 - `internal/gate`: Reads a PR: green, pending or red
 - `internal/guard`: Worker rules checked by Claude Code hooks
-- `internal/guardcheck`: Asks a fresh agent whether a guarded change loosens anything
 - `internal/hook`: Post-merge hook under a merge hold
 - `internal/hosthealth`: Health probe of each remote worker host
 - `internal/hostload`: Reads the load of the host it runs on
@@ -138,7 +135,6 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - `internal/sched`: The event loop that fills slots with workers
 - `internal/scope`: Checks a task's allowed_paths
 - `internal/selfdeploy`: Triggers the daemon's own deploy
-- `internal/shadow`: Mirrors the bash orchestrator's state
 - `internal/skills`: Claude skills handed to runs
 - `internal/store`: SQLite state: tasks, runs, events, holds, questions
 - `internal/storetest`: Cheap migrated test stores and fault injection

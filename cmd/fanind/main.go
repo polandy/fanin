@@ -39,7 +39,6 @@ import (
 	"github.com/polandy/fanin/internal/runtime/quota"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
-	"github.com/polandy/fanin/internal/shadow"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/version"
@@ -48,9 +47,6 @@ import (
 
 // envConfig is the fallback of --config.
 const envConfig = "FANIN_CONFIG"
-
-// envShadow is the fallback of --shadow.
-const envShadow = "FANIN_SHADOW"
 
 // ShutdownGrace is how long open requests get to finish once fanind is stopped.
 const ShutdownGrace = 10 * time.Second
@@ -79,8 +75,6 @@ type deps struct {
 	clock  clock.Clock
 	// ready is called with the bound address once the API accepts connections.
 	ready func(addr string)
-	// probe replaces the shadow importer's flock check when set.
-	probe shadow.Probe
 	// workers replaces the scheduler's worker runtime and picker when set.
 	workers func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker)
 	// runner replaces the runner of gh and git for the forges, and of the hooks, when set.
@@ -151,9 +145,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	fs := flag.NewFlagSet("fanind", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	cfgPath := fs.String("config", d.getenv(envConfig), "path to the config directory ($"+envConfig+")")
-	shadowDir := fs.String("shadow", d.getenv(envShadow), "bash state directory to import ($"+envShadow+")")
 	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w; usage: fanind [--config DIR] [--shadow DIR]", errUsage, err)
+		return fmt.Errorf("%w: %w; usage: fanind [--config DIR]", errUsage, err)
 	}
 	if *cfgPath == "" {
 		return fmt.Errorf("%w: set --config or $%s to the config directory", errNoConfig, envConfig)
@@ -243,13 +236,6 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	reloader := newReloader(cfg.Dir, live, st, parts, log)
 	reloader.Hooks = append(reloader.Hooks, movedKeyNotes{svc, log})
 	defer startHangups(ctx, d.hangups, reloader, log, d.loops)()
-	if *shadowDir != "" {
-		stop, err := startShadow(ctx, *shadowDir, cfg, st, log, d)
-		if err != nil {
-			return err
-		}
-		defer stop()
-	}
 	in := intake.New(live, st).WithTracked(trackedFiles(parts.forges, intake.GitProbe{Runner: exec.Runner{Secrets: d.secrets}}.TrackedFiles))
 	svc.SetFollowUps(followUps{in: in})
 	hooks, stopIntake, err := startIntake(ctx, cfg, st, in, log, d)
@@ -334,27 +320,6 @@ func fanin(cfg config.Config) map[string]bool {
 		}
 	}
 	return out
-}
-
-// startShadow imports dir once, then keeps importing it until the returned stop, which waits for the loop; the
-// projects with loop: fanin are skipped.
-func startShadow(ctx context.Context, dir string, cfg config.Config, st *store.Store, log *slog.Logger,
-	d deps) (func(), error) {
-	im := shadow.New(dir, st, d.clock, log)
-	im.Skip = fanin(cfg)
-	if d.probe != nil {
-		im.Probe = d.probe
-	}
-	if err := im.Import(ctx); err != nil {
-		return nil, fmt.Errorf("fanind: first shadow import: %w; fix the state directory or drop --shadow", err)
-	}
-	loopCtx, cancel := context.WithCancel(ctx)
-	done := d.loops.Go(loopCtx, loopShadow, im.Run)
-	log.Info("fanind: shadow import running", "dir", dir, "interval", shadow.Interval)
-	return func() {
-		cancel()
-		<-done
-	}, nil
 }
 
 // serve runs the API on ln until ctx ends, keeps serving it through drain, then cancels open requests (event
