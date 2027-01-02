@@ -54,6 +54,7 @@ internal/sched/dispatch_hold.go
 # the config keys that switch any of these
 internal/config/gate.go
 internal/config/companion.go
+internal/config/validate.go
 config/schema/project.schema.json
 config/schema/settings.schema.json
 
