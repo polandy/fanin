@@ -301,6 +301,53 @@ func TestStoppedCIGuards(t *testing.T) {
 			t.Errorf("rerun tries = %d, want 1: only the call without one in flight", got)
 		}
 	})
+
+	t.Run("GH-123_an_answered_stop_starts_no_second_rerun", func(t *testing.T) {
+		r, _, ci, _, run := stoppedRound(t)
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.rerunStopped(ctx, r.alpha(), run, "h1"); err != nil {
+				t.Errorf("rerunStopped = %v", err)
+			}
+		})
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.rerunStopped(ctx, r.alpha(), run, "h1"); err != nil {
+				t.Errorf("rerunStopped on the answered stop = %v", err)
+			}
+		})
+		r.noBackground()
+		if got := ci.rerunTries(); got != 1 {
+			t.Errorf("rerun tries = %d, want the one of the first call, which is its positive control", got)
+		}
+		if got := r.ciEvents(model.EventCIRerun); len(got) != 1 || got[0] != runOfH1 {
+			t.Errorf("ci_rerun events = %v, want the one %q of the first call", got, runOfH1)
+		}
+	})
+
+	t.Run("GH-123_a_head_nothing_was_stopped_on_starts_no_rerun", func(t *testing.T) {
+		r, _, ci, _, run := stoppedRound(t)
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.rerunStopped(ctx, r.alpha(), run, "h2"); err != nil {
+				t.Errorf("rerunStopped on h2 = %v", err)
+			}
+		})
+		r.noBackground()
+		if got := ci.rerunTries(); got != 0 {
+			t.Errorf("rerun tries on h2 = %d, want 0: nothing was stopped there", got)
+		}
+		if got := r.ciEvents(model.EventCIRerun); len(got) != 0 {
+			t.Errorf("ci_rerun events = %v, want none for h2", got)
+		}
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.rerunStopped(ctx, r.alpha(), run, "h1"); err != nil {
+				t.Errorf("rerunStopped on h1 = %v", err)
+			}
+		})
+		r.until(r.hasEvent("a1", model.EventCIRerun))
+		if got := ci.rerunTries(); got != 1 {
+			t.Errorf("rerun tries = %d, want the one for h1, which is its positive control", got)
+		}
+	})
 }
 
 // see SCENARIOS GH-121

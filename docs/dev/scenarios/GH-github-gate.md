@@ -1157,6 +1157,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   check that failed before the cancel stays red, and a review that is not ready is red without a rerun. The evidence of
   a review shows a check the cancel ended as pending. An unreadable `ci_cancelled`, `ci_cancel_accepted` or `ci_rerun`
   is an error, never an unstopped head.
+- Once `ci_rerun` has answered a stop no second rerun starts for its head, and a head nothing stopped on starts no rerun
+  at all; the try the first call of the stopped head counts is the one that answers it.
 - A job that failed by itself, also after the stop was recorded and in a run GitHub concluded as `cancelled`, is a real
   red: its run is not rerun, the red is recorded and sticks to the head (GH-83).
 - After the rerun a check of the stopped attempt counts as pending in every state, skipped and success included, required
