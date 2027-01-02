@@ -326,9 +326,9 @@ number that `fanind` serves; install `fanind`'s own build at `fanin_path`). The 
 host of another build shows `other build <version>`. No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
 
 The same probe reads what the host is: its OS, architecture and core count, from its own `fanin` binary. `fanind`
-knows the host it runs on from its own build. `fanin` also measures the filesystems it is asked about, which is how
-`fanind` keeps the free space of each host's `workdir` and worktree dirs for `fanin doctor`; a path that does not
-exist yet is measured at its nearest existing parent.
+knows the host it runs on from its own build. A host whose `fanin` is an older build stays `up` but may report no
+OS, architecture or cores: until fanind's build is installed there, tasks that need an `os:` or `arch:` label do
+not start on it, and the choice of a host goes by the plain count of live workers.
 
 A new task of a project with several hosts goes to the allowed host with the fewest live workers for its cores; the
 cores of a host come from its probe answer, those of the host `fanind` runs on from its own build. Nothing reads a

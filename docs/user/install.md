@@ -222,6 +222,10 @@ never edits branch protection.
 
 ## Upgrade
 
+An install coming from a build before the load keeper went away must clean its config first: `fanind` refuses to
+start while the config still has `placement` or `local_max_workers` of the settings file, `max_workers` of a host,
+`rank` of a project or `gate.guard_check`. Remove those keys before you upgrade.
+
 `scripts/upgrade.sh REF` builds the git ref in a throwaway worktree, validates the installed config with the new
 `fanin`, installs `fanin` and `fanind` (each renamed into place from a temp file; the previous ones stay as
 `fanin.prev` and `fanind.prev`), restarts the unit and waits until `GET /api/v1/health` reports the new version. If
