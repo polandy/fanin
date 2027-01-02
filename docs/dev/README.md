@@ -32,7 +32,7 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - [owner-mcp](spec/owner-mcp.md): The owner's MCP server
 - [owner](spec/owner.md): Questions, answers, go, holds and pauses
 - [permission](spec/permission.md): Allowlist for a worker's permission prompts
-- [placement](spec/placement.md): Load-aware placement, judging the load is unbuilt
+- [placement](spec/placement.md): Placement by the fewest live workers for the host's cores
 - [plan](spec/plan.md): A goal becomes queued tasks
 - [prompt](spec/prompt.md): Worker prompts and nudges
 - [quality](spec/quality.md): The quality ladder of a project
