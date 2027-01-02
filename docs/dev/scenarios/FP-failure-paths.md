@@ -111,7 +111,7 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 
 **FP-19**
 - Every long-lived loop that `cmd/fanind` starts (scheduler, watchdog ticker, result watch, self-deploy, intake
-  webhooks and cron, ntfy queue and relay, event rate, database size, stats, shadow import, SIGHUP reload) runs
+  webhooks and cron, ntfy queue and relay, event rate, database size, stats, SIGHUP reload) runs
   through the same guard as FP-17 and FP-18: a panic stops fanind, none restarts in place. Short-lived goroutines
   (the HTTP serve and shutdown timer, per-run observers, notify posts) keep `safego.Go`.
 - Source: owner task fanin-764. Test: `cmd/fanind/loops_test.go`. Mark: CHANGES (new).

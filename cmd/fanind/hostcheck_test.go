@@ -13,15 +13,46 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hostload"
+	"github.com/polandy/fanin/internal/hosthealth"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/sshexec"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const checkCommand = "go version"
+
+// The fixture hosts and projects: project far on host-a, project near on this host.
+const (
+	loadHost    = "host-a"
+	loadRemote  = "far"
+	loadLocal   = "near"
+	loadWorkdir = "/srv/work-a"
+	loadAddress = "a.example.org"
+	otherHost   = "host-b"
+)
+
+// checkConfig is a config with project far on host-a and project near on this host.
+func checkConfig() config.Config {
+	return config.Config{
+		Hosts: map[string]config.Host{loadHost: {Name: loadHost, Address: loadAddress, Workdir: loadWorkdir, TunnelPort: 7421}},
+		Projects: []config.Project{
+			{Name: loadRemote, Loop: config.LoopFanin, Host: loadHost, Path: "/srv/clones/far", MaxParallel: 9},
+			{Name: loadLocal, Loop: config.LoopFanin, Path: "/srv/near/repo", WorktreeDir: thTrees, MaxParallel: 2},
+		}}
+}
+
+// twoCheckHosts is checkConfig with project far listing host-a and host-b.
+func twoCheckHosts() config.Config {
+	cfg := checkConfig()
+	b := cfg.Hosts[loadHost]
+	b.Name, b.TunnelPort = otherHost, 7422
+	cfg.Hosts[otherHost] = b
+	cfg.Projects[0].Hosts = []string{loadHost, otherHost}
+	return cfg
+}
 
 // checkRunner answers every host_check with err and counts them.
 type checkRunner struct {
@@ -72,7 +103,7 @@ func (r *checkRig) set(state model.HostState) {
 
 // newCheckRig has project far on host-a and project near on this host, both with a host_check.
 func newCheckRig() *checkRig {
-	cfg := loadConfig(config.PlacementOff)
+	cfg := checkConfig()
 	for i := range cfg.Projects {
 		cfg.Projects[i].HostCheck = checkCommand
 	}
@@ -217,15 +248,16 @@ func TestLD16TheLoopChecksEachHost(t *testing.T) {
 	if got := r.result(loadRemote, loadHost); got.State != sched.HostCheckPassed {
 		t.Errorf("%s = %+v, want passed after the probe", loadHost, got)
 	}
-	r.clk.Advance(hostload.ProbeInterval)
+	r.clk.Advance(hosthealth.ProbeEvery)
 	<-stepped[loadHost]
 	<-stepped[config.HostLocal]
 	stop()
 }
 
-// see SCENARIOS LD-15: the first platform of a host wakes the scheduler, a repeated one does not.
+// see SCENARIOS LD-15: the first platform of a host wakes the scheduler, a repeated one does not; every probe asks for
+// the host's checks.
 func TestLD15TheFirstPlatformWakesTheScheduler(t *testing.T) {
-	r, c := newLoadRig(t, config.PlacementOff), newCheckRig().c
+	c := newCheckRig().c
 	woken := func() bool {
 		select {
 		case <-c.changed:
@@ -234,12 +266,13 @@ func TestLD15TheFirstPlatformWakesTheScheduler(t *testing.T) {
 			return false
 		}
 	}
-	loaded := probed(r.k, c)
-	loaded(t.Context(), loadHost, reading(idle), true)
+	platform := &hosthealth.Platform{OS: osDarwin, Arch: archARM64, Cores: 16}
+	told := informed(c)
+	told(t.Context(), loadHost, platform, true)
 	if !woken() {
-		t.Error("the first reading does not wake the scheduler")
+		t.Error("the first platform does not wake the scheduler")
 	}
-	loaded(t.Context(), loadHost, reading(idle), true)
+	told(t.Context(), loadHost, platform, true)
 	if woken() {
 		t.Error("the same platform wakes the scheduler again")
 	}
@@ -248,13 +281,16 @@ func TestLD15TheFirstPlatformWakesTheScheduler(t *testing.T) {
 	default:
 		t.Error("the probe asks for no check")
 	}
-	probed(r.k, nil)(t.Context(), loadHost, reading(idle), true)
+	told(t.Context(), loadHost, nil, false)
+	if woken() {
+		t.Error("a host that says nothing wakes the scheduler")
+	}
+	informed(nil)(t.Context(), loadHost, platform, true)
 }
 
 // see SCENARIOS LD-12: every listed host gets its tunnel, probe, run-file host and RemoteHosts entry.
 func TestLD12EveryListedHostIsWired(t *testing.T) {
-	r := twoHosts(t, config.PlacementOff)
-	cfg := r.live.Current()
+	cfg := twoCheckHosts()
 	for name, h := range cfg.Hosts {
 		h.FaninPath = remoteFanin
 		cfg.Hosts[name] = h
@@ -282,19 +318,19 @@ func TestLD12EveryListedHostIsWired(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-15 and LD-16: the running daemon hands probes to both keepers, runs their loops and gives the
+// see SCENARIOS LD-15 and LD-16: the running daemon hands probes to the checks, runs their loop and gives the
 // scheduler what they know.
 func TestLD16TheDaemonWiresTheHostChecks(t *testing.T) {
 	cfg, err := config.Load(faninConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	log, r, l := slog.New(slog.DiscardHandler), newCheckRig(), newLoadRig(t, config.PlacementOff)
+	log, r := slog.New(slog.DiscardHandler), newCheckRig()
 	d := deps{getenv: func(string) string { return "" }, clock: r.clk, runner: testutil.NewRecordingRunner(t),
 		workers: func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 			return idleWorkers{}, idleWorkers{}
 		},
-		loops: newLoops(func(error) {}, log), loads: l.k, checks: r.c}
+		loops: newLoops(func(error) {}, log), checks: r.c}
 	sd, err := schedDeps(cfg, nil, nil, log, d)
 	if err != nil {
 		t.Fatal(err)
@@ -304,11 +340,11 @@ func TestLD16TheDaemonWiresTheHostChecks(t *testing.T) {
 			sd.HostCheck != nil, sd.HostChanged != nil)
 	}
 	r.set(model.HostUp)
-	probe := reading(idle)
-	healthDeps(l.st, log, d).Loaded(t.Context(), loadHost, probe, true)
-	if os, arch := sd.HostPlatform(loadHost); os != probe.OS || arch != probe.Arch {
-		t.Errorf("platform of %s = %q/%q, want that of the probe", loadHost, os, arch)
+	hp := healthDeps(storetest.Open(t, r.clk), log, d)
+	if hp.Informed == nil {
+		t.Fatal("the monitor deps have no platform seam")
 	}
+	hp.Informed(t.Context(), loadHost, &hosthealth.Platform{OS: "darwin", Arch: "arm64", Cores: 16}, true)
 	select {
 	case <-sd.HostChanged:
 	default:
@@ -322,21 +358,14 @@ func TestLD16TheDaemonWiresTheHostChecks(t *testing.T) {
 		t.Errorf("check before the loops run = %+v, want unknown", got)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
-	checked, read := make(chan string), make(chan struct{})
+	checked := make(chan string, 8)
 	r.c.stepped = func(host string) {
 		select {
 		case checked <- host:
 		case <-ctx.Done():
 		}
 	}
-	l.k.stepped = func() {
-		select {
-		case read <- struct{}{}:
-		case <-ctx.Done():
-		}
-	}
 	stop := startHostLoops(ctx, d)
-	<-read
 	for seen := map[string]bool{}; !seen[loadHost] || !seen[config.HostLocal]; {
 		seen[<-checked] = true
 	}

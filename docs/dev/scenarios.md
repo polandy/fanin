@@ -59,7 +59,6 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`RS`](scenarios/RS-rotate-state.md): rotate-state
 - [`OA`](scenarios/OA-owner-answers.md): Owner answers, dialogs, loop-all `next:`
 - [`FP`](scenarios/FP-failure-paths.md): Failure paths
-- [`SH`](scenarios/SH-shadow-import.md): Shadow import
 - [`IN`](scenarios/IN-intake-sources.md): Intake sources
 - [`OB`](scenarios/OB-observability.md): Observability
 - [`SC`](scenarios/SC-task-scope.md): Task scope
@@ -107,7 +106,7 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`FX`](scenarios/FX-fix-admission.md): Fix admission
 - [`LR`](scenarios/LR-learning-loop.md): Learning loop
 - [`RH`](scenarios/RH-remote-hosts.md): Remote hosts
-- [`LD`](scenarios/LD-load-placement.md): Load-aware placement
+- [`LD`](scenarios/LD-load-placement.md): Host placement
 - [`UT`](scenarios/UT-ui-target.md): UI target
 
 ## Adding a scenario

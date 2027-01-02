@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -53,6 +55,37 @@ func TestRH28HostProbe(t *testing.T) {
 	for _, args := range [][]string{{}, {"--url"}, {"--url", srv.URL, "more"}} {
 		if code, _, _ := runArgsIn(t, "", append([]string{hosthealth.Command}, args...)...); code != cli.ExitUsage {
 			t.Errorf("host-probe %v = exit %d, want the usage error", args, code)
+		}
+	}
+}
+
+// see SCENARIOS LD-5: host-probe answers this host's OS, architecture and core count, and measures the filesystems it
+// is asked about; a path not there yet is measured at its nearest existing parent, one that cannot be read has no entry.
+func TestLD5HostProbeAnswersItsPlatformAndDisks(t *testing.T) {
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	dir := t.TempDir()
+	deep := filepath.Join(dir, "not", "there")
+	args := []string{hosthealth.Command, "--url", gone.URL, "--" + hosthealth.FlagDisk, dir,
+		"--" + hosthealth.FlagDisk, deep, "--" + hosthealth.FlagDisk, "/dev/null/x"}
+	code, out, errOut := runArgsIn(t, "", args...)
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	var a hosthealth.Answer
+	if err := json.Unmarshal([]byte(out), &a); err != nil {
+		t.Fatalf("answer %q: %v", out, err)
+	}
+	if a.OS != runtime.GOOS || a.Arch != runtime.GOARCH || a.Cores < 1 {
+		t.Errorf("platform = %s/%s with %d cores, want %s/%s with at least one", a.OS, a.Arch, a.Cores,
+			runtime.GOOS, runtime.GOARCH)
+	}
+	if len(a.Disks) != 2 || a.Disks[0].Path != dir || a.Disks[1].Path != deep {
+		t.Fatalf("disks = %+v, want an entry for %s and one for %s", a.Disks, dir, deep)
+	}
+	for _, d := range a.Disks {
+		if d.Total == 0 || d.Free > d.Total {
+			t.Errorf("disk %s = %d of %d bytes, want a read filesystem", d.Path, d.Free, d.Total)
 		}
 	}
 }

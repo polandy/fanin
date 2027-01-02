@@ -114,20 +114,6 @@ so colour never carries the meaning alone (P3). *Replaced by the additions of 20
 the stripe also marks "held up" in the stand bar and "no reading" in a trend, always with that word beside it.* Light `#2557d6 #6b8fe6 #a9bdf0`, dark `#7aa2ff #4f73c4 #2f4778`; kinds
 light `#6d3fd6 #0b7285 #9aa7b8 #b4232a`, dark `#c2a6ff #6fd6e6 #5d6675 #ff8a8f`.
 
-**Load scale** (approved 2026-12-27, not built). How much of a host's measure is in use:
-
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| `--load-1` | `#5f8ae0` | `#5a7cc4` | in use, below 80 % of the limit |
-| `--load-2` | `#2f55b5` | `#8fb0ff` | from 80 % of the limit |
-| `--load-3` | `#1b2238` | `#f0f3fb` | at or past the limit |
-| `--load-track` | `#e4e7ee` | `#333a47` | the part not in use |
-| `--load-line` | `#1a1a1a` | `#ffffff` | the limit mark; inside a `--load-3` bar it is a gap in `--card` |
-
-One hue, stronger = more. Never amber, red or violet: a full host is no question to the owner, no failure and no
-check. The value always stands next to the bar as text. Contrast to the track: 2.7 / 5.5 / 12.7 light,
-2.8 / 5.3 / 10.3 dark.
-
 **Task state.** Each state has a text colour `--s-<state>` and a tinted ground `--s-<state>-bg`; a pill uses both, a
 state word on a card uses the text colour. All pairs reach 4.5:1.
 
@@ -228,7 +214,7 @@ active and disabled; the table names what is specific.
 | **Segmented control** | a small set of exclusive filters | `aria-pressed`; the pressed one changes border and colour, not weight. Never scrolls sideways: it wraps to a further row so every option stays visible (D29), or, where wrapping would take more than two rows on a phone, it turns into a select or a fixed row of the most used options plus "More", which opens a sheet with all of them (the Stats range, D33). |
 | **Multiselect button** | a set chosen from a list that can grow (the Stats projects) | One button on every device that names the choice ("All projects", the one name, "2 projects" with colour dots and a count badge), `aria-haspopup="dialog"` and `aria-expanded`; it opens a checklist (a popover from 700 px, a sheet below) of 44 px rows: All first, then each item with a checkbox and its figure. A tick applies at once and keeps the focus; the last ticked item cannot be cleared; All resets. Done and Escape close it and return focus to the button. It never grows with the number of items (D34). |
 | **Date range picker** | a free range of whole days | The presets beside a two-month calendar (one month in the sheet below 700 px) and typed From and To fields; weeks start on Monday, days without data and after today are disabled, the chosen days are filled in the accent, the days between tinted; the primary button names the range ("Show 3 Nov – 20 Nov 2026"). Calendar ranges are days of the browser's zone, the end day inclusive. |
-| **Meter, slots, progress** | a share of a whole | Always with its number or words beside it. Empty, partial, full, over (warn plus the word). *Target: the workers of a project or host are worker boxes, the load of a host is a load bar (below).* |
+| **Meter, slots, progress** | a share of a whole | Always with its number or words beside it. Empty, partial, full, over (warn plus the word). *Target: the workers of a project or host are worker boxes.* |
 | **Stage bar** | where a task is in its life | Past (ticked), current, current waiting for you, failed, skipped, ahead. Six in a row; three per row where it is narrow. |
 | **Gate conditions** | the four things a PR needs to merge (gate phase, [mockup](mockups/gate-phase.html)) | A four-step bar (a stage bar: past, current, failed, ahead) over a facts list whose value starts with its state as a word (`ok`, `run`, `bad`, `wait`); check names wrap (`overflow-wrap: anywhere`). The words come from the daemon; the page maps a phase to a colour only. Amber stays for undriven and the owner's go. |
 | **Time split** | where a gating task's time went | One 14 px bar of buckets (worker fixes, CI and catching up, review, other waits) with the minutes in a legend beside it; inside a disclosure on the task page. |
@@ -268,8 +254,6 @@ button, Confirm block and Up bar are not part of the target. *The board row is r
 
 - **Host state mark.** Shape and word, colour third: green ring "Has room", filled ink square "Full: memory" (always
   with the measure), red cross "No answer", dotted ring "Only watched".
-- **Load bar.** Processor, memory, disk. Full width = 100 % of the measure; the mark = the limit past which no new
-  work starts.
 - **Worker boxes.** Workers are countable boxes, one per place, never a bar. A bar reads as "how busy the machine is".
 - **Stand bar.** Where the open tasks of a project stand: working, checking, waits for you, held up (hatched), each
   with its count, also at 0.
@@ -536,8 +520,8 @@ meaning of the hatch.
 
 Found in today's UI while writing this concept; not fixed in the PR that adds it. One line each, by file or screen.
 
-- Reference page: does not draw the additions of 2026-12-27 (D48 to D51): the load scale, the seven components, the
-  list strip and the search. Each build task that adds one draws it there.
+- Reference page: does not draw the additions of 2026-12-27 (D48 to D51): the components,
+  the list strip and the search. Each build task that adds one draws it there.
 - Reference page: does not draw the target of 2026-12-22 (D38 to D47): the four places, the Inbox item card, the one
   sheet, the glance numbers, the link button, the up link and the neutral "fanin is handling it". Each build task of
   the [target](mockups/ui-target/concept.md#11-build-order) that adds a component draws it there.

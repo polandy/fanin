@@ -12,7 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/doctor"
 	"github.com/polandy/fanin/internal/forge"
-	"github.com/polandy/fanin/internal/hostload"
+	"github.com/polandy/fanin/internal/hosthealth"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
@@ -92,12 +92,11 @@ func startHostChecks(ctx context.Context, l *loops, c *hostChecks) func() {
 	}
 }
 
-// startHostLoops runs the loops that keep the load and the host_check results of the hosts, until the returned func.
+// startHostLoops runs the loop that keeps the host_check results of the hosts, until the returned func.
 func startHostLoops(ctx context.Context, d deps) func() {
-	stopLoads, stopChecks := startHostLoads(ctx, d.loops, d.loads), startHostChecks(ctx, d.loops, d.checks)
+	stopChecks := startHostChecks(ctx, d.loops, d.checks)
 	return func() {
 		stopChecks()
-		stopLoads()
 	}
 }
 
@@ -115,7 +114,7 @@ func poke(ch chan struct{}) {
 func (c *hostChecks) run(ctx context.Context, host string) {
 	for {
 		c.step(ctx, host)
-		tick := c.d.Clock.After(hostload.ProbeInterval)
+		tick := c.d.Clock.After(hosthealth.ProbeEvery)
 		c.stepped(host)
 		select {
 		case <-ctx.Done():

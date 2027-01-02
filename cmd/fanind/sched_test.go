@@ -16,7 +16,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
@@ -91,40 +90,25 @@ func faninConfig(t *testing.T) string {
 }
 
 func TestDaemonSched(t *testing.T) {
-	t.Run("LN-2_loop_fanin_runs_the_scheduler_and_skips_the_shadow_import", func(t *testing.T) {
+	t.Run("LN-2_loop_fanin_runs_the_scheduler", func(t *testing.T) {
 		dir := faninConfig(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		logs, ready, done := &lockedBuffer{}, make(chan string, 1), make(chan error, 1)
 		var built []string
 		d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token}[k] }, logOut: logs,
-			clock: clock.NewManual(t0), probe: freeLocks{}, ready: func(addr string) { ready <- addr },
+			clock: clock.NewManual(t0), ready: func(addr string) { ready <- addr },
 			workers: func(cfg config.Config, _ *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 				built = append(built, cfg.Listen)
 				return idleWorkers{}, idleWorkers{}
 			}}
 		safego.Go(ctx, slog.New(slog.DiscardHandler), func(ctx context.Context) {
-			done <- run(ctx, []string{flagConfig, dir, flagShadow, fixtures}, d)
+			done <- run(ctx, []string{flagConfig, dir}, d)
 		})
-		var addr string
 		select {
-		case addr = <-ready:
+		case <-ready:
 		case err := <-done:
 			t.Fatalf("fanind ended before it listened: %v", err)
-		}
-		snap, err := client.New("http://"+addr, token, nil).Snapshot(ctx)
-		if err != nil {
-			t.Fatalf("Snapshot: %v", err)
-		}
-		for _, h := range snap.Holds {
-			if h.Project == projectBeta {
-				t.Errorf("hold %s %s imported for a loop: fanin project", h.Project, h.Kind)
-			}
-		}
-		for _, task := range snap.Tasks {
-			if strings.HasPrefix(task.ID, "shadow-beta-") {
-				t.Errorf("task %s imported for a loop: fanin project", task.ID)
-			}
 		}
 		cancel()
 		if err := <-done; err != nil {
@@ -162,7 +146,7 @@ func TestDaemonSched(t *testing.T) {
 			t.Fatal(err)
 		}
 		d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token}[k] },
-			logOut: &lockedBuffer{}, clock: clock.NewManual(t0), probe: freeLocks{}, ready: func(string) {},
+			logOut: &lockedBuffer{}, clock: clock.NewManual(t0), ready: func(string) {},
 			workers: func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 				return idleWorkers{}, idleWorkers{}
 			}}
@@ -178,7 +162,7 @@ func TestSchedPanicStopsFanind(t *testing.T) {
 	env := map[string]string{tokenEnv: token, watchdog.EnvSocket: "/run/notify", watchdog.EnvUsec: "180000000"}
 	logs := &lockedBuffer{}
 	d := deps{getenv: func(k string) string { return env[k] }, logOut: logs, clock: clock.NewManual(t0),
-		probe: freeLocks{}, ready: func(string) {},
+		ready:      func(string) {},
 		notifySend: func(string, string) error { panic("beat exploded") },
 		workers: func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 			return idleWorkers{}, idleWorkers{}

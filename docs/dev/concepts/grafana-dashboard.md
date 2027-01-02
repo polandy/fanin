@@ -10,25 +10,25 @@ A panel whose heading says "not built yet" stays empty until a later task adds w
 
 | Missing | Panels |
 |---|---|
-| `fanin_tasks_waiting{project,reason,class}` | 8 |
-| `fanin_ready_to_merge_seconds{project}` (histogram) | 10 |
-| `fanin_touch_free_merges_total{project}` | 11a |
-| `fanin_zero_touch_merges_total{project}` | 11b |
-| `fanin_merged_first_reviews_total{project,verdict}` | 12 |
-| `fanin_tokens_spent_total{project,model}` | 13, 15 |
-| the label `project` on `fanin_task_stage_duration_seconds` (today it has `stage` only) | 14a, 14e |
-| `fanin_gate_phase_seconds{project,phase}` (histogram) | 14b, 14c, 14d, 14e |
-| `fanin_tasks_created_total{project}` | 16, "Added per day" |
+| `fanin_tasks_waiting{project,reason,class}` | 7 |
+| `fanin_ready_to_merge_seconds{project}` (histogram) | 9 |
+| `fanin_touch_free_merges_total{project}` | 10a |
+| `fanin_zero_touch_merges_total{project}` | 10b |
+| `fanin_merged_first_reviews_total{project,verdict}` | 11 |
+| `fanin_tokens_spent_total{project,model}` | 12, 14 |
+| the label `project` on `fanin_task_stage_duration_seconds` (today it has `stage` only) | 13a, 13e |
+| `fanin_gate_phase_seconds{project,phase}` (histogram) | 13b, 13c, 13d, 13e |
+| `fanin_tasks_created_total{project}` | 15, "Added per day" |
 
-The `project` variable filters panel 16 as well; the approved text below names 6 and 8 to 15 only.
+The `project` variable filters panel 15 as well; the approved text below names 5 and 7 to 14 only.
 
 ## Dashboard
 
 - **Every text in Grafana is English**: titles, legends, value mappings, alerts.
-- Default range 30 days, refresh 1 min. Panel 7 has a fixed relative time of 24 h; the tiles are instant.
+- Default range 30 days, refresh 1 min. Panel 6 has a fixed relative time of 24 h; the tiles are instant.
 - Variables: `project` = `label_values(fanin_tasks, project)`, `host` = `label_values(fanin_slots_capacity, host)`;
   both multi-value with All = `.*`.
-- `host` filters panel 7 only. `project` filters 6 and 8 to 15. Tiles 1 to 5 ignore both, so a filter never hides a
+- `host` filters panel 6 only. `project` filters 5 and 7 to 14. Tiles 1 to 5 ignore both, so a filter never hides a
   fault.
 - The scrape job is assumed to be called `fanin`.
 - Rolling windows are 7 days, the default range of the Report.
@@ -42,7 +42,6 @@ max(
   label_replace(3 * (1 - max(up{job="fanin"})), "check", "up", "", "")
   or label_replace(2 * ((sum(fanin_tasks_without_driver) + sum(fanin_stalled_projects)) > bool 0), "check", "undriven", "", "")
   or label_replace(max(fanin_task_state_age_seconds{state="needs_owner"}) > bool 14400, "check", "question", "", "")
-  or label_replace(sum(fanin_host_idle_places) > bool 0, "check", "idle", "", "")
   or label_replace(count((max_over_time(fanin_slots_capacity[7d]) > 0) and (fanin_slots_capacity == 0)) > bool 0, "check", "away", "", "")
 )
 ```
@@ -76,15 +75,7 @@ count((max_over_time(fanin_slots_capacity[7d]) > 0) and (fanin_slots_capacity ==
 0 maps to `✓ none`, from 1 orange. The 7 day window drops a host that was retired: `fanin_slots_capacity` lists every
 host ever recorded.
 
-### 5 Idle slots despite work (stat, ignores the filters)
-
-```promql
-sum(fanin_host_idle_places)
-```
-
-0 maps to `✓ none`, from 1 orange. The metric already waits 15 minutes.
-
-### 6 Merges in 24 hours (stat with sparkline)
+### 5 Merges in 24 hours (stat with sparkline)
 
 ```promql
 round(sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$project"}[24h])))
@@ -92,21 +83,19 @@ round(sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$projec
 
 No threshold: throughput follows what is queued, the Report does not judge it either.
 
-### 7 Hosts, last 24 hours (state timeline, relative time 24h)
+### 6 Hosts, last 24 hours (state timeline, relative time 24h)
 
 ```promql
 (fanin_slots_capacity{host=~"$host"} == 0) * 0 + 4
-or on (host) ((fanin_host_idle_places{host=~"$host"} > 0) * 0 + 3)
-or on (host) ((fanin_host_full{host=~"$host"} == 1) * 0 + 2)
 or on (host) ((fanin_slots_busy{host=~"$host"} >= on (host) fanin_slots_capacity{host=~"$host"}) * 0 + 2)
 or on (host) ((fanin_slots_busy{host=~"$host"} > 0) * 0 + 1)
 or on (host) (fanin_slots_busy{host=~"$host"} * 0)
 ```
 
-Value mappings: 0 `idle` grey, 1 `working` blue, 2 `full` dark blue, 3 `idle!` orange, 4 `away` red. Legend
+Value mappings: 0 `idle` grey, 1 `working` blue, 2 `full` dark blue, 4 `away` red. Legend
 `{{host}}`. Check first that the slot metrics and the host metrics use the same `host` value for the control host.
 
-### 8 What tasks wait for (bar gauge, instant) (not built yet)
+### 7 What tasks wait for (bar gauge, instant) (not built yet)
 
 ```promql
 sort_desc(sum by (reason, class) (fanin_tasks_waiting{project=~"$project"}) > 0)
@@ -115,22 +104,22 @@ sort_desc(sum by (reason, class) (fanin_tasks_waiting{project=~"$project"}) > 0)
 Unit tasks. Rename the 13 reasons to plain English with value mappings or a rename transformation. `class="stuck"`
 orange with the word `stuck`, `planned` blue with `planned`.
 
-### 9a Longest in the same state: age (table, instant)
+### 8a Longest in the same state: age (table, instant)
 
 ```promql
 max by (project, state) (fanin_task_state_age_seconds{state!~"backlog|queued",project=~"$project"}) > 0
 ```
 
-Join 9a and 9b on project and state, sort by age, limit 8. Column `Status` is the age again with range mappings: below
+Join 8a and 8b on project and state, sort by age, limit 8. Column `Status` is the age again with range mappings: below
 4 h `normal`, from 4 h `long` orange, from 24 h `too long` red.
 
-### 9b Longest in the same state: count
+### 8b Longest in the same state: count
 
 ```promql
 sum by (project, state) (fanin_tasks{state!~"backlog|queued|done|canceled",project=~"$project"}) > 0
 ```
 
-### 10 Ready to merged (time series, two queries) (not built yet)
+### 9 Ready to merged (time series, two queries) (not built yet)
 
 ```promql
 histogram_quantile(0.5, sum by (le) (increase(fanin_ready_to_merge_seconds_bucket{project=~"$project"}[7d])))
@@ -140,7 +129,7 @@ Second query with `0.85`, dashed. Unit seconds. Target line 14400 for the median
 whether the median is above or below it is right; the value between two bounds is interpolated and differs from the
 exact median of the Report.
 
-### 11a Merged without intervention: no one intervened (time series, unit 0-1 as percent) (not built yet)
+### 10a Merged without intervention: no one intervened (time series, unit 0-1 as percent) (not built yet)
 
 ```promql
 sum(increase(fanin_touch_free_merges_total{project=~"$project"}[7d])) / sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$project"}[7d]))
@@ -148,7 +137,7 @@ sum(increase(fanin_touch_free_merges_total{project=~"$project"}[7d])) / sum(incr
 
 Target line 0.4.
 
-### 11b Merged without intervention: first run, no nudges (not built yet)
+### 10b Merged without intervention: first run, no nudges (not built yet)
 
 ```promql
 sum(increase(fanin_zero_touch_merges_total{project=~"$project"}[7d])) / sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$project"}[7d]))
@@ -156,7 +145,7 @@ sum(increase(fanin_zero_touch_merges_total{project=~"$project"}[7d])) / sum(incr
 
 Dashed.
 
-### 12 First review ready (time series, percent) (not built yet)
+### 11 First review ready (time series, percent) (not built yet)
 
 ```promql
 sum(increase(fanin_merged_first_reviews_total{verdict="ready",project=~"$project"}[7d])) / sum(increase(fanin_merged_first_reviews_total{project=~"$project"}[7d]))
@@ -164,7 +153,7 @@ sum(increase(fanin_merged_first_reviews_total{verdict="ready",project=~"$project
 
 Target line 0.6.
 
-### 13 Tokens per merge (time series) (not built yet)
+### 12 Tokens per merge (time series) (not built yet)
 
 ```promql
 sum(increase(fanin_tokens_spent_total{project=~"$project"}[7d])) / sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$project"}[7d]))
@@ -172,7 +161,7 @@ sum(increase(fanin_tokens_spent_total{project=~"$project"}[7d])) / sum(increase(
 
 Target line 1500000. All tokens of the window, also those of work that did not merge, as in the Report.
 
-### 14a Where time goes: Work (time series, stacked bars, min interval 1d) (not built yet)
+### 13a Where time goes: Work (time series, stacked bars, min interval 1d) (not built yet)
 
 ```promql
 sum(increase(fanin_task_stage_duration_seconds_sum{stage="implementation",project=~"$project"}[7d])) / sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$project"}[7d]))
@@ -180,7 +169,7 @@ sum(increase(fanin_task_stage_duration_seconds_sum{stage="implementation",projec
 
 Unit seconds. Means, because medians of parts do not add up.
 
-### 14b CI (not built yet)
+### 13b CI (not built yet)
 
 ```promql
 sum(increase(fanin_gate_phase_seconds_sum{phase="ci_runs",project=~"$project"}[7d])) / sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$project"}[7d]))
@@ -188,13 +177,13 @@ sum(increase(fanin_gate_phase_seconds_sum{phase="ci_runs",project=~"$project"}[7
 
 While CI and review both run, the gate phase is `ci_runs`.
 
-### 14c Review (not built yet)
+### 13c Review (not built yet)
 
 ```promql
 sum(increase(fanin_gate_phase_seconds_sum{phase="review_runs",project=~"$project"}[7d])) / sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$project"}[7d]))
 ```
 
-### 14d Merge queue (not built yet)
+### 13d Merge queue (not built yet)
 
 ```promql
 sum(increase(fanin_gate_phase_seconds_sum{phase="merge_turn",project=~"$project"}[7d])) / sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$project"}[7d]))
@@ -202,19 +191,19 @@ sum(increase(fanin_gate_phase_seconds_sum{phase="merge_turn",project=~"$project"
 
 This is how long a green PR waits for its turn.
 
-### 14e Rework and other (not built yet)
+### 13e Rework and other (not built yet)
 
 ```promql
 clamp_min(sum(increase(fanin_task_stage_duration_seconds_sum{stage="gate",project=~"$project"}[7d])) - sum(increase(fanin_gate_phase_seconds_sum{phase=~"ci_runs|review_runs|merge_turn",project=~"$project"}[7d])), 0) / sum(increase(fanin_tasks_finished_total{outcome="merged",project=~"$project"}[7d]))
 ```
 
-### 15 Tokens per day by model (time series, stacked bars, min interval 1d) (not built yet)
+### 14 Tokens per day by model (time series, stacked bars, min interval 1d) (not built yet)
 
 ```promql
 sum by (model) (increase(fanin_tokens_spent_total{project=~"$project"}[1d]))
 ```
 
-### 16 Tasks added and done per project (three time series) ("Added per day" not built yet)
+### 15 Tasks added and done per project (three time series) ("Added per day" not built yet)
 
 Added per day (bars, one colour per project):
 
@@ -248,7 +237,7 @@ Cancelled tasks leave "open" without counting as done; the panel description say
 - `outcome="failed"` can fall when a task is queued again. Only `merged` is used.
 - In-process histograms (`fanin_time_to_merge_seconds`, `fanin_gate_ci_wait_seconds`, `fanin_review_seconds`) restart
   at 0 with the daemon and lose what was observed since the last scrape. `fanin_time_to_merge_seconds` also includes
-  planned waiting. That is why panel 10 needs its own metric.
+  planned waiting. That is why panel 9 needs its own metric.
 - Do not show `fanin_ci_runs_total` as "red CI": one red check among many hides a red push (finding V5 of the Report
   concept).
 - With few merges in 7 days the ratios jump. The Report judges nothing below 20 merges; the trend panels here have a
@@ -265,11 +254,11 @@ morning is sent then.
    max(up{job="fanin"}) == 0 or absent(up{job="fanin"})
    ```
 
-2. Idle slots despite work, for 1h45m:
+2. No driver for an hour and three quarters, for 1h45m:
 
    ```promql
-   sum(fanin_host_idle_places) > 0
+   sum(fanin_tasks_without_driver) + sum(fanin_stalled_projects) > 0
    ```
 
-The second waits 1 h 45 min because the metric itself waits 15 min. Undriven tasks, stalled projects and the database
+Undriven tasks, stalled projects and the database
 size are left out: fanind reports them itself.

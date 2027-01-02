@@ -820,9 +820,9 @@ The project's owner-path list file itself is held on every change too ([owner pa
 - A diff the forge refuses for its size (`forge.ErrTooLarge`: GitHub above 300 files or 20,000 lines, Gitea above
   `gitea.MaxBody`) is replaced by the complete file list (`forge.CompleteFiles`, [forge](forge.md#a-diff-that-is-too-large-scenarios-ql-64)),
   old names of renames included, as patches without hunks. A PR without a protected or guarded file and off the owner
-  paths passes, unless it changes only tests and docs ([timing-only fixes](#timing-only-fixes-scenarios-ql-37-to-ql-40)); one with such a file is RED for the owner's go, never the second check's. A list that cannot be read,
+  paths passes, unless it changes only tests and docs ([timing-only fixes](#timing-only-fixes-scenarios-ql-37-to-ql-40)); one with such a file is RED for the owner's go. A list that cannot be read,
   is empty or may be cut is an error wrapping `ErrUnreadable` (QL-64).
-- The second guard check keeps its rules ([below](#what-the-second-guard-check-may-clear-scenarios-ql-55-ql-56)): a file
+- The two guard settings say who may release the PR ([below](#what-the-guard-settings-may-hold-scenarios-ql-55-ql-56)): a file
   of the first list is the owner's alone; of the second list, only an ambiguous change of `Makefile` or `.golangci*` is
   checkable.
 - The worker hears it at its push ([guard](guard.md#files-that-need-the-owners-go-gd-17)).
@@ -857,11 +857,11 @@ or a forge without `FileReader` is the same RED with the cause as its first reas
 fails (network, auth) is an error wrapping `ErrUnreadable`, retried like any unreadable gate, never a pass.
 
 The list may have a second, checkable part: the line `[checkable]` (`gate.CheckableSection`), alone and at most
-once, starts it. The entries before it are for the owner only; a file that matches only entries after it may be
-released by the second check (`gate.OwnerList`: `OwnerOnly` and `CheckableOf`). A file both parts match is
+once, starts it. The entries before it are for the owner only; a file that matches only entries after it is checkable
+(`gate.OwnerList`: `OwnerOnly` and `CheckableOf`). A file both parts match is
 owner-only, as is a file neither matches and the list file itself. A second section line, or any other line in square
 brackets without a slash, is an invalid line, so a typo never becomes a glob. The gate and the companion rules hold
-every entry of both parts: a PR on a checkable path is RED with cause `owner` until its head is cleared (below). An older fanind reads
+every entry of both parts: a PR on a checkable path is RED with cause `owner` and marked checkable (below). An older fanind reads
 `[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
 entry, so a rollback stays safe.
 
@@ -896,15 +896,13 @@ change there can lose a go, never give one, since the listed files decide what a
 a new group is appended at the end of the file. An entry a wider entry covers is dropped.
 `internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its directories,
 must exist and be matched by the owner-only part, every entry must match a file of the repository (`.git` and `vendor/`
-aside; the entries of the second guard check's code that is not built yet are the one exception), and no entry may be
+aside), and no entry may be
 covered by another. `internal/owner/` is one directory entry that holds every file below it, new and
 nested ones too, and no entry names a single file of it (owner decision, 2026-12-25).
 
-### What the second guard check may clear (SCENARIOS QL-55, QL-56)
+### What the guard settings may hold (SCENARIOS QL-55, QL-56)
 
-`Target.GuardCleared` is the head the second guard check ([guard-check](guard-check.md)) cleared, empty for none.
-Nothing sets it yet, so nothing passes that did not pass before; fanin's own list already names the paths of that
-code. For a green PR without a go the gate evaluates both guard settings, `gate.owner_paths_file` and
+For a green PR without a go the gate evaluates both guard settings, `gate.owner_paths_file` and
 `quality.guard_paths`, together with the [fixed protected paths](#fixed-protected-paths-scenarios-ql-60-to-ql-64-sc-66),
 joins their reasons and decides in this order. "Guarded by either setting" includes the fixed paths:
 
@@ -915,14 +913,13 @@ joins their reasons and decides in this order. "Guarded by either setting" inclu
    `pathglob.VerifyScripts`) or secret-like (`scope.SecretLike`), whatever the project's list says.
 2. The owner's alone too: a definite loosening of a file on `quality.guard_paths` or `pathglob.LoosenCheckPaths`, which is every `loosen.Kind` but
    `Ambiguous`, and an ambiguous one whose diff the forge did not give. An ambiguous change with a diff is checkable.
-3. What remains is `Checkable`. When `GuardCleared` equals the PR's head and neither is empty, the result is the green
-   one, unchanged. Otherwise it is RED with cause `owner`, and `Result.GuardFiles` names the files that hold the PR.
+3. What remains is `Checkable`: RED with cause `owner`, where `Result.GuardFiles` names the files that hold the PR.
+   Only the owner's go for that head releases it.
 
-One owner-only file makes the whole PR the owner's: it is not `Checkable`, `GuardFiles` is empty and a cleared head
-releases nothing. A `quality.guard_paths` file that only tightens holds nothing, so alone it stays green and it is not
+One owner-only file makes the whole PR the owner's: it is not `Checkable` and `GuardFiles` is empty. A `quality.guard_paths` file that only tightens holds nothing, so alone it stays green and it is not
 in `GuardFiles`; when it is of a kind of step 1 and another file holds the PR, the PR is still the owner's alone.
 `loosen.Diff` is not run on a file only the owner-path list names: its word list is made for config lines and would
-call Go code a loosening. A read that fails is an error also when the head is cleared.
+call Go code a loosening. A read that fails is an error.
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 
@@ -955,7 +952,7 @@ asked for a go. A forge without `Patches` or any other diff read that fails is a
 A diff the forge refuses for its size cannot be judged either (QL-64). When every file of the complete file list is a
 test file or a Markdown doc by its new name, the otherwise green PR is RED with cause `owner` and reason
 `gate.TimingNotJudged`, joined after the findings of the owner-path and guard checks. Only the owner's go for that head
-releases it, never the second guard check. With any other file the gate stays as it was.
+releases it. With any other file the gate stays as it was.
 
 The review prompt and every prompt that fixes a failing test carry the same rule (`prompt.TimingRule`, QL-40): the
 `nudge-fix` round, the ci hold fix task (`CIFixGuide`), the suspect-test fix task (`SuspectFixGuide`) and the flaky

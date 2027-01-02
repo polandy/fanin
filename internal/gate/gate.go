@@ -140,7 +140,8 @@ type Result struct {
 	Rerun *Result
 	// RerunGreen marks a green verdict reached after the gate awaited a re-run of a red check (SCENARIOS GH-91).
 	RerunGreen bool
-	// Checkable marks a CauseOwner RED the second guard check may clear (SCENARIOS QL-55).
+	// Checkable marks a CauseOwner RED whose guarded files a check could judge, as opposed to the owner's alone
+	// (SCENARIOS QL-55). Only the owner's go releases it.
 	Checkable bool
 	// GuardFiles are the guarded files that check judges, set with Checkable only.
 	GuardFiles []string
@@ -218,9 +219,6 @@ type Target struct {
 	SharedPaths []string
 	// GuardGo says the owner gave the go for this PR, so neither a loosening guarded diff nor an owner path holds it.
 	GuardGo bool
-	// GuardCleared is the head the second guard check cleared, "" for none; it releases a checkable PR on exactly
-	// that head (SCENARIOS QL-55).
-	GuardCleared string
 	// VerifyRequired says a fanin/verify verdict is needed for this PR's diff (verify_run.required_for); without it
 	// the gate ignores that status.
 	VerifyRequired bool

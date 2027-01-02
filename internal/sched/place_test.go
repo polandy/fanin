@@ -12,7 +12,6 @@ import (
 	gocmp "github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/plan"
 	"github.com/polandy/fanin/internal/store"
@@ -26,9 +25,8 @@ var errUnitPlace = errors.New("reading lost")
 
 // placeAsk is one question a fakePlacer got; Kept is the host the task must stay on.
 type placeAsk struct {
-	Task  model.TaskID
-	Kept  string
-	Class hostload.Class
+	Task model.TaskID
+	Kept string
 }
 
 // bookedStart is one start a fakePlacer booked.
@@ -47,10 +45,10 @@ type fakePlacer struct {
 	starts []bookedStart
 }
 
-func (f *fakePlacer) Place(_ context.Context, task model.Task, p config.Project, class hostload.Class) (Placement, error) {
+func (f *fakePlacer) Place(_ context.Context, task model.Task, p config.Project) (Placement, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.asks = append(f.asks, placeAsk{Task: task.ID, Kept: task.Host, Class: class})
+	f.asks = append(f.asks, placeAsk{Task: task.ID, Kept: task.Host})
 	if f.answer == nil {
 		return Placement{Host: cmp.Or(task.Host, hostName(p))}, nil
 	}
@@ -87,9 +85,9 @@ func (f *fakePlacer) booked() []bookedStart {
 	return append([]bookedStart(nil), f.starts...)
 }
 
-// noHost is the answer that names no host because the one candidate is full.
+// noHost is the answer that names no host because its one candidate is taken.
 func noHost(host string) Placement {
-	return Placement{Candidates: []Candidate{{Host: host, Reason: PlaceReason{Kind: PlaceFull}}}}
+	return Placement{Candidates: []Candidate{{Host: host, Reason: PlaceReason{Kind: PlaceNotBest}}}}
 }
 
 // refusing answers no host for the tasks of ids, and the project's host for every other.
@@ -113,7 +111,7 @@ func placeHarness(t *testing.T, cfg config.Config, pl *fakePlacer) *harness {
 }
 
 // see SCENARIOS LD-1
-func TestLD1OffAnswersTheProjectsHost(t *testing.T) {
+func TestPlacementAnswersTheProjectsHost(t *testing.T) {
 	s, err := New(requiredDeps(t, testConfig()))
 	if err != nil {
 		t.Fatal(err)
@@ -124,8 +122,7 @@ func TestLD1OffAnswersTheProjectsHost(t *testing.T) {
 		"a_kept_host":                {kept: hostFar, project: hostNext, want: hostFar},
 	} {
 		t.Run("LD-1_"+name, func(t *testing.T) {
-			got, err := s.d.Placer.Place(t.Context(), model.Task{ID: "a1", Host: tc.kept}, config.Project{Name: projAlpha, Host: tc.project},
-				hostload.ClassOrdinary)
+			got, err := s.d.Placer.Place(t.Context(), model.Task{ID: "a1", Host: tc.kept}, config.Project{Name: projAlpha, Host: tc.project})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -152,7 +149,7 @@ func TestPlacementIsAskedBeforeAndAfterThePick(t *testing.T) {
 		if n := <-before; n != 1 {
 			t.Errorf("questions before the pick = %d, want 1", n)
 		}
-		ask := placeAsk{Task: "a1", Class: hostload.ClassOrdinary}
+		ask := placeAsk{Task: "a1"}
 		if diff := gocmp.Diff([]placeAsk{ask, ask}, pl.asked("a1")); diff != "" {
 			t.Errorf("questions (-want +got):\n%s", diff)
 		}
@@ -212,20 +209,19 @@ func TestATaskWithoutAHostLetsTheNextOneStart(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		held, next model.TaskID
-		class      hostload.Class
 		setup      func(h *harness)
 	}{
-		{"fill", "a1", "a2", hostload.ClassOrdinary, func(h *harness) {
+		{"fill", "a1", "a2", func(h *harness) {
 			h.addTask(model.Task{ID: "a1", Title: titlePicked})
 			h.addTask(ownerTask("a2"))
 		}},
-		{"start_now", "a1", "a2", hostload.ClassStartNow, func(h *harness) {
+		{"start_now", "a1", "a2", func(h *harness) {
 			h.addTask(ownerTask("a1"))
 			h.addTask(ownerTask("a2"))
 			h.startNow("a1")
 			h.startNow("a2")
 		}},
-		{"the_fix_lanes_own_slots", "f1", "f2", hostload.ClassPriority, func(h *harness) {
+		{"the_fix_lanes_own_slots", "f1", "f2", func(h *harness) {
 			h.cfg.Projects[0].MaxParallel = 1
 			first := ownerTask("a1") // takes the one ordinary slot
 			first.Priority = model.PriorityHigh
@@ -233,7 +229,7 @@ func TestATaskWithoutAHostLetsTheNextOneStart(t *testing.T) {
 			h.laneTask("f1")
 			h.laneTask("f2")
 		}},
-		{"the_lane_of_a_paused_project", "f1", "f2", hostload.ClassPriority, func(h *harness) {
+		{"the_lane_of_a_paused_project", "f1", "f2", func(h *harness) {
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.RequestPause(ctx, projAlpha)
 				return err
@@ -255,10 +251,6 @@ func TestATaskWithoutAHostLetsTheNextOneStart(t *testing.T) {
 			}
 			if got := h.task(tc.held); got.State != model.TaskQueued || got.Host != "" {
 				t.Errorf("%s is %s on host %q, want queued without a host", tc.held, got.State, got.Host)
-			}
-			asks := pl.asked(tc.held)
-			if len(asks) == 0 || asks[0].Class != tc.class {
-				t.Errorf("questions about %s = %v, want class %s", tc.held, asks, tc.class)
 			}
 		})
 	}
@@ -291,33 +283,18 @@ func TestATaskWithoutAHostLetsTheNextOneStart(t *testing.T) {
 }
 
 // see SCENARIOS LD-1
-func TestPlacementClass(t *testing.T) {
+func TestAPlanTaskIsNotPlaced(t *testing.T) {
 	parallel(t)
-	t.Run("LD-1_a_high_task_is_a_priority_start", func(t *testing.T) {
-		pl := &fakePlacer{}
-		h := placeHarness(t, testConfig(), pl)
-		task := ownerTask("a1")
-		task.Priority = model.PriorityHigh
-		h.addTask(task)
-		h.start()
-		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
-		ask := placeAsk{Task: "a1", Class: hostload.ClassPriority}
-		if diff := gocmp.Diff([]placeAsk{ask, ask}, pl.asked("a1")); diff != "" {
-			t.Errorf("questions (-want +got):\n%s", diff)
-		}
-	})
-	t.Run("LD-1_a_plan_task_starts_no_run_and_is_not_placed", func(t *testing.T) {
-		pl := &fakePlacer{answer: refusing("p1")}
-		h := placeHarness(t, testConfig(), pl)
-		h.withOwner()
-		h.planner = &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}}
-		h.start()
-		h.addTask(planTask("p1"))
-		h.until(h.taskIn("p1", model.TaskNeedsOwner))
-		if asks := pl.asked("p1"); len(asks) != 0 {
-			t.Errorf("questions = %v, want none", asks)
-		}
-	})
+	pl := &fakePlacer{answer: refusing("p1")}
+	h := placeHarness(t, testConfig(), pl)
+	h.withOwner()
+	h.planner = &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}}
+	h.start()
+	h.addTask(planTask("p1"))
+	h.until(h.taskIn("p1", model.TaskNeedsOwner))
+	if asks := pl.asked("p1"); len(asks) != 0 {
+		t.Errorf("questions = %v, want none", asks)
+	}
 }
 
 // see SCENARIOS LD-1

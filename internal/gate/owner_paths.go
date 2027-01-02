@@ -25,7 +25,7 @@ const ownerListComment = "#"
 // CheckableSection is the line that starts the checkable part of an owner-path list.
 const CheckableSection = config.CheckableSection
 
-// OwnerList is an owner-path list split into the paths only the owner releases and those the second check may.
+// OwnerList is an owner-path list split into the paths only the owner releases and those marked checkable.
 type OwnerList struct {
 	Owner, Checkable []string
 }

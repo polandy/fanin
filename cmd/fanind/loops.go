@@ -25,9 +25,7 @@ const (
 	loopEventRate   = "eventrate"
 	loopDBSize      = "dbsize"
 	loopStats       = "stats"
-	loopShadow      = "shadow"
 	loopHangups     = "hangups"
-	loopHostLoad    = "hostload"
 	// loopHostCheck runs each project's host_check on its hosts (SCENARIOS LD-16).
 	loopHostCheck = "hostcheck"
 	// loopPRClose closes the open PRs of tasks that ended without a merge (SCENARIOS PC-4).

@@ -301,7 +301,7 @@ func TestQL58ShippedListCoversTheWall(t *testing.T) {
 	}
 	files := repoFiles(t)
 	for i, g := range globs {
-		if len(scope.Inside([]string{g}, files)) == 0 && !slices.Contains(secondGuardCheckNotBuilt, g) {
+		if len(scope.Inside([]string{g}, files)) == 0 {
 			t.Errorf("entry %s of %s matches no file of the repository; drop or correct it", g, ownerList)
 		}
 		others := slices.Delete(slices.Clone(globs), i, i+1)
@@ -538,19 +538,13 @@ func TestQL59SharedFailClosed(t *testing.T) {
 	})
 }
 
-// secondGuardCheckNotBuilt are the entries of code the second guard check will add; they may match no file yet.
-var secondGuardCheckNotBuilt = []string{
-	"internal/guardcheck/", "internal/sched/guard_check*.go", "cmd/fanind/guard_check*.go",
-	"internal/config/guard_check*.go", "internal/store/guard_check*.go", "internal/model/guard_check*.go",
-}
+// checkerRestPaths are the owner-path entries that hold the headless code a guard verdict reads: the path matcher,
+// the headless runner and the scheduler's go path.
+var checkerRestPaths = []string{"internal/pathglob/", "internal/runtime/headless/", "internal/sched/gate_go_test.go"}
 
-// secondGuardCheckPaths are all entries of the second guard check: the not built ones and the code it rests on.
-var secondGuardCheckPaths = append(append([]string{}, secondGuardCheckNotBuilt...),
-	"internal/pathglob/", "internal/runtime/headless/", "internal/sched/gate_go_test.go")
-
-// TestQL16ShippedListSecondGuardCheck: the list holds every path of the second guard check and has no
+// TestQL16ShippedListHoldsTheCheckerCode: the list holds every path a guard verdict rests on and has no
 // [checkable] line yet, so every entry is the owner's alone.
-func TestQL16ShippedListSecondGuardCheck(t *testing.T) {
+func TestQL16ShippedListHoldsTheCheckerCode(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join("..", "..", ownerList))
 	if err != nil {
 		t.Fatal(err)
@@ -563,7 +557,7 @@ func TestQL16ShippedListSecondGuardCheck(t *testing.T) {
 	for _, g := range globs {
 		have[g] = true
 	}
-	for _, want := range secondGuardCheckPaths {
+	for _, want := range checkerRestPaths {
 		if !have[want] {
 			t.Errorf("owner-paths lacks %q", want)
 		}

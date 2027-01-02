@@ -1353,15 +1353,9 @@ type Host struct {
 	// Capacity Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.
 	Capacity int `json:"capacity"`
 
-	// Idle HostIdle is a worker host that has had free places for 15 minutes while queued tasks that may run there wait, in every placement.load mode (SCENARIOS LD-22). It is absent while the host is not idle with work waiting. The sentence is fanind's words; a client prints it and judges nothing.
-	Idle *HostIdle `json:"idle,omitempty"`
-
 	// Label The machine's own name when it differs from name, e.g. the hostname behind local.
 	Label    *string    `json:"label,omitempty"`
 	LastSeen *time.Time `json:"last_seen,omitempty"`
-
-	// Load HostLoad is fanind's keeper's view of a worker host (SCENARIOS UI-38). It is absent while placement.load is off. State, Sentence, the numbers and the held tasks are the keeper's words; a client prints them and judges nothing. A client that meets a state it does not know shows the host as without a reading.
-	Load *HostLoad `json:"load,omitempty"`
 
 	// Local Marks the host fanind runs on.
 	Local bool   `json:"local"`
@@ -1386,72 +1380,6 @@ type Host struct {
 	Used       int        `json:"used"`
 	Warning    *string    `json:"warning,omitempty"`
 	Workers    []Worker   `json:"workers"`
-}
-
-// HostIdle HostIdle is a worker host that has had free places for 15 minutes while queued tasks that may run there wait, in every placement.load mode (SCENARIOS LD-22). It is absent while the host is not idle with work waiting. The sentence is fanind's words; a client prints it and judges nothing.
-type HostIdle struct {
-	// Free max_workers of the host less the runs on it that hold a slot.
-	Free int `json:"free"`
-
-	// Kind The wait kind of the cause that holds the most waiting tasks back; ready when nothing holds them.
-	Kind string `json:"kind"`
-
-	// Project The project of the root task when it is another one, else that of the first waiting task behind the cause.
-	Project *string `json:"project,omitempty"`
-
-	// Sentence The state in one sentence, e.g. "Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running."
-	Sentence string `json:"sentence"`
-
-	// Since When free places and waiting work began.
-	Since time.Time `json:"since"`
-
-	// Task The root task of that wait; absent without one.
-	Task *string `json:"task,omitempty"`
-
-	// Waiting The queued tasks of the loop: fanin projects that list the host and may run there.
-	Waiting int `json:"waiting"`
-}
-
-// HostLoad HostLoad is fanind's keeper's view of a worker host (SCENARIOS UI-38). It is absent while placement.load is off. State, Sentence, the numbers and the held tasks are the keeper's words; a client prints them and judges nothing. A client that meets a state it does not know shows the host as without a reading.
-type HostLoad struct {
-	// DiskFreeBytes A measure and the limit it is judged by. Workers carries live workers and max_workers.
-	DiskFreeBytes *LoadNumber `json:"disk_free_bytes,omitempty"`
-
-	// HeldSince When the oldest held task was first held; absent without one.
-	HeldSince *time.Time `json:"held_since,omitempty"`
-
-	// HeldTasks Ids of the tasks the host holds; in observe mode those it would hold.
-	HeldTasks []string `json:"held_tasks"`
-
-	// LoadPerCore A measure and the limit it is judged by. Workers carries live workers and max_workers.
-	LoadPerCore *LoadNumber `json:"load_per_core,omitempty"`
-
-	// Measure The measure that decided the state: workers, disk, memory, load, swap or reading.
-	Measure *string `json:"measure,omitempty"`
-
-	// MemoryAvailableBytes A measure and the limit it is judged by. Workers carries live workers and max_workers.
-	MemoryAvailableBytes *LoadNumber `json:"memory_available_bytes,omitempty"`
-
-	// MemoryAvailablePercent A measure and the limit it is judged by. Workers carries live workers and max_workers.
-	MemoryAvailablePercent *LoadNumber `json:"memory_available_percent,omitempty"`
-
-	// Mode observe or enforce; in observe mode a held task is one that would be held and starts anyway.
-	Mode string `json:"mode"`
-
-	// ReadingAgeSeconds Age of the last load reading; absent before the first.
-	ReadingAgeSeconds *float32 `json:"reading_age_seconds,omitempty"`
-
-	// Sentence The state in words, with the measure, its value and its limit, e.g. "Full: load 3.1 per core, limit 1.0".
-	Sentence string `json:"sentence"`
-
-	// Settling Starts that are still charged on top of the reading.
-	Settling int `json:"settling"`
-
-	// State room, full or unknown; unknown is never room.
-	State string `json:"state"`
-
-	// Workers A measure and the limit it is judged by. Workers carries live workers and max_workers.
-	Workers LoadNumber `json:"workers"`
 }
 
 // IntakeWarning IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
@@ -1527,12 +1455,6 @@ type LiveScreen struct {
 
 	// Viewers Viewers is how many live views are open in fanind, this one included.
 	Viewers int `json:"viewers"`
-}
-
-// LoadNumber A measure and the limit it is judged by. Workers carries live workers and max_workers.
-type LoadNumber struct {
-	Limit float32 `json:"limit"`
-	Value float32 `json:"value"`
 }
 
 // Lock Lock is a project lock. It is stale when its lease ran out or its holder is no open task or live run.
@@ -1748,10 +1670,7 @@ type ProjectInfo struct {
 
 	// PausedSince PausedSince is when the pause was requested and ResumeAt when it ends by itself; both are absent while the project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).
 	PausedSince *time.Time `json:"paused_since,omitempty"`
-
-	// Rank top for a top-ranked project (SCENARIOS UI-41); absent for a normal one.
-	Rank     *string    `json:"rank,omitempty"`
-	ResumeAt *time.Time `json:"resume_at,omitempty"`
+	ResumeAt    *time.Time `json:"resume_at,omitempty"`
 
 	// ReturnSlots ReturnSlots are the slots past MaxParallel that only gate returns use (SCENARIOS CH-54).
 	ReturnSlots *int    `json:"return_slots,omitempty"`

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
-	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/hosttunnel"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -67,9 +66,25 @@ type Answer struct {
 	// Tunnel is TunnelOK or TunnelDown; Error says why it is down.
 	Tunnel string `json:"tunnel"`
 	Error  string `json:"error,omitempty"`
-	// Load is the host's hostload.Reading; it is decoded apart, so a bad one does not spoil the answer.
-	Load json.RawMessage `json:"load,omitempty"`
+	// Platform is what the host's own fanin build is: its OS and architecture, and how many cores it has. A host
+	// whose fanin is too old to tell has them empty and zero, which no measured label matches.
+	OS    string `json:"os"`
+	Arch  string `json:"arch"`
+	Cores int    `json:"cores"`
+	// Disks are the filesystems of the paths the probe was asked about, in the order it was asked for them.
+	Disks []Disk `json:"disks,omitempty"`
 }
+
+// Platform is what a host's fanin build runs on, with the bytes free on its measured filesystems.
+type Platform struct {
+	OS    string
+	Arch  string
+	Cores int
+	Disks []Disk
+}
+
+// Measured reports whether the host told its own platform; an old build on the host says nothing.
+func (p Platform) Measured() bool { return p.OS != "" && p.Arch != "" }
 
 // Host is one remote worker host.
 type Host struct {
@@ -103,9 +118,9 @@ type Deps struct {
 	Protocol, MinProtocol int
 	// Record stores a change; a failed one is tried again after the next probe.
 	Record func(ctx context.Context, c Change) error
-	// Loaded is told of every probe after its health is set: the reading, nil without a usable one, and whether the host
-	// answered at all. Nil tells nobody.
-	Loaded func(ctx context.Context, host string, load *hostload.Reading, answered bool)
+	// Informed is told of every probe after its health is set: the platform the host told, nil when it said nothing
+	// usable, and whether the host answered at all. Nil tells nobody.
+	Informed func(ctx context.Context, host string, platform *Platform, answered bool)
 	// Log is nil for slog.Default.
 	Log *slog.Logger
 }
@@ -123,11 +138,11 @@ type Monitor struct {
 	// onArm is told of every clock wait once it is armed; tests use it to step the manual clock.
 	onArm func(host string, d time.Duration)
 
-	mu     sync.Mutex
-	health map[string]model.HostHealth
-	loads  map[string]hostload.Reading
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	mu       sync.Mutex
+	health   map[string]model.HostHealth
+	platform map[string]Platform
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
 }
 
 // New returns a monitor whose hosts are all unreachable until Start's first probe answers.
@@ -137,7 +152,7 @@ func New(hosts []Host, d Deps) *Monitor {
 		log = slog.Default()
 	}
 	m := &Monitor{hosts: hosts, d: d, log: log, onArm: func(string, time.Duration) {}, health: map[string]model.HostHealth{},
-		loads: map[string]hostload.Reading{}}
+		platform: map[string]Platform{}}
 	for _, h := range hosts {
 		m.health[h.Name] = model.HostHealth{State: model.HostUnreachable, Cause: ErrNotProbed.Error(), Since: d.Clock.Now()}
 	}
@@ -155,15 +170,15 @@ func (m *Monitor) Health(host string) (model.HostHealth, bool) {
 	return h, ok
 }
 
-// Load is the reading of host's newest probe; ok is false without one, and on a nil monitor.
-func (m *Monitor) Load(host string) (hostload.Reading, bool) {
+// Platform is what the host last told of itself; ok is false without a usable answer, and on a nil monitor.
+func (m *Monitor) Platform(host string) (Platform, bool) {
 	if m == nil {
-		return hostload.Reading{}, false
+		return Platform{}, false
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	r, ok := m.loads[host]
-	return r, ok
+	p, ok := m.platform[host]
+	return p, ok
 }
 
 // Start probes every host until Stop; ctx's values reach the goroutines, its end does not stop them.
@@ -209,10 +224,10 @@ func (m *Monitor) run(ctx context.Context, h Host, tunnels Tunnels) {
 			return
 		}
 		last = answer.Protocol
-		load := m.setLoad(ctx, h.Name, state, answer.Load)
+		platform := m.setPlatform(ctx, h.Name, state, answer)
 		m.set(ctx, h.Name, state, note, cause)
-		if m.d.Loaded != nil {
-			m.d.Loaded(ctx, h.Name, load, answer.Version != "")
+		if m.d.Informed != nil {
+			m.d.Informed(ctx, h.Name, platform, answer.Version != "")
 		}
 		recorded = m.record(ctx, h.Name, recorded, state, cause)
 		wait = ProbeEvery
@@ -235,26 +250,21 @@ func (m *Monitor) set(ctx context.Context, host string, state model.HostState, n
 	m.health[host] = next
 }
 
-// setLoad keeps and returns the load of an answer fanind can serve; a missing or unreadable one drops the last reading.
-func (m *Monitor) setLoad(ctx context.Context, host string, state model.HostState, raw json.RawMessage) *hostload.Reading {
-	var reading hostload.Reading
-	ok := false
-	if len(raw) > 0 && state != model.HostVersionMismatch {
-		var err error
-		if reading, err = hostload.Decode(raw); err != nil {
-			m.log.WarnContext(ctx, "hosthealth: unreadable load reading; install fanind's fanin build on the host",
-				"host", host, "err", err)
-		}
-		ok = err == nil
+// setPlatform keeps what an answer says of the host's own build and returns it; a version mismatch keeps nothing,
+// because that build is not one fanind serves, and an answer without a platform drops the last one.
+func (m *Monitor) setPlatform(ctx context.Context, host string, state model.HostState, a Answer) *Platform {
+	p := Platform{OS: a.OS, Arch: a.Arch, Cores: a.Cores, Disks: a.Disks}
+	if state == model.HostVersionMismatch {
+		p = Platform{}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !ok {
-		delete(m.loads, host)
+	if !p.Measured() && len(p.Disks) == 0 {
+		delete(m.platform, host)
 		return nil
 	}
-	m.loads[host] = reading
-	return &reading
+	m.platform[host] = p
+	return &p
 }
 
 // record stores the change from the state recorded last and returns the state that is recorded now.

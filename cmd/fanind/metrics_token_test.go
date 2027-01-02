@@ -85,7 +85,7 @@ func TestOB47DaemonRefusesASharedMetricsToken(t *testing.T) {
 		t.Run("OB-49_"+name, func(t *testing.T) {
 			err := run(context.Background(), []string{flagConfig, metricsConfig(t, tc.yaml)}, deps{
 				getenv: func(k string) string { return tc.env[k] }, logOut: &bytes.Buffer{}, clock: clock.NewManual(t0),
-				probe: freeLocks{}, ready: func(string) { t.Error("ready called for a refused start") }})
+				ready: func(string) { t.Error("ready called for a refused start") }})
 			if !errors.Is(err, config.ErrMetricsTokenShared) {
 				t.Errorf("run = %v, want ErrMetricsTokenShared", err)
 			}

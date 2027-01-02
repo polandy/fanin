@@ -173,32 +173,35 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 		Merger: fg, Cleaner: hostCleaner{git: hg, forge: fg, rm: rm}, WipBranches: fg, Hook: hook.New(st, runner, d.clock, log), PreGo: controlPreGo{PreGoCheck: hook.NewPreGo(runner), dirs: dirs}, StateDir: state,
 		Drain: d.drain, Quota: d.quota, Usage: sched.CommandUsage{Runner: runner},
 		Worktrees: trees, Reap: d.reap, Hosts: d.hosts,
-		Loads: loadWatch(d.loads), Skills: sk, Legacy: sk, Installer: sched.CommandInstaller{Runner: hg},
+		Skills: sk, Legacy: sk, Installer: sched.CommandInstaller{Runner: hg},
 		Branches: sched.GitBranchWork{Runner: hg, Own: own}, PRs: fg,
-		Reviewer:    reviewer,
-		Decisions:   report.Bound(prDescriptions{cfg: live, st: st, forges: fg}, d.clock),
-		Temp:        temp,
-		Verifier:    verifier,
-		Arbiter:     newArbiters(runner, st, dirs),
-		OCDeliver:   ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
-		OCReview:    ocReviews{st: st, forges: fg, runner: runner},
-		Scopes:      fg,
-		Outages:     fg,
-		CIRuns:      fg,
-		Bots:        fg,
-		Clashes:     freshClashes{fg},
-		BaseSync:    fg,
-		Hygiene:     fg,
-		Planner:     controlPlanner{Planner: plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0).WithRepo(plan.GitRepo{Runner: runner}), dirs: dirs},
-		Triage:      controlTriager{Triager: triage.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), cfg.Picker.Model, 0), dirs: dirs},
-		Files:       files,
-		HostCores:   hostCores(d.hosts.Load, goruntime.NumCPU()),
-		HostMirror:  hostMirror(live, state),
-		BaseFeed:    feed,
-		RemoteHosts: wiredHosts(remotes)}
-	if d.loads != nil {
-		sd.HostPlatform, d.loads.d.Notify = d.loads.Platform, notifier
-	}
+		Reviewer:  reviewer,
+		Decisions: report.Bound(prDescriptions{cfg: live, st: st, forges: fg}, d.clock),
+		Temp:      temp,
+		Verifier:  verifier,
+		Arbiter:   newArbiters(runner, st, dirs),
+		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
+		OCReview:  ocReviews{st: st, forges: fg, runner: runner},
+		Scopes:    fg,
+		Outages:   fg,
+		CIRuns:    fg,
+		Bots:      fg,
+		Clashes:   freshClashes{fg},
+		BaseSync:  fg,
+		Hygiene:   fg,
+		Planner: controlPlanner{
+			Planner: plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0).
+				WithRepo(plan.GitRepo{Runner: runner}),
+			dirs: dirs},
+		Triage: controlTriager{
+			Triager: triage.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), cfg.Picker.Model, 0),
+			dirs:    dirs},
+		Files:        files,
+		HostCores:    hostCores(d.hosts.Platform, goruntime.NumCPU()),
+		HostPlatform: hostPlatform(d.hosts.Platform, goruntime.GOOS, goruntime.GOARCH),
+		HostMirror:   hostMirror(live, state),
+		BaseFeed:     feed,
+		RemoteHosts:  wiredHosts(remotes)}
 	if d.checks != nil {
 		sd.HostCheck, sd.HostChanged = d.checks.Result, d.checks.changed
 	}

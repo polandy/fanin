@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 )
@@ -21,12 +20,11 @@ const PlaceWorkerKind PlaceReasonKind = "worker_kind"
 // PlaceVerifyMaintain is a remote host for the maintain task of a verify skill, which runs where the verify run does (VF-62).
 const PlaceVerifyMaintain PlaceReasonKind = "verify_maintain"
 
-// spread is the placement fanind uses (docs/dev/spec/placement.md, The choice): a new task goes to the allowed host with
-// the lowest charged load, and without a load reading to the one with the fewest live workers for its size. The scheduler
-// uses it when no Placer is wired.
+// spread is the placement fanind uses (docs/dev/spec/placement.md, The choice): a new task goes to the allowed host
+// with the fewest live workers for its size. The scheduler always uses it.
 type spread struct{ s *Scheduler }
 
-func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, class hostload.Class) (Placement, error) {
+func (sp spread) Place(ctx context.Context, task model.Task, p config.Project) (Placement, error) {
 	names := hostNames(p)
 	if len(names) == 1 {
 		host := cmp.Or(task.Host, names[0])
@@ -51,7 +49,7 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, c
 	if len(allowed) == 0 {
 		return at, nil
 	}
-	best, err := sp.choose(ctx, allowed, class)
+	best, err := sp.choose(ctx, allowed)
 	if err != nil {
 		return Placement{}, err
 	}
@@ -73,19 +71,19 @@ func (sp spread) unfit(p config.Project, task model.Task, host string) PlaceReas
 	return sp.s.d.unfit(p, task, host)
 }
 
-// choose is which of the allowed hosts takes a new task of class: by load where one is read, else by the live workers.
-func (sp spread) choose(ctx context.Context, allowed []string, class hostload.Class) (LoadChoice, error) {
-	picking, classes := map[string]int{}, map[string][]hostload.Class{}
+// LoadChoice is the host with the fewest live workers, and why each other one was not chosen.
+type LoadChoice struct {
+	Host   string
+	Others map[string]PlaceReason
+}
+
+// choose is which of the allowed hosts takes a new task: the one with the fewest live workers for its cores, the
+// tasks still in their pick counted as workers already.
+func (sp spread) choose(ctx context.Context, allowed []string) (LoadChoice, error) {
+	picking := map[string]int{}
 	for _, id := range slices.Sorted(maps.Keys(sp.s.picking)) {
 		if r := sp.s.picking[id]; r.host != "" {
 			picking[r.host]++
-			classes[r.host] = append(classes[r.host], r.class)
-		}
-	}
-	if sp.s.d.Loads != nil {
-		c, err := sp.s.d.Loads.Choose(ctx, allowed, classes, class)
-		if err != nil || c.Host != "" {
-			return c, err
 		}
 	}
 	live, err := sp.live(ctx, picking)
@@ -221,7 +219,7 @@ func leastLoaded(hosts []string, live map[string]int, cores func(host string) (i
 }
 
 // placeWhy names why the hosts of at do not take the start, one reason per host, for the owner. The chosen host is left
-// out: its reason is what its load would hold it for. So are the hosts a kept task may not move to.
+// out: its reason is what its live workers would hold it for. So are the hosts a kept task may not move to.
 func placeWhy(at Placement) string {
 	var out []string
 	for _, c := range at.Candidates {
@@ -259,17 +257,12 @@ func (d *Deps) projectHold(p config.Project) string {
 
 // pickHost is the host a task about to be picked for is counted on until its run is written; ok is false when no
 // host takes its start now. The answer does not bind: the spawn asks again.
-// class is how that start meets the limits of the host.
-func (s *Admission) pickHost(ctx context.Context, p config.Project, task model.Task) (host string, class hostload.Class,
-	ok bool, err error) {
-	if class, err = s.placeClass(ctx, task); err != nil {
-		return "", "", false, err
-	}
+func (s *Admission) pickHost(ctx context.Context, p config.Project, task model.Task) (host string, ok bool, err error) {
 	kind, _ := s.host.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind))
 	if len(p.HostNames()) < 2 && s.d.endpointHost(kind) == "" {
 		at, err := s.d.startOn(ctx, p, task)
-		return hostName(at), class, err == nil, err
+		return hostName(at), err == nil, err
 	}
 	at, err := s.place(ctx, p, task)
-	return at.Host, class, err == nil && at.Host != "", err
+	return at.Host, err == nil && at.Host != "", err
 }

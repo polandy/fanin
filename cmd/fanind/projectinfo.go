@@ -46,11 +46,7 @@ func projectInfo(src config.Source) api.ProjectResolver {
 		case p.LanesOn():
 			parallel, lanes, defLane = p.SerialParallel, p.LaneNames(), p.DefaultLane()
 		}
-		var rank string
-		if p.Rank == model.RankTop {
-			rank = string(model.RankTop)
-		}
-		return wire.ProjectInfo{Rank: rank, StateBudgets: budgets, Host: p.Host, Forge: p.Forge, WorkerKind: p.WorkerKind,
+		return wire.ProjectInfo{StateBudgets: budgets, Host: p.Host, Forge: p.Forge, WorkerKind: p.WorkerKind,
 			Models: cfg.WorkerKinds[p.WorkerKind].Models, Runtime: cfg.WorkerKinds[p.WorkerKind].Runtime, MaxParallel: p.MaxParallel, MaxActivePRs: p.MaxActivePRs, MaxParkedPRs: p.MaxParkedPRs, ReturnSlots: p.ReturnSlots, FixLaneSlots: p.FixLaneSlots, Serial: p.Serial, SerialParallel: parallel, Lanes: lanes, DefaultLane: defLane, SharedPaths: p.ScopeSharedPaths, Color: color,
 			ColorSource: source}, nil
 	}

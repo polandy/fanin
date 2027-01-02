@@ -85,16 +85,16 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `busy.go` | Says why a run without a heartbeat is still busy | `busy_test.go` |
 | `dispatch.go` | Fills the free slots of every project with ready tasks | `dispatch_test.go` |
 | `dispatch_hold.go` | The holds and pending pause that keep a fresh worker from a task | `admission_test.go` |
-| `dispatch_offer.go` | Dispatch over every project; while the load can hold a start, one start at a time by the offer order | `load_hold_test.go` |
+| `dispatch_fill.go` | Fills the free slots over all projects one after another, each host taking its starts | `dispatch_test.go` |
 | `dispatch_spawn.go` | Writes the next run of a task and builds its run spec | - |
 | `owner_wait.go` | Says whether a holder waits for the owner, from its state, verdict and open go question | `owner_wait_test.go` |
 | `parked.go` | Watches parked PRs and asks or closes the park questions | `branch_faults_test.go` |
 | `parked_wait.go` | Names what a parked fix-lane task waits for | `parked_once_test.go` |
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
-| `place.go` | Asks the placement for the host of a start, before its pick and before its run, and lets the load keeper see it | `place_test.go`, `place_watch_test.go` |
+| `place.go` | Asks the placement for the host of a start, before its pick and before its run | `place_test.go` |
 | `place_fit.go` | Says whether a host has the needed labels, passed the project's `host_check` and serves the kind's endpoint | `place_fit_test.go`, `place_endpoint_test.go` |
-| `place_spread.go` | Finds the allowed hosts of a new task and chooses one by load, else by live workers | `place_spread_test.go`, `place_fit_test.go` |
+| `place_spread.go` | Finds the allowed hosts of a new task and chooses the one with the fewest live workers for its cores | `place_spread_test.go`, `place_fit_test.go` |
 | `place_why.go` | Words why no host takes a ready task | `place_fit_test.go`, `place_endpoint_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |

@@ -239,8 +239,6 @@ type faninFile struct {
 	Notify               Notify            `yaml:"notify"`
 	Redaction            Redaction         `yaml:"redaction"`
 	LocalLabels          []string          `yaml:"local_labels"`
-	LocalMaxWorkers      int               `yaml:"local_max_workers"`
-	Placement            Placement         `yaml:"placement"`
 	Models               Models            `yaml:"models"`
 	Prices               []Price           `yaml:"prices"`
 	Subscription         []SubscriptionFee `yaml:"subscription"`
@@ -290,9 +288,8 @@ func (t tree) build() (Config, error) {
 			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout)),
 			LiveViewers:        cmp.Or(f.API.LiveViewers, DefaultAPILiveViewers)},
 		ForgeCalls:  f.ForgeCalls.withDefaults(),
-		LocalLabels: f.LocalLabels, LocalMaxWorkers: f.LocalMaxWorkers, MetricsTokenEnv: f.MetricsTokenEnv,
-		Placement: Placement{Load: cmp.Or(f.Placement.Load, PlacementOff)},
-		Hosts:     map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+		LocalLabels: f.LocalLabels, MetricsTokenEnv: f.MetricsTokenEnv,
+		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	cfg.trimMidnights()
 	if !filepath.IsAbs(cfg.Store) {
 		cfg.Store = filepath.Join(t.dir, cfg.Store)
@@ -350,9 +347,6 @@ func (t tree) build() (Config, error) {
 	if v, ok := daemonDefaults[keyAutoAnswer]; ok {
 		cfg.DefaultAutoAnswer = &MovedKey{Value: v}
 	}
-	if err := refuseGuardDefaults(t.root[fileFanin]); err != nil {
-		return Config{}, err
-	}
 	for _, d := range t.projects {
 		m, err := withReviewCheckDefaults(d.m)
 		if err != nil {
@@ -375,7 +369,6 @@ func (t tree) build() (Config, error) {
 		if err := decodeStrict(d.path, merged, &p); err != nil {
 			return Config{}, err
 		}
-		p.Rank = cmp.Or(p.Rank, model.RankNormal)
 		if err := p.fillHosts(d.path); err != nil {
 			return Config{}, err
 		}

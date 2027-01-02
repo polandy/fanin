@@ -220,7 +220,7 @@ the derived colour.
 ## Host
 
 `wire.Host` is one worker host of `snapshot.hosts` ([ui](ui.md)). The fleet (`api.Config.Fleet`) names the hosts
-and their workers; the daemon adds the load from the config and the store, so no client does the arithmetic
+and their workers; the daemon adds the numbers from the config and the store, so no client does the arithmetic
 (UI-9):
 
 | Field | Source | Empty when |
@@ -234,53 +234,6 @@ and their workers; the daemon adds the load from the config and the store, so no
 | `state_cause` | why the probe finds the host not `up` | the host is `up` or not probed |
 | `state_note` | `other build <version>` of an `up` host whose build is not `fanind`'s (RH-42) | the host is not `up`, runs the same build or is not probed |
 | `state_since` | when `state` last changed | the host is not probed |
-
-### Host load
-
-`host.load` (`wire.HostLoad`) is the keeper's own view of a worker host ([placement](placement.md), UI-38 to UI-41). It
-is absent while `placement.load` is `off`, so the snapshot of an `off` daemon is as before. `api.Config.HostLoads` asks
-the keeper for each host by name; a host the keeper has no entry for gets state `unknown`, never an error. A client prints
-the block and judges nothing.
-
-| Field | Meaning |
-|---|---|
-| `state` | `room`, `full` or `unknown`; `unknown` is never room. A client that does not know a value shows no reading |
-| `mode` | the mode in force, `observe` or `enforce`. In `observe` the held tasks are those it would hold, in `enforce` those it holds |
-| `measure` | what decided the state: `workers`, `disk`, `memory`, `load`, `swap` or `reading`; absent for `room` |
-| `sentence` | the state in words with its value and limit: `Has room`, `Full: load 3.1 per core, limit 1.0`, `No reading: <reason>` |
-| `load_per_core`, `memory_available_bytes`, `memory_available_percent`, `disk_free_bytes` | `{value, limit}` as the judge sees them, with the settling charge; one the reading lacks, or any while the reading is older than 90 s, is absent |
-| `workers` | `{value: live workers, limit: max_workers}` |
-| `reading_age_seconds` | the age of the last reading; absent before the first |
-| `settling` | the starts still charged on top of the reading (3 min each) |
-| `held_tasks`, `held_since` | the ids the host holds, an empty list for none, and when the oldest was first held |
-
-The keeper lists a task as held while the judge holds it and it is asked again within one settling time (3 min); a task
-it admits, or asks for another host, leaves the list. A host with state `room` lists none. `project_info[].rank` is `top` for a top-ranked project and absent for a normal one.
-
-- An unreachable host keeps `capacity`, `used` and `projects`: they come from the config and the store, not from
-  the host. Only `workers` is empty.
-- A probed host whose `state` is not `up` lists its live runs in `workers` with status `unknown` (RH-31).
-- `used` counts where a run lives, not where its project lives now: a project moved to another host frees its old
-  host's slots only when its runs there end. `used` can therefore exceed `capacity`; a client clamps its bar and
-  never divides by a `capacity` of 0.
-- A host the fleet does not list is not shown, even when a project names it.
-
-### Host idle
-
-`host.idle` (`wire.HostIdle`) is set while the host has had free places for 15 minutes with queued work waiting that
-may run there ([placement](placement.md#the-idle-watch), LD-22), in every mode of `placement.load`; it is absent
-otherwise. `api.Config.HostIdle` asks the keeper for each host by name, beside `HostLoads`, because the load block is
-absent while `placement.load` is `off` and the idle block is not. A client prints `sentence` and judges nothing.
-
-| Field | Meaning |
-|---|---|
-| `since` | when the free places and the waiting work began |
-| `free` | `max_workers` less the runs on the host that hold a slot |
-| `waiting` | the queued tasks of the `loop: fanin` projects that list the host and may run there |
-| `kind` | the wait kind of the cause that holds the most of them back; `ready` when nothing holds them |
-| `task` | the root task of that wait; absent without one |
-| `project` | the project of the root when it is another one, else that of the cause's first waiting task |
-| `sentence` | the state in one sentence, e.g. `Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running.` |
 
 ## Task read
 

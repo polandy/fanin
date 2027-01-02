@@ -7,22 +7,38 @@ import (
 	"sync"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hostload"
+	"github.com/polandy/fanin/internal/hosthealth"
 	"github.com/polandy/fanin/internal/mirror"
 )
 
-// hostCores is sched.Deps.HostCores: local for this host, else the cores of the host's newest reading; false when
-// nobody measured them.
-func hostCores(load func(host string) (hostload.Reading, bool), local int) func(host string) (int, bool) {
+// hostCores is sched.Deps.HostCores: this host's cores when it is the control host, else the cores its own fanin
+// last told; false when nobody measured them.
+func hostCores(platform func(host string) (hosthealth.Platform, bool), local int) func(host string) (int, bool) {
 	return func(host string) (int, bool) {
 		if host == config.HostLocal {
 			return local, local > 0
 		}
-		r, ok := load(host)
-		if !ok || r.Cores == nil || *r.Cores < 1 {
+		p, ok := platform(host)
+		if !ok || p.Cores < 1 {
 			return 0, false
 		}
-		return *r.Cores, true
+		return p.Cores, true
+	}
+}
+
+// hostPlatform is sched.Deps.HostPlatform: the OS and architecture the host's own fanin build runs on, empty until it
+// first tells.
+func hostPlatform(platform func(host string) (hosthealth.Platform, bool),
+	localOS, localArch string) func(host string) (string, string) {
+	return func(host string) (string, string) {
+		if host == config.HostLocal {
+			return localOS, localArch
+		}
+		p, ok := platform(host)
+		if !ok {
+			return "", ""
+		}
+		return p.OS, p.Arch
 	}
 }
 

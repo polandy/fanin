@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 // The config sentinels.
@@ -51,10 +49,6 @@ type Config struct {
 	Hosts map[string]Host
 	// LocalLabels are the stated labels of this host.
 	LocalLabels []string
-	// LocalMaxWorkers is the worker limit of this host, 0 when unset; MaxWorkersOn has the default.
-	LocalMaxWorkers int
-	// Placement says what the load of a host does to a start.
-	Placement Placement
 	// Forges are the forges of forges.yaml by name.
 	Forges map[string]Forge
 	// WorkerKinds are the kinds of worker-kinds.yaml by name.
@@ -149,11 +143,9 @@ type Project struct {
 	NeedsRules []NeedsRule `yaml:"needs_rules,omitempty"`
 	// HostCheck is the shell command fanin doctor runs on each host to prove the project's toolchain.
 	HostCheck string `yaml:"host_check,omitempty"`
-	// Rank orders the projects that wait for one host's free slot (LD-18).
-	Rank     model.ProjectRank `yaml:"rank"`
-	Forge    string            `yaml:"forge"`
-	Base     string            `yaml:"base"`
-	Fallback string            `yaml:"fallback,omitempty"`
+	Forge     string `yaml:"forge"`
+	Base      string `yaml:"base"`
+	Fallback  string `yaml:"fallback,omitempty"`
 	// QuotaFallback are the kinds and models a run may move to when its own runway is too short, in order (QD-6).
 	QuotaFallback []QuotaCandidate `yaml:"quota_fallback,omitempty"`
 	WorkerKind    string           `yaml:"worker_kind"`

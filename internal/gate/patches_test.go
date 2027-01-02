@@ -122,11 +122,6 @@ func TestQL64TimingNotJudged(t *testing.T) {
 		wantResult(t, redAt(gate.CauseOwner, protected+workflow, gate.ProtectedNeedGo, gate.TimingNotJudged),
 			readClear(t, f, timed(githubTarget())))
 	})
-	t.Run("QL-64 a cleared head does not release it", func(t *testing.T) {
-		tg := timed(githubTarget())
-		tg.GuardCleared = headSHA
-		wantResult(t, want, readClear(t, large(spec), tg))
-	})
 	t.Run("QL-64 the owner's go releases it", func(t *testing.T) {
 		tg := timed(githubTarget())
 		tg.GuardGo = true

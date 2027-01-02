@@ -26,7 +26,6 @@ import (
 	"github.com/polandy/fanin/internal/fleet"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hosthealth"
-	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/milestone"
@@ -39,7 +38,6 @@ import (
 	"github.com/polandy/fanin/internal/runtime/quota"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
-	"github.com/polandy/fanin/internal/shadow"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/version"
@@ -48,9 +46,6 @@ import (
 
 // envConfig is the fallback of --config.
 const envConfig = "FANIN_CONFIG"
-
-// envShadow is the fallback of --shadow.
-const envShadow = "FANIN_SHADOW"
 
 // ShutdownGrace is how long open requests get to finish once fanind is stopped.
 const ShutdownGrace = 10 * time.Second
@@ -79,8 +74,6 @@ type deps struct {
 	clock  clock.Clock
 	// ready is called with the bound address once the API accepts connections.
 	ready func(addr string)
-	// probe replaces the shadow importer's flock check when set.
-	probe shadow.Probe
 	// workers replaces the scheduler's worker runtime and picker when set.
 	workers func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker)
 	// runner replaces the runner of gh and git for the forges, and of the hooks, when set.
@@ -101,7 +94,6 @@ type deps struct {
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
 	loops        *loops
 	checks       *hostChecks    // the host_check results; serveDaemon sets it (LD-16)
-	loads        *hostLoads     // the load of every worker host; serveDaemon sets it (LD-9)
 	book         *verify.Book   // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
 	verifyStop   chan struct{}  // closed after the drain: kills the verify steps still running (AW-69)
 	tempBase     string         // the temp directory of the runs' root; main sets it, empty keeps no run directories (SP-39)
@@ -151,9 +143,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	fs := flag.NewFlagSet("fanind", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	cfgPath := fs.String("config", d.getenv(envConfig), "path to the config directory ($"+envConfig+")")
-	shadowDir := fs.String("shadow", d.getenv(envShadow), "bash state directory to import ($"+envShadow+")")
 	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w; usage: fanind [--config DIR] [--shadow DIR]", errUsage, err)
+		return fmt.Errorf("%w: %w; usage: fanind [--config DIR]", errUsage, err)
 	}
 	if *cfgPath == "" {
 		return fmt.Errorf("%w: set --config or $%s to the config directory", errNoConfig, envConfig)
@@ -187,10 +178,6 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 			log.Error("fanind: close the store", "err", err)
 		}
 	}()
-	d.loads, err = newHostLoads(ctx, hostLoadDeps{Config: live, Store: st, Clock: d.clock, Reader: hostload.Host(), Log: log})
-	if err != nil {
-		return err
-	}
 	d.hosts = newHostHealth(cfg, st, log, d)
 	if err := backfillCost(ctx, st, log); err != nil {
 		return fmt.Errorf("fanind: %w", err)
@@ -243,13 +230,6 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	reloader := newReloader(cfg.Dir, live, st, parts, log)
 	reloader.Hooks = append(reloader.Hooks, movedKeyNotes{svc, log})
 	defer startHangups(ctx, d.hangups, reloader, log, d.loops)()
-	if *shadowDir != "" {
-		stop, err := startShadow(ctx, *shadowDir, cfg, st, log, d)
-		if err != nil {
-			return err
-		}
-		defer stop()
-	}
 	in := intake.New(live, st).WithTracked(trackedFiles(parts.forges, intake.GitProbe{Runner: exec.Runner{Secrets: d.secrets}}.TrackedFiles))
 	svc.SetFollowUps(followUps{in: in})
 	hooks, stopIntake, err := startIntake(ctx, cfg, st, in, log, d)
@@ -302,10 +282,22 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		ClosesPRs: closesPRsOf(live), BacklogPulls: backlogPullsOf(live),
 		MetricsToken: cfg.MetricsToken(d.getenv),
 
-		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), HostLoads: hostLoadsOf(d.loads), HostIdle: watchedIdle(d.loads, parts.sched, d.checks, d.hosts.Health, d.drain), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Health: d.hosts.Health, Log: log}), Owner: svc, Intake: in, Milestones: ms,
+		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live),
+		Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d),
+			Clock: d.clock, Managed: managedAgents(st), Health: d.hosts.Health, Log: log}),
+		Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: toolVerifier, Ask: workers.ask, Decide: workers.decide, Reserve: workers.reserve, PRImages: workers.prImages, Push: workers.push, Decisions: svc, Stats: statsRebuilder{st: st},
-		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Learn: st, Causes: st, Lessons: st, Formal: st, FormalCoverage: formalCoverage{cfg: live, runner: runnerOf(d)}, StatsMarkers: st, StatsTargets: statsTargetsOf(live), StatsCost: statsCostOf(live), UsageReadings: usageOf(parts.sched), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithHosts(d.loads.Metrics), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
+		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Learn: st, Causes: st, Lessons: st,
+		Formal: st, FormalCoverage: formalCoverage{cfg: live, runner: runnerOf(d)},
+		StatsMarkers: st, StatsTargets: statsTargetsOf(live),
+		StatsCost:     statsCostOf(live),
+		UsageReadings: usageOf(parts.sched),
+		Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock),
+			metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts),
+			metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithTimings(timings))),
+		ForgeTokens:   forgeTokens(cfg, d.getenv),
+		StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
 		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), Streams: streams,
 		Screens: parts.screens, MaxLiveViewers: cfg.API.LiveViewers,
 		PRLinks: prLinks(live), ForgeLinks: forgeLinks(live, parts.forges.repo), MainChecks: mainChecksOf(live, parts.forges), TrustedProxy: proxy, OIDC: oidc, Queue: queuesOf(parts.sched), Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits, ModelLimits: d.modelLimits, Archive: archiveOpener(st, cfg.Store),
@@ -334,27 +326,6 @@ func fanin(cfg config.Config) map[string]bool {
 		}
 	}
 	return out
-}
-
-// startShadow imports dir once, then keeps importing it until the returned stop, which waits for the loop; the
-// projects with loop: fanin are skipped.
-func startShadow(ctx context.Context, dir string, cfg config.Config, st *store.Store, log *slog.Logger,
-	d deps) (func(), error) {
-	im := shadow.New(dir, st, d.clock, log)
-	im.Skip = fanin(cfg)
-	if d.probe != nil {
-		im.Probe = d.probe
-	}
-	if err := im.Import(ctx); err != nil {
-		return nil, fmt.Errorf("fanind: first shadow import: %w; fix the state directory or drop --shadow", err)
-	}
-	loopCtx, cancel := context.WithCancel(ctx)
-	done := d.loops.Go(loopCtx, loopShadow, im.Run)
-	log.Info("fanind: shadow import running", "dir", dir, "interval", shadow.Interval)
-	return func() {
-		cancel()
-		<-done
-	}, nil
 }
 
 // serve runs the API on ln until ctx ends, keeps serving it through drain, then cancels open requests (event

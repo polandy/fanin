@@ -1,8 +1,13 @@
-# ADR-0034: fanind reads the load of a host with its own probe
+# ADR-0034: fanind reads what it needs of a host with its own probe
 
 ## Status
 
-Accepted.
+Withdrawn as a load probe on 2027-01-02, with the load judgement of a start: nothing measures or weighs a host's
+CPU, memory, load average or free disk any more. What stands is the smaller half of the decision: `fanin host-probe`
+still answers `os`, `arch` and `cores` of its own build and measures the filesystems it is asked about, on the
+channel and tick the health probe already had, because one source of these numbers with one meaning per field on
+Linux and macOS still beats a second way to fail ([placement](../spec/placement.md#the-probe-answer)). The readers,
+the judge, the modes and the keeper are gone.
 
 ## Context
 
@@ -31,6 +36,5 @@ Option A. Prometheus stays the dashboard.
 ## Consequences
 
 The fields are fanin's to define and to keep true on both systems ([placement](../spec/placement.md)). A new field
-raises `faninmcp.Protocol`.
-A reading is a sample of 30 s, so the load fills a host only after four readings in a row
-([hysteresis](../spec/placement.md#hysteresis)); a single high sample is what one test run gives.
+raises `faninmcp.Protocol`. The probe is stateless and prints counters and numbers of the moment; a consumer that
+wants a rate takes the difference of two answers itself.

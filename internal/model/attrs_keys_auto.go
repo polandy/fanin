@@ -3,6 +3,9 @@ package model
 // AttrOption is the label of the option fanin picked in an auto_answered event.
 const AttrOption = "option"
 
+// AttrLimit is the limit on self-help that left a stop to the owner, the AttrLimit of an auto_refused event.
+const AttrLimit = "limit"
+
 // SelfHelpLimit names the limit on self-help that left a stop to the owner; auto_refused carries it as AttrLimit.
 type SelfHelpLimit string
 
