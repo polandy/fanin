@@ -400,5 +400,5 @@
 - Then: `EventsAfter` returns the row with its attrs and the ordinary event appended after it, `Events` reads the one
   with a task, and `LatestEvents` reads the row while it is its project's newest; neither row is `ErrCorrupt` and no
   read that meets it fails as a whole.
-- Source: owner review (2027-01-02), `docs/dev/spec/store.md` (Event rows). Test:
+- Source: PR review (2027-01-02), `docs/dev/spec/store.md` (Event rows). Test:
   `internal/store/retired_events_test.go`. Mark: NEW.
