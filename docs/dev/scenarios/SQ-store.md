@@ -393,3 +393,12 @@
   drop removes only its row; a missing row is "not found" on a read and no error on a drop. An empty scope, key or value
   is `ErrInvalid` and stores nothing; a failed read is an error, never "not found".
 - Source: `docs/dev/spec/autopilot.md` (Owner settings). Test: `internal/store/owner_setting_test.go`. Mark: NEW.
+
+**SQ-57**
+- Given: a store of an older fanind that holds rows of the retired load keeper: a `host_load` of a task and a
+  `host_idle` as a daemon event, each with the attrs that build wrote.
+- Then: `EventsAfter` returns the row with its attrs and the ordinary event appended after it, `Events` reads the one
+  with a task, and `LatestEvents` reads the row while it is its project's newest; neither row is `ErrCorrupt` and no
+  read that meets it fails as a whole.
+- Source: owner review (2027-01-02), `docs/dev/spec/store.md` (Event rows). Test:
+  `internal/store/retired_events_test.go`. Mark: NEW.
