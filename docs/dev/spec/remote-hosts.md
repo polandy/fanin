@@ -488,8 +488,8 @@ nothing: that build is not one `fanind` serves.
   second probe.
 - A failed probe (ssh, or an unreadable answer) forgets the last answer, so the next probe sends `--url` alone: a
   host set back to an older `fanin` is `up` again after one failed probe, and loses its platform then too.
-- An answer whose `os`, `arch` or `cores` is not what the probe is leaves the host without a platform; the monitor
-  logs it. A `version_mismatch` host has none.
+- An answer whose `os`, `arch` or `cores` is not what the probe is leaves the host without a platform. A
+  `version_mismatch` host has none.
 
 ## Doctor (RH-29)
 

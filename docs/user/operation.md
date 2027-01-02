@@ -54,10 +54,16 @@ A task no host takes stays queued and says why: `fanin why <task>` names the rea
 unreachable. A started task never moves.` The task spends no model pick and no run row, raises no stalled question, and
 starts by itself once a host takes it again. The project as a whole is held only while none of its hosts is `up`.
 
-What to do: start what holds a task by its host reason at the source. Stop what else runs on the host and free disk
-(old run directories and build caches show up in `fanin doctor`'s disk row), install the toolchain the project's
-`host_check` asks for, add the missing `git clone --bare` for a host's mirror, or give the project another host in its
-`hosts` list and reload.
+What to do: fix what the reason names. A host that `is unreachable` needs its machine, its network and ssh at its
+`address`. One that `has no working tunnel` needs `fanind` running and its `tunnel_port` free there; one that `runs a
+fanin build of another protocol` needs the build of the running `fanind` installed at its `fanin_path`. A host that
+`lacks` a label gets the label in its `labels` list or loses the task to another host — note that an old `fanin`
+never tells its platform, so no `os:` or `arch:` label ever matches such a host (see
+[Remote worker hosts](install.md#remote-worker-hosts)). A host that `fails the host_check` needs the toolchain its
+detail names; `no host_check result` only says the check has not run yet. A host refused for its mirror needs the
+project's `git clone --bare` there. Disk holds nothing by itself: free space of a host's `workdir` is the
+`host-disk` row of `fanin doctor`, where old run directories and build caches show up. When no host fits, give the
+project another host in its `hosts` list and reload.
 
 A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
 `lane ui: a12 running; 2 queued, a14 waits on a12: lane ui busy` or `lane backend: free; 1 queued`: the tasks that
