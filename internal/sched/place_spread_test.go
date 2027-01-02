@@ -9,7 +9,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -265,16 +264,10 @@ func TestLD12TheTempSweepListsEveryListedHost(t *testing.T) {
 // placeOf asks the scheduler's placement for a start of task on the loop.
 func (h *harness) placeOf(task model.Task) (Placement, error) {
 	h.t.Helper()
-	return h.placeAs(task, hostload.ClassOrdinary)
-}
-
-// placeAs is placeOf for a start of class.
-func (h *harness) placeAs(task model.Task, class hostload.Class) (Placement, error) {
-	h.t.Helper()
 	var at Placement
 	var err error
 	h.onLoop(func(ctx context.Context) {
-		at, err = h.s.d.Placer.Place(ctx, task, h.alpha(), class)
+		at, err = h.s.d.Placer.Place(ctx, task, h.alpha())
 	})
 	return at, err
 }
@@ -421,7 +414,7 @@ func TestLD13TheAnswerNamesEveryHost(t *testing.T) {
 			restore := h.renamed("tasks")
 			defer restore()
 			clear(h.s.views)
-			got, err = h.s.d.Placer.Place(ctx, free, h.alpha(), hostload.ClassOrdinary)
+			got, err = h.s.d.Placer.Place(ctx, free, h.alpha())
 		})
 		if err == nil || got.Host != "" || !strings.Contains(err.Error(), "count the live workers of project "+projAlpha) {
 			t.Errorf("placement = %+v, %v; want no host and the failed count named", got, err)

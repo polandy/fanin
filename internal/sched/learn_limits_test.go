@@ -297,25 +297,6 @@ func TestLR30Priority(t *testing.T) {
 	}
 }
 
-func TestLR30NoStartPassOnASoftFullHost(t *testing.T) {
-	ranks := map[string]model.ProjectRank{"learner": model.RankNormal, "high": model.RankNormal}
-	h, j := holdHarness(t, ranks)
-	j.read(1.2, 500)
-	queued := ownerTask("l1")
-	queued.Priority, queued.Labels = model.PriorityHigh, []string{model.LabelLearn}
-	h.addTask(inProject(queued, "learner"))
-	h.start()
-	h.until(func() bool { return len(h.waitsOf("l1", model.WaitHostFull)) > 0 })
-	high := ownerTask("h1")
-	high.Priority = model.PriorityHigh
-	h.addTask(inProject(high, "high"))
-	h.until(h.runIn(RunID("h1", 1), model.RunWorking))
-	h.quiet()
-	if len(h.runs("l1")) != 0 {
-		t.Error("the learn task passed a soft-full host")
-	}
-}
-
 func TestLR29InterventionsCountTasks(t *testing.T) {
 	parallel(t)
 	cause := model.RedCause(model.InterventionHoldAdd)

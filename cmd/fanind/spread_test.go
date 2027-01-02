@@ -8,19 +8,18 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hostload"
+	"github.com/polandy/fanin/internal/hosthealth"
 	"github.com/polandy/fanin/internal/mirror"
 )
 
-// hostBare is a host whose reading has no cores.
+// hostBare is a host whose platform was never told.
 const hostBare = "bare"
 
-// TestHostCores covers SCENARIOS LD-13: the cores of a worker host come from its newest reading, this host's are its
-// own, and a host without a usable reading has none.
+// TestHostCores covers SCENARIOS LD-13: the cores of a worker host come from what its fanin last told, this host's
+// are its own, and a host that never told has none.
 func TestHostCores(t *testing.T) {
-	four, zero := 4, 0
-	readings := map[string]hostload.Reading{hostBox: {Cores: &four}, hostNUC: {Cores: &zero}, hostBare: {}}
-	cores := hostCores(func(h string) (hostload.Reading, bool) { r, ok := readings[h]; return r, ok }, 8)
+	platforms := map[string]hosthealth.Platform{hostBox: {OS: "linux", Arch: "amd64", Cores: 4}, hostNUC: {OS: "linux", Arch: "amd64", Cores: 0}, hostBare: {}}
+	cores := hostCores(func(h string) (hosthealth.Platform, bool) { p, ok := platforms[h]; return p, ok }, 8)
 	for _, tc := range []struct {
 		host string
 		want int
@@ -32,8 +31,24 @@ func TestHostCores(t *testing.T) {
 			t.Errorf("LD-13 cores of %s = %d, %v; want %d, %v", tc.host, got, ok, tc.want, tc.ok)
 		}
 	}
-	if got, ok := hostCores(func(string) (hostload.Reading, bool) { return hostload.Reading{}, false }, 0)(config.HostLocal); ok {
+	if got, ok := hostCores(func(string) (hosthealth.Platform, bool) { return hosthealth.Platform{}, false }, 0)(config.HostLocal); ok {
 		t.Errorf("LD-13 cores of this host when unknown = %d, true; want none", got)
+	}
+}
+
+// TestHostPlatform covers SCENARIOS LD-15: this host answers its own build's OS and architecture, a worker host the
+// ones its fanin told, and empty until it first told.
+func TestHostPlatform(t *testing.T) {
+	platforms := map[string]hosthealth.Platform{hostBox: {OS: "linux", Arch: "arm64", Cores: 4}}
+	platform := hostPlatform(func(h string) (hosthealth.Platform, bool) { p, ok := platforms[h]; return p, ok }, "darwin", "arm64")
+	for _, tc := range []struct {
+		host, os, arch string
+	}{
+		{config.HostLocal, "darwin", "arm64"}, {hostBox, "linux", "arm64"}, {"unread", "", ""},
+	} {
+		if os, arch := platform(tc.host); os != tc.os || arch != tc.arch {
+			t.Errorf("LD-15 platform of %s = %q/%q, want %q/%q", tc.host, os, arch, tc.os, tc.arch)
+		}
 	}
 }
 

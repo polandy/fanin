@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -11,7 +10,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -209,75 +207,6 @@ func TestLD16OnlyAHostThatPassedTheCheckTakesATask(t *testing.T) {
 	})
 }
 
-// TestLD12TheLoadChoosesAmongTheAllowedHosts covers SCENARIOS LD-12 and LD-17: the keeper is asked for the allowed hosts
-// only, its choice is taken with its reasons, and without one the live workers decide.
-func TestLD12TheLoadChoosesAmongTheAllowedHosts(t *testing.T) {
-	parallel(t)
-	full := PlaceReason{Kind: PlaceFull, Text: "host far is full (6 of 6 workers)"}
-	setup := func(t *testing.T, w *fakeWatch) *harness {
-		h := spreadHarness(t, []string{hostFar, hostNext, config.HostLocal}, bothUp(), needsDocker)
-		h.label(hostFar, needDocker)
-		h.label(hostNext, needDocker)
-		h.loads = w
-		h.start()
-		h.quiet()
-		return h
-	}
-	free := model.Task{ID: "n1", Labels: []string{labelDocker}}
-	t.Run("LD-12_the_chosen_host_gets_the_worktree_and_the_run", func(t *testing.T) {
-		w := &fakeWatch{choose: func([]string) (LoadChoice, error) {
-			return LoadChoice{Host: hostNext, Others: map[string]PlaceReason{hostFar: full}}, nil
-		}}
-		h := setup(t, w)
-		task := ownerTask("a1")
-		task.Labels = free.Labels
-		h.addTask(task)
-		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
-		if h.task("a1").Host != hostNext || h.run(RunID("a1", 1)).Worker.Host != hostNext {
-			t.Errorf("task on %q, run on %q, want both on %s", h.task("a1").Host, h.run(RunID("a1", 1)).Worker.Host, hostNext)
-		}
-		if got := h.startSpec(AgentName("a1", 1)).Host; got != hostNext {
-			t.Errorf("worker started on %q, want %s", got, hostNext)
-		}
-		if got := h.notOn(hostNext); len(got) != 0 || len(h.wt.touched()) == 0 {
-			t.Errorf("worktree steps elsewhere: %q of %q, want all on %s", got, h.wt.touched(), hostNext)
-		}
-	})
-	t.Run("LD-17_the_answer_carries_the_reasons_of_the_keeper", func(t *testing.T) {
-		w := &fakeWatch{choose: func([]string) (LoadChoice, error) {
-			return LoadChoice{Host: hostNext, Others: map[string]PlaceReason{hostFar: full}}, nil
-		}}
-		h := setup(t, w)
-		h.onLoop(func(context.Context) {
-			h.s.picking["zz"] = reservation{project: projAlpha, slot: 3, host: hostFar, class: hostload.ClassOrdinary}
-		})
-		at, err := h.placeOf(free)
-		h.onLoop(func(context.Context) { delete(h.s.picking, "zz") })
-		if err != nil || at.Host != hostNext || !cmp.Equal(at.Candidates[0].Reason, full) {
-			t.Errorf("placement = %+v, %v; want %s and far full", at, err, hostNext)
-		}
-		want := chooseAsk{Hosts: []string{hostFar, hostNext}, Picking: map[string][]hostload.Class{hostFar: {hostload.ClassOrdinary}}, Class: hostload.ClassOrdinary}
-		if diff := cmp.Diff(want, w.asked[len(w.asked)-1]); diff != "" {
-			t.Errorf("question to the keeper (-want +got):\n%s", diff)
-		}
-	})
-	t.Run("LD-13_without_a_reading_the_live_workers_decide", func(t *testing.T) {
-		h := setup(t, &fakeWatch{})
-		at, err := h.placeOf(free)
-		if err != nil || at.Host != hostFar {
-			t.Errorf("placement = %+v, %v; want %s", at, err, hostFar)
-		}
-	})
-	t.Run("LD-17_a_keeper_that_cannot_answer_starts_nothing", func(t *testing.T) {
-		broken := errors.New("store unreadable")
-		h := setup(t, &fakeWatch{choose: func([]string) (LoadChoice, error) { return LoadChoice{}, broken }})
-		at, err := h.placeOf(free)
-		if !errors.Is(err, broken) || at.Host != "" {
-			t.Errorf("placement = %+v, %v; want no host and %v", at, err, broken)
-		}
-	})
-}
-
 // TestLD14AStartedTaskWaitsForItsHost covers SCENARIOS LD-14: nothing of it starts on an idle host.
 func TestLD14AStartedTaskWaitsForItsHost(t *testing.T) {
 	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
@@ -352,8 +281,8 @@ func TestLD17TheShortReasonOfAKeptTaskNamesOnlyRealReasons(t *testing.T) {
 }
 
 func TestLD17HostWaitText(t *testing.T) {
-	full := func(host, words string) Candidate {
-		return Candidate{Host: host, Reason: PlaceReason{Kind: PlaceFull, Text: "host " + host + " is full (" + words + ")"}}
+	taken := func(host, words string) Candidate {
+		return Candidate{Host: host, Reason: PlaceReason{Kind: PlaceNotBest, Text: "host " + host + " is taken (" + words + ")"}}
 	}
 	down := func(host string, s model.HostState) Candidate { return Candidate{Host: host, Reason: notUp(host, s)} }
 	lacks := Candidate{Host: "A", Reason: PlaceReason{Kind: PlaceLabel, Missing: []string{needDocker}, Text: "host A lacks docker"}}
@@ -361,12 +290,12 @@ func TestLD17HostWaitText(t *testing.T) {
 		name, kept, want string
 		of               []Candidate
 	}{
-		{"LD-17_each_host_with_its_reason", "", "waits: host A is full (2 GiB memory left, limit 4 GiB), host B is unreachable",
-			[]Candidate{full("A", "2 GiB memory left, limit 4 GiB"), down("B", model.HostUnreachable)}},
-		{"LD-17_a_kept_host", "A", "waits: its worktree is on host A, which is full (load 1.4 per core, limit 1.0). A started task never moves",
-			[]Candidate{full("A", "load 1.4 per core, limit 1.0"), {Host: "B", Reason: PlaceReason{Kind: PlaceKept, Text: "A"}}}},
-		{"LD-17_the_one_host_with_the_label", "", "waits: it needs docker, only host B has it, and host B is full (6 of 6 workers)",
-			[]Candidate{lacks, full("B", "6 of 6 workers")}},
+		{"LD-17_each_host_with_its_reason", "", "waits: host A is taken (no live place), host B is unreachable",
+			[]Candidate{taken("A", "no live place"), down("B", model.HostUnreachable)}},
+		{"LD-17_a_kept_host", "A", "waits: its worktree is on host A, which is taken (all slots live). A started task never moves",
+			[]Candidate{taken("A", "all slots live"), {Host: "B", Reason: PlaceReason{Kind: PlaceKept, Text: "A"}}}},
+		{"LD-17_the_one_host_with_the_label", "", "waits: it needs docker, only host B has it, and host B is taken (all slots live)",
+			[]Candidate{lacks, taken("B", "all slots live")}},
 		{"LD-17_no_host_has_the_label", "", "waits: host A lacks docker", []Candidate{lacks}},
 		{"LD-17_a_down_tunnel_and_another_protocol", "",
 			"waits: host A has no working tunnel, host B runs a fanin build of another protocol",
@@ -379,14 +308,6 @@ func TestLD17HostWaitText(t *testing.T) {
 				t.Errorf("text = %q, want %q", got, c.want)
 			}
 		})
-	}
-	for state, want := range map[hostload.Verdict]PlaceReasonKind{
-		{State: model.HostLoadUnknown, Reason: "no load reading"}: PlaceUnknown,
-		{State: model.HostLoadFull}:                               PlaceFull,
-	} {
-		if got := LoadReason("A", state); got.Kind != want || got.Verdict != state {
-			t.Errorf("LoadReason(%+v) = %+v, want %s", state, got, want)
-		}
 	}
 }
 
@@ -419,22 +340,5 @@ func TestLD26UnfitFiltersAHost(t *testing.T) {
 				t.Errorf("Unfit = %+v, want kind %q", got, c.want)
 			}
 		})
-	}
-}
-
-// see SCENARIOS LD-6: the spread asks the keeper for the host of a start with that start's class, so a priority start
-// goes to a host that lets it pass.
-func TestLD6TheSpreadAsksWithTheClass(t *testing.T) {
-	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
-	w := &fakeWatch{}
-	h.loads = w
-	h.start()
-	if _, err := h.placeAs(ownerTask("a1"), hostload.ClassPriority); err != nil {
-		t.Fatal(err)
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if len(w.asked) == 0 || w.asked[len(w.asked)-1].Class != hostload.ClassPriority {
-		t.Errorf("questions to the keeper = %+v, want the last with class %s", w.asked, hostload.ClassPriority)
 	}
 }
