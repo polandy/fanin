@@ -141,7 +141,6 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - `internal/testutil`: Script fakes for tools on PATH
 - `internal/timingfix`: Tells a loosened test timing from a fix
 - `internal/triage`: Asks why a run's fix rounds failed
-- `internal/tui`: Terminal client
 - `internal/upgrade`: Integration tests of the upgrade script
 - `internal/verify`: Fast verify tier for a run's worktree
 - `internal/verifyinit`: Queues the setup task for a verify skill

@@ -26,7 +26,6 @@ commands:
   status
   sweep
   task
-  tui
   verify
   version
   wait
@@ -141,9 +140,6 @@ cmd_task_resume.go resumeFlags: --note string
 cmd_task_resume.go resumeFlags: --reason string
 cmd_task_scope.go runTaskScope: --add value
 cmd_task_scope.go runTaskScope: --reason string
-cmd_tui.go runTUI: --ascii bool
-cmd_tui.go runTUI: --project string
-cmd_tui.go runTUI: --view string
 cmd_verify.go runVerify: --app string
 cmd_verify.go verifyArgs: --json bool
 cmd_wait.go runWait: --after int64
