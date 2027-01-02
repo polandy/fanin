@@ -118,7 +118,6 @@
     "stack_changed",
     "host_state",
     "host_held",
-    "host_load",
     "salvage_ended",
     "go_carried",
     "go_ended",
@@ -135,8 +134,7 @@
     "ci_cancel_accepted",
     "ci_rerun",
     "owner_note",
-    "verify_hold_started",
-    "host_idle"
+    "verify_hold_started"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -257,7 +255,6 @@
     "stack_changed",
     "host_state",
     "host_held",
-    "host_load",
     "salvage_ended",
     "go_carried",
     "go_ended",
@@ -274,7 +271,6 @@
     "ci_cancel_accepted",
     "ci_rerun",
     "owner_note",
-    "verify_hold_started",
-    "host_idle"
+    "verify_hold_started"
   ]
 }

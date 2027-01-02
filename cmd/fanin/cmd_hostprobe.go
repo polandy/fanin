@@ -8,19 +8,16 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"runtime"
 	"time"
 
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/hosthealth"
-	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // hostProbeTimeout bounds the health request through the tunnel, below the probe's own ssh limit.
 const hostProbeTimeout = 10 * time.Second
-
-// hostReader reads this host's load; tests replace it.
-var hostReader = hostload.Host
 
 // healthRoute is fanind's unauthenticated health route.
 const healthRoute = "/api/v1/health"
@@ -52,15 +49,12 @@ func runHostProbe(ctx context.Context, _ Globals, out cli.Output, args []string)
 	if *url == "" || fs.NArg() > 0 {
 		return cli.Usagef("%s needs --url http://127.0.0.1:<tunnel_port> and takes only --disk <path> besides", hosthealth.Command)
 	}
-	a := hosthealth.Answer{Version: hosthealth.BuildVersion(), Protocol: faninmcp.Protocol, Tunnel: hosthealth.TunnelOK}
+	a := hosthealth.Answer{Version: hosthealth.BuildVersion(), Protocol: faninmcp.Protocol, Tunnel: hosthealth.TunnelOK,
+		OS: runtime.GOOS, Arch: runtime.GOARCH, Cores: runtime.NumCPU()}
 	if err := askHealth(ctx, *url); err != nil {
 		a.Tunnel, a.Error = hosthealth.TunnelDown, err.Error()
 	}
-	load, err := json.Marshal(hostReader().Read(ctx, disks))
-	if err != nil {
-		return fmt.Errorf("%s: encode the load: %w", hosthealth.Command, err)
-	}
-	a.Load = load
+	a.Disks = hosthealth.Measure(hosthealth.Statfs, disks)
 	line, err := json.Marshal(a)
 	if err != nil {
 		return fmt.Errorf("%s: encode the answer: %w", hosthealth.Command, err)

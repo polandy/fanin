@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"path"
 	"slices"
+	"sync"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hosthealth"
-	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -45,12 +45,9 @@ func newHostHealth(cfg config.Config, st *store.Store, log *slog.Logger, d deps)
 
 // healthDeps are the monitor's seams: this build and the host protocol numbers it serves (RH-41).
 func healthDeps(st *store.Store, log *slog.Logger, d deps) hosthealth.Deps {
-	hd := hosthealth.Deps{Runner: runnerOf(d), Clock: d.clock, Version: hosthealth.BuildVersion(),
-		Protocol: faninmcp.Protocol, MinProtocol: faninmcp.MinProtocol, Record: recordHostState(st), Log: log}
-	if d.loads != nil {
-		hd.Loaded = probed(d.loads, d.checks)
-	}
-	return hd
+	return hosthealth.Deps{Runner: runnerOf(d), Clock: d.clock, Version: hosthealth.BuildVersion(),
+		Protocol: faninmcp.Protocol, MinProtocol: faninmcp.MinProtocol, Record: recordHostState(st), Log: log,
+		Informed: informed(d.checks)}
 }
 
 // recordHostState appends one host_state event per change, which also wakes the scheduler (RH-28).
@@ -72,17 +69,25 @@ func recordHostState(st *store.Store) func(context.Context, hosthealth.Change) e
 	}
 }
 
-// probed gives what a probe of a host found to the load keeper and asks for the host's checks. The first platform of a
-// host wakes the scheduler, whose tasks may wait for it.
-func probed(loads *hostLoads, checks *hostChecks) func(context.Context, string, *hostload.Reading, bool) {
-	return func(ctx context.Context, host string, load *hostload.Reading, answered bool) {
-		wasOS, wasArch := loads.Platform(host)
-		loads.Loaded(ctx, host, load, answered)
+// informed tells the host checks of every probe and wakes them when a host tells a new platform, whose labels a task
+// may wait for. The last platform of each host is kept here, because the monitor probes on its own clock.
+func informed(checks *hostChecks) func(context.Context, string, *hosthealth.Platform, bool) {
+	var mu sync.Mutex
+	seen := map[string]hosthealth.Platform{}
+	return func(ctx context.Context, host string, p *hosthealth.Platform, answered bool) {
 		if checks == nil {
 			return
 		}
-		if os, arch := loads.Platform(host); os != wasOS || arch != wasArch {
-			poke(checks.changed)
+		if p != nil && p.Measured() {
+			mu.Lock()
+			was, ok := seen[host]
+			if !ok || was.OS != p.OS || was.Arch != p.Arch {
+				seen[host] = *p
+				mu.Unlock()
+				poke(checks.changed)
+			} else {
+				mu.Unlock()
+			}
 		}
 		checks.Probed(host)
 	}

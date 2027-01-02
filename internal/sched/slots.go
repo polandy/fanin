@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -123,6 +122,4 @@ type reservation struct {
 	slot    int
 	// host is where the task is counted until its run is written; empty for a planner, which runs on the control host.
 	host string
-	// class is how the start meets the limits of host.
-	class hostload.Class
 }

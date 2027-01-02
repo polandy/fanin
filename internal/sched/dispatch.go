@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -45,9 +44,6 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		return err
 	}
 	for !s.host.paused(p.Name) && s.gaps.scans[p.Name] == 0 {
-		if s.turn.done() {
-			return nil
-		}
 		load, err := s.load(ctx, p)
 		if err != nil {
 			return err
@@ -67,7 +63,7 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		if task.FixLane {
 			note = laneStartNote
 		}
-		if err := s.startCounted(ctx, p, task, slot, load.taken, note); err != nil {
+		if _, err := s.startPicked(ctx, p, task, slot, load.taken, note); err != nil {
 			return err
 		}
 	}
@@ -143,10 +139,6 @@ func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task,
 	}
 	overlap := s.host.overlapping(ctx, p, ready, open, fixes)
 	sortPickOrder(ready, overlap)
-	if i := slices.IndexFunc(ready, func(t model.Task) bool { return t.ID == s.turn.first }); i > 0 {
-		first := ready[i]
-		ready = slices.Insert(slices.Delete(ready, i, i+1), 0, first)
-	}
 	var ceiling model.TaskID
 	for _, t := range ready {
 		if backoff[t.ID] {
@@ -198,7 +190,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
-	host, class, ok, err := s.pickHost(ctx, p, task)
+	host, ok, err := s.pickHost(ctx, p, task)
 	if err != nil || !ok {
 		s.host.dropFallback(task.ID) // a kept fallback would be judged again in place of the task's own kind
 		return false, err
@@ -214,7 +206,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		s.host.endLease(ctx, l)
 		return false, err
 	}
-	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host, class: class}
+	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken,
 		Endpoint: pickerEndpoint(s.d.Config, p)}
