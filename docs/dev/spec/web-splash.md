@@ -6,7 +6,7 @@ choice 2026-12-07: proposal P2 "Pipeline", which replaces P1 "Trichter" (owner c
 first snapshot, shows what fanin does and gets out of the way. Reference animation:
 [`mockups/web-splash/p2-pipeline.html`](../mockups/web-splash/p2-pipeline.html), a standalone demo with a Replay
 button (its caption does not fade; production fades it). Brand: [`docs/brand`](../../brand/README.md). Scenario:
-UI-R25 (see [Tests](#tests)). The TUI counterpart is the start animation in [tui.md](tui.md#start-animation).
+UI-R25 (see [Tests](#tests)).
 
 ## Idea
 

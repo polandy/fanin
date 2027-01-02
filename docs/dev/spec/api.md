@@ -195,7 +195,7 @@ resolves `kind` and `runtime`; without it both stay empty.
 
 ## Project info
 
-`wire.Snapshot.project_info` has one `wire.ProjectInfo` per name in `projects`, in the same order, so the CLI, TUI
+`wire.Snapshot.project_info` has one `wire.ProjectInfo` per name in `projects`, in the same order, so the CLI
 and web UI read a project's facts and colour instead of each deriving them (UI-6). `projects` stays for older clients.
 
 | Field | Source | Empty when |
