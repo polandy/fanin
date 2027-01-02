@@ -224,37 +224,6 @@ A second card, **Merged, not deployed**, lists `snapshot.deploy.pending`: the ta
   was last seen ("never" without `last_seen`) and shows its warning; the other cards are unaffected. The load reads
   "n of m slots" (UI-23); the card uses the type scale and tokens of UI-R14 and sits under the tab bar of UI-R13.
 
-#### A host's load (UI-38 to UI-41)
-
-With `placement.load` observe or enforce each card also shows the keeper's `load` block ([api](api.md#host-load)); with `off`
-the card is as above. `hostload.js` maps it, the views only print:
-
-- A chip next to the name: *Has room*, *Full*, *Settling* (room with starts still charged), *No reading* or *Unreachable*
-  (the host is not reachable or its health `state` is not `up`). A `state` the view does not know is *No reading*.
-- The keeper's `sentence`, then Load, Memory (bytes and percent), Disk and Workers, each next to its limit; a number the
-  reading lacks is not shown.
-- "Holds 4 tasks since 14:02" with each task linked to its route; with `mode` observe "Would hold 4 tasks since 14:02". The time
-  is the browser's local time.
-- The age of the reading ("Reading 12 s old"), or "No reading yet".
-- The Queue view shows the chip "host A full" on a task whose id is in a host's `held_tasks`, in enforce mode only; in
-  observe mode no task is held and none has a chip. The Projects header and the phone and tablet project card show "top" for a top-ranked project and nothing for
-  a normal one. The queue chip is "host A full" or "host A no reading" and never appears for a host with room.
-- No element scrolls sideways at 360, 390 and 1194 px.
-
-#### An idle host (UI-42 to UI-44)
-
-While `hosts[].idle` is set ([api](api.md#host-idle)), the card shows one line directly under the slots and their bar,
-above the load block, in every `placement.load` mode. `hostload.js` renders it:
-
-- The line is the daemon's `sentence` as it is, in the attention tone (`--warn`); the view builds no text of its own and
-  computes nothing from the other fields.
-- With `task` set, the first place the ID stands as a whole word in the sentence links to that task's route, also a task
-  of another project. The link has a 44 px high touch area that adds no height to the line. A sentence that does not
-  name the ID stays plain.
-- Without `idle` the card has no element and no space for it. The line takes its space inside the card and wraps there;
-  nothing scrolls sideways at 360, 412, 744, 768 and 1280 px.
-- A `host_idle` event is a snapshot refresh type like `host_load`, so the line changes without a reload.
-
 ### Gate object (`tasks[].gate`)
 
 Every task in `gating` carries `gate`, built by the daemon from the stored gate reading and the snapshot's own facts
@@ -1288,40 +1257,6 @@ count nowhere else."
 - Then the lists with their counts: Working; Checking and merging; Next (5, then "and <n> more"); "Parked (<n>)" with
   the rule of the project, "Change" and "Show them"; Last merged (empty: "Nothing merged yet."). Last "Change the
   order" and "Numbers for <project>". From 1100 px numbers and lists stand side by side.
-
-#### Hosts (not built)
-
-**The keeper judges, the page prints, also the limits.** State, measure, sentence, every number and every limit come
-from the daemon ([host load](api.md#host-load), [placement](placement.md#the-keeper)); the page computes none of them,
-although the mockup does.
-
-- **States**: "Has room", "Full: <measure>", "No answer", "Only watched". The measures read places (`workers`), disk,
-  memory (`memory` and `swap`) and processor (`load`). A host that is unreachable or `unknown` is "No answer", never
-  "Has room"; one with starts still charged keeps the state the keeper gives it. The sentence names the cause.
-- **List.** The counts as a sentence; the switch All, Has room, Full, No answer with counts; the fold "Filter and
-  order" with "Usable by" (a project) and "Order": what needs a look first (default), most room first, by name.
-- **Default order**: "No answer first, then full, then has room."; among full hosts the one most tasks wait for comes
-  first, then by name. It holds while the page is open: "<host> is full now. It keeps its place." and "Sort again".
-- Watched hosts are left out and named: "1 host is only watched and takes no work." with "Show it". No match: "No host
-  matches." with "Show all hosts".
-- **Row**: name, state mark, "<n> tasks wait", "<n> places free" or "since <time>", then Processor and Memory as load
-  bars and Workers as "<n> of <m>" with the worker boxes (a bar above 12 places). Without an answer the values are "–".
-- **Detail** (`#system/hosts/<host>`). One host is open at a time: below 1100 px it unfolds in place, from 1100 px it
-  stands beside the list, the first host at first. Top to bottom:
-  1. The state in one sentence with value, limit and "Full since <time>."
-  2. What waits: "<n> tasks of <project> wait for room here. Next: <task>" or "No task waits for this host right now.";
-     for a host with free places and waiting work, why they do not start here.
-  3. Processor, Memory, Workers and Disk, each with its value, its bar and its limit in words. Workers says "Places for
-     tasks. It says nothing about how busy the machine is."
-  4. "The last 12 hours": the trend, "Full for <time> of 12 h" or "Never full in 12 h", and "As a table" with one row
-     per hour.
-  5. "Works there now (<n>)" with task, project and run; the labels; "Usable by" with the projects.
-  6. The previous and next host of the list; "j" and "k" do the same.
-- **No answer**: "No answer since <time>.", what happened to its tasks, "Last reading, <time>" with "These numbers are
-  old.", and "Unknown while it does not answer." for its work.
-- **New from the daemon**: the readings of 12 hours in steps of 10 minutes with their gaps (today only the last one is
-  kept), memory and disk totals, the labels and the need of a project, "full since", the waiting tasks per project and
-  the next of them.
 
 #### Run page (not built)
 

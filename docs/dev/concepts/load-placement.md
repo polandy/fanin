@@ -1,8 +1,14 @@
-# Load-aware placement: a task starts on a host that has room
+# Host placement: a task starts on a host that takes it
 
 Status: approved by the owner on 2026-12-24 (PR 910); what is built is in the [spec](../spec/placement.md).
+Withdrawn on 2027-01-02 is the load half of it — decisions 2 to 8 and the `placement.load` modes, the judge and the
+keeper: nothing reads a host's CPU, memory, load average or free disk to judge a start, and no start waits because a
+host seemed busy. What stands is the placement itself: several allowed hosts, the live workers per core as the
+measure, labels and needs, the host check, and the task keeping its host. The sections below about readings,
+thresholds and modes are kept as the record of what was weighed and is no longer true of the code.
 Owner's question: a dashboard shows the load of every worker host; can fanin use that to decide where a new task
-starts? Short answer: yes, in two steps, with numbers fanind reads itself.
+starts? It does not: the live workers of the store, weighed by the host's cores, decide, and the health probe only
+says which hosts take work at all and what OS and architecture they are.
 
 It builds on, and does not redo, what is on `origin/main`:
 

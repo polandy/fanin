@@ -417,7 +417,7 @@ after the host is `up`, before the rows that failed there on their own. Also:
 
 `fanind` probes every worker host every `HostProbeEvery` (30 s, on the injected clock) with one ssh call:
 `<fanin_path> host-probe --url http://127.0.0.1:<tunnel_port> [--disk <path>]...`, which prints
-`{version, protocol, tunnel, load}` (`protocol`:
+`{version, protocol, tunnel, os, arch, cores, disks}` (`protocol`:
 `faninmcp.Protocol` of the host's build; `tunnel`:
 `ok` when `GET /api/v1/health` answered through the tunnel). The host state, in this order of precedence:
 
@@ -472,18 +472,24 @@ order, so the note does not say older. A change of the note alone appends no eve
   them on the host's line. The run stores its host (`runs.host`) when it is created, so a run
   whose worker never started names it too; a local run's stays empty.
 
-### The load in the probe answer
+### The platform in the probe answer
 
-`load` is the host's [load reading](placement.md#the-reading) (LD-5, LD-11). It changes no host state.
+`os`, `arch` and `cores` are what the host's own `fanin host-probe` says of itself (`runtime.GOOS`, `GOARCH` and
+`NumCPU`); they change no host state. The health monitor keeps them per host as its platform, from the first answer
+on; the placement reads them there ([placement](placement.md#the-probe-answer)). A version mismatch answer keeps
+nothing: that build is not one `fanind` serves.
 
 - `--disk` (repeatable) names a filesystem to measure: the host's `workdir` and the worktree dir of each of its
-  `loop: fanin` projects that list the host (`worktree_dir`, else the checkout's parent).
-- A `fanin` below protocol 2 refuses an unknown flag. `fanind` sends `--disk` only when the host's last answer carried
-  protocol 2 or higher; the first probe of a host and every probe of an older one send `--url` alone. So an older host
-  stays `up` without a load, and a new one has its disk fields from the second probe.
-- A failed probe (ssh, or an unreadable answer) forgets the last answer and the reading, so the next probe sends
-  `--url` alone: a host set back to an older `fanin` is `up` again after one failed probe.
-- A `load` that is not the reading is logged and leaves the host without one. A `version_mismatch` host has none.
+  `loop: fanin` projects that list the host (`worktree_dir`, else the checkout's parent). A path that does not exist
+  yet is measured at its nearest existing parent.
+- A `fanin` that refuses an unknown flag would turn the whole probe into an unreadable answer. `fanind` sends `--disk`
+  only when the host's last answer carried a protocol number it serves; the first probe of a host and every probe
+  after a failed one send `--url` alone. So an older host stays `up` without disks, and a new one has them from the
+  second probe.
+- A failed probe (ssh, or an unreadable answer) forgets the last answer, so the next probe sends `--url` alone: a
+  host set back to an older `fanin` is `up` again after one failed probe, and loses its platform then too.
+- An answer whose `os`, `arch` or `cores` is not what the probe is leaves the host without a platform; the monitor
+  logs it. A `version_mismatch` host has none.
 
 ## Doctor (RH-29)
 

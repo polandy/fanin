@@ -97,7 +97,6 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - `internal/guard`: Worker rules checked by Claude Code hooks
 - `internal/hook`: Post-merge hook under a merge hold
 - `internal/hosthealth`: Health probe of each remote worker host
-- `internal/hostload`: Reads the load of the host it runs on
 - `internal/hosttunnel`: SSH reverse tunnel per remote host
 - `internal/hygiene`: PR title and branch freshness, repaired without judgement
 - `internal/intake`: Turns every task source into a queued task

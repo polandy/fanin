@@ -325,33 +325,25 @@ and `snapshot.hosts`: `up`, `tunnel_down`, `unreachable` or `version_mismatch` (
 number that `fanind` serves; install `fanind`'s own build at `fanin_path`). The build versions need not be equal: an `up`
 host of another build shows `other build <version>`. No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
 
-The same probe reads the host's load: cores, 1-minute load, memory, swap-out, CPU ticks (Linux only) and the free and
-total bytes of the filesystems of `workdir` and of the worktree dir of each project that lists the host. `fanind` reads
-the host it runs on itself. A host gets its disk numbers from its second probe on; one with an older `fanin` stays `up`
-and reports no load until `fanind`'s build is installed there.
+The same probe reads what the host is: its OS, architecture and core count, from its own `fanin` binary. `fanind`
+knows the host it runs on from its own build. `fanin` also measures the filesystems it is asked about, which is how
+`fanind` keeps the free space of each host's `workdir` and worktree dirs for `fanin doctor`; a path that does not
+exist yet is measured at its nearest existing parent.
 
-What `fanind` does with these numbers is `placement.load` in `fanin.yaml`:
-
-| Value | Effect |
-|---|---|
-| `off` (default) | the load plays no part in a start; of several hosts the one with the fewest live workers per core takes a new task |
-| `observe` | every start goes ahead, and of several hosts the one with the lowest load per core takes a new task; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
-| `enforce` | as `observe`, and a new task waits while its host is full or has no usable reading; the fix lane, `high` tasks (learn and curate tasks excepted) and start now pass a host full by its load or memory once per 3 min ([operation](operation.md#when-a-host-is-full)) |
-
-Start with `observe` and look at the events of a week before you rely on the limits.
+A new task of a project with several hosts goes to the allowed host with the fewest live workers for its cores; the
+cores of a host come from its probe answer, those of the host `fanind` runs on from its own build. Nothing reads a
+host's CPU, memory or load average to judge a start: a host takes work while it is `up`, its checks pass and the
+project's own `max_parallel` leaves slots. The scheduler asks the placement before the model pick and again before
+the run is written, and a task then keeps its host. See
+[Remote worker hosts](install.md#remote-worker-hosts) for the setup.
 
 ```yaml
-# fanin.yaml
-placement: {load: observe}
-local_max_workers: 4        # workers on the host fanind runs on
 # hosts.yaml
 hosts:
-  host-a: {address: host-a.example.com, max_workers: 6}
+  host-a:
+    address: host-a.example.com
+    labels: [docker, gpu]   # what the host offers; os: and arch: are measured and may not be written here
 ```
-
-`max_workers` and `local_max_workers` (at least 1) count the live workers of all projects on a host: the runs that work.
-A run whose task is gating, paused, waits for you or is after its merge does not count. Without them the limit is the
-sum of `max_parallel` of the projects that may use it. All three keys are live on `fanin reload`.
 
 ```yaml
 forges:
@@ -517,12 +509,12 @@ Before the restart that reads it:
 Then `fanind` starts each new task on one of the listed hosts that are up, have every
 [needed label](#labels-and-needs) and passed the `host_check`:
 
-- with `placement.load: observe` or `enforce` on the one with the lowest load per core, each start of the last 3 min
-  counted as 2 cores; hosts within 0.1 of each other go by the fewest live workers, then by the order of the list;
-- with `off`, or while no host has sent a reading, on the one with the fewest live workers for its cores.
+- on the one with the fewest live workers for its cores — the tasks still in their pick count as workers already, and
+  the workers of every project count; when the cores of a candidate are not known the plain count decides;
+- on a tie, the first of the list.
 
-So put the strongest host first: it fills up first when all are idle. When all are full, the task still starts, on the
-one with the lowest load. A task keeps its host ([below](#the-host-a-task-keeps)). A host that is down or has no
+So put the strongest host first: its cores weigh its workers down, and it stays the home with the warm caches. A task
+keeps its host ([below](#the-host-a-task-keeps)). A host that is down or has no
 mirror gets no new task, the others go on (the mirror of the first listed host is needed by all of them: `fanind`
 reads the project through it), and `fanin why <task>` names the reason of each host when none takes the
 task. The project stops starting work only while none of its hosts is up. `max_parallel` is the project's limit over
@@ -919,7 +911,6 @@ Project-only keys (not allowed under `defaults`):
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
 | `host_check` | shell command | none | proves the toolchain, such as `go version && golangci-lint version`; tasks start only on hosts where it exits 0 ([labels and needs](#labels-and-needs)); `fanin doctor` runs it too; 60 s limit |
-| `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` goes before `normal` (after the fix lane) with `placement.load: enforce`; it reserves no slot, and with `off` or `observe` it changes no start |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once; a task waiting on the owner or in gating, post-merge or merging counts against none, and a CI fix task may run one past it. A red PR that goes back to its worker needs a free slot like any start. See [Choose the limits](operation.md#choose-the-limits) |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
