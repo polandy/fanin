@@ -13,7 +13,7 @@ func TestRH41ProtocolBounds(t *testing.T) {
 // verify, push and guard answers (SC-57), the owner's go in that note (GD-17), the hook's directory in a
 // permission event (PM-12), the unasked hook event (PM-20) and the missing decisions in the push answer (AW-73).
 func TestLD5RH43RaisedTheProtocolOnly(t *testing.T) {
-	if Protocol != 10 || MinProtocol != 1 {
-		t.Errorf("Protocol = %d, MinProtocol = %d, want 10 and 1", Protocol, MinProtocol)
+	if Protocol != 11 || MinProtocol != 1 {
+		t.Errorf("Protocol = %d, MinProtocol = %d, want 11 and 1", Protocol, MinProtocol)
 	}
 }

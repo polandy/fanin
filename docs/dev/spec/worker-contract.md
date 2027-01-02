@@ -140,7 +140,7 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   the next feed is accepted. `pushed` stored as `done_pr` and every other kind are not checked.
 - `fanin_push` names the same missing items (SCENARIOS AW-73): once the PR is opened or reused, the answer carries
   `missing` with the list and the instruction of the refusal, and its text adds it after the note. The push is
-  never refused for it. A description that cannot be read or takes over 20 seconds adds nothing and logs a warning. A `fanin` below `faninmcp.Protocol` 10 shows no missing items (the field is ignored); no older host is broken.
+  never refused for it. A description that cannot be read or takes over 20 seconds adds nothing and logs a warning. A `fanin` that predates protocol 10, the raise that brought the field, shows no missing items (the field is ignored); no older host is broken.
 - Before a review run starts on a head, fanind computes the same list (SCENARIOS AW-74). When items are missing and the
   head was not sent back yet, the worker gets them as `nudge-decisions` and no review starts; it starts on the next gate
   turn once the description is corrected or the head moves. The nudge counts as a review nudge and records the head
