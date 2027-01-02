@@ -1,3 +1,7 @@
 # Deliberate breaks of /api/v1, each owner-decided (ADR-0023): go and cancel answer 202 with a confirmation, no longer 200.
 POST /api/v1/tasks/{id}/go removed the success response with the status `200`
 POST /api/v1/tasks/{id}/cancel removed the success response with the status `200`
+# Owner-decided: the load half of placement is gone, and its snapshot fields with it.
+GET /api/v1/snapshot removed the optional property `hosts/items/idle` from the response with the `200` status
+GET /api/v1/snapshot removed the optional property `hosts/items/load` from the response with the `200` status
+GET /api/v1/snapshot removed the optional property `project_info/items/rank` from the response with the `200` status
