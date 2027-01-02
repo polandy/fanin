@@ -68,10 +68,13 @@ func TestLD5DisksAreAskedOnlyAfterAnAnswer(t *testing.T) {
 	}
 }
 
+// srvDir is the one directory of the fake filesystem below the root.
+const srvDir = "/srv"
+
 // see SCENARIOS LD-5: a path that does not exist yet is measured at its nearest existing parent; one that cannot be
 // read at all has no entry, and the order of the answer follows the order it was asked in.
 func TestLD5MeasureOfAPathNotThereYetIsItsNearestParents(t *testing.T) {
-	free := map[string]uint64{"/srv": 100, "/": 5}
+	free := map[string]uint64{srvDir: 100, "/": 5}
 	statfs := func(path string) (uint64, uint64, error) {
 		f, ok := free[path]
 		if !ok {
@@ -85,9 +88,9 @@ func TestLD5MeasureOfAPathNotThereYetIsItsNearestParents(t *testing.T) {
 		}
 		return statfs(path)
 	}
-	got := Measure(missing, []string{"/srv/work/deep", "/", "/srv", "no-such-thing/x"})
+	got := Measure(missing, []string{"/srv/work/deep", "/", srvDir, "no-such-thing/x"})
 	want := []Disk{{Path: "/srv/work/deep", Free: 100, Total: 1000}, {Path: "/", Free: 5, Total: 1000},
-		{Path: "/srv", Free: 100, Total: 1000}}
+		{Path: srvDir, Free: 100, Total: 1000}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("measured (-want +got):\n%s", diff)
 	}

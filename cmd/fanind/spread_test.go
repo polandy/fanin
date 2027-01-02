@@ -15,10 +15,17 @@ import (
 // hostBare is a host whose platform was never told.
 const hostBare = "bare"
 
+// The platforms the hosts tell.
+const (
+	osLinux   = "linux"
+	osDarwin  = "darwin"
+	archARM64 = "arm64"
+)
+
 // TestHostCores covers SCENARIOS LD-13: the cores of a worker host come from what its fanin last told, this host's
 // are its own, and a host that never told has none.
 func TestHostCores(t *testing.T) {
-	platforms := map[string]hosthealth.Platform{hostBox: {OS: "linux", Arch: "amd64", Cores: 4}, hostNUC: {OS: "linux", Arch: "amd64", Cores: 0}, hostBare: {}}
+	platforms := map[string]hosthealth.Platform{hostBox: {OS: osLinux, Arch: "amd64", Cores: 4}, hostNUC: {OS: osLinux, Arch: "amd64", Cores: 0}, hostBare: {}}
 	cores := hostCores(func(h string) (hosthealth.Platform, bool) { p, ok := platforms[h]; return p, ok }, 8)
 	for _, tc := range []struct {
 		host string
@@ -39,12 +46,12 @@ func TestHostCores(t *testing.T) {
 // TestHostPlatform covers SCENARIOS LD-15: this host answers its own build's OS and architecture, a worker host the
 // ones its fanin told, and empty until it first told.
 func TestHostPlatform(t *testing.T) {
-	platforms := map[string]hosthealth.Platform{hostBox: {OS: "linux", Arch: "arm64", Cores: 4}}
-	platform := hostPlatform(func(h string) (hosthealth.Platform, bool) { p, ok := platforms[h]; return p, ok }, "darwin", "arm64")
+	platforms := map[string]hosthealth.Platform{hostBox: {OS: osLinux, Arch: archARM64, Cores: 4}}
+	platform := hostPlatform(func(h string) (hosthealth.Platform, bool) { p, ok := platforms[h]; return p, ok }, osDarwin, archARM64)
 	for _, tc := range []struct {
 		host, os, arch string
 	}{
-		{config.HostLocal, "darwin", "arm64"}, {hostBox, "linux", "arm64"}, {"unread", "", ""},
+		{config.HostLocal, osDarwin, archARM64}, {hostBox, osLinux, archARM64}, {"unread", "", ""},
 	} {
 		if os, arch := platform(tc.host); os != tc.os || arch != tc.arch {
 			t.Errorf("LD-15 platform of %s = %q/%q, want %q/%q", tc.host, os, arch, tc.os, tc.arch)

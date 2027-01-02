@@ -28,7 +28,8 @@ func hostCores(platform func(host string) (hosthealth.Platform, bool), local int
 
 // hostPlatform is sched.Deps.HostPlatform: the OS and architecture the host's own fanin build runs on, empty until it
 // first tells.
-func hostPlatform(platform func(host string) (hosthealth.Platform, bool), localOS, localArch string) func(host string) (string, string) {
+func hostPlatform(platform func(host string) (hosthealth.Platform, bool),
+	localOS, localArch string) func(host string) (string, string) {
 	return func(host string) (string, string) {
 		if host == config.HostLocal {
 			return localOS, localArch

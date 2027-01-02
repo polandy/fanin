@@ -134,6 +134,8 @@
     "ci_cancel_accepted",
     "ci_rerun",
     "owner_note",
+    "host_load",
+    "host_idle",
     "verify_hold_started"
   ],
   "heartbeat_event": "heartbeat",
@@ -271,6 +273,8 @@
     "ci_cancel_accepted",
     "ci_rerun",
     "owner_note",
+    "host_load",
+    "host_idle",
     "verify_hold_started"
   ]
 }

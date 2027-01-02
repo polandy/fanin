@@ -266,7 +266,7 @@ func TestLD15TheFirstPlatformWakesTheScheduler(t *testing.T) {
 			return false
 		}
 	}
-	platform := &hosthealth.Platform{OS: "darwin", Arch: "arm64", Cores: 16}
+	platform := &hosthealth.Platform{OS: osDarwin, Arch: archARM64, Cores: 16}
 	told := informed(c)
 	told(t.Context(), loadHost, platform, true)
 	if !woken() {

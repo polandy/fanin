@@ -137,9 +137,10 @@ type Config struct {
 	// Decisions reviews the recorded decisions; without it the decision routes answer 500.
 	Decisions DecisionReview
 	// Archive opens an archived task for the task read; without it a task that is only a tombstone answers 404.
-	Archive   ArchiveOpener
-	Fleet     Fleet                     // feeds the hosts view; without it the snapshot lists no hosts
-	Placement func() []ProjectPlacement // every configured project's host and max_parallel, in config order; feeds the host capacity
+	Archive ArchiveOpener
+	Fleet   Fleet // feeds the hosts view; without it the snapshot lists no hosts
+	// Placement is every configured project's host and max_parallel, in config order; it feeds the host capacity.
+	Placement func() []ProjectPlacement
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
 	// Milestones runs the milestone commands; without it the milestone routes answer 500 and the snapshot lists none.
