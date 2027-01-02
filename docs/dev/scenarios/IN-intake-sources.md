@@ -35,7 +35,7 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
   A task is named only by its ID or its whole title of at least two words, never by a title fragment, a single word or prose after the trigger word.
   The text check lets a task through when the edge is given (at the merged or verified level, IN-30), when the named task is done, or when the text names
   another project's task by title. A wait on another project's task is given with --after like any other (XP-1).
-- Source: owner task fanin-721 (2026-12-07; TUI slices queued without `after` started at once and asked the owner).
+- Source: owner task fanin-721 (2026-12-07; slices queued without `after` started at once and asked the owner).
   Test: `internal/intake/intake_test.go`, `internal/model/predecessor_test.go`. Mark: CHANGES (new).
 
 **IN-7**

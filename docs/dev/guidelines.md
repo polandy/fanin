@@ -79,7 +79,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 - **Toolchain.** Use the Go version from `go.mod`, matched by `flake.nix` (`go_1_26` today); `nix develop` is the
   only supported shell.
 - **Module.** `github.com/polandy/fanin`. Binaries live in `cmd/fanind` (the daemon) and `cmd/fanin` (the CLI, the
-  owner's MCP server, the TUI later).
+  owner's MCP server).
 - **Packages.** Code lives under `internal/` per [`concept.md`](concept.md):
   - config, store, model, sched, intake, runtime (herdr, headless, opencode adapters), forge (github, gitea), gate,
     hook, owner, prompt, render, metrics, api (HTTP + SSE).

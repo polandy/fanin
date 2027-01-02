@@ -58,7 +58,6 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - [stats](spec/stats.md): Fact tables behind the stats
 - [store](spec/store.md): SQLite store and migrations
 - [sweep](spec/sweep.md): Removal of worktrees, branches and run directories
-- [tui](spec/tui.md): Terminal client, specified and not built
 - [ui](spec/ui.md): Web UI
 - [verify](spec/verify.md): Run a PR head to check it works
 - [web-splash](spec/web-splash.md): Start splash of the web UI
@@ -141,7 +140,6 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - `internal/testutil`: Script fakes for tools on PATH
 - `internal/timingfix`: Tells a loosened test timing from a fix
 - `internal/triage`: Asks why a run's fix rounds failed
-- `internal/tui`: Terminal client
 - `internal/upgrade`: Integration tests of the upgrade script
 - `internal/verify`: Fast verify tier for a run's worktree
 - `internal/verifyinit`: Queues the setup task for a verify skill

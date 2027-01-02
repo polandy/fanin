@@ -18,7 +18,6 @@ and interaction rules this concept is the first source and they are secondary.
 | [mockups/](mockups/) (v3, pipeline, queue, verify, splash); [ui-target](mockups/ui-target/concept.md); [ui-target-additions](mockups/ui-target-additions/concept.md) | approved designs of single views; the target of the whole UI (D38 to D47); its additions (D48 to D51), which win where the two differ |
 | [reviews/ui-review-2026-11-28.md](reviews/ui-review-2026-11-28.md) | the review the current UI grew from, with owner decisions |
 | [adr/0009](adr/0009-web-ui-without-a-build-step-es-modules.md), [adr/0008](adr/0008-web-ui-exposure-and-authentication.md) | no build step, ES modules; exposure and sign-in |
-| [spec/tui.md](spec/tui.md) | the terminal client: its own colours and layout; it shares section 7 (words) with this concept |
 
 Sections: [1 Principles](#1-principles) · [2 Layout](#2-layout-grid-and-breakpoints) · [3 Tokens](#3-tokens) ·
 [4 Components](#4-components-and-patterns) · [5 Interaction](#5-interaction) · [6 Accessibility](#6-accessibility) ·
@@ -383,7 +382,7 @@ each page shows is in [ui.md](spec/ui.md#additions-to-the-target-approved-2026-1
 
 ## 7. Copy and tone
 
-Plain, short, specific; written from the owner's side. The same rules hold for the CLI and the TUI words.
+Plain, short, specific; written from the owner's side. The same rules hold for the CLI words.
 
 - **Language.** English. Sentence case everywhere: headings, buttons, labels ("Needs you", "Queue task"). State words
   in pills are lower case. No exclamation marks, no "please", no "successfully", no daemon jargon (`needs_owner`,

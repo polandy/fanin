@@ -87,7 +87,6 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`PA`](scenarios/PA-proxy-auth.md): Proxy auth
 - [`RP`](scenarios/RP-restart-safety.md): Restart safety
 - [`CR`](scenarios/CR-config-reload.md): Config reload
-- [`TU`](scenarios/TU-tui.md): TUI
 - [`EA`](scenarios/EA-event-attrs.md): Event attrs
 - [`CI`](scenarios/CI-ci-run-stats.md): CI run statistics
 - [`SF`](scenarios/SF-stats-facts.md): Stats facts

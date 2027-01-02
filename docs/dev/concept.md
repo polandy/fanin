@@ -23,7 +23,7 @@ It grew out of a bash orchestrator built on loops, pane scraping and a Markdown 
 - One Go module, `github.com/polandy/fanin`, with two binaries:
   - `cmd/fanind`: the long-running daemon (scheduler, store, adapters, HTTP API).
   - `cmd/fanin`: the CLI for the owner (`fanin task add`, `fanin answer`, `fanin status`, …). The owner's MCP
-    server and a TUI come later in the same binary.
+    server comes later in the same binary.
 - Why Go: one static binary per host and no interpreter to manage; typed tasks, events and config instead of
   regexes over text; goroutines and `context` fit the shape (one reactor, adapters reporting over channels);
   tests run on an injected clock and fakes, without sleeps.
@@ -156,8 +156,8 @@ builds them.
   request.
 - **Context and token budget.** One fresh worker per task; runs are bounded and handed over instead of nudged
   forever; pickers and reviews are short headless runs; `fanind` itself spends no tokens.
-- **Owner UI.** One HTTP API with server-sent events. A web UI first (static files embedded in the binary, no
-  build step), a TUI second. Owner questions are answered from any of them, from the CLI or from an agent
+- **Owner UI.** One HTTP API with server-sent events. The web UI is the UI (static files embedded in the binary, no
+  build step). Owner questions are answered from it, from the CLI or from an agent
   session.
 - **Observability.** Structured logs with task, run and project IDs, Prometheus metrics, `fanin status`,
   `fanin overview` and `fanin doctor`.
@@ -194,7 +194,7 @@ One PR per step unless it says otherwise; [ADR-0003](adr/0003-worker-runtime-hc.
    timers pause while it holds.
 7. `feat(api)`: terminal stream route (SSE out, POST in), observe and control modes, owner token.
 8. `feat(ui)`: agents list and agent page: state, prompt box, dialog buttons, live terminal, Take over, Stop, Kill.
-9. `feat(cli)`: `fanin attach <task|run>`; then `fanin tui` with the same views.
+9. `feat(cli)`: `fanin attach <task|run>`.
 10. Spike, then `feat(runtime)`: opencode under hc; the sandbox wrapper wraps any terminal runtime.
 11. `feat(sched)`: workers on remote hosts over ssh: spec [`spec/remote-hosts.md`](spec/remote-hosts.md),
     decision [ADR-0027](adr/0027-remote-hosts-over-ssh.md), scenarios RH. Built, remote reaping included. After it:

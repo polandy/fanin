@@ -1,12 +1,12 @@
 # Agent UI spec
 
-Status: spec of record, not implemented. Its requirements are AG-1 to AG-30 below; each moves into
+Status: spec of record, not implemented. Its requirements are AG-1 to AG-28 and AG-30 below; each moves into
 [`scenarios.md`](../scenarios.md) with the PR that implements it, together with its test.
 Direction: [ADR-0003](../adr/0003-worker-runtime-hc.md), steps in [concept](../concept.md#worker-runtime-adr-0003).
 Views: [ui](ui.md). Routes: [api](api.md). Questions and answers: [owner](owner.md).
 
-The owner watches, prompts, answers, stops, kills and takes over running agents from fanin's web UI, its TUI and
-its CLI. Every one of them goes through fanind's API with the owner token, and every owner action is an event in the
+The owner watches, prompts, answers, stops, kills and takes over running agents from fanin's web UI and
+its CLI. Both go through fanind's API with the owner token, and every owner action is an event in the
 task's log. No client talks to hc or herdr; no page names them except as the run's `runtime` field.
 
 ## Terms
@@ -34,12 +34,12 @@ agent name. The daemon sorts; clients never reorder.
 | `tokens` | `budget.total_tokens` of the run | 0 before the first usage report |
 | `context_pct` | as in `wire.Run` | 0 when unknown |
 | `since` | when the run entered `state` | never |
-| `held_by` | `web`, `tui` or `cli`: the client that took the hold | not held |
+| `held_by` | `web` or `cli`: the client that took the hold | not held |
 | `live` | the runtime can stream a terminal (AG-9) | herdr runs |
 | `owner_session` | the fleet lists the agent as an owner session | managed runs |
 
-**AG-2.** The list filters by project and host (`#agents?project=<p>&host=<h>` in the web UI, the same filter keys in
-the TUI). A filter with no match says so; it is never an empty page without words.
+**AG-2.** The list filters by project and host (`#agents?project=<p>&host=<h>` in the web UI).
+A filter with no match says so; it is never an empty page without words.
 
 **AG-3.** Owner sessions from the fleet are listed below the managed agents with state and host only. They have no
 detail page and no controls: fanin did not start them and never types into them.
@@ -78,7 +78,7 @@ header (fetch stream, not `EventSource`).
 text is typed and submitted as one prompt (`WorkerRuntime.Prompt`). Empty text is 400 `bad_request`; text over
 `api.MaxPromptBytes` (16 KiB) is 413 `too_large`. The box keeps its text until the API answers 200.
 
-**AG-11.** Each prompt logs `owner_prompted` with the run, the client (`web`, `tui`, `cli`) and the text cut to a new
+**AG-11.** Each prompt logs `owner_prompted` with the run, the client (`web` or `cli`) and the text cut to a new
 limit `model.MaxPromptLogRunes` (2000); the full text is never posted to a forge. A prompt to a working agent is delivered like
 any prompt (the agent queues it); fanin adds no wording of its own.
 
@@ -109,10 +109,10 @@ fanin must not nudge the idle agent that follows. Logs `owner_interrupted`.
 
 **AG-18. Kill.** `POST /api/v1/runs/{id}/kill` (body `wire.ReasonRequest`) ends the run's terminal through
 `WorkerRuntime.Stop`, ends the run `canceled` with `killed by the owner: <reason>` and moves the task to `paused`; the
-owner resumes it (new run) or cancels it. Logs `owner_killed`. The web UI and TUI ask for confirmation; the CLI needs
+owner resumes it (new run) or cancels it. Logs `owner_killed`. The web UI asks for confirmation; the CLI needs
 `--yes`. A run whose terminal is already gone is still ended, without an error.
 
-**AG-19. Take over.** `POST /api/v1/runs/{id}/takeover` (body `{"client": "web|tui|cli"}`) puts the run in the hold:
+**AG-19. Take over.** `POST /api/v1/runs/{id}/takeover` (body `{"client": "web|cli"}`) puts the run in the hold:
 `runs.held_by` (a new column, store migration in step 6) is set and `owner_attached` is logged. While it holds:
 
 - fanin sends no prompt, key, nudge or resume Enter to the run (sched skips the run in every send path);
@@ -169,19 +169,6 @@ terminal is restored on every exit path.
 `fanin interrupt`, `fanin kill --yes [--reason]`, `fanin takeover`, `fanin release`, `fanin screen [--lines n]
 [--follow]`, and `fanin agents [--project p] [--host h]` for the list (AG-1 order).
 
-## TUI
-
-**AG-29.** `fanin tui` has the same three views, keyboard-first, every action on one key and listed in a footer line:
-
-| View | Keys |
-|---|---|
-| Agents | `j`/`k` move, `enter` detail, `/` filter, `p` project filter, `h` host filter, `a` jump to the next agent waiting on the owner, `q` quit |
-| Detail | `i` prompt box (enter sends, esc leaves), `1`–`9` answer the open dialog, `t` free-text answer, `s` stop, `K` kill (asks y/n), `o` take over, `r` release, `g` attach (the AG-27 attach inside the TUI, `ctrl-]` back), `esc` back |
-| Dialog | shown inside the detail, options numbered as in the question, recommended one marked `*` |
-
-The TUI reads the same snapshot, stream and routes as the web UI and logs the same events with client `tui`.
-Colours come from `project_info` (UI-6); state is never shown by colour alone.
-
 ## Events
 
 **AG-30.** New `model.EventType` constants: `owner_prompted`, `owner_interrupted`, `owner_killed`, `owner_attached`,
@@ -202,7 +189,6 @@ other event. They are not forge posts.
 | `snapshot.agents`, web views `#agents`, `#agent/<run>` | AG-1 to AG-16 | 8 |
 | `fanin attach` | AG-27 | 9 |
 | `fanin prompt`, `interrupt`, `kill`, `takeover`, `release`, `screen`, `agents` | AG-28 | 5, 6 and 9, each with its route |
-| `fanin tui` | AG-29 | after 9 |
 
 Steps 5 and 6 work for herdr runs too (prompt, keys, interrupt, kill, hold); screen falls back to herdr's pane read.
 Only the stream and attach need a terminal runtime.
@@ -220,7 +206,7 @@ test that the web UI's and the CLI's prompt and answer requests log the same eve
 
 - Typing into owner sessions, or any terminal without the run's `fanin.run` label.
 - A terminal emulator in the browser: the web UI shows `frame` text, without colours in the first version; full
-  interaction is `fanin attach` or the TUI.
+  interaction is `fanin attach`.
 - Starting an agent by hand from the UI (tasks start agents), resizing a worker's terminal from the web UI, file
   upload into a terminal, and a recording or replay of a session.
 - Headless runs (picker, review, plan, triage): they have no agent.

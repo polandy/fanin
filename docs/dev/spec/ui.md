@@ -2,7 +2,7 @@
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
 Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 to UI-16, UI-R07, UI-R15 and UI-27 (pipeline, confirmation, waiting reasons, planned and stuck waits), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
-The start splash is [web-splash](web-splash.md) (UI-R25); the terminal client is [tui](tui.md).
+The start splash is [web-splash](web-splash.md) (UI-R25).
 
 ## Delivery
 
@@ -23,7 +23,7 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Queue, Stats and Hosts 
 
 **Verify block (VU-25, VU-26).** The task page reads `GET /api/v1/tasks/{id}/verify` beside the evidence and draws a verify block before the evidence panel: verdict pill, touched and driven features, reasons, screenshots (lazy, with alt text), terminal captures in a `<pre>` and side-effect files as a table; states bootstrap-exempt, docs only, skill_broken and evidence swept. No verify record or an unconfigured project draws nothing. `verify.js` (project and history views, board chip), `verifytask.js` (task block) and `verify.css` hold it; `scripts/render/verify.test.js` checks it in a browser.
 
-**Compact verify text view (VF-54, VF-55).** The repo has no TUI, so `fanin verify status [project]` and `fanin verify show <task>` print the verify views as text, from `GET /api/v1/projects/{p}/verify`, its per-feature `history?limit=6` and `GET /api/v1/tasks/{id}/verify` through `internal/api/client`. `internal/render` (`VerifyStatus`, `VerifyShow`, `Strip`, `Age`) formats them from the wire types alone, so the TUI will reuse this data and these functions. `--json` prints the wire types (`status` adds a `history` map keyed by feature).
+**Compact verify text view (VF-54, VF-55).** `fanin verify status [project]` and `fanin verify show <task>` print the verify views as text, from `GET /api/v1/projects/{p}/verify`, its per-feature `history?limit=6` and `GET /api/v1/tasks/{id}/verify` through `internal/api/client`. `internal/render` (`VerifyStatus`, `VerifyShow`, `Strip`, `Age`) formats them from the wire types alone. `--json` prints the wire types (`status` adds a `history` map keyed by feature).
 
 **Insight strip (UI-R19).** Above the desktop pipeline (from 1100 px; not on the phone or tablet) a one-row strip summarises the day: "n need you" (opens the review), "n being fixed" and "n running" (each selects the first such task, opening its fold first), "n merged today" (the last five titles as its title) and "PR limit: <project> a/m" for each project at its `max_active_prs` (at most three, then "+N more"; scrolls to the lane). `insight.js` counts with `nowGroups` of `now.js`, the function behind the phone's Now tiles, so both show the same numbers. Tones are the state tokens (owner, running, done, warn) with a text label; a zero item stays, muted. *Target (D38): the strip goes with the pipeline; the Inbox shows four glance numbers.* On a narrow desktop the labels of zero items go first, then the PR limit items fold into "PR limit: n projects". The strip sits outside the canvas, is in the tab order before the nodes, and keeps keyboard focus across a live re-render.
 
@@ -942,7 +942,7 @@ page draws no second result or attachment link for a URL the row holds. The row 
 ### Blocker sentence
 
 `project_info[].bottleneck` is built by the daemon (`internal/api/attention.go`), because the browser only draws;
-`fanin overview` and the TUI print the same text.
+`fanin overview` prints the same text.
 
 | Field | Meaning |
 |---|---|
